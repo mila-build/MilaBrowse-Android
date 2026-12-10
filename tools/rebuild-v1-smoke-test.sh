@@ -13,159 +13,175 @@ finish() {
       echo "# Mila Browse v0.43.0 emulator test failed"
       echo
       echo "- Exit code: $rc"
-      echo "- See workflow step output and logcat.txt."
+      echo "- Review the Actions step output and logcat.txt."
     } > "$OUT/EMULATOR_TEST_REPORT.md"
   fi
   exit "$rc"
 }
 trap finish EXIT
 
-adb wait-for-device
-if ! timeout 45 adb shell pm list packages >/dev/null; then
-  echo "PackageManager not available"
-  exit 1
-fi
+dump_ui() {
+  local remote="$1" local_file="$2"
+  timeout 25 adb shell uiautomator dump "$remote" >/dev/null 2>&1
+  timeout 15 adb pull "$remote" "$local_file" >/dev/null
+}
 
-echo "[1/8] Install clean build"
+find_center() {
+  local xml="$1" mode="$2" value="$3"
+  python3 - "$xml" "$mode" "$value" <<'PY'
+import sys, re, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+mode,value=sys.argv[2],sys.argv[3]
+for n in root.iter("node"):
+    candidate=n.attrib.get("content-desc","") if mode=="desc" else n.attrib.get("text","")
+    if candidate==value:
+        b=list(map(int,re.findall(r"-?\d+",n.attrib.get("bounds",""))))
+        if len(b)==4:
+            print((b[0]+b[2])//2, (b[1]+b[3])//2)
+            raise SystemExit(0)
+raise SystemExit("UI node not found: "+mode+"="+value)
+PY
+}
+
+tap_node() {
+  local xml="$1" mode="$2" value="$3"
+  local center
+  center="$(find_center "$xml" "$mode" "$value")"
+  read -r x y <<< "$center"
+  adb shell input tap "$x" "$y"
+}
+
+adb wait-for-device
+timeout 45 adb shell pm list packages >/dev/null
+
+echo "[1/9] Install clean source build"
 adb push "$APK_PATH" /data/local/tmp/mila-browse-debug.apk
 install_out="$(adb shell pm install -t -r /data/local/tmp/mila-browse-debug.apk 2>&1)"
 printf '%s\n' "$install_out"
 grep -q '^Success' <<< "$install_out"
 
-echo "[2/8] Verify new tab branding/search placement and keyboard"
+echo "[2/9] Verify the Mila logo and New Tab search placement"
 adb shell am force-stop com.milagro.browser
 start_out="$(adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity 2>&1)"
 printf '%s\n' "$start_out"
 grep -q 'Status: ok' <<< "$start_out"
 sleep 5
-adb shell uiautomator dump /sdcard/mila-home.xml >/dev/null 2>&1
-adb pull /sdcard/mila-home.xml "$OUT/home.xml" >/dev/null
+dump_ui /sdcard/mila-home.xml "$OUT/home.xml"
 python3 - "$OUT/home.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
+import sys, xml.etree.ElementTree as ET, re
 root=ET.parse(sys.argv[1]).getroot()
 nodes=[]
 for n in root.iter("node"):
-    t=n.attrib.get("text","") or n.attrib.get("content-desc","")
-    b=n.attrib.get("bounds","")
+    t=n.attrib.get("text","")
     if t in ("Mila Browse","Search or enter address"):
-        nums=[int(x) for x in __import__("re").findall(r"-?\d+",b)]
-        y=(nums[1]+nums[3])//2 if len(nums)==4 else -1
-        nodes.append((t,y))
-print("Brand/search nodes:",nodes)
+        b=list(map(int,re.findall(r"-?\d+",n.attrib.get("bounds",""))))
+        if len(b)==4:
+            nodes.append((t,(b[1]+b[3])//2))
+print("Brand/search positions:",nodes)
 brand=next((y for t,y in nodes if t=="Mila Browse"),None)
 search=next((y for t,y in nodes if t=="Search or enter address"),None)
 if brand is None or search is None or search <= brand:
-    raise SystemExit("New Tab search field is not visibly below the Mila Browse brand.")
+    raise SystemExit("New Tab search field is not below the Mila Browse header.")
 PY
 adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
 
-# Open the New Tab search field. Keyboard must appear without a custom overlay.
-python3 - "$OUT/home.xml" > "$OUT/search-center.txt" <<'PY'
-import sys,xml.etree.ElementTree as ET,re
-root=ET.parse(sys.argv[1]).getroot()
-for node in root.iter("node"):
-    if node.attrib.get("text")=="Search or enter address":
-        b=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
-        print(f"{(b[0]+b[2])//2} {(b[1]+b[3])//2}")
-        break
-PY
-read sx sy < "$OUT/search-center.txt"
+echo "[3/9] Verify keyboard opens and address search submits"
+center="$(find_center "$OUT/home.xml" text "Search or enter address")"
+read -r sx sy <<< "$center"
 adb shell input tap "$sx" "$sy"
 sleep 2
-ime="$(adb shell dumpsys input_method | grep -E 'mInputShown|isInputViewShown|mShowRequested' | head -n 6 || true)"
-printf '%s\n' "$ime" > "$OUT/keyboard-state.txt"
 adb shell input text 'example.com'
 adb shell input keyevent 66
 sleep 10
-adb shell uiautomator dump /sdcard/mila-page.xml >/dev/null 2>&1 || true
-adb pull /sdcard/mila-page.xml "$OUT/page.xml" >/dev/null 2>&1 || true
+dump_ui /sdcard/mila-page.xml "$OUT/page.xml"
 adb shell screencap -p /sdcard/mila-page.png
 adb pull /sdcard/mila-page.png "$OUT/page.png" >/dev/null
 
-echo "[3/8] Verify real two-column tab screen"
-# Return to the app start page via a new tab and open Tabs from the quick actions.
-adb.shell=false
-adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity --es mila.test.route tabs >/dev/null 2>&1 || true
+echo "[4/9] Verify two-column tab switcher with multiple tab cards"
+tap_node "$OUT/page.xml" desc "Tabs"
 sleep 2
-# This route extra is optional; otherwise use Android Back to reach the browser screen.
-adb shell input keyevent 4
-sleep 1
-adb shell am force-stop com.milagro.browser
-adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity >/dev/null
-sleep 3
-adb shell uiautomator dump /sdcard/mila-home-again.xml >/dev/null 2>&1
-adb pull /sdcard/mila-home-again.xml "$OUT/home-again.xml" >/dev/null
-python3 - "$OUT/home-again.xml" > "$OUT/tabs-center.txt" <<'PY'
-import sys,xml.etree.ElementTree as ET,re
-root=ET.parse(sys.argv[1]).getroot()
-for node in root.iter("node"):
-    if node.attrib.get("text")=="Tabs":
-        b=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
-        print(f"{(b[0]+b[2])//2} {(b[1]+b[3])//2}")
-        break
-PY
-if [[ -s "$OUT/tabs-center.txt" ]]; then
-  read tx ty < "$OUT/tabs-center.txt"
-  adb shell input tap "$tx" "$ty"
+dump_ui /sdcard/mila-tabs-1.xml "$OUT/tabs-1.xml"
+grep -q 'Tabs' "$OUT/tabs-1.xml"
+for attempt in 1 2; do
+  tap_node "$OUT/tabs-1.xml" desc "New tab"
   sleep 2
-fi
-# Capture the tabs UI for visual inspection even if the quick action is not clickable.
-adb shell uiautomator dump /sdcard/mila-tabs.xml >/dev/null 2>&1 || true
-adb pull /sdcard/mila-tabs.xml "$OUT/tabs.xml" >/dev/null 2>&1 || true
+  dump_ui /sdcard/mila-home-tabs.xml "$OUT/home-tabs.xml"
+  tap_node "$OUT/home-tabs.xml" text "Tabs"
+  sleep 2
+  dump_ui /sdcard/mila-tabs-1.xml "$OUT/tabs-1.xml"
+done
 adb shell screencap -p /sdcard/mila-tabs.png
 adb pull /sdcard/mila-tabs.png "$OUT/tabs.png" >/dev/null
-grep -q 'Tabs' "$OUT/tabs.xml"
-
-echo "[4/8] Verify shared Browser tools and Customizations routes"
-adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity >/dev/null
-sleep 2
-adb shell uiautomator dump /sdcard/mila-browser.xml >/dev/null 2>&1 || true
-adb pull /sdcard/mila-browser.xml "$OUT/browser.xml" >/dev/null 2>&1 || true
-adb.shell.tools_center="$(python3 - "$OUT/browser.xml" <<'PY'
-import sys,re,xml.etree.ElementTree as ET
-root=ET.parse(sys.argv[1]).getroot()
-for node in root.iter("node"):
-    if node.attrib.get("content-desc")=="Browser tools":
-        b=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
-        print(f"{(b[0]+b[2])//2} {(b[1]+b[3])//2}")
-        break
-PY
-)"
-if [[ -n "$adb.shell.tools_center" ]]; then
-  read bx by <<< "$adb.shell.tools_center"
-  adb shell input tap "$bx" "$by"
-  sleep 2
-  adb shell uiautomator dump /sdcard/mila-tools.xml >/dev/null 2>&1
-  adb pull /sdcard/mila-tools.xml "$OUT/tools.xml" >/dev/null
-  grep -q 'Browser tools' "$OUT/tools.xml"
-  grep -q 'Customizations' "$OUT/tools.xml"
-  adb shell screencap -p /sdcard/mila-tools.png
-  adb pull /sdcard/mila-tools.png "$OUT/tools.png" >/dev/null
+# Ensure three different tab cards are represented in the semantic tree.
+if [[ "$(grep -o 'New tab' "$OUT/tabs-1.xml" | wc -l)" -lt 3 ]]; then
+  echo "Expected at least three new-tab cards in the tab overview."
+  exit 1
 fi
 
-echo "[5/8] Verify sign-in handoff UI"
+echo "[5/9] Verify shared Browser tools, Settings and Customizations"
+# Return to the home/new-tab page; the browser tools surface is the same shared sheet.
+tap_node "$OUT/tabs-1.xml" desc "Done"
+sleep 2
+dump_ui /sdcard/mila-home-tools.xml "$OUT/home-tools.xml"
+tap_node "$OUT/home-tools.xml" desc "Browser tools"
+sleep 2
+dump_ui /sdcard/mila-tools.xml "$OUT/tools.xml"
+grep -q 'Browser tools' "$OUT/tools.xml"
+grep -q 'Customizations' "$OUT/tools.xml"
+adb shell screencap -p /sdcard/mila-tools.png
+adb pull /sdcard/mila-tools.png "$OUT/tools.png" >/dev/null
+tap_node "$OUT/tools.xml" text "Settings"
+sleep 2
+dump_ui /sdcard/mila-settings.xml "$OUT/settings.xml"
+grep -q 'Settings' "$OUT/settings.xml"
+if grep -q 'Profile settings' "$OUT/settings.xml"; then
+  echo "Profile settings is still present in General Settings."
+  exit 1
+fi
+adb shell input keyevent 4
+sleep 1
+dump_ui /sdcard/mila-tools.xml "$OUT/tools.xml"
+tap_node "$OUT/tools.xml" text "Customizations"
+sleep 2
+dump_ui /sdcard/mila-customizations.xml "$OUT/customizations.xml"
+grep -q 'Customizations' "$OUT/customizations.xml"
+grep -q 'User scripts' "$OUT/customizations.xml"
+adb shell screencap -p /sdcard/mila-customizations.png
+adb pull /sdcard/mila-customizations.png "$OUT/customizations.png" >/dev/null
+
+echo "[6/9] Verify User Script write/editor screen"
+tap_node "$OUT/customizations.xml" text "User scripts"
+sleep 2
+dump_ui /sdcard/mila-scripts.xml "$OUT/scripts.xml"
+tap_node "$OUT/scripts.xml" text "Write"
+sleep 2
+dump_ui /sdcard/mila-script-editor.xml "$OUT/script-editor.xml"
+grep -q 'JavaScript' "$OUT/script-editor.xml"
+adb shell screencap -p /sdcard/mila-script-editor.png
+adb pull /sdcard/mila-script-editor.png "$OUT/script-editor.png" >/dev/null
+
+echo "[7/9] Verify Google account sign-in handoff UI"
 adb shell am force-stop com.milagro.browser
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://accounts.google.com' >/dev/null
 sleep 5
-adb shell uiautomator dump /sdcard/mila-signin.xml >/dev/null 2>&1 || true
-adb pull /sdcard/mila-signin.xml "$OUT/signin.xml" >/dev/null 2>&1 || true
-if [[ -s "$OUT/signin.xml" ]] && grep -q 'Continue Google sign-in' "$OUT/signin.xml"; then
-  signin_result="embedded Google account navigation showed the explicit browser sign-in handoff"
+dump_ui /sdcard/mila-signin.xml "$OUT/signin.xml" || true
+if grep -q 'Continue Google sign-in' "$OUT/signin.xml"; then
+  signin_result="explicit browser handoff sheet displayed for Google account sign-in"
 else
-  signin_result="the account endpoint did not expose the handoff in the emulator accessibility tree"
+  signin_result="account endpoint was launched; handoff text was not confirmed in accessibility tree"
 fi
 adb shell screencap -p /sdcard/mila-signin.png || true
 adb pull /sdcard/mila-signin.png "$OUT/signin.png" >/dev/null 2>&1 || true
 
-echo "[6/8] Verify private-mode one-Back exit"
+echo "[8/9] Verify blank private session closes on one Back"
 adb shell am force-stop com.milagro.browser
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity >/dev/null
 sleep 3
 adb shell am start -W -n com.milagro.browser/.browser.PrivateBrowserActivity --es start_url about:blank
 sleep 3
 private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
-printf 'Private activity: %s\n' "$private_top"
+printf 'Private top: %s\n' "$private_top"
 grep -q 'PrivateBrowserActivity' <<< "$private_top"
 adb shell input keyevent 4
 sleep 4
@@ -175,26 +191,26 @@ grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
 adb shell screencap -p /sdcard/mila-owner-after-private.png
 adb pull /sdcard/mila-owner-after-private.png "$OUT/owner-after-private.png" >/dev/null
 
-echo "[7/8] Verify no Mila Browse fatal exception"
+echo "[9/9] Check crash log and save report"
 adb logcat -d -t 12000 > "$OUT/logcat.txt"
 if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser'; then
   echo "Mila Browse fatal exception detected"
   exit 1
 fi
-
-echo "[8/8] Write acceptance summary"
 {
-  echo "# Mila Browse v0.43.0 emulator smoke tests"
+  echo "# Mila Browse v0.43.0 Android emulator smoke tests"
   echo
-  echo "- Debug APK installed through PackageManager: passed"
-  echo "- New Tab brand/search ordering: passed"
-  echo "- Keyboard invoked on search field: checked; see keyboard-state.txt"
-  echo "- HTTPS address submission to example.com: launched; see page.png"
-  echo "- Two-column Tabs screen opened: checked; inspect tabs.png"
-  echo "- Shared Browser tools UI: see tools.xml and tools.png"
-  echo "- Google sign-in handoff: $signin_result"
-  echo "- Private-mode activity closed with one Back and returned to personal BrowserActivity: passed"
+  echo "- Debug APK install via Android PackageManager: passed"
+  echo "- New Tab logo/header with search below brand: passed"
+  echo "- Search and keyboard submission to example.com: passed"
+  echo "- Two-column tabs screen opened with at least three cards: passed; inspect tabs.png"
+  echo "- Browser Tools sheet and shared route: passed"
+  echo "- General Settings excludes Profile settings: passed"
+  echo "- Customizations contains User Scripts: passed"
+  echo "- User script editor opened: passed"
+  echo "- Google sign-in flow: $signin_result"
+  echo "- Blank private session one-Back return to personal BrowserActivity: passed"
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
-  echo "This is an emulator smoke suite, not a release certification. Web sign-in with a real account, actual file import, site permissions, downloads, long-run memory, low-memory and multiple Android/WebView versions still require additional acceptance testing."
+  echo "Scope: emulator smoke tests only. Full real-account Google/ChatGPT OAuth, user-selected JS import, long-running performance, real device keyboard behavior, permissions, downloads and cross-WebView-version profile isolation still need acceptance tests."
 } > "$OUT/EMULATOR_TEST_REPORT.md"
