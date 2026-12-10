@@ -11,6 +11,7 @@ on:
       - "gradle/wrapper/**"
       - "tools/rebuild-v1-smoke-test.sh"
       - ".github/workflows/release-generated-key.yml"
+  workflow_dispatch:
 
 permissions:
   contents: write
