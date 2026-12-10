@@ -63,6 +63,43 @@ jobs:
           test -d "$RUNNER_TEMP/mila-decompilation/jadx/sources/defpackage"
           test -s "$RUNNER_TEMP/mila-decompilation/apktool/AndroidManifest.xml"
 
+      - name: Retry JADX with safe fallback output
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find baseline -maxdepth 1 -type f -name 'MilaBrowse-v0.42.0-release-signed*.apk' -print -quit)"
+          test -s "$APK"
+          curl --fail --location --retry 3 \
+            https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip \
+            --output "$RUNNER_TEMP/jadx-1.5.7.zip"
+          mkdir -p "$RUNNER_TEMP/jadx"
+          unzip -q "$RUNNER_TEMP/jadx-1.5.7.zip" -d "$RUNNER_TEMP/jadx"
+          ROOT="$RUNNER_TEMP/mila-decompilation"
+          mkdir -p "$ROOT/jadx-safe"
+          set +e
+          "$RUNNER_TEMP/jadx/bin/jadx" \
+            --threads-count 2 \
+            -d "$ROOT/jadx-safe" \
+            "$APK" > "$ROOT/JADX_SAFE_LOG.txt" 2>&1
+          jadx_status=$?
+          set -e
+          source_count="$(find "$ROOT/jadx-safe/sources" -type f -name '*.java' 2>/dev/null | wc -l | tr -d ' ')"
+          invalid_count="$(grep -RIl '??' "$ROOT/jadx-safe/sources" --include='*.java' 2>/dev/null | wc -l | tr -d ' ')"
+          {
+            echo "# JADX safe-mode retry"
+            echo
+            echo "- JADX exit code: $jadx_status"
+            echo "- Java source files: $source_count"
+            echo "- Files containing unresolved `??` placeholders: $invalid_count"
+          } > "$ROOT/JADX_SAFE_STATUS.md"
+          if [[ "$source_count" -gt 0 && "$invalid_count" -lt 14 ]]; then
+            rm -rf "$ROOT/jadx"
+            mv "$ROOT/jadx-safe" "$ROOT/jadx"
+            echo "Used JADX fallback output with fewer unresolved placeholders."
+          else
+            echo "Retained previous partial output because safe-mode output was not better."
+          fi
+
       - name: Reconstruct Android project layout
         shell: bash
         run: |
