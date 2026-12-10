@@ -69,14 +69,24 @@ data class MilaPalette(
 )
 
 val milaPalettes = listOf(
-    MilaPalette("Ocean", 0xFF4285F4),
-    MilaPalette("Sage", 0xFF34A853),
-    MilaPalette("Rose", 0xFFEA4335),
-    MilaPalette("Amber", 0xFFFBBC05),
-    MilaPalette("Lavender", 0xFF7C75D8),
-    MilaPalette("Slate", 0xFF64748B),
-    MilaPalette("Mint", 0xFF10B981),
-    MilaPalette("Coral", 0xFFF97316),
-    MilaPalette("Teal", 0xFF0891B2),
-    MilaPalette("Plum", 0xFFA855F7)
+    MilaPalette("Ocean", 0xFF4285F4L),
+    MilaPalette("Sage", 0xFF34A853L),
+    MilaPalette("Rose", 0xFFEA4335L),
+    MilaPalette("Amber", 0xFFFBBC05L),
+    MilaPalette("Lavender", 0xFF7C75D8L),
+    MilaPalette("Slate", 0xFF64748BL),
+    MilaPalette("Mint", 0xFF10B981L),
+    MilaPalette("Coral", 0xFFF97316L),
+    MilaPalette("Teal", 0xFF0891B2L),
+    MilaPalette("Plum", 0xFFA855F7L),
+    MilaPalette("Sky", 0xFF0EA5E9L),
+    MilaPalette("Forest", 0xFF16834AL),
+    MilaPalette("Cranberry", 0xFFBE3455L),
+    MilaPalette("Citrus", 0xFF9AAB24L),
+    MilaPalette("Indigo", 0xFF4F46E5L),
+    MilaPalette("Orchid", 0xFFBE5AA5L),
+    MilaPalette("Copper", 0xFFB86A3CL),
+    MilaPalette("Ice", 0xFF4AA6BCL),
+    MilaPalette("Midnight", 0xFF334155L),
+    MilaPalette("Peach", 0xFFE58C72L)
 )
