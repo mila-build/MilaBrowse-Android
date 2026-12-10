@@ -154,6 +154,60 @@ def main() -> None:
         "default app animation preference off",
     )
 
+    # Default preference values do not replace values already stored
+    # by an older install. Migrate the existing global setting exactly once.
+    animation_migration_old = """    iput-object p1, p0, Lcom/milagro/browser/browser/BrowserActivity;->x:Lbn;
+
+    .line 10
+    .line 11
+    const-string v0, "theme_mode"
+"""
+    animation_migration_new = """    iput-object p1, p0, Lcom/milagro/browser/browser/BrowserActivity;->x:Lbn;
+
+    const-string v2, "mila_navigation_animation_migrated"
+
+    const-string v5, "false"
+
+    invoke-virtual {p1, v2, v5}, Lbn;->B(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v6
+
+    const-string v2, "true"
+
+    invoke-virtual {v6, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-nez v2, :cond_mila_animation_migrated
+
+    const-string v2, "app_animations"
+
+    const-string v5, "false"
+
+    invoke-virtual {p1, v2, v5}, Lbn;->y(Ljava/lang/String;Ljava/lang/String;)V
+
+    const-string v2, "mila_navigation_animation_migrated"
+
+    const-string v5, "true"
+
+    invoke-virtual {p1, v2, v5}, Lbn;->y(Ljava/lang/String;Ljava/lang/String;)V
+
+    :cond_mila_animation_migrated
+    .line 10
+    .line 11
+    const-string v0, "theme_mode"
+"""
+    source = replace_once(
+        source,
+        animation_migration_old,
+        animation_migration_new,
+        "one-time migration turns off existing app transitions on first updated launch",
+    )
+    if source.count(":cond_mila_animation_migrated") != 1:
+        raise SystemExit("Animation migration guard verification failed")
+    if source.count("mila_navigation_animation_migrated") != 3:
+        raise SystemExit("Animation migration marker verification failed")
+
     settings = args.smali_root / "gh.smali"
     if not settings.is_file():
         raise SystemExit(f"Settings screen smali not found: {settings}")
