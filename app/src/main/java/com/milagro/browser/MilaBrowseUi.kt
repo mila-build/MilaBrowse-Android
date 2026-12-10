@@ -526,6 +526,9 @@ private fun AddressToolbar(controller: BrowserController) {
         IconButton(onClick = { controller.navigateToScreen(MilaScreen.TABS) }) {
             Icon(Icons.Default.Tab, "Tabs")
         }
+        IconButton(onClick = { controller.sheet = MilaSheet.TOOLS }) {
+            Icon(Icons.Default.MoreVert, "Browser tools")
+        }
         if (!controller.privateMode) {
             IconButton(onClick = { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }) {
                 Icon(Icons.Default.Tune, "Customizations")
