@@ -556,22 +556,20 @@ class BrowserController(
         if (!privateMode) {
             val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
             profileIsolationAvailable = supported
-            if (tab.profileId != "personal") {
-                if (supported) {
-                    try {
-                        // Provision secondary profile storage before assigning it.
-                        // Personal deliberately remains on WebView's default profile so
-                        // an upgrade does not strand the user's existing cookies/data.
-                        ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName)
-                        WebViewCompat.setProfile(view, tab.webProfileName)
-                    } catch (_: Throwable) {
-                        profileIsolationAvailable = false
-                        isolatedProfileReady = false
-                    }
-                } else {
-                    // Never silently load a secondary profile in the shared default store.
-                    isolatedProfileReady = false
+            if (supported) {
+                try {
+                    // Reuse the same named profile store used by previous Mila builds,
+                    // including Personal, so existing cookies/site data remain available.
+                    ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName)
+                    WebViewCompat.setProfile(view, tab.webProfileName)
+                } catch (_: Throwable) {
+                    profileIsolationAvailable = false
+                    // A non-personal profile must never silently fall back to Personal.
+                    if (tab.profileId != "personal") isolatedProfileReady = false
                 }
+            } else if (tab.profileId != "personal") {
+                // Only the Personal profile may use WebView's default data store.
+                isolatedProfileReady = false
             }
         }
         view.settings.apply {
@@ -1115,7 +1113,7 @@ class BrowserController(
         val origin = originOf(tab.url)
         if (origin.isBlank()) return
         try {
-            val profile = if (!privateMode && tab.profileId != "personal" && profileIsolationAvailable) {
+            val profile = if (!privateMode && profileIsolationAvailable) {
                 ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName)
             } else null
             val storage = profile?.webStorage ?: WebStorage.getInstance()
