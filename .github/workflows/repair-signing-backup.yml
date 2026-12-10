@@ -54,9 +54,9 @@ jobs:
           for name in ("KEYSTORE_PASSWORD.txt", "KEY_ALIAS.txt"):
               path = base / name
               value = path.read_bytes()
-              if not value.endswith(b"\\\\n"):
+              if not value.endswith(b"\\n"):
                   raise SystemExit(f"{name}: unexpected original format")
-              value = value[:-2] + b"\\n"
+              value = value[:-2] + b"\n"
               path.write_bytes(value)
               path.chmod(0o600)
           password = (base / "KEYSTORE_PASSWORD.txt").read_text().strip()
@@ -91,7 +91,7 @@ jobs:
           RECOVERED="$(openssl x509 -in recovery-fixed/recovered-certificate.pem -noout -fingerprint -sha256)"
           PUBLISHED="$(openssl x509 -in published/MilaBrowse-v0.43.0-signing-certificate.pem -noout -fingerprint -sha256)"
           test "$RECOVERED" = "$PUBLISHED"
-          printf '%s\\n' "Recovery keystore certificate matches the release APK signer." > recovery-fixed/VALIDATION.txt
+          printf '%s\n' "Recovery keystore certificate matches the release APK signer." > recovery-fixed/VALIDATION.txt
           cp published/MilaBrowse-v0.43.0-signing-certificate.pem recovery-fixed/MilaBrowse-v0.43.0-signing-certificate.pem
           zip -qr MilaBrowse-v0.43.0-signing-recovery-corrected.zip recovery-fixed/
 
