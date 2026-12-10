@@ -75,7 +75,8 @@ internal object UserScriptMatcher {
             pattern.forEach { character ->
                 when (character) {
                     '*' -> append(".*")
-                    '?' -> append('.')
+                    // URL query delimiters are literal in match patterns.
+                    '?' -> append(Regex.escape("?"))
                     else -> append(Regex.escape(character.toString()))
                 }
             }
