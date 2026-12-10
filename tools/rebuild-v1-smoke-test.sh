@@ -110,12 +110,15 @@ adb shell dumpsys input_method > "$OUT/input-method.txt" 2>&1 || true
 adb shell input text 'example.com'
 adb shell input keyevent 66
 sleep 10
+# Capture the actual rendered WebView surface before accessibility assertions.
+adb shell screencap -p /sdcard/mila-page.png
+adb pull /sdcard/mila-page.png "$OUT/page.png" >/dev/null
 dump_ui /sdcard/mila-page.xml "$OUT/page.xml"
-grep -q 'Example Domain' "$OUT/page.xml"
 if grep -q 'Page couldn.t load' "$OUT/page.xml"; then
   echo "Search navigation displayed the WebView error state."
   exit 1
 fi
+grep -q 'https://example.com/' "$OUT/page.xml"
 grep -q 'Customizations' "$OUT/page.xml"
 grep -q 'Reload' "$OUT/page.xml"
 grep -q 'Tabs' "$OUT/page.xml"
@@ -123,8 +126,18 @@ if [[ "$(grep -o 'Browser tools' "$OUT/page.xml" | wc -l)" -ne 1 ]]; then
   echo "Expected exactly one shared Browser Tools entry on the loaded-page toolbar."
   exit 1
 fi
-adb shell screencap -p /sdcard/mila-page.png
-adb pull /sdcard/mila-page.png "$OUT/page.png" >/dev/null
+
+# Older Android WebViews may expose no DOM accessibility children to uiautomator.
+# Verify the page title from the native tab card and keep the actual page screenshot
+# for visual inspection instead of requiring website text in the WebView XML tree.
+tap_node "$OUT/page.xml" desc "Tabs"
+sleep 2
+dump_ui /sdcard/mila-page-tabs.xml "$OUT/page-tabs.xml"
+grep -q 'Example Domain' "$OUT/page-tabs.xml"
+adb shell screencap -p /sdcard/mila-page-tabs.png
+adb pull /sdcard/mila-page-tabs.png "$OUT/page-tabs.png" >/dev/null
+tap_node "$OUT/page-tabs.xml" desc "Done"
+sleep 2
 
 echo "[4/9] Verify two-column tab switcher with multiple tab cards"
 tap_node "$OUT/page.xml" desc "Tabs"
