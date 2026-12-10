@@ -340,9 +340,11 @@ class BrowserController(
     }
 
     fun handleBack(): Boolean {
-        if (sheet != MilaSheet.NONE) {
-            sheet = MilaSheet.NONE
-            return true
+        when (sheet) {
+            MilaSheet.SITE_PERMISSION -> { denySitePermission(); return true }
+            MilaSheet.CLOSE_TAB -> { cancelCloseTab(); return true }
+            MilaSheet.NONE -> Unit
+            else -> { sheet = MilaSheet.NONE; return true }
         }
         if (screen == MilaScreen.SCRIPTS && isScriptEditorOpen) {
             isScriptEditorOpen = false
@@ -743,9 +745,19 @@ class BrowserController(
     ) {
         if (requestCode != WEB_PERMISSION_REQUEST) return
         val grantMap = permissions.zip(grantResults.toList()).toMap()
-        val granted = pendingRuntimePermissions.all { permission ->
-            androidx.core.content.ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED ||
-                grantMap[permission] == PackageManager.PERMISSION_GRANTED
+        val granted = if (pendingPermissionDescription == "Location") {
+            listOf(
+                android.Manifest.permission.ACCESS_FINE_LOCATION,
+                android.Manifest.permission.ACCESS_COARSE_LOCATION
+            ).any { permission ->
+                androidx.core.content.ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED ||
+                    grantMap[permission] == PackageManager.PERMISSION_GRANTED
+            }
+        } else {
+            pendingRuntimePermissions.all { permission ->
+                androidx.core.content.ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED ||
+                    grantMap[permission] == PackageManager.PERMISSION_GRANTED
+            }
         }
         finishSitePermissionDecision(granted)
     }
@@ -1015,6 +1027,12 @@ class BrowserController(
     fun setToolbarDensity(value: String) { toolbarDensity = value; persistSetting("toolbarDensity", value) }
 
     fun dispose() {
+        fileChooserCallback?.onReceiveValue(null)
+        fileChooserCallback = null
+        pendingPermissionRequest?.deny()
+        pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", false, false)
+        pendingPermissionRequest = null
+        pendingGeoCallback = null
         webViews.values.toList().forEach { view ->
             try {
                 view.stopLoading()
