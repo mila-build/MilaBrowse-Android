@@ -151,8 +151,6 @@ class BrowserController(
 
     fun navigateToScreen(target: MilaScreen) {
         screen = target
-        if (target == MilaScreen.BROWSER) {
-        }
     }
 
     fun openSiteInformation() {
