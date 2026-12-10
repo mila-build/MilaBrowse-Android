@@ -177,15 +177,33 @@ fi
 adb shell screencap -p /sdcard/mila-signin.png || true
 adb pull /sdcard/mila-signin.png "$OUT/signin.png" >/dev/null 2>&1 || true
 
-echo "[8/9] Verify blank private session closes on one Back"
+echo "[8/9] Verify closing an active private tab restores the remaining page"
 adb shell am force-stop com.milagro.browser
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity >/dev/null
 sleep 3
-adb shell am start -W -n com.milagro.browser/.browser.PrivateBrowserActivity --es start_url about:blank
-sleep 3
+adb shell am start -W -n com.milagro.browser/.browser.PrivateBrowserActivity --es start_url https://example.com
+sleep 7
+dump_ui /sdcard/mila-private-page.xml "$OUT/private-page.xml"
+tap_node "$OUT/private-page.xml" desc "Tabs"
+sleep 2
+dump_ui /sdcard/mila-private-tabs-2.xml "$OUT/private-tabs-2.xml"
+grep -q '2 open' "$OUT/private-tabs-2.xml"
+# The most recent private tab is first in the two-column grid; close it.
+tap_node "$OUT/private-tabs-2.xml" desc "Close tab"
+sleep 2
+dump_ui /sdcard/mila-private-close-confirm.xml "$OUT/private-close-confirm.xml"
+tap_node "$OUT/private-close-confirm.xml" text "Close tab"
+sleep 2
+dump_ui /sdcard/mila-private-tabs-1.xml "$OUT/private-tabs-1.xml"
+grep -q '1 open' "$OUT/private-tabs-1.xml"
+tap_node "$OUT/private-tabs-1.xml" desc "Done"
+sleep 4
+dump_ui /sdcard/mila-private-after-close.xml "$OUT/private-after-close.xml"
+grep -q 'example.com' "$OUT/private-after-close.xml"
 private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
-printf 'Private top: %s\n' "$private_top"
+printf 'Private top after closing one tab: %s\n' "$private_top"
 grep -q 'PrivateBrowserActivity' <<< "$private_top"
+# With one private page remaining, Back must exit to the original personal activity.
 adb shell input keyevent 4
 sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
