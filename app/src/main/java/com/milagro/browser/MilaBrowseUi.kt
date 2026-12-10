@@ -424,13 +424,23 @@ private fun NewTabPage(controller: BrowserController) {
             QuickAction(Icons.Default.History, "History") { controller.navigateToScreen(MilaScreen.HISTORY) }
             QuickAction(Icons.Default.Tab, "Tabs") { controller.navigateToScreen(MilaScreen.TABS) }
             QuickAction(Icons.Default.Tune, "Customize") { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }
-            QuickAction(Icons.Default.MoreVert, "Tools") { controller.sheet = MilaSheet.TOOLS }
         }
-        if (controller.privateMode) {
-            TextButton(onClick = { controller.exitPrivateMode() }) {
-                Icon(Icons.Default.VisibilityOff, null)
-                Spacer(Modifier.width(7.dp))
-                Text("Close private mode")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { controller.sheet = MilaSheet.TOOLS }) {
+                Icon(Icons.Default.MoreVert, null)
+                Spacer(Modifier.width(6.dp))
+                Text("Browser tools")
+            }
+            if (controller.privateMode) {
+                TextButton(onClick = { controller.exitPrivateMode() }) {
+                    Icon(Icons.Default.VisibilityOff, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Close private mode")
+                }
             }
         }
         Spacer(Modifier.weight(1f))
@@ -504,8 +514,10 @@ private fun AddressToolbar(controller: BrowserController) {
         IconButton(onClick = { controller.navigateToScreen(MilaScreen.TABS) }) {
             Icon(Icons.Default.Tab, "Tabs")
         }
-        IconButton(onClick = { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }) {
-            Icon(Icons.Default.Tune, "Customizations")
+        if (!controller.privateMode) {
+            IconButton(onClick = { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }) {
+                Icon(Icons.Default.Tune, "Customizations")
+            }
         }
         IconButton(onClick = { controller.sheet = MilaSheet.TOOLS }) {
             Icon(Icons.Default.MoreVert, "Browser tools")
