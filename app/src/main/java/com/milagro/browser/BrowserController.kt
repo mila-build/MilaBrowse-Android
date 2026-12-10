@@ -130,7 +130,7 @@ class BrowserController(
     fun tabsForCurrentProfile(): List<BrowserTab> =
         tabs.filter { it.profileId == activeProfileId && it.isPrivate == privateMode }
 
-    fun setScreen(target: MilaScreen) {
+    fun navigateToScreen(target: MilaScreen) {
         screen = target
         if (target == MilaScreen.BROWSER) {
             addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
@@ -1018,15 +1018,15 @@ class BrowserController(
         editor.apply()
     }
 
-    fun setDarkMode(value: Boolean) { darkMode = value; persistSetting("darkMode", value) }
-    fun setDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
+    fun updateDarkMode(value: Boolean) { darkMode = value; persistSetting("darkMode", value) }
+    fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
     fun setAnimations(value: Boolean) { animationsEnabled = value; persistSetting("animationsEnabled", value) }
     fun setPreviews(value: Boolean) { showTabPreviews = value; persistSetting("showTabPreviews", value) }
     fun setConfirmClose(value: Boolean) { confirmCloseTabs = value; persistSetting("confirmCloseTabs", value) }
-    fun setAccentStrength(value: String) { accentStrength = value; persistSetting("accentStrength", value) }
+    fun updateAccentStrength(value: String) { accentStrength = value; persistSetting("accentStrength", value) }
     fun setPalette(value: Int) { paletteIndex = value.coerceIn(0, milaPalettes.lastIndex); persistSetting("paletteIndex", paletteIndex) }
-    fun setSearchEngine(value: String) { searchEngine = value; persistSetting("searchEngine", value) }
-    fun setToolbarDensity(value: String) { toolbarDensity = value; persistSetting("toolbarDensity", value) }
+    fun updateSearchEngine(value: String) { searchEngine = value; persistSetting("searchEngine", value) }
+    fun updateToolbarDensity(value: String) { toolbarDensity = value; persistSetting("toolbarDensity", value) }
 
     fun dispose() {
         fileChooserCallback?.onReceiveValue(null)
