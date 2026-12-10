@@ -114,7 +114,7 @@ done
 adb shell screencap -p /sdcard/mila-tabs.png
 adb pull /sdcard/mila-tabs.png "$OUT/tabs.png" >/dev/null
 # Ensure three different tab cards are represented in the semantic tree.
-if [[ "$(grep -o 'New tab' "$OUT/tabs-1.xml" | wc -l)" -lt 3 ]]; then
+if [[ "$(grep -o 'New tab' "$OUT/tabs-1.xml" | wc -l)" -lt 6 ]]; then
   echo "Expected at least three new-tab cards in the tab overview."
   exit 1
 fi
@@ -140,6 +140,9 @@ if grep -q 'Profile settings' "$OUT/settings.xml"; then
   exit 1
 fi
 adb shell input keyevent 4
+sleep 1
+dump_ui /sdcard/mila-browser.xml "$OUT/browser-again.xml"
+tap_node "$OUT/browser-again.xml" desc "Browser tools"
 sleep 1
 dump_ui /sdcard/mila-tools.xml "$OUT/tools.xml"
 tap_node "$OUT/tools.xml" text "Customizations"
