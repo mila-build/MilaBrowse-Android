@@ -229,7 +229,152 @@ jobs:
           script: |
             set -euo pipefail
             adb wait-for-device
-            adb install "$RUNNER_TEMP/mila-smoke-signed.apk"
+            # Let Android's package manager finish booting before install.
+            for attempt in $(seq 1 60); do
+              if adb shell getprop sys.boot_completed | tr -d '\\r' | grep -q '^1
+            adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity --ez mila.private true
+            sleep 8
+            # First Back clears a non-blank private page; second Back exits private mode.
+            adb shell input keyevent 4
+            sleep 2
+            adb shell input keyevent 4
+            sleep 5
+            resumed_after_exit="$(adb shell dumpsys activity activities | tr -d '\r' | grep -E 'mResumedActivity|topResumedActivity' | tail -n 3 || true)"
+            printf 'Resumed after private exit: %s\n' "$resumed_after_exit"
+            if ! printf '%s' "$resumed_after_exit" | grep -q 'com.milagro.browser/.browser.BrowserActivity'; then
+              echo "BrowserActivity did not return to the owner profile after private exit."
+              adb shell dumpsys activity activities | tail -n 100
+              exit 1
+            fi
+            # A third Back must now leave the normal-mode about:blank page and finish
+            # the Activity. If the second Back was still in private mode, the Activity
+            # would remain resumed after this third Back.
+            adb shell input keyevent 4
+            sleep 4
+            resumed_after_normal_back="$(adb shell dumpsys activity activities | tr -d '\r' | grep -E 'mResumedActivity|topResumedActivity' | tail -n 3 || true)"
+            printf 'Resumed after normal-mode Back: %s\n' "$resumed_after_normal_back"
+            if printf '%s' "$resumed_after_normal_back" | grep -q 'com.milagro.browser/.browser.BrowserActivity'; then
+              echo "The browser remained resumed after the expected normal-mode Back; private exit may not have completed."
+              adb shell dumpsys activity activities | tail -n 100
+              exit 1
+            fi
+            pid="$(adb shell pidof com.milagro.browser | tr -d '\r' || true)"
+            adb logcat -d -t 5000 > analysis/EMULATOR_LOGCAT.txt
+            if grep -q "FATAL EXCEPTION" analysis/EMULATOR_LOGCAT.txt; then
+              echo "A fatal Android exception occurred during the private-mode exit test."
+              exit 1
+            fi
+            {
+              echo "# Android 10 private-mode exit smoke test"
+              echo
+              echo "- APK install: passed"
+              echo "- Launch directly into private mode: passed"
+              echo "- First Back: blanked the private page if it was non-blank"
+              echo "- Second Back: returned to the personal owner-profile Activity"
+              echo "- Third Back: closed the personal about:blank Activity"
+              echo "- Fatal exception in test logcat: none"
+              echo "- App process after activity close: ${pid:-not running}"
+              echo
+              echo "This is a basic emulator smoke test, not a full UI acceptance test."
+            } > analysis/EMULATOR_PRIVATE_EXIT_REPORT.md
+            adb shell screencap -p /sdcard/mila-private-exit.png || true
+            adb pull /sdcard/mila-private-exit.png analysis/EMULATOR_PRIVATE_EXIT.png || true
+
+      - name: Record emulator smoke-test outcome
+        if: always()
+        shell: bash
+        env:
+          SMOKE_OUTCOME: ${{ steps.private_exit_smoke.outcome }}
+        run: |
+          mkdir -p analysis
+          {
+            echo "# Emulator smoke-test outcome"
+            echo
+            echo "- GitHub Actions step outcome: ${SMOKE_OUTCOME:-unknown}"
+            if [[ "${SMOKE_OUTCOME:-}" == "success" ]]; then
+              echo "- The Android 10 private-mode exit smoke-test script completed successfully."
+            elif [[ "${SMOKE_OUTCOME:-}" == "failure" ]]; then
+              echo "- Emulator boot or the private-mode runtime test failed. Inspect the Actions log; this does not negate the successful Apktool rebuild."
+            else
+              echo "- No runtime test result was produced."
+            fi
+          } > analysis/EMULATOR_CI_OUTCOME.md
+
+      - name: Download pinned JADX
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip \
+            --output "$RUNNER_TEMP/jadx-1.5.7.zip"
+          mkdir -p "$RUNNER_TEMP/jadx"
+          unzip -q "$RUNNER_TEMP/jadx-1.5.7.zip" -d "$RUNNER_TEMP/jadx"
+
+      - name: Decompile DEX classes (best effort)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p analysis/jadx
+          set +e
+          "$RUNNER_TEMP/jadx/bin/jadx" \
+            --show-bad-code \
+            --threads-count 2 \
+            -d analysis/jadx \
+            baseline/MilaBrowse-v0.42.0-release-signed.apk \
+            > analysis/JADX_LOG.txt 2>&1
+          jadx_status=$?
+          set -e
+          source_count="$(find analysis/jadx -type f -name '*.java' | wc -l | tr -d ' ')"
+          {
+            echo "# JADX decompilation status"
+            echo
+            echo "- JADX exit code: $jadx_status"
+            echo "- Decompiled Java files emitted: $source_count"
+            echo "- Non-zero exit can indicate individual obfuscated/unsupported classes; partial output is retained for review."
+          } > analysis/JADX_STATUS.md
+          if [[ "$source_count" -eq 0 ]]; then
+            cat analysis/JADX_LOG.txt
+            exit 1
+          fi
+
+      - name: Write recovery limitations
+        run: |
+          cat > analysis/DECOMPILATION-NOTES.md <<'EOF'
+          # Decompilation notes
+
+          This output is a reverse-engineering aid, not the original Android Studio project.
+
+          - JADX produces Java-like source from DEX bytecode; it does not restore original Kotlin source, comments, Gradle files or project history.
+          - Apktool decodes the binary manifest, resources and smali code.
+          - Generated, inlined, optimized or obfuscated code may not decompile cleanly.
+          - Review package boundaries, Kotlin metadata, Compose generated classes, dependencies and Android component declarations before reconstructing the Gradle project.
+          - The original APK is retained unchanged under baseline/.
+          EOF
+
+      - name: Upload decoded project analysis
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.42.0-decompilation
+          path: analysis/
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 14
+ \
+                && adb shell service check package 2>&1 | grep -q 'found'; then
+                break
+              fi
+              sleep 3
+            done
+            adb shell cmd package list packages >/dev/null
+            install_ok=0
+            for attempt in 1 2 3; do
+              if adb install --no-incremental -r "$RUNNER_TEMP/mila-smoke-signed.apk"; then
+                install_ok=1
+                break
+              fi
+              echo "Non-incremental APK install attempt $attempt failed; retrying after package-manager check."
+              adb shell service check package || true
+              sleep 10
+            done
+            test "$install_ok" -eq 1
             adb logcat -c
             adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity --ez mila.private true
             sleep 8
