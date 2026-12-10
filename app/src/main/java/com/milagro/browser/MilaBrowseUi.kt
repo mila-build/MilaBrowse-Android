@@ -200,7 +200,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     MilaScreen.BROWSER -> BrowserScreen(controller)
                     MilaScreen.TABS -> TabsScreen(
                         controller = controller,
-                        onProfiles = { controller.setScreen(MilaScreen.PROFILES) },
+                        onProfiles = { controller.navigateToScreen(MilaScreen.PROFILES) },
                         onCreateProfile = {
                             editProfileId = null
                             profileNameDraft = ""
@@ -288,7 +288,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         controller.updateProfile(editProfileId!!, profileNameDraft, selectedColor)
                     }
                     createProfileDialog = false
-                    controller.setScreen(MilaScreen.TABS)
+                    controller.navigateToScreen(MilaScreen.TABS)
                 }
             )
         }
@@ -391,9 +391,9 @@ private fun NewTabPage(controller: BrowserController) {
         )
         Spacer(Modifier.height(22.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") { controller.setScreen(MilaScreen.BOOKMARKS) }
-            QuickAction(Icons.Default.History, "History") { controller.setScreen(MilaScreen.HISTORY) }
-            QuickAction(Icons.Default.Tab, "Tabs") { controller.setScreen(MilaScreen.TABS) }
+            QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
+            QuickAction(Icons.Default.History, "History") { controller.navigateToScreen(MilaScreen.HISTORY) }
+            QuickAction(Icons.Default.Tab, "Tabs") { controller.navigateToScreen(MilaScreen.TABS) }
         }
         Spacer(Modifier.weight(1f))
         Row(
@@ -431,7 +431,7 @@ private fun AddressToolbar(controller: BrowserController) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        IconButton(onClick = { if (!controller.goBack()) controller.setScreen(MilaScreen.TABS) }) {
+        IconButton(onClick = { if (!controller.goBack()) controller.navigateToScreen(MilaScreen.TABS) }) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
         }
         Surface(
@@ -481,7 +481,7 @@ private fun AddressToolbar(controller: BrowserController) {
         IconButton(onClick = { controller.reload() }) {
             Icon(Icons.Default.Refresh, "Reload")
         }
-        IconButton(onClick = { controller.setScreen(MilaScreen.TABS) }) {
+        IconButton(onClick = { controller.navigateToScreen(MilaScreen.TABS) }) {
             Icon(Icons.Default.Tab, "Tabs")
         }
         IconButton(onClick = { controller.openTools() }) {
@@ -578,7 +578,7 @@ private fun TabsScreen(
             }
             IconButton(onClick = { controller.createTab() }) { Icon(Icons.Default.Add, "New tab") }
             IconButton(onClick = onProfiles) { Icon(Icons.Default.Person, "Profiles") }
-            IconButton(onClick = { controller.setScreen(MilaScreen.BROWSER) }) { Icon(Icons.Default.Close, "Done") }
+            IconButton(onClick = { controller.navigateToScreen(MilaScreen.BROWSER) }) { Icon(Icons.Default.Close, "Done") }
         }
         if (!controller.privateMode) {
             Row(
@@ -757,7 +757,7 @@ private fun ProfilesScreen(
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader("Profiles", "Same Mila Browse tools, with a separate profile store where supported") {
-            controller.setScreen(MilaScreen.TABS)
+            controller.navigateToScreen(MilaScreen.TABS)
         }
         if (!controller.profileIsolationAvailable) {
             Surface(
@@ -862,10 +862,10 @@ private fun ProfileDialog(
 @Composable
 private fun SettingsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Settings", "Browser behavior and privacy") { controller.setScreen(MilaScreen.BROWSER) }
+        ScreenHeader("Settings", "Browser behavior and privacy") { controller.navigateToScreen(MilaScreen.BROWSER) }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             SectionTitle("Search")
-            SettingChoice("Search engine", controller.searchEngine, listOf("Google", "Bing", "DuckDuckGo", "Brave")) { controller.setSearchEngine(it) }
+            SettingChoice("Search engine", controller.searchEngine, listOf("Google", "Bing", "DuckDuckGo", "Brave")) { controller.updateSearchEngine(it) }
             SectionTitle("Privacy")
             SettingSwitch("Safe browsing", "Use the installed WebView's safe browsing support", true, enabled = false) { }
             SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
@@ -876,11 +876,11 @@ private fun SettingsScreen(controller: BrowserController) {
                 controller.notifyToast("Mila Browse keeps up to four WebViews active")
             }
             SectionTitle("Appearance")
-            SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::setDarkMode)
-            SettingSwitch("Dynamic palette", "Use your selected Mila accent color", controller.dynamicPalette, onChange = controller::setDynamicPalette)
-            SettingChoice("Accent strength", controller.accentStrength, listOf("Soft", "Medium", "Strong")) { controller.setAccentStrength(it) }
+            SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode)
+            SettingSwitch("Dynamic palette", "Use your selected Mila accent color", controller.dynamicPalette, onChange = controller::updateDynamicPalette)
+            SettingChoice("Accent strength", controller.accentStrength, listOf("Soft", "Medium", "Strong")) { controller.updateAccentStrength(it) }
             SectionTitle("Downloads")
-            SettingAction("Downloads", "View browser downloads", Icons.Default.Download) { controller.setScreen(MilaScreen.DOWNLOADS) }
+            SettingAction("Downloads", "View browser downloads", Icons.Default.Download) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
             SectionTitle("About")
             SettingAction("Mila Browse", "Version 0.43.0", Icons.Default.Info) { controller.notifyToast("Mila Browse") }
         }
@@ -890,11 +890,11 @@ private fun SettingsScreen(controller: BrowserController) {
 @Composable
 private fun CustomizationsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Customizations", "Browser appearance, controls and tools") { controller.setScreen(MilaScreen.BROWSER) }
+        ScreenHeader("Customizations", "Browser appearance, controls and tools") { controller.navigateToScreen(MilaScreen.BROWSER) }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             SectionTitle("Appearance")
-            SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::setDarkMode)
-            SettingSwitch("Dynamic palette", "Use the accent color across browser surfaces", controller.dynamicPalette, onChange = controller::setDynamicPalette)
+            SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode)
+            SettingSwitch("Dynamic palette", "Use the accent color across browser surfaces", controller.dynamicPalette, onChange = controller::updateDynamicPalette)
             SectionTitle("Mila palette")
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -915,16 +915,16 @@ private fun CustomizationsScreen(controller: BrowserController) {
                     }
                 }
             }
-            SettingChoice("Accent strength", controller.accentStrength, listOf("Soft", "Medium", "Strong")) { controller.setAccentStrength(it) }
+            SettingChoice("Accent strength", controller.accentStrength, listOf("Soft", "Medium", "Strong")) { controller.updateAccentStrength(it) }
             SectionTitle("Browser layout")
-            SettingChoice("Toolbar size", controller.toolbarDensity, listOf("Compact", "Comfortable")) { controller.setToolbarDensity(it) }
+            SettingChoice("Toolbar size", controller.toolbarDensity, listOf("Compact", "Comfortable")) { controller.updateToolbarDensity(it) }
             SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
             SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
             SectionTitle("Browser tools")
-            SettingAction("Bookmarks", "Saved pages", Icons.Default.Bookmark) { controller.setScreen(MilaScreen.BOOKMARKS) }
-            SettingAction("History", "Visited pages", Icons.Default.History) { controller.setScreen(MilaScreen.HISTORY) }
-            SettingAction("Downloads", "Downloaded files", Icons.Default.Download) { controller.setScreen(MilaScreen.DOWNLOADS) }
-            SettingAction("User scripts", "Write, import, edit and enable JavaScript", Icons.Default.Code) { controller.setScreen(MilaScreen.SCRIPTS) }
+            SettingAction("Bookmarks", "Saved pages", Icons.Default.Bookmark) { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
+            SettingAction("History", "Visited pages", Icons.Default.History) { controller.navigateToScreen(MilaScreen.HISTORY) }
+            SettingAction("Downloads", "Downloaded files", Icons.Default.Download) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
+            SettingAction("User scripts", "Write, import, edit and enable JavaScript", Icons.Default.Code) { controller.navigateToScreen(MilaScreen.SCRIPTS) }
             SettingAction("Tools layout", "Open the compact icon-driven browser tools panel", Icons.Default.Tune) { controller.openTools() }
         }
     }
@@ -952,7 +952,7 @@ private fun ScriptsScreen(controller: BrowserController) {
             if (controller.isScriptEditorOpen) {
                 controller.isScriptEditorOpen = false
                 controller.scriptEditorId = null
-            } else controller.setScreen(MilaScreen.CUSTOMIZATIONS)
+            } else controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS)
         }
         if (controller.isScriptEditorOpen) {
             Column(
@@ -1045,9 +1045,9 @@ private fun ScriptsScreen(controller: BrowserController) {
 @Composable
 private fun BookmarksScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Bookmarks", "Saved pages for this browser") { controller.setScreen(MilaScreen.BROWSER) }
+        ScreenHeader("Bookmarks", "Saved pages for this browser") { controller.navigateToScreen(MilaScreen.BROWSER) }
         if (controller.bookmarks.isEmpty()) {
-            EmptyState("No bookmarks", "Save a page using Browser tools", Icons.Default.BookmarkBorder) { controller.setScreen(MilaScreen.BROWSER) }
+            EmptyState("No bookmarks", "Save a page using Browser tools", Icons.Default.BookmarkBorder) { controller.navigateToScreen(MilaScreen.BROWSER) }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(controller.bookmarks, key = { it.id }) { item ->
@@ -1061,9 +1061,9 @@ private fun BookmarksScreen(controller: BrowserController) {
 @Composable
 private fun HistoryScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("History", "Recent pages from this profile") { controller.setScreen(MilaScreen.BROWSER) }
+        ScreenHeader("History", "Recent pages from this profile") { controller.navigateToScreen(MilaScreen.BROWSER) }
         if (controller.history.isEmpty()) {
-            EmptyState("No history", "Pages you visit will appear here", Icons.Default.History) { controller.setScreen(MilaScreen.BROWSER) }
+            EmptyState("No history", "Pages you visit will appear here", Icons.Default.History) { controller.navigateToScreen(MilaScreen.BROWSER) }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(controller.history, key = { it.id }) { item ->
@@ -1080,9 +1080,9 @@ private fun HistoryScreen(controller: BrowserController) {
 @Composable
 private fun DownloadsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Downloads", "Files saved by Mila Browse") { controller.setScreen(MilaScreen.BROWSER) }
+        ScreenHeader("Downloads", "Files saved by Mila Browse") { controller.navigateToScreen(MilaScreen.BROWSER) }
         if (controller.downloads.isEmpty()) {
-            EmptyState("No downloads", "Files you download will appear here", Icons.Default.Download) { controller.setScreen(MilaScreen.BROWSER) }
+            EmptyState("No downloads", "Files you download will appear here", Icons.Default.Download) { controller.navigateToScreen(MilaScreen.BROWSER) }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(controller.downloads, key = { it.id }) { item ->
@@ -1116,16 +1116,16 @@ private fun ToolsSheet(controller: BrowserController) {
         Spacer(Modifier.height(14.dp))
         val tools = listOf(
             ToolItem("New tab", Icons.Default.Add) { controller.sheet = MilaSheet.NONE; controller.createTab() },
-            ToolItem("Tabs", Icons.Default.Tab) { controller.sheet = MilaSheet.NONE; controller.setScreen(MilaScreen.TABS) },
-            ToolItem("Bookmarks", Icons.Default.BookmarkBorder) { controller.sheet = MilaSheet.NONE; controller.setScreen(MilaScreen.BOOKMARKS) },
-            ToolItem("History", Icons.Default.History) { controller.sheet = MilaSheet.NONE; controller.setScreen(MilaScreen.HISTORY) },
-            ToolItem("Downloads", Icons.Default.Download) { controller.sheet = MilaSheet.NONE; controller.setScreen(MilaScreen.DOWNLOADS) },
+            ToolItem("Tabs", Icons.Default.Tab) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.TABS) },
+            ToolItem("Bookmarks", Icons.Default.BookmarkBorder) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.BOOKMARKS) },
+            ToolItem("History", Icons.Default.History) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.HISTORY) },
+            ToolItem("Downloads", Icons.Default.Download) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.DOWNLOADS) },
             ToolItem("Site info", Icons.Default.Info) { controller.sheet = MilaSheet.NONE; controller.openSiteInformation() },
             ToolItem("Find", Icons.Default.FindInPage) { controller.sheet = MilaSheet.FIND_IN_PAGE },
-            ToolItem("Customizations", Icons.Default.Tune) { controller.sheet = MilaSheet.NONE; controller.setScreen(MilaScreen.CUSTOMIZATIONS) },
-            ToolItem("Settings", Icons.Default.Settings) { controller.sheet = MilaSheet.NONE; controller.setScreen(MilaScreen.SETTINGS) },
-            ToolItem("User scripts", Icons.Default.Code) { controller.sheet = MilaSheet.NONE; controller.setScreen(MilaScreen.SCRIPTS) },
-            ToolItem("Profiles", Icons.Default.Person) { controller.sheet = MilaSheet.NONE; controller.setScreen(MilaScreen.PROFILES) },
+            ToolItem("Customizations", Icons.Default.Tune) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) },
+            ToolItem("Settings", Icons.Default.Settings) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.SETTINGS) },
+            ToolItem("User scripts", Icons.Default.Code) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.SCRIPTS) },
+            ToolItem("Profiles", Icons.Default.Person) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.PROFILES) },
             ToolItem("Private mode", Icons.Default.VisibilityOff) { controller.sheet = MilaSheet.NONE; controller.openPrivateMode() }
         )
         LazyVerticalGrid(
