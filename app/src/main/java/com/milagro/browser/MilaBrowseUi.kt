@@ -210,25 +210,39 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .imePadding()
             ) {
-                when (controller.screen) {
-                    MilaScreen.BROWSER -> BrowserScreen(controller)
-                    MilaScreen.TABS -> TabsScreen(
-                        controller = controller,
-                        onProfiles = { controller.navigateToScreen(MilaScreen.PROFILES) },
-                        onCreateProfile = { controller.openProfileEditor(null) },
-                        onEditProfile = { profile -> controller.openProfileEditor(profile) }
-                    )
-                    MilaScreen.PROFILES -> ProfilesScreen(
-                        controller = controller,
-                        onCreate = { controller.openProfileEditor(null) },
-                        onEdit = { profile -> controller.openProfileEditor(profile) }
-                    )
-                    MilaScreen.SETTINGS -> SettingsScreen(controller)
-                    MilaScreen.CUSTOMIZATIONS -> CustomizationsScreen(controller)
-                    MilaScreen.SCRIPTS -> ScriptsScreen(controller)
-                    MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
-                    MilaScreen.HISTORY -> HistoryScreen(controller)
-                    MilaScreen.DOWNLOADS -> DownloadsScreen(controller)
+                Box(Modifier.fillMaxSize()) {
+                    // Keep the browser surface mounted underneath every destination.
+                    // This preserves WebView surfaces, page state and keyboard focus
+                    // when users move between Browser, Tabs, Profiles and Settings.
+                    BrowserScreen(controller)
+
+                    if (controller.screen != MilaScreen.BROWSER) {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = scheme.background
+                        ) {
+                            when (controller.screen) {
+                                MilaScreen.BROWSER -> Unit
+                                MilaScreen.TABS -> TabsScreen(
+                                    controller = controller,
+                                    onProfiles = { controller.navigateToScreen(MilaScreen.PROFILES) },
+                                    onCreateProfile = { controller.openProfileEditor(null) },
+                                    onEditProfile = { profile -> controller.openProfileEditor(profile) }
+                                )
+                                MilaScreen.PROFILES -> ProfilesScreen(
+                                    controller = controller,
+                                    onCreate = { controller.openProfileEditor(null) },
+                                    onEdit = { profile -> controller.openProfileEditor(profile) }
+                                )
+                                MilaScreen.SETTINGS -> SettingsScreen(controller)
+                                MilaScreen.CUSTOMIZATIONS -> CustomizationsScreen(controller)
+                                MilaScreen.SCRIPTS -> ScriptsScreen(controller)
+                                MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
+                                MilaScreen.HISTORY -> HistoryScreen(controller)
+                                MilaScreen.DOWNLOADS -> DownloadsScreen(controller)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -273,10 +287,18 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
 @Composable
 private fun BrowserScreen(controller: BrowserController) {
     val tab = controller.activeTab
+    LaunchedEffect(tab?.id, tab?.url) {
+        if (tab != null && tab.url != "about:blank") controller.ensureWebView(tab.id)
+    }
+
     if (tab == null || tab.url == "about:blank") {
-        NewTabPage(controller)
+        Box(Modifier.fillMaxSize()) {
+            BrowserWebViewLayer(controller, Modifier.fillMaxSize())
+            NewTabPage(controller)
+        }
         return
     }
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AddressToolbar(controller)
         if (tab.loading) {
@@ -291,26 +313,11 @@ private fun BrowserScreen(controller: BrowserController) {
         }
         Box(
             Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .background(if (controller.darkMode) Color(0xFF111512) else MilaBackground)
         ) {
-            key(tab.id, tab.rendererGeneration) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { _ ->
-                        controller.obtainWebView(tab.id).apply {
-                            setBackgroundColor(
-                                if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18)
-                                else android.graphics.Color.rgb(248, 250, 248)
-                            )
-                        }
-                    },
-                    update = { view ->
-                        view.visibility = android.view.View.VISIBLE
-                    },
-                    onRelease = { view -> controller.captureTabPreview(tab.id, view) }
-                )
-            }
+            BrowserWebViewLayer(controller, Modifier.fillMaxSize())
             if (!tab.errorMessage.isNullOrBlank()) {
                 Surface(
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(14.dp),
@@ -328,6 +335,45 @@ private fun BrowserScreen(controller: BrowserController) {
                         TextButton(onClick = { controller.reload() }) { Text("Reload") }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * WebViews are attached once and kept in this stable Compose layer. Only the active
+ * page is visible; destination screens are composed above BrowserScreen rather than
+ * removing the AndroidView and attempting to reattach a released View later.
+ */
+@Composable
+private fun BrowserWebViewLayer(
+    controller: BrowserController,
+    modifier: Modifier = Modifier
+) {
+    val activeTab = controller.activeTab
+    val visibleTabId = if (
+        controller.screen == MilaScreen.BROWSER &&
+        activeTab?.url != null &&
+        activeTab.url != "about:blank"
+    ) controller.activeTabId else ""
+
+    Box(modifier) {
+        controller.webViewTabIds.toList().forEach { tabId ->
+            val tab = controller.tabs.firstOrNull { it.id == tabId } ?: return@forEach
+            val visible = tabId == visibleTabId
+            key(tabId, tab.rendererGeneration) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { _ ->
+                        controller.obtainWebView(tabId).apply {
+                            setBackgroundColor(controller.webSurfaceColor)
+                            visibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                        }
+                    },
+                    update = { view ->
+                        view.visibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                    }
+                )
             }
         }
     }
@@ -472,9 +518,6 @@ private fun AddressToolbar(controller: BrowserController) {
             IconButton(onClick = { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }) {
                 Icon(Icons.Default.Tune, "Customizations")
             }
-        }
-        IconButton(onClick = { controller.sheet = MilaSheet.TOOLS }) {
-            Icon(Icons.Default.MoreVert, "Browser tools")
         }
         if (controller.privateMode) {
             IconButton(onClick = { controller.exitPrivateMode() }) {
@@ -1196,7 +1239,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         Box(
                             modifier = Modifier
                                 .padding(horizontal = 4.dp)
-                                .size(width = 68.dp, height = 38.dp)
+.size(width = 88.dp, height = 40.dp)
                                 .clip(RoundedCornerShape(22.dp))
                                 .background(Color(palette.color.toInt()))
                                 .then(
@@ -1214,7 +1257,6 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                             }
                         }
                     }
-                    repeat(3 - rowPalettes.size) { Spacer(Modifier.width(76.dp)) }
                 }
             }
         }
