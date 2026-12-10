@@ -24,12 +24,12 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
 concurrency:
   group: mila-v043-clean-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -58,48 +58,13 @@ jobs:
           test -s "$ANDROID_HOME/platforms/android-37.1/android.jar"
           test -x "$ANDROID_HOME/build-tools/36.0.0/aapt"
 
-      - name: Download and verify Gradle 9.6.0
+      - name: Verify committed Gradle wrapper
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip -o "$RUNNER_TEMP/gradle-9.6.0-bin.zip"
-          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip.sha256 -o "$RUNNER_TEMP/gradle-9.6.0.sha256"
-          expected="$(tr -d '[:space:]' < "$RUNNER_TEMP/gradle-9.6.0.sha256")"
-          if [[ ! "$expected" =~ ^[a-fA-F0-9]{64}$ ]]; then
-            echo "Unexpected Gradle checksum format."
-            cat "$RUNNER_TEMP/gradle-9.6.0.sha256"
-            exit 1
-          fi
-          echo "$expected  $RUNNER_TEMP/gradle-9.6.0-bin.zip" | sha256sum --check -
-          unzip -q "$RUNNER_TEMP/gradle-9.6.0-bin.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-9.6.0/bin" >> "$GITHUB_PATH"
-
-      - name: Generate Gradle Wrapper
-        shell: bash
-        run: |
-          set -euo pipefail
-          gradle wrapper --gradle-version 9.6.0 --distribution-type bin
-          chmod +x gradlew
+          test -s gradle/wrapper/gradle-wrapper.jar
+          test -s gradle/wrapper/gradle-wrapper.properties
           ./gradlew --version
-
-      - name: Commit Gradle Wrapper for Android Studio
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if [[ -n "$(git status --porcelain -- gradlew gradlew.bat gradle/wrapper)" ]]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add gradlew gradlew.bat gradle/wrapper
-            git commit -m "build: add verified Gradle 9.6 wrapper"
-            # The branch may advance while Gradle is being configured. Rebase the
-            # wrapper commit on the latest main before pushing to avoid stale-checkout
-            # non-fast-forward failures.
-            git fetch origin main
-            git rebase origin/main
-            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
-          fi
 
       - name: Compile, lint and run unit tests
         shell: bash
