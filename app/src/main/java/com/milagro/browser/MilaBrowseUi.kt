@@ -19,18 +19,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -64,7 +61,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
@@ -72,7 +68,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -108,7 +103,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -130,7 +124,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private val MilaBackground = Color(0xFFF8FAF8)
 private val MilaSurface = Color(0xFFFFFFFF)
@@ -138,18 +131,46 @@ private val MilaText = Color(0xFF202124)
 private val MilaMuted = Color(0xFF687078)
 private val MilaStroke = Color(0xFFE4E9E7)
 
+private fun softenAccent(color: Color, amount: Float): Color {
+    val blend = amount.coerceIn(0f, 0.35f)
+    return Color(
+        red = color.red + (1f - color.red) * blend,
+        green = color.green + (1f - color.green) * blend,
+        blue = color.blue + (1f - color.blue) * blend,
+        alpha = color.alpha
+    )
+}
+
+private fun blendColor(base: Color, accent: Color, amount: Float): Color {
+    val blend = amount.coerceIn(0f, 1f)
+    return Color(
+        red = base.red * (1f - blend) + accent.red * blend,
+        green = base.green * (1f - blend) + accent.green * blend,
+        blue = base.blue * (1f - blend) + accent.blue * blend,
+        alpha = base.alpha
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val context = LocalContext.current
-    val accent = Color(milaPalettes[controller.paletteIndex.coerceIn(0, milaPalettes.lastIndex)].color.toInt())
+    val baseAccent = Color(milaPalettes[controller.paletteIndex.coerceIn(0, milaPalettes.lastIndex)].color.toInt())
+    val accentSoftening = when (controller.accentStrength) {
+        "Soft" -> 0.22f
+        "Medium" -> 0.10f
+        else -> 0f
+    }
+    val accent = softenAccent(baseAccent, accentSoftening)
+    val lightVariant = if (controller.dynamicPalette) blendColor(Color(0xFFF1F4F2), accent, 0.10f) else Color(0xFFF1F4F2)
+    val darkVariant = if (controller.dynamicPalette) blendColor(Color(0xFF252D29), accent, 0.17f) else Color(0xFF252D29)
     val scheme = if (controller.darkMode) {
         darkColorScheme(
             primary = accent,
             secondary = accent,
             background = Color(0xFF111512),
             surface = Color(0xFF1B211E),
-            surfaceVariant = Color(0xFF252D29),
+            surfaceVariant = darkVariant,
             onPrimary = Color.White,
             onSurface = Color(0xFFEAF0EC),
             onBackground = Color(0xFFEAF0EC)
@@ -160,14 +181,13 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             secondary = accent,
             background = MilaBackground,
             surface = MilaSurface,
-            surfaceVariant = Color(0xFFF1F4F2),
+            surfaceVariant = lightVariant,
             onPrimary = Color.White,
             onSurface = MilaText,
             onBackground = MilaText
         )
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
     var createProfileDialog by rememberSaveable { mutableStateOf(false) }
     var editProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     var profileNameDraft by rememberSaveable { mutableStateOf("") }
@@ -264,7 +284,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(max = if (controller.sheet == MilaSheet.TOOLS) 560.dp else 640.dp)
+                        .heightIn(max = 640.dp)
                 ) {
                     SharedSheetContent(controller)
                 }
@@ -362,7 +382,7 @@ private fun NewTabPage(controller: BrowserController) {
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 22.dp),
+            .padding(horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.weight(0.6f))
@@ -389,32 +409,18 @@ private fun NewTabPage(controller: BrowserController) {
             placeholder = "Search or enter address",
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(Modifier.height(22.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Spacer(Modifier.height(20.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
             QuickAction(Icons.Default.History, "History") { controller.navigateToScreen(MilaScreen.HISTORY) }
             QuickAction(Icons.Default.Tab, "Tabs") { controller.navigateToScreen(MilaScreen.TABS) }
+            QuickAction(Icons.Default.Tune, "Customize") { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }
         }
         Spacer(Modifier.weight(1f))
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                controller.activeProfile?.name ?: if (controller.privateMode) "Private" else "Personal",
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.58f),
-                fontSize = 12.sp
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                IconButton(onClick = { controller.openTools() }) {
-                    Icon(Icons.Default.MoreVert, "Browser tools", tint = MaterialTheme.colorScheme.onBackground)
-                }
-                IconButton(onClick = { controller.createTab() }) {
-                    Icon(Icons.Default.Add, "New tab", tint = MaterialTheme.colorScheme.onBackground)
-                }
-            }
-        }
     }
 }
 
@@ -423,11 +429,12 @@ private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
     var query by rememberSaveable(tab.id, tab.url) { mutableStateOf(tab.url) }
     val keyboard = LocalSoftwareKeyboardController.current
+    val compactToolbar = controller.toolbarDensity == "Compact"
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = if (compactToolbar) 4.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -452,7 +459,7 @@ private fun AddressToolbar(controller: BrowserController) {
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it; controller.addressText = it },
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp).heightIn(min = 42.dp),
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp).heightIn(min = if (compactToolbar) 36.dp else 44.dp),
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
@@ -484,8 +491,8 @@ private fun AddressToolbar(controller: BrowserController) {
         IconButton(onClick = { controller.navigateToScreen(MilaScreen.TABS) }) {
             Icon(Icons.Default.Tab, "Tabs")
         }
-        IconButton(onClick = { controller.openTools() }) {
-            Icon(Icons.Default.MoreVert, "Browser tools")
+        IconButton(onClick = { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }) {
+            Icon(Icons.Default.Tune, "Customizations")
         }
     }
 }
@@ -862,25 +869,15 @@ private fun ProfileDialog(
 @Composable
 private fun SettingsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Settings", "Browser behavior and privacy") { controller.navigateToScreen(MilaScreen.BROWSER) }
+        ScreenHeader("Settings", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             SectionTitle("Search")
             SettingChoice("Search engine", controller.searchEngine, listOf("Google", "Bing", "DuckDuckGo", "Brave")) { controller.updateSearchEngine(it) }
             SectionTitle("Privacy")
-            SettingSwitch("Safe browsing", "Use the installed WebView's safe browsing support", true, enabled = false) { }
             SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
-            SettingAction("Clear current site data", "Remove cookies and storage for this site", Icons.Default.Security) { controller.openSiteInformation() }
-            SectionTitle("Performance")
-            SettingSwitch("Navigation animations", "Off by default to avoid flashing transitions", controller.animationsEnabled, onChange = controller::setAnimations)
-            SettingAction("Memory", "Keep active pages; release older inactive WebViews", Icons.Default.Speed) {
-                controller.notifyToast("Mila Browse keeps up to four WebViews active")
-            }
-            SectionTitle("Appearance")
-            SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode)
-            SettingSwitch("Dynamic palette", "Use your selected Mila accent color", controller.dynamicPalette, onChange = controller::updateDynamicPalette)
-            SettingChoice("Accent strength", controller.accentStrength, listOf("Soft", "Medium", "Strong")) { controller.updateAccentStrength(it) }
+            SettingAction("Current site data", "", Icons.Default.Security) { controller.openSiteInformation() }
             SectionTitle("Downloads")
-            SettingAction("Downloads", "View browser downloads", Icons.Default.Download) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
+            SettingAction("Downloads", "", Icons.Default.Download) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
             SectionTitle("About")
             SettingAction("Mila Browse", "Version 0.43.0", Icons.Default.Info) { controller.notifyToast("Mila Browse") }
         }
@@ -890,11 +887,11 @@ private fun SettingsScreen(controller: BrowserController) {
 @Composable
 private fun CustomizationsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Customizations", "Browser appearance, controls and tools") { controller.navigateToScreen(MilaScreen.BROWSER) }
+        ScreenHeader("Customizations", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             SectionTitle("Appearance")
             SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode)
-            SettingSwitch("Dynamic palette", "Use the accent color across browser surfaces", controller.dynamicPalette, onChange = controller::updateDynamicPalette)
+            SettingSwitch("Dynamic palette", null, controller.dynamicPalette, onChange = controller::updateDynamicPalette)
             SectionTitle("Mila palette")
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -907,7 +904,7 @@ private fun CustomizationsScreen(controller: BrowserController) {
                             .padding(horizontal = 5.dp)
                             .size(width = 36.dp, height = 42.dp)
                             .clip(RoundedCornerShape(22.dp))
-                            .background(Color(palette.color))
+                            .background(Color(palette.color.toInt()))
                             .clickable { controller.setPalette(index) },
                         contentAlignment = Alignment.Center
                     ) {
@@ -919,13 +916,16 @@ private fun CustomizationsScreen(controller: BrowserController) {
             SectionTitle("Browser layout")
             SettingChoice("Toolbar size", controller.toolbarDensity, listOf("Compact", "Comfortable")) { controller.updateToolbarDensity(it) }
             SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
-            SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
-            SectionTitle("Browser tools")
-            SettingAction("Bookmarks", "Saved pages", Icons.Default.Bookmark) { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
-            SettingAction("History", "Visited pages", Icons.Default.History) { controller.navigateToScreen(MilaScreen.HISTORY) }
-            SettingAction("Downloads", "Downloaded files", Icons.Default.Download) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
-            SettingAction("User scripts", "Write, import, edit and enable JavaScript", Icons.Default.Code) { controller.navigateToScreen(MilaScreen.SCRIPTS) }
-            SettingAction("Tools layout", "Open the compact icon-driven browser tools panel", Icons.Default.Tune) { controller.openTools() }
+            SectionTitle("Browser actions")
+            SettingAction("Tabs and profiles", "", Icons.Default.Tab) { controller.navigateToScreen(MilaScreen.TABS) }
+            SettingAction("Bookmarks", "", Icons.Default.Bookmark) { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
+            SettingAction("History", "", Icons.Default.History) { controller.navigateToScreen(MilaScreen.HISTORY) }
+            SettingAction("Downloads", "", Icons.Default.Download) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
+            SettingAction("Current site", "", Icons.Default.Info) { controller.openSiteInformation() }
+            SettingAction("Find in page", "", Icons.Default.FindInPage) { controller.sheet = MilaSheet.FIND_IN_PAGE }
+            SettingAction("User scripts", "", Icons.Default.Code) { controller.navigateToScreen(MilaScreen.SCRIPTS) }
+            SettingAction("Private browsing", "", Icons.Default.VisibilityOff) { controller.openPrivateMode() }
+            SettingAction("Settings", "", Icons.Default.Settings) { controller.navigateToScreen(MilaScreen.SETTINGS) }
         }
     }
 }
@@ -1047,7 +1047,7 @@ private fun BookmarksScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader("Bookmarks", "Saved pages for this browser") { controller.navigateToScreen(MilaScreen.BROWSER) }
         if (controller.bookmarks.isEmpty()) {
-            EmptyState("No bookmarks", "Save a page using Browser tools", Icons.Default.BookmarkBorder) { controller.navigateToScreen(MilaScreen.BROWSER) }
+            EmptyState("No bookmarks", "Saved pages will appear here", Icons.Default.BookmarkBorder) { controller.navigateToScreen(MilaScreen.BROWSER) }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(controller.bookmarks, key = { it.id }) { item ->
@@ -1098,7 +1098,6 @@ private fun DownloadsScreen(controller: BrowserController) {
 @Composable
 private fun SharedSheetContent(controller: BrowserController) {
     when (controller.sheet) {
-        MilaSheet.TOOLS -> ToolsSheet(controller)
         MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
         MilaSheet.GOOGLE_SIGN_IN -> GoogleSignInSheet(controller)
         MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
@@ -1109,57 +1108,7 @@ private fun SharedSheetContent(controller: BrowserController) {
     }
 }
 
-@Composable
-private fun ToolsSheet(controller: BrowserController) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp)) {
-        Text("Browser tools", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(14.dp))
-        val tools = listOf(
-            ToolItem("New tab", Icons.Default.Add) { controller.sheet = MilaSheet.NONE; controller.createTab() },
-            ToolItem("Tabs", Icons.Default.Tab) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.TABS) },
-            ToolItem("Bookmarks", Icons.Default.BookmarkBorder) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.BOOKMARKS) },
-            ToolItem("History", Icons.Default.History) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.HISTORY) },
-            ToolItem("Downloads", Icons.Default.Download) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.DOWNLOADS) },
-            ToolItem("Site info", Icons.Default.Info) { controller.sheet = MilaSheet.NONE; controller.openSiteInformation() },
-            ToolItem("Find", Icons.Default.FindInPage) { controller.sheet = MilaSheet.FIND_IN_PAGE },
-            ToolItem("Customizations", Icons.Default.Tune) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) },
-            ToolItem("Settings", Icons.Default.Settings) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.SETTINGS) },
-            ToolItem("User scripts", Icons.Default.Code) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.SCRIPTS) },
-            ToolItem("Profiles", Icons.Default.Person) { controller.sheet = MilaSheet.NONE; controller.navigateToScreen(MilaScreen.PROFILES) },
-            ToolItem("Private mode", Icons.Default.VisibilityOff) { controller.sheet = MilaSheet.NONE; controller.openPrivateMode() }
-        )
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            modifier = Modifier.fillMaxWidth().heightIn(max = 445.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            gridItems(tools, key = { it.label }) { item ->
-                Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { item.action() }
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(vertical = 14.dp, horizontal = 4.dp)
-                        .fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(item.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(25.dp))
-                    Spacer(Modifier.height(7.dp))
-                    Text(item.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                }
-            }
-        }
-        if (controller.privateMode) {
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = { controller.sheet = MilaSheet.NONE; controller.exitPrivateMode() }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Close, null)
-                Spacer(Modifier.width(6.dp))
-                Text("Close private mode")
-            }
-        }
-    }
-}
+
 
 @Composable
 private fun SiteInfoSheet(controller: BrowserController) {
@@ -1282,7 +1231,6 @@ private fun FindSheet(controller: BrowserController) {
     }
 }
 
-private data class ToolItem(val label: String, val icon: ImageVector, val action: () -> Unit)
 
 @Composable
 private fun ScreenHeader(title: String, subtitle: String, onBack: () -> Unit) {
@@ -1293,7 +1241,9 @@ private fun ScreenHeader(title: String, subtitle: String, onBack: () -> Unit) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = 24.sp)
-            Text(subtitle, color = MilaMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, color = MilaMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -1370,7 +1320,7 @@ private fun SettingChoice(
 }
 
 @Composable
-private fun SettingAction(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
+private fun SettingAction(title: String, subtitle: String?, icon: ImageVector, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1384,7 +1334,7 @@ private fun SettingAction(title: String, subtitle: String, icon: ImageVector, on
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = MilaMuted, fontSize = 11.sp)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, color = MilaMuted, fontSize = 11.sp)
         }
         Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = MilaMuted, modifier = Modifier.size(18.dp))
     }

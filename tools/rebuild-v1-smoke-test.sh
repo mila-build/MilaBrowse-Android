@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APK_PATH="\${1:?Pass app-debug.apk}"
+APK_PATH="${1:?Pass app-debug.apk}"
 OUT="rebuild-evidence"
 mkdir -p "$OUT"
 
@@ -95,6 +95,11 @@ adb shell input text 'example.com'
 adb shell input keyevent 66
 sleep 10
 dump_ui /sdcard/mila-page.xml "$OUT/page.xml"
+grep -q 'Customizations' "$OUT/page.xml"
+if grep -q 'Browser tools' "$OUT/page.xml"; then
+  echo "Obsolete Browser tools action is still present in the page toolbar."
+  exit 1
+fi
 adb shell screencap -p /sdcard/mila-page.png
 adb pull /sdcard/mila-page.png "$OUT/page.png" >/dev/null
 
@@ -119,19 +124,29 @@ if [[ "$(grep -o 'New tab' "$OUT/tabs-1.xml" | wc -l)" -lt 6 ]]; then
   exit 1
 fi
 
-echo "[5/9] Verify shared Browser tools, Settings and Customizations"
-# Return to the home/new-tab page; the browser tools surface is the same shared sheet.
+echo "[5/9] Verify direct Customizations access and clean Settings categories"
+# Open Customizations directly from the clean New Tab page; no overflow menu remains.
 tap_node "$OUT/tabs-1.xml" desc "Done"
 sleep 2
-dump_ui /sdcard/mila-home-tools.xml "$OUT/home-tools.xml"
-tap_node "$OUT/home-tools.xml" desc "Browser tools"
+dump_ui /sdcard/mila-home-customize.xml "$OUT/home-customize.xml"
+if grep -q 'Browser tools' "$OUT/home-customize.xml"; then
+  echo "Obsolete Browser tools menu is still present on the root page."
+  exit 1
+fi
+tap_node "$OUT/home-customize.xml" text "Customize"
 sleep 2
-dump_ui /sdcard/mila-tools.xml "$OUT/tools.xml"
-grep -q 'Browser tools' "$OUT/tools.xml"
-grep -q 'Customizations' "$OUT/tools.xml"
-adb shell screencap -p /sdcard/mila-tools.png
-adb pull /sdcard/mila-tools.png "$OUT/tools.png" >/dev/null
-tap_node "$OUT/tools.xml" text "Settings"
+dump_ui /sdcard/mila-customizations-entry.xml "$OUT/customizations-entry.xml"
+grep -q 'Customizations' "$OUT/customizations-entry.xml"
+# The Settings route is near the bottom of the scrollable Customizations page.
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+for attempt in 1 2 3; do
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+done
+dump_ui /sdcard/mila-customizations-scrolled.xml "$OUT/customizations-scrolled.xml"
+tap_node "$OUT/customizations-scrolled.xml" text "Settings"
 sleep 2
 dump_ui /sdcard/mila-settings.xml "$OUT/settings.xml"
 grep -q 'Settings' "$OUT/settings.xml"
@@ -139,22 +154,27 @@ if grep -q 'Profile settings' "$OUT/settings.xml"; then
   echo "Profile settings is still present in General Settings."
   exit 1
 fi
+adb shell screencap -p /sdcard/mila-settings.png
+adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
 adb shell input keyevent 4
 sleep 1
 dump_ui /sdcard/mila-browser.xml "$OUT/browser-again.xml"
-tap_node "$OUT/browser-again.xml" desc "Browser tools"
+tap_node "$OUT/browser-again.xml" text "Customize"
 sleep 1
-dump_ui /sdcard/mila-tools.xml "$OUT/tools.xml"
-tap_node "$OUT/tools.xml" text "Customizations"
-sleep 2
 dump_ui /sdcard/mila-customizations.xml "$OUT/customizations.xml"
 grep -q 'Customizations' "$OUT/customizations.xml"
-grep -q 'User scripts' "$OUT/customizations.xml"
+# User scripts is a lower Browser actions item, so reveal that section before asserting it.
+for attempt in 1 2 3; do
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+done
+dump_ui /sdcard/mila-customizations-actions.xml "$OUT/customizations-actions.xml"
+grep -q 'User scripts' "$OUT/customizations-actions.xml"
 adb shell screencap -p /sdcard/mila-customizations.png
 adb pull /sdcard/mila-customizations.png "$OUT/customizations.png" >/dev/null
 
 echo "[6/9] Verify User Script write/editor screen"
-tap_node "$OUT/customizations.xml" text "User scripts"
+tap_node "$OUT/customizations-actions.xml" text "User scripts"
 sleep 2
 dump_ui /sdcard/mila-scripts.xml "$OUT/scripts.xml"
 tap_node "$OUT/scripts.xml" text "Write"
@@ -177,15 +197,43 @@ fi
 adb shell screencap -p /sdcard/mila-signin.png || true
 adb pull /sdcard/mila-signin.png "$OUT/signin.png" >/dev/null 2>&1 || true
 
-echo "[8/9] Verify blank private session closes on one Back"
+echo "[8/9] Verify closing the active private tab restores the remaining page"
 adb shell am force-stop com.milagro.browser
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity >/dev/null
 sleep 3
-adb shell am start -W -n com.milagro.browser/.browser.PrivateBrowserActivity --es start_url about:blank
-sleep 3
+adb shell am start -W -n com.milagro.browser/.browser.PrivateBrowserActivity --es start_url https://example.com >/dev/null
+sleep 7
 private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'Private top: %s\n' "$private_top"
 grep -q 'PrivateBrowserActivity' <<< "$private_top"
+dump_ui /sdcard/mila-private-page.xml "$OUT/private-page.xml"
+tap_node "$OUT/private-page.xml" desc "Tabs"
+sleep 2
+dump_ui /sdcard/mila-private-tabs-1.xml "$OUT/private-tabs-1.xml"
+grep -q '1 open' "$OUT/private-tabs-1.xml"
+tap_node "$OUT/private-tabs-1.xml" desc "New tab"
+sleep 2
+dump_ui /sdcard/mila-private-newtab.xml "$OUT/private-newtab.xml"
+tap_node "$OUT/private-newtab.xml" desc "Tabs"
+sleep 2
+dump_ui /sdcard/mila-private-tabs-2.xml "$OUT/private-tabs-2.xml"
+grep -q '2 open' "$OUT/private-tabs-2.xml"
+# Close the active, newest private tab from the two-column preview grid.
+tap_node "$OUT/private-tabs-2.xml" desc "Close tab"
+sleep 2
+dump_ui /sdcard/mila-private-close-confirm.xml "$OUT/private-close-confirm.xml"
+tap_node "$OUT/private-close-confirm.xml" text "Close tab"
+sleep 2
+dump_ui /sdcard/mila-private-tabs-remaining.xml "$OUT/private-tabs-remaining.xml"
+grep -q '1 open' "$OUT/private-tabs-remaining.xml"
+tap_node "$OUT/private-tabs-remaining.xml" desc "Done"
+sleep 4
+dump_ui /sdcard/mila-private-after-close.xml "$OUT/private-after-close.xml"
+grep -q 'example.com' "$OUT/private-after-close.xml"
+private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
+printf 'Private activity after closing a tab: %s\n' "$private_top"
+grep -q 'PrivateBrowserActivity' <<< "$private_top"
+# With the original page restored, one Back should exit private mode to personal browsing.
 adb shell input keyevent 4
 sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
@@ -207,12 +255,12 @@ fi
   echo "- New Tab logo/header with search below brand: passed"
   echo "- Search and keyboard submission to example.com: passed"
   echo "- Two-column tabs screen opened with at least three cards: passed; inspect tabs.png"
-  echo "- Browser Tools sheet and shared route: passed"
+  echo "- Direct Customizations access without the obsolete Browser tools menu: passed"
   echo "- General Settings excludes Profile settings: passed"
   echo "- Customizations contains User Scripts: passed"
   echo "- User script editor opened: passed"
   echo "- Google sign-in flow: $signin_result"
-  echo "- Blank private session one-Back return to personal BrowserActivity: passed"
+  echo "- Closing the active private tab restores the remaining page; Back exits to personal BrowserActivity: passed"
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
   echo "Scope: emulator smoke tests only. Full real-account Google/ChatGPT OAuth, user-selected JS import, long-running performance, real device keyboard behavior, permissions, downloads and cross-WebView-version profile isolation still need acceptance tests."

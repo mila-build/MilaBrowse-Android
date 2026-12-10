@@ -93,7 +93,7 @@ jobs:
           disable-linux-hw-accel: false
           disable-animations: true
           emulator-boot-timeout: 600
-          script: bash tools/rebuild-v1-smoke-test.sh "$GITHUB_WORKSPACE/emulator-input/app-debug.apk"
+          script: bash tools/rebuild-v1-smoke-test.sh "$GITHUB_WORKSPACE/emulator-input/app/build/outputs/apk/debug/app-debug.apk"
 
       - name: Upload API ${{ matrix.api }} test evidence
         if: always()
@@ -139,8 +139,6 @@ jobs:
           set -euo pipefail
           test -n "$MILA_RELEASE_KEYSTORE_BASE64" || { echo "Missing repository secret MILA_RELEASE_KEYSTORE_BASE64"; exit 1; }
           test -n "$MILA_RELEASE_KEYSTORE_PASSWORD" || { echo "Missing repository secret MILA_RELEASE_KEYSTORE_PASSWORD"; exit 1; }
-          test -n "$MILA_RELEASE_KEY_ALIAS" || { echo "Missing repository secret MILA_RELEASE_KEY_ALIAS"; exit 1; }
-          test -n "$MILA_RELEASE_KEY_PASSWORD" || { echo "Missing repository secret MILA_RELEASE_KEY_PASSWORD"; exit 1; }
           KEYSTORE="$RUNNER_TEMP/mila-browse-release.jks"
           printf '%s' "$MILA_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
           test -s "$KEYSTORE"
