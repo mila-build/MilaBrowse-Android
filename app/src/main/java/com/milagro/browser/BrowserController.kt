@@ -238,7 +238,17 @@ class BrowserController(
         destroyWebView(tab.id, true)
         tabs.removeAll { it.id == tabId }
         if (privateMode) {
-            if (tabs.isEmpty()) exitPrivateMode()
+            if (tabs.isEmpty()) {
+                exitPrivateMode()
+                return
+            }
+            // A private tab may be closed while other private tabs remain.
+            // Never leave activeTabId pointing at the removed tab.
+            if (activeTabId == tabId) {
+                val next = tabs.first()
+                activeTabId = next.id
+                addressText = next.url.takeUnless { it == "about:blank" }.orEmpty()
+            }
             return
         }
         if (tabs.isEmpty()) createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
