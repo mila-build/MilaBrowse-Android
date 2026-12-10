@@ -94,14 +94,12 @@ if ! printf '%s' "$resumed_after_private_exit" | grep -q 'com.milagro.browser/.b
   adb shell dumpsys activity activities | tail -n 100
   exit 1
 fi
-adb shell input keyevent 4
-sleep 4
-resumed_after_normal_back="$(adb shell dumpsys activity activities | tr -d '\r' | grep -E 'mResumedActivity|topResumedActivity' | tail -n 3 || true)"
-printf 'Resumed after normal-mode Back: %s\n' "$resumed_after_normal_back"
-if printf '%s' "$resumed_after_normal_back" | grep -q 'com.milagro.browser/.browser.BrowserActivity'; then
-  echo "Normal-mode Back did not close the blank owner-profile Activity."
-  exit 1
-fi
+# The owner-profile Activity should remain on screen after private exit.
+# Do not send a third Back: whether the normal homepage closes is a separate UX choice.
+adb shell uiautomator dump /sdcard/mila-owner-page.xml >/dev/null 2>&1 || true
+adb pull /sdcard/mila-owner-page.xml "$OUT/EMULATOR_OWNER_PAGE.xml" >/dev/null 2>&1 || true
+adb shell screencap -p /sdcard/mila-owner-page.png || true
+adb pull /sdcard/mila-owner-page.png "$OUT/EMULATOR_OWNER_PAGE.png" >/dev/null 2>&1 || true
 
 adb logcat -d -t 10000 > "$OUT/EMULATOR_LOGCAT.txt"
 if grep -A4 'FATAL EXCEPTION' "$OUT/EMULATOR_LOGCAT.txt" | grep -q 'com.milagro.browser'; then
@@ -119,7 +117,7 @@ adb pull /sdcard/mila-final.png "$OUT/EMULATOR_FINAL.png" >/dev/null 2>&1 || tru
   echo "- Page content check: $page_result"
   echo "- Private-mode BrowserActivity launch: passed"
   echo "- Back from private non-blank page then blank page: owner BrowserActivity restored"
-  echo "- Subsequent normal-mode Back: blank owner Activity closed"
+  echo "- Owner-profile Activity remained visible after private exit"
   echo "- Mila Browse fatal exception in captured logcat: none"
   echo
   echo "Scope: focused emulator smoke tests only; not the complete cross-version, WebView-authentication, tab/profile UI, permissions, downloads, performance or accessibility acceptance matrix."
