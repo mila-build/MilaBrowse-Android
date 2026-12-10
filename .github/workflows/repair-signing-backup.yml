@@ -1,0 +1,115 @@
+name: Repair Mila Browse v0.43.0 signing recovery backup
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/repair-signing-backup.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  repair:
+    name: Correct and verify the owner recovery bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download the original private recovery artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p recovery-input recovery-fixed
+          gh run download 48640025207 \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "MilaBrowse-v0.43.0-owner-signing-recovery" \
+            --dir recovery-input
+          KEYSTORE="$(find recovery-input -type f -name '*.p12' -print -quit)"
+          PASSWORD_FILE="$(find recovery-input -type f -name 'KEYSTORE_PASSWORD.txt' -print -quit)"
+          ALIAS_FILE="$(find recovery-input -type f -name 'KEY_ALIAS.txt' -print -quit)"
+          test -s "$KEYSTORE"
+          test -s "$PASSWORD_FILE"
+          test -s "$ALIAS_FILE"
+          cp "$KEYSTORE" recovery-fixed/MilaBrowse-v0.43.0-signing-key.p12
+          cp "$PASSWORD_FILE" recovery-fixed/KEYSTORE_PASSWORD.txt
+          cp "$ALIAS_FILE" recovery-fixed/KEY_ALIAS.txt
+
+      - name: Correct the literal newline suffix and validate the keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          base = Path("recovery-fixed")
+          for name in ("KEYSTORE_PASSWORD.txt", "KEY_ALIAS.txt"):
+              path = base / name
+              value = path.read_bytes()
+              if not value.endswith(b"\\\\n"):
+                  raise SystemExit(f"{name}: unexpected original format")
+              value = value[:-2] + b"\\n"
+              path.write_bytes(value)
+              path.chmod(0o600)
+          password = (base / "KEYSTORE_PASSWORD.txt").read_text().strip()
+          alias = (base / "KEY_ALIAS.txt").read_text().strip()
+          if len(password) != 64 or any(c not in "0123456789abcdef" for c in password):
+              raise SystemExit("Recovery password did not pass format validation")
+          if alias != "mila-release-v0430":
+              raise SystemExit("Unexpected Android signing alias")
+          PY
+          KEY_PASSWORD="$(cat recovery-fixed/KEYSTORE_PASSWORD.txt)"
+          KEY_ALIAS="$(cat recovery-fixed/KEY_ALIAS.txt)"
+          echo "::add-mask::$KEY_PASSWORD"
+          keytool -list -keystore recovery-fixed/MilaBrowse-v0.43.0-signing-key.p12 \
+            -storetype PKCS12 -storepass "$KEY_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          keytool -exportcert -rfc \
+            -keystore recovery-fixed/MilaBrowse-v0.43.0-signing-key.p12 \
+            -storetype PKCS12 -storepass "$KEY_PASSWORD" -alias "$KEY_ALIAS" \
+            -file recovery-fixed/recovered-certificate.pem
+          unset KEY_PASSWORD KEY_ALIAS
+          chmod 600 recovery-fixed/MilaBrowse-v0.43.0-signing-key.p12 recovery-fixed/KEYSTORE_PASSWORD.txt recovery-fixed/KEY_ALIAS.txt
+
+      - name: Match recovery certificate to the published release certificate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p published
+          gh release download v0.43.0 --repo "$GITHUB_REPOSITORY" \
+            --pattern "MilaBrowse-v0.43.0-signing-certificate.pem" \
+            --dir published
+          RECOVERED="$(openssl x509 -in recovery-fixed/recovered-certificate.pem -noout -fingerprint -sha256)"
+          PUBLISHED="$(openssl x509 -in published/MilaBrowse-v0.43.0-signing-certificate.pem -noout -fingerprint -sha256)"
+          test "$RECOVERED" = "$PUBLISHED"
+          printf '%s\\n' "Recovery keystore certificate matches the release APK signer." > recovery-fixed/VALIDATION.txt
+          cp published/MilaBrowse-v0.43.0-signing-certificate.pem recovery-fixed/MilaBrowse-v0.43.0-signing-certificate.pem
+          zip -qr MilaBrowse-v0.43.0-signing-recovery-corrected.zip recovery-fixed/
+
+      - name: Upload corrected private recovery artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.43.0-owner-signing-recovery-corrected
+          path: |
+            recovery-fixed/
+            MilaBrowse-v0.43.0-signing-recovery-corrected.zip
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Add corrected recovery bundle to the private GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release upload v0.43.0 MilaBrowse-v0.43.0-signing-recovery-corrected.zip \
+            --repo "$GITHUB_REPOSITORY" --clobber
