@@ -119,8 +119,8 @@ if grep -q 'Page couldn.t load' "$OUT/page.xml"; then
   exit 1
 fi
 grep -q 'https://example.com/' "$OUT/page.xml"
-grep -q 'Customizations' "$OUT/page.xml"
 grep -q 'Reload' "$OUT/page.xml"
+grep -q 'Browser tools' "$OUT/page.xml"
 grep -q 'Tabs' "$OUT/page.xml"
 if [[ "$(grep -o 'Browser tools' "$OUT/page.xml" | wc -l)" -ne 1 ]]; then
   echo "Expected exactly one shared Browser Tools entry on the loaded-page toolbar."
