@@ -242,8 +242,11 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         if (controller.sheet != MilaSheet.NONE) {
             ModalBottomSheet(
                 onDismissRequest = {
-                    controller.cancelCloseTab()
-                    controller.sheet = MilaSheet.NONE
+                    when (controller.sheet) {
+                        MilaSheet.SITE_PERMISSION -> controller.denySitePermission()
+                        MilaSheet.CLOSE_TAB -> controller.cancelCloseTab()
+                        else -> controller.sheet = MilaSheet.NONE
+                    }
                 },
                 sheetState = sheetState,
                 containerColor = scheme.surface,
@@ -1098,6 +1101,7 @@ private fun SharedSheetContent(controller: BrowserController) {
         MilaSheet.TOOLS -> ToolsSheet(controller)
         MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
         MilaSheet.GOOGLE_SIGN_IN -> GoogleSignInSheet(controller)
+        MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
         MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
         MilaSheet.FIND_IN_PAGE -> FindSheet(controller)
         MilaSheet.PROFILE_EDITOR -> Text("Profile")
@@ -1210,6 +1214,44 @@ private fun GoogleSignInSheet(controller: BrowserController) {
         }
         TextButton(onClick = { controller.sheet = MilaSheet.NONE }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Not now")
+        }
+    }
+}
+
+@Composable
+private fun SitePermissionSheet(controller: BrowserController) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 26.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Security, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("Site permission", fontWeight = FontWeight.SemiBold, fontSize = 21.sp)
+        }
+        Text(
+            controller.pendingPermissionOrigin,
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            "This site is requesting access to your " + controller.pendingPermissionDescription.lowercase() + ".",
+            fontSize = 14.sp
+        )
+        Text(
+            "Android will show its own permission request. Mila Browse only passes access to this requesting site after you approve it.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Button(onClick = { controller.approveSitePermission() }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Check, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Allow")
+        }
+        TextButton(onClick = { controller.denySitePermission() }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Deny")
         }
     }
 }
