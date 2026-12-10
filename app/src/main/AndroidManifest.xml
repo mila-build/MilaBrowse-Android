@@ -22,6 +22,14 @@
         android:theme="@style/Theme.MilaBrowse"
         android:usesCleartextTraffic="true">
         <activity
+            android:name=".browser.PrivateBrowserActivity"
+            android:configChanges="keyboardHidden|orientation|screenSize|uiMode"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:process=":private"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".browser.BrowserActivity"
             android:configChanges="keyboardHidden|orientation|screenSize|uiMode"
             android:exported="true"
