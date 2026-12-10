@@ -892,21 +892,6 @@ class BrowserController(
         const val WEB_PERMISSION_REQUEST = 7419
     }
 
-    fun launchGoogleSignInInBrowser() {
-        val url = googleAuthPage.ifBlank { activeTab?.url.orEmpty() }
-        sheet = MilaSheet.NONE
-        if (!url.startsWith("https://") && !url.startsWith("http://")) {
-            toastText = "No page to open"
-            return
-        }
-        try {
-            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(activity, url.toUri())
-        } catch (_: Throwable) {
-            try { activity.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
-            catch (_: Throwable) { toastText = "No browser is available to complete Google sign-in" }
-        }
-    }
-
     fun openExternal(url: String) {
         try {
             CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(activity, url.toUri())
