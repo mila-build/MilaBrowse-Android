@@ -192,13 +192,34 @@ grep -q 'Color' "$OUT/profile-editor.xml"
 grep -q 'Ocean' "$OUT/profile-editor.xml"
 adb shell screencap -p /sdcard/mila-profile-editor.png
 adb pull /sdcard/mila-profile-editor.png "$OUT/profile-editor.png" >/dev/null
-adb shell input keyevent 4
-sleep 1
-tap_node "$OUT/profiles.xml" desc "Back"
-sleep 1
-dump_ui /sdcard/mila-tabs-after-profiles.xml "$OUT/tabs-after-profiles.xml"
-tap_node "$OUT/tabs-after-profiles.xml" desc "Done"
-sleep 1
+if grep -q 'does not report multi-profile storage support' "$OUT/profiles.xml"; then
+  profile_result="secondary profile storage unavailable in this emulator's WebView provider; app shows the limitation and will not share default-profile cookies"
+  adb shell input keyevent 4
+  sleep 1
+  adb shell input keyevent 4
+  sleep 1
+else
+  # Each palette pill exposes a named selection state. Choose Sage and create a real profile.
+  tap_node "$OUT/profile-editor.xml" desc "Sage"
+  tap_node "$OUT/profile-editor.xml" text "Name"
+  adb shell input text "MilaProfileSmoke"
+  dump_ui /sdcard/mila-profile-editor-filled.xml "$OUT/profile-editor-filled.xml"
+  tap_node "$OUT/profile-editor-filled.xml" text "Save"
+  sleep 3
+  dump_ui /sdcard/mila-tabs-profile-created.xml "$OUT/tabs-profile-created.xml"
+  grep -q 'MilaProfileSmoke' "$OUT/tabs-profile-created.xml"
+  profile_result="profile created, Sage color selected, and new profile became the active tab scope"
+  tap_node "$OUT/tabs-profile-created.xml" desc "Done"
+  sleep 2
+  dump_ui /sdcard/mila-new-profile-home.xml "$OUT/new-profile-home.xml"
+  tap_node "$OUT/new-profile-home.xml" text "Search or enter address"
+  sleep 1
+  adb shell input text 'example.com'
+  adb shell input keyevent 66
+  sleep 10
+  dump_ui /sdcard/mila-new-profile-page.xml "$OUT/new-profile-page.xml"
+  grep -q 'Example Domain' "$OUT/new-profile-page.xml"
+fi
 
 # Settings is a separate category; profile management must not be duplicated here.
 dump_ui /sdcard/mila-home-settings.xml "$OUT/home-settings.xml"
@@ -373,6 +394,7 @@ fi
   echo "- New Tab logo/header with search below brand: passed"
   echo "- Search and keyboard submission to example.com: passed"
   echo "- Two-column tabs screen opened with at least three cards: passed; inspect tabs.png"
+  echo "- Profile storage/color editor: $profile_result"
   echo "- Loaded-page Browser Tools opens the same categorized popup with one toolbar entry: passed"
   echo "- General Settings excludes Profile settings: passed"
   echo "- Customizations keeps appearance/layout controls separate from User Scripts: passed"
