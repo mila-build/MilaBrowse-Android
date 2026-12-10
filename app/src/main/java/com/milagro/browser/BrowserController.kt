@@ -325,6 +325,32 @@ class BrowserController(
         persistProfiles()
     }
 
+    fun openProfileEditor(profile: BrowserProfile?) {
+        if (privateMode) return
+        profileEditorId = profile?.id
+        profileDraftName = profile?.name.orEmpty()
+        profileDraftAccent = profile?.let { item ->
+            milaPalettes.indexOfFirst { it.color.toInt() == item.accent }.coerceAtLeast(0)
+        } ?: paletteIndex
+        sheet = MilaSheet.PROFILE_EDITOR
+    }
+
+    fun saveProfileEditor() {
+        if (privateMode) return
+        val accent = milaPalettes[profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
+        val id = profileEditorId
+        if (id == null) createProfile(profileDraftName, accent)
+        else updateProfile(id, profileDraftName, accent)
+        profileEditorId = null
+        sheet = MilaSheet.NONE
+        screen = MilaScreen.TABS
+    }
+
+    fun cancelProfileEditor() {
+        profileEditorId = null
+        sheet = MilaSheet.NONE
+    }
+
     fun deleteProfile(id: String) {
         if (privateMode || profiles.size <= 1) return
         val profile = profiles.firstOrNull { it.id == id } ?: return
@@ -408,6 +434,7 @@ class BrowserController(
         when (sheet) {
             MilaSheet.SITE_PERMISSION -> { denySitePermission(); return true }
             MilaSheet.CLOSE_TAB -> { cancelCloseTab(); return true }
+            MilaSheet.PROFILE_EDITOR -> { cancelProfileEditor(); return true }
             MilaSheet.NONE -> Unit
             else -> { sheet = MilaSheet.NONE; return true }
         }
