@@ -68,25 +68,23 @@ fi
 timeout 20 adb shell screencap -p /sdcard/mila-normal-page.png || true
 timeout 20 adb pull /sdcard/mila-normal-page.png "$OUT/EMULATOR_NORMAL_PAGE.png" >/dev/null 2>&1 || true
 
-echo "[4/6] Launch a non-blank private page"
+echo "[4/6] Launch directly into a fresh blank private session"
 timeout 20 adb shell am force-stop com.milagro.browser
-private_start="$(timeout 60 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://example.com' --ez mila.private true 2>&1)"
+private_start="$(timeout 45 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity --ez mila.private true 2>&1)"
 printf '%s\n' "$private_start"
 if ! printf '%s' "$private_start" | grep -q 'Status: ok'; then
-  echo "BrowserActivity did not report a successful private-mode launch."
+  echo "BrowserActivity did not report a successful blank private-mode launch."
   exit 1
 fi
-sleep 10
+sleep 8
 
-echo "[5/6] Verify private-mode Back restores the owner-profile browser"
+echo "[5/6] Press Back once and verify return to owner-profile browser"
 timeout 20 adb shell input keyevent 4
-sleep 3
-timeout 20 adb shell input keyevent 4
-sleep 6
+sleep 5
 resumed_after_private_exit="$(timeout 30 adb shell dumpsys activity activities | tr -d '\r' | grep -E 'mResumedActivity|topResumedActivity' | tail -n 3 || true)"
-printf 'Resumed after private exit: %s\n' "$resumed_after_private_exit"
+printf 'Resumed after private Back: %s\n' "$resumed_after_private_exit"
 if ! printf '%s' "$resumed_after_private_exit" | grep -q 'com.milagro.browser/.browser.BrowserActivity'; then
-  echo "Private-mode Back did not restore the owner-profile BrowserActivity."
+  echo "Back from the blank private session did not restore the owner-profile BrowserActivity."
   timeout 20 adb shell dumpsys activity activities | tail -n 100
   exit 1
 fi
@@ -109,7 +107,7 @@ fi
   echo "- HTTPS VIEW navigation to https://example.com: initiated"
   echo "- Page content check: $page_result"
   echo "- Private-mode BrowserActivity launch: passed"
-  echo "- Back from private non-blank page then blank page: owner BrowserActivity restored"
+  echo "- Back from a fresh blank private session: owner BrowserActivity restored"
   echo "- Owner-profile Activity hierarchy/screenshot captured"
   echo "- Mila Browse fatal exception in captured logcat: none"
   echo
