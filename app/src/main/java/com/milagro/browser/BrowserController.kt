@@ -85,9 +85,9 @@ class BrowserController(
     var isScriptEditorOpen by mutableStateOf(false)
     var pendingCloseTabId by mutableStateOf<String?>(null)
     var scriptDraftName by mutableStateOf("")
-    var scriptDraftMatch by mutableStateOf("*://*/*")
+    var scriptDraftMatch by mutableStateOf("")
     var scriptDraftCode by mutableStateOf("")
-    var scriptDraftEnabled by mutableStateOf(true)
+    var scriptDraftEnabled by mutableStateOf(false)
     var profileEditorId by mutableStateOf<String?>(null)
     var profileDraftName by mutableStateOf("")
     var profileDraftAccent by mutableStateOf(0)
@@ -138,9 +138,36 @@ class BrowserController(
         tabs.filter { it.profileId == activeProfileId && it.isPrivate == privateMode }
 
     fun navigateToScreen(target: MilaScreen) {
+        if (screen == target) return
+        if (screen == MilaScreen.BROWSER && target != MilaScreen.BROWSER) {
+            currentWebView?.onPause()
+        }
         screen = target
         if (target == MilaScreen.BROWSER) {
             addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
+            currentWebView?.apply {
+                onResume()
+                resumeTimers()
+                invalidate()
+                requestLayout()
+            }
+        }
+    }
+
+    fun onHostPause() {
+        webViews.values.forEach { view ->
+            try { view.onPause() } catch (_: Throwable) { }
+        }
+    }
+
+    fun onHostResume() {
+        if (screen == MilaScreen.BROWSER) {
+            currentWebView?.apply {
+                onResume()
+                resumeTimers()
+                invalidate()
+                requestLayout()
+            }
         }
     }
 
@@ -268,6 +295,11 @@ class BrowserController(
     fun switchProfile(profileId: String) {
         if (privateMode) return
         if (profiles.none { it.id == profileId }) return
+        if (profileId != "personal" && !profileIsolationAvailable) {
+            toastText = "This WebView cannot isolate profile storage on this device"
+            return
+        }
+        if (screen == MilaScreen.BROWSER) webViews[activeTabId]?.onPause()
         activeProfileId = profileId
         val existing = tabs.firstOrNull { it.profileId == profileId }
         if (existing != null) activeTabId = existing.id
@@ -279,6 +311,10 @@ class BrowserController(
 
     fun createProfile(name: String, accent: Int) {
         if (privateMode) return
+        if (!profileIsolationAvailable) {
+            toastText = "Creating profiles requires isolated WebView storage support"
+            return
+        }
         val id = UUID.randomUUID().toString()
         profiles.add(BrowserProfile(id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, "mila_profile_" + id))
         persistProfiles()
@@ -384,24 +420,45 @@ class BrowserController(
     fun obtainWebView(tabId: String): WebView {
         webViews[tabId]?.let {
             (it.parent as? android.view.ViewGroup)?.removeView(it)
+            it.visibility = android.view.View.VISIBLE
+            it.onResume()
+            it.resumeTimers()
+            it.invalidate()
+            it.requestLayout()
             return it
         }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
         val view = WebView(activity)
         view.setBackgroundColor(webSurfaceColor)
-        if (!privateMode && tab.profileId != "personal") {
+        if (!privateMode) {
             val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
             profileIsolationAvailable = supported
             if (supported) {
                 try {
-                    // Profile must be selected before settings, clients or loadUrl.
+                    // Profile selection must precede settings, clients, and navigation.
                     WebViewCompat.setProfile(view, tab.webProfileName)
-                } catch (_: Throwable) { profileIsolationAvailable = false }
-            }
-        } else if (!privateMode) {
-            profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-            if (profileIsolationAvailable) {
-                try { WebViewCompat.setProfile(view, tab.webProfileName) } catch (_: Throwable) { profileIsolationAvailable = false }
+                } catch (_: Throwable) {
+                    profileIsolationAvailable = false
+                    if (tab.profileId != "personal") {
+                        webViews[tabId] = view
+                        updateTab(tabId) {
+                            it.copy(
+                                loading = false,
+                                errorMessage = "This profile could not be isolated by the installed WebView. Its pages were blocked to prevent data sharing."
+                            )
+                        }
+                        return view
+                    }
+                }
+            } else if (tab.profileId != "personal") {
+                webViews[tabId] = view
+                updateTab(tabId) {
+                    it.copy(
+                        loading = false,
+                        errorMessage = "This Android System WebView does not support isolated profiles. This profile was blocked to protect its cookies and site data."
+                    )
+                }
+                return view
             }
         }
         view.settings.apply {
@@ -414,7 +471,7 @@ class BrowserController(
             builtInZoomControls = true
             displayZoomControls = false
             allowFileAccess = false
-            allowContentAccess = true
+            allowContentAccess = false
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             safeBrowsingEnabled = true
         }
@@ -428,12 +485,11 @@ class BrowserController(
                 if (!request.isForMainFrame) return false
                 if ((scheme == "http" || scheme == "https") &&
                     (host == "accounts.google.com" || host.endsWith(".accounts.google.com"))) {
-                    // Launch the initiating page externally so Chrome owns the
-                    // first-party OAuth state and can complete the full login redirect.
-                    googleAuthPage = view.url?.takeIf {
-                        it.startsWith("https://") || it.startsWith("http://")
-                    } ?: uri.toString()
-                    sheet = MilaSheet.GOOGLE_SIGN_IN
+                    // Embedded WebViews are not a supported Google OAuth surface.
+                    // Hand the exact authorization request to the external browser;
+                    // do not place an app-owned modal over the sign-in page.
+                    googleAuthPage = uri.toString()
+                    launchGoogleSignInInBrowser()
                     return true
                 }
                 if (scheme == "http" || scheme == "https") return false
@@ -477,8 +533,20 @@ class BrowserController(
             }
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                webViews.remove(tabId)
-                updateTab(tabId) { it.copy(loading = false, errorMessage = "The page renderer stopped. Reload this tab to restore it.") }
+                if (webViews[tabId] === view) webViews.remove(tabId)
+                try {
+                    view.stopLoading()
+                    (view.parent as? android.view.ViewGroup)?.removeView(view)
+                    view.destroy()
+                } catch (_: Throwable) { }
+                // Changing the key remounts AndroidView with a fresh WebView instance.
+                updateTab(tabId) {
+                    it.copy(
+                        loading = false,
+                        errorMessage = "The page renderer stopped. Restoring this tab…",
+                        renderGeneration = it.renderGeneration + 1
+                    )
+                }
                 return true
             }
         }
@@ -618,20 +686,27 @@ class BrowserController(
         screen = MilaScreen.BROWSER
     }
 
-    fun addUserScript(name: String, match: String, source: String, enabled: Boolean = true) {
+    fun addUserScript(name: String, match: String, source: String, enabled: Boolean = false) {
         scripts.add(MilaUserScript(
             UUID.randomUUID().toString(),
             if (privateMode) "private" else activeProfileId,
             name.ifBlank { "New script" },
-            match.ifBlank { "*://*/*" },
-            source, enabled, false
+            match.trim(),
+            source,
+            enabled && UserScriptMatcher.isValidPattern(match) && source.isNotBlank(),
+            false
         ))
         persistScripts()
     }
 
     fun updateUserScript(item: MilaUserScript) {
         val index = scripts.indexOfFirst { it.id == item.id }
-        if (index >= 0) scripts[index] = item
+        if (index < 0) return
+        if (item.enabled && (!UserScriptMatcher.isValidPattern(item.matchPattern) || item.source.isBlank())) {
+            toastText = "Set a valid site match and add JavaScript before enabling this script"
+            return
+        }
+        scripts[index] = item
         persistScripts()
     }
 
@@ -644,9 +719,9 @@ class BrowserController(
         scriptEditorId = item?.id
         isScriptEditorOpen = true
         scriptDraftName = item?.name.orEmpty()
-        scriptDraftMatch = item?.matchPattern ?: "*://*/*"
+        scriptDraftMatch = item?.matchPattern.orEmpty()
         scriptDraftCode = item?.source.orEmpty()
-        scriptDraftEnabled = item?.enabled ?: true
+        scriptDraftEnabled = item?.enabled ?: false
         screen = MilaScreen.SCRIPTS
     }
 
@@ -655,11 +730,20 @@ class BrowserController(
             toastText = "Add JavaScript before saving"
             return
         }
+        if (!UserScriptMatcher.isValidPattern(scriptDraftMatch)) {
+            toastText = "Enter a valid site match, such as https://example.com/*"
+            return
+        }
         val id = scriptEditorId
         if (id == null) addUserScript(scriptDraftName, scriptDraftMatch, scriptDraftCode, scriptDraftEnabled)
         else {
             val old = scripts.firstOrNull { it.id == id } ?: return
-            updateUserScript(old.copy(name = scriptDraftName, matchPattern = scriptDraftMatch, source = scriptDraftCode, enabled = scriptDraftEnabled))
+            updateUserScript(old.copy(
+                name = scriptDraftName,
+                matchPattern = scriptDraftMatch.trim(),
+                source = scriptDraftCode,
+                enabled = scriptDraftEnabled
+            ))
         }
         scriptEditorId = null
         isScriptEditorOpen = false
@@ -672,8 +756,10 @@ class BrowserController(
             toastText = "JavaScript file is larger than 512 KB"
             return
         }
-        addUserScript(fileName.substringBeforeLast('.', fileName), "*://*/*", content)
-        toastText = "Imported"
+        // Imported code stays disabled and unscoped until the user assigns a site
+        // match, reviews it, and explicitly enables it.
+        addUserScript(fileName.substringBeforeLast('.', fileName), "", content, enabled = false)
+        toastText = "Imported as disabled. Edit its site match before enabling it."
     }
 
     private fun applyScripts(view: WebView, url: String, profileId: String) {
@@ -683,9 +769,14 @@ class BrowserController(
             it.enabled &&
                 (it.profileId == profileId || it.profileId == "global") &&
                 (!privateMode || it.allowPrivate) &&
-                matchesPattern(it.matchPattern, host)
-        }.forEach {
-            view.evaluateJavascript("(function(){try{\\n" + it.source + "\\n}catch(e){console.error('Mila user script:',e);}})();", null)
+                UserScriptMatcher.matches(it.matchPattern, url)
+        }.forEach { script ->
+            // JSON quoting keeps arbitrary user code a valid argument even when it
+            // contains quotes, backslashes, or newlines. The source executes only
+            // after the page has committed and only on its explicitly matched URL.
+            val quotedSource = JSONObject.quote(script.source)
+            val javascript = "(function(){try{(0,eval)($quotedSource);}catch(e){console.error('Mila user script:',e);}})();"
+            view.evaluateJavascript(javascript, null)
         }
     }
 
