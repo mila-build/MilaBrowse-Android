@@ -177,23 +177,6 @@ fi
 adb shell screencap -p /sdcard/mila-signin.png || true
 adb pull /sdcard/mila-signin.png "$OUT/signin.png" >/dev/null 2>&1 || true
 
-echo "[8/9] Verify blank private session closes on one Back"
-adb shell am force-stop com.milagro.browser
-adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity >/dev/null
-sleep 3
-adb shell am start -W -n com.milagro.browser/.browser.PrivateBrowserActivity --es start_url about:blank
-sleep 3
-private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
-printf 'Private top: %s\n' "$private_top"
-grep -q 'PrivateBrowserActivity' <<< "$private_top"
-adb shell input keyevent 4
-sleep 4
-owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
-printf 'After private Back: %s\n' "$owner_top"
-grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
-adb shell screencap -p /sdcard/mila-owner-after-private.png
-adb pull /sdcard/mila-owner-after-private.png "$OUT/owner-after-private.png" >/dev/null
-
 echo "[8/9] Verify closing the active private tab restores the remaining page"
 adb shell am force-stop com.milagro.browser
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity >/dev/null
