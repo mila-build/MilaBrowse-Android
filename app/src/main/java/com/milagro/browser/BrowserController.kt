@@ -409,13 +409,15 @@ class BrowserController(
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
                 val host = uri.host?.lowercase().orEmpty()
+                // Only hand off a top-level OAuth navigation. Embedded frames and
+                // resource requests must stay in the page and must not trigger a modal.
+                if (!request.isForMainFrame) return false
                 if ((scheme == "http" || scheme == "https") &&
                     (host == "accounts.google.com" || host.endsWith(".accounts.google.com"))) {
                     googleAuthPage = view.url?.takeIf { it.startsWith("http") } ?: uri.toString()
                     sheet = MilaSheet.GOOGLE_SIGN_IN
                     return true
                 }
-                if (!request.isForMainFrame) return false
                 if (scheme == "http" || scheme == "https") return false
                 if (scheme in setOf("mailto", "tel", "sms", "geo", "market")) {
                     try { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
