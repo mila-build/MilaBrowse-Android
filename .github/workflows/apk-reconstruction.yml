@@ -174,6 +174,89 @@ jobs:
             echo "This validates the smali/resource rebuild path. It is not yet a modified browser build, signed release, or device-tested APK."
           } > analysis/APKTOOL_REBUILD_REPORT.md
 
+      - name: Sign temporary APK for emulator smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          keytool -genkeypair \
+            -keystore "$RUNNER_TEMP/mila-smoke-test.jks" \
+            -storepass changeit \
+            -keypass changeit \
+            -alias mila-smoke-test \
+            -keyalg RSA -keysize 2048 -validity 3650 \
+            -dname "CN=Mila Browse CI Smoke Test, O=OpenAI, C=US"
+          "$BUILD_TOOLS/zipalign" -f 4 \
+            analysis/MilaBrowse-v0.42.0-rebuilt-unsigned.apk \
+            "$RUNNER_TEMP/mila-smoke-aligned.apk"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$RUNNER_TEMP/mila-smoke-test.jks" \
+            --ks-key-alias mila-smoke-test \
+            --ks-pass pass:changeit \
+            --key-pass pass:changeit \
+            --out "$RUNNER_TEMP/mila-smoke-signed.apk" \
+            "$RUNNER_TEMP/mila-smoke-aligned.apk"
+          "$BUILD_TOOLS/apksigner" verify --verbose "$RUNNER_TEMP/mila-smoke-signed.apk"
+          echo "The signing key is temporary and is never uploaded or committed."
+
+      - name: Enable emulator acceleration permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+
+      - name: Android 10 private-mode exit smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -accel off
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: |
+            set -euo pipefail
+            adb wait-for-device
+            adb install "$RUNNER_TEMP/mila-smoke-signed.apk"
+            adb logcat -c
+            adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity --ez mila.private true
+            sleep 8
+            adb shell input keyevent 4
+            sleep 5
+            resumed="$(adb shell dumpsys activity activities | tr -d '\r' | grep -E 'mResumedActivity|topResumedActivity' | tail -n 3 || true)"
+            printf '%s\n' "$resumed"
+            if ! printf '%s' "$resumed" | grep -q 'com.milagro.browser/.browser.BrowserActivity'; then
+              echo "BrowserActivity is not resumed after Back from private mode."
+              adb shell dumpsys activity activities | tail -n 100
+              exit 1
+            fi
+            pid="$(adb shell pidof com.milagro.browser | tr -d '\r' || true)"
+            test -n "$pid"
+            adb shell screencap -p /sdcard/mila-private-exit.png
+            adb pull /sdcard/mila-private-exit.png analysis/EMULATOR_PRIVATE_EXIT.png
+            adb logcat -d -t 4000 > analysis/EMULATOR_LOGCAT.txt
+            if grep -q "FATAL EXCEPTION" analysis/EMULATOR_LOGCAT.txt; then
+              echo "A fatal Android exception occurred during the private-mode exit test."
+              exit 1
+            fi
+            {
+              echo "# Android 10 private-mode exit smoke test"
+              echo
+              echo "- APK install: passed"
+              echo "- Launch directly into private mode: passed"
+              echo "- Android Back key sent from the initial private blank page: passed"
+              echo "- BrowserActivity remains resumed after Back: passed"
+              echo "- App process ID after Back: $pid"
+              echo "- Fatal exception in test logcat: none"
+              echo
+              echo "This is a basic emulator smoke test, not a full UI acceptance test."
+            } > analysis/EMULATOR_PRIVATE_EXIT_REPORT.md
+
       - name: Download pinned JADX
         run: |
           curl --fail --location --retry 3 \
