@@ -927,10 +927,11 @@ private fun ScriptsScreen(controller: BrowserController) {
             } else controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS)
         }
         if (controller.isScriptEditorOpen) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Column(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                 OutlinedTextField(
                     value = controller.scriptDraftName,
                     onValueChange = { controller.scriptDraftName = it },
@@ -970,7 +971,11 @@ private fun ScriptsScreen(controller: BrowserController) {
                         fontSize = 12.sp
                     )
                 }
-                Button(onClick = { controller.saveScriptDraft() }, modifier = Modifier.fillMaxWidth()) {
+                }
+                Button(
+                    onClick = { controller.saveScriptDraft() },
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp)
+                ) {
                     Icon(Icons.Default.Check, null)
                     Spacer(Modifier.width(8.dp))
                     Text("Save script")
