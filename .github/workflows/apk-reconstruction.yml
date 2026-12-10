@@ -95,6 +95,43 @@ jobs:
             baseline/MilaBrowse-v0.42.0-release-signed.apk \
             -o analysis/apktool
 
+      - name: Rebuild APK from original smali and decoded resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_OUT="analysis/MilaBrowse-v0.42.0-rebuilt-unsigned.apk"
+          set +e
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" b -f analysis/apktool -o "$APK_OUT" \
+            > analysis/APKTOOL_REBUILD_LOG.txt 2>&1
+          build_status=$?
+          set -e
+          if [[ "$build_status" -ne 0 || ! -s "$APK_OUT" ]]; then
+            {
+              echo "# Apktool rebuild result"
+              echo
+              echo "- Status: failed"
+              echo "- Exit code: $build_status"
+              echo "- The decoded smali/resources are still retained for manual patching."
+            } > analysis/APKTOOL_REBUILD_REPORT.md
+            cat analysis/APKTOOL_REBUILD_LOG.txt
+            exit 1
+          fi
+          unzip -t "$APK_OUT" > analysis/APKTOOL_REBUILT_ZIP_TEST.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK_OUT" > analysis/APKTOOL_REBUILT_BADGING.txt
+          {
+            echo "# Apktool rebuild result"
+            echo
+            echo "- Status: successful unsigned APK assembled from the decoded manifest, resources and original smali."
+            echo "- Size: $(stat -c '%s' "$APK_OUT") bytes"
+            echo "- SHA-256:"
+            sha256sum "$APK_OUT"
+            echo "- ZIP integrity: passed"
+            echo "- Package metadata:"
+            head -n 3 analysis/APKTOOL_REBUILT_BADGING.txt
+            echo
+            echo "This validates the smali/resource rebuild path. It is not yet a modified browser build, signed release, or device-tested APK."
+          } > analysis/APKTOOL_REBUILD_REPORT.md
+
       - name: Download pinned JADX
         run: |
           curl --fail --location --retry 3 \
