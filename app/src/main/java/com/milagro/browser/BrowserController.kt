@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
+import android.os.Bundle
 import android.os.Environment
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
@@ -47,6 +48,7 @@ class BrowserController(
     val activity: ComponentActivity,
     val privateMode: Boolean = false,
     private val requestedPrivateSourceProfileId: String? = null,
+    private val requestedPrivatePreferences: Bundle? = null,
     private val openFilePicker: (Intent) -> Unit = {}
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
@@ -129,7 +131,7 @@ class BrowserController(
         if (privateMode) {
             // Share appearance/search preferences and explicitly permitted user scripts,
             // but never load the personal browsing collections or tab list in private mode.
-            loadPreferences()
+            loadPrivatePreferences(requestedPrivatePreferences)
             privateSourceProfileId = requestedPrivateSourceProfileId
                 ?.takeIf { it.isNotBlank() }
                 ?: activeProfileId
@@ -188,10 +190,22 @@ class BrowserController(
             toastText = "Private mode needs Android 9 or newer for isolated WebView storage"
             return
         }
+        val settings = Bundle().apply {
+            putString("searchEngine", searchEngine)
+            putBoolean("darkMode", darkMode)
+            putBoolean("dynamicPalette", dynamicPalette)
+            putBoolean("animationsEnabled", animationsEnabled)
+            putBoolean("showTabPreviews", showTabPreviews)
+            putBoolean("confirmCloseTabs", confirmCloseTabs)
+            putString("accentStrength", accentStrength)
+            putInt("paletteIndex", paletteIndex)
+            putString("toolbarDensity", toolbarDensity)
+        }
         activity.startActivity(
             Intent(activity, com.milagro.browser.browser.PrivateBrowserActivity::class.java)
                 .putExtra("start_url", "about:blank")
                 .putExtra("source_profile_id", activeProfileId)
+                .putExtra("browser_preferences", settings)
         )
     }
 
@@ -1181,6 +1195,21 @@ class BrowserController(
                 .put("match", s.matchPattern).put("source", s.source).put("enabled", s.enabled).put("private", s.allowPrivate))
         }
         prefs.edit().putString("scripts", array.toString()).apply()
+    }
+
+    private fun loadPrivatePreferences(settings: Bundle?) {
+        // Private mode runs in :private. Consume the source process's explicit snapshot
+        // instead of trying to read SharedPreferences concurrently across processes.
+        searchEngine = settings?.getString("searchEngine") ?: "Google"
+        darkMode = settings?.getBoolean("darkMode", false) ?: false
+        dynamicPalette = settings?.getBoolean("dynamicPalette", false) ?: false
+        animationsEnabled = settings?.getBoolean("animationsEnabled", false) ?: false
+        showTabPreviews = settings?.getBoolean("showTabPreviews", true) ?: true
+        confirmCloseTabs = settings?.getBoolean("confirmCloseTabs", true) ?: true
+        accentStrength = settings?.getString("accentStrength") ?: "Strong"
+        paletteIndex = (settings?.getInt("paletteIndex", 0) ?: 0).coerceIn(0, milaPalettes.lastIndex)
+        toolbarDensity = settings?.getString("toolbarDensity") ?: "Compact"
+        webSurfaceColor = if (darkMode) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
     }
 
     private fun loadPreferences() {
