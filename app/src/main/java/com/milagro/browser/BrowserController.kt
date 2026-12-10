@@ -484,12 +484,23 @@ class BrowserController(
             MilaScreen.TABS -> { screen = MilaScreen.BROWSER; return true }
             MilaScreen.BROWSER -> Unit
         }
+        val tab = activeTab
+        if (tab != null && tab.url != "about:blank" && webViews[tab.id] == null) {
+            // A restored tab may not have a renderer attached yet. Recreate it first;
+            // don't let a fast Back press finish the Activity while that work is pending.
+            ensureWebView(tab.id)
+            return true
+        }
+        if (goBack()) return true
+        if (tabs.size > 1 && tab != null) {
+            requestCloseTab(tab.id)
+            return true
+        }
         if (privateMode) {
-            if (goBack()) return true
             exitPrivateMode()
             return true
         }
-        return goBack()
+        return false
     }
 
     fun obtainWebView(tabId: String): WebView {
