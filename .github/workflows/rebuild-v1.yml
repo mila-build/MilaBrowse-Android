@@ -10,6 +10,15 @@ on:
       - "gradle.properties"
       - "tools/rebuild-v1-smoke-test.sh"
       - ".github/workflows/rebuild-v1.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle.properties"
+      - "tools/rebuild-v1-smoke-test.sh"
+      - ".github/workflows/rebuild-v1.yml"
   workflow_dispatch:
 
 permissions:
