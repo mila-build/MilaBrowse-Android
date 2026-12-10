@@ -621,6 +621,8 @@ private fun TabsScreen(
                     TabPreviewCard(
                         tab = tab,
                         showPreview = controller.showTabPreviews,
+                        selected = tab.id == controller.activeTabId,
+                        profileAccent = controller.activeProfile?.accent ?: MaterialTheme.colorScheme.primary.value.toLong().toInt(),
                         onClick = { controller.selectTab(tab.id) },
                         onClose = { controller.requestCloseTab(tab.id) }
                     )
@@ -637,6 +639,8 @@ private fun TabsScreen(
 private fun TabPreviewCard(
     tab: BrowserTab,
     showPreview: Boolean,
+    selected: Boolean,
+    profileAccent: Int,
     onClick: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -652,7 +656,8 @@ private fun TabPreviewCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = if (selected) androidx.compose.foundation.BorderStroke(1.5.dp, Color(profileAccent)) else null,
+        elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 1.dp)
     ) {
         Box {
             Column {
@@ -666,27 +671,15 @@ private fun TabPreviewCard(
                         Image(bitmap!!, null, Modifier.fillMaxSize())
                     } else {
                         Column(
-                            Modifier.fillMaxSize().padding(12.dp),
-                            verticalArrangement = Arrangement.SpaceBetween
+                            Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Web, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    tab.url.takeIf { it != "about:blank" }?.let { Uri.parse(it).host }.orEmpty().ifBlank { "New tab" },
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Text(
-                                tab.title,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                            Icon(
+                                Icons.Default.Web,
+                                null,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                                modifier = Modifier.size(34.dp)
                             )
                         }
                     }
@@ -710,7 +703,7 @@ private fun TabPreviewCard(
             }
             IconButton(
                 onClick = onClose,
-                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(30.dp)
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(40.dp)
                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f), CircleShape)
             ) {
                 Icon(Icons.Default.Close, "Close tab", modifier = Modifier.size(16.dp))
