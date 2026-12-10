@@ -1259,7 +1259,6 @@ private fun SharedSheetContent(controller: BrowserController) {
         MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
         MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
         MilaSheet.FIND_IN_PAGE -> FindSheet(controller)
-        MilaSheet.PROFILE_EDITOR -> Text("Profile")
         MilaSheet.NONE -> Unit
     }
 }
