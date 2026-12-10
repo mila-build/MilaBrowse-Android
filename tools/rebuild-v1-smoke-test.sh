@@ -95,6 +95,11 @@ adb shell input text 'example.com'
 adb shell input keyevent 66
 sleep 10
 dump_ui /sdcard/mila-page.xml "$OUT/page.xml"
+grep -q 'Customizations' "$OUT/page.xml"
+if grep -q 'Browser tools' "$OUT/page.xml"; then
+  echo "Obsolete Browser tools action is still present in the page toolbar."
+  exit 1
+fi
 adb shell screencap -p /sdcard/mila-page.png
 adb pull /sdcard/mila-page.png "$OUT/page.png" >/dev/null
 
