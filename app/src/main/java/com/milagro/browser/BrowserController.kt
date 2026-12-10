@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import androidx.webkit.ProfileStore
+import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
@@ -212,17 +213,8 @@ class BrowserController(
         webViews.clear()
         webViewTabIds.clear()
 
-        try {
-            WebStorage.getInstance().deleteAllData()
-            val cookies = CookieManager.getInstance()
-            // removeAllCookies is asynchronous. Finish only after the callback and flush,
-            // otherwise Android may tear down the private process before deletion completes.
-            cookies.removeAllCookies {
-                try { cookies.flush() } catch (_: Throwable) { }
-                activity.runOnUiThread { activity.finish() }
-            }
-        } catch (_: Throwable) {
-            activity.finish()
+        clearPrivateBrowsingData {
+            activity.runOnUiThread { activity.finish() }
         }
     }
 
@@ -1009,22 +1001,71 @@ class BrowserController(
         }
     }
 
+    private fun clearCookiesForOrigin(manager: CookieManager, url: String) {
+        val currentCookies = manager.getCookie(url).orEmpty()
+        if (currentCookies.isBlank()) return
+        val expiry = "Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/"
+        currentCookies.split(';').forEach { pair ->
+            val name = pair.substringBefore('=').trim()
+            if (name.isNotBlank()) {
+                manager.setCookie(url, "$name=; $expiry")
+            }
+        }
+        manager.flush()
+    }
+
+    private fun clearPrivateBrowsingData(onComplete: () -> Unit) {
+        val storage = WebStorage.getInstance()
+        val cookies = CookieManager.getInstance()
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+            try {
+                // Includes network cache, cookies and JavaScript-readable storage.
+                // The callback runs after deletion, so the private Activity is not
+                // finished while the WebView provider is still clearing the profile.
+                WebStorageCompat.deleteBrowsingData(storage, Runnable {
+                    try { cookies.flush() } catch (_: Throwable) { }
+                    onComplete()
+                })
+                return
+            } catch (_: Throwable) {
+                // Fall through to the compatibility cleanup for older WebView providers.
+            }
+        }
+        try { storage.deleteAllData() } catch (_: Throwable) { }
+        try {
+            cookies.removeAllCookies {
+                try { cookies.flush() } catch (_: Throwable) { }
+                onComplete()
+            }
+        } catch (_: Throwable) {
+            onComplete()
+        }
+    }
+
     fun clearCurrentSiteData() {
         val tab = activeTab ?: return
         val origin = originOf(tab.url)
         if (origin.isBlank()) return
         try {
-            if (!privateMode && profileIsolationAvailable) {
-                val profile = ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName)
-                profile.cookieManager.removeAllCookies(null)
-                profile.cookieManager.flush()
-                profile.webStorage.deleteOrigin(origin)
+            val storage = if (!privateMode && profileIsolationAvailable) {
+                ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName).webStorage
             } else {
-                CookieManager.getInstance().removeAllCookies(null)
-                CookieManager.getInstance().flush()
-                WebStorage.getInstance().deleteOrigin(origin)
+                WebStorage.getInstance()
             }
-            toastText = "Site data cleared"
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+                WebStorageCompat.deleteBrowsingDataForSite(storage, origin, Runnable {
+                    toastText = "Site data cleared"
+                })
+            } else {
+                val cookies = if (!privateMode && profileIsolationAvailable) {
+                    ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName).cookieManager
+                } else {
+                    CookieManager.getInstance()
+                }
+                clearCookiesForOrigin(cookies, tab.url)
+                storage.deleteOrigin(origin)
+                toastText = "Site cookies and storage cleared; this WebView cannot clear site cache separately"
+            }
         } catch (_: Throwable) {
             toastText = "Site-data controls aren't supported by this WebView"
         }
@@ -1268,13 +1309,7 @@ class BrowserController(
         webViews.clear()
         webViewTabIds.clear()
         if (privateMode) {
-            if (!privateExitStarted) {
-                try {
-                    WebStorage.getInstance().deleteAllData()
-                    val cookies = CookieManager.getInstance()
-                    cookies.removeAllCookies { try { cookies.flush() } catch (_: Throwable) { } }
-                } catch (_: Throwable) { }
-            }
+            if (!privateExitStarted) clearPrivateBrowsingData {}
         } else {
             persistTabs()
             persistProfiles()
