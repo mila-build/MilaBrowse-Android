@@ -103,15 +103,32 @@ jobs:
           mkdir -p "$RUNNER_TEMP/jadx"
           unzip -q "$RUNNER_TEMP/jadx-1.5.7.zip" -d "$RUNNER_TEMP/jadx"
 
-      - name: Decompile DEX classes
+      - name: Decompile DEX classes (best effort)
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p analysis/jadx
+          set +e
           "$RUNNER_TEMP/jadx/bin/jadx" \
             --show-bad-code \
             --threads-count 2 \
             -d analysis/jadx \
-            baseline/MilaBrowse-v0.42.0-release-signed.apk
+            baseline/MilaBrowse-v0.42.0-release-signed.apk \
+            > analysis/JADX_LOG.txt 2>&1
+          jadx_status=$?
+          set -e
+          source_count="$(find analysis/jadx -type f -name '*.java' | wc -l | tr -d ' ')"
+          {
+            echo "# JADX decompilation status"
+            echo
+            echo "- JADX exit code: $jadx_status"
+            echo "- Decompiled Java files emitted: $source_count"
+            echo "- Non-zero exit can indicate individual obfuscated/unsupported classes; partial output is retained for review."
+          } > analysis/JADX_STATUS.md
+          if [[ "$source_count" -eq 0 ]]; then
+            cat analysis/JADX_LOG.txt
+            exit 1
+          fi
 
       - name: Write recovery limitations
         run: |
