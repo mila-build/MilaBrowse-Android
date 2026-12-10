@@ -230,7 +230,7 @@ fi
   echo "- Customizations contains User Scripts: passed"
   echo "- User script editor opened: passed"
   echo "- Google sign-in flow: $signin_result"
-  echo "- Blank private session one-Back return to personal BrowserActivity: passed"
+  echo "- Closing the active private tab restores the remaining page; Back exits to personal BrowserActivity: passed"
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
   echo "Scope: emulator smoke tests only. Full real-account Google/ChatGPT OAuth, user-selected JS import, long-running performance, real device keyboard behavior, permissions, downloads and cross-WebView-version profile isolation still need acceptance tests."
