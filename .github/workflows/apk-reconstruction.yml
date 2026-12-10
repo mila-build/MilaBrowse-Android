@@ -232,15 +232,15 @@ jobs:
             # Wait for Android boot and the package manager service.
             package_ready=0
             for attempt in $(seq 1 90); do
-              boot_status="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-              package_status="$(adb shell service check package 2>&1 || true)"
-              if [[ "$boot_status" == "1" ]] && grep -q "found" <<< "$package_status"; then
+              boot_status=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+              package_status=$(adb shell service check package 2>&1 || true)
+              if [ "$boot_status" = "1" ] && echo "$package_status" | grep -q found; then
                 package_ready=1
                 break
               fi
               sleep 3
             done
-            if [[ "$package_ready" -ne 1 ]]; then
+            if [ "$package_ready" -ne 1 ]; then
               echo "Android package manager did not become ready."
               adb logcat -d -t 1200 || true
               exit 1
@@ -252,12 +252,12 @@ jobs:
                 install_ok=1
                 break
               fi
-              echo "Non-incremental install attempt $attempt failed; checking package service and retrying."
+              echo "Non-incremental install attempt $attempt failed; retrying."
               adb shell service check package || true
               sleep 10
             done
-            if [[ "$install_ok" -ne 1 ]]; then
-              echo "APK installation failed after three non-incremental attempts."
+            if [ "$install_ok" -ne 1 ]; then
+              echo "APK installation failed after three attempts."
               adb logcat -d -t 2000 || true
               exit 1
             fi
