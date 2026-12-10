@@ -692,13 +692,21 @@ class BrowserController(
         screen = MilaScreen.BROWSER
     }
 
-    fun addUserScript(name: String, match: String, source: String, enabled: Boolean = true) {
+    fun addUserScript(
+        name: String,
+        match: String,
+        source: String,
+        enabled: Boolean = true,
+        allowPrivate: Boolean = false
+    ) {
         scripts.add(MilaUserScript(
             UUID.randomUUID().toString(),
             if (privateMode) "private" else activeProfileId,
             name.ifBlank { "New script" },
             match.ifBlank { "*://*/*" },
-            source, enabled, false
+            source,
+            enabled,
+            allowPrivate
         ))
         persistScripts()
     }
@@ -731,8 +739,15 @@ class BrowserController(
             return
         }
         val id = scriptEditorId
-        if (id == null) addUserScript(scriptDraftName, scriptDraftMatch, scriptDraftCode, scriptDraftEnabled)
-        else {
+        if (id == null) {
+            addUserScript(
+                scriptDraftName,
+                scriptDraftMatch,
+                scriptDraftCode,
+                scriptDraftEnabled,
+                scriptDraftAllowPrivate
+            )
+        } else {
             val old = scripts.firstOrNull { it.id == id } ?: return
             updateUserScript(old.copy(
                 name = scriptDraftName,
