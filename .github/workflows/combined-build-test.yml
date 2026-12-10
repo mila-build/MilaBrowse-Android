@@ -5,6 +5,7 @@ on:
     paths:
       - "baseline/**"
       - "patches/**"
+      - "tools/android-smoke-test.sh"
       - ".github/workflows/combined-build-test.yml"
   workflow_dispatch:
 
