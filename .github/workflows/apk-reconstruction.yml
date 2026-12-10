@@ -133,7 +133,7 @@ jobs:
             echo
             echo "- BrowserActivity explicit private-exit intent: applied"
             echo "- Back from final blank private page: returns to the owner profile through the existing onNewIntent restoration route"
-            echo "- app_animations default: false (existing stored preferences are not overwritten)"
+            echo "- app_animations default: false; existing installs migrate once on first launch, then the existing toggle remains available"
             echo "- General Settings: Profile settings category removed from navigation list"
             echo "- Profile-scoped storage/data: preserved"
             echo "- Patch source: patches/apply_patches.py"
