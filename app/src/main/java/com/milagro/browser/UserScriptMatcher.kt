@@ -5,8 +5,8 @@ import java.util.Locale
 
 /**
  * Matches the supported browser userscript subset:
- *   *://example.com/*
- *   https://*.example.com/articles/*
+ *   a wildcard-scheme match for example.com across any path
+ *   a wildcard-subdomain match for HTTPS example.com article paths
  *   <all_urls>
  *
  * Scheme, host and path are all checked. This deliberately avoids the previous
