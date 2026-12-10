@@ -644,11 +644,6 @@ class BrowserController(
         return view
     }
 
-    fun captureTabPreview(tabId: String, view: WebView) {
-        val tab = tabs.firstOrNull { it.id == tabId } ?: return
-        if (showTabPreviews && !privateMode) capturePreview(view, tab)
-    }
-
     fun setWebSurfaceColor(color: Int) {
         webSurfaceColor = color
         webViews.values.forEach { it.setBackgroundColor(color) }
@@ -678,8 +673,9 @@ class BrowserController(
     }
 
     private fun capturePreview(view: WebView, tab: BrowserTab) {
-        // WebView drawing must stay on the UI thread; JPEG encoding and file I/O do not.
-        if (view.width <= 0 || view.height <= 0) return
+        // Only snapshot an actually visible surface. Hidden tabs already have their last
+        // captured preview and must not overwrite it with an empty/black frame.
+        if (view.visibility != android.view.View.VISIBLE || view.width <= 0 || view.height <= 0) return
         val bitmap = try {
             Bitmap.createBitmap(360, 220, Bitmap.Config.RGB_565).also { preview ->
                 val canvas = Canvas(preview)
