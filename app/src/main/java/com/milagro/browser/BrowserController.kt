@@ -579,7 +579,6 @@ class BrowserController(
             }
         }
     }
-
     fun updateTab(tabId: String, transform: (BrowserTab) -> BrowserTab) {
         val index = tabs.indexOfFirst { it.id == tabId }
         if (index < 0) return
