@@ -1,0 +1,116 @@
+name: APK reconstruction analysis
+
+on:
+  push:
+    paths:
+      - "baseline/MilaBrowse-v0.42.0-release-signed.apk"
+      - "baseline/SHA256SUMS.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-reconstruction-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  decompile:
+    name: Verify and decode baseline APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK tools
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build tools
+        run: sdkmanager "build-tools;36.0.0"
+
+      - name: Verify immutable APK input
+        working-directory: baseline
+        run: |
+          set -euo pipefail
+          test -s MilaBrowse-v0.42.0-release-signed.apk
+          sha256sum --check SHA256SUMS.txt
+
+      - name: Record package and signature metadata
+        run: |
+          set -euo pipefail
+          mkdir -p analysis
+          APK="$GITHUB_WORKSPACE/baseline/MilaBrowse-v0.42.0-release-signed.apk"
+          echo "## APK file" > analysis/APK_INVENTORY.md
+          file "$APK" >> analysis/APK_INVENTORY.md
+          echo >> analysis/APK_INVENTORY.md
+          echo "## SHA-256" >> analysis/APK_INVENTORY.md
+          sha256sum "$APK" >> analysis/APK_INVENTORY.md
+          echo >> analysis/APK_INVENTORY.md
+          echo "## Android manifest summary" >> analysis/APK_INVENTORY.md
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" >> analysis/APK_INVENTORY.md
+          echo >> analysis/APK_INVENTORY.md
+          echo "## APK signing certificate" >> analysis/APK_INVENTORY.md
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > analysis/APK_SIGNATURE.txt 2>&1
+          cat analysis/APK_SIGNATURE.txt >> analysis/APK_INVENTORY.md
+
+      - name: Download pinned Apktool
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar \
+            --output "$RUNNER_TEMP/apktool_3.0.3.jar"
+
+      - name: Decode manifest, resources and smali
+        run: |
+          set -euo pipefail
+          mkdir -p analysis/apktool
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" d -f \
+            baseline/MilaBrowse-v0.42.0-release-signed.apk \
+            -o analysis/apktool
+
+      - name: Download pinned JADX
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip \
+            --output "$RUNNER_TEMP/jadx-1.5.7.zip"
+          mkdir -p "$RUNNER_TEMP/jadx"
+          unzip -q "$RUNNER_TEMP/jadx-1.5.7.zip" -d "$RUNNER_TEMP/jadx"
+
+      - name: Decompile DEX classes
+        run: |
+          set -euo pipefail
+          mkdir -p analysis/jadx
+          "$RUNNER_TEMP/jadx/bin/jadx" \
+            --show-bad-code \
+            --threads-count 2 \
+            -d analysis/jadx \
+            baseline/MilaBrowse-v0.42.0-release-signed.apk
+
+      - name: Write recovery limitations
+        run: |
+          cat > analysis/DECOMPILATION-NOTES.md <<'EOF'
+          # Decompilation notes
+
+          This output is a reverse-engineering aid, not the original Android Studio project.
+
+          - JADX produces Java-like source from DEX bytecode; it does not restore original Kotlin source, comments, Gradle files or project history.
+          - Apktool decodes the binary manifest, resources and smali code.
+          - Generated, inlined, optimized or obfuscated code may not decompile cleanly.
+          - Review package boundaries, Kotlin metadata, Compose generated classes, dependencies and Android component declarations before reconstructing the Gradle project.
+          - The original APK is retained unchanged under baseline/.
+          EOF
+
+      - name: Upload decoded project analysis
+        uses: actions/upload-artifact@v4
+        with:
+          name: MilaBrowse-v0.42.0-decompilation
+          path: analysis/
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 14
