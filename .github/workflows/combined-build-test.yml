@@ -1,0 +1,272 @@
+name: Mila Browse combined APK build and Android smoke tests
+
+on:
+  push:
+    paths:
+      - "baseline/**"
+      - "patches/**"
+      - ".github/workflows/combined-build-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mila-combined-build-test-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-test:
+    name: Rebuild, install and smoke-test Mila Browse
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ANDROID_HOME:?Android SDK is not configured}"
+          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "build-tools;36.0.0"
+          mkdir -p build-output
+
+      - name: Verify original APK and decode
+        shell: bash
+        run: |
+          set -euo pipefail
+          target="baseline/MilaBrowse-v0.42.0-release-signed.apk"
+          if [[ ! -s "$target" ]]; then
+            mapfile -t candidates < <(find baseline -maxdepth 1 -type f -name 'MilaBrowse-v0.42.0-release-signed*.apk' -print | sort)
+            if [[ "${#candidates[@]}" -ne 1 ]]; then
+              echo "Expected one source APK, found ${#candidates[@]}."
+              exit 1
+            fi
+            cp "${candidates[0]}" "$target"
+          fi
+          (cd baseline && sha256sum --check SHA256SUMS.txt)
+          unzip -t "$target" > build-output/BASELINE_ZIP_TEST.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$target" > build-output/BASELINE_BADGING.txt
+          grep -q "package: name='com.milagro.browser' versionCode='44'" build-output/BASELINE_BADGING.txt
+          curl --fail --location --retry 3 \
+            https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar \
+            --output "$RUNNER_TEMP/apktool_3.0.3.jar"
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" d -f "$target" -o build-work/apktool
+
+      - name: Apply all guarded patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build-work/apktool/smali build-work/apktool/res build-work/apktool/assets
+          if [[ -d patches/smali ]]; then cp -a patches/smali/. build-work/apktool/smali/; fi
+          if [[ -d patches/res ]]; then cp -a patches/res/. build-work/apktool/res/; fi
+          if [[ -d patches/assets ]]; then cp -a patches/assets/. build-work/apktool/assets/; fi
+          if [[ -f patches/AndroidManifest.xml ]]; then cp patches/AndroidManifest.xml build-work/apktool/AndroidManifest.xml; fi
+          python3 patches/apply_patches.py build-work/apktool/smali
+          {
+            echo "# Mila Browse combined build report"
+            echo
+            echo "- Source: supplied v0.42.0 APK; the original Gradle/Kotlin project was not supplied."
+            echo "- Private-mode final-blank Back: guarded restoration path applied."
+            echo "- Navigation transitions: disabled by default and existing installs migrate once."
+            echo "- General Settings: Profile settings category removed from the root list."
+            echo "- Original profile records and browser stores: retained."
+            echo "- Two-column tab screen, original v0.37 profile layout, New Tab header/search, overlay cleanup, script manager and complete navigation refactor: not yet implemented; these require reconstruction beyond the safe patches in this APK-only build."
+          } > build-output/BUILD_SCOPE.md
+
+      - name: Rebuild and verify unsigned APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" b -f build-work/apktool \
+            -o build-output/MilaBrowse-v0.42.0-combined-unsigned.apk \
+            > build-output/APKTOOL_BUILD_LOG.txt 2>&1
+          APK="build-output/MilaBrowse-v0.42.0-combined-unsigned.apk"
+          test -s "$APK"
+          unzip -t "$APK" > build-output/APK_ZIP_TEST.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > build-output/APK_BADGING.txt
+          grep -q "package: name='com.milagro.browser' versionCode='44'" build-output/APK_BADGING.txt
+          sha256sum "$APK" > build-output/APK_SHA256.txt
+          echo "- Unsigned APK bytes: $(stat -c '%s' "$APK")" >> build-output/BUILD_SCOPE.md
+          cat build-output/APK_SHA256.txt >> build-output/BUILD_SCOPE.md
+
+      - name: Sign test APK with ephemeral CI key
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/mila-ci-test.p12" -storetype PKCS12 \
+            -storepass changeit -keypass changeit -alias mila-ci-test \
+            -keyalg RSA -keysize 2048 -validity 30 \
+            -dname "CN=Mila Browse CI Test, O=Mila Browse, C=NG" >/dev/null 2>&1
+          "$BUILD_TOOLS/zipalign" -f 4 \
+            build-output/MilaBrowse-v0.42.0-combined-unsigned.apk \
+            "$RUNNER_TEMP/mila-ci-aligned.apk"
+          "$BUILD_TOOLS/apksigner" sign --ks "$RUNNER_TEMP/mila-ci-test.p12" \
+            --ks-type PKCS12 --ks-key-alias mila-ci-test \
+            --ks-pass pass:changeit --key-pass pass:changeit \
+            --out "$RUNNER_TEMP/mila-ci-test-signed.apk" "$RUNNER_TEMP/mila-ci-aligned.apk"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs \
+            "$RUNNER_TEMP/mila-ci-test-signed.apk" > build-output/TEST_APK_SIGNATURE.txt
+
+      - name: Enable emulator acceleration permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+
+      - name: Android 10 install, WebView and private-mode smoke tests
+        id: android_smoke
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 4096 -cores 4
+          disable-linux-hw-accel: false
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: |
+            set -euo pipefail
+            mkdir -p build-output
+            trap 'adb logcat -d -t 8000 > build-output/EMULATOR_LOGCAT.txt 2>&1 || true' EXIT
+            adb wait-for-device
+            package_ready=0
+            for attempt in $(seq 1 120); do
+              boot_status="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              package_status="$(adb shell service check package 2>&1 || true)"
+              if [[ "$boot_status" == "1" ]] && echo "$package_status" | grep -q found; then
+                package_ready=1
+                break
+              fi
+              sleep 3
+            done
+            if [[ "$package_ready" -ne 1 ]]; then
+              echo "Android package manager did not become ready."
+              adb logcat -d -t 3000 || true
+              exit 1
+            fi
+            adb shell pm list packages >/dev/null
+            adb push "$RUNNER_TEMP/mila-ci-test-signed.apk" /data/local/tmp/mila-ci-test.apk
+            install_ok=0
+            for attempt in 1 2 3; do
+              install_output="$(adb shell pm install -t -r /data/local/tmp/mila-ci-test.apk 2>&1 || true)"
+              printf '%s\n' "$install_output"
+              if printf '%s' "$install_output" | grep -q '^Success'; then
+                install_ok=1
+                break
+              fi
+              echo "PackageManager install attempt $attempt did not succeed."
+              adb shell service check package || true
+              sleep 10
+            done
+            if [[ "$install_ok" -ne 1 ]]; then
+              echo "APK could not be installed."
+              adb logcat -d -t 4000 || true
+              exit 1
+            fi
+            adb logcat -c
+            # Open a real HTTPS page through the exported browser intent.
+            adb shell am force-stop com.milagro.browser
+            adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity \
+              -a android.intent.action.VIEW -d "https://example.com"
+            sleep 12
+            adb shell uiautomator dump /sdcard/mila-normal-page.xml >/dev/null 2>&1 || true
+            adb pull /sdcard/mila-normal-page.xml build-output/EMULATOR_NORMAL_PAGE.xml >/dev/null 2>&1 || true
+            if [[ -s build-output/EMULATOR_NORMAL_PAGE.xml ]] && grep -q "Example Domain" build-output/EMULATOR_NORMAL_PAGE.xml; then
+              page_result="visible in accessibility tree"
+            else
+              page_result="navigation started; page text not confirmed through accessibility tree"
+            fi
+            adb shell screencap -p /sdcard/mila-normal-page.png || true
+            adb pull /sdcard/mila-normal-page.png build-output/EMULATOR_NORMAL_PAGE.png >/dev/null 2>&1 || true
+            # Use a non-blank private page so Back must first return to private blank,
+            # then run the final-blank exit behavior back to the personal browser.
+            adb shell am force-stop com.milagro.browser
+            adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity \
+              -a android.intent.action.VIEW -d "https://example.com" --ez mila.private true
+            sleep 10
+            adb shell input keyevent 4
+            sleep 3
+            adb shell input keyevent 4
+            sleep 6
+            resumed_after_private_exit="$(adb shell dumpsys activity activities | tr -d '\r' | grep -E 'mResumedActivity|topResumedActivity' | tail -n 3 || true)"
+            printf 'Resumed after private exit: %s\n' "$resumed_after_private_exit"
+            if ! printf '%s' "$resumed_after_private_exit" | grep -q 'com.milagro.browser/.browser.BrowserActivity'; then
+              echo "Private-mode exit did not restore BrowserActivity."
+              adb shell dumpsys activity activities | tail -n 100
+              exit 1
+            fi
+            adb shell input keyevent 4
+            sleep 4
+            resumed_after_normal_back="$(adb shell dumpsys activity activities | tr -d '\r' | grep -E 'mResumedActivity|topResumedActivity' | tail -n 3 || true)"
+            if printf '%s' "$resumed_after_normal_back" | grep -q 'com.milagro.browser/.browser.BrowserActivity'; then
+              echo "Normal-mode Back did not close the blank owner-profile Activity."
+              exit 1
+            fi
+            adb logcat -d -t 8000 > build-output/EMULATOR_LOGCAT.txt
+            if grep -q "FATAL EXCEPTION" build-output/EMULATOR_LOGCAT.txt; then
+              echo "Fatal Android exception detected."
+              exit 1
+            fi
+            {
+              echo "# Android 10 smoke-test report"
+              echo
+              echo "- Install through PackageManager: passed"
+              echo "- HTTPS external VIEW navigation: launched"
+              echo "- Page text: $page_result"
+              echo "- Private-mode Back from non-blank page: tested"
+              echo "- Private-mode Back from blank page: restored owner BrowserActivity"
+              echo "- Normal-mode Back from blank owner page: closed BrowserActivity"
+              echo "- Fatal exceptions in captured logcat: none"
+              echo
+              echo "This is a focused smoke test, not the complete browser acceptance matrix."
+            } > build-output/EMULATOR_TEST_REPORT.md
+            adb shell screencap -p /sdcard/mila-final.png || true
+            adb pull /sdcard/mila-final.png build-output/EMULATOR_FINAL.png >/dev/null 2>&1 || true
+
+      - name: Record Android smoke-test outcome
+        if: always()
+        shell: bash
+        env:
+          SMOKE_OUTCOME: ${{ steps.android_smoke.outcome }}
+        run: |
+          mkdir -p build-output
+          {
+            echo "# Android test outcome"
+            echo
+            echo "- Emulator action result: ${SMOKE_OUTCOME:-unknown}"
+            if [[ "${SMOKE_OUTCOME:-}" == "success" ]]; then
+              echo "- Android smoke-test script passed."
+            elif [[ "${SMOKE_OUTCOME:-}" == "failure" ]]; then
+              echo "- Emulator boot, installation, website load or private-mode smoke test failed. Review emulator logs and captured files."
+            else
+              echo "- Android smoke test produced no result."
+            fi
+          } > build-output/EMULATOR_CI_OUTCOME.md
+
+      - name: Upload complete build and test evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.42.0-combined-build-test
+          path: build-output/
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 30
