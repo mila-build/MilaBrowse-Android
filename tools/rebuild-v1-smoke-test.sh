@@ -124,29 +124,25 @@ if [[ "$(grep -o 'New tab' "$OUT/tabs-1.xml" | wc -l)" -lt 6 ]]; then
   exit 1
 fi
 
-echo "[5/9] Verify direct Customizations access and clean Settings categories"
-# Open Customizations directly from the clean New Tab page; no overflow menu remains.
+echo "[5/9] Verify shared Browser Tools, Settings and Customizations"
+# All browser actions are reached through the common tools popup.
 tap_node "$OUT/tabs-1.xml" desc "Done"
 sleep 2
-dump_ui /sdcard/mila-home-customize.xml "$OUT/home-customize.xml"
-if grep -q 'Browser tools' "$OUT/home-customize.xml"; then
-  echo "Obsolete Browser tools menu is still present on the root page."
-  exit 1
-fi
-tap_node "$OUT/home-customize.xml" text "Customize"
+dump_ui /sdcard/mila-home-tools.xml "$OUT/home-tools.xml"
+grep -q 'Browser tools' "$OUT/home-tools.xml"
+tap_node "$OUT/home-tools.xml" text "Browser tools"
 sleep 2
-dump_ui /sdcard/mila-customizations-entry.xml "$OUT/customizations-entry.xml"
-grep -q 'Customizations' "$OUT/customizations-entry.xml"
-# The Settings route is near the bottom of the scrollable Customizations page.
-display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
-display_width="${display_size%x*}"
-display_height="${display_size#*x}"
-for attempt in 1 2 3; do
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 1
-done
-dump_ui /sdcard/mila-customizations-scrolled.xml "$OUT/customizations-scrolled.xml"
-tap_node "$OUT/customizations-scrolled.xml" text "Settings"
+dump_ui /sdcard/mila-tools.xml "$OUT/tools.xml"
+grep -q 'Tabs and navigation' "$OUT/tools.xml"
+grep -q 'Library' "$OUT/tools.xml"
+grep -q 'Privacy and sites' "$OUT/tools.xml"
+grep -q 'User scripts' "$OUT/tools.xml"
+grep -q 'Settings' "$OUT/tools.xml"
+adb shell screencap -p /sdcard/mila-tools.png
+adb pull /sdcard/mila-tools.png "$OUT/tools.png" >/dev/null
+
+# Settings is a separate category; profile management must not be duplicated here.
+tap_node "$OUT/tools.xml" text "Settings"
 sleep 2
 dump_ui /sdcard/mila-settings.xml "$OUT/settings.xml"
 grep -q 'Settings' "$OUT/settings.xml"
@@ -156,31 +152,40 @@ if grep -q 'Profile settings' "$OUT/settings.xml"; then
 fi
 adb shell screencap -p /sdcard/mila-settings.png
 adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
+
+# Customizations retains appearance and toolbar controls; tools are not duplicated there.
 adb shell input keyevent 4
 sleep 1
 dump_ui /sdcard/mila-browser.xml "$OUT/browser-again.xml"
 tap_node "$OUT/browser-again.xml" text "Customize"
-sleep 1
+sleep 2
 dump_ui /sdcard/mila-customizations.xml "$OUT/customizations.xml"
 grep -q 'Customizations' "$OUT/customizations.xml"
-# User scripts is a lower Browser actions item, so reveal that section before asserting it.
-for attempt in 1 2 3; do
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 1
-done
-dump_ui /sdcard/mila-customizations-actions.xml "$OUT/customizations-actions.xml"
-grep -q 'User scripts' "$OUT/customizations-actions.xml"
+if grep -q 'User scripts' "$OUT/customizations.xml"; then
+  echo "Browser tools are still duplicated inside Customizations."
+  exit 1
+fi
 adb shell screencap -p /sdcard/mila-customizations.png
 adb pull /sdcard/mila-customizations.png "$OUT/customizations.png" >/dev/null
 
-echo "[6/9] Verify User Script write/editor screen"
-tap_node "$OUT/customizations-actions.xml" text "User scripts"
+# Return to the browser and open User Scripts from the shared tools engine.
+adb shell input keyevent 4
+sleep 1
+dump_ui /sdcard/mila-browser-tools-again.xml "$OUT/browser-tools-again.xml"
+tap_node "$OUT/browser-tools-again.xml" text "Browser tools"
+sleep 1
+dump_ui /sdcard/mila-tools-scripts.xml "$OUT/tools-scripts.xml"
+echo "[6/9] Verify User Script manager and editor"
+tap_node "$OUT/tools-scripts.xml" text "User scripts"
 sleep 2
 dump_ui /sdcard/mila-scripts.xml "$OUT/scripts.xml"
+grep -q 'Import .js' "$OUT/scripts.xml"
 tap_node "$OUT/scripts.xml" text "Write"
 sleep 2
 dump_ui /sdcard/mila-script-editor.xml "$OUT/script-editor.xml"
 grep -q 'JavaScript' "$OUT/script-editor.xml"
+grep -q 'Match pattern' "$OUT/script-editor.xml"
+grep -q 'Allow in Private Mode' "$OUT/script-editor.xml"
 adb shell screencap -p /sdcard/mila-script-editor.png
 adb pull /sdcard/mila-script-editor.png "$OUT/script-editor.png" >/dev/null
 
