@@ -133,14 +133,12 @@ jobs:
         env:
           MILA_RELEASE_KEYSTORE_BASE64: ${{ secrets.MILA_RELEASE_KEYSTORE_BASE64 }}
           MILA_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.MILA_RELEASE_KEYSTORE_PASSWORD }}
-          MILA_RELEASE_KEY_ALIAS: ${{ secrets.MILA_RELEASE_KEY_ALIAS }}
-          MILA_RELEASE_KEY_PASSWORD: ${{ secrets.MILA_RELEASE_KEY_PASSWORD }}
+          MILA_RELEASE_KEY_ALIAS: mila-release-v0430
+          MILA_RELEASE_KEY_PASSWORD: ${{ secrets.MILA_RELEASE_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
           test -n "$MILA_RELEASE_KEYSTORE_BASE64" || { echo "Missing repository secret MILA_RELEASE_KEYSTORE_BASE64"; exit 1; }
           test -n "$MILA_RELEASE_KEYSTORE_PASSWORD" || { echo "Missing repository secret MILA_RELEASE_KEYSTORE_PASSWORD"; exit 1; }
-          test -n "$MILA_RELEASE_KEY_ALIAS" || { echo "Missing repository secret MILA_RELEASE_KEY_ALIAS"; exit 1; }
-          test -n "$MILA_RELEASE_KEY_PASSWORD" || { echo "Missing repository secret MILA_RELEASE_KEY_PASSWORD"; exit 1; }
           KEYSTORE="$RUNNER_TEMP/mila-browse-release.jks"
           printf '%s' "$MILA_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
           test -s "$KEYSTORE"
