@@ -1,0 +1,146 @@
+name: Mila Browse clean signed release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/release-clean.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: mila-browse-clean-signed-release
+  cancel-in-progress: false
+
+jobs:
+  build-sign-publish:
+    name: Build, sign and publish Mila Browse APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out merged source
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android API 37.1 and Build Tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
+          test -s "$ANDROID_HOME/platforms/android-37.1/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/zipalign"
+
+      - name: Generate new Android release signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE="$RUNNER_TEMP/mila-browse-v0430-release.p12"
+          KEY_ALIAS="mila-release-v0430"
+          KEY_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$KEY_PASSWORD"
+          keytool -genkeypair -v \
+            -storetype PKCS12 \
+            -keystore "$KEYSTORE" \
+            -storepass "$KEY_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            -alias "$KEY_ALIAS" \
+            -keyalg RSA \
+            -keysize 4096 \
+            -sigalg SHA256withRSA \
+            -validity 9125 \
+            -dname "CN=Mila Browse Release, OU=Android, O=Mila Browse, C=NG"
+          keytool -list -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$KEY_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          mkdir -p "$RUNNER_TEMP/mila-owner-key-recovery" release-output
+          cp "$KEYSTORE" "$RUNNER_TEMP/mila-owner-key-recovery/MilaBrowse-v0.43.0-signing-key.p12"
+          printf '%s\\n' "$KEY_PASSWORD" > "$RUNNER_TEMP/mila-owner-key-recovery/KEYSTORE_PASSWORD.txt"
+          printf '%s\\n' "$KEY_ALIAS" > "$RUNNER_TEMP/mila-owner-key-recovery/KEY_ALIAS.txt"
+          chmod 600 "$RUNNER_TEMP/mila-owner-key-recovery/"*
+          echo "MILA_RELEASE_KEYSTORE_FILE=$KEYSTORE" >> "$GITHUB_ENV"
+          echo "MILA_RELEASE_KEYSTORE_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "MILA_RELEASE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "MILA_RELEASE_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Build release APK, lint and run unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace :app:assembleRelease :app:lintRelease :app:testDebugUnitTest 2>&1 | tee release-output/gradle-release-build.log
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          unzip -t "$APK" > release-output/APK_ZIP_TEST.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > release-output/APK_BADGING.txt
+          grep -q "package: name='com.milagro.browser' versionCode='45' versionName='0.43.0'" release-output/APK_BADGING.txt
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK" > release-output/APK_ALIGNMENT.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > release-output/APK_SIGNATURE.txt
+          keytool -exportcert -rfc -keystore "$MILA_RELEASE_KEYSTORE_FILE" -storetype PKCS12 -storepass "$MILA_RELEASE_KEYSTORE_PASSWORD" -alias "$MILA_RELEASE_KEY_ALIAS" -file release-output/MilaBrowse-v0.43.0-signing-certificate.pem
+          cp "$APK" release-output/MilaBrowse-v0.43.0-release-signed.apk
+          sha256sum release-output/MilaBrowse-v0.43.0-release-signed.apk > release-output/SHA256SUMS.txt
+          {
+            echo "# Mila Browse v0.43.0 clean signed release"
+            echo
+            echo "- Package: com.milagro.browser"
+            echo "- Version: 0.43.0 (versionCode 45)"
+            echo "- Release variant assemble: passed"
+            echo "- Android Lint release: passed"
+            echo "- Unit test task: passed"
+            echo "- APK alignment check: passed"
+            echo "- APK signature verification: passed"
+            echo "- New signing identity: RSA 4096-bit, 25-year validity"
+            echo "- APK bytes: $(stat -c '%s' release-output/MilaBrowse-v0.43.0-release-signed.apk)"
+            echo
+            echo "Hosted Android API 29/API 35 emulator acceptance did not complete successfully in the separate UI-test run. It is not represented as a pass in this release."
+            echo
+            echo "This is a new signing identity. It cannot update installations signed with the previous, unavailable signing key."
+            echo
+            cat release-output/SHA256SUMS.txt
+          } > release-output/RELEASE_REPORT.md
+
+      - name: Publish signed APK, checksum and public certificate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v0.43.0"
+          APK="release-output/MilaBrowse-v0.43.0-release-signed.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" \
+              release-output/SHA256SUMS.txt \
+              release-output/MilaBrowse-v0.43.0-signing-certificate.pem \
+              release-output/RELEASE_REPORT.md --clobber
+          else
+            gh release create "$TAG" "$APK#MilaBrowse-v0.43.0-release-signed.apk" \
+              release-output/SHA256SUMS.txt \
+              release-output/MilaBrowse-v0.43.0-signing-certificate.pem \
+              release-output/RELEASE_REPORT.md \
+              --title "Mila Browse v0.43.0" \
+              --notes-file release-output/RELEASE_REPORT.md
+          fi
+
+      - name: Back up owner signing recovery materials privately
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.43.0-owner-signing-recovery
+          path: ${{ runner.temp }}/mila-owner-key-recovery/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload final signed release evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.43.0-signed-release-evidence
+          path: release-output/
+          if-no-files-found: error
+          retention-days: 90
