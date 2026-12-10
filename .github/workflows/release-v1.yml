@@ -133,8 +133,8 @@ jobs:
         env:
           MILA_RELEASE_KEYSTORE_BASE64: ${{ secrets.MILA_RELEASE_KEYSTORE_BASE64 }}
           MILA_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.MILA_RELEASE_KEYSTORE_PASSWORD }}
-          MILA_RELEASE_KEY_ALIAS: ${{ secrets.MILA_RELEASE_KEY_ALIAS }}
-          MILA_RELEASE_KEY_PASSWORD: ${{ secrets.MILA_RELEASE_KEY_PASSWORD }}
+          MILA_RELEASE_KEY_ALIAS: mila-release-v0430
+          MILA_RELEASE_KEY_PASSWORD: ${{ secrets.MILA_RELEASE_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
           test -n "$MILA_RELEASE_KEYSTORE_BASE64" || { echo "Missing repository secret MILA_RELEASE_KEYSTORE_BASE64"; exit 1; }
