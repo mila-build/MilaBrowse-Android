@@ -22,29 +22,18 @@ finish() {
 trap finish EXIT
 
 echo "[1/6] Wait for Android and PackageManager"
-timeout 60 adb wait-for-device
-package_ready=0
-for attempt in $(seq 1 45); do
-  boot_status="$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-  package_status="$(timeout 10 adb shell service check package 2>&1 || true)"
-  if [[ "$boot_status" == "1" ]] && echo "$package_status" | grep -q found; then
-    package_ready=1
-    break
-  fi
-  sleep 2
-done
-if [[ "$package_ready" -ne 1 ]]; then
-  echo "Android PackageManager did not become ready within 90 seconds."
-  timeout 20 adb logcat -d -t 3000 || true
+timeout 30 adb wait-for-device
+if ! timeout 45 adb shell pm list packages >/dev/null; then
+  echo "Android PackageManager did not respond within 45 seconds."
+  timeout 15 adb logcat -d -t 3000 || true
   exit 1
 fi
-timeout 20 adb shell pm list packages >/dev/null
 
 echo "[2/6] Push and install the rebuilt APK"
-timeout 40 adb push "$APK_PATH" /data/local/tmp/mila-ci-test.apk
+timeout 30 adb push "$APK_PATH" /data/local/tmp/mila-ci-test.apk
 install_ok=0
-for attempt in 1 2 3; do
-  install_output="$(timeout 60 adb shell pm install -t -r /data/local/tmp/mila-ci-test.apk 2>&1 || true)"
+for attempt in 1 2; do
+  install_output="$(timeout 45 adb shell pm install -t -r /data/local/tmp/mila-ci-test.apk 2>&1 || true)"
   printf '%s\n' "$install_output"
   if printf '%s' "$install_output" | grep -q '^Success'; then
     install_ok=1
@@ -55,7 +44,7 @@ for attempt in 1 2 3; do
   sleep 5
 done
 if [[ "$install_ok" -ne 1 ]]; then
-  echo "APK installation failed after three bounded attempts."
+  echo "APK installation failed after two bounded attempts."
   exit 1
 fi
 
