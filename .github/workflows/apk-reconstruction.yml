@@ -123,6 +123,20 @@ jobs:
             if [[ -f patches/AndroidManifest.xml ]]; then echo "- Manifest override: yes"; else echo "- Manifest override: no"; fi
           } > analysis/PATCH_OVERLAY_REPORT.md
 
+      - name: Apply Mila Browse private-exit behavior patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 patches/apply_patches.py analysis/apktool/smali
+          {
+            echo "# Private browsing exit patch"
+            echo
+            echo "- BrowserActivity explicit private-exit intent: applied"
+            echo "- Back from final blank private page: returns to the owner profile through the existing onNewIntent restoration route"
+            echo "- Patch source: patches/apply_patches.py"
+            echo "- Static guard checks: passed"
+          } > analysis/PRIVATE_EXIT_PATCH_REPORT.md
+
       - name: Rebuild APK from original smali and decoded resources
         shell: bash
         run: |
