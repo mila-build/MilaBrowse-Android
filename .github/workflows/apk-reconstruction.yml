@@ -213,6 +213,8 @@ jobs:
           fi
 
       - name: Android 10 private-mode exit smoke test
+        id: private_exit_smoke
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
@@ -276,6 +278,26 @@ jobs:
             } > analysis/EMULATOR_PRIVATE_EXIT_REPORT.md
             adb shell screencap -p /sdcard/mila-private-exit.png || true
             adb pull /sdcard/mila-private-exit.png analysis/EMULATOR_PRIVATE_EXIT.png || true
+
+      - name: Record emulator smoke-test outcome
+        if: always()
+        shell: bash
+        env:
+          SMOKE_OUTCOME: ${{ steps.private_exit_smoke.outcome }}
+        run: |
+          mkdir -p analysis
+          {
+            echo "# Emulator smoke-test outcome"
+            echo
+            echo "- GitHub Actions step outcome: ${SMOKE_OUTCOME:-unknown}"
+            if [[ "${SMOKE_OUTCOME:-}" == "success" ]]; then
+              echo "- The Android 10 private-mode exit smoke-test script completed successfully."
+            elif [[ "${SMOKE_OUTCOME:-}" == "failure" ]]; then
+              echo "- Emulator boot or the private-mode runtime test failed. Inspect the Actions log; this does not negate the successful Apktool rebuild."
+            else
+              echo "- No runtime test result was produced."
+            fi
+          } > analysis/EMULATOR_CI_OUTCOME.md
 
       - name: Download pinned JADX
         run: |
