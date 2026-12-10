@@ -186,7 +186,7 @@ jobs:
             cat "$RUNNER_TEMP/gradle.sha256"
             exit 1
           fi
-          printf '%s  %s\\n' "$expected" "$RUNNER_TEMP/gradle.zip" | sha256sum --check -
+          echo "$expected  $RUNNER_TEMP/gradle.zip" | sha256sum --check -
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
 
       - name: Attempt debug Java compilation
