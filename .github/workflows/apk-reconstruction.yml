@@ -129,13 +129,16 @@ jobs:
           set -euo pipefail
           python3 patches/apply_patches.py analysis/apktool/smali
           {
-            echo "# Private browsing exit patch"
+            echo "# Mila Browse v0.42.0 smali patches"
             echo
             echo "- BrowserActivity explicit private-exit intent: applied"
             echo "- Back from final blank private page: returns to the owner profile through the existing onNewIntent restoration route"
+            echo "- app_animations default: false (existing stored preferences are not overwritten)"
+            echo "- General Settings: Profile settings category removed from navigation list"
+            echo "- Profile-scoped storage/data: preserved"
             echo "- Patch source: patches/apply_patches.py"
             echo "- Static guard checks: passed"
-          } > analysis/PRIVATE_EXIT_PATCH_REPORT.md
+          } > analysis/PATCH_REPORT.md
 
       - name: Rebuild APK from original smali and decoded resources
         shell: bash
@@ -226,20 +229,32 @@ jobs:
             adb logcat -c
             adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity --ez mila.private true
             sleep 8
+            # First Back clears a non-blank private page; second Back exits private mode.
+            adb shell input keyevent 4
+            sleep 2
             adb shell input keyevent 4
             sleep 5
-            resumed="$(adb shell dumpsys activity activities | tr -d '\r' | grep -E 'mResumedActivity|topResumedActivity' | tail -n 3 || true)"
-            printf '%s\n' "$resumed"
-            if ! printf '%s' "$resumed" | grep -q 'com.milagro.browser/.browser.BrowserActivity'; then
-              echo "BrowserActivity is not resumed after Back from private mode."
+            resumed_after_exit="$(adb shell dumpsys activity activities | tr -d '\r' | grep -E 'mResumedActivity|topResumedActivity' | tail -n 3 || true)"
+            printf 'Resumed after private exit: %s\n' "$resumed_after_exit"
+            if ! printf '%s' "$resumed_after_exit" | grep -q 'com.milagro.browser/.browser.BrowserActivity'; then
+              echo "BrowserActivity did not return to the owner profile after private exit."
+              adb shell dumpsys activity activities | tail -n 100
+              exit 1
+            fi
+            # A third Back must now leave the normal-mode about:blank page and finish
+            # the Activity. If the second Back was still in private mode, the Activity
+            # would remain resumed after this third Back.
+            adb shell input keyevent 4
+            sleep 4
+            resumed_after_normal_back="$(adb shell dumpsys activity activities | tr -d '\r' | grep -E 'mResumedActivity|topResumedActivity' | tail -n 3 || true)"
+            printf 'Resumed after normal-mode Back: %s\n' "$resumed_after_normal_back"
+            if printf '%s' "$resumed_after_normal_back" | grep -q 'com.milagro.browser/.browser.BrowserActivity'; then
+              echo "The browser remained resumed after the expected normal-mode Back; private exit may not have completed."
               adb shell dumpsys activity activities | tail -n 100
               exit 1
             fi
             pid="$(adb shell pidof com.milagro.browser | tr -d '\r' || true)"
-            test -n "$pid"
-            adb shell screencap -p /sdcard/mila-private-exit.png
-            adb pull /sdcard/mila-private-exit.png analysis/EMULATOR_PRIVATE_EXIT.png
-            adb logcat -d -t 4000 > analysis/EMULATOR_LOGCAT.txt
+            adb logcat -d -t 5000 > analysis/EMULATOR_LOGCAT.txt
             if grep -q "FATAL EXCEPTION" analysis/EMULATOR_LOGCAT.txt; then
               echo "A fatal Android exception occurred during the private-mode exit test."
               exit 1
@@ -249,13 +264,16 @@ jobs:
               echo
               echo "- APK install: passed"
               echo "- Launch directly into private mode: passed"
-              echo "- Android Back key sent from the initial private blank page: passed"
-              echo "- BrowserActivity remains resumed after Back: passed"
-              echo "- App process ID after Back: $pid"
+              echo "- First Back: blanked the private page if it was non-blank"
+              echo "- Second Back: returned to the personal owner-profile Activity"
+              echo "- Third Back: closed the personal about:blank Activity"
               echo "- Fatal exception in test logcat: none"
+              echo "- App process after activity close: ${pid:-not running}"
               echo
               echo "This is a basic emulator smoke test, not a full UI acceptance test."
             } > analysis/EMULATOR_PRIVATE_EXIT_REPORT.md
+            adb shell screencap -p /sdcard/mila-private-exit.png || true
+            adb pull /sdcard/mila-private-exit.png analysis/EMULATOR_PRIVATE_EXIT.png || true
 
       - name: Download pinned JADX
         run: |
