@@ -154,13 +154,112 @@ def main() -> None:
         "default app animation preference off",
     )
 
+    settings = args.smali_root / "gh.smali"
+    if not settings.is_file():
+        raise SystemExit(f"Settings screen smali not found: {settings}")
+    settings_source = settings.read_text(encoding="utf-8")
+    settings_list_old = """    const-string v114, "Accessibility"
+
+    const-string v115, "Reset"
+
+    const-string v103, "Customizations"
+
+    const-string v104, "Tabs"
+
+    const-string v105, "Search"
+
+    const-string v106, "Bookmarks"
+
+    const-string v107, "Passwords & autofill"
+
+    const-string v108, "Privacy & security"
+
+    const-string v109, "Site permissions"
+
+    const-string v110, "Profile settings"
+
+    const-string v111, "Downloads"
+
+    const-string v112, "Rendering engine"
+
+    const-string v113, "Android integration"
+
+    filled-new-array/range {v103 .. v115}, [Ljava/lang/String;
+"""
+    settings_list_new = """    const-string v114, "Accessibility"
+
+    const-string v115, "Reset"
+
+    const-string v103, "Customizations"
+
+    const-string v104, "Tabs"
+
+    const-string v105, "Search"
+
+    const-string v106, "Bookmarks"
+
+    const-string v107, "Passwords & autofill"
+
+    const-string v108, "Privacy & security"
+
+    const-string v109, "Site permissions"
+
+    const-string v110, "Profile settings"
+
+    const-string v111, "Downloads"
+
+    const-string v112, "Rendering engine"
+
+    const-string v113, "Android integration"
+
+    move-object/from16 v116, v111
+
+    move-object/from16 v117, v112
+
+    move-object/from16 v118, v113
+
+    move-object/from16 v119, v114
+
+    move-object/from16 v120, v115
+
+    move-object/from16 v110, v116
+
+    move-object/from16 v111, v117
+
+    move-object/from16 v112, v118
+
+    move-object/from16 v113, v119
+
+    move-object/from16 v114, v120
+
+    filled-new-array/range {v103 .. v114}, [Ljava/lang/String;
+"""
+    settings_source = replace_once(
+        settings_source,
+        settings_list_old,
+        settings_list_new,
+        "remove Profile settings from the Settings navigation list",
+    )
+    settings_list_start = settings_source.find('    const-string v103, "Customizations"')
+    settings_list_end = settings_source.find('filled-new-array/range {v103 .. v114}', settings_list_start)
+    if settings_list_start < 0 or settings_list_end < 0:
+        raise SystemExit("Settings navigation list verification failed")
+    settings_list = settings_source[settings_list_start:settings_list_end]
+    if '"Profile settings"' in settings_list:
+        raise SystemExit("Profile settings still appears in the Settings navigation list")
+    if '"Downloads"' not in settings_list or '"Tabs"' not in settings_list:
+        raise SystemExit("Settings navigation list lost required neighboring categories")
+
     target.write_text(source, encoding="utf-8")
     preferences.write_text(preferences_source, encoding="utf-8")
+    settings.write_text(settings_source, encoding="utf-8")
     print("Applied guarded BrowserActivity private-exit patches:")
     print("- an explicit exit intent reuses the existing owner-profile restoration path")
     print("- Back on the final blank private page exits private mode instead of finishing the browser Activity")
     print("Applied guarded navigation transition preference patch:")
-    print("- app_animations now defaults to false; the existing Customizations toggle remains available")
+    print("- app_animations now defaults to false")
+    print("Applied guarded Settings navigation patch:")
+    print("- removed Profile settings from the general Settings category list")
 
 
 if __name__ == "__main__":
