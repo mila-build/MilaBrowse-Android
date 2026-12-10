@@ -1,8 +1,6 @@
 # Baseline APK input
 
-Upload the original signed APK to this directory with the exact name:
-
-`MilaBrowse-v0.42.0-release-signed.apk`
+Upload the original signed APK to this directory. GitHub may append a timestamp to the filename; the reconstruction workflow normalizes a single matching `MilaBrowse-v0.42.0-release-signed*.apk` file automatically.
 
 Do not replace or modify the original APK. It is retained as the immutable reference for decompilation and regression comparisons.
 
