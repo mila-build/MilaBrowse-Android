@@ -404,6 +404,14 @@ class BrowserController(
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return
         val target = normalizeAddress(trimmed)
+        if (isGoogleOAuthEndpoint(target)) {
+            // A direct/address-bar navigation to Google's OAuth host is also handed
+            // to a real browser. WebViewClient.shouldOverrideUrlLoading is not called
+            // for every app-initiated loadUrl(), so the route must be guarded here too.
+            openExternal(target)
+            toastText = "Google sign-in opened in your browser"
+            return
+        }
         val tab = activeTab ?: run {
             createTab()
             activeTab ?: return
@@ -1058,6 +1066,14 @@ class BrowserController(
 
     fun notifyToast(message: String) { toastText = message }
     fun consumeToast() { toastText = "" }
+
+    private fun isGoogleOAuthEndpoint(url: String): Boolean {
+        val uri = Uri.parse(url)
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        val host = uri.host?.lowercase().orEmpty()
+        return (scheme == "http" || scheme == "https") &&
+            (host == "accounts.google.com" || host.endsWith(".accounts.google.com"))
+    }
 
     private fun normalizeAddress(input: String): String {
         if (input.startsWith("http://") || input.startsWith("https://") || input.startsWith("about:")) return input
