@@ -35,6 +35,12 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class BrowserController(
     val activity: ComponentActivity,
@@ -43,6 +49,7 @@ class BrowserController(
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
     private val webViews = LinkedHashMap<String, WebView>()
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val profiles = mutableStateListOf<BrowserProfile>()
     val tabs = mutableStateListOf<BrowserTab>()
@@ -535,18 +542,42 @@ class BrowserController(
     }
 
     private fun capturePreview(view: WebView, tab: BrowserTab) {
-        try {
-            if (view.width <= 0 || view.height <= 0) return
-            val bitmap = Bitmap.createBitmap(360, 220, Bitmap.Config.RGB_565)
-            val canvas = Canvas(bitmap)
-            canvas.scale(360f / view.width, 220f / view.height)
-            view.draw(canvas)
-            val folder = File(activity.filesDir, "tab-previews").apply { mkdirs() }
-            val file = File(folder, tab.id + ".jpg")
-            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 62, it) }
-            bitmap.recycle()
-            updateTab(tab.id) { it.copy(thumbnailPath = file.absolutePath) }
-        } catch (_: Throwable) { }
+        // WebView drawing must stay on the UI thread; JPEG encoding and file I/O do not.
+        if (view.width <= 0 || view.height <= 0) return
+        val bitmap = try {
+            Bitmap.createBitmap(360, 220, Bitmap.Config.RGB_565).also { preview ->
+                val canvas = Canvas(preview)
+                canvas.scale(360f / view.width, 220f / view.height)
+                view.draw(canvas)
+            }
+        } catch (_: Throwable) {
+            return
+        }
+        val folder = File(activity.filesDir, "tab-previews")
+        val file = File(folder, tab.id + ".jpg")
+        ioScope.launch {
+            val saved = try {
+                if (!folder.exists()) folder.mkdirs()
+                FileOutputStream(file).use { output ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 62, output)
+                }
+            } catch (_: Throwable) {
+                false
+            } finally {
+                bitmap.recycle()
+            }
+            if (saved) {
+                withContext(Dispatchers.Main) {
+                    if (tabs.any { it.id == tab.id }) {
+                        updateTab(tab.id) { it.copy(thumbnailPath = file.absolutePath) }
+                    } else {
+                        file.delete()
+                    }
+                }
+            } else {
+                file.delete()
+            }
+        }
     }
 
     fun updateTab(tabId: String, transform: (BrowserTab) -> BrowserTab) {
@@ -1040,6 +1071,7 @@ class BrowserController(
     fun updateToolbarDensity(value: String) { toolbarDensity = value; persistSetting("toolbarDensity", value) }
 
     fun dispose() {
+        ioScope.cancel()
         fileChooserCallback?.onReceiveValue(null)
         fileChooserCallback = null
         pendingPermissionRequest?.deny()
