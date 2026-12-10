@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "baseline/**"
+      - "patches/**"
       - ".github/workflows/apk-reconstruction.yml"
   workflow_dispatch:
 
@@ -95,6 +96,32 @@ jobs:
           java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" d -f \
             baseline/MilaBrowse-v0.42.0-release-signed.apk \
             -o analysis/apktool
+
+      - name: Apply reviewed smali and resource overlays
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p analysis/apktool/smali analysis/apktool/res analysis/apktool/assets
+          if [[ -d patches/smali ]]; then
+            cp -a patches/smali/. analysis/apktool/smali/
+          fi
+          if [[ -d patches/res ]]; then
+            cp -a patches/res/. analysis/apktool/res/
+          fi
+          if [[ -d patches/assets ]]; then
+            cp -a patches/assets/. analysis/apktool/assets/
+          fi
+          if [[ -f patches/AndroidManifest.xml ]]; then
+            cp patches/AndroidManifest.xml analysis/apktool/AndroidManifest.xml
+          fi
+          {
+            echo "# Patch overlay application"
+            echo
+            echo "- Applied smali overlay files: $(find patches/smali -type f 2>/dev/null | wc -l | tr -d ' ')"
+            echo "- Applied resource overlay files: $(find patches/res -type f 2>/dev/null | wc -l | tr -d ' ')"
+            echo "- Applied asset overlay files: $(find patches/assets -type f 2>/dev/null | wc -l | tr -d ' ')"
+            if [[ -f patches/AndroidManifest.xml ]]; then echo "- Manifest override: yes"; else echo "- Manifest override: no"; fi
+          } > analysis/PATCH_OVERLAY_REPORT.md
 
       - name: Rebuild APK from original smali and decoded resources
         shell: bash
