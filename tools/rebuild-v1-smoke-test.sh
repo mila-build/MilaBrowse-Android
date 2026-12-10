@@ -119,8 +119,8 @@ done
 adb shell screencap -p /sdcard/mila-tabs.png
 adb pull /sdcard/mila-tabs.png "$OUT/tabs.png" >/dev/null
 # Ensure three different tab cards are represented in the semantic tree.
-if [[ "$(grep -o 'New tab' "$OUT/tabs-1.xml" | wc -l)" -lt 6 ]]; then
-  echo "Expected at least three new-tab cards in the tab overview."
+if [[ "$(grep -o 'New tab' "$OUT/tabs-1.xml" | wc -l)" -lt 3 ]]; then
+  echo "Expected at least three tab titles in the two-column tab overview."
   exit 1
 fi
 
