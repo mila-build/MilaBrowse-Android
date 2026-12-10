@@ -92,6 +92,7 @@ class BrowserController(
         get() = activeTab?.let { webViews[it.id] }
 
     init {
+        profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         if (privateMode) {
             profiles.add(BrowserProfile("private", "Private", 0xFF7C75D8.toInt(), "private"))
             activeProfileId = "private"
@@ -162,11 +163,16 @@ class BrowserController(
     }
 
     fun createTab(url: String = "about:blank", profileId: String = activeProfileId) {
-        createTabInternal(if (privateMode) "private" else profileId, url, privateMode,
-            if (privateMode) "private" else webNameFor(profileId))
+        createTabInternal(
+            if (privateMode) "private" else profileId,
+            url,
+            privateMode,
+            if (privateMode) "private" else webNameFor(profileId)
+        )
         screen = MilaScreen.BROWSER
         addressText = url.takeUnless { it == "about:blank" }.orEmpty()
         if (!privateMode) persistTabs()
+        if (url != "about:blank") activeTab?.let { obtainWebView(it.id) }
     }
 
     private fun createTabInternal(profileId: String, url: String, isPrivate: Boolean, webName: String) {
@@ -297,7 +303,8 @@ class BrowserController(
         }
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
         addressText = target
-        obtainWebView(tab.id).loadUrl(target)
+        val existingView = webViews[tab.id]
+        if (existingView != null) existingView.loadUrl(target) else obtainWebView(tab.id)
         screen = MilaScreen.BROWSER
     }
 
@@ -458,6 +465,7 @@ class BrowserController(
             if (done) toastText = "$numberOfMatches matches"
         }
         webViews[tabId] = view
+        if (tab.url != "about:blank") view.loadUrl(tab.url)
         trimWebViewCache()
         return view
     }
