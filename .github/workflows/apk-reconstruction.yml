@@ -229,9 +229,38 @@ jobs:
           script: |
             set -euo pipefail
             adb wait-for-device
-            # Let Android's package manager finish booting before install.
-            for attempt in $(seq 1 60); do
-              if adb shell getprop sys.boot_completed | tr -d '\\r' | grep -q '^1
+            # Wait for Android boot and the package manager service.
+            package_ready=0
+            for attempt in $(seq 1 90); do
+              boot_status="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              package_status="$(adb shell service check package 2>&1 || true)"
+              if [[ "$boot_status" == "1" ]] && grep -q "found" <<< "$package_status"; then
+                package_ready=1
+                break
+              fi
+              sleep 3
+            done
+            if [[ "$package_ready" -ne 1 ]]; then
+              echo "Android package manager did not become ready."
+              adb logcat -d -t 1200 || true
+              exit 1
+            fi
+            adb shell cmd package list packages >/dev/null
+            install_ok=0
+            for attempt in 1 2 3; do
+              if adb install --no-incremental "$RUNNER_TEMP/mila-smoke-signed.apk"; then
+                install_ok=1
+                break
+              fi
+              echo "Non-incremental install attempt $attempt failed; checking package service and retrying."
+              adb shell service check package || true
+              sleep 10
+            done
+            if [[ "$install_ok" -ne 1 ]]; then
+              echo "APK installation failed after three non-incremental attempts."
+              adb logcat -d -t 2000 || true
+              exit 1
+            fi
             adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity --ez mila.private true
             sleep 8
             # First Back clears a non-blank private page; second Back exits private mode.
