@@ -276,6 +276,7 @@ class BrowserController(
     }
 
     fun createTab(url: String = "about:blank", profileId: String = activeProfileId) {
+        captureActivePreview()
         createTabInternal(
             if (privateMode) "private" else profileId,
             url,
