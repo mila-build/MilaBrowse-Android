@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APK_PATH="\${1:?Pass app-debug.apk}"
+APK_PATH="${1:?Pass app-debug.apk}"
 OUT="rebuild-evidence"
 mkdir -p "$OUT"
 
