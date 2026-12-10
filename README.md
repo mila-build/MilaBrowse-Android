@@ -1,70 +1,53 @@
 # Mila Browse for Android
 
 **Package:** `com.milagro.browser`  
-**Baseline:** signed APK v0.42.0 (version code 44)  
-**Current state:** APK-only reconstruction; original Android source project is not present in this repository yet.
+**Reference baseline:** signed v0.42.0 APK (version code 44)  
+**Reconstructed app:** v0.43.0 (version code 45)  
+**Default branch:** `main`
 
-## Baseline APK
+## Source status
 
-The supplied reference artifact is `MilaBrowse-v0.42.0-release-signed.apk`.
+This repository now contains a maintainable Kotlin and Jetpack Compose Android project under `app/`. It is a reconstruction informed by the supplied v0.42.0 APK and the recorded recovery analysis. It is **not** the original, unrecovered Android Studio source project, and reconstructed behavior must be verified against the reference APK and on devices.
 
-- Size: 1,663,156 bytes
-- SHA-256: `fa715b17ce60e5d4ced9dd16fa551ef4deaced9795efc5a0926f26cc6b480550`
-- ZIP integrity: verified
+The v0.42.0 APK remains an immutable reference input. Its package is `com.milagro.browser`; the recorded SHA-256 is `fa715b17ce60e5d4ced9dd16fa551ef4deaced9795efc5a0926f26cc6b480550`.
 
-The APK is the reference artifact, not recovered source code. Decompiled output is an approximation and must be reviewed and rebuilt into a maintainable Android project.
+## Current implementation
 
-## Reconstruction goals
+- A shared Compose UI and browser controller serve the personal and private browser activities.
+- Browser tabs use a two-column preview grid; profile switching and profile creation are available from the Tabs screen.
+- Private browsing runs in a separate Android process and exposes a Close private mode action.
+- The reconstruction includes WebView navigation, tab and profile persistence, bookmarks, history, downloads, user scripts, site information, and browser settings.
+- Twenty accent palettes and profile-specific accent colors are defined.
+- Android file-picker callbacks and origin-scoped camera, microphone, and location permission handling are connected to the browser controller.
+- Google OAuth navigation is handed off to a Custom Tab because Google blocks OAuth in embedded WebViews. The external browser's session may not automatically be shared with the in-app WebView.
 
-1. Preserve package identity and existing browser behavior where sound.
-2. Recover the manifest, resources, assets, DEX classes, libraries and dependency metadata.
-3. Reconstruct a reproducible Gradle/Android Studio project.
-4. Add regression tests for tabs, private browsing, navigation, profiles, settings, downloads, keyboard/focus and WebView lifecycle.
-5. Build debug and release APKs, then verify installation/signature compatibility and test on a real Android device.
+Key source files:
+- `app/src/main/java/com/milagro/browser/BrowserController.kt`
+- `app/src/main/java/com/milagro/browser/MilaBrowseUi.kt`
+- `app/src/main/java/com/milagro/browser/BrowserModels.kt`
+- `app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt`
+- `app/src/main/AndroidManifest.xml`
 
-## Security and release handling
+## Build and verification
 
-- Never commit keystores, signing passwords, API tokens, browser credentials or personal browsing data.
-- Keep release-signing keys outside source control and manage them through a protected secret store.
-- Keep the baseline APK unchanged. Record a new checksum for every replacement input.
-- Do not describe a feature as fixed until code review, automated checks and device verification support that claim.
+The clean-source workflow is `.github/workflows/rebuild-v1.yml`. It is intended to run Gradle compilation, Android lint, unit tests, and Android 10 (API 29) and Android 15 (API 35) emulator smoke tests. A successful APK build is not equivalent to a successful emulator test or a real-device verification.
 
-## Project status
+A previous CI attempt failed before compilation because the legacy Kotlin Android plugin was still applied alongside Android Gradle Plugin 9.5.0. The obsolete plugin has now been removed from both Gradle plugin declarations. The next workflow run must confirm that configuration, compilation, lint, tests, and emulator checks succeed before this reconstruction is treated as build-verified.
 
-See [docs/RECONSTRUCTION_PLAN.md](docs/RECONSTRUCTION_PLAN.md) for the staged recovery process. The first APK-only inspection is recorded in [analysis/APK_INVENTORY.md](analysis/APK_INVENTORY.md), [analysis/DEX_SUMMARY.md](analysis/DEX_SUMMARY.md), , [analysis/AndroidManifest.decoded.xml](analysis/AndroidManifest.decoded.xml), and [analysis/ICON_RECOVERY.md](analysis/ICON_RECOVERY.md). See [analysis/RECOVERY_FINDINGS.md](analysis/RECOVERY_FINDINGS.md) for the actual decompilation result, signer fingerprint, obfuscation limits and next steps. When the baseline APK is added at the path above, [the APK reconstruction workflow](.github/workflows/apk-reconstruction.yml) verifies and decodes it.
+## Release and signing
 
-The repository is the source of truth. An experimental CI reconstruction workflow now attempts to compile the recovered Java-like sources with the decoded Android resources; its result is tracked separately from a production release.
+The original production signing key was not recovered from the APK and must never be reconstructed from the APK itself. Do not commit signing keys, passwords, tokens, browsing credentials, or personal browsing data. A debug APK or APK signed with a temporary key is not a compatible production update over an app signed by the original key.
 
-## Current patch milestone
+The latest verified APK-only rebuild from the v0.42.0 baseline was unsigned:
+- Artifact: `MilaBrowse-v0.42.0-patched-unsigned.apk`
+- Size: 1,781,369 bytes
+- SHA-256: `5dd6483c1dead9adce70d3ba963c23a99e549c182a1217143e6faa2339fa952d`
+- Workflow: [APK build run](https://github.com/mila-build/MilaBrowse-Android/actions/runs/48597486154)
 
-The current APK-derived patch script in `patches/apply_patches.py` applies these guarded changes to the v0.42.0 baseline:
+## Remaining verification priorities
 
-- Private-mode Back from the final blank private page invokes the existing owner-profile restoration path instead of unconditionally finishing the Activity.
-- A private-exit intent is handled through the same existing restoration path.
-- App-level animation preference defaults to off, and an existing installation is migrated once on first updated launch; the existing setting remains available to turn animations back on.
-- The general Settings navigation array omits the separate `Profile settings` category; profile tables and profile-scoped storage are not removed.
-
-The latest build run is [APK reconstruction analysis #12](https://github.com/mila-build/MilaBrowse-Android/actions/runs/48596405930). The static patch guards and Apktool rebuild passed. The Android 10 emulator smoke test is still running and has not produced a verified pass/fail result yet.
-
-## Remaining UI reconstruction priorities
-
-1. Restore the two-column tab preview grid. The recovered v0.42 tab list currently emits one tab card per vertical-list item. A safe two-column change must update the parent list/grid and the item composition together.
-2. Reposition New Tab search beneath the Mila brand header, while preserving the website address/search toolbar for loaded pages.
-3. Consolidate browser navigation, dialogs, site-info, tools, and customization surfaces; this requires deeper Compose control-flow review rather than blind string replacement.
-4. Validate keyboard/focus and external sign-in behavior on a real Android device.
-
-No new release APK has been signed with the original production certificate or released. The private signing key is not part of the APK.
-
-
-## Latest patched APK artifact
-
-- Fast build workflow: https://github.com/mila-build/MilaBrowse-Android/actions/runs/48597486154
-- Result: successful Apktool rebuild; package/version and ZIP integrity checks passed.
-- APK: MilaBrowse-v0.42.0-patched-unsigned.apk
-- APK size: 1,781,369 bytes.
-- APK SHA-256: 5dd6483c1dead9adce70d3ba963c23a99e549c182a1217143e6faa2339fa952d
-- Status: unsigned; original release keystore not recovered; not a production release or a verified update over an installed v0.42.0 app.
-
-## Runtime-test status
-
-The Android 10 CI emulator did boot under TCG, but the first install attempt failed inside ADB's incremental-install/package-manager path before Mila Browse could be launched. A later no-incremental install workflow edit is under repair; no successful private-mode runtime test is recorded yet. Keep this separate from the successful bytecode rebuild.
+1. Confirm the clean v0.43.0 Gradle build, lint, and unit-test tasks.
+2. Pass the Android 10 and Android 15 emulator smoke tests.
+3. Test tabs, private-mode exit, WebView lifecycle, OAuth sign-in, file upload, permissions, keyboard/focus, and profile switching on a physical Android device.
+4. Compare the reconstructed UI against the supplied APK and resolve remaining visual or behavioral differences.
+5. Produce a release-signed APK only after the correct production signing key is available and compatibility is verified.
