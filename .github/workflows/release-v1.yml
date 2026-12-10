@@ -1,0 +1,216 @@
+name: Mila Browse signed release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mila-browse-release
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Build, lint and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android API 37.1 and Build Tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
+          test -s "$ANDROID_HOME/platforms/android-37.1/android.jar"
+
+      - name: Run debug build, lint and unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
+          mkdir -p release-validation
+          cp app/build/outputs/apk/debug/app-debug.apk release-validation/app-debug.apk
+          unzip -t release-validation/app-debug.apk > release-validation/debug-apk-zip-test.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release-validation/app-debug.apk > release-validation/debug-apk-badging.txt
+          grep -q "package: name='com.milagro.browser' versionCode='45' versionName='0.43.0'" release-validation/debug-apk-badging.txt
+
+      - name: Upload validated debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.43.0-release-validation-debug
+          path: release-validation/
+          if-no-files-found: error
+          retention-days: 7
+
+  emulator:
+    name: Android API ${{ matrix.api }} acceptance tests
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    steps:
+      - name: Check out smoke-test source
+        uses: actions/checkout@v7
+
+      - name: Download validated debug APK
+        uses: actions/download-artifact@v7
+        with:
+          name: MilaBrowse-v0.43.0-release-validation-debug
+          path: emulator-input
+
+      - name: Enable KVM access
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+
+      - name: Run Mila Browse browser smoke tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 4096 -cores 2
+          disable-linux-hw-accel: false
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash tools/rebuild-v1-smoke-test.sh "$GITHUB_WORKSPACE/emulator-input/app-debug.apk"
+
+      - name: Upload API ${{ matrix.api }} test evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.43.0-release-API${{ matrix.api }}-evidence
+          path: rebuild-evidence/
+          if-no-files-found: warn
+          retention-days: 30
+
+  release:
+    name: Sign and publish APK
+    needs: [validate, emulator]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android API 37.1 and Build Tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+
+      - name: Prepare protected signing key
+        shell: bash
+        env:
+          MILA_RELEASE_KEYSTORE_BASE64: ${{ secrets.MILA_RELEASE_KEYSTORE_BASE64 }}
+          MILA_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.MILA_RELEASE_KEYSTORE_PASSWORD }}
+          MILA_RELEASE_KEY_ALIAS: ${{ secrets.MILA_RELEASE_KEY_ALIAS }}
+          MILA_RELEASE_KEY_PASSWORD: ${{ secrets.MILA_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$MILA_RELEASE_KEYSTORE_BASE64" || { echo "Missing repository secret MILA_RELEASE_KEYSTORE_BASE64"; exit 1; }
+          test -n "$MILA_RELEASE_KEYSTORE_PASSWORD" || { echo "Missing repository secret MILA_RELEASE_KEYSTORE_PASSWORD"; exit 1; }
+          test -n "$MILA_RELEASE_KEY_ALIAS" || { echo "Missing repository secret MILA_RELEASE_KEY_ALIAS"; exit 1; }
+          test -n "$MILA_RELEASE_KEY_PASSWORD" || { echo "Missing repository secret MILA_RELEASE_KEY_PASSWORD"; exit 1; }
+          KEYSTORE="$RUNNER_TEMP/mila-browse-release.jks"
+          printf '%s' "$MILA_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          test -s "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -storepass "$MILA_RELEASE_KEYSTORE_PASSWORD" -alias "$MILA_RELEASE_KEY_ALIAS" >/dev/null
+          echo "MILA_RELEASE_KEYSTORE_FILE=$KEYSTORE" >> "$GITHUB_ENV"
+          echo "MILA_RELEASE_KEYSTORE_PASSWORD=$MILA_RELEASE_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "MILA_RELEASE_KEY_ALIAS=$MILA_RELEASE_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "MILA_RELEASE_KEY_PASSWORD=$MILA_RELEASE_KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace :app:assembleRelease
+          mkdir -p release-output
+          cp app/build/outputs/apk/release/app-release.apk release-output/MilaBrowse-v0.43.0-release-signed.apk
+          unzip -t release-output/MilaBrowse-v0.43.0-release-signed.apk > release-output/APK_ZIP_TEST.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release-output/MilaBrowse-v0.43.0-release-signed.apk > release-output/APK_BADGING.txt
+          grep -q "package: name='com.milagro.browser' versionCode='45' versionName='0.43.0'" release-output/APK_BADGING.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs release-output/MilaBrowse-v0.43.0-release-signed.apk > release-output/APK_SIGNATURE.txt
+          keytool -exportcert -rfc -keystore "$MILA_RELEASE_KEYSTORE_FILE" -storepass "$MILA_RELEASE_KEYSTORE_PASSWORD" -alias "$MILA_RELEASE_KEY_ALIAS" -file release-output/MilaBrowse-v0.43.0-signing-certificate.pem
+          sha256sum release-output/MilaBrowse-v0.43.0-release-signed.apk > release-output/SHA256SUMS.txt
+          {
+            echo "# Mila Browse v0.43.0 signed release"
+            echo
+            echo "- Package: com.milagro.browser"
+            echo "- Version: 0.43.0 (versionCode 45)"
+            echo "- Build, lint and unit tests: passed"
+            echo "- Android API 29 and API 35 smoke tests: passed"
+            echo "- APK signature verification: passed"
+            echo "- APK bytes: $(stat -c '%s' release-output/MilaBrowse-v0.43.0-release-signed.apk)"
+            cat release-output/SHA256SUMS.txt
+            echo
+            echo "The APK uses a new signing certificate. It cannot update an installation signed with the previous, unavailable certificate."
+          } > release-output/RELEASE_REPORT.md
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v0.43.0"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              release-output/MilaBrowse-v0.43.0-release-signed.apk \
+              release-output/SHA256SUMS.txt \
+              release-output/MilaBrowse-v0.43.0-signing-certificate.pem \
+              --clobber
+          else
+            gh release create "$TAG" \
+              release-output/MilaBrowse-v0.43.0-release-signed.apk#MilaBrowse-v0.43.0-release-signed.apk \
+              release-output/SHA256SUMS.txt \
+              release-output/MilaBrowse-v0.43.0-signing-certificate.pem \
+              --title "Mila Browse v0.43.0" \
+              --notes-file release-output/RELEASE_REPORT.md
+          fi
+
+      - name: Back up encrypted signing keystore for owner
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.43.0-signing-keystore-backup
+          path: ${{ env.MILA_RELEASE_KEYSTORE_FILE }}
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload release verification report
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.43.0-release-evidence
+          path: release-output/
+          if-no-files-found: error
+          retention-days: 90
