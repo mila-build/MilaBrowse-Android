@@ -137,8 +137,6 @@ class BrowserController(
         }
     }
 
-    fun openTools() { sheet = MilaSheet.TOOLS }
-
     fun openSiteInformation() {
         siteInfoOrigin = activeTab?.url?.let(::originOf).orEmpty()
         sheet = MilaSheet.SITE_INFO
