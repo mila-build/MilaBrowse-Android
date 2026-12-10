@@ -65,8 +65,21 @@ adb shell am force-stop com.milagro.browser
 start_out="$(adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity 2>&1)"
 printf '%s\n' "$start_out"
 grep -q 'Status: ok' <<< "$start_out"
-sleep 5
-dump_ui /sdcard/mila-home.xml "$OUT/home.xml"
+sleep 8
+# Android 35 hosted emulators can briefly show a Pixel Launcher ANR during cold boot.
+# Wait through that system dialog rather than misclassifying it as a Mila Browse failure.
+for attempt in 1 2 3; do
+  dump_ui /sdcard/mila-home.xml "$OUT/home.xml"
+  if grep -q "Pixel Launcher isn't responding" "$OUT/home.xml"; then
+    tap_node "$OUT/home.xml" text "Wait"
+    sleep 12
+    adb shell am force-stop com.milagro.browser
+    adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity >/dev/null
+    sleep 8
+  else
+    break
+  fi
+done
 python3 - "$OUT/home.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET, re
 root=ET.parse(sys.argv[1]).getroot()
@@ -196,6 +209,11 @@ else
 fi
 adb shell screencap -p /sdcard/mila-signin.png || true
 adb pull /sdcard/mila-signin.png "$OUT/signin.png" >/dev/null 2>&1 || true
+# Close the verification handoff sheet before continuing into the private-mode checks.
+if grep -q 'Continue Google sign-in' "$OUT/signin.xml"; then
+  tap_node "$OUT/signin.xml" text "Not now"
+  sleep 2
+fi
 
 echo "[8/9] Verify closing the active private tab restores the remaining page"
 adb shell am force-stop com.milagro.browser
