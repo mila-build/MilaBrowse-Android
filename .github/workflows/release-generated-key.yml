@@ -1,4 +1,5 @@
 name: Mila Browse generated-key signed release
+# Release signing keys are generated only inside GitHub Actions.
 
 on:
   push:
