@@ -279,6 +279,10 @@ class BrowserController(
     fun switchProfile(profileId: String) {
         if (privateMode) return
         if (profiles.none { it.id == profileId }) return
+        if (!profileIsolationAvailable && profileId != "personal") {
+            toastText = "Separate profile storage isn't supported by this WebView provider"
+            return
+        }
         activeProfileId = profileId
         val existing = tabs.firstOrNull { it.profileId == profileId }
         if (existing != null) activeTabId = existing.id
@@ -290,6 +294,10 @@ class BrowserController(
 
     fun createProfile(name: String, accent: Int) {
         if (privateMode) return
+        if (!profileIsolationAvailable) {
+            toastText = "Update Android System WebView to enable isolated browser profiles"
+            return
+        }
         val id = UUID.randomUUID().toString()
         profiles.add(BrowserProfile(id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, "mila_profile_" + id))
         persistProfiles()
@@ -418,6 +426,7 @@ class BrowserController(
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
         val view = WebView(activity)
         view.setBackgroundColor(webSurfaceColor)
+        var isolatedProfileReady = true
         if (!privateMode && tab.profileId != "personal") {
             val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
             profileIsolationAvailable = supported
@@ -425,7 +434,13 @@ class BrowserController(
                 try {
                     // Profile must be selected before settings, clients or loadUrl.
                     WebViewCompat.setProfile(view, tab.webProfileName)
-                } catch (_: Throwable) { profileIsolationAvailable = false }
+                } catch (_: Throwable) {
+                    profileIsolationAvailable = false
+                    isolatedProfileReady = false
+                }
+            } else {
+                // Never silently load a non-personal profile in the shared default store.
+                isolatedProfileReady = false
             }
         } else if (!privateMode) {
             profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
@@ -555,6 +570,17 @@ class BrowserController(
             if (done) toastText = "$numberOfMatches matches"
         }
         webViews[tabId] = view
+        if (!isolatedProfileReady) {
+            updateTab(tabId) {
+                it.copy(
+                    loading = false,
+                    progress = 0,
+                    errorMessage = "This WebView could not initialize isolated storage for this profile. Switch to Personal or update Android System WebView."
+                )
+            }
+            trimWebViewCache()
+            return view
+        }
         if (tab.url != "about:blank") view.loadUrl(tab.url)
         trimWebViewCache()
         return view
