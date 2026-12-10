@@ -31,6 +31,6 @@ The APK is the reference artifact, not recovered source code. Decompiled output 
 
 ## Project status
 
-See [docs/RECONSTRUCTION_PLAN.md](docs/RECONSTRUCTION_PLAN.md) for the staged recovery process. The first APK-only inspection is recorded in [analysis/APK_INVENTORY.md](analysis/APK_INVENTORY.md), [analysis/DEX_SUMMARY.md](analysis/DEX_SUMMARY.md), and [analysis/AndroidManifest.decoded.xml](analysis/AndroidManifest.decoded.xml). When the baseline APK is added at the path above, [the APK reconstruction workflow](.github/workflows/apk-reconstruction.yml) verifies and decodes it.
+See [docs/RECONSTRUCTION_PLAN.md](docs/RECONSTRUCTION_PLAN.md) for the staged recovery process. The first APK-only inspection is recorded in [analysis/APK_INVENTORY.md](analysis/APK_INVENTORY.md), [analysis/DEX_SUMMARY.md](analysis/DEX_SUMMARY.md), , [analysis/AndroidManifest.decoded.xml](analysis/AndroidManifest.decoded.xml), and [analysis/ICON_RECOVERY.md](analysis/ICON_RECOVERY.md). When the baseline APK is added at the path above, [the APK reconstruction workflow](.github/workflows/apk-reconstruction.yml) verifies and decodes it.
 
 The repository becomes the source of truth after the reconstructed Android project is created.
