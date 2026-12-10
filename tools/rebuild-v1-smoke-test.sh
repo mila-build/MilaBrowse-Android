@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Emulator acceptance script for clean Mila Browse v0.43.0 behavior.
 set -euo pipefail
 
 APK_PATH="${1:?Pass app-debug.apk}"
