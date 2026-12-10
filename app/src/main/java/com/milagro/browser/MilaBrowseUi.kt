@@ -863,8 +863,8 @@ private fun ProfileDialog(
                                 val index = rowIndex * 3 + indexInRow
                                 Box(
                                     modifier = Modifier
-                                        .padding(horizontal = 5.dp)
-                                        .size(width = 72.dp, height = 38.dp)
+                                        .padding(horizontal = 4.dp)
+                                        .size(width = 68.dp, height = 38.dp)
                                         .clip(RoundedCornerShape(22.dp))
                                         .background(Color(palette.color.toInt()))
                                         .then(
