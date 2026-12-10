@@ -20,7 +20,8 @@ data class BrowserTab(
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
     val errorMessage: String? = null,
-    val thumbnailPath: String? = null
+    val thumbnailPath: String? = null,
+    val renderGeneration: Int = 0
 )
 
 data class MilaBookmark(
