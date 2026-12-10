@@ -230,7 +230,7 @@ def main() -> None:
 
     const-string v109, "Site permissions"
 
-    const-string v110, ""
+    const-string v110, "Profile settings"
 
     const-string v111, "Downloads"
 
@@ -258,7 +258,7 @@ def main() -> None:
 
     const-string v109, "Site permissions"
 
-    const-string v110, "Profile settings"
+    const-string v110, ""
 
     const-string v111, "Downloads"
 
