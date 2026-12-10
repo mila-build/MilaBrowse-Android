@@ -622,7 +622,7 @@ private fun TabsScreen(
                         tab = tab,
                         showPreview = controller.showTabPreviews,
                         selected = tab.id == controller.activeTabId,
-                        profileAccent = controller.activeProfile?.accent ?: MaterialTheme.colorScheme.primary.value.toLong().toInt(),
+                        profileAccent = controller.activeProfile?.accent ?: 0xFF4285F4.toInt(),
                         onClick = { controller.selectTab(tab.id) },
                         onClose = { controller.requestCloseTab(tab.id) }
                     )
