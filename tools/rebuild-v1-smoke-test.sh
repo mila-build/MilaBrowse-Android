@@ -119,8 +119,8 @@ fi
 grep -q 'Customizations' "$OUT/page.xml"
 grep -q 'Reload' "$OUT/page.xml"
 grep -q 'Tabs' "$OUT/page.xml"
-if grep -q 'Browser tools' "$OUT/page.xml"; then
-  echo "Browser Tools is duplicated on the loaded-page toolbar."
+if [[ "$(grep -o 'Browser tools' "$OUT/page.xml" | wc -l)" -ne 1 ]]; then
+  echo "Expected exactly one shared Browser Tools entry on the loaded-page toolbar."
   exit 1
 fi
 adb shell screencap -p /sdcard/mila-page.png
@@ -373,7 +373,7 @@ fi
   echo "- New Tab logo/header with search below brand: passed"
   echo "- Search and keyboard submission to example.com: passed"
   echo "- Two-column tabs screen opened with at least three cards: passed; inspect tabs.png"
-  echo "- Direct Customizations access without the obsolete Browser tools menu: passed"
+  echo "- Loaded-page Browser Tools opens the same categorized popup with one toolbar entry: passed"
   echo "- General Settings excludes Profile settings: passed"
   echo "- Customizations keeps appearance/layout controls separate from User Scripts: passed"
   echo "- User script editor save and JavaScript execution on a matching page: passed"
