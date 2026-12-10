@@ -201,12 +201,31 @@ echo "[8/9] Verify closing the active private tab restores the remaining page"
 adb shell am force-stop com.milagro.browser
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity >/dev/null
 sleep 3
-adb shell am start -W -n com.milagro.browser/.browser.PrivateBrowserActivity --es start_url https://example.com >/dev/null
-sleep 7
+# Enter Private Browsing through the app UI; the activity is intentionally non-exported.
+dump_ui /sdcard/mila-personal-home.xml "$OUT/personal-home.xml"
+tap_node "$OUT/personal-home.xml" text "Customize"
+sleep 2
+dump_ui /sdcard/mila-customizations-private.xml "$OUT/customizations-private.xml"
+for attempt in 1 2 3; do
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+done
+dump_ui /sdcard/mila-customizations-private-actions.xml "$OUT/customizations-private-actions.xml"
+tap_node "$OUT/customizations-private-actions.xml" text "Private browsing"
+sleep 5
 private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'Private top: %s\n' "$private_top"
 grep -q 'PrivateBrowserActivity' <<< "$private_top"
+dump_ui /sdcard/mila-private-home.xml "$OUT/private-home.xml"
+center="$(find_center "$OUT/private-home.xml" text "Search or enter address")"
+read -r psx psy <<< "$center"
+adb shell input tap "$psx" "$psy"
+sleep 2
+adb shell input text 'example.com'
+adb shell input keyevent 66
+sleep 8
 dump_ui /sdcard/mila-private-page.xml "$OUT/private-page.xml"
+grep -q 'example.com' "$OUT/private-page.xml"
 tap_node "$OUT/private-page.xml" desc "Tabs"
 sleep 2
 dump_ui /sdcard/mila-private-tabs-1.xml "$OUT/private-tabs-1.xml"
