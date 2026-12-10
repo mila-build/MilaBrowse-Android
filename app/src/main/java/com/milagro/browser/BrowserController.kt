@@ -70,7 +70,6 @@ class BrowserController(
 
     var screen by mutableStateOf(MilaScreen.BROWSER)
     var sheet by mutableStateOf(MilaSheet.NONE)
-    var addressText by mutableStateOf("")
     var siteInfoOrigin by mutableStateOf("")
     var searchEngine by mutableStateOf("Google")
     var darkMode by mutableStateOf(false)
@@ -144,7 +143,6 @@ class BrowserController(
             if (profiles.none { it.id == activeProfileId }) activeProfileId = profiles.first().id
             if (tabs.isEmpty()) createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
             if (tabs.none { it.id == activeTabId }) activeTabId = tabs.first().id
-            addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
         }
     }
 
@@ -154,7 +152,6 @@ class BrowserController(
     fun navigateToScreen(target: MilaScreen) {
         screen = target
         if (target == MilaScreen.BROWSER) {
-            addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
         }
     }
 
@@ -215,7 +212,6 @@ class BrowserController(
             if (privateMode) "private" else webNameFor(profileId)
         )
         screen = MilaScreen.BROWSER
-        addressText = url.takeUnless { it == "about:blank" }.orEmpty()
         if (!privateMode) persistTabs()
         if (url != "about:blank") activeTab?.let { obtainWebView(it.id) }
     }
@@ -238,7 +234,6 @@ class BrowserController(
         activeTabId = tab.id
         activeProfileId = tab.profileId
         screen = MilaScreen.BROWSER
-        addressText = tab.url.takeUnless { it == "about:blank" }.orEmpty()
         if (!privateMode) prefs.edit().putString("activeTabId", tab.id).putString("activeProfileId", activeProfileId).apply()
     }
 
@@ -276,7 +271,6 @@ class BrowserController(
             if (activeTabId == tabId) {
                 val next = tabs.first()
                 activeTabId = next.id
-                addressText = next.url.takeUnless { it == "about:blank" }.orEmpty()
             }
             return
         }
@@ -390,7 +384,6 @@ class BrowserController(
             activeTab ?: return
         }
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
-        addressText = target
         val existingView = webViews[tab.id]
         if (existingView != null) existingView.loadUrl(target) else obtainWebView(tab.id)
         screen = MilaScreen.BROWSER
@@ -540,7 +533,6 @@ class BrowserController(
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 val current = url ?: return
                 updateTab(tabId) { it.copy(url = current, loading = true, progress = 5, errorMessage = null) }
-                if (activeTabId == tabId) addressText = current
             }
 
             override fun onPageCommitVisible(view: WebView, url: String?) {
