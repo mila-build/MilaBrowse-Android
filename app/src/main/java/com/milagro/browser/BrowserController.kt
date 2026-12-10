@@ -50,6 +50,10 @@ class BrowserController(
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
     private val webViews = LinkedHashMap<String, WebView>()
+    // Observable host ids keep every cached WebView attached to Compose for its lifetime.
+    // Route changes hide the browser surface behind destination screens instead of
+    // releasing an AndroidView and trying to reattach a view that Compose has released.
+    val webViewTabIds = mutableStateListOf<String>()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val profiles = mutableStateListOf<BrowserProfile>()
@@ -150,7 +154,23 @@ class BrowserController(
         tabs.filter { it.profileId == activeProfileId && it.isPrivate == privateMode }
 
     fun navigateToScreen(target: MilaScreen) {
+        if (target != MilaScreen.BROWSER) captureActivePreview()
         screen = target
+    }
+
+    private fun captureActivePreview() {
+        val tab = activeTab ?: return
+        val view = webViews[tab.id] ?: return
+        if (showTabPreviews && !privateMode && tab.url != "about:blank") {
+            capturePreview(view, tab)
+        }
+    }
+
+    fun ensureWebView(tabId: String) {
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (tab.url != "about:blank" && !webViews.containsKey(tabId)) {
+            obtainWebView(tabId)
+        }
     }
 
     fun openSiteInformation() {
@@ -187,6 +207,7 @@ class BrowserController(
             } catch (_: Throwable) { }
         }
         webViews.clear()
+        webViewTabIds.clear()
 
         try {
             WebStorage.getInstance().deleteAllData()
@@ -229,9 +250,11 @@ class BrowserController(
 
     fun selectTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        captureActivePreview()
         activeTabId = tab.id
         activeProfileId = tab.profileId
         screen = MilaScreen.BROWSER
+        ensureWebView(tab.id)
         if (!privateMode) prefs.edit().putString("activeTabId", tab.id).putString("activeProfileId", activeProfileId).apply()
     }
 
@@ -285,6 +308,7 @@ class BrowserController(
     fun switchProfile(profileId: String) {
         if (privateMode) return
         if (profiles.none { it.id == profileId }) return
+        captureActivePreview()
         if (!profileIsolationAvailable && profileId != "personal") {
             toastText = "Separate profile storage isn't supported by this WebView provider"
             return
@@ -395,8 +419,8 @@ class BrowserController(
             return
         }
 
-        // A renderer-terminated WebView cannot be reused. Bump the generation so
-        // AndroidView releases the dead instance and obtains a fresh WebView.
+        // A renderer-terminated/memory-evicted WebView cannot be reused. Create a
+        // replacement and let the stable host list mount its fresh AndroidView.
         updateTab(tab.id) {
             it.copy(
                 loading = true,
@@ -405,6 +429,7 @@ class BrowserController(
                 rendererGeneration = it.rendererGeneration + 1
             )
         }
+        ensureWebView(tab.id)
     }
 
     fun goBack(): Boolean {
@@ -557,6 +582,7 @@ class BrowserController(
                 // A terminated renderer's WebView is unusable. Detach and destroy it,
                 // clear our reference, and let the user explicitly retry the last URL.
                 webViews.remove(tabId)
+                webViewTabIds.remove(tabId)
                 try {
                     (view.parent as? android.view.ViewGroup)?.removeView(view)
                     view.destroy()
@@ -601,6 +627,7 @@ class BrowserController(
             if (done) toastText = "$numberOfMatches matches"
         }
         webViews[tabId] = view
+        if (!webViewTabIds.contains(tabId)) webViewTabIds.add(tabId)
         if (!isolatedProfileReady) {
             updateTab(tabId) {
                 it.copy(
@@ -635,9 +662,13 @@ class BrowserController(
     }
 
     fun destroyWebView(tabId: String, capturePreview: Boolean) {
-        val view = webViews.remove(tabId) ?: return
+        val view = webViews[tabId] ?: return
         val tab = tabs.firstOrNull { it.id == tabId }
-        if (capturePreview && tab != null && showTabPreviews && !privateMode) capturePreview(view, tab)
+        if (capturePreview && tab != null && showTabPreviews && !privateMode) {
+            capturePreview(view, tab)
+        }
+        webViews.remove(tabId)
+        webViewTabIds.remove(tabId)
         try {
             view.stopLoading()
             view.onPause()
@@ -1223,6 +1254,7 @@ class BrowserController(
             } catch (_: Throwable) { }
         }
         webViews.clear()
+        webViewTabIds.clear()
         if (privateMode) {
             if (!privateExitStarted) {
                 try {
