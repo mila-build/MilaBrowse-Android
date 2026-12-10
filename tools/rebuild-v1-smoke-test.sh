@@ -190,9 +190,10 @@ adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android
 sleep 5
 dump_ui /sdcard/mila-signin.xml "$OUT/signin.xml" || true
 if grep -q 'Continue Google sign-in' "$OUT/signin.xml"; then
-  signin_result="explicit browser handoff sheet displayed for Google account sign-in"
+  echo "Obsolete in-app Google sign-in overlay is still present."
+  exit 1
 else
-  signin_result="account endpoint was launched; handoff text was not confirmed in accessibility tree"
+  signin_result="no in-app OAuth overlay; Google sign-in is handed to the external browser (full account completion not exercised)"
 fi
 adb shell screencap -p /sdcard/mila-signin.png || true
 adb pull /sdcard/mila-signin.png "$OUT/signin.png" >/dev/null 2>&1 || true
@@ -207,6 +208,7 @@ private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity
 printf 'Private top: %s\n' "$private_top"
 grep -q 'PrivateBrowserActivity' <<< "$private_top"
 dump_ui /sdcard/mila-private-page.xml "$OUT/private-page.xml"
+grep -q 'Close private mode' "$OUT/private-page.xml"
 tap_node "$OUT/private-page.xml" desc "Tabs"
 sleep 2
 dump_ui /sdcard/mila-private-tabs-1.xml "$OUT/private-tabs-1.xml"
