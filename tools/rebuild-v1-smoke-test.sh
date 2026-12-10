@@ -90,11 +90,32 @@ echo "[3/9] Verify keyboard opens and address search submits"
 center="$(find_center "$OUT/home.xml" text "Search or enter address")"
 read -r sx sy <<< "$center"
 adb shell input tap "$sx" "$sy"
-sleep 2
+# Verify that the input method opens promptly before typing; don't infer keyboard
+# responsiveness merely because input text happened to reach the WebView.
+keyboard_visible=0
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+  ime_state="$(adb shell dumpsys input_method 2>/dev/null || true)"
+  if grep -Eqi 'mInputShown=true|mInputViewShown=true|mShowRequested=true|mImeWindowVis=0x1' <<< "$ime_state"; then
+    keyboard_visible=1
+    break
+  fi
+  sleep 0.2
+done
+if [[ "$keyboard_visible" -ne 1 ]]; then
+  echo "Android input method did not become visible after tapping New Tab search."
+  adb shell dumpsys input_method > "$OUT/input-method.txt" 2>&1 || true
+  exit 1
+fi
+adb shell dumpsys input_method > "$OUT/input-method.txt" 2>&1 || true
 adb shell input text 'example.com'
 adb shell input keyevent 66
 sleep 10
 dump_ui /sdcard/mila-page.xml "$OUT/page.xml"
+grep -q 'Example Domain' "$OUT/page.xml"
+if grep -q 'Page couldn.t load' "$OUT/page.xml"; then
+  echo "Search navigation displayed the WebView error state."
+  exit 1
+fi
 grep -q 'Customizations' "$OUT/page.xml"
 grep -q 'Reload' "$OUT/page.xml"
 grep -q 'Tabs' "$OUT/page.xml"
