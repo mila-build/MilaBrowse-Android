@@ -4,6 +4,7 @@ import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
@@ -13,6 +14,9 @@ import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.ValueCallback
+import android.webkit.PermissionRequest
+import android.webkit.GeolocationPermissions
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -34,7 +38,8 @@ import java.util.UUID
 
 class BrowserController(
     val activity: ComponentActivity,
-    val privateMode: Boolean = false
+    val privateMode: Boolean = false,
+    private val openFilePicker: (Intent) -> Unit = {}
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
     private val webViews = LinkedHashMap<String, WebView>()
@@ -79,6 +84,16 @@ class BrowserController(
     var profileEditorId by mutableStateOf<String?>(null)
     var profileDraftName by mutableStateOf("")
     var profileDraftAccent by mutableStateOf(0)
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingPermissionRequest: PermissionRequest? = null
+    private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+    private var pendingGeoOrigin: String? = null
+    var pendingPermissionOrigin by mutableStateOf("")
+        private set
+    var pendingPermissionDescription by mutableStateOf("")
+        private set
+    private var pendingPermissionResources: Array<String> = emptyArray()
+    private var pendingRuntimePermissions: Array<String> = emptyArray()
     var webSurfaceColor: Int = 0xFFF8FAF8.toInt()
         private set
 
@@ -452,10 +467,20 @@ class BrowserController(
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 if (!title.isNullOrBlank()) updateTab(tabId) { it.copy(title = title) }
             }
-            override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
-                // Camera, microphone and location remain denied until explicitly granted
-                // from the browser's origin-scoped permission flow.
-                request.deny()
+            override fun onPermissionRequest(request: PermissionRequest) {
+                handleWebPermissionRequest(request)
+            }
+
+            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                handleGeolocationPermissionRequest(origin, callback)
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView,
+                filePathCallback: ValueCallback<Array<Uri>>,
+                fileChooserParams: WebChromeClient.FileChooserParams
+            ): Boolean {
+                return showAndroidFilePicker(filePathCallback, fileChooserParams)
             }
         }
         view.setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
@@ -616,6 +641,139 @@ class BrowserController(
         }.forEach {
             view.evaluateJavascript("(function(){try{\\n" + it.source + "\\n}catch(e){console.error('Mila user script:',e);}})();", null)
         }
+    }
+
+    private fun showAndroidFilePicker(
+        callback: ValueCallback<Array<Uri>>,
+        params: WebChromeClient.FileChooserParams
+    ): Boolean {
+        fileChooserCallback?.onReceiveValue(null)
+        fileChooserCallback = callback
+        return try {
+            openFilePicker(params.createIntent())
+            true
+        } catch (_: Throwable) {
+            fileChooserCallback = null
+            callback.onReceiveValue(null)
+            toastText = "Android couldn't open the file picker"
+            false
+        }
+    }
+
+    fun onFilePickerResult(resultCode: Int, data: Intent?) {
+        val callback = fileChooserCallback ?: return
+        fileChooserCallback = null
+        val result = if (resultCode == android.app.Activity.RESULT_OK) {
+            WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+        } else null
+        callback.onReceiveValue(result)
+    }
+
+    private fun handleWebPermissionRequest(request: PermissionRequest) {
+        val requested = request.resources.filter {
+            it == PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
+                it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
+        }.toTypedArray()
+        if (requested.isEmpty()) {
+            request.deny()
+            return
+        }
+        pendingPermissionRequest?.deny()
+        pendingGeoCallback = null
+        pendingPermissionRequest = request
+        pendingPermissionOrigin = request.origin.toString()
+        pendingPermissionResources = requested
+        pendingRuntimePermissions = buildList {
+            if (requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) add(android.Manifest.permission.CAMERA)
+            if (requested.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) add(android.Manifest.permission.RECORD_AUDIO)
+        }.toTypedArray()
+        pendingPermissionDescription = when {
+            requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
+                requested.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) -> "Camera and microphone"
+            requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) -> "Camera"
+            else -> "Microphone"
+        }
+        sheet = MilaSheet.SITE_PERMISSION
+    }
+
+    private fun handleGeolocationPermissionRequest(
+        origin: String,
+        callback: GeolocationPermissions.Callback
+    ) {
+        pendingPermissionRequest?.deny()
+        pendingPermissionRequest = null
+        pendingGeoCallback = callback
+        pendingGeoOrigin = origin
+        pendingPermissionOrigin = origin
+        pendingPermissionResources = emptyArray()
+        pendingRuntimePermissions = arrayOf(
+            android.Manifest.permission.ACCESS_FINE_LOCATION,
+            android.Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+        pendingPermissionDescription = "Location"
+        sheet = MilaSheet.SITE_PERMISSION
+    }
+
+    fun approveSitePermission() {
+        if (pendingRuntimePermissions.isEmpty()) {
+            denySitePermission()
+            return
+        }
+        val missing = pendingRuntimePermissions.filter {
+            androidx.core.content.ContextCompat.checkSelfPermission(activity, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
+            finishSitePermissionDecision(true)
+        } else {
+            activity.requestPermissions(missing.toTypedArray(), WEB_PERMISSION_REQUEST)
+        }
+    }
+
+    fun denySitePermission() {
+        pendingPermissionRequest?.deny()
+        pendingPermissionRequest = null
+        pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", false, false)
+        clearPendingSitePermission()
+    }
+
+    fun onRuntimePermissionResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        if (requestCode != WEB_PERMISSION_REQUEST) return
+        val grantMap = permissions.zip(grantResults.toList()).toMap()
+        val granted = pendingRuntimePermissions.all { permission ->
+            androidx.core.content.ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED ||
+                grantMap[permission] == PackageManager.PERMISSION_GRANTED
+        }
+        finishSitePermissionDecision(granted)
+    }
+
+    private fun finishSitePermissionDecision(granted: Boolean) {
+        if (granted) {
+            pendingPermissionRequest?.grant(pendingPermissionResources)
+            pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", true, false)
+        } else {
+            pendingPermissionRequest?.deny()
+            pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", false, false)
+        }
+        clearPendingSitePermission()
+    }
+
+    private fun clearPendingSitePermission() {
+        pendingPermissionRequest = null
+        pendingGeoCallback = null
+        pendingGeoOrigin = null
+        pendingPermissionOrigin = ""
+        pendingPermissionDescription = ""
+        pendingPermissionResources = emptyArray()
+        pendingRuntimePermissions = emptyArray()
+        sheet = MilaSheet.NONE
+    }
+
+    private companion object {
+        const val WEB_PERMISSION_REQUEST = 7419
     }
 
     fun launchGoogleSignInInBrowser() {
