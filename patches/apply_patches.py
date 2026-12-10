@@ -205,7 +205,7 @@ def main() -> None:
     )
     if source.count(":cond_mila_animation_migrated") != 2:
         raise SystemExit("Animation migration guard verification failed")
-    if source.count("mila_navigation_animation_migrated") != 3:
+    if source.count("mila_navigation_animation_migrated") != 2:
         raise SystemExit("Animation migration marker verification failed")
 
     settings = args.smali_root / "gh.smali"
