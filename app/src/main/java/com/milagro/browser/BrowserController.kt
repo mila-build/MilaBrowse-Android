@@ -424,7 +424,11 @@ class BrowserController(
                 if (!request.isForMainFrame) return false
                 if ((scheme == "http" || scheme == "https") &&
                     (host == "accounts.google.com" || host.endsWith(".accounts.google.com"))) {
-                    googleAuthPage = uri.toString()
+                    // Start OAuth from the page that initiated it so the external
+                    // browser can create its own first-party login state and cookies.
+                    googleAuthPage = view.url?.takeIf {
+                        it.startsWith("https://") || it.startsWith("http://")
+                    } ?: uri.toString()
                     sheet = MilaSheet.GOOGLE_SIGN_IN
                     return true
                 }
