@@ -11,6 +11,14 @@ on:
       - "gradle/wrapper/**"
       - "tools/rebuild-v1-smoke-test.sh"
       - ".github/workflows/release-generated-key.yml"
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - "app/**"
+      - "tools/rebuild-v1-smoke-test.sh"
+      - ".github/workflows/release-generated-key.yml"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -22,6 +30,7 @@ concurrency:
 
 jobs:
   validate:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'enable-manual-release')
     name: Build, lint and unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -68,6 +77,7 @@ jobs:
           retention-days: 7
 
   emulator:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'enable-manual-release')
     name: Android API ${{ matrix.api }} acceptance tests
     needs: validate
     runs-on: ubuntu-latest
@@ -119,6 +129,7 @@ jobs:
           retention-days: 30
 
   release:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'enable-manual-release')
     name: Generate signing key, sign and publish APK
     needs: [validate, emulator]
     runs-on: ubuntu-latest
