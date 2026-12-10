@@ -290,7 +290,7 @@ adb pull /sdcard/mila-script-editor.png "$OUT/script-editor.png" >/dev/null
 tap_node "$OUT/script-editor.xml" text "Script name"
 adb shell input text "MilaSmokeTest"
 tap_node "$OUT/script-editor.xml" text "JavaScript"
-adb shell input text 'document.body.innerText=123456'
+adb shell input text 'document.title="MilaScriptExecuted";document.body.innerText="123456"'
 adb shell input keyevent 4
 sleep 1
 dump_ui /sdcard/mila-script-ready.xml "$OUT/script-ready.xml"
@@ -312,9 +312,18 @@ adb shell input text 'example.com'
 adb shell input keyevent 66
 sleep 10
 dump_ui /sdcard/mila-script-result.xml "$OUT/script-result.xml"
-grep -q '123456' "$OUT/script-result.xml"
+grep -q 'https://example.com/' "$OUT/script-result.xml"
 adb shell screencap -p /sdcard/mila-script-result.png
 adb pull /sdcard/mila-script-result.png "$OUT/script-result.png" >/dev/null
+# Verify the JavaScript effect through the browser's own page-title/tab state.
+tap_node "$OUT/script-result.xml" desc "Tabs"
+sleep 2
+dump_ui /sdcard/mila-script-tabs.xml "$OUT/script-tabs.xml"
+grep -q 'MilaScriptExecuted' "$OUT/script-tabs.xml"
+adb shell screencap -p /sdcard/mila-script-tabs.png
+adb pull /sdcard/mila-script-tabs.png "$OUT/script-tabs.png" >/dev/null
+tap_node "$OUT/script-tabs.xml" desc "Done"
+sleep 2
 
 echo "[7/9] Verify Google account sign-in uses an external browser surface"
 adb shell am force-stop com.milagro.browser
@@ -411,7 +420,7 @@ fi
   echo "- Loaded-page Browser Tools opens the same categorized popup with one toolbar entry: passed"
   echo "- General Settings excludes Profile settings: passed"
   echo "- Customizations keeps appearance/layout controls separate from User Scripts: passed"
-  echo "- User script editor save and JavaScript execution on a matching page: passed"
+  echo "- User script editor save and JavaScript execution (verified by native tab title): passed"
   echo "- Google sign-in flow: $signin_result"
   echo "- Private browsing launched from Browser Tools; closing a private tab restores remaining content; explicit Close private mode returns to BrowserActivity: passed"
   echo "- Fatal exception in Mila Browse logcat: none"
