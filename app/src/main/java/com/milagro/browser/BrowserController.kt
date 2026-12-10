@@ -70,6 +70,8 @@ class BrowserController(
         private set
     var findText by mutableStateOf("")
     var scriptEditorId by mutableStateOf<String?>(null)
+    var isScriptEditorOpen by mutableStateOf(false)
+    var pendingCloseTabId by mutableStateOf<String?>(null)
     var scriptDraftName by mutableStateOf("")
     var scriptDraftMatch by mutableStateOf("*://*/*")
     var scriptDraftCode by mutableStateOf("")
@@ -128,6 +130,10 @@ class BrowserController(
 
     fun openPrivateMode() {
         if (privateMode) return
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) {
+            toastText = "Private mode needs Android 9 or newer for isolated WebView storage"
+            return
+        }
         activity.startActivity(
             Intent(activity, com.milagro.browser.browser.PrivateBrowserActivity::class.java)
                 .putExtra("start_url", "about:blank")
@@ -183,6 +189,27 @@ class BrowserController(
         screen = MilaScreen.BROWSER
         addressText = tab.url.takeUnless { it == "about:blank" }.orEmpty()
         if (!privateMode) prefs.edit().putString("activeTabId", tab.id).putString("activeProfileId", activeProfileId).apply()
+    }
+
+    fun requestCloseTab(tabId: String) {
+        if (confirmCloseTabs) {
+            pendingCloseTabId = tabId
+            sheet = MilaSheet.CLOSE_TAB
+        } else {
+            closeTab(tabId)
+        }
+    }
+
+    fun confirmCloseTab() {
+        val id = pendingCloseTabId
+        pendingCloseTabId = null
+        sheet = MilaSheet.NONE
+        if (id != null) closeTab(id)
+    }
+
+    fun cancelCloseTab() {
+        pendingCloseTabId = null
+        sheet = MilaSheet.NONE
     }
 
     fun closeTab(tabId: String) {
@@ -248,6 +275,18 @@ class BrowserController(
         persistTabs()
     }
 
+    fun openIntentUrl(input: String) {
+        val value = input.trim()
+        if (value.isBlank()) return
+        val current = activeTab
+        if (current == null || current.url == "about:blank") {
+            navigate(value)
+        } else {
+            createTab("about:blank", if (privateMode) "private" else activeProfileId)
+            navigate(value)
+        }
+    }
+
     fun navigate(input: String) {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return
@@ -283,6 +322,11 @@ class BrowserController(
             sheet = MilaSheet.NONE
             return true
         }
+        if (screen == MilaScreen.SCRIPTS && isScriptEditorOpen) {
+            isScriptEditorOpen = false
+            scriptEditorId = null
+            return true
+        }
         when (screen) {
             MilaScreen.SCRIPTS -> { screen = MilaScreen.CUSTOMIZATIONS; return true }
             MilaScreen.CUSTOMIZATIONS, MilaScreen.SETTINGS, MilaScreen.BOOKMARKS,
@@ -300,7 +344,10 @@ class BrowserController(
     }
 
     fun obtainWebView(tabId: String): WebView {
-        webViews[tabId]?.let { return it }
+        webViews[tabId]?.let {
+            (it.parent as? android.view.ViewGroup)?.removeView(it)
+            return it
+        }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
         val view = WebView(activity)
         view.setBackgroundColor(webSurfaceColor)
@@ -335,18 +382,17 @@ class BrowserController(
         }
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                if (!request.isForMainFrame) return false
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
                 val host = uri.host?.lowercase().orEmpty()
-                if (scheme == "http" || scheme == "https") {
-                    if (host == "accounts.google.com" || host.endsWith(".accounts.google.com")) {
-                        googleAuthPage = view.url?.takeIf { it.startsWith("http") } ?: uri.toString()
-                        sheet = MilaSheet.GOOGLE_SIGN_IN
-                        return true
-                    }
-                    return false
+                if ((scheme == "http" || scheme == "https") &&
+                    (host == "accounts.google.com" || host.endsWith(".accounts.google.com"))) {
+                    googleAuthPage = view.url?.takeIf { it.startsWith("http") } ?: uri.toString()
+                    sheet = MilaSheet.GOOGLE_SIGN_IN
+                    return true
                 }
+                if (!request.isForMainFrame) return false
+                if (scheme == "http" || scheme == "https") return false
                 if (scheme in setOf("mailto", "tel", "sms", "geo", "market")) {
                     try { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                     catch (_: ActivityNotFoundException) { toastText = "No app can open this link" }
@@ -508,6 +554,7 @@ class BrowserController(
 
     fun openScriptEditor(item: MilaUserScript?) {
         scriptEditorId = item?.id
+        isScriptEditorOpen = true
         scriptDraftName = item?.name.orEmpty()
         scriptDraftMatch = item?.matchPattern ?: "*://*/*"
         scriptDraftCode = item?.source.orEmpty()
@@ -527,6 +574,7 @@ class BrowserController(
             updateUserScript(old.copy(name = scriptDraftName, matchPattern = scriptDraftMatch, source = scriptDraftCode, enabled = scriptDraftEnabled))
         }
         scriptEditorId = null
+        isScriptEditorOpen = false
         screen = MilaScreen.SCRIPTS
         toastText = "Saved"
     }
