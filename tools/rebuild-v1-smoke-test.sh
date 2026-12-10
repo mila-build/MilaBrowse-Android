@@ -96,8 +96,10 @@ adb shell input keyevent 66
 sleep 10
 dump_ui /sdcard/mila-page.xml "$OUT/page.xml"
 grep -q 'Customizations' "$OUT/page.xml"
+grep -q 'Reload' "$OUT/page.xml"
+grep -q 'Tabs' "$OUT/page.xml"
 if grep -q 'Browser tools' "$OUT/page.xml"; then
-  echo "Obsolete Browser tools action is still present in the page toolbar."
+  echo "Browser Tools is duplicated on the loaded-page toolbar."
   exit 1
 fi
 adb shell screencap -p /sdcard/mila-page.png
@@ -178,7 +180,11 @@ tap_node "$OUT/tabs-after-profiles.xml" desc "Done"
 sleep 1
 
 # Settings is a separate category; profile management must not be duplicated here.
-tap_node "$OUT/tools.xml" text "Settings"
+dump_ui /sdcard/mila-home-settings.xml "$OUT/home-settings.xml"
+tap_node "$OUT/home-settings.xml" text "Browser tools"
+sleep 1
+dump_ui /sdcard/mila-tools-settings.xml "$OUT/tools-settings.xml"
+tap_node "$OUT/tools-settings.xml" text "Settings"
 sleep 2
 dump_ui /sdcard/mila-settings.xml "$OUT/settings.xml"
 grep -q 'Settings' "$OUT/settings.xml"
@@ -224,6 +230,36 @@ grep -q 'Match pattern' "$OUT/script-editor.xml"
 grep -q 'Allow in Private Mode' "$OUT/script-editor.xml"
 adb shell screencap -p /sdcard/mila-script-editor.png
 adb pull /sdcard/mila-script-editor.png "$OUT/script-editor.png" >/dev/null
+
+# Save a script through the editor and verify it executes on a matching web page.
+tap_node "$OUT/script-editor.xml" text "Script name"
+adb shell input text "MilaSmokeTest"
+tap_node "$OUT/script-editor.xml" text "JavaScript"
+adb shell input text 'document.body.innerText=123456'
+adb shell input keyevent 4
+sleep 1
+dump_ui /sdcard/mila-script-ready.xml "$OUT/script-ready.xml"
+grep -q 'MilaSmokeTest' "$OUT/script-ready.xml"
+tap_node "$OUT/script-ready.xml" text "Save script"
+sleep 2
+dump_ui /sdcard/mila-scripts-saved.xml "$OUT/scripts-saved.xml"
+grep -q 'MilaSmokeTest' "$OUT/scripts-saved.xml"
+
+# Leave the manager, return to New Tab, and verify the saved JavaScript runs after page load.
+tap_node "$OUT/scripts-saved.xml" desc "Back"
+sleep 1
+adb shell input keyevent 4
+sleep 1
+dump_ui /sdcard/mila-home-script-test.xml "$OUT/home-script-test.xml"
+tap_node "$OUT/home-script-test.xml" text "Search or enter address"
+sleep 1
+adb shell input text 'example.com'
+adb shell input keyevent 66
+sleep 10
+dump_ui /sdcard/mila-script-result.xml "$OUT/script-result.xml"
+grep -q '123456' "$OUT/script-result.xml"
+adb shell screencap -p /sdcard/mila-script-result.png
+adb pull /sdcard/mila-script-result.png "$OUT/script-result.png" >/dev/null
 
 echo "[7/9] Verify Google account sign-in handoff UI"
 adb shell am force-stop com.milagro.browser
@@ -300,8 +336,8 @@ fi
   echo "- Two-column tabs screen opened with at least three cards: passed; inspect tabs.png"
   echo "- Direct Customizations access without the obsolete Browser tools menu: passed"
   echo "- General Settings excludes Profile settings: passed"
-  echo "- Customizations contains User Scripts: passed"
-  echo "- User script editor opened: passed"
+  echo "- Customizations keeps appearance/layout controls separate from User Scripts: passed"
+  echo "- User script editor save and JavaScript execution on a matching page: passed"
   echo "- Google sign-in flow: $signin_result"
   echo "- Closing the active private tab restores the remaining page; Back exits to personal BrowserActivity: passed"
   echo "- Fatal exception in Mila Browse logcat: none"
