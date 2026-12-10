@@ -34,3 +34,24 @@ The APK is the reference artifact, not recovered source code. Decompiled output 
 See [docs/RECONSTRUCTION_PLAN.md](docs/RECONSTRUCTION_PLAN.md) for the staged recovery process. The first APK-only inspection is recorded in [analysis/APK_INVENTORY.md](analysis/APK_INVENTORY.md), [analysis/DEX_SUMMARY.md](analysis/DEX_SUMMARY.md), , [analysis/AndroidManifest.decoded.xml](analysis/AndroidManifest.decoded.xml), and [analysis/ICON_RECOVERY.md](analysis/ICON_RECOVERY.md). See [analysis/RECOVERY_FINDINGS.md](analysis/RECOVERY_FINDINGS.md) for the actual decompilation result, signer fingerprint, obfuscation limits and next steps. When the baseline APK is added at the path above, [the APK reconstruction workflow](.github/workflows/apk-reconstruction.yml) verifies and decodes it.
 
 The repository is the source of truth. An experimental CI reconstruction workflow now attempts to compile the recovered Java-like sources with the decoded Android resources; its result is tracked separately from a production release.
+
+## Current patch milestone
+
+The current APK-derived patch script in `patches/apply_patches.py` applies these guarded changes to the v0.42.0 baseline:
+
+- Private-mode Back from the final blank private page invokes the existing owner-profile restoration path instead of unconditionally finishing the Activity.
+- A private-exit intent is handled through the same existing restoration path.
+- App-level animation preference defaults to off, and an existing installation is migrated once on first updated launch; the existing setting remains available to turn animations back on.
+- The general Settings navigation array omits the separate `Profile settings` category; profile tables and profile-scoped storage are not removed.
+
+The latest build run is [APK reconstruction analysis #12](https://github.com/mila-build/MilaBrowse-Android/actions/runs/48596405930). The static patch guards and Apktool rebuild passed. The Android 10 emulator smoke test is still running and has not produced a verified pass/fail result yet.
+
+## Remaining UI reconstruction priorities
+
+1. Restore the two-column tab preview grid. The recovered v0.42 tab list currently emits one tab card per vertical-list item. A safe two-column change must update the parent list/grid and the item composition together.
+2. Reposition New Tab search beneath the Mila brand header, while preserving the website address/search toolbar for loaded pages.
+3. Consolidate browser navigation, dialogs, site-info, tools, and customization surfaces; this requires deeper Compose control-flow review rather than blind string replacement.
+4. Validate keyboard/focus and external sign-in behavior on a real Android device.
+
+No new release APK has been signed with the original production certificate or released. The private signing key is not part of the APK.
+
