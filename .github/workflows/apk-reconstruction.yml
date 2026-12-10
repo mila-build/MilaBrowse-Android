@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "baseline/**"
+      - ".github/workflows/apk-reconstruction.yml"
   workflow_dispatch:
 
 permissions:
