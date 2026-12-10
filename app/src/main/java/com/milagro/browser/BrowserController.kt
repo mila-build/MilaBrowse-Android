@@ -159,9 +159,12 @@ class BrowserController(
     }
 
     private fun captureActivePreview() {
+        if (screen != MilaScreen.BROWSER) return
         val tab = activeTab ?: return
         val view = webViews[tab.id] ?: return
-        if (showTabPreviews && !privateMode && tab.url != "about:blank") {
+        if (showTabPreviews && !privateMode && tab.url != "about:blank" &&
+            view.visibility == android.view.View.VISIBLE
+        ) {
             capturePreview(view, tab)
         }
     }
@@ -476,10 +479,7 @@ class BrowserController(
     }
 
     fun obtainWebView(tabId: String): WebView {
-        webViews[tabId]?.let {
-            (it.parent as? android.view.ViewGroup)?.removeView(it)
-            return it
-        }
+        webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
         val view = WebView(activity)
         view.setBackgroundColor(webSurfaceColor)
