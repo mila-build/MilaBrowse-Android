@@ -55,3 +55,16 @@ The latest build run is [APK reconstruction analysis #12](https://github.com/mil
 
 No new release APK has been signed with the original production certificate or released. The private signing key is not part of the APK.
 
+
+## Latest patched APK artifact
+
+- Fast build workflow: https://github.com/mila-build/MilaBrowse-Android/actions/runs/48597486154
+- Result: successful Apktool rebuild; package/version and ZIP integrity checks passed.
+- APK: MilaBrowse-v0.42.0-patched-unsigned.apk
+- APK size: 1,781,369 bytes.
+- APK SHA-256: 5dd6483c1dead9adce70d3ba963c23a99e549c182a1217143e6faa2339fa952d
+- Status: unsigned; original release keystore not recovered; not a production release or a verified update over an installed v0.42.0 app.
+
+## Runtime-test status
+
+The Android 10 CI emulator did boot under TCG, but the first install attempt failed inside ADB's incremental-install/package-manager path before Mila Browse could be launched. A later no-incremental install workflow edit is under repair; no successful private-mode runtime test is recorded yet. Keep this separate from the successful bytecode rebuild.
