@@ -85,6 +85,11 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add gradlew gradlew.bat gradle/wrapper
             git commit -m "build: add verified Gradle 9.6 wrapper"
+            # The branch may advance while Gradle is being configured. Rebase the
+            # wrapper commit on the latest main before pushing to avoid stale-checkout
+            # non-fast-forward failures.
+            git fetch origin main
+            git rebase origin/main
             git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
           fi
 
