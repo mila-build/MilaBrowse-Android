@@ -69,6 +69,16 @@ class BrowserActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        controller?.onHostPause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        controller?.onHostResume()
+    }
+
     override fun onDestroy() {
         if (isFinishing) controller?.dispose()
         controller = null
