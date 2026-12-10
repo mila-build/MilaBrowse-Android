@@ -524,14 +524,12 @@ class BrowserController(
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
                 val host = uri.host?.lowercase().orEmpty()
-                // Only hand off a top-level OAuth navigation. Embedded frames and
-                // resource requests must stay in the page and must not trigger a modal.
-                if (!request.isForMainFrame) return false
                 if ((scheme == "http" || scheme == "https") &&
                     (host == "accounts.google.com" || host.endsWith(".accounts.google.com"))) {
-                    // Google blocks OAuth inside embedded WebViews. Hand the initiating
-                    // site to a browser Custom Tab directly; never cover the page with
-                    // a modal that can obscure the authentication surface or keyboard.
+                    // Google rejects OAuth in embedded WebViews, including sign-in
+                    // navigations initiated by an iframe. Reopen the initiating site
+                    // externally so it can establish its OAuth state in the real browser.
+                    // Never leave an invisible sign-in frame behind a Compose overlay.
                     val initiatingPage = view.url?.takeIf {
                         it.startsWith("https://") || it.startsWith("http://")
                     } ?: uri.toString()
@@ -539,6 +537,7 @@ class BrowserController(
                     toastText = "Google sign-in opened in your browser"
                     return true
                 }
+                if (!request.isForMainFrame) return false
                 if (scheme == "http" || scheme == "https") return false
                 if (scheme in setOf("mailto", "tel", "sms", "geo", "market")) {
                     try { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
