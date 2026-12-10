@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
@@ -423,6 +424,7 @@ private fun NewTabPage(controller: BrowserController) {
             QuickAction(Icons.Default.History, "History") { controller.navigateToScreen(MilaScreen.HISTORY) }
             QuickAction(Icons.Default.Tab, "Tabs") { controller.navigateToScreen(MilaScreen.TABS) }
             QuickAction(Icons.Default.Tune, "Customize") { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }
+            QuickAction(Icons.Default.MoreVert, "Tools") { controller.sheet = MilaSheet.TOOLS }
         }
         if (controller.privateMode) {
             TextButton(onClick = { controller.exitPrivateMode() }) {
@@ -504,6 +506,9 @@ private fun AddressToolbar(controller: BrowserController) {
         }
         IconButton(onClick = { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }) {
             Icon(Icons.Default.Tune, "Customizations")
+        }
+        IconButton(onClick = { controller.sheet = MilaSheet.TOOLS }) {
+            Icon(Icons.Default.MoreVert, "Browser tools")
         }
         if (controller.privateMode) {
             IconButton(onClick = { controller.exitPrivateMode() }) {
@@ -940,17 +945,7 @@ private fun CustomizationsScreen(controller: BrowserController) {
             SectionTitle("Browser layout")
             SettingChoice("Toolbar size", controller.toolbarDensity, listOf("Compact", "Comfortable")) { controller.updateToolbarDensity(it) }
             SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
-            SectionTitle("Browser actions")
-            SettingAction("Tabs and profiles", "", Icons.Default.Tab) { controller.navigateToScreen(MilaScreen.TABS) }
-            SettingAction("Bookmarks", "", Icons.Default.Bookmark) { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
-            SettingAction("History", "", Icons.Default.History) { controller.navigateToScreen(MilaScreen.HISTORY) }
-            SettingAction("Downloads", "", Icons.Default.Download) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
-            SettingAction("Current site", "", Icons.Default.Info) { controller.openSiteInformation() }
-            SettingAction("Find in page", "", Icons.Default.FindInPage) { controller.sheet = MilaSheet.FIND_IN_PAGE }
-            SettingAction("User scripts", "", Icons.Default.Code) { controller.navigateToScreen(MilaScreen.SCRIPTS) }
-            SettingAction("Private browsing", "", Icons.Default.VisibilityOff) { controller.openPrivateMode() }
-            SettingAction("Settings", "", Icons.Default.Settings) { controller.navigateToScreen(MilaScreen.SETTINGS) }
-        }
+
     }
 }
 
@@ -1125,9 +1120,127 @@ private fun DownloadsScreen(controller: BrowserController) {
     }
 }
 
+private data class BrowserToolAction(
+    val label: String,
+    val icon: ImageVector,
+    val action: () -> Unit
+)
+
+private data class BrowserToolGroup(
+    val title: String,
+    val actions: List<BrowserToolAction>
+)
+
+@Composable
+private fun BrowserToolsSheet(controller: BrowserController) {
+    val dismiss = { controller.sheet = MilaSheet.NONE }
+    val groups = buildList {
+        add(
+            BrowserToolGroup(
+                "Tabs and navigation",
+                listOf(
+                    BrowserToolAction("New tab", Icons.Default.Add) { dismiss(); controller.createTab() },
+                    BrowserToolAction("Tabs", Icons.Default.Tab) { dismiss(); controller.navigateToScreen(MilaScreen.TABS) },
+                    BrowserToolAction("Find in page", Icons.Default.FindInPage) { controller.sheet = MilaSheet.FIND_IN_PAGE },
+                    BrowserToolAction("Reload", Icons.Default.Refresh) { dismiss(); controller.reload() }
+                )
+            )
+        )
+        add(
+            BrowserToolGroup(
+                "Library",
+                listOf(
+                    BrowserToolAction("Bookmarks", Icons.Default.BookmarkBorder) { dismiss(); controller.navigateToScreen(MilaScreen.BOOKMARKS) },
+                    BrowserToolAction("History", Icons.Default.History) { dismiss(); controller.navigateToScreen(MilaScreen.HISTORY) },
+                    BrowserToolAction("Downloads", Icons.Default.Download) { dismiss(); controller.navigateToScreen(MilaScreen.DOWNLOADS) },
+                    BrowserToolAction("User scripts", Icons.Default.Code) { dismiss(); controller.navigateToScreen(MilaScreen.SCRIPTS) }
+                )
+            )
+        )
+        add(
+            BrowserToolGroup(
+                "Privacy and sites",
+                buildList {
+                    add(BrowserToolAction("Site information", Icons.Default.Info) { controller.openSiteInformation() })
+                    if (controller.privateMode) {
+                        add(BrowserToolAction("Close private mode", Icons.Default.VisibilityOff) { controller.exitPrivateMode() })
+                    } else {
+                        add(BrowserToolAction("Private browsing", Icons.Default.VisibilityOff) { dismiss(); controller.openPrivateMode() })
+                        add(BrowserToolAction("Profiles", Icons.Default.Person) { dismiss(); controller.navigateToScreen(MilaScreen.PROFILES) })
+                    }
+                }
+            )
+        )
+        add(
+            BrowserToolGroup(
+                "App",
+                listOf(
+                    BrowserToolAction("Customizations", Icons.Default.Tune) { dismiss(); controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) },
+                    BrowserToolAction("Settings", Icons.Default.Settings) { dismiss(); controller.navigateToScreen(MilaScreen.SETTINGS) }
+                )
+            )
+        )
+    }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(max = 590.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Browser tools", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+        groups.forEach { group ->
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(
+                    group.title,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                group.actions.chunked(3).forEach { rowActions ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowActions.forEach { tool ->
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 78.dp)
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .clickable(onClick = tool.action)
+                                    .padding(horizontal = 5.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(tool.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    tool.label,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        repeat(3 - rowActions.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SharedSheetContent(controller: BrowserController) {
     when (controller.sheet) {
+        MilaSheet.TOOLS -> BrowserToolsSheet(controller)
         MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
         MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
         MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
