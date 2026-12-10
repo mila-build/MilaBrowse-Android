@@ -6,6 +6,8 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.milagro.browser.BrowserController
@@ -13,11 +15,17 @@ import com.milagro.browser.MilaBrowseApp
 
 class BrowserActivity : ComponentActivity() {
     private var controller: BrowserController? = null
+    private lateinit var filePicker: ActivityResultLauncher<Intent>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureWindow()
-        val browser = BrowserController(this, privateMode = false)
+        filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            controller?.onFilePickerResult(result.resultCode, result.data)
+        }
+        val browser = BrowserController(this, privateMode = false) { intent ->
+            filePicker.launch(intent)
+        }
         controller = browser
         intent?.let { applyIncomingIntent(it, browser) }
         setContent { MilaBrowseApp(controller = browser, activity = this) }
@@ -35,6 +43,15 @@ class BrowserActivity : ComponentActivity() {
         } else null
         val externalUrl = intent.dataString ?: sharedText
         if (!externalUrl.isNullOrBlank()) browser.openIntentUrl(externalUrl)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        controller?.onRuntimePermissionResult(requestCode, permissions, grantResults)
     }
 
     private fun configureWindow() {
@@ -61,11 +78,17 @@ class BrowserActivity : ComponentActivity() {
 
 class PrivateBrowserActivity : ComponentActivity() {
     private var controller: BrowserController? = null
+    private lateinit var filePicker: ActivityResultLauncher<Intent>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureWindow()
-        val browser = BrowserController(this, privateMode = true)
+        filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            controller?.onFilePickerResult(result.resultCode, result.data)
+        }
+        val browser = BrowserController(this, privateMode = true) { intent ->
+            filePicker.launch(intent)
+        }
         controller = browser
         val startUrl = intent?.getStringExtra("start_url") ?: intent?.dataString
         if (!startUrl.isNullOrBlank() && startUrl != "about:blank") browser.navigate(startUrl)
@@ -77,6 +100,15 @@ class PrivateBrowserActivity : ComponentActivity() {
         setIntent(intent)
         val url = intent.getStringExtra("start_url") ?: intent.dataString
         if (!url.isNullOrBlank()) controller?.navigate(url)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        controller?.onRuntimePermissionResult(requestCode, permissions, grantResults)
     }
 
     private fun configureWindow() {
