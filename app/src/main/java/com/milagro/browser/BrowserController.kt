@@ -50,6 +50,7 @@ class BrowserController(
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
     private val webViews = LinkedHashMap<String, WebView>()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var privateExitRequested = false
 
     val profiles = mutableStateListOf<BrowserProfile>()
     val tabs = mutableStateListOf<BrowserTab>()
@@ -189,24 +190,34 @@ class BrowserController(
     }
 
     fun exitPrivateMode() {
-        if (!privateMode) return
+        if (!privateMode || privateExitRequested) return
+        privateExitRequested = true
         webViews.values.toList().forEach { view ->
             try {
                 view.stopLoading()
                 view.clearHistory()
                 view.clearFormData()
                 view.clearCache(true)
+                view.clearFormData()
                 (view.parent as? android.view.ViewGroup)?.removeView(view)
                 view.destroy()
             } catch (_: Throwable) { }
         }
         webViews.clear()
+
+        // Clear origin storage and wait for cookie deletion to complete before
+        // finishing the isolated private process. This also prevents a quick
+        // re-entry into Private Mode from racing the previous cleanup callback.
+        try { WebStorage.getInstance().deleteAllData() } catch (_: Throwable) { }
         try {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            WebStorage.getInstance().deleteAllData()
-        } catch (_: Throwable) { }
-        activity.finish()
+            val cookies = CookieManager.getInstance()
+            cookies.removeAllCookies {
+                try { cookies.flush() } catch (_: Throwable) { }
+                activity.runOnUiThread { activity.finish() }
+            }
+        } catch (_: Throwable) {
+            activity.finish()
+        }
     }
 
     fun createTab(url: String = "about:blank", profileId: String = activeProfileId) {
@@ -1126,18 +1137,42 @@ class BrowserController(
                 val o = b.getJSONObject(i)
                 bookmarks.add(MilaBookmark(o.getString("id"), o.getString("profile"), o.getString("title"), o.getString("url")))
             }
+        } catch (_: Throwable) { }
+
+        try {
             val h = JSONArray(prefs.getString("history", "[]"))
             for (i in 0 until h.length()) {
                 val o = h.getJSONObject(i)
                 history.add(MilaHistoryItem(o.getString("id"), o.getString("profile"), o.getString("title"), o.getString("url"), o.optLong("at")))
             }
+        } catch (_: Throwable) { }
+
+        try {
             val s = JSONArray(prefs.getString("scripts", "[]"))
             for (i in 0 until s.length()) {
                 val o = s.getJSONObject(i)
-                scripts.add(MilaUserScript(o.getString("id"), o.getString("profile"), o.getString("name"),
-                    o.optString("match", "*://*/*"), o.getString("source"), o.optBoolean("enabled", true), o.optBoolean("private", false)))
+                scripts.add(MilaUserScript(
+                    o.getString("id"),
+                    o.getString("profile"),
+                    o.getString("name"),
+                    o.optString("match", "*://*/*"),
+                    o.getString("source"),
+                    o.optBoolean("enabled", false),
+                    o.optBoolean("private", false)
+                ))
             }
         } catch (_: Throwable) { }
+
+        // Existing installs may have scripts saved with a broad, implicit
+        // default match and automatic execution. Require an explicit review
+        // after this upgrade so saved code cannot suddenly run more broadly.
+        if (!prefs.getBoolean("userscript_scope_migration_v1", false)) {
+            for (index in scripts.indices) {
+                scripts[index] = scripts[index].copy(enabled = false, allowPrivate = false)
+            }
+            prefs.edit().putBoolean("userscript_scope_migration_v1", true).apply()
+            persistScripts()
+        }
     }
 
     private fun persistSetting(key: String, value: Any) {
