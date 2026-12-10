@@ -163,12 +163,18 @@ tap_node "$OUT/browser-again.xml" text "Customize"
 sleep 1
 dump_ui /sdcard/mila-customizations.xml "$OUT/customizations.xml"
 grep -q 'Customizations' "$OUT/customizations.xml"
-grep -q 'User scripts' "$OUT/customizations.xml"
+# User scripts is a lower Browser actions item, so reveal that section before asserting it.
+for attempt in 1 2 3; do
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+done
+dump_ui /sdcard/mila-customizations-actions.xml "$OUT/customizations-actions.xml"
+grep -q 'User scripts' "$OUT/customizations-actions.xml"
 adb shell screencap -p /sdcard/mila-customizations.png
 adb pull /sdcard/mila-customizations.png "$OUT/customizations.png" >/dev/null
 
 echo "[6/9] Verify User Script write/editor screen"
-tap_node "$OUT/customizations.xml" text "User scripts"
+tap_node "$OUT/customizations-actions.xml" text "User scripts"
 sleep 2
 dump_ui /sdcard/mila-scripts.xml "$OUT/scripts.xml"
 tap_node "$OUT/scripts.xml" text "Write"
