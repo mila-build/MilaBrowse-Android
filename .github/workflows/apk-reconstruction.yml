@@ -3,7 +3,7 @@ name: APK reconstruction analysis
 on:
   push:
     paths:
-      - "baseline/upload-parts/**"
+      - "baseline/MilaBrowse-v0.42.0-release-signed.apk"
       - "baseline/SHA256SUMS.txt"
   workflow_dispatch:
 
@@ -34,12 +34,6 @@ jobs:
 
       - name: Install Android build tools
         run: sdkmanager "build-tools;36.0.0"
-
-      - name: Expand compressed baseline APK
-        run: |
-          set -euo pipefail
-          test -n "$(find baseline/upload-parts -maxdepth 1 -type f -name '*.b64' -print -quit)"
-          cat baseline/upload-parts/*.b64 | base64 --decode | xz --decompress --stdout > baseline/MilaBrowse-v0.42.0-release-signed.apk
 
       - name: Verify immutable APK input
         working-directory: baseline
