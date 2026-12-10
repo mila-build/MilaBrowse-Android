@@ -765,7 +765,7 @@ class BrowserController(
             it.enabled &&
                 (it.profileId == profileId || it.profileId == "global") &&
                 (!privateMode || it.allowPrivate) &&
-                matchesPattern(it.matchPattern, url)
+                UserScriptMatcher.matches(it.matchPattern, url)
         }.forEach { script ->
             // evaluateJavascript accepts source text directly. Use actual line breaks;
             // escaped backslash-n tokens in the previous wrapper produced invalid JS.
@@ -999,57 +999,6 @@ class BrowserController(
         }
         return base + query
     }
-
-    private fun matchesPattern(pattern: String, url: String): Boolean {
-        val value = pattern.trim()
-        if (value.isBlank() || value == "*://*/*" || value == "<all_urls>") {
-            val scheme = Uri.parse(url).scheme?.lowercase().orEmpty()
-            return scheme == "http" || scheme == "https"
-        }
-        if (value.length > 512) return false
-
-        val uri = Uri.parse(url)
-        val scheme = uri.scheme?.lowercase().orEmpty()
-        val host = uri.host?.lowercase().orEmpty()
-        if ((scheme != "http" && scheme != "https") || host.isBlank()) return false
-
-        val delimiter = value.indexOf("://")
-        if (delimiter < 0) return globMatches(value.lowercase(), host)
-
-        val schemePattern = value.substring(0, delimiter).lowercase()
-        if (schemePattern != "*" && schemePattern != scheme) return false
-
-        val hostAndPath = value.substring(delimiter + 3)
-        val pathStart = hostAndPath.indexOf('/')
-        val hostPattern = if (pathStart < 0) hostAndPath else hostAndPath.substring(0, pathStart)
-        val pathPattern = if (pathStart < 0) "/*" else hostAndPath.substring(pathStart)
-
-        val hostMatches = when {
-            hostPattern == "*" -> true
-            hostPattern.startsWith("*.") -> {
-                val base = hostPattern.removePrefix("*.")
-                host == base || host.endsWith(".$base")
-            }
-            else -> globMatches(hostPattern.lowercase(), host)
-        }
-        if (!hostMatches) return false
-
-        val requestPath = (uri.encodedPath?.takeIf { it.isNotBlank() } ?: "/") +
-            (uri.encodedQuery?.let { "?$it" } ?: "")
-        return globMatches(pathPattern, requestPath)
-    }
-
-    private fun globMatches(pattern: String, value: String): Boolean {
-        val regex = buildString {
-            append('^')
-            pattern.forEach { character ->
-                when (character) {
-                    '*' -> append(".*")
-                    '?' -> append('.')
-                    else -> append(Regex.escape(character.toString()))
-                }
-            }
-            append('
 
     private fun originOf(url: String): String = try {
         val uri = Uri.parse(url)
