@@ -45,6 +45,7 @@ import kotlinx.coroutines.withContext
 class BrowserController(
     val activity: ComponentActivity,
     val privateMode: Boolean = false,
+    private val requestedPrivateSourceProfileId: String? = null,
     private val openFilePicker: (Intent) -> Unit = {}
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
@@ -62,6 +63,11 @@ class BrowserController(
         private set
     var activeProfileId by mutableStateOf("personal")
         private set
+    private var privateSourceProfileId: String = "personal"
+
+    val scriptScopeProfileId: String
+        get() = if (privateMode) privateSourceProfileId else activeProfileId
+
     var screen by mutableStateOf(MilaScreen.BROWSER)
     var sheet by mutableStateOf(MilaSheet.NONE)
     var addressText by mutableStateOf("")
@@ -117,6 +123,13 @@ class BrowserController(
     init {
         profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         if (privateMode) {
+            // Share appearance/search preferences and explicitly permitted user scripts,
+            // but never load the personal browsing collections or tab list in private mode.
+            loadPreferences()
+            privateSourceProfileId = requestedPrivateSourceProfileId
+                ?.takeIf { it.isNotBlank() }
+                ?: activeProfileId
+            loadUserScripts()
             profiles.add(BrowserProfile("private", "Private", 0xFF7C75D8.toInt(), "private"))
             activeProfileId = "private"
             createTabInternal("private", "about:blank", true, "private")
@@ -159,6 +172,7 @@ class BrowserController(
         activity.startActivity(
             Intent(activity, com.milagro.browser.browser.PrivateBrowserActivity::class.java)
                 .putExtra("start_url", "about:blank")
+                .putExtra("source_profile_id", activeProfileId)
         )
     }
 
@@ -701,7 +715,7 @@ class BrowserController(
     ) {
         scripts.add(MilaUserScript(
             UUID.randomUUID().toString(),
-            if (privateMode) "private" else activeProfileId,
+            if (privateMode) privateSourceProfileId else activeProfileId,
             name.ifBlank { "New script" },
             match.ifBlank { "*://*/*" },
             source,
@@ -776,9 +790,10 @@ class BrowserController(
         val host = Uri.parse(url).host?.lowercase().orEmpty()
         if (host == "accounts.google.com" || host.endsWith(".accounts.google.com")) return
 
+        val effectiveProfileId = if (privateMode) privateSourceProfileId else profileId
         scripts.filter {
             it.enabled &&
-                (it.profileId == profileId || it.profileId == "global") &&
+                (it.profileId == effectiveProfileId || it.profileId == "global") &&
                 (!privateMode || it.allowPrivate) &&
                 UserScriptMatcher.matches(it.matchPattern, url)
         }.forEach { script ->
@@ -1080,6 +1095,7 @@ class BrowserController(
         accentStrength = prefs.getString("accentStrength", "Strong") ?: "Strong"
         paletteIndex = prefs.getInt("paletteIndex", 0).coerceIn(0, milaPalettes.lastIndex)
         toolbarDensity = prefs.getString("toolbarDensity", "Compact") ?: "Compact"
+        webSurfaceColor = if (darkMode) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
     }
 
     private fun loadProfiles() {
@@ -1119,13 +1135,31 @@ class BrowserController(
                 val o = h.getJSONObject(i)
                 history.add(MilaHistoryItem(o.getString("id"), o.getString("profile"), o.getString("title"), o.getString("url"), o.optLong("at")))
             }
-            val s = JSONArray(prefs.getString("scripts", "[]"))
-            for (i in 0 until s.length()) {
-                val o = s.getJSONObject(i)
-                scripts.add(MilaUserScript(o.getString("id"), o.getString("profile"), o.getString("name"),
-                    o.optString("match", "*://*/*"), o.getString("source"), o.optBoolean("enabled", true), o.optBoolean("private", false)))
-            }
         } catch (_: Throwable) { }
+        loadUserScripts()
+    }
+
+    private fun loadUserScripts() {
+        scripts.clear()
+        try {
+            val stored = JSONArray(prefs.getString("scripts", "[]"))
+            for (i in 0 until stored.length()) {
+                val item = stored.getJSONObject(i)
+                scripts.add(
+                    MilaUserScript(
+                        item.getString("id"),
+                        item.getString("profile"),
+                        item.getString("name"),
+                        item.optString("match", "*://*/*"),
+                        item.getString("source"),
+                        item.optBoolean("enabled", true),
+                        item.optBoolean("private", false)
+                    )
+                )
+            }
+        } catch (_: Throwable) {
+            scripts.clear()
+        }
     }
 
     private fun persistSetting(key: String, value: Any) {
@@ -1139,7 +1173,11 @@ class BrowserController(
         editor.apply()
     }
 
-    fun updateDarkMode(value: Boolean) { darkMode = value; persistSetting("darkMode", value) }
+    fun updateDarkMode(value: Boolean) {
+        darkMode = value
+        setWebSurfaceColor(if (value) 0xFF111512.toInt() else 0xFFF8FAF8.toInt())
+        persistSetting("darkMode", value)
+    }
     fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
     fun setAnimations(value: Boolean) { animationsEnabled = value; persistSetting("animationsEnabled", value) }
     fun setPreviews(value: Boolean) { showTabPreviews = value; persistSetting("showTabPreviews", value) }
