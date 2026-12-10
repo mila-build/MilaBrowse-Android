@@ -435,7 +435,7 @@ private fun AddressToolbar(controller: BrowserController) {
                 )
                 BasicTextField(
                     value = query,
-                    onValueChange = { query = it; controller.addressText = it },
+                    onValueChange = { query = it },
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp).heightIn(min = if (compactToolbar) 36.dp else 44.dp),
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
