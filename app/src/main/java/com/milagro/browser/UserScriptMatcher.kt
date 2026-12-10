@@ -15,7 +15,7 @@ import java.util.Locale
  */
 internal object UserScriptMatcher {
     private val validPattern = Regex(
-        """^(?:\\*|https?)://(?:\\*|\\*\\.[A-Za-z0-9.-]+|[A-Za-z0-9.-]+)(?::[0-9]{1,5})?/.*$""",
+        """^(?:\*|https?)://(?:\*|\*\.[A-Za-z0-9.-]+|[A-Za-z0-9.-]+)(?::[0-9]{1,5})?/.*$""",
         RegexOption.IGNORE_CASE
     )
 
