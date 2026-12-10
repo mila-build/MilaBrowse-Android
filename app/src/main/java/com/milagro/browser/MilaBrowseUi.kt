@@ -853,8 +853,6 @@ private fun SettingsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader("Settings", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            SectionTitle("Search")
-            SettingChoice("Search engine", controller.searchEngine, listOf("Google", "Bing", "DuckDuckGo", "Brave")) { controller.updateSearchEngine(it) }
             SectionTitle("Privacy")
             SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
             SettingAction("Current site data", "", Icons.Default.Security) { controller.openSiteInformation() }
@@ -895,6 +893,8 @@ private fun CustomizationsScreen(controller: BrowserController) {
                 }
             }
             SettingChoice("Accent strength", controller.accentStrength, listOf("Soft", "Medium", "Strong")) { controller.updateAccentStrength(it) }
+            SectionTitle("Search and input")
+            SettingChoice("Search engine", controller.searchEngine, listOf("Google", "Bing", "DuckDuckGo", "Brave")) { controller.updateSearchEngine(it) }
             SectionTitle("Browser layout")
             SettingChoice("Toolbar size", controller.toolbarDensity, listOf("Compact", "Comfortable")) { controller.updateToolbarDensity(it) }
             SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
@@ -1240,18 +1240,18 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            milaPalettes.chunked(3).forEachIndexed { rowIndex, rowPalettes ->
+            milaPalettes.chunked(2).forEachIndexed { rowIndex, rowPalettes ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     rowPalettes.forEachIndexed { indexInRow, palette ->
-                        val index = rowIndex * 3 + indexInRow
+                        val index = rowIndex * 2 + indexInRow
                         Box(
                             modifier = Modifier
                                 .padding(horizontal = 4.dp)
-.size(width = 88.dp, height = 40.dp)
+.size(width = 112.dp, height = 40.dp)
                                 .clip(RoundedCornerShape(22.dp))
                                 .background(Color(palette.color.toInt()))
                                 .then(
