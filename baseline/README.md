@@ -10,4 +10,6 @@ Expected SHA-256:
 
 The APK was verified as a valid Android package archive and its ZIP integrity test passed. The checksum must match after upload before decoding begins.
 
+The decoder workflow also retains partial JADX source output and its log when individual obfuscated classes fail decompilation.
+
 Do not upload private keystores or signing passwords here.
