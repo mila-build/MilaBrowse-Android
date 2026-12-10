@@ -112,6 +112,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -1262,6 +1265,10 @@ private fun ProfileEditorSheet(controller: BrowserController) {
 .size(width = 112.dp, height = 40.dp)
                                 .clip(RoundedCornerShape(22.dp))
                                 .background(Color(palette.color.toInt()))
+                                .semantics {
+                                    contentDescription = palette.name
+                                    selected = selectedIndex == index
+                                }
                                 .then(
                                     if (selectedIndex == index) Modifier.border(
                                         3.dp,
