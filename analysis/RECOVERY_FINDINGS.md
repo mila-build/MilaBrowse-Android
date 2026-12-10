@@ -76,4 +76,17 @@ See [ICON_RECOVERY.md](ICON_RECOVERY.md).
 6. Run unit tests, lint, instrumentation and real-device checks.
 7. Release only after matching-signature strategy and the required device acceptance tests are resolved.
 
-**Current state:** APK upload, checksum verification, package/signature inspection, Apktool decode and partial JADX decompilation succeeded. A new Android Studio project has not yet been reconstructed, compiled or released.
+**Current state:** APK upload, checksum verification, package/signature inspection, Apktool decode and partial JADX decompilation succeeded. An experimental Android Studio/Gradle project layout has been generated in CI; source compilation is still unconfirmed and no new APK has been released.
+## Experimental Android project build — December 10, 2026
+
+A separate CI workflow now attempts to turn the decompiled files into an Android project.
+
+- Run: [Reconstruct Android project from APK](https://github.com/mila-build/MilaBrowse-Android/actions/runs/48583637797)
+- The runner uses JDK 17, AGP 9.5.3, Gradle 9.6.0, SDK API 37.0 and Android Build Tools 36.0.0.
+- Compatibility workaround: GitHub's runner exposes the API 37 platform as `android-37.0`; the workflow creates the `android-37` path alias expected by AGP.
+- The previous setup-only failures (API 37 package naming and Gradle checksum parsing) have been corrected.
+- Current run has completed SDK provisioning, artifact retrieval, project/resource/native library layout, and Gradle installation.
+- At the time of this report, `:app:compileDebugJavaWithJavac` is still running. No compile pass or APK assembly is yet confirmed.
+
+The experimental project is retained as a CI artifact. It is not yet committed as the maintained source tree because its Java-like files are decompiled, obfuscated and may need substantial repairs. A debug build, if produced, must still be installed and tested on a device; a debug APK is not a release APK.
+
