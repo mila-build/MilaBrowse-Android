@@ -119,19 +119,20 @@ if [[ "$(grep -o 'New tab' "$OUT/tabs-1.xml" | wc -l)" -lt 6 ]]; then
   exit 1
 fi
 
-echo "[5/9] Verify shared Browser tools, Settings and Customizations"
-# Return to the home/new-tab page; the browser tools surface is the same shared sheet.
+echo "[5/9] Verify direct Customizations access and clean Settings categories"
+# Root pages expose Customizations directly; no three-dot Browser tools sheet remains.
 tap_node "$OUT/tabs-1.xml" desc "Done"
 sleep 2
-dump_ui /sdcard/mila-home-tools.xml "$OUT/home-tools.xml"
-tap_node "$OUT/home-tools.xml" desc "Browser tools"
+dump_ui /sdcard/mila-home-customize.xml "$OUT/home-customize.xml"
+if grep -q 'Browser tools' "$OUT/home-customize.xml"; then
+  echo "Obsolete Browser tools menu is still present on the root page."
+  exit 1
+fi
+tap_node "$OUT/home-customize.xml" text "Customize"
 sleep 2
-dump_ui /sdcard/mila-tools.xml "$OUT/tools.xml"
-grep -q 'Browser tools' "$OUT/tools.xml"
-grep -q 'Customizations' "$OUT/tools.xml"
-adb shell screencap -p /sdcard/mila-tools.png
-adb pull /sdcard/mila-tools.png "$OUT/tools.png" >/dev/null
-tap_node "$OUT/tools.xml" text "Settings"
+dump_ui /sdcard/mila-customizations-entry.xml "$OUT/customizations-entry.xml"
+grep -q 'Customizations' "$OUT/customizations-entry.xml"
+tap_node "$OUT/customizations-entry.xml" text "Settings"
 sleep 2
 dump_ui /sdcard/mila-settings.xml "$OUT/settings.xml"
 grep -q 'Settings' "$OUT/settings.xml"
@@ -139,14 +140,13 @@ if grep -q 'Profile settings' "$OUT/settings.xml"; then
   echo "Profile settings is still present in General Settings."
   exit 1
 fi
+adb shell screencap -p /sdcard/mila-settings.png
+adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
 adb shell input keyevent 4
 sleep 1
 dump_ui /sdcard/mila-browser.xml "$OUT/browser-again.xml"
-tap_node "$OUT/browser-again.xml" desc "Browser tools"
+tap_node "$OUT/browser-again.xml" text "Customize"
 sleep 1
-dump_ui /sdcard/mila-tools.xml "$OUT/tools.xml"
-tap_node "$OUT/tools.xml" text "Customizations"
-sleep 2
 dump_ui /sdcard/mila-customizations.xml "$OUT/customizations.xml"
 grep -q 'Customizations' "$OUT/customizations.xml"
 grep -q 'User scripts' "$OUT/customizations.xml"
