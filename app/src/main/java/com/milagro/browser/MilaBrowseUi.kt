@@ -73,7 +73,6 @@ import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Web
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -100,7 +99,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -189,11 +187,6 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         )
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var createProfileDialog by rememberSaveable { mutableStateOf(false) }
-    var editProfileId by rememberSaveable { mutableStateOf<String?>(null) }
-    var profileNameDraft by rememberSaveable { mutableStateOf("") }
-    var profilePaletteDraft by rememberSaveable { mutableIntStateOf(controller.paletteIndex) }
-
     BackHandler(enabled = true) {
         if (!controller.handleBack()) activity.finish()
     }
@@ -222,33 +215,13 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     MilaScreen.TABS -> TabsScreen(
                         controller = controller,
                         onProfiles = { controller.navigateToScreen(MilaScreen.PROFILES) },
-                        onCreateProfile = {
-                            editProfileId = null
-                            profileNameDraft = ""
-                            profilePaletteDraft = controller.paletteIndex
-                            createProfileDialog = true
-                        },
-                        onEditProfile = { profile ->
-                            editProfileId = profile.id
-                            profileNameDraft = profile.name
-                            profilePaletteDraft = milaPalettes.indexOfFirst { it.color.toInt() == profile.accent }.coerceAtLeast(0)
-                            createProfileDialog = true
-                        }
+                        onCreateProfile = { controller.openProfileEditor(null) },
+                        onEditProfile = { profile -> controller.openProfileEditor(profile) }
                     )
                     MilaScreen.PROFILES -> ProfilesScreen(
                         controller = controller,
-                        onCreate = {
-                            editProfileId = null
-                            profileNameDraft = ""
-                            profilePaletteDraft = controller.paletteIndex
-                            createProfileDialog = true
-                        },
-                        onEdit = { profile ->
-                            editProfileId = profile.id
-                            profileNameDraft = profile.name
-                            profilePaletteDraft = milaPalettes.indexOfFirst { it.color.toInt() == profile.accent }.coerceAtLeast(0)
-                            createProfileDialog = true
-                        }
+                        onCreate = { controller.openProfileEditor(null) },
+                        onEdit = { profile -> controller.openProfileEditor(profile) }
                     )
                     MilaScreen.SETTINGS -> SettingsScreen(controller)
                     MilaScreen.CUSTOMIZATIONS -> CustomizationsScreen(controller)
@@ -266,6 +239,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     when (controller.sheet) {
                         MilaSheet.SITE_PERMISSION -> controller.denySitePermission()
                         MilaSheet.CLOSE_TAB -> controller.cancelCloseTab()
+                        MilaSheet.PROFILE_EDITOR -> controller.cancelProfileEditor()
                         else -> controller.sheet = MilaSheet.NONE
                     }
                 },
@@ -292,27 +266,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             }
         }
 
-        if (createProfileDialog) {
-            ProfileDialog(
-                name = profileNameDraft,
-                onName = { profileNameDraft = it },
-                selectedPalette = profilePaletteDraft,
-                onPalette = { profilePaletteDraft = it },
-                isEditing = editProfileId != null,
-                onDismiss = { createProfileDialog = false },
-                onSave = {
-                    val selected = milaPalettes[profilePaletteDraft.coerceIn(0, milaPalettes.lastIndex)]
-                    val selectedColor = selected.color.toInt()
-                    if (editProfileId == null) {
-                        controller.createProfile(profileNameDraft, selectedColor)
-                    } else {
-                        controller.updateProfile(editProfileId!!, profileNameDraft, selectedColor)
-                    }
-                    createProfileDialog = false
-                    controller.navigateToScreen(MilaScreen.TABS)
-                }
-            )
-        }
+
     }
 }
 
@@ -847,67 +801,6 @@ private fun ProfilesScreen(
 }
 
 @Composable
-private fun ProfileDialog(
-    name: String,
-    onName: (String) -> Unit,
-    selectedPalette: Int,
-    onPalette: (Int) -> Unit,
-    isEditing: Boolean,
-    onDismiss: () -> Unit,
-    onSave: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (isEditing) "Edit profile" else "Create profile") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                OutlinedTextField(value = name, onValueChange = onName, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("Color", fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 260.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    milaPalettes.chunked(3).forEachIndexed { rowIndex, rowPalettes ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            rowPalettes.forEachIndexed { indexInRow, palette ->
-                                val index = rowIndex * 3 + indexInRow
-                                Box(
-                                    modifier = Modifier
-                                        .padding(horizontal = 4.dp)
-                                        .size(width = 68.dp, height = 38.dp)
-                                        .clip(RoundedCornerShape(22.dp))
-                                        .background(Color(palette.color.toInt()))
-                                        .then(
-                                            if (selectedPalette == index) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(22.dp))
-                                            else Modifier
-                                        )
-                                        .clickable { onPalette(index) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (selectedPalette == index) {
-                                        Icon(Icons.Default.Check, palette.name, tint = Color.White, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Text(milaPalettes[selectedPalette.coerceIn(0, milaPalettes.lastIndex)].name, color = MilaMuted, fontSize = 12.sp)
-            }
-        },
-        confirmButton = { Button(onClick = onSave) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
-}
-
-@Composable
 private fun SettingsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader("Settings", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
@@ -1255,6 +1148,7 @@ private fun BrowserToolsSheet(controller: BrowserController) {
 private fun SharedSheetContent(controller: BrowserController) {
     when (controller.sheet) {
         MilaSheet.TOOLS -> BrowserToolsSheet(controller)
+        MilaSheet.PROFILE_EDITOR -> ProfileEditorSheet(controller)
         MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
         MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
         MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
@@ -1264,6 +1158,93 @@ private fun SharedSheetContent(controller: BrowserController) {
 }
 
 
+
+@Composable
+private fun ProfileEditorSheet(controller: BrowserController) {
+    val editing = controller.profileEditorId != null
+    val selectedIndex = controller.profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(max = 590.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 26.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
+    ) {
+        Text(
+            if (editing) "Edit profile" else "Create profile",
+            fontSize = 21.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        OutlinedTextField(
+            value = controller.profileDraftName,
+            onValueChange = { controller.profileDraftName = it },
+            label = { Text("Name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text("Color", fontWeight = FontWeight.Medium, fontSize = 13.sp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 240.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            milaPalettes.chunked(3).forEachIndexed { rowIndex, rowPalettes ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    rowPalettes.forEachIndexed { indexInRow, palette ->
+                        val index = rowIndex * 3 + indexInRow
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 4.dp)
+                                .size(width = 68.dp, height = 38.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(Color(palette.color.toInt()))
+                                .then(
+                                    if (selectedIndex == index) Modifier.border(
+                                        3.dp,
+                                        MaterialTheme.colorScheme.onSurface,
+                                        RoundedCornerShape(22.dp)
+                                    ) else Modifier
+                                )
+                                .clickable { controller.profileDraftAccent = index },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selectedIndex == index) {
+                                Icon(Icons.Default.Check, palette.name, tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                    repeat(3 - rowPalettes.size) { Spacer(Modifier.width(76.dp)) }
+                }
+            }
+        }
+        Text(
+            milaPalettes[selectedIndex].name,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp
+        )
+        Button(
+            onClick = { controller.saveProfileEditor() },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Save")
+        }
+        TextButton(
+            onClick = { controller.cancelProfileEditor() },
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        ) {
+            Text("Cancel")
+        }
+    }
+}
 
 @Composable
 private fun SiteInfoSheet(controller: BrowserController) {
