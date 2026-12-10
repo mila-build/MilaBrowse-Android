@@ -339,17 +339,21 @@ private fun BrowserScreen(controller: BrowserController) {
                 .fillMaxSize()
                 .background(if (controller.darkMode) Color(0xFF111512) else MilaBackground)
         ) {
-            key(tab.id) {
+            key(tab.id, tab.rendererGeneration) {
                 AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { _ ->
-                    controller.obtainWebView(tab.id).apply {
-                        setBackgroundColor(if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18) else android.graphics.Color.rgb(248, 250, 248))
-                    }
-                },
-                update = { view ->
-                    view.visibility = android.view.View.VISIBLE
-                }
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { _ ->
+                        controller.obtainWebView(tab.id).apply {
+                            setBackgroundColor(
+                                if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18)
+                                else android.graphics.Color.rgb(248, 250, 248)
+                            )
+                        }
+                    },
+                    update = { view ->
+                        view.visibility = android.view.View.VISIBLE
+                    },
+                    onRelease = { view -> controller.captureTabPreview(tab.id, view) }
                 )
             }
             if (!tab.errorMessage.isNullOrBlank()) {
@@ -419,6 +423,13 @@ private fun NewTabPage(controller: BrowserController) {
             QuickAction(Icons.Default.History, "History") { controller.navigateToScreen(MilaScreen.HISTORY) }
             QuickAction(Icons.Default.Tab, "Tabs") { controller.navigateToScreen(MilaScreen.TABS) }
             QuickAction(Icons.Default.Tune, "Customize") { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }
+        }
+        if (controller.privateMode) {
+            TextButton(onClick = { controller.exitPrivateMode() }) {
+                Icon(Icons.Default.VisibilityOff, null)
+                Spacer(Modifier.width(7.dp))
+                Text("Close private mode")
+            }
         }
         Spacer(Modifier.weight(1f))
     }
@@ -493,6 +504,11 @@ private fun AddressToolbar(controller: BrowserController) {
         }
         IconButton(onClick = { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }) {
             Icon(Icons.Default.Tune, "Customizations")
+        }
+        if (controller.privateMode) {
+            IconButton(onClick = { controller.exitPrivateMode() }) {
+                Icon(Icons.Default.VisibilityOff, "Close private mode")
+            }
         }
     }
 }
@@ -830,19 +846,25 @@ private fun ProfileDialog(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 OutlinedTextField(value = name, onValueChange = onName, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("Color", fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    milaPalettes.chunked(5).forEachIndexed { rowIndex, rowPalettes ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    milaPalettes.chunked(3).forEachIndexed { rowIndex, rowPalettes ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             rowPalettes.forEachIndexed { indexInRow, palette ->
-                                val index = rowIndex * 5 + indexInRow
+                                val index = rowIndex * 3 + indexInRow
                                 Box(
                                     modifier = Modifier
                                         .padding(horizontal = 5.dp)
-                                        .size(width = 54.dp, height = 42.dp)
+                                        .size(width = 72.dp, height = 38.dp)
                                         .clip(RoundedCornerShape(22.dp))
                                         .background(Color(palette.color.toInt()))
                                         .then(
@@ -852,7 +874,9 @@ private fun ProfileDialog(
                                         .clickable { onPalette(index) },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    if (selectedPalette == index) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    if (selectedPalette == index) {
+                                        Icon(Icons.Default.Check, palette.name, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    }
                                 }
                             }
                         }
@@ -984,6 +1008,12 @@ private fun ScriptsScreen(controller: BrowserController) {
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 )
                 SettingSwitch("Enabled", null, controller.scriptDraftEnabled, onChange = { controller.scriptDraftEnabled = it })
+                SettingSwitch(
+                    "Allow in Private Mode",
+                    "Scripts are off in private tabs unless explicitly enabled here",
+                    controller.scriptDraftAllowPrivate,
+                    onChange = { controller.scriptDraftAllowPrivate = it }
+                )
                 Surface(color = Color(0xFFFFF2DA), shape = RoundedCornerShape(12.dp)) {
                     Text(
                         "Only install scripts you trust. A userscript can read and change page content while it runs. Google sign-in pages are excluded.",
@@ -1099,7 +1129,6 @@ private fun DownloadsScreen(controller: BrowserController) {
 private fun SharedSheetContent(controller: BrowserController) {
     when (controller.sheet) {
         MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
-        MilaSheet.GOOGLE_SIGN_IN -> GoogleSignInSheet(controller)
         MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
         MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
         MilaSheet.FIND_IN_PAGE -> FindSheet(controller)
@@ -1131,38 +1160,6 @@ private fun SiteInfoSheet(controller: BrowserController) {
         SettingAction("Open in browser", "Open the current page outside the in-app WebView", Icons.Default.OpenInBrowser) {
             controller.sheet = MilaSheet.NONE
             controller.openExternal(url)
-        }
-    }
-}
-
-@Composable
-private fun GoogleSignInSheet(controller: BrowserController) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Security, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
-            Spacer(Modifier.width(12.dp))
-            Text("Continue Google sign-in", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
-        }
-        Text(
-            "Google does not allow OAuth sign-in from embedded WebViews. Mila Browse will open this page in your browser so Google can complete sign-in in a supported browser context.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp
-        )
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
-            Text(
-                "Your browser session is separate from this in-app WebView. Signing in outside Mila Browse may not automatically sign you in here.",
-                modifier = Modifier.padding(12.dp),
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Button(onClick = { controller.launchGoogleSignInInBrowser() }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.OpenInBrowser, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Open in browser")
-        }
-        TextButton(onClick = { controller.sheet = MilaSheet.NONE }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("Not now")
         }
     }
 }
