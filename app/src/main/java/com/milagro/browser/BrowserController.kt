@@ -137,8 +137,6 @@ class BrowserController(
         }
     }
 
-    fun openTools() { sheet = MilaSheet.TOOLS }
-
     fun openSiteInformation() {
         siteInfoOrigin = activeTab?.url?.let(::originOf).orEmpty()
         sheet = MilaSheet.SITE_INFO
@@ -238,7 +236,16 @@ class BrowserController(
         destroyWebView(tab.id, true)
         tabs.removeAll { it.id == tabId }
         if (privateMode) {
-            if (tabs.isEmpty()) exitPrivateMode()
+            if (tabs.isEmpty()) {
+                exitPrivateMode()
+                return
+            }
+            // Keep the active selection valid when the active private tab is closed.
+            if (activeTabId == tabId) {
+                val next = tabs.first()
+                activeTabId = next.id
+                addressText = next.url.takeUnless { it == "about:blank" }.orEmpty()
+            }
             return
         }
         if (tabs.isEmpty()) createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
@@ -414,7 +421,11 @@ class BrowserController(
                 if (!request.isForMainFrame) return false
                 if ((scheme == "http" || scheme == "https") &&
                     (host == "accounts.google.com" || host.endsWith(".accounts.google.com"))) {
-                    googleAuthPage = uri.toString()
+                    // Launch the initiating page externally so Chrome owns the
+                    // first-party OAuth state and can complete the full login redirect.
+                    googleAuthPage = view.url?.takeIf {
+                        it.startsWith("https://") || it.startsWith("http://")
+                    } ?: uri.toString()
                     sheet = MilaSheet.GOOGLE_SIGN_IN
                     return true
                 }
