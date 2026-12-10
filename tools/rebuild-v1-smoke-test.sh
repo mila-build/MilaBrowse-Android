@@ -307,13 +307,24 @@ echo "[8/9] Verify closing the active private tab restores the remaining page"
 adb shell am force-stop com.milagro.browser
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity >/dev/null
 sleep 3
-adb shell am start -W -n com.milagro.browser/.browser.PrivateBrowserActivity --es start_url https://example.com >/dev/null
+dump_ui /sdcard/mila-owner-before-private.xml "$OUT/owner-before-private.xml"
+tap_node "$OUT/owner-before-private.xml" text "Browser tools"
+sleep 1
+dump_ui /sdcard/mila-owner-private-tools.xml "$OUT/owner-private-tools.xml"
+tap_node "$OUT/owner-private-tools.xml" text "Private browsing"
 sleep 7
 private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'Private top: %s\n' "$private_top"
 grep -q 'PrivateBrowserActivity' <<< "$private_top"
+dump_ui /sdcard/mila-private-newtab-start.xml "$OUT/private-newtab-start.xml"
+tap_node "$OUT/private-newtab-start.xml" text "Search or enter address"
+sleep 1
+adb shell input text 'example.com'
+adb shell input keyevent 66
+sleep 10
 dump_ui /sdcard/mila-private-page.xml "$OUT/private-page.xml"
 grep -q 'Close private mode' "$OUT/private-page.xml"
+grep -q 'example.com' "$OUT/private-page.xml"
 tap_node "$OUT/private-page.xml" desc "Tabs"
 sleep 2
 dump_ui /sdcard/mila-private-tabs-1.xml "$OUT/private-tabs-1.xml"
@@ -340,11 +351,11 @@ grep -q 'example.com' "$OUT/private-after-close.xml"
 private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'Private activity after closing a tab: %s\n' "$private_top"
 grep -q 'PrivateBrowserActivity' <<< "$private_top"
-# With the original page restored, one Back should exit private mode to personal browsing.
-adb shell input keyevent 4
+# Close Private Mode directly from the loaded-page toolbar, not only via Back.
+tap_node "$OUT/private-after-close.xml" desc "Close private mode"
 sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
-printf 'After private Back: %s\n' "$owner_top"
+printf 'After explicit Close private mode: %s\n' "$owner_top"
 grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
 adb shell screencap -p /sdcard/mila-owner-after-private.png
 adb pull /sdcard/mila-owner-after-private.png "$OUT/owner-after-private.png" >/dev/null
@@ -367,7 +378,7 @@ fi
   echo "- Customizations keeps appearance/layout controls separate from User Scripts: passed"
   echo "- User script editor save and JavaScript execution on a matching page: passed"
   echo "- Google sign-in flow: $signin_result"
-  echo "- Closing the active private tab restores the remaining page; Back exits to personal BrowserActivity: passed"
+  echo "- Private browsing launched from Browser Tools; closing a private tab restores remaining content; explicit Close private mode returns to BrowserActivity: passed"
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
   echo "Scope: emulator smoke tests only. Full real-account Google/ChatGPT OAuth, user-selected JS import, long-running performance, real device keyboard behavior, permissions, downloads and cross-WebView-version profile isolation still need acceptance tests."
