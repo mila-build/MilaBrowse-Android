@@ -475,6 +475,9 @@ private fun AddressToolbar(controller: BrowserController) {
         IconButton(onClick = { controller.reload() }) {
             Icon(Icons.Default.Refresh, "Reload")
         }
+        IconButton(onClick = { controller.setScreen(MilaScreen.TABS) }) {
+            Icon(Icons.Default.Tab, "Tabs")
+        }
         IconButton(onClick = { controller.openTools() }) {
             Icon(Icons.Default.MoreVert, "Browser tools")
         }
