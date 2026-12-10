@@ -553,32 +553,23 @@ class BrowserController(
         val view = WebView(activity)
         view.setBackgroundColor(webSurfaceColor)
         var isolatedProfileReady = true
-        if (!privateMode && tab.profileId != "personal") {
+        if (!privateMode) {
             val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
             profileIsolationAvailable = supported
-            if (supported) {
-                try {
-                    // Create/resolve the isolated store before attaching it to a WebView.
-                    // ProfileStore owns lifecycle and per-profile cookie/storage managers;
-                    // setProfile only associates this WebView with the existing profile.
-                    ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName)
-                    WebViewCompat.setProfile(view, tab.webProfileName)
-                } catch (_: Throwable) {
-                    profileIsolationAvailable = false
-                    isolatedProfileReady = false
-                }
-            } else {
-                // Never silently load a non-personal profile in the shared default store.
-                isolatedProfileReady = false
-            }
-        } else if (!privateMode) {
-            profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-            if (profileIsolationAvailable) {
-                try {
-                    ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName)
-                    WebViewCompat.setProfile(view, tab.webProfileName)
-                } catch (_: Throwable) {
-                    profileIsolationAvailable = false
+            if (tab.profileId != "personal") {
+                if (supported) {
+                    try {
+                        // Provision secondary profile storage before assigning it.
+                        // Personal deliberately remains on WebView's default profile so
+                        // an upgrade does not strand the user's existing cookies/data.
+                        ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName)
+                        WebViewCompat.setProfile(view, tab.webProfileName)
+                    } catch (_: Throwable) {
+                        profileIsolationAvailable = false
+                        isolatedProfileReady = false
+                    }
+                } else {
+                    // Never silently load a secondary profile in the shared default store.
                     isolatedProfileReady = false
                 }
             }
@@ -1124,21 +1115,16 @@ class BrowserController(
         val origin = originOf(tab.url)
         if (origin.isBlank()) return
         try {
-            val storage = if (!privateMode && profileIsolationAvailable) {
-                ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName).webStorage
-            } else {
-                WebStorage.getInstance()
-            }
+            val profile = if (!privateMode && tab.profileId != "personal" && profileIsolationAvailable) {
+                ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName)
+            } else null
+            val storage = profile?.webStorage ?: WebStorage.getInstance()
+            val cookies = profile?.cookieManager ?: CookieManager.getInstance()
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
                 WebStorageCompat.deleteBrowsingDataForSite(storage, origin, Runnable {
                     toastText = "Site data cleared"
                 })
             } else {
-                val cookies = if (!privateMode && profileIsolationAvailable) {
-                    ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName).cookieManager
-                } else {
-                    CookieManager.getInstance()
-                }
                 clearCookiesForOrigin(cookies, tab.url)
                 storage.deleteOrigin(origin)
                 toastText = "Site cookies and storage cleared; this WebView cannot clear site cache separately"
