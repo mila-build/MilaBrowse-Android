@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Release key material is generated and retained by GitHub Actions, never committed to source.
 val releaseStoreFile = System.getenv("MILA_RELEASE_KEYSTORE_FILE")
 val releaseStorePassword = System.getenv("MILA_RELEASE_KEYSTORE_PASSWORD")
 val releaseKeyAlias = System.getenv("MILA_RELEASE_KEY_ALIAS")
