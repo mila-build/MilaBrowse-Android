@@ -88,11 +88,13 @@ class PrivateBrowserActivity : ComponentActivity() {
         }
         val sourceProfileId = intent?.getStringExtra("source_profile_id")
         val preferences = intent?.getBundleExtra("browser_preferences")
+        val scriptSnapshotPath = intent?.getStringExtra("script_snapshot_path")
         val browser = BrowserController(
             this,
             privateMode = true,
             requestedPrivateSourceProfileId = sourceProfileId,
-            requestedPrivatePreferences = preferences
+            requestedPrivatePreferences = preferences,
+            requestedPrivateScriptSnapshotPath = scriptSnapshotPath
         ) { intent ->
             filePicker.launch(intent)
         }
