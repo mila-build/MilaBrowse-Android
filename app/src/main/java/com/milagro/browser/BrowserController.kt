@@ -414,7 +414,7 @@ class BrowserController(
                 if (!request.isForMainFrame) return false
                 if ((scheme == "http" || scheme == "https") &&
                     (host == "accounts.google.com" || host.endsWith(".accounts.google.com"))) {
-                    googleAuthPage = view.url?.takeIf { it.startsWith("http") } ?: uri.toString()
+                    googleAuthPage = uri.toString()
                     sheet = MilaSheet.GOOGLE_SIGN_IN
                     return true
                 }
