@@ -1236,12 +1236,6 @@ class BrowserController(
             persistProfiles()
         }
     }
-}
-)
-        }
-        return Regex(regex, RegexOption.IGNORE_CASE).matches(value)
-    }
-
     private fun originOf(url: String): String = try {
         val uri = Uri.parse(url)
         if ((uri.scheme == "http" || uri.scheme == "https") && !uri.host.isNullOrBlank()) {
