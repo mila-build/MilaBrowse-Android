@@ -255,7 +255,7 @@ fi
   echo "- New Tab logo/header with search below brand: passed"
   echo "- Search and keyboard submission to example.com: passed"
   echo "- Two-column tabs screen opened with at least three cards: passed; inspect tabs.png"
-  echo "- Browser Tools sheet and shared route: passed"
+  echo "- Direct Customizations access without the obsolete Browser tools menu: passed"
   echo "- General Settings excludes Profile settings: passed"
   echo "- Customizations contains User Scripts: passed"
   echo "- User script editor opened: passed"
