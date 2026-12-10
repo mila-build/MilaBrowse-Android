@@ -1,0 +1,128 @@
+name: Mila Browse patched APK build
+
+on:
+  push:
+    paths:
+      - "baseline/**"
+      - "patches/**"
+      - ".github/workflows/patch-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mila-patch-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  patch-build:
+    name: Apply guarded patches and rebuild APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android build tools
+        shell: bash
+        run: |
+          set -eu
+          : "${ANDROID_HOME:?Android SDK is not configured}"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          fi
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "build-tools;36.0.0"
+
+      - name: Normalize baseline filename and verify checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          target="baseline/MilaBrowse-v0.42.0-release-signed.apk"
+          if [[ ! -s "$target" ]]; then
+            mapfile -t candidates < <(find baseline -maxdepth 1 -type f -name 'MilaBrowse-v0.42.0-release-signed*.apk' -print | sort)
+            if [[ "${#candidates[@]}" -ne 1 ]]; then
+              echo "Expected exactly one source APK, found ${#candidates[@]}."
+              exit 1
+            fi
+            cp "${candidates[0]}" "$target"
+          fi
+          (cd baseline && sha256sum --check SHA256SUMS.txt)
+
+      - name: Decode baseline APK with Apktool 3.0.3
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar \
+            --output "$RUNNER_TEMP/apktool_3.0.3.jar"
+          mkdir -p build-work/apktool
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" d -f \
+            baseline/MilaBrowse-v0.42.0-release-signed.apk \
+            -o build-work/apktool
+
+      - name: Apply reviewed patch overlays
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build-work/apktool/smali build-work/apktool/res build-work/apktool/assets
+          if [[ -d patches/smali ]]; then cp -a patches/smali/. build-work/apktool/smali/; fi
+          if [[ -d patches/res ]]; then cp -a patches/res/. build-work/apktool/res/; fi
+          if [[ -d patches/assets ]]; then cp -a patches/assets/. build-work/apktool/assets/; fi
+          if [[ -f patches/AndroidManifest.xml ]]; then cp patches/AndroidManifest.xml build-work/apktool/AndroidManifest.xml; fi
+          python3 patches/apply_patches.py build-work/apktool/smali
+          mkdir -p build-output
+          {
+            echo "# Mila Browse v0.42.0 patch report"
+            echo
+            echo "- Baseline: signed v0.42.0, version code 44"
+            echo "- Source APK SHA-256: `$(sha256sum baseline/MilaBrowse-v0.42.0-release-signed.apk | cut -d' ' -f1)`"
+            echo "- Private mode: explicit exit intent and Back-from-final-private-blank restoration patch applied"
+            echo "- Navigation animation: default off; existing installations migrate once on first launch"
+            echo "- Settings: Profile settings removed from the General Settings navigation array"
+            echo "- Profile database/data: not deleted or reset"
+            echo "- Tab grid/search/header: not changed by this patch set"
+            echo "- Static patch guards: passed"
+            echo
+            echo "This is an unsigned APK rebuild from original DEX/smali and decoded resources. It is not production-signed or device-verified."
+          } > build-output/PATCH_REPORT.md
+
+      - name: Rebuild patched APK
+        run: |
+          set -euo pipefail
+          APK_OUT="build-output/MilaBrowse-v0.42.0-patched-unsigned.apk"
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" b -f build-work/apktool -o "$APK_OUT" \
+            > build-output/APKTOOL_BUILD_LOG.txt 2>&1
+          test -s "$APK_OUT"
+          unzip -t "$APK_OUT" > build-output/APK_ZIP_TEST.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK_OUT" > build-output/APK_BADGING.txt
+          if ! grep -q "package: name='com.milagro.browser' versionCode='44'" build-output/APK_BADGING.txt; then
+            cat build-output/APK_BADGING.txt
+            echo "Unexpected package identity or version code."
+            exit 1
+          fi
+          {
+            echo
+            echo "- Output APK bytes: $(stat -c '%s' "$APK_OUT")"
+            echo "- Output APK SHA-256:"
+            sha256sum "$APK_OUT"
+            echo "- ZIP integrity: passed"
+            echo "- Package/version: com.milagro.browser / 0.42.0 (44)"
+          } >> build-output/PATCH_REPORT.md
+
+      - name: Upload patched APK and verification report
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.42.0-patched-unsigned
+          path: build-output/
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 30
