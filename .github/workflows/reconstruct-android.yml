@@ -1,0 +1,238 @@
+name: Reconstruct Android project from APK
+
+on:
+  push:
+    paths:
+      - "analysis/RECONSTRUCTION_BUILD_TRIGGER.md"
+      - ".github/workflows/reconstruct-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: mila-reconstruction-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  reconstruct:
+    name: Assemble project and test decompiled Java
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK platform and build tools
+        shell: bash
+        run: |
+          set -eu
+          : "${ANDROID_HOME:?Android SDK missing}"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          fi
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-37" "build-tools;36.0.0"
+
+      - name: Download verified decompilation artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/16421519892/zip" \
+            --output "$RUNNER_TEMP/mila-decompilation.zip"
+          mkdir -p "$RUNNER_TEMP/mila-decompilation"
+          unzip -q "$RUNNER_TEMP/mila-decompilation.zip" -d "$RUNNER_TEMP/mila-decompilation"
+          test -s "$RUNNER_TEMP/mila-decompilation/APK_INVENTORY.md"
+          test -d "$RUNNER_TEMP/mila-decompilation/jadx/sources/defpackage"
+          test -s "$RUNNER_TEMP/mila-decompilation/apktool/AndroidManifest.xml"
+
+      - name: Reconstruct Android project layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/mila-decompilation"
+          mkdir -p app/src/main/java app/src/main/res app/src/main/assets app/src/main/jniLibs
+          cp "$ROOT/apktool/AndroidManifest.xml" app/src/main/AndroidManifest.xml
+          cp -a "$ROOT/apktool/res/." app/src/main/res/
+          if [[ -d "$ROOT/apktool/assets" ]]; then cp -a "$ROOT/apktool/assets/." app/src/main/assets/; fi
+          if [[ -d "$ROOT/apktool/lib" ]]; then cp -a "$ROOT/apktool/lib/." app/src/main/jniLibs/; fi
+          cp -a "$ROOT/jadx/sources/defpackage" app/src/main/java/
+          mkdir -p app/src/main/java/com/milagro
+          cp -a "$ROOT/jadx/sources/com/milagro/browser" app/src/main/java/com/milagro/
+          rm -f app/src/main/java/com/milagro/browser/R.java
+          find app/src/main/res -type f -name '$*' -delete
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "MilaBrowse-Reconstructed"
+          include(":app")
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins {
+              id "com.android.application" version "9.5.3" apply false
+          }
+          EOF
+          mkdir -p app
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id "com.android.application"
+          }
+
+          android {
+              namespace "com.milagro.browser"
+              compileSdk 37
+
+              defaultConfig {
+                  applicationId "com.milagro.browser"
+                  minSdk 26
+                  targetSdk 37
+                  versionCode 44
+                  versionName "0.42.0-reconstructed"
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              packaging {
+                  jniLibs {
+                      useLegacyPackaging = false
+                  }
+              }
+          }
+
+          dependencies {
+              implementation "org.jetbrains.kotlin:kotlin-stdlib:2.4.10"
+              implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
+
+              implementation "androidx.activity:activity-compose:1.13.0"
+              implementation "androidx.core:core-ktx:1.19.1"
+              implementation "androidx.webkit:webkit:1.18.0"
+              implementation "androidx.autofill:autofill:1.0.0"
+
+              implementation "androidx.compose.ui:ui:1.13.1"
+              implementation "androidx.compose.foundation:foundation:1.13.1"
+              implementation "androidx.compose.material3:material3:1.5.0"
+              implementation "androidx.compose.material:material-icons-extended:1.7.8"
+
+              implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.11.1"
+              implementation "androidx.lifecycle:lifecycle-process:2.11.1"
+              implementation "androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1"
+              implementation "androidx.savedstate:savedstate-compose:1.5.0"
+              implementation "androidx.navigationevent:navigationevent-compose:1.1.0"
+
+              implementation "androidx.window:window:1.5.0"
+              implementation "androidx.profileinstaller:profileinstaller:1.4.0"
+              implementation "androidx.startup:startup-runtime:1.1.1"
+              implementation "androidx.emoji2:emoji2:1.7.0"
+              implementation "androidx.graphics:graphics-path:1.1.0"
+              implementation "androidx.graphics:graphics-shapes:1.0.1"
+          }
+          EOF
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8
+          org.gradle.parallel=true
+          android.useAndroidX=true
+          EOF
+          cat > RECONSTRUCTION_PROJECT_STATUS.md <<'EOF'
+          # Experimental APK-derived Android project
+
+          This project layout was reconstructed from the signed Mila Browse v0.42.0 APK using Apktool and JADX. It is a compile experiment, not original Kotlin source.
+
+          The project includes decompiled app Java-like sources under `app/src/main/java`, decoded manifest/resources, assets, and native libraries. The JADX source contains obfuscated class identifiers and some decompilation errors. A clean build is not guaranteed.
+          EOF
+          echo "java_sources=$(find app/src/main/java -name '*.java' | wc -l)" >> "$GITHUB_ENV"
+          echo "resource_files=$(find app/src/main/res -type f | wc -l)" >> "$GITHUB_ENV"
+          echo "source_bytes=$(du -sb app/src/main/java | cut -f1)" >> "$GITHUB_ENV"
+
+      - name: Install Gradle 9.6.0
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip.sha256 -o "$RUNNER_TEMP/gradle.sha256"
+          (cd "$RUNNER_TEMP" && sha256sum --check gradle.sha256)
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Attempt debug Java compilation
+        id: compile
+        shell: bash
+        run: |
+          set +e
+          "$RUNNER_TEMP/gradle-9.6.0/bin/gradle" --no-daemon --max-workers=2 \
+            :app:compileDebugJavaWithJavac --stacktrace \
+            > reconstruction-compile.log 2>&1
+          status=$?
+          set -e
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
+          if [[ "$status" -eq 0 ]]; then
+            echo "## Result: Java compilation passed" > RECONSTRUCTION_COMPILE_RESULT.md
+          else
+            echo "## Result: Java compilation needs source repairs" > RECONSTRUCTION_COMPILE_RESULT.md
+          fi
+          {
+            echo
+            echo "- Recovered Java source files: $java_sources"
+            echo "- Decoded Android resource files: $resource_files"
+            echo "- Recovered Java source bytes: $source_bytes"
+            echo "- Gradle/Java compile exit code: $status"
+            echo "- Build output is experimental and does not establish runtime behavior."
+          } >> RECONSTRUCTION_COMPILE_RESULT.md
+          exit 0
+
+      - name: Assemble debug APK when Java compilation succeeds
+        if: steps.compile.outputs.exit_code == '0'
+        run: |
+          "$RUNNER_TEMP/gradle-9.6.0/bin/gradle" --no-daemon --max-workers=2 :app:assembleDebug
+
+      - name: Collect build evidence
+        if: always()
+        run: |
+          mkdir -p reconstruction-evidence
+          cp -f reconstruction-compile.log reconstruction-evidence/ 2>/dev/null || true
+          cp -f RECONSTRUCTION_COMPILE_RESULT.md RECONSTRUCTION_PROJECT_STATUS.md reconstruction-evidence/ 2>/dev/null || true
+          if [[ -d app/build/reports ]]; then cp -a app/build/reports reconstruction-evidence/; fi
+          if [[ -d app/build/outputs/apk ]]; then cp -a app/build/outputs/apk reconstruction-evidence/; fi
+
+      - name: Upload reconstructed sources and compile evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.42.0-reconstructed-project-attempt
+          path: |
+            app/src/main/
+            build.gradle
+            settings.gradle
+            app/build.gradle
+            gradle.properties
+            RECONSTRUCTION_PROJECT_STATUS.md
+            RECONSTRUCTION_COMPILE_RESULT.md
+            reconstruction-evidence/
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 90
