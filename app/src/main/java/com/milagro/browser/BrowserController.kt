@@ -37,6 +37,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.Executor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -1088,10 +1089,14 @@ class BrowserController(
                 // Includes network cache, cookies and JavaScript-readable storage.
                 // The callback runs after deletion, so the private Activity is not
                 // finished while the WebView provider is still clearing the profile.
-                WebStorageCompat.deleteBrowsingData(storage, Runnable {
-                    try { cookies.flush() } catch (_: Throwable) { }
-                    onComplete()
-                })
+                WebStorageCompat.deleteBrowsingData(
+                    storage,
+                    Executor { command -> activity.runOnUiThread(command) },
+                    Runnable {
+                        try { cookies.flush() } catch (_: Throwable) { }
+                        onComplete()
+                    }
+                )
                 return
             } catch (_: Throwable) {
                 // Fall through to the compatibility cleanup for older WebView providers.
@@ -1119,9 +1124,12 @@ class BrowserController(
             val storage = profile?.webStorage ?: WebStorage.getInstance()
             val cookies = profile?.cookieManager ?: CookieManager.getInstance()
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
-                WebStorageCompat.deleteBrowsingDataForSite(storage, origin, Runnable {
-                    toastText = "Site data cleared"
-                })
+                WebStorageCompat.deleteBrowsingDataForSite(
+                    storage,
+                    origin,
+                    Executor { command -> activity.runOnUiThread(command) },
+                    Runnable { toastText = "Site data cleared" }
+                )
             } else {
                 clearCookiesForOrigin(cookies, tab.url)
                 storage.deleteOrigin(origin)
