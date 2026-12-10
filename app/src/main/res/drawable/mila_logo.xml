@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="144dp"
-    android:height="144dp"
+    android:width="240dp"
+    android:height="240dp"
     android:viewportWidth="144"
     android:viewportHeight="144">
     <group android:translateX="18" android:translateY="18">
@@ -14,6 +14,7 @@
             android:strokeLineJoin="round">
             <aapt:attr name="android:strokeColor">
                 <gradient
+                    android:angle="0"
                     android:type="sweep"
                     android:centerX="54"
                     android:centerY="54">
@@ -35,7 +36,13 @@
             android:strokeWidth="12"
             android:strokeLineCap="round">
             <aapt:attr name="android:strokeColor">
-                <gradient android:type="linear" android:startX="81" android:startY="54" android:endX="54" android:endY="54">
+                <gradient
+                    android:angle="0"
+                    android:type="linear"
+                    android:startX="71"
+                    android:startY="54"
+                    android:endX="54"
+                    android:endY="54">
                     <item android:color="#EA4335" android:offset="0" />
                     <item android:color="#8AB4F8" android:offset="0.55" />
                     <item android:color="#4285F4" android:offset="1" />
