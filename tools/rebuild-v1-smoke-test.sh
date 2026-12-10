@@ -141,6 +141,42 @@ grep -q 'Settings' "$OUT/tools.xml"
 adb shell screencap -p /sdcard/mila-tools.png
 adb pull /sdcard/mila-tools.png "$OUT/tools.png" >/dev/null
 
+# Site Information is hosted by the same modal popup system as Browser Tools.
+tap_node "$OUT/tools.xml" text "Site information"
+sleep 2
+dump_ui /sdcard/mila-site-info.xml "$OUT/site-info.xml"
+grep -q 'Site information' "$OUT/site-info.xml"
+grep -q 'Address' "$OUT/site-info.xml"
+adb shell screencap -p /sdcard/mila-site-info.png
+adb pull /sdcard/mila-site-info.png "$OUT/site-info.png" >/dev/null
+adb shell input keyevent 4
+sleep 1
+
+# Profile creation/editing uses the shared modal host and the centered, scrollable palette.
+dump_ui /sdcard/mila-browser-before-profiles.xml "$OUT/browser-before-profiles.xml"
+tap_node "$OUT/browser-before-profiles.xml" text "Browser tools"
+sleep 1
+dump_ui /sdcard/mila-tools-profiles.xml "$OUT/tools-profiles.xml"
+tap_node "$OUT/tools-profiles.xml" text "Profiles"
+sleep 2
+dump_ui /sdcard/mila-profiles.xml "$OUT/profiles.xml"
+grep -q 'Profiles' "$OUT/profiles.xml"
+tap_node "$OUT/profiles.xml" text "Create profile"
+sleep 2
+dump_ui /sdcard/mila-profile-editor.xml "$OUT/profile-editor.xml"
+grep -q 'Create profile' "$OUT/profile-editor.xml"
+grep -q 'Color' "$OUT/profile-editor.xml"
+grep -q 'Ocean' "$OUT/profile-editor.xml"
+adb shell screencap -p /sdcard/mila-profile-editor.png
+adb pull /sdcard/mila-profile-editor.png "$OUT/profile-editor.png" >/dev/null
+adb shell input keyevent 4
+sleep 1
+tap_node "$OUT/profiles.xml" desc "Back"
+sleep 1
+dump_ui /sdcard/mila-tabs-after-profiles.xml "$OUT/tabs-after-profiles.xml"
+tap_node "$OUT/tabs-after-profiles.xml" desc "Done"
+sleep 1
+
 # Settings is a separate category; profile management must not be duplicated here.
 tap_node "$OUT/tools.xml" text "Settings"
 sleep 2
