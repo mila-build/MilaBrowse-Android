@@ -3,8 +3,7 @@ name: APK reconstruction analysis
 on:
   push:
     paths:
-      - "baseline/MilaBrowse-v0.42.0-release-signed.apk"
-      - "baseline/SHA256SUMS.txt"
+      - "baseline/**"
   workflow_dispatch:
 
 permissions:
@@ -41,6 +40,21 @@ jobs:
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" --install "build-tools;36.0.0"
+
+      - name: Normalize uploaded APK filename
+        shell: bash
+        run: |
+          set -euo pipefail
+          target="baseline/MilaBrowse-v0.42.0-release-signed.apk"
+          if [[ ! -s "$target" ]]; then
+            mapfile -t candidates < <(find baseline -maxdepth 1 -type f -name 'MilaBrowse-v0.42.0-release-signed*.apk' -print | sort)
+            if [[ "${#candidates[@]}" -ne 1 ]]; then
+              echo "Expected exactly one uploaded Mila Browse v0.42.0 APK; found ${#candidates[@]}."
+              printf '%s\\n' "${candidates[@]}"
+              exit 1
+            fi
+            cp "${candidates[0]}" "$target"
+          fi
 
       - name: Verify immutable APK input
         working-directory: baseline
