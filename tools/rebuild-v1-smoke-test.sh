@@ -137,7 +137,16 @@ tap_node "$OUT/home-customize.xml" text "Customize"
 sleep 2
 dump_ui /sdcard/mila-customizations-entry.xml "$OUT/customizations-entry.xml"
 grep -q 'Customizations' "$OUT/customizations-entry.xml"
-tap_node "$OUT/customizations-entry.xml" text "Settings"
+# The Settings route is near the bottom of the scrollable Customizations page.
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+for attempt in 1 2 3; do
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+done
+dump_ui /sdcard/mila-customizations-scrolled.xml "$OUT/customizations-scrolled.xml"
+tap_node "$OUT/customizations-scrolled.xml" text "Settings"
 sleep 2
 dump_ui /sdcard/mila-settings.xml "$OUT/settings.xml"
 grep -q 'Settings' "$OUT/settings.xml"
