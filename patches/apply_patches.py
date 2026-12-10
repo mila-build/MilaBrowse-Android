@@ -125,10 +125,42 @@ def main() -> None:
     if source.count(":cond_mila_back_finish") != 2:
         raise SystemExit("Private-exit back label verification failed")
 
+    # Root Browser/Settings navigation uses the app_animations transition
+    # preference. Default it off to avoid the reported black transition
+    # flashes; the existing Customizations toggle still allows users to
+    # turn the animations back on.
+    preferences = args.smali_root / "wk.smali"
+    if not preferences.is_file():
+        raise SystemExit(f"Preference defaults smali not found: {preferences}")
+    preferences_source = preferences.read_text(encoding="utf-8")
+    animation_default_old = """    const-string v2, "app_animations"
+
+    .line 184
+    .line 185
+    invoke-direct {v1, v2, v7}, Lk41;-><init>(Ljava/lang/Object;Ljava/lang/Object;)V
+"""
+    animation_default_new = """    const-string v2, "app_animations"
+
+    const-string v0, "false"
+
+    .line 184
+    .line 185
+    invoke-direct {v1, v2, v0}, Lk41;-><init>(Ljava/lang/Object;Ljava/lang/Object;)V
+"""
+    preferences_source = replace_once(
+        preferences_source,
+        animation_default_old,
+        animation_default_new,
+        "default app animation preference off",
+    )
+
     target.write_text(source, encoding="utf-8")
-    print("Applied two guarded BrowserActivity smali patches:")
+    preferences.write_text(preferences_source, encoding="utf-8")
+    print("Applied guarded BrowserActivity private-exit patches:")
     print("- an explicit exit intent reuses the existing owner-profile restoration path")
     print("- Back on the final blank private page exits private mode instead of finishing the browser Activity")
+    print("Applied guarded navigation transition preference patch:")
+    print("- app_animations now defaults to false; the existing Customizations toggle remains available")
 
 
 if __name__ == "__main__":
