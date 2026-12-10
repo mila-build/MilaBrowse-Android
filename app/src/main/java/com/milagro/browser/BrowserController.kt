@@ -512,8 +512,17 @@ class BrowserController(
     fun updateTab(tabId: String, transform: (BrowserTab) -> BrowserTab) {
         val index = tabs.indexOfFirst { it.id == tabId }
         if (index < 0) return
-        tabs[index] = transform(tabs[index])
-        if (!privateMode) persistTabs()
+        val previous = tabs[index]
+        val updated = transform(previous)
+        if (updated == previous) return
+        tabs[index] = updated
+        // Progress/loading callbacks can fire many times per page. Only write durable
+        // tab changes, not each animation frame of the loading indicator.
+        val durableChange = previous.url != updated.url ||
+            previous.title != updated.title ||
+            previous.profileId != updated.profileId ||
+            previous.thumbnailPath != updated.thumbnailPath
+        if (!privateMode && durableChange) persistTabs()
     }
 
     fun addBookmark() {
@@ -849,10 +858,23 @@ class BrowserController(
 
     fun dispose() {
         webViews.values.toList().forEach { view ->
-            try { view.stopLoading(); view.destroy() } catch (_: Throwable) { }
+            try {
+                view.stopLoading()
+                view.clearHistory()
+                view.clearFormData()
+                if (privateMode) view.clearCache(true)
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                view.destroy()
+            } catch (_: Throwable) { }
         }
         webViews.clear()
-        if (!privateMode) {
+        if (privateMode) {
+            try {
+                CookieManager.getInstance().removeAllCookies(null)
+                CookieManager.getInstance().flush()
+                WebStorage.getInstance().deleteAllData()
+            } catch (_: Throwable) { }
+        } else {
             persistTabs()
             persistProfiles()
         }
