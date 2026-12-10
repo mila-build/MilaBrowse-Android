@@ -49,6 +49,7 @@ class BrowserController(
     val privateMode: Boolean = false,
     private val requestedPrivateSourceProfileId: String? = null,
     private val requestedPrivatePreferences: Bundle? = null,
+    private val requestedPrivateScriptSnapshotPath: String? = null,
     private val openFilePicker: (Intent) -> Unit = {}
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
@@ -135,7 +136,7 @@ class BrowserController(
             privateSourceProfileId = requestedPrivateSourceProfileId
                 ?.takeIf { it.isNotBlank() }
                 ?: activeProfileId
-            loadUserScripts()
+            loadUserScripts(requestedPrivateScriptSnapshotPath)
             profiles.add(BrowserProfile("private", "Private", 0xFF7C75D8.toInt(), "private"))
             activeProfileId = "private"
             createTabInternal("private", "about:blank", true, "private")
@@ -201,13 +202,55 @@ class BrowserController(
             putInt("paletteIndex", paletteIndex)
             putString("toolbarDensity", toolbarDensity)
         }
-        activity.startActivity(
-            Intent(activity, com.milagro.browser.browser.PrivateBrowserActivity::class.java)
-                .putExtra("start_url", "about:blank")
-                .putExtra("source_profile_id", activeProfileId)
-                .putExtra("browser_preferences", settings)
-        )
+        val scriptsJson = serializeUserScripts()
+        val snapshotFile = File(activity.cacheDir, "private-user-scripts-${UUID.randomUUID()}.json")
+        toastText = "Opening private browsing"
+        ioScope.launch {
+            val written = try {
+                FileOutputStream(snapshotFile).use { output ->
+                    output.write(scriptsJson.toByteArray(Charsets.UTF_8))
+                    output.fd.sync()
+                }
+                true
+            } catch (_: Throwable) {
+                snapshotFile.delete()
+                false
+            }
+            withContext(Dispatchers.Main) {
+                if (!written) {
+                    toastText = "Couldn't prepare the private script snapshot"
+                    return@withContext
+                }
+                try {
+                    activity.startActivity(
+                        Intent(activity, com.milagro.browser.browser.PrivateBrowserActivity::class.java)
+                            .putExtra("start_url", "about:blank")
+                            .putExtra("source_profile_id", activeProfileId)
+                            .putExtra("browser_preferences", settings)
+                            .putExtra("script_snapshot_path", snapshotFile.absolutePath)
+                    )
+                } catch (_: Throwable) {
+                    snapshotFile.delete()
+                    toastText = "Couldn't open private browsing"
+                }
+            }
+        }
     }
+
+    private fun serializeUserScripts(): String = JSONArray().apply {
+        scripts.forEach { script ->
+            put(
+                JSONObject()
+                    .put("id", script.id)
+                    .put("profile", script.profileId)
+                    .put("name", script.name)
+                    .put("match", script.matchPattern)
+                    .put("source", script.source)
+                    .put("enabled", script.enabled)
+                    .put("private", script.allowPrivate)
+            )
+        }
+    }.toString()
 
     fun exitPrivateMode() {
         if (!privateMode || privateExitStarted) return
@@ -1279,10 +1322,21 @@ class BrowserController(
         loadUserScripts()
     }
 
-    private fun loadUserScripts() {
+    private fun loadUserScripts(snapshotPath: String? = null) {
         scripts.clear()
+        val serialized = if (snapshotPath != null) {
+            // The private process gets a one-shot file snapshot from the owner process;
+            // don't read its own potentially stale SharedPreferences cache.
+            try {
+                File(snapshotPath).readText(Charsets.UTF_8).also { File(snapshotPath).delete() }
+            } catch (_: Throwable) {
+                ""
+            }
+        } else {
+            prefs.getString("scripts", "[]") ?: "[]"
+        }
         try {
-            val stored = JSONArray(prefs.getString("scripts", "[]"))
+            val stored = JSONArray(serialized)
             for (i in 0 until stored.length()) {
                 val item = stored.getJSONObject(i)
                 scripts.add(
