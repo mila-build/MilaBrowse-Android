@@ -3,7 +3,6 @@ package com.milagro.browser
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,43 +43,35 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.key
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.PrivateConnectivity
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Web
 import androidx.compose.material3.AlertDialog
@@ -88,7 +79,6 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -101,8 +91,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -151,7 +139,7 @@ private val MilaStroke = Color(0xFFE4E9E7)
 @Composable
 fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val context = LocalContext.current
-    val accent = Color(milaPalettes[controller.paletteIndex.coerceIn(0, milaPalettes.lastIndex)].color)
+    val accent = Color(milaPalettes[controller.paletteIndex.coerceIn(0, milaPalettes.lastIndex)].color.toInt())
     val scheme = if (controller.darkMode) {
         darkColorScheme(
             primary = accent,
@@ -325,7 +313,8 @@ private fun BrowserScreen(controller: BrowserController) {
                 .fillMaxSize()
                 .background(if (controller.darkMode) Color(0xFF111512) else MilaBackground)
         ) {
-            AndroidView(
+            key(tab.id) {
+                AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { _ ->
                     controller.obtainWebView(tab.id).apply {
@@ -335,7 +324,8 @@ private fun BrowserScreen(controller: BrowserController) {
                 update = { view ->
                     view.visibility = android.view.View.VISIBLE
                 }
-            )
+                )
+            }
             if (!tab.errorMessage.isNullOrBlank()) {
                 Surface(
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(14.dp),
@@ -535,7 +525,7 @@ private fun SearchField(
                 onSubmit()
                 keyboard?.hide()
             }) {
-                Icon(Icons.Default.ArrowBack, "Search", tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Default.Search, "Search", tint = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -607,7 +597,7 @@ private fun TabsScreen(
         } else {
             Surface(color = Color(0xFFEDE7FA), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.PrivateConnectivity, null, tint = Color(0xFF6552A2))
+                    Icon(Icons.Default.VisibilityOff, null, tint = Color(0xFF6552A2))
                     Spacer(Modifier.width(8.dp))
                     Text("Private tabs", color = Color(0xFF493B76), modifier = Modifier.weight(1f))
                     TextButton(onClick = { controller.exitPrivateMode() }) { Text("Close private mode") }
@@ -824,30 +814,33 @@ private fun ProfileDialog(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 OutlinedTextField(value = name, onValueChange = onName, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("Color", fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Spacer(Modifier.width(4.dp))
-                    milaPalettes.forEachIndexed { index, palette ->
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 5.dp)
-                                .size(width = 38.dp, height = 42.dp)
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(Color(palette.color))
-                                .then(
-                                    if (selectedPalette == index) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(22.dp))
-                                    else Modifier
-                                )
-                                .clickable { onPalette(index) },
-                            contentAlignment = Alignment.Center
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    milaPalettes.chunked(5).forEachIndexed { rowIndex, rowPalettes ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (selectedPalette == index) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            rowPalettes.forEachIndexed { indexInRow, palette ->
+                                val index = rowIndex * 5 + indexInRow
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 5.dp)
+                                        .size(width = 54.dp, height = 42.dp)
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(Color(palette.color.toInt()))
+                                        .then(
+                                            if (selectedPalette == index) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(22.dp))
+                                            else Modifier
+                                        )
+                                        .clickable { onPalette(index) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selectedPalette == index) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
+                            }
                         }
                     }
-                    Spacer(Modifier.width(4.dp))
                 }
                 Text(milaPalettes[selectedPalette.coerceIn(0, milaPalettes.lastIndex)].name, color = MilaMuted, fontSize = 12.sp)
             }
@@ -1068,7 +1061,6 @@ private fun HistoryScreen(controller: BrowserController) {
                     PageListRow(item.title, item.url, Icons.Default.History, onClick = {
                         if (item.profileId != controller.activeProfileId) controller.switchProfile(item.profileId)
                         controller.createTab(item.url, item.profileId)
-                        controller.navigate(item.url)
                     }, onDelete = null)
                 }
             }
