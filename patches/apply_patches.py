@@ -120,9 +120,9 @@ def main() -> None:
 
     if source.count("mila.exit_private") != 2:
         raise SystemExit("Private-exit patch verification failed")
-    if source.count(":cond_mila_exit_url_ready") != 1:
+    if source.count(":cond_mila_exit_url_ready") != 2:
         raise SystemExit("Private-exit URL label verification failed")
-    if source.count(":cond_mila_back_finish") != 1:
+    if source.count(":cond_mila_back_finish") != 2:
         raise SystemExit("Private-exit back label verification failed")
 
     target.write_text(source, encoding="utf-8")
