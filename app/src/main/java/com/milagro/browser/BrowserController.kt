@@ -64,7 +64,6 @@ class BrowserController(
         private set
     var screen by mutableStateOf(MilaScreen.BROWSER)
     var sheet by mutableStateOf(MilaSheet.NONE)
-    var googleAuthPage by mutableStateOf("")
     var addressText by mutableStateOf("")
     var siteInfoOrigin by mutableStateOf("")
     var searchEngine by mutableStateOf("Google")
@@ -88,9 +87,11 @@ class BrowserController(
     var scriptDraftMatch by mutableStateOf("*://*/*")
     var scriptDraftCode by mutableStateOf("")
     var scriptDraftEnabled by mutableStateOf(true)
+    var scriptDraftAllowPrivate by mutableStateOf(false)
     var profileEditorId by mutableStateOf<String?>(null)
     var profileDraftName by mutableStateOf("")
     var profileDraftAccent by mutableStateOf(0)
+    private var privateExitStarted = false
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var pendingPermissionRequest: PermissionRequest? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
@@ -162,7 +163,10 @@ class BrowserController(
     }
 
     fun exitPrivateMode() {
-        if (!privateMode) return
+        if (!privateMode || privateExitStarted) return
+        privateExitStarted = true
+
+        // Destroy every private WebView before clearing the private process data store.
         webViews.values.toList().forEach { view ->
             try {
                 view.stopLoading()
@@ -174,12 +178,19 @@ class BrowserController(
             } catch (_: Throwable) { }
         }
         webViews.clear()
+
         try {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
             WebStorage.getInstance().deleteAllData()
-        } catch (_: Throwable) { }
-        activity.finish()
+            val cookies = CookieManager.getInstance()
+            // removeAllCookies is asynchronous. Finish only after the callback and flush,
+            // otherwise Android may tear down the private process before deletion completes.
+            cookies.removeAllCookies {
+                try { cookies.flush() } catch (_: Throwable) { }
+                activity.runOnUiThread { activity.finish() }
+            }
+        } catch (_: Throwable) {
+            activity.finish()
+        }
     }
 
     fun createTab(url: String = "about:blank", profileId: String = activeProfileId) {
@@ -337,7 +348,25 @@ class BrowserController(
         screen = MilaScreen.BROWSER
     }
 
-    fun reload() { currentWebView?.reload() }
+    fun reload() {
+        val tab = activeTab ?: return
+        val view = webViews[tab.id]
+        if (view != null) {
+            view.reload()
+            return
+        }
+
+        // A renderer-terminated WebView cannot be reused. Bump the generation so
+        // AndroidView releases the dead instance and obtains a fresh WebView.
+        updateTab(tab.id) {
+            it.copy(
+                loading = true,
+                progress = 0,
+                errorMessage = null,
+                rendererGeneration = it.rendererGeneration + 1
+            )
+        }
+    }
 
     fun goBack(): Boolean {
         val view = currentWebView ?: return false
@@ -428,12 +457,14 @@ class BrowserController(
                 if (!request.isForMainFrame) return false
                 if ((scheme == "http" || scheme == "https") &&
                     (host == "accounts.google.com" || host.endsWith(".accounts.google.com"))) {
-                    // Launch the initiating page externally so Chrome owns the
-                    // first-party OAuth state and can complete the full login redirect.
-                    googleAuthPage = view.url?.takeIf {
+                    // Google blocks OAuth inside embedded WebViews. Hand the initiating
+                    // site to a browser Custom Tab directly; never cover the page with
+                    // a modal that can obscure the authentication surface or keyboard.
+                    val initiatingPage = view.url?.takeIf {
                         it.startsWith("https://") || it.startsWith("http://")
                     } ?: uri.toString()
-                    sheet = MilaSheet.GOOGLE_SIGN_IN
+                    openExternal(initiatingPage)
+                    toastText = "Google sign-in opened in your browser"
                     return true
                 }
                 if (scheme == "http" || scheme == "https") return false
@@ -477,8 +508,20 @@ class BrowserController(
             }
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                // A terminated renderer's WebView is unusable. Detach and destroy it,
+                // clear our reference, and let the user explicitly retry the last URL.
                 webViews.remove(tabId)
-                updateTab(tabId) { it.copy(loading = false, errorMessage = "The page renderer stopped. Reload this tab to restore it.") }
+                try {
+                    (view.parent as? android.view.ViewGroup)?.removeView(view)
+                    view.destroy()
+                } catch (_: Throwable) { }
+                updateTab(tabId) {
+                    it.copy(
+                        loading = false,
+                        progress = 0,
+                        errorMessage = "The page renderer stopped. Reload this tab to restore it."
+                    )
+                }
                 return true
             }
         }
@@ -515,6 +558,11 @@ class BrowserController(
         if (tab.url != "about:blank") view.loadUrl(tab.url)
         trimWebViewCache()
         return view
+    }
+
+    fun captureTabPreview(tabId: String, view: WebView) {
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (showTabPreviews && !privateMode) capturePreview(view, tab)
     }
 
     fun setWebSurfaceColor(color: Int) {
@@ -647,6 +695,7 @@ class BrowserController(
         scriptDraftMatch = item?.matchPattern ?: "*://*/*"
         scriptDraftCode = item?.source.orEmpty()
         scriptDraftEnabled = item?.enabled ?: true
+        scriptDraftAllowPrivate = item?.allowPrivate ?: false
         screen = MilaScreen.SCRIPTS
     }
 
@@ -659,7 +708,13 @@ class BrowserController(
         if (id == null) addUserScript(scriptDraftName, scriptDraftMatch, scriptDraftCode, scriptDraftEnabled)
         else {
             val old = scripts.firstOrNull { it.id == id } ?: return
-            updateUserScript(old.copy(name = scriptDraftName, matchPattern = scriptDraftMatch, source = scriptDraftCode, enabled = scriptDraftEnabled))
+            updateUserScript(old.copy(
+                name = scriptDraftName,
+                matchPattern = scriptDraftMatch,
+                source = scriptDraftCode,
+                enabled = scriptDraftEnabled,
+                allowPrivate = scriptDraftAllowPrivate
+            ))
         }
         scriptEditorId = null
         isScriptEditorOpen = false
@@ -679,13 +734,18 @@ class BrowserController(
     private fun applyScripts(view: WebView, url: String, profileId: String) {
         val host = Uri.parse(url).host?.lowercase().orEmpty()
         if (host == "accounts.google.com" || host.endsWith(".accounts.google.com")) return
+
         scripts.filter {
             it.enabled &&
                 (it.profileId == profileId || it.profileId == "global") &&
                 (!privateMode || it.allowPrivate) &&
-                matchesPattern(it.matchPattern, host)
-        }.forEach {
-            view.evaluateJavascript("(function(){try{\\n" + it.source + "\\n}catch(e){console.error('Mila user script:',e);}})();", null)
+                matchesPattern(it.matchPattern, url)
+        }.forEach { script ->
+            // evaluateJavascript accepts source text directly. Use actual line breaks;
+            // escaped backslash-n tokens in the previous wrapper produced invalid JS.
+            val wrapped = "(function(){try{\n" + script.source +
+                "\n}catch(error){console.error('Mila user script',error);}})();"
+            view.evaluateJavascript(wrapped, null)
         }
     }
 
@@ -929,11 +989,227 @@ class BrowserController(
         return base + query
     }
 
-    private fun matchesPattern(pattern: String, host: String): Boolean {
+    private fun matchesPattern(pattern: String, url: String): Boolean {
         val value = pattern.trim()
-        if (value.isBlank() || value == "*://*/*" || value == "<all_urls>") return true
-        val domain = value.substringAfter("://", value).substringBefore('/').removePrefix("*.")
-        return host == domain || host.endsWith("." + domain)
+        if (value.isBlank() || value == "*://*/*" || value == "<all_urls>") {
+            val scheme = Uri.parse(url).scheme?.lowercase().orEmpty()
+            return scheme == "http" || scheme == "https"
+        }
+        if (value.length > 512) return false
+
+        val uri = Uri.parse(url)
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        val host = uri.host?.lowercase().orEmpty()
+        if ((scheme != "http" && scheme != "https") || host.isBlank()) return false
+
+        val delimiter = value.indexOf("://")
+        if (delimiter < 0) return globMatches(value.lowercase(), host)
+
+        val schemePattern = value.substring(0, delimiter).lowercase()
+        if (schemePattern != "*" && schemePattern != scheme) return false
+
+        val hostAndPath = value.substring(delimiter + 3)
+        val pathStart = hostAndPath.indexOf('/')
+        val hostPattern = if (pathStart < 0) hostAndPath else hostAndPath.substring(0, pathStart)
+        val pathPattern = if (pathStart < 0) "/*" else hostAndPath.substring(pathStart)
+
+        val hostMatches = when {
+            hostPattern == "*" -> true
+            hostPattern.startsWith("*.") -> {
+                val base = hostPattern.removePrefix("*.")
+                host == base || host.endsWith(".$base")
+            }
+            else -> globMatches(hostPattern.lowercase(), host)
+        }
+        if (!hostMatches) return false
+
+        val requestPath = (uri.encodedPath?.takeIf { it.isNotBlank() } ?: "/") +
+            (uri.encodedQuery?.let { "?$it" } ?: "")
+        return globMatches(pathPattern, requestPath)
+    }
+
+    private fun globMatches(pattern: String, value: String): Boolean {
+        val regex = buildString {
+            append('^')
+            pattern.forEach { character ->
+                when (character) {
+                    '*' -> append(".*")
+                    '?' -> append('.')
+                    else -> append(Regex.escape(character.toString()))
+                }
+            }
+            append('
+
+    private fun originOf(url: String): String = try {
+        val uri = Uri.parse(url)
+        if ((uri.scheme == "http" || uri.scheme == "https") && !uri.host.isNullOrBlank()) {
+            uri.scheme + "://" + uri.host + if (uri.port != -1) ":" + uri.port else ""
+        } else ""
+    } catch (_: Throwable) { "" }
+
+    private fun webNameFor(profileId: String): String =
+        profiles.firstOrNull { it.id == profileId }?.webProfileName ?: "mila_profile_" + profileId
+
+    private fun persistProfiles() {
+        if (privateMode) return
+        val array = JSONArray()
+        profiles.forEach { p ->
+            array.put(JSONObject().put("id", p.id).put("name", p.name).put("accent", p.accent).put("web", p.webProfileName).put("default", p.isDefault))
+        }
+        prefs.edit().putString("profiles", array.toString()).apply()
+    }
+
+    private fun persistTabs() {
+        if (privateMode) return
+        val array = JSONArray()
+        tabs.filterNot { it.isPrivate }.forEach { t ->
+            array.put(JSONObject().put("id", t.id).put("profile", t.profileId).put("web", t.webProfileName)
+                .put("url", t.url).put("title", t.title).put("thumbnail", t.thumbnailPath ?: ""))
+        }
+        prefs.edit().putString("tabs", array.toString()).apply()
+    }
+
+    private fun persistBookmarks() {
+        if (privateMode) return
+        val array = JSONArray()
+        bookmarks.forEach { b -> array.put(JSONObject().put("id", b.id).put("profile", b.profileId).put("title", b.title).put("url", b.url)) }
+        prefs.edit().putString("bookmarks", array.toString()).apply()
+    }
+
+    private fun persistHistory() {
+        if (privateMode) return
+        val array = JSONArray()
+        history.forEach { h -> array.put(JSONObject().put("id", h.id).put("profile", h.profileId).put("title", h.title).put("url", h.url).put("at", h.visitedAt)) }
+        prefs.edit().putString("history", array.toString()).apply()
+    }
+
+    private fun persistScripts() {
+        if (privateMode) return
+        val array = JSONArray()
+        scripts.forEach { s ->
+            array.put(JSONObject().put("id", s.id).put("profile", s.profileId).put("name", s.name)
+                .put("match", s.matchPattern).put("source", s.source).put("enabled", s.enabled).put("private", s.allowPrivate))
+        }
+        prefs.edit().putString("scripts", array.toString()).apply()
+    }
+
+    private fun loadPreferences() {
+        activeProfileId = prefs.getString("activeProfileId", "personal") ?: "personal"
+        activeTabId = prefs.getString("activeTabId", "") ?: ""
+        searchEngine = prefs.getString("searchEngine", "Google") ?: "Google"
+        darkMode = prefs.getBoolean("darkMode", false)
+        dynamicPalette = prefs.getBoolean("dynamicPalette", false)
+        animationsEnabled = prefs.getBoolean("animationsEnabled", false)
+        showTabPreviews = prefs.getBoolean("showTabPreviews", true)
+        confirmCloseTabs = prefs.getBoolean("confirmCloseTabs", true)
+        accentStrength = prefs.getString("accentStrength", "Strong") ?: "Strong"
+        paletteIndex = prefs.getInt("paletteIndex", 0).coerceIn(0, milaPalettes.lastIndex)
+        toolbarDensity = prefs.getString("toolbarDensity", "Compact") ?: "Compact"
+    }
+
+    private fun loadProfiles() {
+        try {
+            val array = JSONArray(prefs.getString("profiles", "[]"))
+            for (i in 0 until array.length()) {
+                val o = array.getJSONObject(i)
+                val id = o.getString("id")
+                profiles.add(BrowserProfile(id, o.getString("name"), o.optInt("accent", 0xFF4285F4.toInt()),
+                    o.optString("web", "mila_profile_" + id), o.optBoolean("default", false)))
+            }
+        } catch (_: Throwable) { profiles.clear() }
+    }
+
+    private fun loadTabs() {
+        try {
+            val array = JSONArray(prefs.getString("tabs", "[]"))
+            for (i in 0 until array.length()) {
+                val o = array.getJSONObject(i)
+                val profile = o.optString("profile", activeProfileId)
+                tabs.add(BrowserTab(o.getString("id"), profile, o.optString("web", webNameFor(profile)),
+                    o.optString("url", "about:blank"), o.optString("title", "New tab"),
+                    thumbnailPath = o.optString("thumbnail").ifBlank { null }))
+            }
+        } catch (_: Throwable) { tabs.clear() }
+    }
+
+    private fun loadCollections() {
+        try {
+            val b = JSONArray(prefs.getString("bookmarks", "[]"))
+            for (i in 0 until b.length()) {
+                val o = b.getJSONObject(i)
+                bookmarks.add(MilaBookmark(o.getString("id"), o.getString("profile"), o.getString("title"), o.getString("url")))
+            }
+            val h = JSONArray(prefs.getString("history", "[]"))
+            for (i in 0 until h.length()) {
+                val o = h.getJSONObject(i)
+                history.add(MilaHistoryItem(o.getString("id"), o.getString("profile"), o.getString("title"), o.getString("url"), o.optLong("at")))
+            }
+            val s = JSONArray(prefs.getString("scripts", "[]"))
+            for (i in 0 until s.length()) {
+                val o = s.getJSONObject(i)
+                scripts.add(MilaUserScript(o.getString("id"), o.getString("profile"), o.getString("name"),
+                    o.optString("match", "*://*/*"), o.getString("source"), o.optBoolean("enabled", true), o.optBoolean("private", false)))
+            }
+        } catch (_: Throwable) { }
+    }
+
+    private fun persistSetting(key: String, value: Any) {
+        if (privateMode) return
+        val editor = prefs.edit()
+        when (value) {
+            is Boolean -> editor.putBoolean(key, value)
+            is Int -> editor.putInt(key, value)
+            is String -> editor.putString(key, value)
+        }
+        editor.apply()
+    }
+
+    fun updateDarkMode(value: Boolean) { darkMode = value; persistSetting("darkMode", value) }
+    fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
+    fun setAnimations(value: Boolean) { animationsEnabled = value; persistSetting("animationsEnabled", value) }
+    fun setPreviews(value: Boolean) { showTabPreviews = value; persistSetting("showTabPreviews", value) }
+    fun setConfirmClose(value: Boolean) { confirmCloseTabs = value; persistSetting("confirmCloseTabs", value) }
+    fun updateAccentStrength(value: String) { accentStrength = value; persistSetting("accentStrength", value) }
+    fun setPalette(value: Int) { paletteIndex = value.coerceIn(0, milaPalettes.lastIndex); persistSetting("paletteIndex", paletteIndex) }
+    fun updateSearchEngine(value: String) { searchEngine = value; persistSetting("searchEngine", value) }
+    fun updateToolbarDensity(value: String) { toolbarDensity = value; persistSetting("toolbarDensity", value) }
+
+    fun dispose() {
+        ioScope.cancel()
+        fileChooserCallback?.onReceiveValue(null)
+        fileChooserCallback = null
+        pendingPermissionRequest?.deny()
+        pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", false, false)
+        pendingPermissionRequest = null
+        pendingGeoCallback = null
+        webViews.values.toList().forEach { view ->
+            try {
+                view.stopLoading()
+                view.clearHistory()
+                view.clearFormData()
+                if (privateMode) view.clearCache(true)
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                view.destroy()
+            } catch (_: Throwable) { }
+        }
+        webViews.clear()
+        if (privateMode) {
+            if (!privateExitStarted) {
+                try {
+                    WebStorage.getInstance().deleteAllData()
+                    val cookies = CookieManager.getInstance()
+                    cookies.removeAllCookies { try { cookies.flush() } catch (_: Throwable) { } }
+                } catch (_: Throwable) { }
+            }
+        } else {
+            persistTabs()
+            persistProfiles()
+        }
+    }
+}
+)
+        }
+        return Regex(regex, RegexOption.IGNORE_CASE).matches(value)
     }
 
     private fun originOf(url: String): String = try {
@@ -1090,11 +1366,13 @@ class BrowserController(
         }
         webViews.clear()
         if (privateMode) {
-            try {
-                CookieManager.getInstance().removeAllCookies(null)
-                CookieManager.getInstance().flush()
-                WebStorage.getInstance().deleteAllData()
-            } catch (_: Throwable) { }
+            if (!privateExitStarted) {
+                try {
+                    WebStorage.getInstance().deleteAllData()
+                    val cookies = CookieManager.getInstance()
+                    cookies.removeAllCookies { try { cookies.flush() } catch (_: Throwable) { } }
+                } catch (_: Throwable) { }
+            }
         } else {
             persistTabs()
             persistProfiles()
