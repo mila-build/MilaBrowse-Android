@@ -296,30 +296,30 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
 @Composable
 private fun BrowserScreen(controller: BrowserController) {
     val tab = controller.activeTab
-    LaunchedEffect(tab?.id, tab?.url) {
-        if (tab != null && tab.url != "about:blank") controller.ensureWebView(tab.id)
-    }
+    val isNewTab = tab == null || tab.url == "about:blank"
 
-    if (tab == null || tab.url == "about:blank") {
-        Box(Modifier.fillMaxSize()) {
-            BrowserWebViewLayer(controller, Modifier.fillMaxSize())
-            NewTabPage(controller)
-        }
-        return
+    LaunchedEffect(tab?.id, tab?.url) {
+        if (tab != null && !isNewTab) controller.ensureWebView(tab.id)
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        AddressToolbar(controller)
-        if (tab.loading) {
-            LinearProgressIndicator(
-                progress = { (tab.progress / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(2.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = Color.Transparent
-            )
-        } else {
-            Spacer(Modifier.height(2.dp))
+        if (!isNewTab) {
+            AddressToolbar(controller)
+            if (tab?.loading == true) {
+                LinearProgressIndicator(
+                    progress = { (tab.progress / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(2.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color.Transparent
+                )
+            } else {
+                Spacer(Modifier.height(2.dp))
+            }
         }
+
+        // Keep this Box and BrowserWebViewLayer at the same composition position
+        // whether the selected tab is New Tab or a loaded page. Navigation therefore
+        // never disposes/recreates the AndroidView host as the URL changes.
         Box(
             Modifier
                 .weight(1f)
@@ -327,7 +327,10 @@ private fun BrowserScreen(controller: BrowserController) {
                 .background(if (controller.darkMode) Color(0xFF111512) else MilaBackground)
         ) {
             BrowserWebViewLayer(controller, Modifier.fillMaxSize())
-            if (!tab.errorMessage.isNullOrBlank()) {
+
+            if (isNewTab) {
+                NewTabPage(controller)
+            } else if (!tab?.errorMessage.isNullOrBlank()) {
                 Surface(
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(14.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -340,7 +343,7 @@ private fun BrowserScreen(controller: BrowserController) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.primary)
-                        Text(tab.errorMessage ?: "", Modifier.weight(1f), fontSize = 13.sp)
+                        Text(tab?.errorMessage ?: "", Modifier.weight(1f), fontSize = 13.sp)
                         TextButton(onClick = { controller.reload() }) { Text("Reload") }
                     }
                 }
