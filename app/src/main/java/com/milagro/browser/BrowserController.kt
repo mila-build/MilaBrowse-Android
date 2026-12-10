@@ -558,7 +558,10 @@ class BrowserController(
             profileIsolationAvailable = supported
             if (supported) {
                 try {
-                    // Profile must be selected before settings, clients or loadUrl.
+                    // Create/resolve the isolated store before attaching it to a WebView.
+                    // ProfileStore owns lifecycle and per-profile cookie/storage managers;
+                    // setProfile only associates this WebView with the existing profile.
+                    ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName)
                     WebViewCompat.setProfile(view, tab.webProfileName)
                 } catch (_: Throwable) {
                     profileIsolationAvailable = false
@@ -571,7 +574,13 @@ class BrowserController(
         } else if (!privateMode) {
             profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
             if (profileIsolationAvailable) {
-                try { WebViewCompat.setProfile(view, tab.webProfileName) } catch (_: Throwable) { profileIsolationAvailable = false }
+                try {
+                    ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName)
+                    WebViewCompat.setProfile(view, tab.webProfileName)
+                } catch (_: Throwable) {
+                    profileIsolationAvailable = false
+                    isolatedProfileReady = false
+                }
             }
         }
         view.settings.apply {
