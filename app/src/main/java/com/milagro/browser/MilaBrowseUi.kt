@@ -1050,7 +1050,7 @@ private fun BookmarksScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader("Bookmarks", "Saved pages for this browser") { controller.setScreen(MilaScreen.BROWSER) }
         if (controller.bookmarks.isEmpty()) {
-            EmptyState("No bookmarks", "Save a page using Browser tools", Icons.Default.BookmarkBorder) { controller.setScreen(MilaScreen.BROWSER) }
+            EmptyState("No bookmarks", "Saved pages will appear here", Icons.Default.BookmarkBorder) { controller.setScreen(MilaScreen.BROWSER) }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(controller.bookmarks, key = { it.id }) { item ->
