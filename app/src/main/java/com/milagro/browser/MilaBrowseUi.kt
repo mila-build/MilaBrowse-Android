@@ -938,7 +938,6 @@ private fun ScriptsScreen(controller: BrowserController) {
                 Spacer(Modifier.height(14.dp))
                 val scopedScripts = controller.scripts
                     .filter { it.profileId == controller.scriptScopeProfileId || it.profileId == "global" }
-                    .filter { !controller.privateMode || it.allowPrivate }
                 if (scopedScripts.isEmpty()) {
                     EmptyState("No user scripts", "Write JavaScript or import a .js file", Icons.Default.Code) { controller.openScriptEditor(null) }
                 } else {
