@@ -282,17 +282,24 @@ grep -q '123456' "$OUT/script-result.xml"
 adb shell screencap -p /sdcard/mila-script-result.png
 adb pull /sdcard/mila-script-result.png "$OUT/script-result.png" >/dev/null
 
-echo "[7/9] Verify Google account sign-in handoff UI"
+echo "[7/9] Verify Google account sign-in uses an external browser surface"
 adb shell am force-stop com.milagro.browser
+adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity >/dev/null
+sleep 3
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://accounts.google.com' >/dev/null
 sleep 5
+oauth_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
+printf 'OAuth top activity: %s\n' "$oauth_top"
+if grep -q 'com.milagro.browser' <<< "$oauth_top"; then
+  echo "Google OAuth endpoint remained inside Mila Browse instead of opening an external browser."
+  exit 1
+fi
 dump_ui /sdcard/mila-signin.xml "$OUT/signin.xml" || true
 if grep -q 'Continue Google sign-in' "$OUT/signin.xml"; then
   echo "Obsolete in-app Google sign-in overlay is still present."
   exit 1
-else
-  signin_result="no in-app OAuth overlay; Google sign-in is handed to the external browser (full account completion not exercised)"
 fi
+signin_result="top-level Google OAuth navigation handed off outside Mila Browse; real account completion not exercised"
 adb shell screencap -p /sdcard/mila-signin.png || true
 adb pull /sdcard/mila-signin.png "$OUT/signin.png" >/dev/null 2>&1 || true
 
