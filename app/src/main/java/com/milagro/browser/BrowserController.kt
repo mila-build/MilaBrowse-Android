@@ -47,6 +47,7 @@ import kotlinx.coroutines.withContext
 class BrowserController(
     val activity: ComponentActivity,
     val privateMode: Boolean = false,
+    private val privateScriptsJson: String? = null,
     private val openFilePicker: (Intent) -> Unit = {}
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
@@ -122,7 +123,7 @@ class BrowserController(
             activeProfileId = "private"
             // PrivateBrowserActivity runs in :private with a distinct WebView data directory.
             // Load only scripts explicitly allowed in private mode; never import personal history.
-            loadScripts()
+            loadScripts(privateScriptsJson ?: "[]")
             createTabInternal("private", "about:blank", true, "private")
         } else {
             loadPreferences()
@@ -168,6 +169,7 @@ class BrowserController(
         activity.startActivity(
             Intent(activity, com.milagro.browser.browser.PrivateBrowserActivity::class.java)
                 .putExtra("start_url", "about:blank")
+                .putExtra("private_scripts", privateScriptsPayload())
         )
     }
 
@@ -1144,10 +1146,28 @@ class BrowserController(
         loadScripts()
     }
 
-    private fun loadScripts() {
+    private fun privateScriptsPayload(): String {
+        val payload = JSONArray()
+        scripts.filter {
+            it.enabled && it.allowPrivate &&
+                (it.profileId == activeProfileId || it.profileId == "global")
+        }.forEach { item ->
+            payload.put(JSONObject()
+                .put("id", item.id)
+                .put("profile", "private")
+                .put("name", item.name)
+                .put("match", item.matchPattern)
+                .put("source", item.source)
+                .put("enabled", true)
+                .put("private", true))
+        }
+        return payload.toString()
+    }
+
+    private fun loadScripts(serialized: String? = null) {
         if (scripts.isNotEmpty()) return
         try {
-            val stored = JSONArray(prefs.getString("scripts", "[]"))
+            val stored = JSONArray(serialized ?: prefs.getString("scripts", "[]"))
             for (i in 0 until stored.length()) {
                 val item = stored.getJSONObject(i)
                 scripts.add(MilaUserScript(
