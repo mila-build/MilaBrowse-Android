@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,7 +51,9 @@ class WebProfileCookieIsolationTest {
             start()
         }
 
-        val runtime = MilaGeckoRuntime.get(context)
+        val runtimeRef = AtomicReference<org.mozilla.geckoview.GeckoRuntime>()
+        instrumentation.runOnMainSync { runtimeRef.set(MilaGeckoRuntime.get(context)) }
+        val runtime = runtimeRef.get()
         var sessionA: GeckoSession? = null
         var sessionB: GeckoSession? = null
         try {
@@ -98,8 +101,10 @@ class WebProfileCookieIsolationTest {
                 try { sessionA?.stop(); sessionA?.close() } catch (_: Throwable) { }
                 try { sessionB?.stop(); sessionB?.close() } catch (_: Throwable) { }
             }
-            try { runtime.storageController.clearDataForSessionContext(contextA) } catch (_: Throwable) { }
-            try { runtime.storageController.clearDataForSessionContext(contextB) } catch (_: Throwable) { }
+            instrumentation.runOnMainSync {
+                try { runtime.storageController.clearDataForSessionContext(contextA) } catch (_: Throwable) { }
+                try { runtime.storageController.clearDataForSessionContext(contextB) } catch (_: Throwable) { }
+            }
             try { server.close() } catch (_: Throwable) { }
             try { serverThread.join(2_000) } catch (_: Throwable) { }
         }
