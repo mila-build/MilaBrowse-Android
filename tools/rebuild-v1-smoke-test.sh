@@ -2,6 +2,7 @@
 set -euo pipefail
 
 APK_PATH="${1:?Pass app-debug.apk}"
+ANDROID_TEST_APK="${2:-}"
 OUT="rebuild-evidence"
 mkdir -p "$OUT"
 
@@ -59,6 +60,14 @@ adb push "$APK_PATH" /data/local/tmp/mila-browse-debug.apk
 install_out="$(adb shell pm install -t -r /data/local/tmp/mila-browse-debug.apk 2>&1)"
 printf '%s\n' "$install_out"
 grep -q '^Success' <<< "$install_out"
+
+if [[ -n "$ANDROID_TEST_APK" ]]; then
+  echo "[1a] Verify isolated cookie jars for two named WebView profiles"
+  adb install -t -r "$ANDROID_TEST_APK"
+  adb shell am instrument -w -r com.milagro.browser.test/androidx.test.runner.AndroidJUnitRunner \
+    | tee "$OUT/profile-cookie-instrumentation.txt"
+  grep -q 'OK (' "$OUT/profile-cookie-instrumentation.txt"
+fi
 
 echo "[2/9] Verify the Mila logo and New Tab search placement"
 adb shell am force-stop com.milagro.browser
@@ -165,15 +174,28 @@ echo "[5/9] Verify shared Browser Tools, Settings and Customizations"
 tap_node "$OUT/tabs-1.xml" desc "Done"
 sleep 2
 dump_ui /sdcard/mila-home-tools.xml "$OUT/home-tools.xml"
-grep -q 'Browser tools' "$OUT/home-tools.xml"
-tap_node "$OUT/home-tools.xml" text "Browser tools"
+grep -q 'Tools' "$OUT/home-tools.xml"
+tap_node "$OUT/home-tools.xml" text "Tools"
 sleep 2
 dump_ui /sdcard/mila-tools.xml "$OUT/tools.xml"
 grep -q 'Tabs and navigation' "$OUT/tools.xml"
 grep -q 'Library' "$OUT/tools.xml"
 grep -q 'Privacy and sites' "$OUT/tools.xml"
 grep -q 'User scripts' "$OUT/tools.xml"
-grep -q 'Settings' "$OUT/tools.xml"
+# Settings is farther down the shared, scrollable Browser Tools sheet.
+tools_bottom_found=0
+for attempt in 1 2 3 4 5; do
+  dump_ui /sdcard/mila-tools-bottom.xml "$OUT/tools-bottom.xml"
+  if grep -q 'Settings' "$OUT/tools-bottom.xml"; then
+    tools_bottom_found=1
+    break
+  fi
+  adb shell input swipe 540 1650 540 580 400
+done
+if [[ "$tools_bottom_found" -ne 1 ]]; then
+  echo "Settings was not reachable by scrolling Browser Tools."
+  exit 1
+fi
 adb shell screencap -p /sdcard/mila-tools.png
 adb pull /sdcard/mila-tools.png "$OUT/tools.png" >/dev/null
 
@@ -190,7 +212,7 @@ sleep 1
 
 # Profile creation/editing uses the shared modal host and the centered, scrollable palette.
 dump_ui /sdcard/mila-browser-before-profiles.xml "$OUT/browser-before-profiles.xml"
-tap_node "$OUT/browser-before-profiles.xml" text "Browser tools"
+tap_node "$OUT/browser-before-profiles.xml" text "Tools"
 sleep 1
 dump_ui /sdcard/mila-tools-profiles.xml "$OUT/tools-profiles.xml"
 tap_node "$OUT/tools-profiles.xml" text "Profiles"
@@ -236,7 +258,7 @@ fi
 
 # Settings is a separate category; profile management must not be duplicated here.
 dump_ui /sdcard/mila-home-settings.xml "$OUT/home-settings.xml"
-tap_node "$OUT/home-settings.xml" text "Browser tools"
+tap_node "$OUT/home-settings.xml" text "Tools"
 sleep 1
 dump_ui /sdcard/mila-tools-settings.xml "$OUT/tools-settings.xml"
 tap_node "$OUT/tools-settings.xml" text "Settings"
@@ -269,7 +291,7 @@ adb pull /sdcard/mila-customizations.png "$OUT/customizations.png" >/dev/null
 adb shell input keyevent 4
 sleep 1
 dump_ui /sdcard/mila-browser-tools-again.xml "$OUT/browser-tools-again.xml"
-tap_node "$OUT/browser-tools-again.xml" text "Browser tools"
+tap_node "$OUT/browser-tools-again.xml" text "Tools"
 sleep 1
 dump_ui /sdcard/mila-tools-scripts.xml "$OUT/tools-scripts.xml"
 echo "[6/9] Verify User Script manager and editor"
@@ -325,24 +347,20 @@ adb pull /sdcard/mila-script-tabs.png "$OUT/script-tabs.png" >/dev/null
 tap_node "$OUT/script-tabs.xml" desc "Done"
 sleep 2
 
-echo "[7/9] Verify Google account sign-in uses an external browser surface"
+echo "[7/9] Verify Google account navigation stays in the selected WebView profile"
 adb shell am force-stop com.milagro.browser
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity >/dev/null
 sleep 3
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://accounts.google.com' >/dev/null
 sleep 5
 oauth_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
-printf 'OAuth top activity: %s\n' "$oauth_top"
-if grep -q 'com.milagro.browser' <<< "$oauth_top"; then
-  echo "Google OAuth endpoint remained inside Mila Browse instead of opening an external browser."
+printf 'Google account top activity: %s\n' "$oauth_top"
+if ! grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$oauth_top"; then
+  echo "Google account navigation left Mila Browse instead of staying in the active profile."
   exit 1
 fi
 dump_ui /sdcard/mila-signin.xml "$OUT/signin.xml" || true
-if grep -q 'Continue Google sign-in' "$OUT/signin.xml"; then
-  echo "Obsolete in-app Google sign-in overlay is still present."
-  exit 1
-fi
-signin_result="top-level Google OAuth navigation handed off outside Mila Browse; real account completion not exercised"
+signin_result="Google Accounts navigation stayed in the selected Mila Browse WebView profile; a real account sign-in cannot be completed automatically in the headless emulator"
 adb shell screencap -p /sdcard/mila-signin.png || true
 adb pull /sdcard/mila-signin.png "$OUT/signin.png" >/dev/null 2>&1 || true
 
@@ -351,7 +369,7 @@ adb shell am force-stop com.milagro.browser
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity >/dev/null
 sleep 3
 dump_ui /sdcard/mila-owner-before-private.xml "$OUT/owner-before-private.xml"
-tap_node "$OUT/owner-before-private.xml" text "Browser tools"
+tap_node "$OUT/owner-before-private.xml" text "Tools"
 sleep 1
 dump_ui /sdcard/mila-owner-private-tools.xml "$OUT/owner-private-tools.xml"
 tap_node "$OUT/owner-private-tools.xml" text "Private browsing"
@@ -422,6 +440,7 @@ fi
   echo "- Customizations keeps appearance/layout controls separate from User Scripts: passed"
   echo "- User script editor save and JavaScript execution (verified by native tab title): passed"
   echo "- Google sign-in flow: $signin_result"
+  echo "- Named-profile cookie isolation: see profile-cookie-instrumentation.txt"
   echo "- Private browsing launched from Browser Tools; closing a private tab restores remaining content; explicit Close private mode returns to BrowserActivity: passed"
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
