@@ -225,7 +225,7 @@ echo "[7/9] Verify Google Search and account pages stay inside the same Mila act
 adb shell am force-stop com.milagro.browser
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://www.google.com/search?q=MilaBrowseSmokeTest' >/dev/null
 assert_browser_activity "Google Search"
-wait_for_saved_url "google.com/search" "google-search"
+wait_for_saved_url "MilaBrowseSmokeTest" "google-search"
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://accounts.google.com' >/dev/null
 assert_browser_activity "Google account"
 wait_for_saved_url "accounts.google.com" "google-account"
