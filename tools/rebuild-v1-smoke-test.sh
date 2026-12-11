@@ -261,7 +261,13 @@ else
   adb shell input keyevent 66
   sleep 10
   dump_ui /sdcard/mila-new-profile-page.xml "$OUT/new-profile-page.xml"
-  grep -q 'Example Domain' "$OUT/new-profile-page.xml"
+  # As on the main search test, verify the WebView page title on its native tab card.
+  tap_node "$OUT/new-profile-page.xml" desc "Tabs"
+  sleep 2
+  dump_ui /sdcard/mila-new-profile-tabs.xml "$OUT/new-profile-tabs.xml"
+  grep -q 'Example Domain' "$OUT/new-profile-tabs.xml"
+  tap_node "$OUT/new-profile-tabs.xml" desc "Done"
+  sleep 2
 fi
 
 # Settings is a separate category; profile management must not be duplicated here.
