@@ -2,6 +2,7 @@
 set -euo pipefail
 
 APK_PATH="${1:?Pass app-debug.apk}"
+# Covers in-app Google navigation and private browsing on the signed-release candidate.
 OUT="rebuild-evidence"
 mkdir -p "$OUT"
 
