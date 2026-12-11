@@ -369,9 +369,63 @@ sleep 3
 dump_ui /sdcard/mila-popup-return.xml "$OUT/popup-return.xml"
 grep -q 'Open authentication popup' "$OUT/popup-return.xml"
 
-adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/storage-set.html' >/dev/null
+# Seed the Personal profile's cookie and localStorage before comparing other stores.
+if [[ "$PROFILE_CREATED" == true ]]; then
+  adb shell input tap 849 138
+  sleep 2
+  dump_ui /sdcard/mila-tabs-personal-seed.xml "$OUT/tabs-personal-seed.xml"
+  tap_node "$OUT/tabs-personal-seed.xml" text "Personal"
+  sleep 1
+  dump_ui /sdcard/mila-tabs-personal-seed-new.xml "$OUT/tabs-personal-seed-new.xml"
+  tap_node "$OUT/tabs-personal-seed-new.xml" desc "New tab"
+  sleep 2
+  dump_ui /sdcard/mila-personal-seed-home.xml "$OUT/personal-seed-home.xml"
+  center="$(find_center "$OUT/personal-seed-home.xml" text "Search or enter address")"
+  read -r seed_x seed_y <<< "$center"
+  adb shell input tap "$seed_x" "$seed_y"
+  adb shell input text 'http://127.0.0.1:8765/storage-set.html'
+  adb shell input keyevent 66
+else
+  adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/storage-set.html' >/dev/null
+fi
 wait_for_saved_url "storage-set.html" "personal-storage"
 wait_for_ui_text "PERSONAL_STORAGE_READY" "personal-storage"
+
+# A separately created profile must not see the seeded Personal cookies or localStorage.
+if [[ "$PROFILE_CREATED" == true ]]; then
+  adb shell input tap 849 138
+  sleep 2
+  dump_ui /sdcard/mila-tabs-qa-profile.xml "$OUT/tabs-qa-profile.xml"
+  tap_node "$OUT/tabs-qa-profile.xml" text "QAProfile"
+  sleep 1
+  dump_ui /sdcard/mila-tabs-qa-new.xml "$OUT/tabs-qa-new.xml"
+  tap_node "$OUT/tabs-qa-new.xml" desc "New tab"
+  sleep 2
+  dump_ui /sdcard/mila-qa-profile-home.xml "$OUT/qa-profile-home.xml"
+  center="$(find_center "$OUT/qa-profile-home.xml" text "Search or enter address")"
+  read -r qa_x qa_y <<< "$center"
+  adb shell input tap "$qa_x" "$qa_y"
+  adb shell input text 'http://127.0.0.1:8765/storage-check.html'
+  adb shell input keyevent 66
+  wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "named-profile-storage"
+
+  # Return to Personal and prove its data was not disturbed by the other profile.
+  adb shell input tap 849 138
+  sleep 2
+  dump_ui /sdcard/mila-tabs-personal-check.xml "$OUT/tabs-personal-check.xml"
+  tap_node "$OUT/tabs-personal-check.xml" text "Personal"
+  sleep 1
+  dump_ui /sdcard/mila-tabs-personal-check-new.xml "$OUT/tabs-personal-check-new.xml"
+  tap_node "$OUT/tabs-personal-check-new.xml" desc "New tab"
+  sleep 2
+  dump_ui /sdcard/mila-personal-check-home.xml "$OUT/personal-check-home.xml"
+  center="$(find_center "$OUT/personal-check-home.xml" text "Search or enter address")"
+  read -r owner_x owner_y <<< "$center"
+  adb shell input tap "$owner_x" "$owner_y"
+  adb shell input text 'http://127.0.0.1:8765/storage-check.html'
+  adb shell input keyevent 66
+  wait_for_ui_text "PERSONAL_STORAGE_INTACT" "personal-storage-after-profile"
+fi
 
 # The Customizations toolbar action is at the far right of the compact Browser toolbar.
 adb shell input tap 992 138
