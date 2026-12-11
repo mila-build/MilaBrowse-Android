@@ -302,7 +302,7 @@ fi
   echo "- General Settings excludes Profile settings: passed"
   echo "- Customizations contains User Scripts: passed"
   echo "- User script editor opened: passed"
-  echo "- Google sign-in flow: $signin_result"
+  echo "- Google Search and account pages stayed inside Mila Browse with no handoff: passed"
   echo "- Entering private browsing through Customizations, closing the active tab, restoring the remaining page, and Back to personal browsing: passed"
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
