@@ -3,9 +3,9 @@
     <style name="Theme.MilaBrowse" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#FFF8FAF8</item>
-        <item name="android:navigationBarColor">#FFF8FAF8</item>
-        <item name="android:windowBackground">#FFF8FAF8</item>
+        <item name="android:statusBarColor">#FFFFFFFF</item>
+        <item name="android:navigationBarColor">#FFFFFFFF</item>
+        <item name="android:windowBackground">#FFFFFFFF</item>
         <item name="android:colorAccent">#4285F4</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
