@@ -538,6 +538,12 @@ class BrowserController(
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             safeBrowsingEnabled = true
         }
+
+        // Android defaults third-party cookies to disabled for apps targeting Lollipop+.
+        // This policy is per WebView; profile cookie stores remain isolated.
+        // Some legitimate embedded identity flows depend on cross-site cookies.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
+
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
