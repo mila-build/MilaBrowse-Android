@@ -67,6 +67,10 @@ class BrowserController(
         private set
     var screen by mutableStateOf(MilaScreen.BROWSER)
     var sheet by mutableStateOf(MilaSheet.NONE)
+    var settingChoiceTitle by mutableStateOf("")
+    var settingChoiceCurrent by mutableStateOf("")
+    val settingChoiceOptions = mutableStateListOf<String>()
+    private var settingChoiceCallback: ((String) -> Unit)? = null
     var addressText by mutableStateOf("")
     var siteInfoOrigin by mutableStateOf("")
     var searchEngine by mutableStateOf("Google")
@@ -317,6 +321,34 @@ class BrowserController(
         profiles.add(BrowserProfile(id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, "mila_profile_" + id))
         persistProfiles()
         switchProfile(id)
+    }
+
+    fun openSettingChoice(
+        title: String,
+        current: String,
+        options: List<String>,
+        onSelect: (String) -> Unit
+    ) {
+        settingChoiceTitle = title
+        settingChoiceCurrent = current
+        settingChoiceOptions.clear()
+        settingChoiceOptions.addAll(options)
+        settingChoiceCallback = onSelect
+        sheet = MilaSheet.SETTING_CHOICE
+    }
+
+    fun selectSettingChoice(value: String) {
+        if (value in settingChoiceOptions) settingChoiceCallback?.invoke(value)
+        settingChoiceCallback = null
+        settingChoiceOptions.clear()
+        settingChoiceCurrent = value
+        sheet = MilaSheet.NONE
+    }
+
+    fun dismissSettingChoice() {
+        settingChoiceCallback = null
+        settingChoiceOptions.clear()
+        sheet = MilaSheet.NONE
     }
 
     fun openProfileEditor(profile: BrowserProfile? = null) {
