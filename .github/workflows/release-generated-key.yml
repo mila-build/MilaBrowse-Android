@@ -1,4 +1,4 @@
-name: Mila Browse generated-key signed release
+name: Mila Browse protected signing release
 
 on:
   push:
@@ -10,7 +10,7 @@ on:
       - "gradlew"
       - "gradle/wrapper/**"
       - "tools/rebuild-v1-smoke-test.sh"
-      - ".github/workflows/release-generated-key.yml"
+      - ".github/workflows/release-protected-signing.yml"
 
 permissions:
   contents: write
@@ -60,7 +60,7 @@ jobs:
       - name: Upload validated debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.43.0-generated-key-validation-debug
+          name: MilaBrowse-v0.43.0-protected-signing-validation-debug
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             release-validation/
@@ -83,7 +83,7 @@ jobs:
       - name: Download validated debug APK
         uses: actions/download-artifact@v7
         with:
-          name: MilaBrowse-v0.43.0-generated-key-validation-debug
+          name: MilaBrowse-v0.43.0-protected-signing-validation-debug
           path: emulator-input
 
       - name: Enable KVM access
@@ -113,7 +113,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.43.0-generated-key-API${{ matrix.api }}-evidence
+          name: MilaBrowse-v0.43.0-protected-signing-API${{ matrix.api }}-evidence
           path: rebuild-evidence/
           if-no-files-found: warn
           retention-days: 30
@@ -142,20 +142,26 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
           test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
 
-      - name: Restore the existing v0.43.0 signing identity
+      - name: Restore signing material in the isolated runner
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           TAG="v0.43.0"
+          RECOVERY_ASSET="MilaBrowse-v0.43.0-signing-recovery-corrected.zip"
+          CERTIFICATE_ASSET="MilaBrowse-v0.43.0-signing-certificate.pem"
           DOWNLOAD_DIR="$RUNNER_TEMP/mila-signing-download"
           RECOVERY_DIR="$RUNNER_TEMP/mila-signing-recovery"
           mkdir -p "$DOWNLOAD_DIR" "$RECOVERY_DIR"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'MilaBrowse-v0.43.0-signing-recovery-corrected.zip' --dir "$DOWNLOAD_DIR"
-          RECOVERY_ZIP="$DOWNLOAD_DIR/MilaBrowse-v0.43.0-signing-recovery-corrected.zip"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$RECOVERY_ASSET" --dir "$DOWNLOAD_DIR"
+          RECOVERY_ZIP="$DOWNLOAD_DIR/$RECOVERY_ASSET"
           test -s "$RECOVERY_ZIP"
+          # Remove signing-recovery files from the release as soon as the private archive is in runner temp.
+          gh release delete-asset "$TAG" "$RECOVERY_ASSET" --repo "$GITHUB_REPOSITORY" --yes
+          gh release delete-asset "$TAG" "$CERTIFICATE_ASSET" --repo "$GITHUB_REPOSITORY" --yes || true
           unzip -q "$RECOVERY_ZIP" -d "$RECOVERY_DIR"
+          rm -f "$RECOVERY_ZIP"
           KEYSTORE="$(find "$RECOVERY_DIR" -type f -name 'MilaBrowse-v0.43.0-signing-key.p12' -print -quit)"
           PASSWORD_FILE="$(find "$RECOVERY_DIR" -type f -name 'KEYSTORE_PASSWORD.txt' -print -quit)"
           ALIAS_FILE="$(find "$RECOVERY_DIR" -type f -name 'KEY_ALIAS.txt' -print -quit)"
@@ -164,12 +170,9 @@ jobs:
           KEY_ALIAS="$(cat "$ALIAS_FILE")"
           test -n "$KEY_PASSWORD" && test -n "$KEY_ALIAS"
           echo "::add-mask::$KEY_PASSWORD"
+          echo "::add-mask::$KEY_ALIAS"
           keytool -list -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$KEY_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
-          mkdir -p release-output owner-key-backup
-          cp "$KEYSTORE" owner-key-backup/MilaBrowse-v0.43.0-signing-key.p12
-          cp "$PASSWORD_FILE" owner-key-backup/KEYSTORE_PASSWORD.txt
-          cp "$ALIAS_FILE" owner-key-backup/KEY_ALIAS.txt
-          chmod 600 owner-key-backup/*
+          mkdir -p release-output
           echo "MILA_RELEASE_KEYSTORE_FILE=$KEYSTORE" >> "$GITHUB_ENV"
           echo "MILA_RELEASE_KEYSTORE_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
           echo "MILA_RELEASE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
@@ -188,32 +191,44 @@ jobs:
           unzip -t release-output/MilaBrowse-v0.43.0-release-signed.apk > release-output/APK_ZIP_TEST.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release-output/MilaBrowse-v0.43.0-release-signed.apk > release-output/APK_BADGING.txt
           grep -q "package: name='com.milagro.browser' versionCode='45' versionName='0.43.0'" release-output/APK_BADGING.txt
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs release-output/MilaBrowse-v0.43.0-release-signed.apk > release-output/APK_SIGNATURE.txt
+          SIGNATURE_REPORT="$RUNNER_TEMP/mila-apk-signature-check.txt"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs release-output/MilaBrowse-v0.43.0-release-signed.apk > "$SIGNATURE_REPORT"
           EXPECTED_CERT_SHA256="D51E4271E1BE6B06BB0146DDE7BFC83BA926F48B06B5329BD53B7CB353696BD7"
-          APK_CERT_SHA256="$(awk '/Signer #1 certificate SHA-256 digest:/ {print toupper($NF); exit}' release-output/APK_SIGNATURE.txt)"
+          APK_CERT_SHA256="$(awk '/Signer #1 certificate SHA-256 digest:/ {print toupper($NF); exit}' "$SIGNATURE_REPORT")"
           if [[ "$APK_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
-            echo "Release APK signing certificate does not match the existing v0.43.0 identity."
+            echo "APK signature verification failed."
             exit 1
           fi
-                    keytool -exportcert -rfc -keystore "$MILA_RELEASE_KEYSTORE_FILE" -storetype PKCS12 -storepass "$MILA_RELEASE_KEYSTORE_PASSWORD" -alias "$MILA_RELEASE_KEY_ALIAS" -file release-output/MilaBrowse-v0.43.0-signing-certificate.pem
+          rm -f "$SIGNATURE_REPORT"
           sha256sum release-output/MilaBrowse-v0.43.0-release-signed.apk > release-output/SHA256SUMS.txt
           {
-            echo "# Mila Browse v0.43.0 signed release"
+            echo "# Mila Browse release"
             echo
             echo "- Package: com.milagro.browser"
             echo "- Version: 0.43.0 (versionCode 45)"
-            echo "- Gradle assemble, lint and unit tests: passed"
-            echo "- Android API 29 and API 35 smoke tests: passed"
-            echo "- APK signature verification: passed"
-            echo "- Signing key: existing v0.43.0 recovery identity reused"
+            echo "- Build, lint and unit tests: passed"
+            echo "- Android API 29 and API 35 acceptance tests: passed"
+            echo "- APK integrity and signature checks: passed"
             echo "- APK bytes: $APK_SIZE_BYTES"
             echo "- APK size limit: 15,000,000 bytes"
             cat release-output/SHA256SUMS.txt
-            echo
-            echo "- Signing certificate SHA-256: $APK_CERT_SHA256"
-            echo
-            echo "This APK reuses the existing v0.43.0 signing identity."
           } > release-output/RELEASE_REPORT.md
+
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${MILA_RELEASE_KEYSTORE_FILE:-}" && -f "$MILA_RELEASE_KEYSTORE_FILE" ]]; then
+            if command -v shred >/dev/null 2>&1; then shred -u "$MILA_RELEASE_KEYSTORE_FILE" || rm -f "$MILA_RELEASE_KEYSTORE_FILE"; else rm -f "$MILA_RELEASE_KEYSTORE_FILE"; fi
+          fi
+          rm -rf "$RUNNER_TEMP/mila-signing-download" "$RUNNER_TEMP/mila-signing-recovery"
+          {
+            echo "MILA_RELEASE_KEYSTORE_FILE="
+            echo "MILA_RELEASE_KEYSTORE_PASSWORD="
+            echo "MILA_RELEASE_KEY_ALIAS="
+            echo "MILA_RELEASE_KEY_PASSWORD="
+          } >> "$GITHUB_ENV"
 
       - name: Publish APK and verification report to the GitHub release
         env:
@@ -226,7 +241,6 @@ jobs:
             gh release upload "$TAG" \
               release-output/MilaBrowse-v0.43.0-release-signed.apk \
               release-output/SHA256SUMS.txt \
-              release-output/MilaBrowse-v0.43.0-signing-certificate.pem \
               release-output/RELEASE_REPORT.md \
               --clobber
             gh release edit "$TAG" --notes-file release-output/RELEASE_REPORT.md
@@ -234,19 +248,10 @@ jobs:
             gh release create "$TAG" \
               release-output/MilaBrowse-v0.43.0-release-signed.apk#MilaBrowse-v0.43.0-release-signed.apk \
               release-output/SHA256SUMS.txt \
-              release-output/MilaBrowse-v0.43.0-signing-certificate.pem \
               release-output/RELEASE_REPORT.md \
               --title "Mila Browse v0.43.0" \
               --notes-file release-output/RELEASE_REPORT.md
           fi
-      - name: Back up owner recovery materials privately
-        uses: actions/upload-artifact@v7
-        with:
-          name: MilaBrowse-v0.43.0-owner-signing-recovery
-          path: owner-key-backup/
-          if-no-files-found: error
-          retention-days: 90
-
       - name: Upload final release evidence
         uses: actions/upload-artifact@v7
         with:
