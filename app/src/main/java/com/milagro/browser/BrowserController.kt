@@ -1,6 +1,5 @@
 package com.milagro.browser
 
-import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -10,17 +9,6 @@ import android.graphics.Canvas
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
-import android.webkit.CookieManager
-import android.webkit.DownloadListener
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.ValueCallback
-import android.webkit.PermissionRequest
-import android.webkit.GeolocationPermissions
-import android.webkit.WebStorage
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.getValue
@@ -28,10 +16,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
-import androidx.webkit.ProfileStore
-import androidx.webkit.WebStorageCompat
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -44,6 +28,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.mozilla.geckoview.StorageController
+import org.mozilla.geckoview.WebResponse
 
 class BrowserController(
     val activity: ComponentActivity,
@@ -54,7 +40,7 @@ class BrowserController(
     private val openFilePicker: (Intent) -> Unit = {}
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
-    private val webViews = LinkedHashMap<String, WebView>()
+    private val webViews = LinkedHashMap<String, MilaGeckoTabView>()
     // Observable host ids keep every cached WebView attached to Compose for its lifetime.
     // Route changes hide the browser surface behind destination screens instead of
     // releasing an AndroidView and trying to reattach a view that Compose has released.
@@ -125,11 +111,11 @@ class BrowserController(
     val activeProfile: BrowserProfile?
         get() = profiles.firstOrNull { it.id == activeProfileId }
 
-    val currentWebView: WebView?
+    val currentWebView: MilaGeckoTabView?
         get() = activeTab?.let { webViews[it.id] }
 
     init {
-        profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+        profileIsolationAvailable = true
         if (privateMode) {
             // Share appearance/search preferences and explicitly permitted user scripts,
             // but never load the personal browsing collections or tab list in private mode.
@@ -556,157 +542,106 @@ class BrowserController(
         return false
     }
 
-    fun obtainWebView(tabId: String): WebView {
+
+    fun obtainWebView(tabId: String): MilaGeckoTabView {
         webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
-        val view = WebView(activity)
-        var isolatedProfileReady = true
-        if (!privateMode) {
-            val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-            profileIsolationAvailable = supported
-            if (supported) {
-                try {
-                    // Reuse the same named profile store used by previous Mila builds,
-                    // including Personal, so existing cookies/site data remain available.
-                    ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName)
-                    WebViewCompat.setProfile(view, tab.webProfileName)
-                } catch (_: Throwable) {
-                    profileIsolationAvailable = false
-                    // A non-personal profile must never silently fall back to Personal.
-                    if (tab.profileId != "personal") isolatedProfileReady = false
-                }
-            } else if (tab.profileId != "personal") {
-                // Only the Personal profile may use WebView's default data store.
-                isolatedProfileReady = false
-            }
-        }
-        // Select the named profile before calling any WebView method (other than
-        // attaching it to the view hierarchy). This preserves the correct cookie,
-        // storage and cache namespace for the whole lifetime of the renderer.
-        view.setBackgroundColor(webSurfaceColor)
-        view.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            databaseEnabled = true
-            loadsImagesAutomatically = true
-            javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
-            builtInZoomControls = true
-            displayZoomControls = false
-            allowFileAccess = false
-            allowContentAccess = true
-            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            safeBrowsingEnabled = true
-        }
-        view.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val uri = request.url
-                val scheme = uri.scheme?.lowercase().orEmpty()
-                val host = uri.host?.lowercase().orEmpty()
-                if (!request.isForMainFrame) return false
-                if (scheme == "http" || scheme == "https") return false
-                if (scheme in setOf("mailto", "tel", "sms", "geo", "market")) {
-                    try { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                    catch (_: ActivityNotFoundException) { toastText = "No app can open this link" }
-                    return true
-                }
-                if (scheme == "intent") {
-                    try { activity.startActivity(Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)) }
-                    catch (_: Throwable) { toastText = "This link could not be opened" }
-                    return true
-                }
-                return true
-            }
-
-            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                val current = url ?: return
-                updateTab(tabId) { it.copy(url = current, loading = true, progress = 5, errorMessage = null) }
-            }
-
-            override fun onPageCommitVisible(view: WebView, url: String?) {
-                updateTab(tabId) { it.copy(loading = false, progress = 100, errorMessage = null) }
-            }
-
-            override fun onPageFinished(view: WebView, url: String?) {
-                val current = url ?: view.url ?: return
-                val title = view.title?.takeIf { it.isNotBlank() } ?: current
+        val view = MilaGeckoTabView(
+            context = activity,
+            runtime = MilaGeckoRuntime.get(activity),
+            contextId = if (privateMode) "mila-private-session" else tab.webProfileName,
+            privateMode = privateMode,
+            onLocationChanged = { url ->
+                updateTab(tabId) { it.copy(url = url, loading = true, progress = it.progress.coerceAtLeast(5), errorMessage = null) }
+            },
+            onTitleChanged = { title -> updateTab(tabId) { it.copy(title = title) } },
+            onProgressChanged = { progress ->
+                updateTab(tabId) { it.copy(progress = progress, loading = progress < 100) }
+            },
+            onPageStopped = { success ->
+                val current = tabs.firstOrNull { it.id == tabId } ?: tab
                 updateTab(tabId) {
-                    it.copy(url = current, title = title, loading = false, progress = 100, canGoBack = view.canGoBack(), canGoForward = view.canGoForward())
+                    it.copy(
+                        loading = false,
+                        progress = if (success) 100 else 0,
+                        errorMessage = if (success) null else "The page couldn't finish loading."
+                    )
                 }
-                if (!privateMode) recordHistory(current, title, tab.profileId)
-                applyScripts(view, current, tab.profileId)
-            }
-
-            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) {
-                    updateTab(tabId) { it.copy(loading = false, progress = 0, errorMessage = error.description?.toString() ?: "Page couldn't load") }
+                if (success && !privateMode) {
+                    val active = tabs.firstOrNull { it.id == tabId } ?: current
+                    recordHistory(view.currentUrl, active.title, active.profileId)
                 }
-            }
-
-            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                // A terminated renderer's WebView is unusable. Detach and destroy it,
-                // clear our reference, and let the user explicitly retry the last URL.
+            },
+            onNavigationChanged = { back, forward ->
+                updateTab(tabId) { it.copy(canGoBack = back, canGoForward = forward) }
+            },
+            onExternalNavigation = { url -> openExternalNavigation(url) },
+            onExternalResponse = { response -> saveGeckoDownload(response) },
+            onRendererCrashed = {
                 webViews.remove(tabId)
                 webViewTabIds.remove(tabId)
-                try {
-                    (view.parent as? android.view.ViewGroup)?.removeView(view)
-                    view.destroy()
-                } catch (_: Throwable) { }
+                try { (view.parent as? android.view.ViewGroup)?.removeView(view) } catch (_: Throwable) { }
+                view.closeSession()
                 updateTab(tabId) {
                     it.copy(
                         loading = false,
                         progress = 0,
-                        errorMessage = "The page renderer stopped. Reload this tab to restore it."
+                        rendererGeneration = it.rendererGeneration + 1,
+                        errorMessage = "The page process stopped. Reload this tab to restore it."
                     )
                 }
-                return true
             }
-        }
-        view.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                updateTab(tabId) { it.copy(progress = newProgress.coerceIn(0, 100), loading = newProgress < 100) }
-            }
-            override fun onReceivedTitle(view: WebView?, title: String?) {
-                if (!title.isNullOrBlank()) updateTab(tabId) { it.copy(title = title) }
-            }
-            override fun onPermissionRequest(request: PermissionRequest) {
-                handleWebPermissionRequest(request)
-            }
-
-            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
-                handleGeolocationPermissionRequest(origin, callback)
-            }
-
-            override fun onShowFileChooser(
-                webView: WebView,
-                filePathCallback: ValueCallback<Array<Uri>>,
-                fileChooserParams: WebChromeClient.FileChooserParams
-            ): Boolean {
-                return showAndroidFilePicker(filePathCallback, fileChooserParams)
-            }
-        }
-        view.setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
-            startDownload(url, userAgent, disposition, mimeType)
-        })
-        view.setFindListener { _, numberOfMatches, done ->
-            if (done) toastText = "$numberOfMatches matches"
-        }
+        )
+        view.updateSurfaceColor(webSurfaceColor)
         webViews[tabId] = view
         if (!webViewTabIds.contains(tabId)) webViewTabIds.add(tabId)
-        if (!isolatedProfileReady) {
-            updateTab(tabId) {
-                it.copy(
-                    loading = false,
-                    progress = 0,
-                    errorMessage = "This WebView could not initialize isolated storage for this profile. Switch to Personal or update Android System WebView."
-                )
-            }
-            trimWebViewCache()
-            return view
-        }
         if (tab.url != "about:blank") view.loadUrl(tab.url)
         trimWebViewCache()
         return view
+    }
+
+    private fun openExternalNavigation(url: String) {
+        try {
+            val uri = Uri.parse(url)
+            if (uri.scheme.equals("intent", ignoreCase = true)) {
+                activity.startActivity(Intent.parseUri(url, Intent.URI_INTENT_SCHEME))
+            } else {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, uri))
+            }
+        } catch (_: Throwable) {
+            toastText = "No app can open this link"
+        }
+    }
+
+    private fun saveGeckoDownload(response: WebResponse) {
+        val source = response.body
+        if (source == null) {
+            toastText = "This download did not provide a readable file stream"
+            return
+        }
+        val name = Uri.parse(response.uri).lastPathSegment?.takeIf { it.isNotBlank() } ?: "download"
+        val safeName = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "download" }
+        toastText = "Saving $safeName"
+        ioScope.launch {
+            val folder = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: File(activity.filesDir, "downloads")
+            val output = File(folder, safeName)
+            val saved = try {
+                folder.mkdirs()
+                source.use { input -> FileOutputStream(output).use { out -> input.copyTo(out) } }
+                true
+            } catch (_: Throwable) {
+                output.delete()
+                false
+            }
+            withContext(Dispatchers.Main) {
+                if (saved) {
+                    downloads.add(0, MilaDownload(-System.currentTimeMillis(), safeName, response.uri, "Saved"))
+                    toastText = "Download saved"
+                } else {
+                    toastText = "Download couldn't be saved"
+                }
+            }
+        }
     }
 
     fun setWebSurfaceColor(color: Int) {
