@@ -1,5 +1,6 @@
 package com.milagro.browser
 
+import android.app.Instrumentation
 import android.webkit.CookieManager
 import android.webkit.WebView
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -64,26 +65,26 @@ class WebProfileCookieIsolationTest {
             val cookiesA = managerA ?: error("Profile A CookieManager wasn't initialized")
             val cookiesB = managerB ?: error("Profile B CookieManager wasn't initialized")
 
-            setCookie(cookiesA, url, "$cookieNameA=alpha; Path=/; Secure; SameSite=Lax")
-            assertTrue(cookiesA.getCookie(url).orEmpty().contains("$cookieNameA=alpha"))
+            setCookie(instrumentation, cookiesA, url, "$cookieNameA=alpha; Path=/; Secure; SameSite=Lax")
+            assertTrue(readCookie(instrumentation, cookiesA, url).contains("$cookieNameA=alpha"))
             assertFalse(
                 "Profile B must not see Profile A cookies",
-                cookiesB.getCookie(url).orEmpty().contains(cookieNameA)
+                readCookie(instrumentation, cookiesB, url).contains(cookieNameA)
             )
 
-            setCookie(cookiesB, url, "$cookieNameB=beta; Path=/; Secure; SameSite=Lax")
-            assertTrue(cookiesB.getCookie(url).orEmpty().contains("$cookieNameB=beta"))
+            setCookie(instrumentation, cookiesB, url, "$cookieNameB=beta; Path=/; Secure; SameSite=Lax")
+            assertTrue(readCookie(instrumentation, cookiesB, url).contains("$cookieNameB=beta"))
             assertFalse(
                 "Profile A must not see Profile B cookies",
-                cookiesA.getCookie(url).orEmpty().contains(cookieNameB)
+                readCookie(instrumentation, cookiesA, url).contains(cookieNameB)
             )
         } finally {
             // Leave the two reusable test profiles empty between emulator runs.
             managerA?.let {
-                try { setCookie(it, url, "$cookieNameA=; Max-Age=0; Path=/; Secure") } catch (_: Throwable) { }
+                try { setCookie(instrumentation, it, url, "$cookieNameA=; Max-Age=0; Path=/; Secure") } catch (_: Throwable) { }
             }
             managerB?.let {
-                try { setCookie(it, url, "$cookieNameB=; Max-Age=0; Path=/; Secure") } catch (_: Throwable) { }
+                try { setCookie(instrumentation, it, url, "$cookieNameB=; Max-Age=0; Path=/; Secure") } catch (_: Throwable) { }
             }
             instrumentation.runOnMainSync {
                 try { viewA?.stopLoading(); viewA?.destroy() } catch (_: Throwable) { }
@@ -92,15 +93,34 @@ class WebProfileCookieIsolationTest {
         }
     }
 
-    private fun setCookie(manager: CookieManager, url: String, cookie: String) {
+    private fun setCookie(
+        instrumentation: Instrumentation,
+        manager: CookieManager,
+        url: String,
+        cookie: String
+    ) {
         val latch = CountDownLatch(1)
         val accepted = AtomicReference<Boolean>()
-        manager.setCookie(url, cookie) { result ->
-            accepted.set(result)
-            latch.countDown()
+        // CookieManager invokes its callback on the calling thread's Looper.
+        // Schedule the call on the main Looper, then wait from the instrumentation thread.
+        instrumentation.runOnMainSync {
+            manager.setCookie(url, cookie) { result ->
+                accepted.set(result)
+                latch.countDown()
+            }
         }
         assertTrue("Timed out setting a profile cookie", latch.await(10, TimeUnit.SECONDS))
         assertEquals("The WebView provider rejected a profile cookie", true, accepted.get())
-        manager.flush()
+        instrumentation.runOnMainSync { manager.flush() }
+    }
+
+    private fun readCookie(
+        instrumentation: Instrumentation,
+        manager: CookieManager,
+        url: String
+    ): String {
+        val result = AtomicReference("")
+        instrumentation.runOnMainSync { result.set(manager.getCookie(url).orEmpty()) }
+        return result.get()
     }
 }
