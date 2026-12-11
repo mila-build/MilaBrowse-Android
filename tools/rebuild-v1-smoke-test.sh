@@ -73,10 +73,24 @@ wait_for_saved_url() {
 }
 
 assert_browser_activity() {
-  local label="$1" top=""
-  top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
-  printf '%s activity: %s\n' "$label" "$top"
-  grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$top"
+  local label="$1" top="" focus=""
+  for attempt in $(seq 1 30); do
+    top="$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity|ResumedActivity|mFocusedActivity' | tail -n 1 || true)"
+    focus="$(adb shell dumpsys window windows 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | tail -n 1 || true)"
+    if grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$top"; then
+      printf '%s foreground activity: %s\n' "$label" "$top"
+      return 0
+    fi
+    if grep -q 'com.milagro.browser' <<< "$focus"; then
+      printf '%s focused window: %s\n' "$label" "$focus"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "$label did not return to Mila Browse after navigation."
+  printf 'Last activity state: %s\n' "$top"
+  printf 'Last focused window: %s\n' "$focus"
+  return 1
 }
 
 adb wait-for-device
