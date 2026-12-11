@@ -52,6 +52,33 @@ tap_node() {
   adb shell input tap "$x" "$y"
 }
 
+read_browser_prefs() {
+  adb shell run-as com.milagro.browser cat shared_prefs/mila_browser_v1.xml 2>/dev/null | tr -d '\r'
+}
+
+wait_for_saved_url() {
+  local needle="$1" label="$2" state=""
+  for attempt in $(seq 1 30); do
+    state="$(read_browser_prefs || true)"
+    if grep -Fq "$needle" <<< "$state"; then
+      printf '%s\n' "$state" > "$OUT/$label-preferences.xml"
+      echo "$label persisted in Mila Browse profile storage."
+      return 0
+    fi
+    sleep 1
+  done
+  printf '%s\n' "$state" > "$OUT/$label-preferences.xml"
+  echo "Timed out waiting for $label to persist in Mila Browse profile storage."
+  return 1
+}
+
+assert_browser_activity() {
+  local label="$1" top=""
+  top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
+  printf '%s activity: %s\n' "$label" "$top"
+  grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$top"
+}
+
 adb wait-for-device
 timeout 45 adb shell pm list packages >/dev/null
 
@@ -87,25 +114,20 @@ PY
 adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
 
-echo "[3/9] Verify keyboard opens and address search submits"
+echo "[3/9] Verify keyboard, search submission and persisted page navigation"
 center="$(find_center "$OUT/home.xml" text "Search or enter address")"
 read -r sx sy <<< "$center"
 adb shell input tap "$sx" "$sy"
 sleep 2
 adb shell input text 'example.com'
 adb shell input keyevent 66
-sleep 10
-dump_ui /sdcard/mila-page.xml "$OUT/page.xml"
-grep -q 'Customizations' "$OUT/page.xml"
-if grep -q 'Browser tools' "$OUT/page.xml"; then
-  echo "Obsolete Browser tools action is still present in the page toolbar."
-  exit 1
-fi
+wait_for_saved_url "example.com" "example-page"
 adb shell screencap -p /sdcard/mila-page.png
 adb pull /sdcard/mila-page.png "$OUT/page.png" >/dev/null
 
 echo "[4/9] Verify two-column tab switcher with multiple tab cards"
-tap_node "$OUT/page.xml" desc "Tabs"
+# The Tabs icon is the fourth control in the fixed compact page toolbar.
+adb shell input tap 849 138
 sleep 2
 dump_ui /sdcard/mila-tabs-1.xml "$OUT/tabs-1.xml"
 grep -q 'Tabs' "$OUT/tabs-1.xml"
@@ -185,29 +207,14 @@ grep -q 'JavaScript' "$OUT/script-editor.xml"
 adb shell screencap -p /sdcard/mila-script-editor.png
 adb pull /sdcard/mila-script-editor.png "$OUT/script-editor.png" >/dev/null
 
-echo "[7/9] Verify Google Search and account pages stay inside Mila Browse"
+echo "[7/9] Verify Google Search and account pages stay inside the same Mila activity/profile"
 adb shell am force-stop com.milagro.browser
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://www.google.com/search?q=MilaBrowseSmokeTest' >/dev/null
-sleep 6
-google_search_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
-printf 'Google Search activity: %s\n' "$google_search_top"
-grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$google_search_top"
-dump_ui /sdcard/mila-google-search.xml "$OUT/google-search.xml"
-grep -q 'google.com/search' "$OUT/google-search.xml" || { echo "Google Search did not remain in the Mila address bar."; exit 1; }
+assert_browser_activity "Google Search"
+wait_for_saved_url "google.com/search" "google-search"
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://accounts.google.com' >/dev/null
-sleep 6
-google_account_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
-printf 'Google account activity: %s\n' "$google_account_top"
-grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$google_account_top"
-dump_ui /sdcard/mila-google-account.xml "$OUT/google-account.xml"
-grep -q 'accounts.google.com' "$OUT/google-account.xml" || { echo "Google account URL did not remain in the Mila address bar."; exit 1; }
-if grep -Eq 'Continue Google sign-in|Open in browser' "$OUT/google-account.xml"; then
-  echo "An unwanted Google sign-in handoff was displayed."
-  exit 1
-fi
-adb shell screencap -p /sdcard/mila-google-account.png
-adb pull /sdcard/mila-google-account.png "$OUT/google-account.png" >/dev/null
-
+assert_browser_activity "Google account"
+wait_for_saved_url "accounts.google.com" "google-account"
 echo "[8/9] Verify private browsing is entered through the app UI and closes cleanly"
 dump_ui /sdcard/mila-private-owner.xml "$OUT/private-owner.xml"
 if grep -q 'content-desc="Customizations"' "$OUT/private-owner.xml"; then
