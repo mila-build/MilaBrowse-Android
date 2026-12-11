@@ -1253,11 +1253,17 @@ class BrowserController(
         }
         webViews.clear()
         if (privateMode) {
-            try {
-                CookieManager.getInstance().removeAllCookies(null)
-                CookieManager.getInstance().flush()
-                WebStorage.getInstance().deleteAllData()
-            } catch (_: Throwable) { }
+            if (!privateExitStarted) {
+                try {
+                    val cookies = CookieManager.getInstance()
+                    cookies.removeAllCookies {
+                        try {
+                            cookies.flush()
+                            WebStorage.getInstance().deleteAllData()
+                        } catch (_: Throwable) { }
+                    }
+                } catch (_: Throwable) { }
+            }
         } else {
             persistTabs()
             persistProfiles()
