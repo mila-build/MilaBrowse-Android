@@ -224,7 +224,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             ) {
                 Box(Modifier.fillMaxSize()) {
                     // Keep the browser surface mounted underneath every destination.
-                    // This preserves WebView surfaces, page state and keyboard focus
+                    // This preserves GeckoView surfaces, page state and keyboard focus
                     // when users move between Browser, Tabs, Profiles and Settings.
                     BrowserScreen(controller)
 
@@ -302,7 +302,7 @@ private fun BrowserScreen(controller: BrowserController) {
     val isNewTab = tab == null || tab.url == "about:blank"
 
     LaunchedEffect(tab?.id, tab?.url) {
-        if (tab != null && !isNewTab) controller.ensureWebView(tab.id)
+        if (tab != null && !isNewTab) controller.ensureBrowserView(tab.id)
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -320,7 +320,7 @@ private fun BrowserScreen(controller: BrowserController) {
             }
         }
 
-        // Keep this Box and BrowserWebViewLayer at the same composition position
+        // Keep this Box and BrowserEngineLayer at the same composition position
         // whether the selected tab is New Tab or a loaded page. Navigation therefore
         // never disposes/recreates the AndroidView host as the URL changes.
         Box(
@@ -356,7 +356,7 @@ private fun BrowserScreen(controller: BrowserController) {
 }
 
 /**
- * WebViews are attached once and kept in this stable Compose layer. Only the active
+ * Gecko tab surfaces are attached once and kept in this stable Compose layer. Only the active
  * page is visible; destination screens are composed above BrowserScreen rather than
  * removing the AndroidView and attempting to reattach a released View later.
  */
@@ -380,7 +380,7 @@ private fun BrowserWebViewLayer(
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { _ ->
-                        controller.obtainWebView(tabId).apply {
+                        controller.obtainBrowserView(tabId).apply {
                             setBackgroundColor(controller.webSurfaceColor)
                             visibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE
                         }
@@ -807,22 +807,8 @@ private fun ProfilesScreen(
     onEdit: (BrowserProfile) -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Profiles", "Same Mila Browse tools, with a separate profile store where supported") {
+        ScreenHeader("Profiles", "Separate browsing data and sign-in for each profile") {
             controller.navigateToScreen(MilaScreen.TABS)
-        }
-        if (!controller.profileIsolationAvailable) {
-            Surface(
-                color = Color(0xFFFFF2DA),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-            ) {
-                Text(
-                    "This installed Android System WebView does not report multi-profile storage support. Profiles may share cookies and site data on this device.",
-                    modifier = Modifier.padding(12.dp),
-                    color = Color(0xFF724D17),
-                    fontSize = 12.sp
-                )
-            }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
             items(controller.profiles, key = { it.id }) { profile ->
