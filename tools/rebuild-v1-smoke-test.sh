@@ -204,8 +204,23 @@ sleep 3
 dump_ui /sdcard/mila-private-owner.xml "$OUT/private-owner.xml"
 tap_node "$OUT/private-owner.xml" text "Customize"
 sleep 2
-dump_ui /sdcard/mila-private-customizations.xml "$OUT/private-customizations.xml"
-grep -q 'Private browsing' "$OUT/private-customizations.xml"
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+private_actions_visible=false
+for attempt in 1 2 3 4 5 6; do
+  dump_ui /sdcard/mila-private-customizations.xml "$OUT/private-customizations.xml"
+  if grep -q 'Private browsing' "$OUT/private-customizations.xml"; then
+    private_actions_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+done
+if [[ "$private_actions_visible" != true ]]; then
+  echo "Private browsing action did not appear in Customizations."
+  exit 1
+fi
 tap_node "$OUT/private-customizations.xml" text "Private browsing"
 sleep 5
 private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
