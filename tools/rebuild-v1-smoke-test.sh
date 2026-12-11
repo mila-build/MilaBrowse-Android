@@ -197,16 +197,30 @@ fi
 adb shell screencap -p /sdcard/mila-signin.png || true
 adb pull /sdcard/mila-signin.png "$OUT/signin.png" >/dev/null 2>&1 || true
 
-echo "[8/9] Verify closing the active private tab restores the remaining page"
+echo "[8/9] Verify private browsing is entered through the app UI and closes cleanly"
 adb shell am force-stop com.milagro.browser
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity >/dev/null
 sleep 3
-adb shell am start -W -n com.milagro.browser/.browser.PrivateBrowserActivity --es start_url https://example.com >/dev/null
-sleep 7
+dump_ui /sdcard/mila-private-owner.xml "$OUT/private-owner.xml"
+tap_node "$OUT/private-owner.xml" text "Customize"
+sleep 2
+dump_ui /sdcard/mila-private-customizations.xml "$OUT/private-customizations.xml"
+grep -q 'Private browsing' "$OUT/private-customizations.xml"
+tap_node "$OUT/private-customizations.xml" text "Private browsing"
+sleep 5
 private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'Private top: %s\n' "$private_top"
 grep -q 'PrivateBrowserActivity' <<< "$private_top"
+dump_ui /sdcard/mila-private-home.xml "$OUT/private-home.xml"
+center="$(find_center "$OUT/private-home.xml" text "Search or enter address")"
+read -r private_sx private_sy <<< "$center"
+adb shell input tap "$private_sx" "$private_sy"
+sleep 1
+adb shell input text 'example.com'
+adb shell input keyevent 66
+sleep 8
 dump_ui /sdcard/mila-private-page.xml "$OUT/private-page.xml"
+grep -q 'example.com' "$OUT/private-page.xml"
 tap_node "$OUT/private-page.xml" desc "Tabs"
 sleep 2
 dump_ui /sdcard/mila-private-tabs-1.xml "$OUT/private-tabs-1.xml"
@@ -260,7 +274,7 @@ fi
   echo "- Customizations contains User Scripts: passed"
   echo "- User script editor opened: passed"
   echo "- Google sign-in flow: $signin_result"
-  echo "- Closing the active private tab restores the remaining page; Back exits to personal BrowserActivity: passed"
+  echo "- Entering private browsing through Customizations, closing the active tab, restoring the remaining page, and Back to personal browsing: passed"
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
   echo "Scope: emulator smoke tests only. Full real-account Google/ChatGPT OAuth, user-selected JS import, long-running performance, real device keyboard behavior, permissions, downloads and cross-WebView-version profile isolation still need acceptance tests."
