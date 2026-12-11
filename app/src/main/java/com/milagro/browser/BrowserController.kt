@@ -146,6 +146,25 @@ class BrowserController(
     private fun defaultProfileId(): String =
         profiles.firstOrNull { it.isDefault }?.id ?: profiles.firstOrNull()?.id ?: "personal"
 
+    private fun fallBackToDefaultProfile() {
+        profileIsolationAvailable = false
+        activeProfileId = defaultProfileId()
+        val fallbackTab = tabs.firstOrNull { it.profileId == activeProfileId }
+            ?: run {
+                createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
+                activeTab
+            }
+        if (fallbackTab != null) {
+            activeTabId = fallbackTab.id
+            addressText = fallbackTab.url.takeUnless { it == "about:blank" }.orEmpty()
+            if (!privateMode) {
+                prefs.edit().putString("activeProfileId", activeProfileId)
+                    .putString("activeTabId", activeTabId).apply()
+            }
+        }
+        toastText = "Separate profile storage isn't supported"
+    }
+
     fun tabsForCurrentProfile(): List<BrowserTab> =
         tabs.filter { it.profileId == activeProfileId && it.isPrivate == privateMode }
 
@@ -357,6 +376,10 @@ class BrowserController(
             createTab()
             activeTab ?: return
         }
+        if (!privateMode && !profileIsolationAvailable && tab.profileId != defaultProfileId()) {
+            fallBackToDefaultProfile()
+            return
+        }
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
         addressText = target
         val existingView = webViews[tab.id]
@@ -416,19 +439,26 @@ class BrowserController(
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
         val view = WebView(activity)
         view.setBackgroundColor(webSurfaceColor)
-        if (!privateMode && tab.profileId != "personal") {
-            val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-            profileIsolationAvailable = supported
-            if (supported) {
-                try {
-                    // Profile must be selected before settings, clients or loadUrl.
-                    WebViewCompat.setProfile(view, tab.webProfileName)
-                } catch (_: Throwable) { profileIsolationAvailable = false }
-            }
-        } else if (!privateMode) {
+        if (!privateMode) {
+            val isDefaultProfile = tab.profileId == defaultProfileId()
             profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+            if (!profileIsolationAvailable && !isDefaultProfile) {
+                view.destroy()
+                fallBackToDefaultProfile()
+                return WebView(activity).apply { setBackgroundColor(webSurfaceColor) }
+            }
             if (profileIsolationAvailable) {
-                try { WebViewCompat.setProfile(view, tab.webProfileName) } catch (_: Throwable) { profileIsolationAvailable = false }
+                try {
+                    // Bind the WebView to its Mila profile before any settings or navigation.
+                    WebViewCompat.setProfile(view, tab.webProfileName)
+                } catch (_: Throwable) {
+                    profileIsolationAvailable = false
+                    if (!isDefaultProfile) {
+                        view.destroy()
+                        fallBackToDefaultProfile()
+                        return WebView(activity).apply { setBackgroundColor(webSurfaceColor) }
+                    }
+                }
             }
         }
         view.settings.apply {
