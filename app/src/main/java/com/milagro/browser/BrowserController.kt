@@ -43,10 +43,10 @@ class BrowserController(
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
     private val webViews = LinkedHashMap<String, MilaGeckoTabView>()
-    // Observable host ids keep every cached WebView attached to Compose for its lifetime.
+    // Observable host ids keep every cached GeckoView attached to Compose for its lifetime.
     // Route changes hide the browser surface behind destination screens instead of
     // releasing an AndroidView and trying to reattach a view that Compose has released.
-    val webViewTabIds = mutableStateListOf<String>()
+    val browserTabIds = mutableStateListOf<String>()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val profiles = mutableStateListOf<BrowserProfile>()
@@ -115,7 +115,7 @@ class BrowserController(
     val activeProfile: BrowserProfile?
         get() = profiles.firstOrNull { it.id == activeProfileId }
 
-    val currentWebView: MilaGeckoTabView?
+    val currentBrowserView: MilaGeckoTabView?
         get() = activeTab?.let { webViews[it.id] }
 
     init {
@@ -164,10 +164,10 @@ class BrowserController(
         }
     }
 
-    fun ensureWebView(tabId: String) {
+    fun ensureBrowserView(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
         if (tab.url != "about:blank" && !webViews.containsKey(tabId)) {
-            obtainWebView(tabId)
+            obtainBrowserView(tabId)
         }
     }
 
@@ -253,7 +253,7 @@ class BrowserController(
             view.closeSession()
         }
         webViews.clear()
-        webViewTabIds.clear()
+        browserTabIds.clear()
 
         clearPrivateBrowsingData {
             activity.runOnUiThread { activity.finish() }
@@ -270,7 +270,7 @@ class BrowserController(
         )
         screen = MilaScreen.BROWSER
         if (!privateMode) persistTabs()
-        if (url != "about:blank") activeTab?.let { obtainWebView(it.id) }
+        if (url != "about:blank") activeTab?.let { obtainBrowserView(it.id) }
     }
 
     private fun createTabInternal(profileId: String, url: String, isPrivate: Boolean, webName: String) {
@@ -292,7 +292,7 @@ class BrowserController(
         activeTabId = tab.id
         activeProfileId = tab.profileId
         screen = MilaScreen.BROWSER
-        ensureWebView(tab.id)
+        ensureBrowserView(tab.id)
         if (!privateMode) prefs.edit().putString("activeTabId", tab.id).putString("activeProfileId", activeProfileId).apply()
     }
 
@@ -319,7 +319,7 @@ class BrowserController(
 
     fun closeTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
-        destroyWebView(tab.id, true)
+        destroyBrowserTab(tab.id, true)
         tabs.removeAll { it.id == tabId }
         if (privateMode) {
             if (tabs.isEmpty()) {
@@ -347,10 +347,6 @@ class BrowserController(
         if (privateMode) return
         if (profiles.none { it.id == profileId }) return
         captureActivePreview()
-        if (!profileIsolationAvailable && profileId != "personal") {
-            toastText = "Separate profile storage isn't supported by this WebView provider"
-            return
-        }
         activeProfileId = profileId
         val existing = tabs.firstOrNull { it.profileId == profileId }
         if (existing != null) activeTabId = existing.id
@@ -405,7 +401,7 @@ class BrowserController(
     fun deleteProfile(id: String) {
         if (privateMode || profiles.size <= 1) return
         val profile = profiles.firstOrNull { it.id == id } ?: return
-        tabs.filter { it.profileId == id }.map { it.id }.forEach { destroyWebView(it, true) }
+        tabs.filter { it.profileId == id }.map { it.id }.forEach { destroyBrowserTab(it, true) }
         tabs.removeAll { it.profileId == id }
         profiles.removeAll { it.id == id }
         try { MilaGeckoRuntime.get(activity).storageController.clearDataForSessionContext(profile.webProfileName) } catch (_: Throwable) { }
@@ -440,7 +436,7 @@ class BrowserController(
         }
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
         val existingView = webViews[tab.id]
-        if (existingView != null) existingView.loadUrl(target) else obtainWebView(tab.id)
+        if (existingView != null) existingView.loadUrl(target) else obtainBrowserView(tab.id)
         screen = MilaScreen.BROWSER
     }
 
@@ -461,12 +457,12 @@ class BrowserController(
                 rendererGeneration = it.rendererGeneration + 1
             )
         }
-        ensureWebView(tab.id)
+        ensureBrowserView(tab.id)
     }
 
-    fun goBack(): Boolean = currentWebView?.goBackInPage() ?: false
+    fun goBack(): Boolean = currentBrowserView?.goBackInPage() ?: false
 
-    fun goForward(): Boolean = currentWebView?.goForwardInPage() ?: false
+    fun goForward(): Boolean = currentBrowserView?.goForwardInPage() ?: false
 
     fun handleBack(): Boolean {
         when (sheet) {
@@ -493,7 +489,7 @@ class BrowserController(
         if (tab != null && tab.url != "about:blank" && webViews[tab.id] == null) {
             // A restored tab may not have a renderer attached yet. Recreate it first;
             // don't let a fast Back press finish the Activity while that work is pending.
-            ensureWebView(tab.id)
+            ensureBrowserView(tab.id)
             return true
         }
         if (goBack()) return true
@@ -509,7 +505,7 @@ class BrowserController(
     }
 
 
-    fun obtainWebView(tabId: String): MilaGeckoTabView {
+    fun obtainBrowserView(tabId: String): MilaGeckoTabView {
         webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
         lateinit var view: MilaGeckoTabView
@@ -546,7 +542,7 @@ class BrowserController(
             onExternalResponse = { response -> saveGeckoDownload(response) },
             onRendererCrashed = {
                 webViews.remove(tabId)
-                webViewTabIds.remove(tabId)
+                browserTabIds.remove(tabId)
                 try { (view.parent as? android.view.ViewGroup)?.removeView(view) } catch (_: Throwable) { }
                 view.closeSession()
                 updateTab(tabId) {
@@ -569,9 +565,9 @@ class BrowserController(
         )
         view.updateSurfaceColor(webSurfaceColor)
         webViews[tabId] = view
-        if (!webViewTabIds.contains(tabId)) webViewTabIds.add(tabId)
+        if (!browserTabIds.contains(tabId)) browserTabIds.add(tabId)
         if (tab.url != "about:blank") view.loadUrl(tab.url)
-        trimWebViewCache()
+        trimBrowserViewCache()
         return view
     }
 
@@ -624,19 +620,19 @@ class BrowserController(
         webViews.values.forEach { it.updateSurfaceColor(color) }
     }
 
-    private fun trimWebViewCache() {
+    private fun trimBrowserViewCache() {
         while (webViews.size > 4) {
             val inactive = webViews.keys.firstOrNull { it != activeTabId } ?: break
-            destroyWebView(inactive, true)
+            destroyBrowserTab(inactive, true)
         }
     }
 
-    fun destroyWebView(tabId: String, capturePreview: Boolean) {
+    fun destroyBrowserTab(tabId: String, capturePreview: Boolean) {
         val view = webViews[tabId] ?: return
         val tab = tabs.firstOrNull { it.id == tabId }
         if (capturePreview && tab != null && showTabPreviews && !privateMode) capturePreview(view, tab)
         webViews.remove(tabId)
-        webViewTabIds.remove(tabId)
+        browserTabIds.remove(tabId)
         try { view.stopLoading() } catch (_: Throwable) { }
         try { (view.parent as? android.view.ViewGroup)?.removeView(view) } catch (_: Throwable) { }
         view.closeSession()
@@ -862,7 +858,7 @@ class BrowserController(
             if (privateMode) "mila-private-session" else webNameFor(targetProfile)
         )
         val popup = activeTab ?: return null
-        val popupView = obtainWebView(popup.id)
+        val popupView = obtainBrowserView(popup.id)
         screen = MilaScreen.BROWSER
         if (!privateMode) persistTabs()
         return GeckoResult.fromValue(popupView.session)
@@ -1020,11 +1016,11 @@ class BrowserController(
 
     fun findOnPage(query: String) {
         findText = query
-        currentWebView?.findInPage(query)
+        currentBrowserView?.findInPage(query)
     }
 
     fun clearFind() {
-        currentWebView?.clearFindInPage()
+        currentBrowserView?.clearFindInPage()
         findText = ""
     }
 
@@ -1253,7 +1249,7 @@ class BrowserController(
             view.closeSession()
         }
         webViews.clear()
-        webViewTabIds.clear()
+        browserTabIds.clear()
         if (privateMode) {
             if (!privateExitStarted) clearPrivateBrowsingData {}
         } else {
