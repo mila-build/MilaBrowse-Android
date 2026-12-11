@@ -227,11 +227,44 @@ done
 adb shell screencap -p /sdcard/mila-tabs.png
 adb pull /sdcard/mila-tabs.png "$OUT/tabs.png" >/dev/null
 assert_not_black_screen "$OUT/tabs.png" "Tabs"
-# Ensure three different tab cards are represented in the semantic tree.
+# Ensure three cards are represented in two distinct horizontal columns.
 if [[ "$(grep -o 'New tab' "$OUT/tabs-1.xml" | wc -l)" -lt 6 ]]; then
   echo "Expected at least three new-tab cards in the tab overview."
   exit 1
 fi
+python3 - "$OUT/tabs-1.xml" <<'PY'
+import sys, re, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+centers=[]
+for node in root.iter("node"):
+    if node.attrib.get("content-desc")=="Close tab":
+        bounds=list(map(int,re.findall(r"-?\\d+",node.attrib.get("bounds",""))))
+        if len(bounds)==4: centers.append((bounds[0]+bounds[2])//2)
+columns=sorted(set(centers))
+print("Tab preview column centers:",columns)
+if len(columns)<2:
+    raise SystemExit("Tab previews are not arranged in two visible columns.")
+PY
+# Profile management must keep its own route open after selecting a profile.
+tap_node "$OUT/tabs-1.xml" desc "Profiles"
+sleep 2
+dump_ui /sdcard/mila-profiles.xml "$OUT/profiles.xml"
+grep -q 'Profiles' "$OUT/profiles.xml"
+if grep -q 'Create profile' "$OUT/profiles.xml"; then
+  tap_node "$OUT/profiles.xml" desc "Switch"
+  sleep 1
+  dump_ui /sdcard/mila-profiles-switched.xml "$OUT/profiles-switched.xml"
+  grep -q 'Profiles' "$OUT/profiles-switched.xml"
+else
+  grep -q 'does not report multi-profile storage support' "$OUT/profiles.xml"
+fi
+adb shell screencap -p /sdcard/mila-profiles.png
+adb pull /sdcard/mila-profiles.png "$OUT/profiles.png" >/dev/null
+assert_not_black_screen "$OUT/profiles.png" "Profiles"
+adb shell input keyevent 4
+sleep 1
+dump_ui /sdcard/mila-tabs-after-profiles.xml "$OUT/tabs-after-profiles.xml"
+grep -q 'Tabs' "$OUT/tabs-after-profiles.xml"
 
 echo "[5/9] Verify direct Customizations access and clean Settings categories"
 # Open Customizations directly from the clean New Tab page; no overflow menu remains.
@@ -358,6 +391,7 @@ wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "private-storage"
 # Avoid UIAutomator while the private WebView is rendering; open Tabs via the toolbar.
 adb shell screencap -p /sdcard/mila-private-page.png
 adb pull /sdcard/mila-private-page.png "$OUT/private-page.png" >/dev/null
+assert_not_black_screen "$OUT/private-page.png" "Private page"
 adb shell input tap 849 138
 sleep 2
 dump_ui /sdcard/mila-private-tabs-1.xml "$OUT/private-tabs-1.xml"
