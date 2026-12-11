@@ -1,0 +1,181 @@
+package com.milagro.browser
+
+import android.content.Context
+import android.graphics.Color
+import android.widget.FrameLayout
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.WebResponse
+
+/**
+ * Browser tab surface backed by GeckoView. A tab owns one GeckoSession; the
+ * contextId is stable per Mila profile and partitions cookies/local storage.
+ */
+internal class MilaGeckoTabView(
+    context: Context,
+    runtime: GeckoRuntime,
+    contextId: String,
+    privateMode: Boolean,
+    private val onLocationChanged: (String) -> Unit,
+    private val onTitleChanged: (String) -> Unit,
+    private val onProgressChanged: (Int) -> Unit,
+    private val onPageStopped: (Boolean) -> Unit,
+    private val onNavigationChanged: (Boolean, Boolean) -> Unit,
+    private val onExternalNavigation: (String) -> Unit,
+    private val onExternalResponse: (WebResponse) -> Unit,
+    private val onRendererCrashed: () -> Unit
+) : FrameLayout(context) {
+    private val geckoView = GeckoView(context)
+    val session: GeckoSession = GeckoSession(
+        GeckoSessionSettings.Builder()
+            .contextId(contextId)
+            .usePrivateMode(privateMode)
+            .useTrackingProtection(true)
+            .allowJavascript(true)
+            .build()
+    )
+
+    var currentUrl: String = "about:blank"
+        private set
+    var canGoBack: Boolean = false
+        private set
+    var canGoForward: Boolean = false
+        private set
+    var lastProgress: Int = 0
+        private set
+
+    init {
+        setBackgroundColor(Color.WHITE)
+        addView(
+            geckoView,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        )
+
+        session.setNavigationDelegate(object : GeckoSession.NavigationDelegate {
+            override fun onLoadRequest(
+                session: GeckoSession,
+                request: GeckoSession.NavigationDelegate.LoadRequest
+            ): GeckoResult<AllowOrDeny>? {
+                val uri = request.uri
+                val scheme = android.net.Uri.parse(uri).scheme?.lowercase().orEmpty()
+                if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "data" || scheme == "blob") {
+                    return null
+                }
+                onExternalNavigation(uri)
+                return GeckoResult.deny()
+            }
+
+            override fun onLocationChange(
+                session: GeckoSession,
+                url: String?,
+                perms: List<GeckoSession.PermissionDelegate.ContentPermission>,
+                hasUserGesture: Boolean
+            ) {
+                if (!url.isNullOrBlank()) {
+                    currentUrl = url
+                    onLocationChanged(url)
+                }
+            }
+
+            override fun onCanGoBack(session: GeckoSession, value: Boolean) {
+                canGoBack = value
+                onNavigationChanged(canGoBack, canGoForward)
+            }
+
+            override fun onCanGoForward(session: GeckoSession, value: Boolean) {
+                canGoForward = value
+                onNavigationChanged(canGoBack, canGoForward)
+            }
+        })
+
+        session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
+            override fun onPageStart(session: GeckoSession, url: String) {
+                lastProgress = 5
+                onProgressChanged(lastProgress)
+                onLocationChanged(url)
+            }
+
+            override fun onProgressChange(session: GeckoSession, progress: Int) {
+                lastProgress = progress.coerceIn(0, 100)
+                onProgressChanged(lastProgress)
+            }
+
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+                lastProgress = if (success) 100 else 0
+                onProgressChanged(lastProgress)
+                onPageStopped(success)
+            }
+        })
+
+        session.setContentDelegate(object : GeckoSession.ContentDelegate {
+            override fun onTitleChange(session: GeckoSession, title: String?) {
+                if (!title.isNullOrBlank()) onTitleChanged(title)
+            }
+
+            override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+                onExternalResponse(response)
+            }
+
+            override fun onCrash(session: GeckoSession) {
+                onRendererCrashed()
+            }
+
+            override fun onKill(session: GeckoSession) {
+                onRendererCrashed()
+            }
+        })
+
+        session.open(runtime)
+        geckoView.setSession(session)
+    }
+
+    fun loadUrl(url: String) {
+        session.loadUri(url)
+    }
+
+    fun reloadPage() {
+        session.reload()
+    }
+
+    fun stopLoading() {
+        session.stop()
+    }
+
+    fun goBackInPage(): Boolean {
+        if (!canGoBack) return false
+        session.goBack()
+        return true
+    }
+
+    fun goForwardInPage(): Boolean {
+        if (!canGoForward) return false
+        session.goForward()
+        return true
+    }
+
+    fun findInPage(query: String) {
+        session.getFinder().find(query, 0)
+    }
+
+    fun clearFindInPage() {
+        session.getFinder().clear()
+    }
+
+    fun closeSession() {
+        try {
+            geckoView.releaseSession()
+        } catch (_: Throwable) { }
+        try {
+            session.close()
+        } catch (_: Throwable) { }
+    }
+
+    fun updateSurfaceColor(color: Int) {
+        setBackgroundColor(color)
+        geckoView.setBackgroundColor(color)
+    }
+}
