@@ -471,6 +471,11 @@ private fun AddressToolbar(controller: BrowserController) {
         IconButton(onClick = { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }) {
             Icon(Icons.Default.Tune, "Customizations")
         }
+        if (controller.privateMode) {
+            IconButton(onClick = { controller.exitPrivateMode() }) {
+                Icon(Icons.Default.VisibilityOff, "Close private mode")
+            }
+        }
     }
 }
 
