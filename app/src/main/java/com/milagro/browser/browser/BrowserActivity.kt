@@ -3,6 +3,8 @@ package com.milagro.browser.browser
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
@@ -76,6 +78,7 @@ class BrowserActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        privateStartupHandler.removeCallbacks(privateStartupTimeout)
         if (isFinishing) controller?.dispose()
         controller = null
         super.onDestroy()
@@ -86,6 +89,11 @@ class PrivateBrowserActivity : ComponentActivity() {
     private var controller: BrowserController? = null
     private lateinit var filePicker: ActivityResultLauncher<Intent>
     private var initializationStarted = false
+    private var privateStartupCompleted = false
+    private val privateStartupHandler = Handler(Looper.getMainLooper())
+    private val privateStartupTimeout = Runnable {
+        failPrivateStartup("Private website-data cleanup did not finish. Close this screen and try Private Mode again.")
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,12 +112,34 @@ class PrivateBrowserActivity : ComponentActivity() {
         showPrivateSessionStartup()
         // The :private process has its own WebView data-directory suffix. Clear every
         // website storage subsystem before creating the first WebView for this session.
-        WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {
-            if (!isFinishing && !isDestroyed && !initializationStarted) {
-                initializationStarted = true
-                startPrivateBrowser()
+        // Never create a WebView unless this callback confirms that cleanup completed.
+        privateStartupHandler.postDelayed(privateStartupTimeout, 10_000)
+        try {
+            WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {
+                runOnUiThread { completePrivateStartup() }
             }
+        } catch (_: Throwable) {
+            failPrivateStartup("Private website data could not be cleared. Close this screen and update Android System WebView before trying again.")
         }
+    }
+
+    private fun completePrivateStartup() {
+        if (privateStartupCompleted || isFinishing || isDestroyed || initializationStarted) return
+        privateStartupCompleted = true
+        initializationStarted = true
+        privateStartupHandler.removeCallbacks(privateStartupTimeout)
+        try {
+            startPrivateBrowser()
+        } catch (_: Throwable) {
+            showPrivateModeUnavailable("Private browsing could not start safely. Close this screen and try again.")
+        }
+    }
+
+    private fun failPrivateStartup(message: String) {
+        if (privateStartupCompleted || isFinishing || isDestroyed) return
+        privateStartupCompleted = true
+        privateStartupHandler.removeCallbacks(privateStartupTimeout)
+        showPrivateModeUnavailable(message)
     }
 
     private fun startPrivateBrowser() {
@@ -139,9 +169,11 @@ class PrivateBrowserActivity : ComponentActivity() {
         )
     }
 
-    private fun showPrivateModeUnavailable() {
+    private fun showPrivateModeUnavailable(
+        reason: String = "Private browsing needs a newer Android System WebView with complete website-data clearing support. Update Android System WebView and try again."
+    ) {
         val message = TextView(this).apply {
-            text = "Private browsing needs a newer Android System WebView with complete website-data clearing support. Update Android System WebView and try again."
+            text = reason
             textSize = 16f
             gravity = android.view.Gravity.CENTER
             setTextColor(AndroidColor.rgb(35, 37, 43))
