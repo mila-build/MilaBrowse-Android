@@ -880,7 +880,7 @@ private fun SettingsScreen(controller: BrowserController) {
             SectionTitle("Downloads")
             SettingAction("Downloads", "", Icons.Default.Download) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
             SectionTitle("About")
-            SettingAction("Mila Browse", "Version 0.43.0", Icons.Default.Info) { controller.notifyToast("Mila Browse") }
+            SettingAction("Mila Browse", "Version 0.44.0", Icons.Default.Info) { controller.notifyToast("Mila Browse") }
         }
     }
 }
