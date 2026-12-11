@@ -29,21 +29,22 @@ class WebProfileCookieIsolationTest {
 
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
+        val profileAName = "mila_cookie_isolation_test_a"
+        val profileBName = "mila_cookie_isolation_test_b"
         val suffix = UUID.randomUUID().toString().replace("-", "")
-        val profileAName = "mila_cookie_test_a_$suffix"
-        val profileBName = "mila_cookie_test_b_$suffix"
         val url = "https://example.com/"
         val cookieNameA = "mila_profile_a_$suffix"
         val cookieNameB = "mila_profile_b_$suffix"
 
         var viewA: WebView? = null
         var viewB: WebView? = null
-        lateinit var managerA: CookieManager
-        lateinit var managerB: CookieManager
-        val store = ProfileStore.getInstance()
+        var managerA: CookieManager? = null
+        var managerB: CookieManager? = null
 
         try {
             instrumentation.runOnMainSync {
+                // ProfileStore and WebView profile assignment are UI-thread APIs.
+                val store = ProfileStore.getInstance()
                 store.getOrCreateProfile(profileAName)
                 store.getOrCreateProfile(profileBName)
 
@@ -56,29 +57,37 @@ class WebProfileCookieIsolationTest {
                 assertEquals(profileBName, WebViewCompat.getProfile(viewB!!).name)
                 managerA = WebViewCompat.getProfile(viewA!!).cookieManager
                 managerB = WebViewCompat.getProfile(viewB!!).cookieManager
-                managerA.setAcceptCookie(true)
-                managerB.setAcceptCookie(true)
+                managerA!!.setAcceptCookie(true)
+                managerB!!.setAcceptCookie(true)
             }
 
-            setCookie(managerA, url, "$cookieNameA=alpha; Path=/; Secure; SameSite=Lax")
-            assertTrue(managerA.getCookie(url).orEmpty().contains("$cookieNameA=alpha"))
+            val cookiesA = managerA ?: error("Profile A CookieManager wasn't initialized")
+            val cookiesB = managerB ?: error("Profile B CookieManager wasn't initialized")
+
+            setCookie(cookiesA, url, "$cookieNameA=alpha; Path=/; Secure; SameSite=Lax")
+            assertTrue(cookiesA.getCookie(url).orEmpty().contains("$cookieNameA=alpha"))
             assertFalse(
                 "Profile B must not see Profile A cookies",
-                managerB.getCookie(url).orEmpty().contains(cookieNameA)
+                cookiesB.getCookie(url).orEmpty().contains(cookieNameA)
             )
 
-            setCookie(managerB, url, "$cookieNameB=beta; Path=/; Secure; SameSite=Lax")
-            assertTrue(managerB.getCookie(url).orEmpty().contains("$cookieNameB=beta"))
+            setCookie(cookiesB, url, "$cookieNameB=beta; Path=/; Secure; SameSite=Lax")
+            assertTrue(cookiesB.getCookie(url).orEmpty().contains("$cookieNameB=beta"))
             assertFalse(
                 "Profile A must not see Profile B cookies",
-                managerA.getCookie(url).orEmpty().contains(cookieNameB)
+                cookiesA.getCookie(url).orEmpty().contains(cookieNameB)
             )
         } finally {
+            // Leave the two reusable test profiles empty between emulator runs.
+            managerA?.let {
+                try { setCookie(it, url, "$cookieNameA=; Max-Age=0; Path=/; Secure") } catch (_: Throwable) { }
+            }
+            managerB?.let {
+                try { setCookie(it, url, "$cookieNameB=; Max-Age=0; Path=/; Secure") } catch (_: Throwable) { }
+            }
             instrumentation.runOnMainSync {
                 try { viewA?.stopLoading(); viewA?.destroy() } catch (_: Throwable) { }
                 try { viewB?.stopLoading(); viewB?.destroy() } catch (_: Throwable) { }
-                try { store.deleteProfile(profileAName) } catch (_: Throwable) { }
-                try { store.deleteProfile(profileBName) } catch (_: Throwable) { }
             }
         }
     }
