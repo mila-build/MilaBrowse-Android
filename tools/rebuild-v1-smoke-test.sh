@@ -184,23 +184,28 @@ grep -q 'JavaScript' "$OUT/script-editor.xml"
 adb shell screencap -p /sdcard/mila-script-editor.png
 adb pull /sdcard/mila-script-editor.png "$OUT/script-editor.png" >/dev/null
 
-echo "[7/9] Verify Google account sign-in handoff UI"
+echo "[7/9] Verify Google Search and account pages stay inside Mila Browse"
 adb shell am force-stop com.milagro.browser
+adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://www.google.com/search?q=MilaBrowseSmokeTest' >/dev/null
+sleep 6
+google_search_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
+printf 'Google Search activity: %s\n' "$google_search_top"
+grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$google_search_top"
+dump_ui /sdcard/mila-google-search.xml "$OUT/google-search.xml"
+grep -q 'google.com/search' "$OUT/google-search.xml" || { echo "Google Search did not remain in the Mila address bar."; exit 1; }
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://accounts.google.com' >/dev/null
-sleep 5
-dump_ui /sdcard/mila-signin.xml "$OUT/signin.xml" || true
-if grep -q 'Continue Google sign-in' "$OUT/signin.xml"; then
-  signin_result="explicit browser handoff sheet displayed for Google account sign-in"
-else
-  signin_result="account endpoint was launched; handoff text was not confirmed in accessibility tree"
+sleep 6
+google_account_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
+printf 'Google account activity: %s\n' "$google_account_top"
+grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$google_account_top"
+dump_ui /sdcard/mila-google-account.xml "$OUT/google-account.xml"
+grep -q 'accounts.google.com' "$OUT/google-account.xml" || { echo "Google account URL did not remain in the Mila address bar."; exit 1; }
+if grep -Eq 'Continue Google sign-in|Open in browser' "$OUT/google-account.xml"; then
+  echo "An unwanted Google sign-in handoff was displayed."
+  exit 1
 fi
-adb shell screencap -p /sdcard/mila-signin.png || true
-adb pull /sdcard/mila-signin.png "$OUT/signin.png" >/dev/null 2>&1 || true
-# Dismiss the in-app handoff sheet before continuing with the Browser toolbar.
-if grep -q 'text="Not now"' "$OUT/signin.xml"; then
-  tap_node "$OUT/signin.xml" text "Not now"
-  sleep 2
-fi
+adb shell screencap -p /sdcard/mila-google-account.png
+adb pull /sdcard/mila-google-account.png "$OUT/google-account.png" >/dev/null
 
 echo "[8/9] Verify private browsing is entered through the app UI and closes cleanly"
 dump_ui /sdcard/mila-private-owner.xml "$OUT/private-owner.xml"
@@ -252,7 +257,7 @@ grep -q '1 open' "$OUT/private-tabs-1.xml"
 tap_node "$OUT/private-tabs-1.xml" desc "New tab"
 sleep 2
 dump_ui /sdcard/mila-private-newtab.xml "$OUT/private-newtab.xml"
-tap_node "$OUT/private-newtab.xml" desc "Tabs"
+tap_node "$OUT/private-newtab.xml" text "Tabs"
 sleep 2
 dump_ui /sdcard/mila-private-tabs-2.xml "$OUT/private-tabs-2.xml"
 grep -q '2 open' "$OUT/private-tabs-2.xml"

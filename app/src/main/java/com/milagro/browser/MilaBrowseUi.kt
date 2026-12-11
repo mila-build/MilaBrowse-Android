@@ -1099,7 +1099,6 @@ private fun DownloadsScreen(controller: BrowserController) {
 private fun SharedSheetContent(controller: BrowserController) {
     when (controller.sheet) {
         MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
-        MilaSheet.GOOGLE_SIGN_IN -> GoogleSignInSheet(controller)
         MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
         MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
         MilaSheet.FIND_IN_PAGE -> FindSheet(controller)
@@ -1131,38 +1130,6 @@ private fun SiteInfoSheet(controller: BrowserController) {
         SettingAction("Open in browser", "Open the current page outside the in-app WebView", Icons.Default.OpenInBrowser) {
             controller.sheet = MilaSheet.NONE
             controller.openExternal(url)
-        }
-    }
-}
-
-@Composable
-private fun GoogleSignInSheet(controller: BrowserController) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Security, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
-            Spacer(Modifier.width(12.dp))
-            Text("Continue Google sign-in", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
-        }
-        Text(
-            "Google does not allow OAuth sign-in from embedded WebViews. Mila Browse will open this page in your browser so Google can complete sign-in in a supported browser context.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp
-        )
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
-            Text(
-                "Your browser session is separate from this in-app WebView. Signing in outside Mila Browse may not automatically sign you in here.",
-                modifier = Modifier.padding(12.dp),
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Button(onClick = { controller.launchGoogleSignInInBrowser() }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.OpenInBrowser, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Open in browser")
-        }
-        TextButton(onClick = { controller.sheet = MilaSheet.NONE }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("Not now")
         }
     }
 }

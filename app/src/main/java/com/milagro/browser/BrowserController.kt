@@ -64,7 +64,6 @@ class BrowserController(
         private set
     var screen by mutableStateOf(MilaScreen.BROWSER)
     var sheet by mutableStateOf(MilaSheet.NONE)
-    var googleAuthPage by mutableStateOf("")
     var addressText by mutableStateOf("")
     var siteInfoOrigin by mutableStateOf("")
     var searchEngine by mutableStateOf("Google")
@@ -422,20 +421,8 @@ class BrowserController(
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
-                val host = uri.host?.lowercase().orEmpty()
-                // Only hand off a top-level OAuth navigation. Embedded frames and
-                // resource requests must stay in the page and must not trigger a modal.
                 if (!request.isForMainFrame) return false
-                if ((scheme == "http" || scheme == "https") &&
-                    (host == "accounts.google.com" || host.endsWith(".accounts.google.com"))) {
-                    // Launch the initiating page externally so Chrome owns the
-                    // first-party OAuth state and can complete the full login redirect.
-                    googleAuthPage = view.url?.takeIf {
-                        it.startsWith("https://") || it.startsWith("http://")
-                    } ?: uri.toString()
-                    sheet = MilaSheet.GOOGLE_SIGN_IN
-                    return true
-                }
+                // Keep every normal web navigation, including Google account pages, in this WebView.
                 if (scheme == "http" || scheme == "https") return false
                 if (scheme in setOf("mailto", "tel", "sms", "geo", "market")) {
                     try { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
@@ -830,21 +817,6 @@ class BrowserController(
 
     private companion object {
         const val WEB_PERMISSION_REQUEST = 7419
-    }
-
-    fun launchGoogleSignInInBrowser() {
-        val url = googleAuthPage.ifBlank { activeTab?.url.orEmpty() }
-        sheet = MilaSheet.NONE
-        if (!url.startsWith("https://") && !url.startsWith("http://")) {
-            toastText = "No page to open"
-            return
-        }
-        try {
-            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(activity, url.toUri())
-        } catch (_: Throwable) {
-            try { activity.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
-            catch (_: Throwable) { toastText = "No browser is available to complete Google sign-in" }
-        }
     }
 
     fun openExternal(url: String) {
