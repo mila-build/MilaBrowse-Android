@@ -23,6 +23,7 @@ internal class MilaGeckoTabView(
     runtime: GeckoRuntime,
     contextId: String,
     privateMode: Boolean,
+    openSession: Boolean = true,
     private val onLocationChanged: (String) -> Unit,
     private val onTitleChanged: (String) -> Unit,
     private val onProgressChanged: (Int) -> Unit,
@@ -199,8 +200,11 @@ internal class MilaGeckoTabView(
             }
         })
 
-        session.open(runtime)
+        // Attach the view before opening. Popup sessions are returned unopened
+        // from NavigationDelegate.onNewSession; Gecko opens them itself in the
+        // initiating tab's runtime/window while this view is already attached.
         geckoView.setSession(session)
+        if (openSession) session.open(runtime)
     }
 
     fun loadUrl(url: String) {
