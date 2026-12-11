@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import android.os.Environment
+import android.os.Message
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
@@ -20,6 +21,7 @@ import android.webkit.GeolocationPermissions
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.getValue
@@ -117,6 +119,9 @@ class BrowserController(
         if (privateMode) {
             profiles.add(BrowserProfile("private", "Private", 0xFF7C75D8.toInt(), "private"))
             activeProfileId = "private"
+            // PrivateBrowserActivity runs in :private with a distinct WebView data directory.
+            // Load only scripts explicitly allowed in private mode; never import personal history.
+            loadScripts()
             createTabInternal("private", "about:blank", true, "private")
         } else {
             loadPreferences()
@@ -137,6 +142,11 @@ class BrowserController(
         tabs.filter { it.profileId == activeProfileId && it.isPrivate == privateMode }
 
     fun navigateToScreen(target: MilaScreen) {
+        if (target == MilaScreen.TABS && showTabPreviews) {
+            val tab = activeTab
+            val view = currentWebView
+            if (tab != null && view != null) capturePreview(view, tab)
+        }
         screen = target
         if (target == MilaScreen.BROWSER) {
             addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
@@ -271,13 +281,18 @@ class BrowserController(
         val existing = tabs.firstOrNull { it.profileId == profileId }
         if (existing != null) activeTabId = existing.id
         else createTabInternal(profileId, "about:blank", false, webNameFor(profileId))
-        screen = MilaScreen.TABS
+        // Preserve the current destination instead of forcing the user out of Profiles.
         persistTabs()
         prefs.edit().putString("activeProfileId", profileId).putString("activeTabId", activeTabId).apply()
     }
 
     fun createProfile(name: String, accent: Int) {
         if (privateMode) return
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+            profileIsolationAvailable = false
+            toastText = "This Android System WebView does not support isolated profiles"
+            return
+        }
         val id = UUID.randomUUID().toString()
         profiles.add(BrowserProfile(id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, "mila_profile_" + id))
         persistProfiles()
@@ -336,7 +351,16 @@ class BrowserController(
         screen = MilaScreen.BROWSER
     }
 
-    fun reload() { currentWebView?.reload() }
+    fun reload() {
+        val tab = activeTab ?: return
+        val view = webViews[tab.id]
+        if (view != null) {
+            view.reload()
+        } else {
+            updateTab(tab.id) { it.copy(loading = true, progress = 0, errorMessage = null) }
+            obtainWebView(tab.id)
+        }
+    }
 
     fun goBack(): Boolean {
         val view = currentWebView ?: return false
@@ -387,29 +411,34 @@ class BrowserController(
         }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
         val view = WebView(activity)
-        view.setBackgroundColor(webSurfaceColor)
-        if (!privateMode && tab.profileId != "personal") {
-            val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-            profileIsolationAvailable = supported
-            if (supported) {
+        if (!privateMode) {
+            val supportsProfiles = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+            profileIsolationAvailable = supportsProfiles
+            if (supportsProfiles) {
                 try {
-                    // Profile must be selected before settings, clients or loadUrl.
+                    // Profile selection must be the first WebView operation.
                     WebViewCompat.setProfile(view, tab.webProfileName)
-                } catch (_: Throwable) { profileIsolationAvailable = false }
-            }
-        } else if (!privateMode) {
-            profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-            if (profileIsolationAvailable) {
-                try { WebViewCompat.setProfile(view, tab.webProfileName) } catch (_: Throwable) { profileIsolationAvailable = false }
+                } catch (error: Throwable) {
+                    profileIsolationAvailable = false
+                    view.destroy()
+                    if (tab.profileId != "personal") {
+                        throw IllegalStateException("The selected profile's isolated WebView store could not be opened", error)
+                    }
+                }
+            } else if (tab.profileId != "personal") {
+                view.destroy()
+                throw IllegalStateException("This Android System WebView does not support isolated profiles")
             }
         }
+        view.setBackgroundColor(webSurfaceColor)
         view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = true
             loadsImagesAutomatically = true
             javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
+            // Preserve user-initiated popup windows used by OAuth and identity providers.
+            setSupportMultipleWindows(true)
             builtInZoomControls = true
             displayZoomControls = false
             allowFileAccess = false
@@ -443,10 +472,6 @@ class BrowserController(
                 if (activeTabId == tabId) addressText = current
             }
 
-            override fun onPageCommitVisible(view: WebView, url: String?) {
-                updateTab(tabId) { it.copy(loading = false, progress = 100, errorMessage = null) }
-            }
-
             override fun onPageFinished(view: WebView, url: String?) {
                 val current = url ?: view.url ?: return
                 val title = view.title?.takeIf { it.isNotBlank() } ?: current
@@ -455,6 +480,12 @@ class BrowserController(
                 }
                 if (!privateMode) recordHistory(current, title, tab.profileId)
                 applyScripts(view, current, tab.profileId)
+                if (showTabPreviews) {
+                    view.post {
+                        val latest = tabs.firstOrNull { it.id == tabId }
+                        if (latest != null && webViews[tabId] === view) capturePreview(view, latest)
+                    }
+                }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -464,8 +495,19 @@ class BrowserController(
             }
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                webViews.remove(tabId)
-                updateTab(tabId) { it.copy(loading = false, errorMessage = "The page renderer stopped. Reload this tab to restore it.") }
+                if (webViews[tabId] === view) webViews.remove(tabId)
+                try {
+                    (view.parent as? android.view.ViewGroup)?.removeView(view)
+                    view.destroy()
+                } catch (_: Throwable) { }
+                updateTab(tabId) {
+                    it.copy(
+                        loading = false,
+                        progress = 0,
+                        webViewGeneration = it.webViewGeneration + 1,
+                        errorMessage = "The page renderer stopped. Reload this tab to restore it."
+                    )
+                }
                 return true
             }
         }
@@ -499,7 +541,22 @@ class BrowserController(
             if (done) toastText = "$numberOfMatches matches"
         }
         webViews[tabId] = view
-        if (tab.url != "about:blank") view.loadUrl(tab.url)
+        if (tab.url != "about:blank") {
+            val listener = object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    v.removeOnAttachStateChangeListener(this)
+                    v.post {
+                        if (webViews[tabId] === view && view.url.isNullOrBlank()) view.loadUrl(tab.url)
+                    }
+                }
+                override fun onViewDetachedFromWindow(v: View) = Unit
+            }
+            view.addOnAttachStateChangeListener(listener)
+            if (view.isAttachedToWindow) {
+                view.removeOnAttachStateChangeListener(listener)
+                view.post { if (webViews[tabId] === view && view.url.isNullOrBlank()) view.loadUrl(tab.url) }
+            }
+        }
         trimWebViewCache()
         return view
     }
