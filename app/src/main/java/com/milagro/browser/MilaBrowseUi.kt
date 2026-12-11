@@ -964,12 +964,31 @@ private fun ScriptsScreen(controller: BrowserController) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             try {
-                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                var displayName = "Imported script.js"
-                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) displayName = cursor.getString(0) ?: displayName
+                val input = context.contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("The selected file could not be opened")
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var tooLarge = false
+                input.use { stream ->
+                    while (true) {
+                        val read = stream.read(buffer)
+                        if (read < 0) break
+                        if (output.size() + read > 512_000) {
+                            tooLarge = true
+                            break
+                        }
+                        output.write(buffer, 0, read)
+                    }
                 }
-                controller.importScript(text, displayName)
+                if (tooLarge) {
+                    controller.notifyToast("JavaScript files must be 512 KB or smaller")
+                } else {
+                    var displayName = "Imported script.js"
+                    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) displayName = cursor.getString(0) ?: displayName
+                    }
+                    controller.importScript(output.toString(Charsets.UTF_8.name()), displayName)
+                }
             } catch (_: Throwable) {
                 controller.notifyToast("Could not read JavaScript file")
             }
