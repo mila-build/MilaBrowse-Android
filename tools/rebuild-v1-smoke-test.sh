@@ -196,13 +196,22 @@ else
 fi
 adb shell screencap -p /sdcard/mila-signin.png || true
 adb pull /sdcard/mila-signin.png "$OUT/signin.png" >/dev/null 2>&1 || true
+# Dismiss the in-app handoff sheet before continuing with the Browser toolbar.
+if grep -q 'text="Not now"' "$OUT/signin.xml"; then
+  tap_node "$OUT/signin.xml" text "Not now"
+  sleep 2
+fi
 
 echo "[8/9] Verify private browsing is entered through the app UI and closes cleanly"
-adb shell am force-stop com.milagro.browser
-adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity >/dev/null
-sleep 3
 dump_ui /sdcard/mila-private-owner.xml "$OUT/private-owner.xml"
-tap_node "$OUT/private-owner.xml" text "Customize"
+if grep -q 'content-desc="Customizations"' "$OUT/private-owner.xml"; then
+  tap_node "$OUT/private-owner.xml" desc "Customizations"
+elif grep -q 'text="Customize"' "$OUT/private-owner.xml"; then
+  tap_node "$OUT/private-owner.xml" text "Customize"
+else
+  echo "Could not find the Browser Customizations action after dismissing the sign-in sheet."
+  exit 1
+fi
 sleep 2
 display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
 display_width="${display_size%x*}"
