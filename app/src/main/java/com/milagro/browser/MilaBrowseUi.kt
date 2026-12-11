@@ -329,7 +329,7 @@ private fun BrowserScreen(controller: BrowserController) {
                 .fillMaxWidth()
                 .background(if (controller.darkMode) Color(0xFF111512) else MilaBackground)
         ) {
-            BrowserWebViewLayer(controller, Modifier.fillMaxSize())
+            BrowserEngineLayer(controller, Modifier.fillMaxSize())
 
             if (isNewTab) {
                 NewTabPage(controller)
@@ -361,7 +361,7 @@ private fun BrowserScreen(controller: BrowserController) {
  * removing the AndroidView and attempting to reattach a released View later.
  */
 @Composable
-private fun BrowserWebViewLayer(
+private fun BrowserEngineLayer(
     controller: BrowserController,
     modifier: Modifier = Modifier
 ) {
@@ -373,7 +373,7 @@ private fun BrowserWebViewLayer(
     ) controller.activeTabId else ""
 
     Box(modifier) {
-        controller.webViewTabIds.toList().forEach { tabId ->
+        controller.browserTabIds.toList().forEach { tabId ->
             val tab = controller.tabs.firstOrNull { it.id == tabId } ?: return@forEach
             val visible = tabId == visibleTabId
             key(tabId, tab.rendererGeneration) {
@@ -1314,7 +1314,7 @@ private fun SiteInfoSheet(controller: BrowserController) {
         Text("Address", fontSize = 12.sp, color = MilaMuted)
         Text(url, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         SettingAction("Clear this site's data", "Cookies and local storage for this origin", Icons.Default.Delete) { controller.clearCurrentSiteData() }
-        SettingAction("Open in browser", "Open the current page outside the in-app WebView", Icons.Default.OpenInBrowser) {
+        SettingAction("Open in browser", "Open the current page outside the Mila Browse", Icons.Default.OpenInBrowser) {
             controller.sheet = MilaSheet.NONE
             controller.openExternal(url)
         }
