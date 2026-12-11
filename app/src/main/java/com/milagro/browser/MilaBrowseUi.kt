@@ -942,15 +942,19 @@ private fun CustomizationsScreen(controller: BrowserController) {
             SectionTitle("Browser layout")
             SettingChoice(controller, "Toolbar size", controller.toolbarDensity, listOf("Compact", "Comfortable")) { controller.updateToolbarDensity(it) }
             SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
-            SectionTitle("Browser actions")
+            SectionTitle("Navigation")
             SettingAction("Tabs and profiles", "", Icons.Default.Tab) { controller.navigateToScreen(MilaScreen.TABS) }
             SettingAction("Bookmarks", "", Icons.Default.Bookmark) { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
             SettingAction("History", "", Icons.Default.History) { controller.navigateToScreen(MilaScreen.HISTORY) }
-            SettingAction("Downloads", "", Icons.Default.Download) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
+            SectionTitle("Page tools")
             SettingAction("Current site", "", Icons.Default.Info) { controller.openSiteInformation() }
             SettingAction("Find in page", "", Icons.Default.FindInPage) { controller.sheet = MilaSheet.FIND_IN_PAGE }
+            SectionTitle("Downloads and scripts")
+            SettingAction("Downloads", "", Icons.Default.Download) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
             SettingAction("User scripts", "", Icons.Default.Code) { controller.navigateToScreen(MilaScreen.SCRIPTS) }
+            SectionTitle("Privacy")
             SettingAction("Private browsing", "", Icons.Default.VisibilityOff) { controller.openPrivateMode() }
+            SectionTitle("Preferences")
             SettingAction("Settings", "", Icons.Default.Settings) { controller.navigateToScreen(MilaScreen.SETTINGS) }
         }
     }
