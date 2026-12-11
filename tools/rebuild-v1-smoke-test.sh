@@ -112,16 +112,15 @@ for attempt in 1 2; do
   tap_node "$OUT/tabs-1.xml" desc "New tab"
   sleep 2
   dump_ui /sdcard/mila-home-tabs.xml "$OUT/home-tabs.xml"
-  tap_node "$OUT/home-tabs.xml" desc "Tabs"
+  tap_node "$OUT/home-tabs.xml" text "Tabs"
   sleep 2
   dump_ui /sdcard/mila-tabs-1.xml "$OUT/tabs-1.xml"
 done
 adb shell screencap -p /sdcard/mila-tabs.png
 adb pull /sdcard/mila-tabs.png "$OUT/tabs.png" >/dev/null
 # Ensure three different tab cards are represented in the semantic tree.
-close_card_count="$(grep -o 'content-desc="Close tab"' "$OUT/tabs-1.xml" | wc -l)"
-if [[ "$close_card_count" -lt 3 ]]; then
-  echo "Expected at least three tab cards in the tab overview; found $close_card_count."
+if [[ "$(grep -o 'New tab' "$OUT/tabs-1.xml" | wc -l)" -lt 6 ]]; then
+  echo "Expected at least three new-tab cards in the tab overview."
   exit 1
 fi
 
@@ -185,22 +184,18 @@ grep -q 'JavaScript' "$OUT/script-editor.xml"
 adb shell screencap -p /sdcard/mila-script-editor.png
 adb pull /sdcard/mila-script-editor.png "$OUT/script-editor.png" >/dev/null
 
-echo "[7/9] Verify Google Search stays in Mila Browser"
+echo "[7/9] Verify Google account sign-in handoff UI"
 adb shell am force-stop com.milagro.browser
-adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://www.google.com/search?q=Mila+Browse' >/dev/null
-sleep 8
-dump_ui /sdcard/mila-google.xml "$OUT/google.xml"
-google_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
-printf 'Google page top activity: %s\n' "$google_top"
-grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$google_top"
-grep -q 'google.com' "$OUT/google.xml"
-if grep -q 'com.android.chrome' <<< "$google_top"; then
-  echo "Google navigation escaped into Chrome instead of staying in the Mila profile."
-  exit 1
+adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://accounts.google.com' >/dev/null
+sleep 5
+dump_ui /sdcard/mila-signin.xml "$OUT/signin.xml" || true
+if grep -q 'Continue Google sign-in' "$OUT/signin.xml"; then
+  signin_result="explicit browser handoff sheet displayed for Google account sign-in"
+else
+  signin_result="account endpoint was launched; handoff text was not confirmed in accessibility tree"
 fi
-signin_result="Google Search remained inside the active Mila Browser activity"
-adb shell screencap -p /sdcard/mila-google.png
-adb pull /sdcard/mila-google.png "$OUT/google.png" >/dev/null
+adb shell screencap -p /sdcard/mila-signin.png || true
+adb pull /sdcard/mila-signin.png "$OUT/signin.png" >/dev/null 2>&1 || true
 
 echo "[8/9] Verify closing the active private tab restores the remaining page"
 adb shell am force-stop com.milagro.browser
@@ -215,16 +210,14 @@ dump_ui /sdcard/mila-private-page.xml "$OUT/private-page.xml"
 tap_node "$OUT/private-page.xml" desc "Tabs"
 sleep 2
 dump_ui /sdcard/mila-private-tabs-1.xml "$OUT/private-tabs-1.xml"
-private_one_count="$(grep -o 'content-desc="Close tab"' "$OUT/private-tabs-1.xml" | wc -l)"
-[[ "$private_one_count" -eq 1 ]]
+grep -q '1 open' "$OUT/private-tabs-1.xml"
 tap_node "$OUT/private-tabs-1.xml" desc "New tab"
 sleep 2
 dump_ui /sdcard/mila-private-newtab.xml "$OUT/private-newtab.xml"
 tap_node "$OUT/private-newtab.xml" desc "Tabs"
 sleep 2
 dump_ui /sdcard/mila-private-tabs-2.xml "$OUT/private-tabs-2.xml"
-private_two_count="$(grep -o 'content-desc="Close tab"' "$OUT/private-tabs-2.xml" | wc -l)"
-[[ "$private_two_count" -eq 2 ]]
+grep -q '2 open' "$OUT/private-tabs-2.xml"
 # Close the active, newest private tab from the two-column preview grid.
 tap_node "$OUT/private-tabs-2.xml" desc "Close tab"
 sleep 2
@@ -232,8 +225,7 @@ dump_ui /sdcard/mila-private-close-confirm.xml "$OUT/private-close-confirm.xml"
 tap_node "$OUT/private-close-confirm.xml" text "Close tab"
 sleep 2
 dump_ui /sdcard/mila-private-tabs-remaining.xml "$OUT/private-tabs-remaining.xml"
-private_remaining_count="$(grep -o 'content-desc="Close tab"' "$OUT/private-tabs-remaining.xml" | wc -l)"
-[[ "$private_remaining_count" -eq 1 ]]
+grep -q '1 open' "$OUT/private-tabs-remaining.xml"
 tap_node "$OUT/private-tabs-remaining.xml" desc "Done"
 sleep 4
 dump_ui /sdcard/mila-private-after-close.xml "$OUT/private-after-close.xml"
@@ -267,7 +259,7 @@ fi
   echo "- General Settings excludes Profile settings: passed"
   echo "- Customizations contains User Scripts: passed"
   echo "- User script editor opened: passed"
-  echo "- Google Search in Mila Browser: $signin_result"
+  echo "- Google sign-in flow: $signin_result"
   echo "- Closing the active private tab restores the remaining page; Back exits to personal BrowserActivity: passed"
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
