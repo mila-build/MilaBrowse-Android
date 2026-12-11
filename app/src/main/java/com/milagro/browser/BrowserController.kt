@@ -127,6 +127,7 @@ class BrowserController(
             createTabInternal("private", "about:blank", true, "private")
         } else {
             loadPreferences()
+            deletePendingProfileStores()
             loadProfiles()
             loadTabs()
             loadCollections()
@@ -332,7 +333,15 @@ class BrowserController(
         tabs.removeAll { it.profileId == id }
         profiles.removeAll { it.id == id }
         if (profileIsolationAvailable) {
-            try { ProfileStore.getInstance().deleteProfile(profile.webProfileName) } catch (_: Throwable) { }
+            try {
+                ProfileStore.getInstance().deleteProfile(profile.webProfileName)
+            } catch (_: Throwable) {
+                // AndroidX WebKit refuses deletion while the Profile object is loaded.
+                // Queue removal for the next process start, before any profile is opened.
+                val pending = (prefs.getStringSet("pending_profile_deletes", emptySet()) ?: emptySet()).toMutableSet()
+                pending.add(profile.webProfileName)
+                prefs.edit().putStringSet("pending_profile_deletes", pending).apply()
+            }
         }
         if (activeProfileId == id) activeProfileId = profiles.first().id
         if (tabs.none { it.profileId == activeProfileId }) {
@@ -1060,13 +1069,6 @@ class BrowserController(
         return base + query
     }
 
-    private fun matchesPattern(pattern: String, host: String): Boolean {
-        val value = pattern.trim()
-        if (value.isBlank() || value == "*://*/*" || value == "<all_urls>") return true
-        val domain = value.substringAfter("://", value).substringBefore('/').removePrefix("*.")
-        return host == domain || host.endsWith("." + domain)
-    }
-
     private fun originOf(url: String): String = try {
         val uri = Uri.parse(url)
         if ((uri.scheme == "http" || uri.scheme == "https") && !uri.host.isNullOrBlank()) {
@@ -1132,6 +1134,19 @@ class BrowserController(
         accentStrength = prefs.getString("accentStrength", "Strong") ?: "Strong"
         paletteIndex = prefs.getInt("paletteIndex", 0).coerceIn(0, milaPalettes.lastIndex)
         toolbarDensity = prefs.getString("toolbarDensity", "Compact") ?: "Compact"
+    }
+
+    private fun deletePendingProfileStores() {
+        val pending = (prefs.getStringSet("pending_profile_deletes", emptySet()) ?: emptySet()).toMutableSet()
+        if (pending.isEmpty()) return
+        val remaining = pending.toMutableSet()
+        pending.forEach { name ->
+            try {
+                ProfileStore.getInstance().deleteProfile(name)
+                remaining.remove(name)
+            } catch (_: Throwable) { }
+        }
+        prefs.edit().putStringSet("pending_profile_deletes", remaining).apply()
     }
 
     private fun loadProfiles() {
