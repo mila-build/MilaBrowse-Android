@@ -140,9 +140,7 @@ internal fun matchesUserScriptPattern(matchPattern: String, rawUrl: String): Boo
         pathPattern.forEach { character ->
             if (character == '*') append(".*") else append(Regex.escape(character.toString()))
         }
-        append('
-}
-)
+        append(36.toChar())
     }
     return Regex(regex).matches(path)
 }
