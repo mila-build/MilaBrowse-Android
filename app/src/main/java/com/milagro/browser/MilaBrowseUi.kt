@@ -246,6 +246,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     when (controller.sheet) {
                         MilaSheet.SITE_PERMISSION -> controller.denySitePermission()
                         MilaSheet.CLOSE_TAB -> controller.cancelCloseTab()
+                        MilaSheet.SETTING_CHOICE -> controller.dismissSettingChoice()
                         else -> controller.sheet = MilaSheet.NONE
                     }
                 },
@@ -878,7 +879,7 @@ private fun SettingsScreen(controller: BrowserController) {
         ScreenHeader("Settings", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             SectionTitle("Search")
-            SettingChoice("Search engine", controller.searchEngine, listOf("Google", "Bing", "DuckDuckGo", "Brave")) { controller.updateSearchEngine(it) }
+            SettingChoice(controller, "Search engine", controller.searchEngine, listOf("Google", "Bing", "DuckDuckGo", "Brave")) { controller.updateSearchEngine(it) }
             SectionTitle("Privacy")
             SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
             SettingAction("Current site data", "", Icons.Default.Security) { controller.openSiteInformation() }
@@ -918,9 +919,9 @@ private fun CustomizationsScreen(controller: BrowserController) {
                     }
                 }
             }
-            SettingChoice("Accent strength", controller.accentStrength, listOf("Soft", "Medium", "Strong")) { controller.updateAccentStrength(it) }
+            SettingChoice(controller, "Accent strength", controller.accentStrength, listOf("Soft", "Medium", "Strong")) { controller.updateAccentStrength(it) }
             SectionTitle("Browser layout")
-            SettingChoice("Toolbar size", controller.toolbarDensity, listOf("Compact", "Comfortable")) { controller.updateToolbarDensity(it) }
+            SettingChoice(controller, "Toolbar size", controller.toolbarDensity, listOf("Compact", "Comfortable")) { controller.updateToolbarDensity(it) }
             SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
             SectionTitle("Browser actions")
             SettingAction("Tabs and profiles", "", Icons.Default.Tab) { controller.navigateToScreen(MilaScreen.TABS) }
@@ -1134,11 +1135,38 @@ private fun SharedSheetContent(controller: BrowserController) {
         MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
         MilaSheet.FIND_IN_PAGE -> FindSheet(controller)
         MilaSheet.PROFILE_EDITOR -> ProfileEditorSheet(controller)
+        MilaSheet.SETTING_CHOICE -> SettingChoiceSheet(controller)
         MilaSheet.NONE -> Unit
     }
 }
 
 
+
+@Composable
+private fun SettingChoiceSheet(controller: BrowserController) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(controller.settingChoiceTitle, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        controller.settingChoiceOptions.forEach { option ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(13.dp))
+                    .clickable { controller.selectSettingChoice(option) }
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(option, Modifier.weight(1f), fontSize = 14.sp)
+                if (option == controller.settingChoiceCurrent) {
+                    Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun SiteInfoSheet(controller: BrowserController) {
@@ -1284,35 +1312,25 @@ private fun SettingSwitch(
 
 @Composable
 private fun SettingChoice(
+    controller: BrowserController,
     title: String,
     current: String,
     options: List<String>,
     onSelect: (String) -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(15.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .clickable { expanded = true }
+            .clickable { controller.openSettingChoice(title, current, options, onSelect) }
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Box {
-            TextButton(onClick = { expanded = true }) {
-                Text(current)
-                Icon(Icons.Default.ExpandMore, null)
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                options.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option) },
-                        onClick = { onSelect(option); expanded = false }
-                    )
-                }
-            }
+        TextButton(onClick = { controller.openSettingChoice(title, current, options, onSelect) }) {
+            Text(current)
+            Icon(Icons.Default.ExpandMore, null)
         }
     }
 }
