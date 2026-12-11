@@ -43,6 +43,28 @@ wait_for_ui_text() {
   return 1
 }
 
+wait_for_keyboard_visible() {
+  local started ended elapsed state=""
+  started="$(date +%s%3N)"
+  for attempt in $(seq 1 30); do
+    state="$(adb shell dumpsys input_method 2>/dev/null || true)"
+    if grep -Eiq 'mInputShown=true|mShowRequested=true|mShowInputRequested=true|isInputViewShown=true' <<< "$state"; then
+      ended="$(date +%s%3N)"
+      elapsed=$((ended - started))
+      echo "Software keyboard shown in ${elapsed}ms"
+      if (( elapsed > 3000 )); then
+        echo "Keyboard initialization exceeded the 3000ms acceptance threshold."
+        return 1
+      fi
+      return 0
+    fi
+    sleep 0.1
+  done
+  printf '%s\n' "$state" > "$OUT/input-method-state.txt"
+  echo "The Android IME did not report a visible keyboard within 3 seconds."
+  return 1
+}
+
 assert_not_black_screen() {
   local image="$1" label="$2"
   python3 - "$image" "$label" <<'PY'
@@ -206,7 +228,7 @@ echo "[3/9] Verify keyboard, search submission and persisted page navigation"
 center="$(find_center "$OUT/home.xml" text "Search or enter address")"
 read -r sx sy <<< "$center"
 adb shell input tap "$sx" "$sy"
-sleep 2
+wait_for_keyboard_visible
 adb shell input text 'http://127.0.0.1:8765/search-target.html'
 adb shell input keyevent 66
 wait_for_saved_url "search-target.html" "render-target"
