@@ -107,9 +107,9 @@ internal class MilaGeckoTabView(
         session.setPermissionDelegate(object : GeckoSession.PermissionDelegate {
             override fun onAndroidPermissionsRequest(
                 session: GeckoSession,
-                permissions: Array<String>,
+                permissions: Array<out String>?,
                 callback: GeckoSession.PermissionDelegate.Callback
-            ) = onAndroidPermissionsRequest(permissions, callback)
+            ) = onAndroidPermissionsRequest(permissions.orEmpty().toTypedArray(), callback)
 
             override fun onContentPermissionRequest(
                 session: GeckoSession,
@@ -133,7 +133,8 @@ internal class MilaGeckoTabView(
         })
 
         MilaGeckoRuntime.ensureScriptsExtension(context).accept(
-            { extension ->
+            { maybeExtension ->
+                val extension = maybeExtension ?: return@accept
                 try {
                     if (privateMode) {
                         runtime.webExtensionController.setAllowedInPrivateBrowsing(extension, true)
@@ -149,8 +150,6 @@ internal class MilaGeckoTabView(
                                 if (nativeApp != MilaGeckoRuntime.SCRIPT_NATIVE_APP) return GeckoResult.fromValue(JSONArray())
                                 val request = message as? JSONObject ?: return GeckoResult.fromValue(JSONArray())
                                 val requestedUrl = request.optString("url")
-                                // The extension is trusted, but do not let a stale or forged
-                                // frame URL receive scripts for a different page in this tab.
                                 if (requestedUrl != currentUrl) return GeckoResult.fromValue(JSONArray())
                                 return GeckoResult.fromValue(getUserScripts(currentUrl))
                             }
