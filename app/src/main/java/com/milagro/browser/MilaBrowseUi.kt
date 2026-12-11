@@ -326,7 +326,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
 private fun BrowserScreen(controller: BrowserController) {
     var profileFailure by remember(controller.activeTabId, controller.activeTab?.webViewGeneration) { mutableStateOf<String?>(null) }
     val tab = controller.activeTab
-    if (tab == null || tab.url == "about:blank") {
+    if (tab == null || (tab.url == "about:blank" && !tab.isPopup)) {
         NewTabPage(controller)
         return
     }
