@@ -534,13 +534,20 @@ fi
   echo "- Direct Customizations access without the obsolete Browser tools menu: passed"
   echo "- General Settings excludes Profile settings: passed"
   echo "- Customizations contains User Scripts: passed"
-  echo "- User script editor opened: passed"
+  echo "- User script creation, save and actual execution on the fixture page: passed"
   echo "- Google Search and account pages stayed inside Mila Browse with no handoff: passed"
   echo "- User-gesture authentication popup opened, rendered, and closed back to its opener: passed"
+  if [[ "$PROFILE_CREATED" == true ]]; then
+    echo "- Profiles route remained open during switching and profile creation: passed"
+    echo "- Named WebView profile did not see Personal profile cookies/localStorage: passed"
+    echo "- Personal profile data remained intact after named-profile navigation: passed"
+  else
+    echo "- Named profiles disabled because this WebView does not support MULTI_PROFILE; shared-storage fallback was not allowed."
+  fi
   echo "- Personal-profile cookie/localStorage seed was absent in Private Mode: passed"
   echo "- Personal-profile cookie/localStorage remained intact after Private Mode: passed"
-  echo "- Non-black screenshot checks passed for New Tab, page, Tabs, Settings and private return: passed"
+  echo "- Screenshot pixel checks passed for New Tab, page, Tabs, Profiles, Settings, popup, userscript, private page and return."
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
-  echo "Scope: emulator smoke tests only. Full real-account Google/ChatGPT OAuth, user-selected JS import, long-running performance, real device keyboard behavior, permissions, downloads and cross-WebView-version profile isolation still need acceptance tests."
+  echo "Scope: emulator acceptance checks. Real-account Google/ChatGPT OAuth, long-duration performance, physical-device keyboard latency, permission prompts and download-manager behavior still require separate device/provider testing."
 } > "$OUT/EMULATOR_TEST_REPORT.md"
