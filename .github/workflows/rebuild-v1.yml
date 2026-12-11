@@ -74,39 +74,12 @@ jobs:
           unzip -q "$RUNNER_TEMP/gradle-9.6.0-bin.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-9.6.0/bin" >> "$GITHUB_PATH"
 
-      - name: Generate Gradle Wrapper
-        shell: bash
-        run: |
-          set -euo pipefail
-          gradle wrapper --gradle-version 9.6.0 --distribution-type bin
-          chmod +x gradlew
-          ./gradlew --version
-
-      - name: Commit Gradle Wrapper for Android Studio
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if [[ -n "$(git status --porcelain -- gradlew gradlew.bat gradle/wrapper)" ]]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add gradlew gradlew.bat gradle/wrapper
-            git commit -m "build: add verified Gradle 9.6 wrapper"
-            # The branch may advance while Gradle is being configured. Rebase the
-            # wrapper commit on the latest main before pushing to avoid stale-checkout
-            # non-fast-forward failures.
-            git fetch origin main
-            git rebase origin/main
-            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
-          fi
-
       - name: Compile, lint and run unit tests
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p rebuild-output
-          ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:lintDebug :app:testDebugUnitTest 2>&1 | tee rebuild-output/gradle-build.log
+          gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest 2>&1 | tee rebuild-output/gradle-build.log
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           unzip -t "$APK" > rebuild-output/APK_ZIP_TEST.txt
@@ -114,6 +87,15 @@ jobs:
           grep -q "package: name='com.milagro.browser' versionCode='45' versionName='0.43.0'" rebuild-output/APK_BADGING.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > rebuild-output/APK_SIGNATURE.txt
           sha256sum "$APK" > rebuild-output/APK_SHA256.txt
+          RELEASE_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -s "$RELEASE_APK"
+          RELEASE_SIZE_BYTES="$(stat -c '%s' "$RELEASE_APK")"
+          if (( RELEASE_SIZE_BYTES > 15000000 )); then
+            echo "Release APK exceeds the 15,000,000-byte limit: $RELEASE_SIZE_BYTES bytes"
+            exit 1
+          fi
+          unzip -t "$RELEASE_APK" > rebuild-output/release-apk-zip-test.txt
+          sha256sum "$RELEASE_APK" > rebuild-output/release-apk-sha256.txt
           {
             echo "# Mila Browse v0.43.0 build result"
             echo
@@ -122,8 +104,11 @@ jobs:
             echo "- Unit test task: passed"
             echo "- Package: com.milagro.browser"
             echo "- Version: 0.43.0 (versionCode 45)"
-            echo "- APK bytes: $(stat -c '%s' "$APK")"
+            echo "- Debug APK bytes: $(stat -c '%s' "$APK")"
+            echo "- Unsigned release APK bytes: $RELEASE_SIZE_BYTES"
+            echo "- Release APK size limit: 15,000,000 bytes"
             cat rebuild-output/APK_SHA256.txt
+            cat rebuild-output/release-apk-sha256.txt
           } > rebuild-output/BUILD_REPORT.md
 
       - name: Upload debug APK and Gradle evidence
@@ -133,6 +118,7 @@ jobs:
           name: MilaBrowse-v0.43.0-debug-build
           path: |
             app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release-unsigned.apk
             app/build/reports/lint-results-debug.html
             app/build/test-results/testDebugUnitTest/**
             rebuild-output/**

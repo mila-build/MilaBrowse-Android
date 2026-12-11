@@ -168,6 +168,11 @@ jobs:
           set -euo pipefail
           ./gradlew --no-daemon --stacktrace :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk release-output/MilaBrowse-v0.43.0-release-signed.apk
+          APK_SIZE_BYTES="$(stat -c '%s' release-output/MilaBrowse-v0.43.0-release-signed.apk)"
+          if (( APK_SIZE_BYTES > 15000000 )); then
+            echo "Signed release APK exceeds the 15,000,000-byte limit: $APK_SIZE_BYTES bytes"
+            exit 1
+          fi
           unzip -t release-output/MilaBrowse-v0.43.0-release-signed.apk > release-output/APK_ZIP_TEST.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release-output/MilaBrowse-v0.43.0-release-signed.apk > release-output/APK_BADGING.txt
           grep -q "package: name='com.milagro.browser' versionCode='45' versionName='0.43.0'" release-output/APK_BADGING.txt
@@ -183,13 +188,14 @@ jobs:
             echo "- Android API 29 and API 35 smoke tests: passed"
             echo "- APK signature verification: passed"
             echo "- Signing key: newly generated RSA 4096-bit key, valid for 25 years"
-            echo "- APK bytes: $(stat -c '%s' release-output/MilaBrowse-v0.43.0-release-signed.apk)"
+            echo "- APK bytes: $APK_SIZE_BYTES"
+            echo "- APK size limit: 15,000,000 bytes"
             cat release-output/SHA256SUMS.txt
             echo
             echo "This APK is signed with a new certificate. It is a clean-install release and cannot update the unavailable previous signing identity."
           } > release-output/RELEASE_REPORT.md
 
-      - name: Publish the signed APK and encrypted key backup to the private GitHub release
+      - name: Publish APK and public verification files to the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -197,9 +203,9 @@ jobs:
           set -euo pipefail
           TAG="v0.43.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG"               release-output/MilaBrowse-v0.43.0-release-signed.apk               release-output/SHA256SUMS.txt               release-output/MilaBrowse-v0.43.0-signing-certificate.pem               release-output/MilaBrowse-v0.43.0-signing-key.p12               --clobber
+            gh release upload "$TAG"               release-output/MilaBrowse-v0.43.0-release-signed.apk               release-output/SHA256SUMS.txt               release-output/MilaBrowse-v0.43.0-signing-certificate.pem               --clobber
           else
-            gh release create "$TAG"               release-output/MilaBrowse-v0.43.0-release-signed.apk#MilaBrowse-v0.43.0-release-signed.apk               release-output/SHA256SUMS.txt               release-output/MilaBrowse-v0.43.0-signing-certificate.pem               release-output/MilaBrowse-v0.43.0-signing-key.p12               --title "Mila Browse v0.43.0"               --notes-file release-output/RELEASE_REPORT.md
+            gh release create "$TAG"               release-output/MilaBrowse-v0.43.0-release-signed.apk#MilaBrowse-v0.43.0-release-signed.apk               release-output/SHA256SUMS.txt               release-output/MilaBrowse-v0.43.0-signing-certificate.pem               --title "Mila Browse v0.43.0"               --notes-file release-output/RELEASE_REPORT.md
           fi
 
       - name: Back up owner recovery materials privately
