@@ -160,40 +160,42 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
           test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
 
-      - name: Restore signing material in the isolated runner
+      - name: Restore signing material from masked GitHub Actions secrets
         env:
-          GH_TOKEN: ${{ github.token }}
+          MILA_SIGNING_KEYSTORE_BASE64: ${{ secrets.MILA_SIGNING_KEYSTORE_BASE64 }}
+          MILA_SIGNING_STORE_PASSWORD: ${{ secrets.MILA_SIGNING_STORE_PASSWORD }}
+          MILA_SIGNING_KEY_ALIAS: ${{ secrets.MILA_SIGNING_KEY_ALIAS }}
+          MILA_SIGNING_KEY_PASSWORD: ${{ secrets.MILA_SIGNING_KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v0.43.0"
-          RECOVERY_ASSET="MilaBrowse-v0.43.0-signing-recovery-corrected.zip"
-          CERTIFICATE_ASSET="MilaBrowse-v0.43.0-signing-certificate.pem"
-          DOWNLOAD_DIR="$RUNNER_TEMP/mila-signing-download"
-          RECOVERY_DIR="$RUNNER_TEMP/mila-signing-recovery"
-          mkdir -p "$DOWNLOAD_DIR" "$RECOVERY_DIR"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$RECOVERY_ASSET" --dir "$DOWNLOAD_DIR"
-          RECOVERY_ZIP="$DOWNLOAD_DIR/$RECOVERY_ASSET"
-          test -s "$RECOVERY_ZIP"
-          # Keep the update-signing recovery archive only in this private repository for future releases.
-          # It is never copied into the APK, release report, or uploaded build artifacts.
-          unzip -q "$RECOVERY_ZIP" -d "$RECOVERY_DIR"
-          rm -f "$RECOVERY_ZIP"
-          KEYSTORE="$(find "$RECOVERY_DIR" -type f -name 'MilaBrowse-v0.43.0-signing-key.p12' -print -quit)"
-          PASSWORD_FILE="$(find "$RECOVERY_DIR" -type f -name 'KEYSTORE_PASSWORD.txt' -print -quit)"
-          ALIAS_FILE="$(find "$RECOVERY_DIR" -type f -name 'KEY_ALIAS.txt' -print -quit)"
-          test -s "$KEYSTORE" && test -s "$PASSWORD_FILE" && test -s "$ALIAS_FILE"
-          KEY_PASSWORD="$(cat "$PASSWORD_FILE")"
-          KEY_ALIAS="$(cat "$ALIAS_FILE")"
-          test -n "$KEY_PASSWORD" && test -n "$KEY_ALIAS"
-          echo "::add-mask::$KEY_PASSWORD"
-          echo "::add-mask::$KEY_ALIAS"
-          keytool -list -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$KEY_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
-          mkdir -p release-output
+          for value in "$MILA_SIGNING_KEYSTORE_BASE64" "$MILA_SIGNING_STORE_PASSWORD" "$MILA_SIGNING_KEY_ALIAS" "$MILA_SIGNING_KEY_PASSWORD"; do
+            if [[ -z "$value" ]]; then
+              echo "A required release-signing GitHub Actions secret is missing." >&2
+              exit 1
+            fi
+          done
+          KEY_DIR="$RUNNER_TEMP/mila-signing"
+          mkdir -p "$KEY_DIR" release-output
+          KEYSTORE="$KEY_DIR/MilaBrowse-v0.43.0-signing-key.p12"
+          CERTIFICATE="$KEY_DIR/certificate.pem"
+          printf '%s' "$MILA_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          echo "::add-mask::$MILA_SIGNING_STORE_PASSWORD"
+          echo "::add-mask::$MILA_SIGNING_KEY_ALIAS"
+          echo "::add-mask::$MILA_SIGNING_KEY_PASSWORD"
+          keytool -list -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$MILA_SIGNING_STORE_PASSWORD" -alias "$MILA_SIGNING_KEY_ALIAS" >/dev/null
+          keytool -exportcert -rfc -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$MILA_SIGNING_STORE_PASSWORD" -alias "$MILA_SIGNING_KEY_ALIAS" -file "$CERTIFICATE"
+          ACTUAL_FINGERPRINT="$(openssl x509 -in "$CERTIFICATE" -noout -fingerprint -sha256 | sed 's/.*=//;s/://g' | tr '[:lower:]' '[:upper:]')"
+          EXPECTED_FINGERPRINT="D51E4271E1BE6B06BB0146DDE7BFC83BA926F48B06B5329BD53B7CB353696BD7"
+          if [[ "$ACTUAL_FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]]; then
+            echo "Configured signing secret does not match the current v0.43.0 APK signer. No APK was signed." >&2
+            exit 1
+          fi
           echo "MILA_RELEASE_KEYSTORE_FILE=$KEYSTORE" >> "$GITHUB_ENV"
-          echo "MILA_RELEASE_KEYSTORE_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
-          echo "MILA_RELEASE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "MILA_RELEASE_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "MILA_RELEASE_KEYSTORE_PASSWORD=$MILA_SIGNING_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "MILA_RELEASE_KEY_ALIAS=$MILA_SIGNING_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "MILA_RELEASE_KEY_PASSWORD=$MILA_SIGNING_KEY_PASSWORD" >> "$GITHUB_ENV"
+
       - name: Build and verify signed release APK
         shell: bash
         run: |
@@ -239,7 +241,7 @@ jobs:
           if [[ -n "${MILA_RELEASE_KEYSTORE_FILE:-}" && -f "$MILA_RELEASE_KEYSTORE_FILE" ]]; then
             if command -v shred >/dev/null 2>&1; then shred -u "$MILA_RELEASE_KEYSTORE_FILE" || rm -f "$MILA_RELEASE_KEYSTORE_FILE"; else rm -f "$MILA_RELEASE_KEYSTORE_FILE"; fi
           fi
-          rm -rf "$RUNNER_TEMP/mila-signing-download" "$RUNNER_TEMP/mila-signing-recovery"
+          rm -rf "$RUNNER_TEMP/mila-signing"
           {
             echo "MILA_RELEASE_KEYSTORE_FILE="
             echo "MILA_RELEASE_KEYSTORE_PASSWORD="
