@@ -319,6 +319,25 @@ class BrowserController(
         switchProfile(id)
     }
 
+    fun openProfileEditor(profile: BrowserProfile? = null) {
+        if (privateMode || !profileIsolationAvailable) return
+        profileEditorId = profile?.id
+        profileDraftName = profile?.name.orEmpty()
+        profileDraftAccent = if (profile == null) paletteIndex else {
+            milaPalettes.indexOfFirst { it.color.toInt() == profile.accent }.coerceAtLeast(0)
+        }
+        sheet = MilaSheet.PROFILE_EDITOR
+    }
+
+    fun saveProfileDraft() {
+        val color = milaPalettes[profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
+        val id = profileEditorId
+        if (id == null) createProfile(profileDraftName, color)
+        else updateProfile(id, profileDraftName, color)
+        profileEditorId = null
+        sheet = MilaSheet.NONE
+    }
+
     fun updateProfile(id: String, name: String, accent: Int) {
         val index = profiles.indexOfFirst { it.id == id }
         if (index < 0) return
