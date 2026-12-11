@@ -60,7 +60,7 @@ enum class MilaScreen {
 }
 
 enum class MilaSheet {
-    NONE, SITE_INFO, SITE_PERMISSION, FIND_IN_PAGE, CLOSE_TAB
+    NONE, SITE_INFO, GOOGLE_SIGN_IN, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB
 }
 
 data class MilaPalette(
