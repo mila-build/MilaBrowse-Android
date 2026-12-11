@@ -535,12 +535,28 @@ adb pull /sdcard/mila-private-after-close.png "$OUT/private-after-close.png" >/d
 private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'Private activity after closing a tab: %s\n' "$private_top"
 grep -q 'PrivateBrowserActivity' <<< "$private_top"
-# With the original page restored, one Back should exit private mode to personal browsing.
+
+# Seed persistent web storage inside this private session. A second private session
+# must not inherit this cookie/localStorage state.
+adb shell am start -W -n com.milagro.browser/.browser.PrivateBrowserActivity --es start_url 'http://127.0.0.1:8765/storage-set.html' >/dev/null
+wait_for_ui_text "PERSONAL_STORAGE_READY" "private-session-seed"
+
 dump_ui /sdcard/mila-private-close-toolbar.xml "$OUT/private-close-toolbar.xml"
 tap_node "$OUT/private-close-toolbar.xml" desc "Close private mode"
 sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
-printf 'After private Back: %s\n' "$owner_top"
+printf 'After explicit private close: %s\n' "$owner_top"
+grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
+
+# Re-enter Private Mode as a brand-new activity/process session. The startup wipe
+# must run before the initial WebView is created and leave the previous seed absent.
+adb shell am start -W -n com.milagro.browser/.browser.PrivateBrowserActivity --es start_url 'http://127.0.0.1:8765/storage-check.html' >/dev/null
+wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "private-session-after-reentry"
+dump_ui /sdcard/mila-private-second-close.xml "$OUT/private-second-close.xml"
+tap_node "$OUT/private-second-close.xml" desc "Close private mode"
+sleep 4
+owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
+printf 'After second private close: %s\n' "$owner_top"
 grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
 adb shell screencap -p /sdcard/mila-owner-after-private.png
 adb pull /sdcard/mila-owner-after-private.png "$OUT/owner-after-private.png" >/dev/null
@@ -575,7 +591,8 @@ fi
   else
     echo "- Named profiles disabled because this WebView does not support MULTI_PROFILE; shared-storage fallback was not allowed."
   fi
-  echo "- Explicit Close Private Mode toolbar action returned to the personal BrowserActivity: passed"
+  echo "- Explicit Close Private Mode toolbar action returned to the personal BrowserActivity: passed
+  echo "- Website cookies and storage seeded in one private session were absent on the next private-session entry: passed"
   echo "- Personal-profile cookie/localStorage seed was absent in Private Mode: passed"
   echo "- Personal-profile cookie/localStorage remained intact after Private Mode: passed"
   echo "- Screenshot pixel checks passed for New Tab, page, Tabs, Profiles, Settings, popup, userscript, private page and return."
