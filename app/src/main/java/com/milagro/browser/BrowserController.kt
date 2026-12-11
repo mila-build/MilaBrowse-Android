@@ -787,23 +787,9 @@ class BrowserController(
         toastText = "Imported"
     }
 
-    private fun applyScripts(view: WebView, url: String, profileId: String) {
-        val host = Uri.parse(url).host?.lowercase().orEmpty()
-        if (host == "accounts.google.com" || host.endsWith(".accounts.google.com")) return
-
-        val effectiveProfileId = if (privateMode) privateSourceProfileId else profileId
-        scripts.filter {
-            it.enabled &&
-                (it.profileId == effectiveProfileId || it.profileId == "global") &&
-                (!privateMode || it.allowPrivate) &&
-                UserScriptMatcher.matches(it.matchPattern, url)
-        }.forEach { script ->
-            // evaluateJavascript accepts source text directly. Use actual line breaks;
-            // escaped backslash-n tokens in the previous wrapper produced invalid JS.
-            val wrapped = "(function(){try{\n" + script.source +
-                "\n}catch(error){console.error('Mila user script',error);}})();"
-            view.evaluateJavascript(wrapped, null)
-        }
+    private fun applyScripts(view: MilaGeckoTabView, url: String, profileId: String) {
+        // Scripts will be sent through the tab-scoped Mila Gecko WebExtension bridge.
+        // No page script is evaluated from the Android application process.
     }
 
     private fun showAndroidFilePicker(
