@@ -11,6 +11,9 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebResponse
+import org.mozilla.geckoview.WebExtension
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Browser tab surface backed by GeckoView. A tab owns one GeckoSession; the
@@ -33,7 +36,8 @@ internal class MilaGeckoTabView(
     private val onContentPermissionRequest: (GeckoSession.PermissionDelegate.ContentPermission) -> GeckoResult<Int>?,
     private val onAndroidPermissionsRequest: (Array<String>, GeckoSession.PermissionDelegate.Callback) -> Unit,
     private val onMediaPermissionRequest: (String, Array<GeckoSession.PermissionDelegate.MediaSource>?, Array<GeckoSession.PermissionDelegate.MediaSource>?, GeckoSession.PermissionDelegate.MediaCallback) -> Unit,
-    private val onFilePrompt: (GeckoSession.PromptDelegate.FilePrompt) -> GeckoResult<GeckoSession.PromptDelegate.PromptResponse>?
+    private val onFilePrompt: (GeckoSession.PromptDelegate.FilePrompt) -> GeckoResult<GeckoSession.PromptDelegate.PromptResponse>?,
+    private val getUserScripts: (String) -> JSONArray
 ) : FrameLayout(context) {
     private val geckoView = GeckoView(context)
     val session: GeckoSession = GeckoSession(
@@ -128,6 +132,36 @@ internal class MilaGeckoTabView(
                 prompt: GeckoSession.PromptDelegate.FilePrompt
             ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? = onFilePrompt(prompt)
         })
+
+        MilaGeckoRuntime.ensureScriptsExtension(context).accept(
+            { extension ->
+                try {
+                    if (privateMode) {
+                        runtime.webExtensionController.setAllowedInPrivateBrowsing(extension, true)
+                    }
+                    session.getWebExtensionController().setMessageDelegate(
+                        extension,
+                        object : WebExtension.MessageDelegate {
+                            override fun onMessage(
+                                nativeApp: String,
+                                message: Any,
+                                sender: WebExtension.MessageSender
+                            ): GeckoResult<Any>? {
+                                if (nativeApp != MilaGeckoRuntime.SCRIPT_NATIVE_APP) return GeckoResult.fromValue(JSONArray())
+                                val request = message as? JSONObject ?: return GeckoResult.fromValue(JSONArray())
+                                val requestedUrl = request.optString("url")
+                                // The extension is trusted, but do not let a stale or forged
+                                // frame URL receive scripts for a different page in this tab.
+                                if (requestedUrl != currentUrl) return GeckoResult.fromValue(JSONArray())
+                                return GeckoResult.fromValue(getUserScripts(currentUrl))
+                            }
+                        },
+                        MilaGeckoRuntime.SCRIPT_NATIVE_APP
+                    )
+                } catch (_: Throwable) { }
+            },
+            { _ -> }
+        )
 
         session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
