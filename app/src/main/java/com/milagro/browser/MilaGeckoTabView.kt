@@ -6,6 +6,7 @@ import android.widget.FrameLayout
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
@@ -27,7 +28,12 @@ internal class MilaGeckoTabView(
     private val onNavigationChanged: (Boolean, Boolean) -> Unit,
     private val onExternalNavigation: (String) -> Unit,
     private val onExternalResponse: (WebResponse) -> Unit,
-    private val onRendererCrashed: () -> Unit
+    private val onRendererCrashed: () -> Unit,
+    private val onNewSession: (String) -> GeckoResult<GeckoSession>?,
+    private val onContentPermissionRequest: (GeckoSession.PermissionDelegate.ContentPermission) -> GeckoResult<Int>?,
+    private val onAndroidPermissionsRequest: (Array<String>, GeckoSession.PermissionDelegate.Callback) -> Unit,
+    private val onMediaPermissionRequest: (String, Array<GeckoSession.PermissionDelegate.MediaSource>?, Array<GeckoSession.PermissionDelegate.MediaSource>?, GeckoSession.PermissionDelegate.MediaCallback) -> Unit,
+    private val onFilePrompt: (GeckoSession.PromptDelegate.FilePrompt) -> GeckoResult<GeckoSession.PromptDelegate.PromptResponse>?
 ) : FrameLayout(context) {
     private val geckoView = GeckoView(context)
     val session: GeckoSession = GeckoSession(
@@ -90,6 +96,37 @@ internal class MilaGeckoTabView(
                 canGoForward = value
                 onNavigationChanged(canGoBack, canGoForward)
             }
+
+            override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? =
+                onNewSession(uri)
+        })
+
+        session.setPermissionDelegate(object : GeckoSession.PermissionDelegate {
+            override fun onAndroidPermissionsRequest(
+                session: GeckoSession,
+                permissions: Array<String>,
+                callback: GeckoSession.PermissionDelegate.Callback
+            ) = onAndroidPermissionsRequest(permissions, callback)
+
+            override fun onContentPermissionRequest(
+                session: GeckoSession,
+                perm: GeckoSession.PermissionDelegate.ContentPermission
+            ): GeckoResult<Int>? = onContentPermissionRequest(perm)
+
+            override fun onMediaPermissionRequest(
+                session: GeckoSession,
+                uri: String,
+                video: Array<GeckoSession.PermissionDelegate.MediaSource>?,
+                audio: Array<GeckoSession.PermissionDelegate.MediaSource>?,
+                callback: GeckoSession.PermissionDelegate.MediaCallback
+            ) = onMediaPermissionRequest(uri, video, audio, callback)
+        })
+
+        session.setPromptDelegate(object : GeckoSession.PromptDelegate {
+            override fun onFilePrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.FilePrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? = onFilePrompt(prompt)
         })
 
         session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
