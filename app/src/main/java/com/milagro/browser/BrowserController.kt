@@ -383,7 +383,23 @@ class BrowserController(
             return
         }
         val id = UUID.randomUUID().toString()
-        profiles.add(BrowserProfile(id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, "mila_profile_" + id))
+        val webProfileName = "mila_profile_" + id
+        try {
+            // Provision the named WebView store before making this profile selectable.
+            // Cookies and site storage are then retained independently for this profile.
+            ProfileStore.getInstance().getOrCreateProfile(webProfileName)
+        } catch (_: Throwable) {
+            toastText = "This WebView provider couldn't create isolated profile storage"
+            return
+        }
+        profiles.add(
+            BrowserProfile(
+                id,
+                name.ifBlank { "Profile " + (profiles.size + 1) },
+                accent,
+                webProfileName
+            )
+        )
         persistProfiles()
         switchProfile(id)
     }
@@ -455,14 +471,6 @@ class BrowserController(
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return
         val target = normalizeAddress(trimmed)
-        if (isGoogleOAuthEndpoint(target)) {
-            // A direct/address-bar navigation to Google's OAuth host is also handed
-            // to a real browser. WebViewClient.shouldOverrideUrlLoading is not called
-            // for every app-initiated loadUrl(), so the route must be guarded here too.
-            openExternal(target)
-            toastText = "Google sign-in opened in your browser"
-            return
-        }
         val tab = activeTab ?: run {
             createTab()
             activeTab ?: return
@@ -552,7 +560,6 @@ class BrowserController(
         webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
         val view = WebView(activity)
-        view.setBackgroundColor(webSurfaceColor)
         var isolatedProfileReady = true
         if (!privateMode) {
             val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
@@ -573,6 +580,10 @@ class BrowserController(
                 isolatedProfileReady = false
             }
         }
+        // Select the named profile before calling any WebView method (other than
+        // attaching it to the view hierarchy). This preserves the correct cookie,
+        // storage and cache namespace for the whole lifetime of the renderer.
+        view.setBackgroundColor(webSurfaceColor)
         view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -592,19 +603,6 @@ class BrowserController(
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
                 val host = uri.host?.lowercase().orEmpty()
-                if ((scheme == "http" || scheme == "https") &&
-                    (host == "accounts.google.com" || host.endsWith(".accounts.google.com"))) {
-                    // Google rejects OAuth in embedded WebViews, including sign-in
-                    // navigations initiated by an iframe. Reopen the initiating site
-                    // externally so it can establish its OAuth state in the real browser.
-                    // Never leave an invisible sign-in frame behind a Compose overlay.
-                    val initiatingPage = view.url?.takeIf {
-                        it.startsWith("https://") || it.startsWith("http://")
-                    } ?: uri.toString()
-                    openExternal(initiatingPage)
-                    toastText = "Google sign-in opened in your browser"
-                    return true
-                }
                 if (!request.isForMainFrame) return false
                 if (scheme == "http" || scheme == "https") return false
                 if (scheme in setOf("mailto", "tel", "sms", "geo", "market")) {
@@ -1176,14 +1174,6 @@ class BrowserController(
 
     fun notifyToast(message: String) { toastText = message }
     fun consumeToast() { toastText = "" }
-
-    private fun isGoogleOAuthEndpoint(url: String): Boolean {
-        val uri = Uri.parse(url)
-        val scheme = uri.scheme?.lowercase().orEmpty()
-        val host = uri.host?.lowercase().orEmpty()
-        return (scheme == "http" || scheme == "https") &&
-            (host == "accounts.google.com" || host.endsWith(".accounts.google.com"))
-    }
 
     private fun normalizeAddress(input: String): String {
         if (input.startsWith("http://") || input.startsWith("https://") || input.startsWith("about:")) return input
