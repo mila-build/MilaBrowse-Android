@@ -564,7 +564,8 @@ class BrowserController(
             onMediaPermissionRequest = { uri, video, audio, callback ->
                 requestGeckoMediaPermission(uri, video, audio, callback)
             },
-            onFilePrompt = { prompt -> beginGeckoFilePrompt(prompt) }
+            onFilePrompt = { prompt -> beginGeckoFilePrompt(prompt) },
+            getUserScripts = { url -> userScriptsForPage(url, tab.profileId) }
         )
         view.updateSurfaceColor(webSurfaceColor)
         webViews[tabId] = view
@@ -799,9 +800,18 @@ class BrowserController(
         toastText = "Imported"
     }
 
-    private fun applyScripts(view: MilaGeckoTabView, url: String, profileId: String) {
-        // Scripts will be sent through the tab-scoped Mila Gecko WebExtension bridge.
-        // No page script is evaluated from the Android application process.
+    private fun userScriptsForPage(url: String, profileId: String): JSONArray {
+        val effectiveProfileId = if (privateMode) privateSourceProfileId else profileId
+        return JSONArray().apply {
+            scripts.filter { item ->
+                item.enabled &&
+                    (item.profileId == effectiveProfileId || item.profileId == "global") &&
+                    (!privateMode || item.allowPrivate) &&
+                    UserScriptMatcher.matches(item.matchPattern, url)
+            }.forEach { item ->
+                put(JSONObject().put("id", item.id).put("source", item.source))
+            }
+        }
     }
 
     private fun beginGeckoFilePrompt(
