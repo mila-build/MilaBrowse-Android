@@ -41,8 +41,8 @@ jobs:
           set -euo pipefail
           SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
-          test -s "$ANDROID_HOME/platforms/android-37.1/android.jar"
+          "$SDKMANAGER" --install "platforms;android-37.2" "build-tools;36.0.0" "platform-tools"
+          test -s "$ANDROID_HOME/platforms/android-37.2/android.jar"
 
       - name: Build debug, instrumentation APK, lint and unit tests
         shell: bash
@@ -142,7 +142,7 @@ jobs:
           set -euo pipefail
           SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
+          "$SDKMANAGER" --install "platforms;android-37.2" "build-tools;36.0.0" "platform-tools"
           test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
 
       - name: Restore and verify the existing Mila Browse signing identity
