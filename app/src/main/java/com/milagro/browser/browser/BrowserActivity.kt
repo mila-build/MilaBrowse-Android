@@ -78,7 +78,6 @@ class BrowserActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        privateStartupHandler.removeCallbacks(privateStartupTimeout)
         if (isFinishing) controller?.dispose()
         controller = null
         super.onDestroy()
@@ -236,6 +235,7 @@ class PrivateBrowserActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        privateStartupHandler.removeCallbacks(privateStartupTimeout)
         if (isFinishing) controller?.dispose()
         controller = null
         super.onDestroy()
