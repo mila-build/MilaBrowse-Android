@@ -205,7 +205,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG"               release-output/MilaBrowse-v0.43.0-release-signed.apk               release-output/SHA256SUMS.txt               release-output/MilaBrowse-v0.43.0-signing-certificate.pem               --clobber
           else
-            gh release create "$TAG"               release-output/MilaBrowse-v0.43.0-release-signed.apk#MilaBrowse-v0.43.0-release-signed.apk               release-output/SHA256SUMS.txt               release-output/MilaBrowse-v0.43.0-signing-certificate.pem               release-output/MilaBrowse-v0.43.0-signing-key.p12               --title "Mila Browse v0.43.0"               --notes-file release-output/RELEASE_REPORT.md
+            gh release create "$TAG"               release-output/MilaBrowse-v0.43.0-release-signed.apk#MilaBrowse-v0.43.0-release-signed.apk               release-output/SHA256SUMS.txt               release-output/MilaBrowse-v0.43.0-signing-certificate.pem               --title "Mila Browse v0.43.0"               --notes-file release-output/RELEASE_REPORT.md
           fi
 
       - name: Back up owner recovery materials privately
