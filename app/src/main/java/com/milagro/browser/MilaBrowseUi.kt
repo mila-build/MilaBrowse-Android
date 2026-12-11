@@ -324,6 +324,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
 
 @Composable
 private fun BrowserScreen(controller: BrowserController) {
+    var profileFailure by remember(controller.activeTabId, controller.activeTab?.webViewGeneration) { mutableStateOf<String?>(null) }
     val tab = controller.activeTab
     if (tab == null || tab.url == "about:blank") {
         NewTabPage(controller)
@@ -349,17 +350,30 @@ private fun BrowserScreen(controller: BrowserController) {
             key(tab.id, tab.webViewGeneration) {
                 AndroidView(
                 modifier = Modifier.fillMaxSize(),
-                factory = { _ ->
-                    controller.obtainWebView(tab.id).apply {
-                        setBackgroundColor(if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18) else android.graphics.Color.rgb(248, 250, 248))
+                factory = { context ->
+                    val browserView: android.view.View = try {
+                        controller.obtainWebView(tab.id).apply {
+                            setBackgroundColor(if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18) else android.graphics.Color.rgb(248, 250, 248))
+                        }
+                    } catch (error: Throwable) {
+                        profileFailure = error.message ?: "This profile's isolated storage is unavailable."
+                        android.widget.TextView(context).apply {
+                            text = "This profile cannot be opened safely on the installed WebView."
+                            gravity = android.view.Gravity.CENTER
+                            setTextColor(if (controller.darkMode) android.graphics.Color.WHITE else android.graphics.Color.DKGRAY)
+                            setBackgroundColor(if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18) else android.graphics.Color.rgb(248, 250, 248))
+                            setPadding(32, 32, 32, 32)
+                        }
                     }
+                    browserView
                 },
                 update = { view ->
                     view.visibility = android.view.View.VISIBLE
                 }
                 )
             }
-            if (!tab.errorMessage.isNullOrBlank()) {
+            val visibleError = profileFailure ?: tab.errorMessage
+            if (!visibleError.isNullOrBlank()) {
                 Surface(
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(14.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -372,7 +386,7 @@ private fun BrowserScreen(controller: BrowserController) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.primary)
-                        Text(tab.errorMessage ?: "", Modifier.weight(1f), fontSize = 13.sp)
+                        Text(visibleError, Modifier.weight(1f), fontSize = 13.sp)
                         TextButton(onClick = { controller.reload() }) { Text("Reload") }
                     }
                 }
