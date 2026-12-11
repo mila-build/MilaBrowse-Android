@@ -114,7 +114,7 @@ class BrowserController(
     val activeProfile: BrowserProfile?
         get() = profiles.firstOrNull { it.id == activeProfileId }
 
-    val currentBrowserView: MilaGeckoTabView?
+    internal val currentBrowserView: MilaGeckoTabView?
         get() = activeTab?.let { webViews[it.id] }
 
     init {
@@ -504,7 +504,7 @@ class BrowserController(
     }
 
 
-    fun obtainBrowserView(tabId: String): MilaGeckoTabView {
+    internal fun obtainBrowserView(tabId: String): MilaGeckoTabView {
         webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
         lateinit var view: MilaGeckoTabView
@@ -980,8 +980,6 @@ class BrowserController(
     }
 
     private companion object {
-        const val WEB_PERMISSION_REQUEST = 7419
-    }    private companion object {
         const val WEB_PERMISSION_REQUEST = 7419
     }
 
