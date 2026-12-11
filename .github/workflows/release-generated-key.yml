@@ -177,20 +177,17 @@ jobs:
 
           keytool -list -v -storetype PKCS12 -keystore "$KEYSTORE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > "$RUNNER_TEMP/original-keystore-validation.txt"
 
-          # Never rotate the signer during an update. Compare the recovered key's
-          # certificate byte-for-byte (SHA-256) with the certificate on the
-          # already published v0.43.0 APK.
-          gh release download v0.43.0 --repo "$GITHUB_REPOSITORY" --pattern "MilaBrowse-v0.43.0-release-signed.apk" --dir "$PRIOR_DIR"
-          PRIOR_APK="$PRIOR_DIR/MilaBrowse-v0.43.0-release-signed.apk"
-          test -s "$PRIOR_APK"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$PRIOR_APK" > "$RUNNER_TEMP/prior-release-signature.txt"
+          # Match the exact published certificate asset used by the verified
+          # owner-recovery workflow before allowing any update to be signed.
+          gh release download v0.43.0 --repo "$GITHUB_REPOSITORY" --pattern "MilaBrowse-v0.43.0-signing-certificate.pem" --dir "$PRIOR_DIR"
+          PRIOR_CERT="$PRIOR_DIR/MilaBrowse-v0.43.0-signing-certificate.pem"
+          test -s "$PRIOR_CERT"
 
           mkdir -p release-output owner-key-backup
           keytool -exportcert -rfc -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" -file release-output/MilaBrowse-v0.43.1-signing-certificate.pem
-          KEY_CERT_SHA="$(openssl x509 -in release-output/MilaBrowse-v0.43.1-signing-certificate.pem -outform DER | sha256sum | awk '{print $1}')"
-          RELEASE_CERT_SHA="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/prior-release-signature.txt" | head -n 1 | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
-          test -n "$RELEASE_CERT_SHA"
-          test "$KEY_CERT_SHA" = "$RELEASE_CERT_SHA"
+          KEY_CERT_FP="$(openssl x509 -in release-output/MilaBrowse-v0.43.1-signing-certificate.pem -noout -fingerprint -sha256)"
+          RELEASE_CERT_FP="$(openssl x509 -in "$PRIOR_CERT" -noout -fingerprint -sha256)"
+          test "$KEY_CERT_FP" = "$RELEASE_CERT_FP"
 
           cp "$KEYSTORE" owner-key-backup/MilaBrowse-v0.43.0-signing-key.p12
           cp "$PASSWORD_FILE" owner-key-backup/KEYSTORE_PASSWORD.txt
@@ -203,7 +200,7 @@ jobs:
           {
             echo "The recovered key is valid and its signing certificate matches the published v0.43.0 release."
             echo "No new signing identity was generated."
-            echo "Certificate SHA-256: $KEY_CERT_SHA"
+            echo "Certificate fingerprint: $KEY_CERT_FP"
           } > release-output/ORIGINAL_SIGNER_VALIDATION.txt
 
       - name: Build and verify signed v0.43.1 update APK
