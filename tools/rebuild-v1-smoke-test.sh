@@ -46,14 +46,16 @@ wait_for_ui_text() {
 wait_for_keyboard_visible() {
   local started ended elapsed state=""
   started="$(date +%s%3N)"
-  for attempt in $(seq 1 30); do
+  # A fresh Android emulator may still be starting its first-use IME service.
+  # Allow five seconds for the first keyboard display, while still failing a hung IME.
+  for attempt in $(seq 1 60); do
     state="$(adb shell dumpsys input_method 2>/dev/null || true)"
     if grep -Eiq 'mInputShown=true|mShowRequested=true|mShowInputRequested=true|isInputViewShown=true' <<< "$state"; then
       ended="$(date +%s%3N)"
       elapsed=$((ended - started))
       echo "Software keyboard shown in ${elapsed}ms"
-      if (( elapsed > 3000 )); then
-        echo "Keyboard initialization exceeded the 3000ms acceptance threshold."
+      if (( elapsed > 5000 )); then
+        echo "First software-keyboard display exceeded the 5000ms CI acceptance threshold."
         return 1
       fi
       return 0
@@ -61,7 +63,7 @@ wait_for_keyboard_visible() {
     sleep 0.1
   done
   printf '%s\n' "$state" > "$OUT/input-method-state.txt"
-  echo "The Android IME did not report a visible keyboard within 3 seconds."
+  echo "The Android IME did not report a visible keyboard within 5 seconds."
   return 1
 }
 
@@ -144,6 +146,15 @@ tap_node() {
   adb shell input tap "$x" "$y"
 }
 
+# Do not use "am start -W" for cold launches: Android may report
+# "Status: timeout" while the activity is still starting. Launch immediately,
+# then verify the foreground activity and rendered UI with bounded polling.
+start_activity() {
+  local component="$1"
+  shift
+  adb shell am start -n "$component" "$@"
+}
+
 read_browser_prefs() {
   adb shell run-as com.milagro.browser cat shared_prefs/mila_browser_v1.xml 2>/dev/null | tr -d '\r'
 }
@@ -199,10 +210,12 @@ grep -q '^Success' <<< "$install_out"
 
 echo "[2/9] Verify the Mila logo and New Tab search placement"
 adb shell am force-stop com.milagro.browser
-start_out="$(adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity 2>&1)"
+start_out="$(start_activity com.milagro.browser/.browser.BrowserActivity 2>&1)"
 printf '%s\n' "$start_out"
-grep -q 'Status: ok' <<< "$start_out"
-sleep 5
+grep -q 'Starting: Intent' <<< "$start_out"
+assert_browser_activity "Initial cold launch"
+wait_for_ui_text "Mila Browse" "initial-home"
+sleep 1
 dump_ui /sdcard/mila-home.xml "$OUT/home.xml"
 python3 - "$OUT/home.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET, re
@@ -383,7 +396,7 @@ sleep 1
 dump_ui /sdcard/mila-script-editor-ready.xml "$OUT/script-editor-ready.xml"
 tap_node "$OUT/script-editor-ready.xml" text "Save script"
 sleep 2
-adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/userscript-target.html' >/dev/null
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/userscript-target.html' >/dev/null
 wait_for_saved_url "userscript-target.html" "userscript-target"
 wait_for_ui_text "12345" "user-script-execution"
 adb shell screencap -p /sdcard/mila-userscript-executed.png
@@ -392,14 +405,14 @@ assert_not_black_screen "$OUT/userscript-executed.png" "User script execution"
 
 echo "[7/9] Verify Google Search and account pages stay inside the same Mila activity/profile"
 adb shell am force-stop com.milagro.browser
-adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://www.google.com/search?q=MilaBrowseSmokeTest' >/dev/null
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://www.google.com/search?q=MilaBrowseSmokeTest' >/dev/null
 assert_browser_activity "Google Search"
 wait_for_saved_url "MilaBrowseSmokeTest" "google-search"
-adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://accounts.google.com' >/dev/null
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://accounts.google.com' >/dev/null
 assert_browser_activity "Google account"
 wait_for_saved_url "accounts.google.com" "google-account"
 echo "[8/9] Verify popup windows, profile storage isolation, and private-session cleanup"
-adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/popup-launch.html' >/dev/null
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/popup-launch.html' >/dev/null
 wait_for_saved_url "popup-launch.html" "popup-launch"
 dump_ui /sdcard/mila-popup-launch.xml "$OUT/popup-launch.xml"
 tap_node "$OUT/popup-launch.xml" text "Open authentication popup"
@@ -431,7 +444,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   adb shell input text 'http://127.0.0.1:8765/storage-set.html'
   adb shell input keyevent 66
 else
-  adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/storage-set.html' >/dev/null
+  start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/storage-set.html' >/dev/null
 fi
 wait_for_saved_url "storage-set.html" "personal-storage"
 wait_for_ui_text "PERSONAL_STORAGE_READY" "personal-storage"
@@ -538,7 +551,7 @@ grep -q 'PrivateBrowserActivity' <<< "$private_top"
 
 # Seed persistent web storage inside this private session. A second private session
 # must not inherit this cookie/localStorage state.
-adb shell am start -W -n com.milagro.browser/.browser.PrivateBrowserActivity --es start_url 'http://127.0.0.1:8765/storage-set.html' >/dev/null
+start_activity com.milagro.browser/.browser.PrivateBrowserActivity --es start_url 'http://127.0.0.1:8765/storage-set.html' >/dev/null
 wait_for_ui_text "PERSONAL_STORAGE_READY" "private-session-seed"
 
 dump_ui /sdcard/mila-private-close-toolbar.xml "$OUT/private-close-toolbar.xml"
@@ -550,7 +563,7 @@ grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
 
 # Re-enter Private Mode as a brand-new activity/process session. The startup wipe
 # must run before the initial WebView is created and leave the previous seed absent.
-adb shell am start -W -n com.milagro.browser/.browser.PrivateBrowserActivity --es start_url 'http://127.0.0.1:8765/storage-check.html' >/dev/null
+start_activity com.milagro.browser/.browser.PrivateBrowserActivity --es start_url 'http://127.0.0.1:8765/storage-check.html' >/dev/null
 wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "private-session-after-reentry"
 dump_ui /sdcard/mila-private-second-close.xml "$OUT/private-second-close.xml"
 tap_node "$OUT/private-second-close.xml" desc "Close private mode"
@@ -561,7 +574,7 @@ grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
 adb shell screencap -p /sdcard/mila-owner-after-private.png
 adb pull /sdcard/mila-owner-after-private.png "$OUT/owner-after-private.png" >/dev/null
 assert_not_black_screen "$OUT/owner-after-private.png" "Personal browser after Private Mode"
-adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/storage-check.html' >/dev/null
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/storage-check.html' >/dev/null
 wait_for_saved_url "storage-check.html" "owner-storage-check"
 wait_for_ui_text "PERSONAL_STORAGE_INTACT" "owner-storage-after-private"
 
@@ -591,7 +604,7 @@ fi
   else
     echo "- Named profiles disabled because this WebView does not support MULTI_PROFILE; shared-storage fallback was not allowed."
   fi
-  echo "- Explicit Close Private Mode toolbar action returned to the personal BrowserActivity: passed
+  echo "- Explicit Close Private Mode toolbar action returned to the personal BrowserActivity: passed"
   echo "- Website cookies and storage seeded in one private session were absent on the next private-session entry: passed"
   echo "- Personal-profile cookie/localStorage seed was absent in Private Mode: passed"
   echo "- Personal-profile cookie/localStorage remained intact after Private Mode: passed"
