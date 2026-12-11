@@ -53,5 +53,5 @@ A release-signed v0.44.0 APK has **not** been produced from the latest PR revisi
 1. Re-run build, lint, JVM tests and the API 29/API 35 emulator matrix against the latest PR commit.
 2. Test profile and cookie isolation on WebView providers that advertise `MULTI_PROFILE`, and verify the explicit unsupported-provider behavior.
 3. Test real Google and other identity-provider sign-in flows without spoofing, plus file upload, downloads, permissions, keyboard/focus and tab recovery on physical Android devices.
-4. Compare the reconstructed UI and original Mila logo against the actual supplied reference asset; the correct original logo reference is not present among the currently available repository image assets.
+4. Compare the restored multicolour Mila M against the Simular reference and confirm its intended proportions on the launch and start pages.
 5. Measure startup, memory including WebView renderer PSS, frame timing, crashes and ANRs on lower-memory devices before calling the app production-ready.
