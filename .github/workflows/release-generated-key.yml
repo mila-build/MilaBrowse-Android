@@ -157,9 +157,8 @@ jobs:
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$RECOVERY_ASSET" --dir "$DOWNLOAD_DIR"
           RECOVERY_ZIP="$DOWNLOAD_DIR/$RECOVERY_ASSET"
           test -s "$RECOVERY_ZIP"
-          # Remove signing-recovery files from the release as soon as the private archive is in runner temp.
-          gh release delete-asset "$TAG" "$RECOVERY_ASSET" --repo "$GITHUB_REPOSITORY" --yes
-          gh release delete-asset "$TAG" "$CERTIFICATE_ASSET" --repo "$GITHUB_REPOSITORY" --yes || true
+          # Keep the update-signing recovery archive only in this private repository for future releases.
+          # It is never copied into the APK, release report, or uploaded build artifacts.
           unzip -q "$RECOVERY_ZIP" -d "$RECOVERY_DIR"
           rm -f "$RECOVERY_ZIP"
           KEYSTORE="$(find "$RECOVERY_DIR" -type f -name 'MilaBrowse-v0.43.0-signing-key.p12' -print -quit)"
