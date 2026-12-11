@@ -20,7 +20,8 @@ data class BrowserTab(
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
     val errorMessage: String? = null,
-    val thumbnailPath: String? = null
+    val thumbnailPath: String? = null,
+    val webViewGeneration: Int = 0
 )
 
 data class MilaBookmark(
@@ -90,3 +91,49 @@ val milaPalettes = listOf(
     MilaPalette("Midnight", 0xFF334155L),
     MilaPalette("Peach", 0xFFE58C72L)
 )
+
+
+/**
+ * Evaluates the host, scheme and path portions of a WebExtension-style match pattern.
+ * This is deliberately limited to HTTP(S) pages: scripts never run on app, file or
+ * content URLs. A wildcard path matches subpaths; an exact path remains exact.
+ */
+internal fun matchesUserScriptPattern(matchPattern: String, rawUrl: String): Boolean {
+    val uri = try {
+        java.net.URI(rawUrl)
+    } catch (_: Exception) {
+        return false
+    }
+    val scheme = uri.scheme?.lowercase() ?: return false
+    val host = uri.host?.lowercase() ?: return false
+    if (scheme != "http" && scheme != "https") return false
+
+    val pattern = matchPattern.trim()
+    if (pattern.isBlank()) return false
+    if (pattern == "<all_urls>" || pattern == "*://*/*") return true
+
+    val separator = pattern.indexOf("://")
+    val schemePattern = if (separator >= 0) pattern.substring(0, separator) else "*"
+    val remainder = if (separator >= 0) pattern.substring(separator + 3) else pattern
+    val pathStart = remainder.indexOf('/')
+    val hostPattern = if (pathStart >= 0) remainder.substring(0, pathStart) else remainder
+    val pathPattern = if (pathStart >= 0) remainder.substring(pathStart) else "/*"
+
+    val schemeMatches = schemePattern == "*" || schemePattern.equals(scheme, ignoreCase = true)
+    if (!schemeMatches || hostPattern.isBlank()) return false
+
+    val normalizedHostPattern = hostPattern.lowercase()
+    val hostMatches = when {
+        normalizedHostPattern == "*" -> true
+        normalizedHostPattern.startsWith("*.") -> {
+            val base = normalizedHostPattern.removePrefix("*.")
+            host == base || host.endsWith(".$base")
+        }
+        else -> host == normalizedHostPattern
+    }
+    if (!hostMatches) return false
+
+    val path = uri.rawPath?.ifBlank { "/" } ?: "/"
+    val regex = Regex.escape(pathPattern).replace("\\*", ".*")
+    return Regex("^$regex$").matches(path)
+}
