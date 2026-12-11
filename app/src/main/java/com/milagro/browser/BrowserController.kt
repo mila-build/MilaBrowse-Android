@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
+import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
@@ -171,6 +172,10 @@ class BrowserController(
             toastText = "Private mode needs Android 9 or newer for isolated WebView storage"
             return
         }
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+            toastText = "Private mode needs an updated Android System WebView to clear all website data safely"
+            return
+        }
         activity.startActivity(
             Intent(activity, com.milagro.browser.browser.PrivateBrowserActivity::class.java)
                 .putExtra("start_url", "about:blank")
@@ -195,13 +200,23 @@ class BrowserController(
         }
         webViews.clear()
         try {
-            val cookies = CookieManager.getInstance()
-            cookies.removeAllCookies {
-                try {
-                    cookies.flush()
-                    WebStorage.getInstance().deleteAllData()
-                } catch (_: Throwable) { }
-                activity.runOnUiThread { activity.finish() }
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+                // This clears cookies, cache, DOM/IndexedDB-style website storage and
+                // service-worker data from the isolated private WebView data directory.
+                WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {
+                    activity.finish()
+                }
+            } else {
+                // Private entry is guarded by this same feature check; this is only a
+                // defensive fallback for a provider change while the activity is open.
+                val cookies = CookieManager.getInstance()
+                cookies.removeAllCookies {
+                    try {
+                        cookies.flush()
+                        WebStorage.getInstance().deleteAllData()
+                    } catch (_: Throwable) { }
+                    activity.finish()
+                }
             }
         } catch (_: Throwable) {
             activity.finish()
