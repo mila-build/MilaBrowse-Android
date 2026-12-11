@@ -28,6 +28,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.WebResponse
 
@@ -92,15 +94,17 @@ class BrowserController(
     var profileDraftName by mutableStateOf("")
     var profileDraftAccent by mutableStateOf(0)
     private var privateExitStarted = false
-    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
-    private var pendingPermissionRequest: PermissionRequest? = null
-    private var pendingGeoCallback: GeolocationPermissions.Callback? = null
-    private var pendingGeoOrigin: String? = null
+    private var pendingFilePrompt: GeckoSession.PromptDelegate.FilePrompt? = null
+    private var pendingFilePromptResult: GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? = null
+    private var pendingContentPermissionResult: GeckoResult<Int>? = null
+    private var pendingAndroidPermissionCallback: GeckoSession.PermissionDelegate.Callback? = null
+    private var pendingMediaPermissionCallback: GeckoSession.PermissionDelegate.MediaCallback? = null
+    private var pendingVideoSource: GeckoSession.PermissionDelegate.MediaSource? = null
+    private var pendingAudioSource: GeckoSession.PermissionDelegate.MediaSource? = null
     var pendingPermissionOrigin by mutableStateOf("")
         private set
     var pendingPermissionDescription by mutableStateOf("")
         private set
-    private var pendingPermissionResources: Array<String> = emptyArray()
     private var pendingRuntimePermissions: Array<String> = emptyArray()
     var webSurfaceColor: Int = 0xFFF8FAF8.toInt()
         private set
@@ -508,7 +512,8 @@ class BrowserController(
     fun obtainWebView(tabId: String): MilaGeckoTabView {
         webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
-        val view = MilaGeckoTabView(
+        lateinit var view: MilaGeckoTabView
+        view = MilaGeckoTabView(
             context = activity,
             runtime = MilaGeckoRuntime.get(activity),
             contextId = if (privateMode) "mila-private-session" else tab.webProfileName,
@@ -552,7 +557,14 @@ class BrowserController(
                         errorMessage = "The page process stopped. Reload this tab to restore it."
                     )
                 }
-            }
+            },
+            onNewSession = { _ -> createPopupSession(tab.profileId) },
+            onContentPermissionRequest = { permission -> requestGeckoContentPermission(permission) },
+            onAndroidPermissionsRequest = { permissions, callback -> requestGeckoAndroidPermissions(permissions, callback) },
+            onMediaPermissionRequest = { uri, video, audio, callback ->
+                requestGeckoMediaPermission(uri, video, audio, callback)
+            },
+            onFilePrompt = { prompt -> beginGeckoFilePrompt(prompt) }
         )
         view.updateSurfaceColor(webSurfaceColor)
         webViews[tabId] = view
@@ -792,98 +804,136 @@ class BrowserController(
         // No page script is evaluated from the Android application process.
     }
 
-    private fun showAndroidFilePicker(
-        callback: ValueCallback<Array<Uri>>,
-        params: WebChromeClient.FileChooserParams
-    ): Boolean {
-        fileChooserCallback?.onReceiveValue(null)
-        fileChooserCallback = callback
-        return try {
-            openFilePicker(params.createIntent())
-            true
-        } catch (_: Throwable) {
-            fileChooserCallback = null
-            callback.onReceiveValue(null)
-            toastText = "Android couldn't open the file picker"
-            false
+    private fun beginGeckoFilePrompt(
+        prompt: GeckoSession.PromptDelegate.FilePrompt
+    ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
+        pendingFilePrompt?.dismiss()
+        val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+        pendingFilePrompt = prompt
+        pendingFilePromptResult = result
+        val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = prompt.mimeTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, prompt.type == GeckoSession.PromptDelegate.FilePrompt.Type.MULTIPLE)
         }
+        try {
+            openFilePicker(picker)
+        } catch (_: Throwable) {
+            pendingFilePrompt = null
+            pendingFilePromptResult = null
+            result.complete(prompt.dismiss())
+            toastText = "Android couldn't open the file picker"
+        }
+        return result
     }
 
     fun onFilePickerResult(resultCode: Int, data: Intent?) {
-        val callback = fileChooserCallback ?: return
-        fileChooserCallback = null
-        val result = if (resultCode == android.app.Activity.RESULT_OK) {
-            WebChromeClient.FileChooserParams.parseResult(resultCode, data)
-        } else null
-        callback.onReceiveValue(result)
+        val prompt = pendingFilePrompt ?: return
+        val result = pendingFilePromptResult ?: return
+        pendingFilePrompt = null
+        pendingFilePromptResult = null
+        val uris = if (resultCode == android.app.Activity.RESULT_OK) {
+            val clip = data?.clipData
+            when {
+                clip != null -> Array(clip.itemCount) { index -> clip.getItemAt(index).uri }
+                data?.data != null -> arrayOf(data.data!!)
+                else -> emptyArray()
+            }
+        } else emptyArray()
+        result.complete(if (uris.isNotEmpty()) prompt.confirm(activity, uris) else prompt.dismiss())
     }
 
-    private fun handleWebPermissionRequest(request: PermissionRequest) {
-        val requested = request.resources.filter {
-            it == PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
-                it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
-        }.toTypedArray()
-        if (requested.isEmpty()) {
-            request.deny()
-            return
-        }
-        pendingPermissionRequest?.deny()
-        pendingGeoCallback = null
-        pendingPermissionRequest = request
-        pendingPermissionOrigin = request.origin.toString()
-        pendingPermissionResources = requested
-        pendingRuntimePermissions = buildList {
-            if (requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) add(android.Manifest.permission.CAMERA)
-            if (requested.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) add(android.Manifest.permission.RECORD_AUDIO)
-        }.toTypedArray()
-        pendingPermissionDescription = when {
-            requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
-                requested.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) -> "Camera and microphone"
-            requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) -> "Camera"
-            else -> "Microphone"
-        }
-        sheet = MilaSheet.SITE_PERMISSION
-    }
-
-    private fun handleGeolocationPermissionRequest(
-        origin: String,
-        callback: GeolocationPermissions.Callback
-    ) {
-        pendingPermissionRequest?.deny()
-        pendingPermissionRequest = null
-        pendingGeoCallback = callback
-        pendingGeoOrigin = origin
-        pendingPermissionOrigin = origin
-        pendingPermissionResources = emptyArray()
-        pendingRuntimePermissions = arrayOf(
-            android.Manifest.permission.ACCESS_FINE_LOCATION,
-            android.Manifest.permission.ACCESS_COARSE_LOCATION
+    private fun createPopupSession(profileId: String): GeckoResult<GeckoSession>? {
+        val targetProfile = if (privateMode) "private" else profileId
+        createTabInternal(
+            targetProfile,
+            "about:blank",
+            privateMode,
+            if (privateMode) "mila-private-session" else webNameFor(targetProfile)
         )
-        pendingPermissionDescription = "Location"
-        sheet = MilaSheet.SITE_PERMISSION
+        val popup = activeTab ?: return null
+        val popupView = obtainWebView(popup.id)
+        screen = MilaScreen.BROWSER
+        if (!privateMode) persistTabs()
+        return GeckoResult.fromValue(popupView.session)
     }
 
-    fun approveSitePermission() {
-        if (pendingRuntimePermissions.isEmpty()) {
-            denySitePermission()
-            return
-        }
-        val missing = pendingRuntimePermissions.filter {
+    private fun requestGeckoAndroidPermissions(
+        permissions: Array<String>,
+        callback: GeckoSession.PermissionDelegate.Callback
+    ) {
+        val missing = permissions.filter {
             androidx.core.content.ContextCompat.checkSelfPermission(activity, it) != PackageManager.PERMISSION_GRANTED
         }
         if (missing.isEmpty()) {
-            finishSitePermissionDecision(true)
+            callback.grant()
         } else {
+            pendingAndroidPermissionCallback?.reject()
+            pendingAndroidPermissionCallback = callback
+            pendingRuntimePermissions = missing.toTypedArray()
             activity.requestPermissions(missing.toTypedArray(), WEB_PERMISSION_REQUEST)
         }
     }
 
-    fun denySitePermission() {
-        pendingPermissionRequest?.deny()
-        pendingPermissionRequest = null
-        pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", false, false)
-        clearPendingSitePermission()
+    private fun requestGeckoContentPermission(
+        permission: GeckoSession.PermissionDelegate.ContentPermission
+    ): GeckoResult<Int>? {
+        if (permission.value == GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW) {
+            return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+        }
+        pendingContentPermissionResult?.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+        val result = GeckoResult<Int>()
+        pendingContentPermissionResult = result
+        pendingPermissionOrigin = permission.uri
+        pendingPermissionDescription = when (permission.permission) {
+            GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> "Location"
+            GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> "Notifications"
+            GeckoSession.PermissionDelegate.PERMISSION_PERSISTENT_STORAGE -> "Storage"
+            else -> "Site permission"
+        }
+        pendingRuntimePermissions = if (permission.permission == GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION) {
+            arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        } else emptyArray()
+        permission.notifyShown()
+        sheet = MilaSheet.SITE_PERMISSION
+        return result
     }
+
+    private fun requestGeckoMediaPermission(
+        origin: String,
+        video: Array<GeckoSession.PermissionDelegate.MediaSource>?,
+        audio: Array<GeckoSession.PermissionDelegate.MediaSource>?,
+        callback: GeckoSession.PermissionDelegate.MediaCallback
+    ) {
+        pendingMediaPermissionCallback?.reject()
+        pendingMediaPermissionCallback = callback
+        pendingVideoSource = video?.firstOrNull()
+        pendingAudioSource = audio?.firstOrNull()
+        pendingPermissionOrigin = origin
+        pendingPermissionDescription = when {
+            video != null && audio != null -> "Camera and microphone"
+            video != null -> "Camera"
+            else -> "Microphone"
+        }
+        pendingRuntimePermissions = buildList {
+            if (video != null) add(android.Manifest.permission.CAMERA)
+            if (audio != null) add(android.Manifest.permission.RECORD_AUDIO)
+        }.toTypedArray()
+        sheet = MilaSheet.SITE_PERMISSION
+    }
+
+    fun approveSitePermission() {
+        val missing = pendingRuntimePermissions.filter {
+            androidx.core.content.ContextCompat.checkSelfPermission(activity, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            activity.requestPermissions(missing.toTypedArray(), WEB_PERMISSION_REQUEST)
+            return
+        }
+        finishSitePermissionDecision(true)
+    }
+
+    fun denySitePermission() = finishSitePermissionDecision(false)
 
     fun onRuntimePermissionResult(
         requestCode: Int,
@@ -892,46 +942,41 @@ class BrowserController(
     ) {
         if (requestCode != WEB_PERMISSION_REQUEST) return
         val grantMap = permissions.zip(grantResults.toList()).toMap()
-        val granted = if (pendingPermissionDescription == "Location") {
-            listOf(
-                android.Manifest.permission.ACCESS_FINE_LOCATION,
-                android.Manifest.permission.ACCESS_COARSE_LOCATION
-            ).any { permission ->
-                androidx.core.content.ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED ||
-                    grantMap[permission] == PackageManager.PERMISSION_GRANTED
-            }
-        } else {
-            pendingRuntimePermissions.all { permission ->
-                androidx.core.content.ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED ||
-                    grantMap[permission] == PackageManager.PERMISSION_GRANTED
-            }
+        val granted = pendingRuntimePermissions.all { permission ->
+            androidx.core.content.ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED ||
+                grantMap[permission] == PackageManager.PERMISSION_GRANTED
         }
-        finishSitePermissionDecision(granted)
+        val callback = pendingAndroidPermissionCallback
+        pendingAndroidPermissionCallback = null
+        if (callback != null) {
+            if (granted) callback.grant() else callback.reject()
+            pendingRuntimePermissions = emptyArray()
+        } else {
+            finishSitePermissionDecision(granted)
+        }
     }
 
     private fun finishSitePermissionDecision(granted: Boolean) {
-        if (granted) {
-            pendingPermissionRequest?.grant(pendingPermissionResources)
-            pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", true, false)
-        } else {
-            pendingPermissionRequest?.deny()
-            pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", false, false)
+        val value = if (granted) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+        else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+        pendingContentPermissionResult?.complete(value)
+        pendingContentPermissionResult = null
+        val media = pendingMediaPermissionCallback
+        pendingMediaPermissionCallback = null
+        if (media != null) {
+            if (granted) media.grant(pendingVideoSource, pendingAudioSource) else media.reject()
         }
-        clearPendingSitePermission()
-    }
-
-    private fun clearPendingSitePermission() {
-        pendingPermissionRequest = null
-        pendingGeoCallback = null
-        pendingGeoOrigin = null
+        pendingVideoSource = null
+        pendingAudioSource = null
         pendingPermissionOrigin = ""
         pendingPermissionDescription = ""
-        pendingPermissionResources = emptyArray()
         pendingRuntimePermissions = emptyArray()
         sheet = MilaSheet.NONE
     }
 
     private companion object {
+        const val WEB_PERMISSION_REQUEST = 7419
+    }    private companion object {
         const val WEB_PERMISSION_REQUEST = 7419
     }
 
@@ -1183,12 +1228,15 @@ class BrowserController(
 
     fun dispose() {
         ioScope.cancel()
-        fileChooserCallback?.onReceiveValue(null)
-        fileChooserCallback = null
-        pendingPermissionRequest?.deny()
-        pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", false, false)
-        pendingPermissionRequest = null
-        pendingGeoCallback = null
+        pendingFilePromptResult?.complete(pendingFilePrompt?.dismiss())
+        pendingFilePromptResult = null
+        pendingFilePrompt = null
+        pendingContentPermissionResult?.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+        pendingContentPermissionResult = null
+        pendingAndroidPermissionCallback?.reject()
+        pendingAndroidPermissionCallback = null
+        pendingMediaPermissionCallback?.reject()
+        pendingMediaPermissionCallback = null
         webViews.values.toList().forEach { view ->
             try { view.stopLoading() } catch (_: Throwable) { }
             try { (view.parent as? android.view.ViewGroup)?.removeView(view) } catch (_: Throwable) { }
