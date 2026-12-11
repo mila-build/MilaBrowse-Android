@@ -543,7 +543,8 @@ class BrowserController(
                     id = UUID.randomUUID().toString(),
                     profileId = opener.profileId,
                     webProfileName = opener.webProfileName,
-                    isPrivate = privateMode
+                    isPrivate = privateMode,
+                    isPopup = true
                 )
                 tabs.add(0, popupTab)
                 activeTabId = popupTab.id
