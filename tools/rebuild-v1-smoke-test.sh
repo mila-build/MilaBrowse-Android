@@ -52,6 +52,20 @@ tap_node() {
   adb shell input tap "$x" "$y"
 }
 
+scroll_to_text() {
+  local label="$1" output="$2"
+  local remote="/sdcard/mila-scroll-check.xml"
+  for attempt in 1 2 3 4 5; do
+    dump_ui "$remote" "$output"
+    if grep -Fq "$label" "$output"; then
+      return 0
+    fi
+    adb shell input swipe 540 1650 540 580 400
+  done
+  echo "Could not scroll to '$label' in the current sheet."
+  return 1
+}
+
 adb wait-for-device
 timeout 45 adb shell pm list packages >/dev/null
 
@@ -182,24 +196,10 @@ grep -q 'Tabs and navigation' "$OUT/tools.xml"
 grep -q 'Library' "$OUT/tools.xml"
 grep -q 'Privacy and sites' "$OUT/tools.xml"
 grep -q 'User scripts' "$OUT/tools.xml"
-# Settings is farther down the shared, scrollable Browser Tools sheet.
-tools_bottom_found=0
-for attempt in 1 2 3 4 5; do
-  dump_ui /sdcard/mila-tools-bottom.xml "$OUT/tools-bottom.xml"
-  if grep -q 'Settings' "$OUT/tools-bottom.xml"; then
-    tools_bottom_found=1
-    break
-  fi
-  adb shell input swipe 540 1650 540 580 400
-done
-if [[ "$tools_bottom_found" -ne 1 ]]; then
-  echo "Settings was not reachable by scrolling Browser Tools."
-  exit 1
-fi
 adb shell screencap -p /sdcard/mila-tools.png
 adb pull /sdcard/mila-tools.png "$OUT/tools.png" >/dev/null
 
-# Site Information is hosted by the same modal popup system as Browser Tools.
+# Use the coordinates from the visible top of the sheet before scrolling it.
 tap_node "$OUT/tools.xml" text "Site information"
 sleep 2
 dump_ui /sdcard/mila-site-info.xml "$OUT/site-info.xml"
@@ -207,6 +207,14 @@ grep -q 'Site information' "$OUT/site-info.xml"
 grep -q 'Address' "$OUT/site-info.xml"
 adb shell screencap -p /sdcard/mila-site-info.png
 adb pull /sdcard/mila-site-info.png "$OUT/site-info.png" >/dev/null
+adb shell input keyevent 4
+sleep 1
+
+# Verify the lower Settings entry using fresh coordinates after scrolling.
+dump_ui /sdcard/mila-tools-settings-check-home.xml "$OUT/tools-settings-check-home.xml"
+tap_node "$OUT/tools-settings-check-home.xml" text "Tools"
+sleep 1
+scroll_to_text "Settings" "$OUT/tools-bottom.xml"
 adb shell input keyevent 4
 sleep 1
 
@@ -260,7 +268,7 @@ fi
 dump_ui /sdcard/mila-home-settings.xml "$OUT/home-settings.xml"
 tap_node "$OUT/home-settings.xml" text "Tools"
 sleep 1
-dump_ui /sdcard/mila-tools-settings.xml "$OUT/tools-settings.xml"
+scroll_to_text "Settings" "$OUT/tools-settings.xml"
 tap_node "$OUT/tools-settings.xml" text "Settings"
 sleep 2
 dump_ui /sdcard/mila-settings.xml "$OUT/settings.xml"
