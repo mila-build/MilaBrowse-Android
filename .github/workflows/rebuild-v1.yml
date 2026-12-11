@@ -115,7 +115,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.43.0-debug-build
+          name: MilaBrowse-v0.44.0-debug-build
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/app-release-unsigned.apk
@@ -142,7 +142,7 @@ jobs:
       - name: Download debug APK
         uses: actions/download-artifact@v7
         with:
-          name: MilaBrowse-v0.43.0-debug-build
+          name: MilaBrowse-v0.44.0-debug-build
           path: emulator-input
 
       - name: Enable KVM access
@@ -173,7 +173,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.43.0-API${{ matrix.api }}-emulator-evidence
+          name: MilaBrowse-v0.44.0-API${{ matrix.api }}-emulator-evidence
           path: rebuild-evidence/
           if-no-files-found: warn
           compression-level: 6
