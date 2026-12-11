@@ -1,16 +1,6 @@
 name: Mila Browse clean source rebuild and emulator tests
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "settings.gradle.kts"
-      - "build.gradle.kts"
-      - "gradle.properties"
-      - "tools/rebuild-v1-smoke-test.sh"
-      - ".github/workflows/rebuild-v1.yml"
-      - ".github/workflows/release-generated-key.yml"
   pull_request:
     branches: [main]
     paths:
@@ -24,7 +14,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
 concurrency:
