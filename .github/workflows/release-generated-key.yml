@@ -48,7 +48,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest
+          ./gradlew --no-daemon --stacktrace -PgeckoAbi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest
           APK="app/build/outputs/apk/debug/app-debug.apk"
           TEST_APK="app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
           test -s "$APK"
@@ -207,7 +207,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon --stacktrace :app:assembleRelease
+          ./gradlew --no-daemon --stacktrace -PgeckoAbi=arm64-v8a :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk release-output/MilaBrowse-v0.43.1-release-signed.apk
           unzip -t release-output/MilaBrowse-v0.43.1-release-signed.apk > release-output/APK_ZIP_TEST.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release-output/MilaBrowse-v0.43.1-release-signed.apk > release-output/APK_BADGING.txt
