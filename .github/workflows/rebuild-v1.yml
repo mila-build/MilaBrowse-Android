@@ -56,8 +56,8 @@ jobs:
           SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
-          test -s "$ANDROID_HOME/platforms/android-37.1/android.jar"
+          "$SDKMANAGER" --install "platforms;android-37.2" "build-tools;36.0.0" "platform-tools"
+          test -s "$ANDROID_HOME/platforms/android-37.2/android.jar"
           test -x "$ANDROID_HOME/build-tools/36.0.0/aapt"
 
       - name: Verify committed Gradle wrapper
