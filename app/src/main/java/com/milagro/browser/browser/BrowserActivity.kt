@@ -86,8 +86,12 @@ class PrivateBrowserActivity : ComponentActivity() {
         filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             controller?.onFilePickerResult(result.resultCode, result.data)
         }
-        val browser = BrowserController(this, privateMode = true) { intent ->
-            filePicker.launch(intent)
+        val browser = BrowserController(
+            this,
+            privateMode = true,
+            privateScriptsJson = intent?.getStringExtra("private_scripts")
+        ) { pickerIntent ->
+            filePicker.launch(pickerIntent)
         }
         controller = browser
         val startUrl = intent?.getStringExtra("start_url") ?: intent?.dataString
