@@ -643,6 +643,7 @@ private fun TabPreviewCard(
             }
         } else null
     }
+
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -656,66 +657,87 @@ private fun TabPreviewCard(
                     Modifier
                         .fillMaxWidth()
                         .aspectRatio(1.35f)
+                        .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     if (bitmap != null) {
-                        Image(bitmap!!, null, Modifier.fillMaxSize())
+                        Image(
+                            bitmap!!,
+                            contentDescription = "Preview of ${tab.title}",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                        )
                     } else {
                         Column(
-                            Modifier.fillMaxSize().padding(12.dp),
-                            verticalArrangement = Arrangement.SpaceBetween
+                            modifier = Modifier.fillMaxSize().padding(18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Web, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
+                            Surface(
+                                modifier = Modifier.size(54.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        if (tab.url == "about:blank") Icons.Default.Add else Icons.Default.Web,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            if (tab.url == "about:blank") {
                                 Text(
-                                    tab.url.takeIf { it != "about:blank" }?.let { Uri.parse(it).host }.orEmpty().ifBlank { "New tab" },
+                                    "New tab",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            } else {
+                                Text(
+                                    Uri.parse(tab.url).host.orEmpty(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 11.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                tab.title,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                     }
+                    if (tab.loading) {
+                        LinearProgressIndicator(
+                            progress = { tab.progress / 100f },
+                            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp)
+                        )
+                    }
                 }
-                Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 9.dp, bottom = 12.dp)) {
+                Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 13.dp)) {
                     Text(
                         tab.title.ifBlank { "New tab" },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp
                     )
-                    Text(
-                        tab.url.takeIf { it != "about:blank" }?.let { Uri.parse(it).host }.orEmpty().ifBlank { "New tab" },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MilaMuted,
-                        fontSize = 11.sp
-                    )
+                    if (tab.url != "about:blank") {
+                        Text(
+                            tab.url,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MilaMuted,
+                            fontSize = 11.sp
+                        )
+                    }
                 }
             }
             IconButton(
                 onClick = onClose,
-                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(30.dp)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f), CircleShape)
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(32.dp)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f), CircleShape)
             ) {
                 Icon(Icons.Default.Close, "Close tab", modifier = Modifier.size(16.dp))
-            }
-            if (tab.loading) {
-                LinearProgressIndicator(
-                    progress = { tab.progress / 100f },
-                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp)
-                )
             }
         }
     }
