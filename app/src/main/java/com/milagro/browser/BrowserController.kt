@@ -504,7 +504,7 @@ class BrowserController(
     }
 
 
-    internal fun obtainBrowserView(tabId: String): MilaGeckoTabView {
+    internal fun obtainBrowserView(tabId: String, openSession: Boolean = true): MilaGeckoTabView {
         webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
         lateinit var view: MilaGeckoTabView
@@ -513,6 +513,7 @@ class BrowserController(
             runtime = MilaGeckoRuntime.get(activity),
             contextId = if (privateMode) "mila-private-session" else tab.webProfileName,
             privateMode = privateMode,
+            openSession = openSession,
             onLocationChanged = { url ->
                 updateTab(tabId) { it.copy(url = url, loading = true, progress = it.progress.coerceAtLeast(5), errorMessage = null) }
             },
@@ -857,7 +858,7 @@ class BrowserController(
             if (privateMode) "mila-private-session" else webNameFor(targetProfile)
         )
         val popup = activeTab ?: return null
-        val popupView = obtainBrowserView(popup.id)
+        val popupView = obtainBrowserView(popup.id, openSession = false)
         screen = MilaScreen.BROWSER
         if (!privateMode) persistTabs()
         return GeckoResult.fromValue(popupView.session)
