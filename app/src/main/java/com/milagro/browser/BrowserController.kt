@@ -21,7 +21,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
-import java.util.concurrent.Executor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -1234,7 +1233,9 @@ class BrowserController(
 
     fun dispose() {
         ioScope.cancel()
-        pendingFilePromptResult?.complete(pendingFilePrompt?.dismiss())
+        pendingFilePrompt?.let { prompt ->
+            pendingFilePromptResult?.complete(prompt.dismiss())
+        }
         pendingFilePromptResult = null
         pendingFilePrompt = null
         pendingContentPermissionResult?.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
