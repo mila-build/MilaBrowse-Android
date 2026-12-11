@@ -363,7 +363,7 @@ private fun NewTabPage(controller: BrowserController) {
         Image(
             painter = painterResource(id = R.drawable.mila_logo),
             contentDescription = "Mila Browse",
-            modifier = Modifier.size(104.dp)
+            modifier = Modifier.size(136.dp)
         )
         Spacer(Modifier.height(12.dp))
         Text(
