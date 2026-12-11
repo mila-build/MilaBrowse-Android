@@ -205,6 +205,13 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         }
     }
 
+    LaunchedEffect(controller.darkMode) {
+        controller.setWebSurfaceColor(
+            if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18)
+            else android.graphics.Color.rgb(248, 250, 248)
+        )
+    }
+
     MaterialTheme(colorScheme = scheme) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -339,7 +346,7 @@ private fun BrowserScreen(controller: BrowserController) {
                 .fillMaxSize()
                 .background(if (controller.darkMode) Color(0xFF111512) else MilaBackground)
         ) {
-            key(tab.id) {
+            key(tab.id, tab.webViewGeneration) {
                 AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { _ ->
@@ -419,6 +426,9 @@ private fun NewTabPage(controller: BrowserController) {
             QuickAction(Icons.Default.History, "History") { controller.navigateToScreen(MilaScreen.HISTORY) }
             QuickAction(Icons.Default.Tab, "Tabs") { controller.navigateToScreen(MilaScreen.TABS) }
             QuickAction(Icons.Default.Tune, "Customize") { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }
+            if (controller.privateMode) {
+                QuickAction(Icons.Default.VisibilityOff, "Close private") { controller.exitPrivateMode() }
+            }
         }
         Spacer(Modifier.weight(1f))
     }
@@ -603,9 +613,11 @@ private fun TabsScreen(
                         }
                     )
                 }
-                AssistChip(onClick = onCreateProfile, label = { Text("Add profile") }, leadingIcon = {
-                    Icon(Icons.Default.PersonAdd, null, modifier = Modifier.size(16.dp))
-                })
+                if (controller.profileIsolationAvailable) {
+                    AssistChip(onClick = onCreateProfile, label = { Text("Add profile") }, leadingIcon = {
+                        Icon(Icons.Default.PersonAdd, null, modifier = Modifier.size(16.dp))
+                    })
+                }
             }
             TextButton(onClick = onProfiles, modifier = Modifier.align(Alignment.End)) {
                 Text("Manage profiles")
@@ -742,7 +754,7 @@ private fun TabPreviewCard(
 private fun AddTabCard(onClick: () -> Unit) {
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().aspectRatio(0.82f),
+        modifier = Modifier.fillMaxWidth().aspectRatio(0.92f),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
@@ -805,10 +817,12 @@ private fun ProfilesScreen(
                 }
             }
         }
-        Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.PersonAdd, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Create profile")
+        if (controller.profileIsolationAvailable) {
+            Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.PersonAdd, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Create profile")
+            }
         }
     }
 }
@@ -831,18 +845,18 @@ private fun ProfileDialog(
                 OutlinedTextField(value = name, onValueChange = onName, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("Color", fontWeight = FontWeight.Medium, fontSize = 13.sp)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    milaPalettes.chunked(5).forEachIndexed { rowIndex, rowPalettes ->
+                    milaPalettes.chunked(4).forEachIndexed { rowIndex, rowPalettes ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             rowPalettes.forEachIndexed { indexInRow, palette ->
-                                val index = rowIndex * 5 + indexInRow
+                                val index = rowIndex * 4 + indexInRow
                                 Box(
                                     modifier = Modifier
-                                        .padding(horizontal = 5.dp)
-                                        .size(width = 54.dp, height = 42.dp)
+                                        .padding(horizontal = 4.dp)
+                                        .size(width = 64.dp, height = 40.dp)
                                         .clip(RoundedCornerShape(22.dp))
                                         .background(Color(palette.color.toInt()))
                                         .then(
@@ -984,6 +998,12 @@ private fun ScriptsScreen(controller: BrowserController) {
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 )
                 SettingSwitch("Enabled", null, controller.scriptDraftEnabled, onChange = { controller.scriptDraftEnabled = it })
+                SettingSwitch(
+                    "Allow in Private Mode",
+                    null,
+                    controller.scriptDraftAllowPrivate,
+                    onChange = { controller.scriptDraftAllowPrivate = it }
+                )
                 Surface(color = Color(0xFFFFF2DA), shape = RoundedCornerShape(12.dp)) {
                     Text(
                         "Only install scripts you trust. A userscript can read and change page content while it runs. Google sign-in pages are excluded.",
