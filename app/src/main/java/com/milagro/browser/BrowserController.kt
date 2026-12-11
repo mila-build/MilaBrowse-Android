@@ -9,6 +9,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
@@ -184,6 +186,9 @@ class BrowserController(
     }
 
     private var privateExitStarted = false
+    private var privateCleanupCompleted = false
+    private val privateExitHandler = Handler(Looper.getMainLooper())
+    private var privateExitTimeout: Runnable? = null
 
     fun exitPrivateMode() {
         if (!privateMode || privateExitStarted) return
@@ -199,27 +204,56 @@ class BrowserController(
             } catch (_: Throwable) { }
         }
         webViews.clear()
-        try {
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
-                // This clears cookies, cache, DOM/IndexedDB-style website storage and
-                // service-worker data from the isolated private WebView data directory.
-                WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {
-                    activity.finish()
-                }
-            } else {
-                // Private entry is guarded by this same feature check; this is only a
-                // defensive fallback for a provider change while the activity is open.
-                val cookies = CookieManager.getInstance()
-                cookies.removeAllCookies {
-                    try {
-                        cookies.flush()
-                        WebStorage.getInstance().deleteAllData()
-                    } catch (_: Throwable) { }
+
+        // A WebView provider callback must not be able to trap the user in Private Mode.
+        // If the full cleanup callback stalls, finish the private Activity; the next
+        // private launch repeats a complete cleanup before it creates any WebView.
+        val timeout = Runnable {
+            if (!privateCleanupCompleted) {
+                privateExitTimeout = null
+                toastText = "Private cleanup is taking too long. It will be retried before the next private session."
+                activity.finish()
+            }
+        }
+        privateExitTimeout = timeout
+        privateExitHandler.postDelayed(timeout, 8_000)
+
+        val finishAfterCleanup: () -> Unit = {
+            privateExitHandler.post {
+                if (!privateCleanupCompleted) {
+                    privateCleanupCompleted = true
+                    privateExitTimeout?.let(privateExitHandler::removeCallbacks)
+                    privateExitTimeout = null
                     activity.finish()
                 }
             }
+        }
+
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+                WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {
+                    finishAfterCleanup()
+                }
+            } else {
+                clearPrivateDataFallback(finishAfterCleanup)
+            }
         } catch (_: Throwable) {
-            activity.finish()
+            clearPrivateDataFallback(finishAfterCleanup)
+        }
+    }
+
+    private fun clearPrivateDataFallback(onComplete: () -> Unit) {
+        val cookies = CookieManager.getInstance()
+        try {
+            cookies.removeAllCookies {
+                try {
+                    cookies.flush()
+                    WebStorage.getInstance().deleteAllData()
+                } catch (_: Throwable) { }
+                onComplete()
+            }
+        } catch (_: Throwable) {
+            onComplete()
         }
     }
 
@@ -1364,17 +1398,11 @@ class BrowserController(
         }
         webViews.clear()
         if (privateMode) {
-            if (!privateExitStarted) {
-                try {
-                    val cookies = CookieManager.getInstance()
-                    cookies.removeAllCookies {
-                        try {
-                            cookies.flush()
-                            WebStorage.getInstance().deleteAllData()
-                        } catch (_: Throwable) { }
-                    }
-                } catch (_: Throwable) { }
-            }
+            privateExitTimeout?.let(privateExitHandler::removeCallbacks)
+            privateExitTimeout = null
+            // This fallback also runs after a timed-out Close Private Mode operation.
+            // A new private session still performs the full provider cleanup before use.
+            if (!privateCleanupCompleted) clearPrivateDataFallback { }
         } else {
             persistTabs()
             persistProfiles()
