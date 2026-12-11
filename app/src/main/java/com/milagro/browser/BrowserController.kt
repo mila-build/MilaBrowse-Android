@@ -1088,25 +1088,28 @@ class BrowserController(
 
     fun clearCurrentSiteData() {
         val tab = activeTab ?: return
-        val origin = originOf(tab.url)
-        if (origin.isBlank()) return
+        val parsed = Uri.parse(tab.url)
+        val host = parsed.host?.takeIf { it.isNotBlank() } ?: return
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+            toastText = "Full site-data clearing needs an updated Android System WebView"
+            return
+        }
         try {
-            if (!privateMode && profileIsolationAvailable) {
-                val view = webViews[tab.id] ?: throw IllegalStateException("The active profile WebView is not available")
-                val profile = WebViewCompat.getProfile(view)
-                profile.cookieManager.removeAllCookies(null)
-                profile.cookieManager.flush()
-                profile.webStorage.deleteOrigin(origin)
+            val storage = if (!privateMode && profileIsolationAvailable) {
+                val view = webViews[tab.id]
+                    ?: throw IllegalStateException("The active profile WebView is not available")
+                WebViewCompat.getProfile(view).webStorage
             } else {
-                // Personal fallback storage is process-default only when MULTI_PROFILE is
-                // unsupported. Private Mode has a separate :private process/data directory.
-                CookieManager.getInstance().removeAllCookies(null)
-                CookieManager.getInstance().flush()
-                WebStorage.getInstance().deleteOrigin(origin)
+                // The personal fallback store or the isolated :private process store.
+                WebStorage.getInstance()
             }
-            toastText = "Site data cleared"
+            // Pass the current URL so WebView removes the site (registrable domain),
+            // including its cookies, cache and JavaScript storage, from this profile only.
+            WebStorageCompat.deleteBrowsingDataForSite(storage, tab.url) {
+                toastText = "Site data cleared"
+            }
         } catch (_: Throwable) {
-            toastText = "Site-data controls aren't supported by this WebView"
+            toastText = "Site-data clearing isn't supported by this WebView"
         }
     }
 
