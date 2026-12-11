@@ -273,8 +273,10 @@ class BrowserController(
 
     fun closeTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        val previousPreview = tab.thumbnailPath?.let(::File)
         destroyWebView(tab.id, true)
         tabs.removeAll { it.id == tabId }
+        previousPreview?.delete()
         if (privateMode) {
             if (tabs.isEmpty()) {
                 exitPrivateMode()
@@ -738,24 +740,34 @@ class BrowserController(
     }
 
     private fun capturePreview(view: WebView, tab: BrowserTab) {
-        // WebView drawing must stay on the UI thread; JPEG encoding and file I/O do not.
+        // Draw the visible WebView viewport into a landscape preview without squeezing
+        // the whole portrait page. Drawing stays on UI; JPEG/file work runs off-thread.
         if (view.width <= 0 || view.height <= 0) return
+
+        val previewWidth = 360
+        val previewHeight = (previewWidth / 1.35f).toInt()
+        val scale = previewWidth.toFloat() / view.width.toFloat()
+        val sourceHeight = (previewHeight / scale).toInt()
+        if (sourceHeight <= 0) return
+
         val bitmap = try {
-            Bitmap.createBitmap(360, 220, Bitmap.Config.RGB_565).also { preview ->
+            Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.RGB_565).also { preview ->
                 val canvas = Canvas(preview)
-                canvas.scale(360f / view.width, 220f / view.height)
+                canvas.scale(scale, scale)
                 view.draw(canvas)
             }
         } catch (_: Throwable) {
             return
         }
+
         val folder = File(activity.filesDir, "tab-previews")
-        val file = File(folder, tab.id + ".jpg")
+        val previousPreview = tab.thumbnailPath?.let(::File)
+        val file = File(folder, "${tab.id}-${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}.jpg")
         ioScope.launch {
             val saved = try {
                 if (!folder.exists()) folder.mkdirs()
                 FileOutputStream(file).use { output ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 62, output)
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 74, output)
                 }
             } catch (_: Throwable) {
                 false
@@ -766,6 +778,7 @@ class BrowserController(
                 withContext(Dispatchers.Main) {
                     if (tabs.any { it.id == tab.id }) {
                         updateTab(tab.id) { it.copy(thumbnailPath = file.absolutePath) }
+                        if (previousPreview != null && previousPreview != file) previousPreview.delete()
                     } else {
                         file.delete()
                     }
