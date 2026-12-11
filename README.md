@@ -15,13 +15,14 @@ The v0.42.0 APK remains an immutable reference input. Its package is `com.milagr
 
 - A shared Compose UI and browser controller serve the personal and private browser activities.
 - Browser tabs use a two-column preview grid; profile switching and profile creation are available from the Tabs screen.
-- Private browsing runs in a separate Android process and exposes a Close private mode action.
-- The reconstruction includes WebView navigation, tab and profile persistence, bookmarks, history, downloads, user scripts, site information, and browser settings.
-- New Tab quick actions are presented on one compact line: Bookmarks, History, Tabs, Customize and Tools; the additional separate Browser Tools row has been removed.
+- Browser tabs are powered by GeckoView. Each tab has a GeckoSession, and each persistent profile uses a distinct Gecko session `contextId` so its cookies, storage and sign-in state remain separate from other profiles.
+- Private browsing uses Gecko private sessions and a dedicated private context; its data is cleared when Private Mode closes.
+- The reconstruction includes Gecko navigation, tab and profile persistence, bookmarks, history, downloads, profile-scoped user scripts, site information, permission prompts and browser settings.
+- New Tab quick actions are presented on one compact line: Bookmarks, History, Tabs, Customize and Tools. There is no additional Browser Tools row.
 - Twenty accent palettes and profile-specific accent colors are defined.
-- Android file-picker callbacks and origin-scoped camera, microphone, and location permission handling are connected to the browser controller.
-- Named WebView profiles have independent cookie managers, web storage and caches when the installed WebView provider supports `MULTI_PROFILE`. Google account navigation stays in the selected profile instead of redirecting to an unrelated browser session.
-- Platform limitation: Android WebView is still an embedded user agent. Google's OAuth security policy may reject sign-in inside WebView with `disallowed_useragent`; profile isolation does not override Google's policy. Google sign-in must be tested with Google's current supported browser policy and cannot be assumed from cookie isolation alone.
+- Gecko permission and file prompts are connected to Android's permission and document-picker flows.
+- Google Accounts navigation and popup windows stay inside the selected Gecko profile, so their cookies are stored in that profile instead of an external browser.
+- GeckoView is a browser engine rather than Android WebView. Actual interactive Google sign-in still needs device acceptance with Google's live authentication endpoints; the automated cookie-isolation test checks the profile storage boundary, not a Google account login.
 
 Key source files:
 - `app/src/main/java/com/milagro/browser/BrowserController.kt`
@@ -44,8 +45,8 @@ The release pipeline is configured to publish v0.43.1 only after the Gradle buil
 
 ## Remaining verification priorities
 
-1. Confirm the clean v0.43.1 Gradle build, lint, and unit-test tasks plus the named-profile cookie-isolation instrumentation test.
+1. Confirm the clean v0.43.1 Gradle build, lint, and unit-test tasks plus the Gecko context cookie-isolation instrumentation test.
 2. Pass the Android 10 and Android 15 emulator smoke tests.
-3. Test tabs, private-mode exit, WebView lifecycle, OAuth sign-in, file upload, permissions, keyboard/focus, and profile switching on a physical Android device.
+3. Test tabs, private-mode exit, Gecko session lifecycle, Google sign-in/popup flows, file upload, permissions, keyboard/focus, and profile switching on a physical Android device.
 4. Compare the reconstructed UI against the supplied APK and resolve remaining visual or behavioral differences.
 5. Complete the original-signer v0.43.1 release gate and verify its certificate matches the existing v0.43.0 release.
