@@ -80,7 +80,7 @@ jobs:
           test -s "$TEST_APK"
           unzip -t "$APK" > rebuild-output/APK_ZIP_TEST.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > rebuild-output/APK_BADGING.txt
-          grep -q "package: name='com.milagro.browser' versionCode='45' versionName='0.43.0'" rebuild-output/APK_BADGING.txt
+          grep -q "package: name='com.milagro.browser' versionCode='46' versionName='0.43.1'" rebuild-output/APK_BADGING.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > rebuild-output/APK_SIGNATURE.txt
           sha256sum "$APK" > rebuild-output/APK_SHA256.txt
           {
@@ -91,7 +91,7 @@ jobs:
             echo "- Unit test task: passed"
             echo "- Instrumentation APK: $TEST_APK"
             echo "- Package: com.milagro.browser"
-            echo "- Version: 0.43.0 (versionCode 45)"
+            echo "- Version: 0.43.1 (versionCode 46)"
             echo "- APK bytes: $(stat -c '%s' "$APK")"
             cat rebuild-output/APK_SHA256.txt
           } > rebuild-output/BUILD_REPORT.md
