@@ -38,8 +38,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.key
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -349,8 +350,6 @@ private fun BrowserScreen(controller: BrowserController) {
 
 @Composable
 private fun NewTabPage(controller: BrowserController) {
-    var query by rememberSaveable(controller.activeTabId) { mutableStateOf("") }
-    val keyboard = LocalSoftwareKeyboardController.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -373,12 +372,8 @@ private fun NewTabPage(controller: BrowserController) {
         )
         Spacer(Modifier.height(26.dp))
         SearchField(
-            value = query,
-            onValue = { query = it },
-            onSubmit = {
-                controller.navigate(query)
-                keyboard?.hide()
-            },
+            resetKey = controller.activeTabId,
+            onSubmit = { controller.navigate(it) },
             placeholder = "Search or enter address",
             modifier = Modifier.fillMaxWidth()
         )
@@ -403,8 +398,11 @@ private fun NewTabPage(controller: BrowserController) {
 @Composable
 private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
-    var query by rememberSaveable(tab.id, tab.url) { mutableStateOf(tab.url) }
+    val queryState = rememberTextFieldState(initialText = tab.url)
     val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(tab.id, tab.url) {
+        if (queryState.text.toString() != tab.url) queryState.setTextAndPlaceCursorAtEnd(tab.url)
+    }
     val compactToolbar = controller.toolbarDensity == "Compact"
     Row(
         modifier = Modifier
@@ -433,27 +431,26 @@ private fun AddressToolbar(controller: BrowserController) {
                     modifier = Modifier.size(17.dp)
                 )
                 BasicTextField(
-                    value = query,
-                    onValueChange = { query = it; controller.addressText = it },
+                    state = queryState,
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp).heightIn(min = if (compactToolbar) 36.dp else 44.dp),
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = {
-                        controller.navigate(query)
+                    onKeyboardAction = {
+                        controller.navigate(queryState.text.toString())
                         keyboard?.hide()
-                    }),
-                    decorationBox = { inner ->
+                    },
+                    decorator = { innerTextField ->
                         Box(contentAlignment = Alignment.CenterStart) {
-                            if (query.isEmpty()) Text("Search or enter address", color = MilaMuted, fontSize = 13.sp)
-                            inner()
+                            if (queryState.text.isEmpty()) Text("Search or enter address", color = MilaMuted, fontSize = 13.sp)
+                            innerTextField()
                         }
                     }
                 )
                 IconButton(
                     modifier = Modifier.size(36.dp),
                     onClick = {
-                        controller.navigate(query)
+                        controller.navigate(queryState.text.toString())
                         keyboard?.hide()
                     }
                 ) {
@@ -480,13 +477,14 @@ private fun AddressToolbar(controller: BrowserController) {
 
 @Composable
 private fun SearchField(
-    value: String,
-    onValue: (String) -> Unit,
-    onSubmit: () -> Unit,
+    resetKey: String,
+    onSubmit: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    val textState = rememberTextFieldState()
+    LaunchedEffect(resetKey) { textState.clearText() }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(28.dp),
@@ -501,28 +499,29 @@ private fun SearchField(
         ) {
             Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary)
             BasicTextField(
-                value = value,
-                onValueChange = onValue,
+                state = textState,
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = {
-                    onSubmit()
+                onKeyboardAction = {
+                    onSubmit(textState.text.toString())
                     keyboard?.hide()
-                }),
-                decorationBox = { inner ->
+                },
+                decorator = { innerTextField ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (value.isEmpty()) Text(placeholder, color = MilaMuted, fontSize = 14.sp)
-                        inner()
+                        if (textState.text.isEmpty()) Text(placeholder, color = MilaMuted, fontSize = 14.sp)
+                        innerTextField()
                     }
                 }
             )
-            IconButton(onClick = {
-                onSubmit()
-                keyboard?.hide()
-            }) {
-                Icon(Icons.Default.Search, "Search", tint = MaterialTheme.colorScheme.primary)
+            IconButton(
+                onClick = {
+                    onSubmit(textState.text.toString())
+                    keyboard?.hide()
+                }
+            ) {
+                Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary)
             }
         }
     }
