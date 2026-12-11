@@ -66,6 +66,7 @@ if depth != 8 or color not in (2, 6) or interlace != 0:
 bpp, stride = (3 if color == 2 else 4), width * (3 if color == 2 else 4)
 raw, prev, pos = zlib.decompress(b"".join(chunks)), bytearray(stride), 0
 bright = total = 0
+color_bins = set()
 for y in range(height):
     filt = raw[pos]; pos += 1
     row = bytearray(raw[pos:pos+stride]); pos += stride
@@ -84,12 +85,15 @@ for y in range(height):
     if height//12 <= y < height-height//12:
         for x in range(width):
             i=x*bpp
-            bright += max(row[i],row[i+1],row[i+2]) > 24
+            pixel = (row[i], row[i+1], row[i+2])
+            bright += max(pixel) > 24
+            color_bins.add(tuple(channel // 32 for channel in pixel))
             total += 1
     prev = row
 ratio = bright/max(total,1)
-print(f"{label}: {width}x{height}, non-black ratio={ratio:.3f}")
-if ratio < 0.12: raise SystemExit(f"{label}: mostly black/blank screen")
+print(f"{label}: {width}x{height}, non-black ratio={ratio:.3f}, distinct color buckets={len(color_bins)}")
+if ratio < 0.12: raise SystemExit(f"{label}: mostly black screen")
+if len(color_bins) < 6: raise SystemExit(f"{label}: screenshot is blank or nearly uniform")
 PY
 }
 
@@ -203,9 +207,10 @@ center="$(find_center "$OUT/home.xml" text "Search or enter address")"
 read -r sx sy <<< "$center"
 adb shell input tap "$sx" "$sy"
 sleep 2
-adb shell input text 'example.com'
+adb shell input text 'http://127.0.0.1:8765/search-target.html'
 adb shell input keyevent 66
-wait_for_saved_url "example.com" "example-page"
+wait_for_saved_url "search-target.html" "render-target"
+wait_for_ui_text "WEBSITE_CONTENT_RENDERED" "search-rendered"
 adb shell screencap -p /sdcard/mila-page.png
 adb pull /sdcard/mila-page.png "$OUT/page.png" >/dev/null
 assert_not_black_screen "$OUT/page.png" "Search page"
@@ -509,7 +514,8 @@ private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity
 printf 'Private activity after closing a tab: %s\n' "$private_top"
 grep -q 'PrivateBrowserActivity' <<< "$private_top"
 # With the original page restored, one Back should exit private mode to personal browsing.
-adb shell input keyevent 4
+dump_ui /sdcard/mila-private-close-toolbar.xml "$OUT/private-close-toolbar.xml"
+tap_node "$OUT/private-close-toolbar.xml" desc "Close private mode"
 sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'After private Back: %s\n' "$owner_top"
@@ -532,7 +538,7 @@ fi
   echo
   echo "- Debug APK install via Android PackageManager: passed"
   echo "- New Tab logo/header with search below brand: passed"
-  echo "- Search and keyboard submission to example.com: passed"
+  echo "- Search and keyboard submission loaded visible local WebView HTML content: passed"
   echo "- Two-column tabs screen opened with at least three cards: passed; inspect tabs.png"
   echo "- Direct Customizations access without the obsolete Browser tools menu: passed"
   echo "- General Settings excludes Profile settings: passed"
@@ -547,6 +553,7 @@ fi
   else
     echo "- Named profiles disabled because this WebView does not support MULTI_PROFILE; shared-storage fallback was not allowed."
   fi
+  echo "- Explicit Close Private Mode toolbar action returned to the personal BrowserActivity: passed"
   echo "- Personal-profile cookie/localStorage seed was absent in Private Mode: passed"
   echo "- Personal-profile cookie/localStorage remained intact after Private Mode: passed"
   echo "- Screenshot pixel checks passed for New Tab, page, Tabs, Profiles, Settings, popup, userscript, private page and return."
