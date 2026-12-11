@@ -413,7 +413,7 @@ class BrowserController(
             return it
         }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
-        val view = WebView(activity)
+        var view = WebView(activity)
         if (!privateMode) {
             val supportsProfiles = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
             profileIsolationAvailable = supportsProfiles
@@ -427,6 +427,8 @@ class BrowserController(
                     if (tab.profileId != "personal") {
                         throw IllegalStateException("The selected profile's isolated WebView store could not be opened", error)
                     }
+                    // A failed named-profile selection must never reuse the destroyed view.
+                    view = WebView(activity)
                 }
             } else if (tab.profileId != "personal") {
                 view.destroy()
