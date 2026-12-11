@@ -344,6 +344,21 @@ dump_ui /sdcard/mila-script-editor.xml "$OUT/script-editor.xml"
 grep -q 'JavaScript' "$OUT/script-editor.xml"
 adb shell screencap -p /sdcard/mila-script-editor.png
 adb pull /sdcard/mila-script-editor.png "$OUT/script-editor.png" >/dev/null
+center="$(find_center "$OUT/script-editor.xml" text "JavaScript")"
+read -r jx jy <<< "$center"
+adb shell input tap "$jx" "$jy"
+adb shell input text 'document.body.innerHTML=12345'
+adb shell input keyevent 4
+sleep 1
+dump_ui /sdcard/mila-script-save.xml "$OUT/script-save.xml"
+tap_node "$OUT/script-save.xml" text "Save script"
+sleep 2
+adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/userscript-target.html' >/dev/null
+wait_for_saved_url "userscript-target.html" "userscript-target"
+wait_for_ui_text "12345" "user-script-execution"
+adb shell screencap -p /sdcard/mila-userscript-executed.png
+adb pull /sdcard/mila-userscript-executed.png "$OUT/userscript-executed.png" >/dev/null
+assert_not_black_screen "$OUT/userscript-executed.png" "User script execution"
 
 echo "[7/9] Verify Google Search and account pages stay inside the same Mila activity/profile"
 adb shell am force-stop com.milagro.browser
