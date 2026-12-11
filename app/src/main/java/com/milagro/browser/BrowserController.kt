@@ -64,6 +64,7 @@ class BrowserController(
         private set
     var screen by mutableStateOf(MilaScreen.BROWSER)
     var sheet by mutableStateOf(MilaSheet.NONE)
+    var googleAuthPage by mutableStateOf("")
     var addressText by mutableStateOf("")
     var siteInfoOrigin by mutableStateOf("")
     var searchEngine by mutableStateOf("Google")
@@ -126,43 +127,11 @@ class BrowserController(
             if (profiles.isEmpty()) {
                 profiles.add(BrowserProfile("personal", "Personal", 0xFF4285F4.toInt(), "mila_profile_personal", true))
             }
-            if (!profileIsolationAvailable) {
-                // Never let two Mila profiles fall back to the same WebView cookie store.
-                activeProfileId = defaultProfileId()
-                if (tabs.none { it.profileId == activeProfileId }) {
-                    createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
-                }
-                activeTabId = tabs.firstOrNull { it.id == activeTabId && it.profileId == activeProfileId }?.id
-                    ?: tabs.first { it.profileId == activeProfileId }.id
-            } else {
-                if (profiles.none { it.id == activeProfileId }) activeProfileId = profiles.first().id
-                if (tabs.isEmpty()) createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
-                if (tabs.none { it.id == activeTabId }) activeTabId = tabs.first().id
-            }
+            if (profiles.none { it.id == activeProfileId }) activeProfileId = profiles.first().id
+            if (tabs.isEmpty()) createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
+            if (tabs.none { it.id == activeTabId }) activeTabId = tabs.first().id
             addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
         }
-    }
-
-    private fun defaultProfileId(): String =
-        profiles.firstOrNull { it.isDefault }?.id ?: profiles.firstOrNull()?.id ?: "personal"
-
-    private fun fallBackToDefaultProfile() {
-        profileIsolationAvailable = false
-        activeProfileId = defaultProfileId()
-        val fallbackTab = tabs.firstOrNull { it.profileId == activeProfileId }
-            ?: run {
-                createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
-                activeTab
-            }
-        if (fallbackTab != null) {
-            activeTabId = fallbackTab.id
-            addressText = fallbackTab.url.takeUnless { it == "about:blank" }.orEmpty()
-            if (!privateMode) {
-                prefs.edit().putString("activeProfileId", activeProfileId)
-                    .putString("activeTabId", activeTabId).apply()
-            }
-        }
-        toastText = "Separate profile storage isn't supported"
     }
 
     fun tabsForCurrentProfile(): List<BrowserTab> =
@@ -214,10 +183,6 @@ class BrowserController(
     }
 
     fun createTab(url: String = "about:blank", profileId: String = activeProfileId) {
-        if (!privateMode && !profileIsolationAvailable && profileId != defaultProfileId()) {
-            toastText = "Separate profile storage isn't supported"
-            return
-        }
         createTabInternal(
             if (privateMode) "private" else profileId,
             url,
@@ -245,7 +210,6 @@ class BrowserController(
 
     fun selectTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
-        if (!privateMode && !profileIsolationAvailable && tab.profileId != defaultProfileId()) return
         activeTabId = tab.id
         activeProfileId = tab.profileId
         screen = MilaScreen.BROWSER
@@ -291,9 +255,7 @@ class BrowserController(
             }
             return
         }
-        if (tabs.none { it.profileId == activeProfileId }) {
-            createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
-        }
+        if (tabs.isEmpty()) createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
         if (activeTabId == tabId) {
             val next = tabs.firstOrNull { it.profileId == activeProfileId } ?: tabs.first()
             activeTabId = next.id
@@ -306,10 +268,6 @@ class BrowserController(
     fun switchProfile(profileId: String) {
         if (privateMode) return
         if (profiles.none { it.id == profileId }) return
-        if (!profileIsolationAvailable && profileId != defaultProfileId()) {
-            toastText = "Separate profile storage isn't supported"
-            return
-        }
         activeProfileId = profileId
         val existing = tabs.firstOrNull { it.profileId == profileId }
         if (existing != null) activeTabId = existing.id
@@ -321,10 +279,6 @@ class BrowserController(
 
     fun createProfile(name: String, accent: Int) {
         if (privateMode) return
-        if (!profileIsolationAvailable) {
-            toastText = "Separate profile storage isn't supported"
-            return
-        }
         val id = UUID.randomUUID().toString()
         profiles.add(BrowserProfile(id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, "mila_profile_" + id))
         persistProfiles()
@@ -375,10 +329,6 @@ class BrowserController(
         val tab = activeTab ?: run {
             createTab()
             activeTab ?: return
-        }
-        if (!privateMode && !profileIsolationAvailable && tab.profileId != defaultProfileId()) {
-            fallBackToDefaultProfile()
-            return
         }
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
         addressText = target
@@ -439,25 +389,19 @@ class BrowserController(
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
         val view = WebView(activity)
         view.setBackgroundColor(webSurfaceColor)
-        if (!privateMode) {
-            val isDefaultProfile = tab.profileId == defaultProfileId()
-            if (!profileIsolationAvailable && !isDefaultProfile) {
-                view.destroy()
-                fallBackToDefaultProfile()
-                return WebView(activity).apply { setBackgroundColor(webSurfaceColor) }
-            }
-            if (profileIsolationAvailable) {
+        if (!privateMode && tab.profileId != "personal") {
+            val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+            profileIsolationAvailable = supported
+            if (supported) {
                 try {
-                    // Bind the WebView to its Mila profile before any settings or navigation.
+                    // Profile must be selected before settings, clients or loadUrl.
                     WebViewCompat.setProfile(view, tab.webProfileName)
-                } catch (_: Throwable) {
-                    profileIsolationAvailable = false
-                    if (!isDefaultProfile) {
-                        view.destroy()
-                        fallBackToDefaultProfile()
-                        return WebView(activity).apply { setBackgroundColor(webSurfaceColor) }
-                    }
-                }
+                } catch (_: Throwable) { profileIsolationAvailable = false }
+            }
+        } else if (!privateMode) {
+            profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+            if (profileIsolationAvailable) {
+                try { WebViewCompat.setProfile(view, tab.webProfileName) } catch (_: Throwable) { profileIsolationAvailable = false }
             }
         }
         view.settings.apply {
@@ -478,9 +422,20 @@ class BrowserController(
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
-                // Keep Google navigation in the current Mila WebView profile. Do not
-                // impersonate a browser or hand sign-in to another browser's cookies.
+                val host = uri.host?.lowercase().orEmpty()
+                // Only hand off a top-level OAuth navigation. Embedded frames and
+                // resource requests must stay in the page and must not trigger a modal.
                 if (!request.isForMainFrame) return false
+                if ((scheme == "http" || scheme == "https") &&
+                    (host == "accounts.google.com" || host.endsWith(".accounts.google.com"))) {
+                    // Launch the initiating page externally so Chrome owns the
+                    // first-party OAuth state and can complete the full login redirect.
+                    googleAuthPage = view.url?.takeIf {
+                        it.startsWith("https://") || it.startsWith("http://")
+                    } ?: uri.toString()
+                    sheet = MilaSheet.GOOGLE_SIGN_IN
+                    return true
+                }
                 if (scheme == "http" || scheme == "https") return false
                 if (scheme in setOf("mailto", "tel", "sms", "geo", "market")) {
                     try { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
@@ -656,10 +611,6 @@ class BrowserController(
     }
 
     fun openBookmark(bookmark: MilaBookmark) {
-        if (!privateMode && !profileIsolationAvailable && bookmark.profileId != defaultProfileId()) {
-            toastText = "This bookmark belongs to a separate profile"
-            return
-        }
         if (privateMode) navigate(bookmark.url) else {
             if (bookmark.profileId != activeProfileId) switchProfile(bookmark.profileId)
             createTab(bookmark.url, bookmark.profileId)
@@ -879,6 +830,21 @@ class BrowserController(
 
     private companion object {
         const val WEB_PERMISSION_REQUEST = 7419
+    }
+
+    fun launchGoogleSignInInBrowser() {
+        val url = googleAuthPage.ifBlank { activeTab?.url.orEmpty() }
+        sheet = MilaSheet.NONE
+        if (!url.startsWith("https://") && !url.startsWith("http://")) {
+            toastText = "No page to open"
+            return
+        }
+        try {
+            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(activity, url.toUri())
+        } catch (_: Throwable) {
+            try { activity.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+            catch (_: Throwable) { toastText = "No browser is available to complete Google sign-in" }
+        }
     }
 
     fun openExternal(url: String) {
