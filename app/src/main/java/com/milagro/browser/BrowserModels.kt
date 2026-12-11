@@ -134,6 +134,14 @@ internal fun matchesUserScriptPattern(matchPattern: String, rawUrl: String): Boo
     if (!hostMatches) return false
 
     val path = uri.rawPath?.ifBlank { "/" } ?: "/"
-    val regex = Regex.escape(pathPattern).replace("\\*", ".*")
-    return Regex("^$regex$").matches(path)
+    val regex = buildString {
+        append('^')
+        pathPattern.forEach { character ->
+            if (character == '*') append(".*") else append(Regex.escape(character.toString()))
+        }
+        append('
+}
+)
+    }
+    return Regex(regex).matches(path)
 }
