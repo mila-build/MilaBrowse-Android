@@ -195,7 +195,7 @@ jobs:
             echo "This APK is signed with a new certificate. It is a clean-install release and cannot update the unavailable previous signing identity."
           } > release-output/RELEASE_REPORT.md
 
-      - name: Publish the signed APK and encrypted key backup to the private GitHub release
+      - name: Publish APK and public verification files to the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -203,7 +203,7 @@ jobs:
           set -euo pipefail
           TAG="v0.43.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG"               release-output/MilaBrowse-v0.43.0-release-signed.apk               release-output/SHA256SUMS.txt               release-output/MilaBrowse-v0.43.0-signing-certificate.pem               release-output/MilaBrowse-v0.43.0-signing-key.p12               --clobber
+            gh release upload "$TAG"               release-output/MilaBrowse-v0.43.0-release-signed.apk               release-output/SHA256SUMS.txt               release-output/MilaBrowse-v0.43.0-signing-certificate.pem               --clobber
           else
             gh release create "$TAG"               release-output/MilaBrowse-v0.43.0-release-signed.apk#MilaBrowse-v0.43.0-release-signed.apk               release-output/SHA256SUMS.txt               release-output/MilaBrowse-v0.43.0-signing-certificate.pem               release-output/MilaBrowse-v0.43.0-signing-key.p12               --title "Mila Browse v0.43.0"               --notes-file release-output/RELEASE_REPORT.md
           fi
