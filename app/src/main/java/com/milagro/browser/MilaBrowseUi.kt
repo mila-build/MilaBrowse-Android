@@ -355,7 +355,7 @@ private fun NewTabPage(controller: BrowserController) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (controller.darkMode) Color.Black else Color.White)
             .padding(horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
