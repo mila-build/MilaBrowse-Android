@@ -10,7 +10,7 @@ on:
       - "gradlew"
       - "gradle/wrapper/**"
       - "tools/rebuild-v1-smoke-test.sh"
-      - ".github/workflows/release-protected-signing.yml"
+      - ".github/workflows/release-generated-key.yml"
 
 permissions:
   contents: write
