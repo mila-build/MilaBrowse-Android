@@ -1,0 +1,30 @@
+name: Mila Browse release security cleanup
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/remove-public-signing-assets.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  remove-public-signing-assets:
+    name: Remove public signing attachments
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Delete certificate and recovery archive from the old release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_asset_ids="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/v0.43.0" --jq '.assets[] | select(.name == "MilaBrowse-v0.43.0-signing-certificate.pem" or .name == "MilaBrowse-v0.43.0-signing-recovery-corrected.zip") | .id')"
+          if [[ -n "$release_asset_ids" ]]; then
+            while IFS= read -r asset_id; do
+              [[ -z "$asset_id" ]] || gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/$asset_id"
+            done <<< "$release_asset_ids"
+          fi
