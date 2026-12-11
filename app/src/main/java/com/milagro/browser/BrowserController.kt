@@ -382,7 +382,11 @@ class BrowserController(
     fun deleteProfile(id: String) {
         if (privateMode || profiles.size <= 1) return
         val profile = profiles.firstOrNull { it.id == id } ?: return
-        tabs.filter { it.profileId == id }.map { it.id }.forEach { destroyWebView(it, true) }
+        tabs.filter { it.profileId == id }.forEach { tab ->
+            val preview = tab.thumbnailPath?.let(::File)
+            destroyWebView(tab.id, true)
+            preview?.delete()
+        }
         tabs.removeAll { it.profileId == id }
         profiles.removeAll { it.id == id }
         if (profileIsolationAvailable) {
@@ -1073,11 +1077,14 @@ class BrowserController(
         if (origin.isBlank()) return
         try {
             if (!privateMode && profileIsolationAvailable) {
-                val profile = ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName)
+                val view = webViews[tab.id] ?: throw IllegalStateException("The active profile WebView is not available")
+                val profile = WebViewCompat.getProfile(view)
                 profile.cookieManager.removeAllCookies(null)
                 profile.cookieManager.flush()
                 profile.webStorage.deleteOrigin(origin)
             } else {
+                // Personal fallback storage is process-default only when MULTI_PROFILE is
+                // unsupported. Private Mode has a separate :private process/data directory.
                 CookieManager.getInstance().removeAllCookies(null)
                 CookieManager.getInstance().flush()
                 WebStorage.getInstance().deleteOrigin(origin)
