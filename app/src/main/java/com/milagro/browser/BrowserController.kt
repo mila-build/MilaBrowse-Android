@@ -859,7 +859,7 @@ class BrowserController(
                 (!privateMode || it.allowPrivate) &&
                 matchesUserScriptPattern(it.matchPattern, url)
         }.forEach {
-            view.evaluateJavascript("(function(){try{\\n" + it.source + "\\n}catch(e){console.error('Mila user script:',e);}})();", null)
+            view.evaluateJavascript("(function(){try{\n" + it.source + "\n}catch(e){console.error('Mila user script:',e);}})();", null)
         }
     }
 
