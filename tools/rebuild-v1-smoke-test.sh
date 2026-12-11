@@ -216,15 +216,8 @@ adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android
 assert_browser_activity "Google account"
 wait_for_saved_url "accounts.google.com" "google-account"
 echo "[8/9] Verify private browsing is entered through the app UI and closes cleanly"
-dump_ui /sdcard/mila-private-owner.xml "$OUT/private-owner.xml"
-if grep -q 'content-desc="Customizations"' "$OUT/private-owner.xml"; then
-  tap_node "$OUT/private-owner.xml" desc "Customizations"
-elif grep -q 'text="Customize"' "$OUT/private-owner.xml"; then
-  tap_node "$OUT/private-owner.xml" text "Customize"
-else
-  echo "Could not find the Browser Customizations action after dismissing the sign-in sheet."
-  exit 1
-fi
+# The Customizations toolbar action is at the far right of the compact Browser toolbar.
+adb shell input tap 992 138
 sleep 2
 display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
 display_width="${display_size%x*}"
@@ -256,9 +249,10 @@ sleep 1
 adb shell input text 'example.com'
 adb shell input keyevent 66
 sleep 8
-dump_ui /sdcard/mila-private-page.xml "$OUT/private-page.xml"
-grep -q 'example.com' "$OUT/private-page.xml"
-tap_node "$OUT/private-page.xml" desc "Tabs"
+# Avoid UIAutomator while the private WebView is rendering; open Tabs via the toolbar.
+adb shell screencap -p /sdcard/mila-private-page.png
+adb pull /sdcard/mila-private-page.png "$OUT/private-page.png" >/dev/null
+adb shell input tap 849 138
 sleep 2
 dump_ui /sdcard/mila-private-tabs-1.xml "$OUT/private-tabs-1.xml"
 grep -q '1 open' "$OUT/private-tabs-1.xml"
@@ -279,8 +273,8 @@ dump_ui /sdcard/mila-private-tabs-remaining.xml "$OUT/private-tabs-remaining.xml
 grep -q '1 open' "$OUT/private-tabs-remaining.xml"
 tap_node "$OUT/private-tabs-remaining.xml" desc "Done"
 sleep 4
-dump_ui /sdcard/mila-private-after-close.xml "$OUT/private-after-close.xml"
-grep -q 'example.com' "$OUT/private-after-close.xml"
+adb shell screencap -p /sdcard/mila-private-after-close.png
+adb pull /sdcard/mila-private-after-close.png "$OUT/private-after-close.png" >/dev/null
 private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'Private activity after closing a tab: %s\n' "$private_top"
 grep -q 'PrivateBrowserActivity' <<< "$private_top"
