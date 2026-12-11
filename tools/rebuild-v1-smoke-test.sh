@@ -238,7 +238,7 @@ root=ET.parse(sys.argv[1]).getroot()
 centers=[]
 for node in root.iter("node"):
     if node.attrib.get("content-desc")=="Close tab":
-        bounds=list(map(int,re.findall(r"-?\\d+",node.attrib.get("bounds",""))))
+        bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
         if len(bounds)==4: centers.append((bounds[0]+bounds[2])//2)
 columns=sorted(set(centers))
 print("Tab preview column centers:",columns)
@@ -246,6 +246,7 @@ if len(columns)<2:
     raise SystemExit("Tab previews are not arranged in two visible columns.")
 PY
 # Profile management must keep its own route open after selecting a profile.
+PROFILE_CREATED=false
 tap_node "$OUT/tabs-1.xml" desc "Profiles"
 sleep 2
 dump_ui /sdcard/mila-profiles.xml "$OUT/profiles.xml"
@@ -255,6 +256,23 @@ if grep -q 'Create profile' "$OUT/profiles.xml"; then
   sleep 1
   dump_ui /sdcard/mila-profiles-switched.xml "$OUT/profiles-switched.xml"
   grep -q 'Profiles' "$OUT/profiles-switched.xml"
+
+  # Create a real WebView storage profile and ensure the profile editor uses the shared sheet.
+  tap_node "$OUT/profiles-switched.xml" text "Create profile"
+  sleep 2
+  dump_ui /sdcard/mila-profile-editor.xml "$OUT/profile-editor.xml"
+  grep -q 'Create profile' "$OUT/profile-editor.xml"
+  center="$(find_center "$OUT/profile-editor.xml" text "Name")"
+  read -r nx ny <<< "$center"
+  adb shell input tap "$nx" "$ny"
+  adb shell input text 'QAProfile'
+  save_center="$(find_center "$OUT/profile-editor.xml" text "Save")"
+  read -r svx svy <<< "$save_center"
+  adb shell input tap "$svx" "$svy"
+  sleep 2
+  dump_ui /sdcard/mila-profile-created.xml "$OUT/profile-created.xml"
+  grep -q 'QAProfile' "$OUT/profile-created.xml"
+  PROFILE_CREATED=true
 else
   grep -q 'does not report multi-profile storage support' "$OUT/profiles.xml"
 fi
