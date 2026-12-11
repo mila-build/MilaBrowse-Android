@@ -441,7 +441,6 @@ class BrowserController(
         view.setBackgroundColor(webSurfaceColor)
         if (!privateMode) {
             val isDefaultProfile = tab.profileId == defaultProfileId()
-            profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
             if (!profileIsolationAvailable && !isDefaultProfile) {
                 view.destroy()
                 fallBackToDefaultProfile()
