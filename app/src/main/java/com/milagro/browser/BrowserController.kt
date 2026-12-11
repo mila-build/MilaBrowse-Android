@@ -526,6 +526,59 @@ class BrowserController(
                 handleGeolocationPermissionRequest(origin, callback)
             }
 
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message
+            ): Boolean {
+                if (!isUserGesture) return false
+                val opener = tabs.firstOrNull { webViews[it.id] === view } ?: return false
+                val popupTab = BrowserTab(
+                    id = UUID.randomUUID().toString(),
+                    profileId = opener.profileId,
+                    webProfileName = opener.webProfileName,
+                    isPrivate = privateMode
+                )
+                tabs.add(0, popupTab)
+                activeTabId = popupTab.id
+                activeProfileId = popupTab.profileId
+                screen = MilaScreen.BROWSER
+                val popupView = try {
+                    obtainWebView(popupTab.id)
+                } catch (error: Throwable) {
+                    tabs.removeAll { it.id == popupTab.id }
+                    activeTabId = opener.id
+                    toastText = error.message ?: "Could not open the sign-in window"
+                    return false
+                }
+                val transport = resultMsg.obj as? WebView.WebViewTransport ?: run {
+                    closeTab(popupTab.id)
+                    return false
+                }
+                val attachListener = object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(v: View) {
+                        v.removeOnAttachStateChangeListener(this)
+                        transport.webView = popupView
+                        resultMsg.sendToTarget()
+                    }
+                    override fun onViewDetachedFromWindow(v: View) = Unit
+                }
+                popupView.addOnAttachStateChangeListener(attachListener)
+                if (popupView.isAttachedToWindow) {
+                    popupView.removeOnAttachStateChangeListener(attachListener)
+                    transport.webView = popupView
+                    resultMsg.sendToTarget()
+                }
+                if (!privateMode) persistTabs()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView) {
+                val popupId = webViews.entries.firstOrNull { it.value === window }?.key ?: return
+                closeTab(popupId)
+            }
+
             override fun onShowFileChooser(
                 webView: WebView,
                 filePathCallback: ValueCallback<Array<Uri>>,
