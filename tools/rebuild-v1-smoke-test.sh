@@ -8,6 +8,8 @@ mkdir -p "$OUT"
 
 finish() {
   rc=$?
+  if [[ -n "${FIXTURE_SERVER_PID:-}" ]]; then kill "$FIXTURE_SERVER_PID" 2>/dev/null || true; fi
+  adb reverse --remove tcp:8765 >/dev/null 2>&1 || true
   adb logcat -d -t 12000 > "$OUT/logcat.txt" 2>&1 || true
   if [[ "$rc" -ne 0 ]]; then
     {
@@ -25,6 +27,70 @@ dump_ui() {
   local remote="$1" local_file="$2"
   timeout 25 adb shell uiautomator dump "$remote" >/dev/null 2>&1
   timeout 15 adb pull "$remote" "$local_file" >/dev/null
+}
+
+wait_for_ui_text() {
+  local needle="$1" label="$2" xml="$OUT/wait-$label.xml"
+  for attempt in $(seq 1 30); do
+    dump_ui "/sdcard/mila-wait.xml" "$xml"
+    if grep -Fq "$needle" "$xml"; then
+      echo "$label UI marker found: $needle"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Timed out waiting for $label UI marker: $needle"
+  return 1
+}
+
+assert_not_black_screen() {
+  local image="$1" label="$2"
+  python3 - "$image" "$label" <<'PY'
+import struct, sys, zlib
+path, label = sys.argv[1], sys.argv[2]
+data = open(path, "rb").read()
+if data[:8] != b"\x89PNG\r\n\x1a\n":
+    raise SystemExit(f"{label}: screenshot is not PNG")
+offset, chunks = 8, []
+width = height = depth = color = interlace = None
+while offset < len(data):
+    size = struct.unpack(">I", data[offset:offset+4])[0]
+    kind, chunk = data[offset+4:offset+8], data[offset+8:offset+8+size]
+    offset += size + 12
+    if kind == b"IHDR":
+        width, height, depth, color, _, _, interlace = struct.unpack(">IIBBBBB", chunk)
+    elif kind == b"IDAT": chunks.append(chunk)
+    elif kind == b"IEND": break
+if depth != 8 or color not in (2, 6) or interlace != 0:
+    raise SystemExit(f"{label}: unsupported PNG format {depth=}, {color=}, {interlace=}")
+bpp, stride = (3 if color == 2 else 4), width * (3 if color == 2 else 4)
+raw, prev, pos = zlib.decompress(b"".join(chunks)), bytearray(stride), 0
+bright = total = 0
+for y in range(height):
+    filt = raw[pos]; pos += 1
+    row = bytearray(raw[pos:pos+stride]); pos += stride
+    for i in range(stride):
+        left = row[i-bpp] if i >= bpp else 0
+        up, upper_left = prev[i], (prev[i-bpp] if i >= bpp else 0)
+        if filt == 1: row[i] = (row[i] + left) & 255
+        elif filt == 2: row[i] = (row[i] + up) & 255
+        elif filt == 3: row[i] = (row[i] + (left + up)//2) & 255
+        elif filt == 4:
+            p = left + up - upper_left
+            pa, pb, pc = abs(p-left), abs(p-up), abs(p-upper_left)
+            predictor = left if pa <= pb and pa <= pc else (up if pb <= pc else upper_left)
+            row[i] = (row[i] + predictor) & 255
+        elif filt != 0: raise SystemExit(f"{label}: invalid PNG filter {filt}")
+    if height//12 <= y < height-height//12:
+        for x in range(width):
+            i=x*bpp
+            bright += max(row[i],row[i+1],row[i+2]) > 24
+            total += 1
+    prev = row
+ratio = bright/max(total,1)
+print(f"{label}: {width}x{height}, non-black ratio={ratio:.3f}")
+if ratio < 0.12: raise SystemExit(f"{label}: mostly black/blank screen")
+PY
 }
 
 find_center() {
@@ -95,6 +161,9 @@ assert_browser_activity() {
 
 adb wait-for-device
 timeout 45 adb shell pm list packages >/dev/null
+python3 -m http.server 8765 --directory tools/browser-fixtures > /tmp/mila-browser-fixtures.log 2>&1 &
+FIXTURE_SERVER_PID=$!
+adb reverse tcp:8765 tcp:8765
 
 echo "[1/9] Install clean source build"
 adb push "$APK_PATH" /data/local/tmp/mila-browse-debug.apk
@@ -127,6 +196,7 @@ if brand is None or search is None or search <= brand:
 PY
 adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
+assert_not_black_screen "$OUT/home.png" "New Tab"
 
 echo "[3/9] Verify keyboard, search submission and persisted page navigation"
 center="$(find_center "$OUT/home.xml" text "Search or enter address")"
@@ -138,6 +208,7 @@ adb shell input keyevent 66
 wait_for_saved_url "example.com" "example-page"
 adb shell screencap -p /sdcard/mila-page.png
 adb pull /sdcard/mila-page.png "$OUT/page.png" >/dev/null
+assert_not_black_screen "$OUT/page.png" "Search page"
 
 echo "[4/9] Verify two-column tab switcher with multiple tab cards"
 # The Tabs icon is the fourth control in the fixed compact page toolbar.
@@ -155,6 +226,7 @@ for attempt in 1 2; do
 done
 adb shell screencap -p /sdcard/mila-tabs.png
 adb pull /sdcard/mila-tabs.png "$OUT/tabs.png" >/dev/null
+assert_not_black_screen "$OUT/tabs.png" "Tabs"
 # Ensure three different tab cards are represented in the semantic tree.
 if [[ "$(grep -o 'New tab' "$OUT/tabs-1.xml" | wc -l)" -lt 6 ]]; then
   echo "Expected at least three new-tab cards in the tab overview."
@@ -193,6 +265,7 @@ if grep -q 'Profile settings' "$OUT/settings.xml"; then
 fi
 adb shell screencap -p /sdcard/mila-settings.png
 adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
+assert_not_black_screen "$OUT/settings.png" "Settings"
 adb shell input keyevent 4
 sleep 1
 dump_ui /sdcard/mila-browser.xml "$OUT/browser-again.xml"
@@ -229,7 +302,26 @@ wait_for_saved_url "MilaBrowseSmokeTest" "google-search"
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://accounts.google.com' >/dev/null
 assert_browser_activity "Google account"
 wait_for_saved_url "accounts.google.com" "google-account"
-echo "[8/9] Verify private browsing is entered through the app UI and closes cleanly"
+echo "[8/9] Verify popup windows, profile storage isolation, and private-session cleanup"
+adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/popup-launch.html' >/dev/null
+wait_for_saved_url "popup-launch.html" "popup-launch"
+dump_ui /sdcard/mila-popup-launch.xml "$OUT/popup-launch.xml"
+tap_node "$OUT/popup-launch.xml" text "Open authentication popup"
+wait_for_saved_url "popup-target.html" "popup-target"
+wait_for_ui_text "OAUTH_POPUP_READY" "popup-target"
+adb shell screencap -p /sdcard/mila-popup-target.png
+adb pull /sdcard/mila-popup-target.png "$OUT/popup-target.png" >/dev/null
+assert_not_black_screen "$OUT/popup-target.png" "Authentication popup"
+dump_ui /sdcard/mila-popup-target.xml "$OUT/popup-target.xml"
+tap_node "$OUT/popup-target.xml" text "Close popup"
+sleep 3
+dump_ui /sdcard/mila-popup-return.xml "$OUT/popup-return.xml"
+grep -q 'Open authentication popup' "$OUT/popup-return.xml"
+
+adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/storage-set.html' >/dev/null
+wait_for_saved_url "storage-set.html" "personal-storage"
+wait_for_ui_text "PERSONAL_STORAGE_READY" "personal-storage"
+
 # The Customizations toolbar action is at the far right of the compact Browser toolbar.
 adb shell input tap 992 138
 sleep 2
@@ -260,9 +352,9 @@ center="$(find_center "$OUT/private-home.xml" text "Search or enter address")"
 read -r private_sx private_sy <<< "$center"
 adb shell input tap "$private_sx" "$private_sy"
 sleep 1
-adb shell input text 'example.com'
+adb shell input text 'http://127.0.0.1:8765/storage-check.html'
 adb shell input keyevent 66
-sleep 8
+wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "private-storage"
 # Avoid UIAutomator while the private WebView is rendering; open Tabs via the toolbar.
 adb shell screencap -p /sdcard/mila-private-page.png
 adb pull /sdcard/mila-private-page.png "$OUT/private-page.png" >/dev/null
@@ -300,6 +392,10 @@ printf 'After private Back: %s\n' "$owner_top"
 grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
 adb shell screencap -p /sdcard/mila-owner-after-private.png
 adb pull /sdcard/mila-owner-after-private.png "$OUT/owner-after-private.png" >/dev/null
+assert_not_black_screen "$OUT/owner-after-private.png" "Personal browser after Private Mode"
+adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/storage-check.html' >/dev/null
+wait_for_saved_url "storage-check.html" "owner-storage-check"
+wait_for_ui_text "PERSONAL_STORAGE_INTACT" "owner-storage-after-private"
 
 echo "[9/9] Check crash log and save report"
 adb logcat -d -t 12000 > "$OUT/logcat.txt"
@@ -319,7 +415,10 @@ fi
   echo "- Customizations contains User Scripts: passed"
   echo "- User script editor opened: passed"
   echo "- Google Search and account pages stayed inside Mila Browse with no handoff: passed"
-  echo "- Entering private browsing through Customizations, closing the active tab, restoring the remaining page, and Back to personal browsing: passed"
+  echo "- User-gesture authentication popup opened, rendered, and closed back to its opener: passed"
+  echo "- Personal-profile cookie/localStorage seed was absent in Private Mode: passed"
+  echo "- Personal-profile cookie/localStorage remained intact after Private Mode: passed"
+  echo "- Non-black screenshot checks passed for New Tab, page, Tabs, Settings and private return: passed"
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
   echo "Scope: emulator smoke tests only. Full real-account Google/ChatGPT OAuth, user-selected JS import, long-running performance, real device keyboard behavior, permissions, downloads and cross-WebView-version profile isolation still need acceptance tests."
