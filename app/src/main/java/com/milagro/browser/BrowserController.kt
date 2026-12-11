@@ -89,6 +89,7 @@ class BrowserController(
     var scriptDraftMatch by mutableStateOf("*://*/*")
     var scriptDraftCode by mutableStateOf("")
     var scriptDraftEnabled by mutableStateOf(true)
+    var scriptDraftAllowPrivate by mutableStateOf(false)
     var profileEditorId by mutableStateOf<String?>(null)
     var profileDraftName by mutableStateOf("")
     var profileDraftAccent by mutableStateOf(0)
@@ -715,13 +716,19 @@ class BrowserController(
         screen = MilaScreen.BROWSER
     }
 
-    fun addUserScript(name: String, match: String, source: String, enabled: Boolean = true) {
+    fun addUserScript(
+        name: String,
+        match: String,
+        source: String,
+        enabled: Boolean = true,
+        allowPrivate: Boolean = false
+    ) {
         scripts.add(MilaUserScript(
             UUID.randomUUID().toString(),
             if (privateMode) "private" else activeProfileId,
             name.ifBlank { "New script" },
             match.ifBlank { "*://*/*" },
-            source, enabled, false
+            source, enabled, allowPrivate
         ))
         persistScripts()
     }
@@ -744,6 +751,7 @@ class BrowserController(
         scriptDraftMatch = item?.matchPattern ?: "*://*/*"
         scriptDraftCode = item?.source.orEmpty()
         scriptDraftEnabled = item?.enabled ?: true
+        scriptDraftAllowPrivate = item?.allowPrivate ?: false
         screen = MilaScreen.SCRIPTS
     }
 
@@ -753,10 +761,19 @@ class BrowserController(
             return
         }
         val id = scriptEditorId
-        if (id == null) addUserScript(scriptDraftName, scriptDraftMatch, scriptDraftCode, scriptDraftEnabled)
-        else {
+        if (id == null) {
+            addUserScript(
+                scriptDraftName, scriptDraftMatch, scriptDraftCode, scriptDraftEnabled, scriptDraftAllowPrivate
+            )
+        } else {
             val old = scripts.firstOrNull { it.id == id } ?: return
-            updateUserScript(old.copy(name = scriptDraftName, matchPattern = scriptDraftMatch, source = scriptDraftCode, enabled = scriptDraftEnabled))
+            updateUserScript(old.copy(
+                name = scriptDraftName,
+                matchPattern = scriptDraftMatch,
+                source = scriptDraftCode,
+                enabled = scriptDraftEnabled,
+                allowPrivate = scriptDraftAllowPrivate
+            ))
         }
         scriptEditorId = null
         isScriptEditorOpen = false
@@ -775,12 +792,13 @@ class BrowserController(
 
     private fun applyScripts(view: WebView, url: String, profileId: String) {
         val host = Uri.parse(url).host?.lowercase().orEmpty()
-        if (host == "accounts.google.com" || host.endsWith(".accounts.google.com")) return
+        // Never inject user scripts into browser-owned or Google account authentication pages.
+        if (host.isBlank() || host == "accounts.google.com" || host.endsWith(".accounts.google.com")) return
         scripts.filter {
             it.enabled &&
                 (it.profileId == profileId || it.profileId == "global") &&
                 (!privateMode || it.allowPrivate) &&
-                matchesPattern(it.matchPattern, host)
+                matchesUserScriptPattern(it.matchPattern, url)
         }.forEach {
             view.evaluateJavascript("(function(){try{\\n" + it.source + "\\n}catch(e){console.error('Mila user script:',e);}})();", null)
         }
@@ -1122,11 +1140,25 @@ class BrowserController(
                 val o = h.getJSONObject(i)
                 history.add(MilaHistoryItem(o.getString("id"), o.getString("profile"), o.getString("title"), o.getString("url"), o.optLong("at")))
             }
-            val s = JSONArray(prefs.getString("scripts", "[]"))
-            for (i in 0 until s.length()) {
-                val o = s.getJSONObject(i)
-                scripts.add(MilaUserScript(o.getString("id"), o.getString("profile"), o.getString("name"),
-                    o.optString("match", "*://*/*"), o.getString("source"), o.optBoolean("enabled", true), o.optBoolean("private", false)))
+        } catch (_: Throwable) { }
+        loadScripts()
+    }
+
+    private fun loadScripts() {
+        if (scripts.isNotEmpty()) return
+        try {
+            val stored = JSONArray(prefs.getString("scripts", "[]"))
+            for (i in 0 until stored.length()) {
+                val item = stored.getJSONObject(i)
+                scripts.add(MilaUserScript(
+                    item.getString("id"),
+                    item.getString("profile"),
+                    item.getString("name"),
+                    item.optString("match", "*://*/*"),
+                    item.getString("source"),
+                    item.optBoolean("enabled", true),
+                    item.optBoolean("private", false)
+                ))
             }
         } catch (_: Throwable) { }
     }
