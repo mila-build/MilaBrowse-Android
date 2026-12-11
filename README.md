@@ -19,7 +19,8 @@ The v0.42.0 APK remains an immutable reference input. Its package is `com.milagr
 - The reconstruction includes WebView navigation, tab and profile persistence, bookmarks, history, downloads, user scripts, site information, and browser settings.
 - Twenty accent palettes and profile-specific accent colors are defined.
 - Android file-picker callbacks and origin-scoped camera, microphone, and location permission handling are connected to the browser controller.
-- Google OAuth navigation is handed off to a Custom Tab because Google blocks OAuth in embedded WebViews. The external browser's session may not automatically be shared with the in-app WebView.
+- Named WebView profiles have independent cookie managers, web storage and caches when the installed WebView provider supports `MULTI_PROFILE`. Google account navigation stays in the selected profile instead of redirecting to an unrelated browser session.
+- Platform limitation: Android WebView is still an embedded user agent. Google's OAuth security policy may reject sign-in inside WebView with `disallowed_useragent`; profile isolation does not override Google's policy. Google sign-in must be tested with Google's current supported browser policy and cannot be assumed from cookie isolation alone.
 
 Key source files:
 - `app/src/main/java/com/milagro/browser/BrowserController.kt`
