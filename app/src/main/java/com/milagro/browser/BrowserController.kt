@@ -174,8 +174,8 @@ class BrowserController(
 
     fun openPrivateMode() {
         if (privateMode) return
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) {
-            toastText = "Private mode needs Android 9 or newer for isolated WebView storage"
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) {
+            toastText = "Private browsing requires Android 8 or newer"
             return
         }
         val settings = Bundle().apply {
@@ -243,16 +243,10 @@ class BrowserController(
         if (!privateMode || privateExitStarted) return
         privateExitStarted = true
 
-        // Destroy every private WebView before clearing the private process data store.
         webViews.values.toList().forEach { view ->
-            try {
-                view.stopLoading()
-                view.clearHistory()
-                view.clearFormData()
-                view.clearCache(true)
-                (view.parent as? android.view.ViewGroup)?.removeView(view)
-                view.destroy()
-            } catch (_: Throwable) { }
+            try { view.stopLoading() } catch (_: Throwable) { }
+            try { (view.parent as? android.view.ViewGroup)?.removeView(view) } catch (_: Throwable) { }
+            view.closeSession()
         }
         webViews.clear()
         webViewTabIds.clear()
@@ -364,28 +358,9 @@ class BrowserController(
 
     fun createProfile(name: String, accent: Int) {
         if (privateMode) return
-        if (!profileIsolationAvailable) {
-            toastText = "Update Android System WebView to enable isolated browser profiles"
-            return
-        }
         val id = UUID.randomUUID().toString()
-        val webProfileName = "mila_profile_" + id
-        try {
-            // Provision the named WebView store before making this profile selectable.
-            // Cookies and site storage are then retained independently for this profile.
-            ProfileStore.getInstance().getOrCreateProfile(webProfileName)
-        } catch (_: Throwable) {
-            toastText = "This WebView provider couldn't create isolated profile storage"
-            return
-        }
-        profiles.add(
-            BrowserProfile(
-                id,
-                name.ifBlank { "Profile " + (profiles.size + 1) },
-                accent,
-                webProfileName
-            )
-        )
+        val contextId = "mila_profile_" + id
+        profiles.add(BrowserProfile(id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, contextId))
         persistProfiles()
         switchProfile(id)
     }
@@ -429,9 +404,7 @@ class BrowserController(
         tabs.filter { it.profileId == id }.map { it.id }.forEach { destroyWebView(it, true) }
         tabs.removeAll { it.profileId == id }
         profiles.removeAll { it.id == id }
-        if (profileIsolationAvailable) {
-            try { ProfileStore.getInstance().deleteProfile(profile.webProfileName) } catch (_: Throwable) { }
-        }
+        try { MilaGeckoRuntime.get(activity).storageController.clearDataForSessionContext(profile.webProfileName) } catch (_: Throwable) { }
         if (activeProfileId == id) activeProfileId = profiles.first().id
         if (tabs.none { it.profileId == activeProfileId }) {
             createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
@@ -471,12 +444,11 @@ class BrowserController(
         val tab = activeTab ?: return
         val view = webViews[tab.id]
         if (view != null) {
-            view.reload()
+            view.reloadPage()
             return
         }
 
-        // A renderer-terminated/memory-evicted WebView cannot be reused. Create a
-        // replacement and let the stable host list mount its fresh AndroidView.
+        // A terminated Gecko process is replaced with a fresh session using the same profile context.
         updateTab(tab.id) {
             it.copy(
                 loading = true,
@@ -488,19 +460,9 @@ class BrowserController(
         ensureWebView(tab.id)
     }
 
-    fun goBack(): Boolean {
-        val view = currentWebView ?: return false
-        if (!view.canGoBack()) return false
-        view.goBack()
-        return true
-    }
+    fun goBack(): Boolean = currentWebView?.goBackInPage() ?: false
 
-    fun goForward(): Boolean {
-        val view = currentWebView ?: return false
-        if (!view.canGoForward()) return false
-        view.goForward()
-        return true
-    }
+    fun goForward(): Boolean = currentWebView?.goForwardInPage() ?: false
 
     fun handleBack(): Boolean {
         when (sheet) {
@@ -646,7 +608,7 @@ class BrowserController(
 
     fun setWebSurfaceColor(color: Int) {
         webSurfaceColor = color
-        webViews.values.forEach { it.setBackgroundColor(color) }
+        webViews.values.forEach { it.updateSurfaceColor(color) }
     }
 
     private fun trimWebViewCache() {
@@ -659,20 +621,15 @@ class BrowserController(
     fun destroyWebView(tabId: String, capturePreview: Boolean) {
         val view = webViews[tabId] ?: return
         val tab = tabs.firstOrNull { it.id == tabId }
-        if (capturePreview && tab != null && showTabPreviews && !privateMode) {
-            capturePreview(view, tab)
-        }
+        if (capturePreview && tab != null && showTabPreviews && !privateMode) capturePreview(view, tab)
         webViews.remove(tabId)
         webViewTabIds.remove(tabId)
-        try {
-            view.stopLoading()
-            view.onPause()
-            (view.parent as? android.view.ViewGroup)?.removeView(view)
-            view.destroy()
-        } catch (_: Throwable) { }
+        try { view.stopLoading() } catch (_: Throwable) { }
+        try { (view.parent as? android.view.ViewGroup)?.removeView(view) } catch (_: Throwable) { }
+        view.closeSession()
     }
 
-    private fun capturePreview(view: WebView, tab: BrowserTab) {
+    private fun capturePreview(view: MilaGeckoTabView, tab: BrowserTab) {
         // Only snapshot an actually visible surface. Hidden tabs already have their last
         // captured preview and must not overwrite it with an empty/black frame.
         if (view.visibility != android.view.View.VISIBLE || view.width <= 0 || view.height <= 0) return
@@ -1001,103 +958,33 @@ class BrowserController(
         }
     }
 
-    private fun clearCookiesForOrigin(manager: CookieManager, url: String) {
-        val currentCookies = manager.getCookie(url).orEmpty()
-        if (currentCookies.isBlank()) return
-        val expiry = "Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/"
-        currentCookies.split(';').forEach { pair ->
-            val name = pair.substringBefore('=').trim()
-            if (name.isNotBlank()) {
-                manager.setCookie(url, "$name=; $expiry")
-            }
-        }
-        manager.flush()
-    }
-
     private fun clearPrivateBrowsingData(onComplete: () -> Unit) {
-        val storage = WebStorage.getInstance()
-        val cookies = CookieManager.getInstance()
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
-            try {
-                // Includes network cache, cookies and JavaScript-readable storage.
-                // The callback runs after deletion, so the private Activity is not
-                // finished while the WebView provider is still clearing the profile.
-                WebStorageCompat.deleteBrowsingData(
-                    storage,
-                    Executor { command -> activity.runOnUiThread(command) },
-                    Runnable {
-                        try { cookies.flush() } catch (_: Throwable) { }
-                        onComplete()
-                    }
-                )
-                return
-            } catch (_: Throwable) {
-                // Fall through to the compatibility cleanup for older WebView providers.
-            }
-        }
-        try { storage.deleteAllData() } catch (_: Throwable) { }
         try {
-            cookies.removeAllCookies {
-                try { cookies.flush() } catch (_: Throwable) { }
-                onComplete()
-            }
-        } catch (_: Throwable) {
-            onComplete()
-        }
+            MilaGeckoRuntime.get(activity).storageController.clearDataForSessionContext("mila-private-session")
+        } catch (_: Throwable) { }
+        onComplete()
     }
 
     fun clearCurrentSiteData() {
-        val tab = activeTab ?: return
-        val origin = originOf(tab.url)
-        if (origin.isBlank()) return
+        val host = activeTab?.url?.let { Uri.parse(it).host }
+        if (host.isNullOrBlank()) return
         try {
-            val profile = if (!privateMode && profileIsolationAvailable) {
-                ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName)
-            } else null
-            val storage = profile?.webStorage ?: WebStorage.getInstance()
-            val cookies = profile?.cookieManager ?: CookieManager.getInstance()
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
-                WebStorageCompat.deleteBrowsingDataForSite(
-                    storage,
-                    origin,
-                    Executor { command -> activity.runOnUiThread(command) },
-                    Runnable { toastText = "Site data cleared" }
-                )
-            } else {
-                clearCookiesForOrigin(cookies, tab.url)
-                storage.deleteOrigin(origin)
-                toastText = "Site cookies and storage cleared; this WebView cannot clear site cache separately"
-            }
+            MilaGeckoRuntime.get(activity).storageController
+                .clearDataFromBaseDomain(host, StorageController.ClearFlags.SITE_DATA)
+            toastText = "Site data clear requested"
         } catch (_: Throwable) {
-            toastText = "Site-data controls aren't supported by this WebView"
+            toastText = "Site-data controls aren't supported by this engine"
         }
     }
 
     fun findOnPage(query: String) {
         findText = query
-        currentWebView?.findAllAsync(query)
+        currentWebView?.findInPage(query)
     }
 
     fun clearFind() {
-        currentWebView?.clearMatches()
+        currentWebView?.clearFindInPage()
         findText = ""
-    }
-
-    private fun startDownload(url: String, userAgent: String?, disposition: String?, mimeType: String?) {
-        try {
-            val name = Uri.parse(url).lastPathSegment?.takeIf { it.isNotBlank() } ?: "download"
-            val request = DownloadManager.Request(Uri.parse(url))
-                .setMimeType(mimeType)
-                .addRequestHeader("User-Agent", userAgent.orEmpty())
-                .setTitle(name)
-                .setDescription("Downloading with Mila Browse")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, name)
-            val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val id = manager.enqueue(request)
-            downloads.add(0, MilaDownload(id, name, url, "Queued"))
-            screen = MilaScreen.DOWNLOADS
-        } catch (_: Throwable) { toastText = "Download couldn't start" }
     }
 
     private fun recordHistory(url: String, title: String, profileId: String) {
@@ -1317,14 +1204,9 @@ class BrowserController(
         pendingPermissionRequest = null
         pendingGeoCallback = null
         webViews.values.toList().forEach { view ->
-            try {
-                view.stopLoading()
-                view.clearHistory()
-                view.clearFormData()
-                if (privateMode) view.clearCache(true)
-                (view.parent as? android.view.ViewGroup)?.removeView(view)
-                view.destroy()
-            } catch (_: Throwable) { }
+            try { view.stopLoading() } catch (_: Throwable) { }
+            try { (view.parent as? android.view.ViewGroup)?.removeView(view) } catch (_: Throwable) { }
+            view.closeSession()
         }
         webViews.clear()
         webViewTabIds.clear()
