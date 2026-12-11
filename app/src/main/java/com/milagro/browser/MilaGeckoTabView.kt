@@ -164,6 +164,7 @@ internal class MilaGeckoTabView(
 
         session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                currentUrl = url
                 lastProgress = 5
                 onProgressChanged(lastProgress)
                 onLocationChanged(url)
