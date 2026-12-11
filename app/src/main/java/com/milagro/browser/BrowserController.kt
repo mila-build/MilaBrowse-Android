@@ -173,8 +173,11 @@ class BrowserController(
         )
     }
 
+    private var privateExitStarted = false
+
     fun exitPrivateMode() {
-        if (!privateMode) return
+        if (!privateMode || privateExitStarted) return
+        privateExitStarted = true
         webViews.values.toList().forEach { view ->
             try {
                 view.stopLoading()
@@ -187,11 +190,17 @@ class BrowserController(
         }
         webViews.clear()
         try {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            WebStorage.getInstance().deleteAllData()
-        } catch (_: Throwable) { }
-        activity.finish()
+            val cookies = CookieManager.getInstance()
+            cookies.removeAllCookies {
+                try {
+                    cookies.flush()
+                    WebStorage.getInstance().deleteAllData()
+                } catch (_: Throwable) { }
+                activity.runOnUiThread { activity.finish() }
+            }
+        } catch (_: Throwable) {
+            activity.finish()
+        }
     }
 
     fun createTab(url: String = "about:blank", profileId: String = activeProfileId) {
@@ -204,7 +213,14 @@ class BrowserController(
         screen = MilaScreen.BROWSER
         addressText = url.takeUnless { it == "about:blank" }.orEmpty()
         if (!privateMode) persistTabs()
-        if (url != "about:blank") activeTab?.let { obtainWebView(it.id) }
+        if (url != "about:blank") activeTab?.let { tab ->
+            try {
+                obtainWebView(tab.id)
+            } catch (error: Throwable) {
+                updateTab(tab.id) { it.copy(loading = false, progress = 0, errorMessage = error.message ?: "This profile could not be opened safely") }
+                toastText = error.message ?: "This profile could not be opened safely"
+            }
+        }
     }
 
     private fun createTabInternal(profileId: String, url: String, isPrivate: Boolean, webName: String) {
@@ -350,7 +366,12 @@ class BrowserController(
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
         addressText = target
         val existingView = webViews[tab.id]
-        if (existingView != null) existingView.loadUrl(target) else obtainWebView(tab.id)
+        try {
+            if (existingView != null) existingView.loadUrl(target) else obtainWebView(tab.id)
+        } catch (error: Throwable) {
+            updateTab(tab.id) { it.copy(loading = false, progress = 0, errorMessage = error.message ?: "This profile could not be opened safely") }
+            toastText = error.message ?: "This profile could not be opened safely"
+        }
         screen = MilaScreen.BROWSER
     }
 
@@ -361,7 +382,12 @@ class BrowserController(
             view.reload()
         } else {
             updateTab(tab.id) { it.copy(loading = true, progress = 0, errorMessage = null) }
-            obtainWebView(tab.id)
+            try {
+                obtainWebView(tab.id)
+            } catch (error: Throwable) {
+                updateTab(tab.id) { it.copy(loading = false, progress = 0, errorMessage = error.message ?: "This profile could not be reopened") }
+                toastText = error.message ?: "This profile could not be reopened"
+            }
         }
     }
 
