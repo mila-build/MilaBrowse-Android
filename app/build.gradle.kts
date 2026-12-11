@@ -3,6 +3,15 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val geckoAbi = providers.gradleProperty("geckoAbi").orElse("arm64-v8a").get()
+val geckoArtifact = when (geckoAbi) {
+    "arm64-v8a" -> "geckoview-arm64-v8a"
+    "armeabi-v7a" -> "geckoview-armeabi-v7a"
+    "x86_64" -> "geckoview-x86_64"
+    else -> throw GradleException("Unsupported GeckoView ABI: $geckoAbi")
+}
+val geckoViewVersion = "162.0.20261204170453"
+
 // Release key material is generated and retained by GitHub Actions, never committed to source.
 val releaseStoreFile = System.getenv("MILA_RELEASE_KEYSTORE_FILE")
 val releaseStorePassword = System.getenv("MILA_RELEASE_KEYSTORE_PASSWORD")
@@ -19,16 +28,19 @@ android {
     namespace = "com.milagro.browser"
     compileSdk {
         version = release(37) {
-            minorApiLevel = 1
+            minorApiLevel = 2
         }
     }
 
     defaultConfig {
+        ndk {
+            abiFilters += geckoAbi
+        }
         applicationId = "com.milagro.browser"
         minSdk = 26
         targetSdk = 37
-        versionCode = 45
-        versionName = "0.43.0"
+        versionCode = 46
+        versionName = "0.43.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -84,6 +96,8 @@ kotlin {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.19.1")
@@ -92,7 +106,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.webkit:webkit:1.18.0")
+    implementation("org.mozilla.geckoview:$geckoArtifact:$geckoViewVersion")
     implementation("androidx.browser:browser:1.10.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")

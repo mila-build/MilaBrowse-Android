@@ -1,6 +1,5 @@
 package com.milagro.browser
 
-import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -8,18 +7,8 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
+import android.os.Bundle
 import android.os.Environment
-import android.webkit.CookieManager
-import android.webkit.DownloadListener
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.ValueCallback
-import android.webkit.PermissionRequest
-import android.webkit.GeolocationPermissions
-import android.webkit.WebStorage
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.getValue
@@ -27,9 +16,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
-import androidx.webkit.ProfileStore
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -41,14 +27,25 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.StorageController
+import org.mozilla.geckoview.WebResponse
 
 class BrowserController(
     val activity: ComponentActivity,
     val privateMode: Boolean = false,
+    private val requestedPrivateSourceProfileId: String? = null,
+    private val requestedPrivatePreferences: Bundle? = null,
+    private val requestedPrivateScriptSnapshotPath: String? = null,
     private val openFilePicker: (Intent) -> Unit = {}
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
-    private val webViews = LinkedHashMap<String, WebView>()
+    private val webViews = LinkedHashMap<String, MilaGeckoTabView>()
+    // Observable host ids keep every cached GeckoView attached to Compose for its lifetime.
+    // Route changes hide the browser surface behind destination screens instead of
+    // releasing an AndroidView and trying to reattach a view that Compose has released.
+    val browserTabIds = mutableStateListOf<String>()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val profiles = mutableStateListOf<BrowserProfile>()
@@ -62,10 +59,13 @@ class BrowserController(
         private set
     var activeProfileId by mutableStateOf("personal")
         private set
+    private var privateSourceProfileId: String = "personal"
+
+    val scriptScopeProfileId: String
+        get() = if (privateMode) privateSourceProfileId else activeProfileId
+
     var screen by mutableStateOf(MilaScreen.BROWSER)
     var sheet by mutableStateOf(MilaSheet.NONE)
-    var googleAuthPage by mutableStateOf("")
-    var addressText by mutableStateOf("")
     var siteInfoOrigin by mutableStateOf("")
     var searchEngine by mutableStateOf("Google")
     var darkMode by mutableStateOf(false)
@@ -88,18 +88,22 @@ class BrowserController(
     var scriptDraftMatch by mutableStateOf("*://*/*")
     var scriptDraftCode by mutableStateOf("")
     var scriptDraftEnabled by mutableStateOf(true)
+    var scriptDraftAllowPrivate by mutableStateOf(false)
     var profileEditorId by mutableStateOf<String?>(null)
     var profileDraftName by mutableStateOf("")
     var profileDraftAccent by mutableStateOf(0)
-    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
-    private var pendingPermissionRequest: PermissionRequest? = null
-    private var pendingGeoCallback: GeolocationPermissions.Callback? = null
-    private var pendingGeoOrigin: String? = null
+    private var privateExitStarted = false
+    private var pendingFilePrompt: GeckoSession.PromptDelegate.FilePrompt? = null
+    private var pendingFilePromptResult: GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? = null
+    private var pendingContentPermissionResult: GeckoResult<Int>? = null
+    private var pendingAndroidPermissionCallback: GeckoSession.PermissionDelegate.Callback? = null
+    private var pendingMediaPermissionCallback: GeckoSession.PermissionDelegate.MediaCallback? = null
+    private var pendingVideoSource: GeckoSession.PermissionDelegate.MediaSource? = null
+    private var pendingAudioSource: GeckoSession.PermissionDelegate.MediaSource? = null
     var pendingPermissionOrigin by mutableStateOf("")
         private set
     var pendingPermissionDescription by mutableStateOf("")
         private set
-    private var pendingPermissionResources: Array<String> = emptyArray()
     private var pendingRuntimePermissions: Array<String> = emptyArray()
     var webSurfaceColor: Int = 0xFFF8FAF8.toInt()
         private set
@@ -110,12 +114,19 @@ class BrowserController(
     val activeProfile: BrowserProfile?
         get() = profiles.firstOrNull { it.id == activeProfileId }
 
-    val currentWebView: WebView?
+    internal val currentBrowserView: MilaGeckoTabView?
         get() = activeTab?.let { webViews[it.id] }
 
     init {
-        profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+        profileIsolationAvailable = true
         if (privateMode) {
+            // Share appearance/search preferences and explicitly permitted user scripts,
+            // but never load the personal browsing collections or tab list in private mode.
+            loadPrivatePreferences(requestedPrivatePreferences)
+            privateSourceProfileId = requestedPrivateSourceProfileId
+                ?.takeIf { it.isNotBlank() }
+                ?: activeProfileId
+            loadUserScripts(requestedPrivateScriptSnapshotPath)
             profiles.add(BrowserProfile("private", "Private", 0xFF7C75D8.toInt(), "private"))
             activeProfileId = "private"
             createTabInternal("private", "about:blank", true, "private")
@@ -130,7 +141,6 @@ class BrowserController(
             if (profiles.none { it.id == activeProfileId }) activeProfileId = profiles.first().id
             if (tabs.isEmpty()) createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
             if (tabs.none { it.id == activeTabId }) activeTabId = tabs.first().id
-            addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
         }
     }
 
@@ -138,9 +148,25 @@ class BrowserController(
         tabs.filter { it.profileId == activeProfileId && it.isPrivate == privateMode }
 
     fun navigateToScreen(target: MilaScreen) {
+        if (target != MilaScreen.BROWSER) captureActivePreview()
         screen = target
-        if (target == MilaScreen.BROWSER) {
-            addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
+    }
+
+    private fun captureActivePreview() {
+        if (screen != MilaScreen.BROWSER) return
+        val tab = activeTab ?: return
+        val view = webViews[tab.id] ?: return
+        if (showTabPreviews && !privateMode && tab.url != "about:blank" &&
+            view.visibility == android.view.View.VISIBLE
+        ) {
+            capturePreview(view, tab)
+        }
+    }
+
+    fun ensureBrowserView(tabId: String) {
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (tab.url != "about:blank" && !webViews.containsKey(tabId)) {
+            obtainBrowserView(tabId)
         }
     }
 
@@ -151,38 +177,90 @@ class BrowserController(
 
     fun openPrivateMode() {
         if (privateMode) return
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) {
-            toastText = "Private mode needs Android 9 or newer for isolated WebView storage"
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) {
+            toastText = "Private browsing requires Android 8 or newer"
             return
         }
-        activity.startActivity(
-            Intent(activity, com.milagro.browser.browser.PrivateBrowserActivity::class.java)
-                .putExtra("start_url", "about:blank")
-        )
+        val settings = Bundle().apply {
+            putString("searchEngine", searchEngine)
+            putBoolean("darkMode", darkMode)
+            putBoolean("dynamicPalette", dynamicPalette)
+            putBoolean("animationsEnabled", animationsEnabled)
+            putBoolean("showTabPreviews", showTabPreviews)
+            putBoolean("confirmCloseTabs", confirmCloseTabs)
+            putString("accentStrength", accentStrength)
+            putInt("paletteIndex", paletteIndex)
+            putString("toolbarDensity", toolbarDensity)
+        }
+        val scriptsJson = serializeUserScripts()
+        val snapshotFile = File(activity.cacheDir, "private-user-scripts-${UUID.randomUUID()}.json")
+        toastText = "Opening private browsing"
+        ioScope.launch {
+            val written = try {
+                FileOutputStream(snapshotFile).use { output ->
+                    output.write(scriptsJson.toByteArray(Charsets.UTF_8))
+                    output.fd.sync()
+                }
+                true
+            } catch (_: Throwable) {
+                snapshotFile.delete()
+                false
+            }
+            withContext(Dispatchers.Main) {
+                if (!written) {
+                    toastText = "Couldn't prepare the private script snapshot"
+                    return@withContext
+                }
+                try {
+                    activity.startActivity(
+                        Intent(activity, com.milagro.browser.browser.PrivateBrowserActivity::class.java)
+                            .putExtra("start_url", "about:blank")
+                            .putExtra("source_profile_id", activeProfileId)
+                            .putExtra("browser_preferences", settings)
+                            .putExtra("script_snapshot_path", snapshotFile.absolutePath)
+                    )
+                } catch (_: Throwable) {
+                    snapshotFile.delete()
+                    toastText = "Couldn't open private browsing"
+                }
+            }
+        }
     }
 
+    private fun serializeUserScripts(): String = JSONArray().apply {
+        scripts.forEach { script ->
+            put(
+                JSONObject()
+                    .put("id", script.id)
+                    .put("profile", script.profileId)
+                    .put("name", script.name)
+                    .put("match", script.matchPattern)
+                    .put("source", script.source)
+                    .put("enabled", script.enabled)
+                    .put("private", script.allowPrivate)
+            )
+        }
+    }.toString()
+
     fun exitPrivateMode() {
-        if (!privateMode) return
+        if (!privateMode || privateExitStarted) return
+        privateExitStarted = true
+
         webViews.values.toList().forEach { view ->
-            try {
-                view.stopLoading()
-                view.clearHistory()
-                view.clearFormData()
-                view.clearCache(true)
-                (view.parent as? android.view.ViewGroup)?.removeView(view)
-                view.destroy()
-            } catch (_: Throwable) { }
+            try { view.stopLoading() } catch (_: Throwable) { }
+            try { (view.parent as? android.view.ViewGroup)?.removeView(view) } catch (_: Throwable) { }
+            view.closeSession()
         }
         webViews.clear()
-        try {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            WebStorage.getInstance().deleteAllData()
-        } catch (_: Throwable) { }
-        activity.finish()
+        browserTabIds.clear()
+
+        clearPrivateBrowsingData {
+            activity.runOnUiThread { activity.finish() }
+        }
     }
 
     fun createTab(url: String = "about:blank", profileId: String = activeProfileId) {
+        captureActivePreview()
         createTabInternal(
             if (privateMode) "private" else profileId,
             url,
@@ -190,9 +268,8 @@ class BrowserController(
             if (privateMode) "private" else webNameFor(profileId)
         )
         screen = MilaScreen.BROWSER
-        addressText = url.takeUnless { it == "about:blank" }.orEmpty()
         if (!privateMode) persistTabs()
-        if (url != "about:blank") activeTab?.let { obtainWebView(it.id) }
+        if (url != "about:blank") activeTab?.let { obtainBrowserView(it.id) }
     }
 
     private fun createTabInternal(profileId: String, url: String, isPrivate: Boolean, webName: String) {
@@ -210,10 +287,11 @@ class BrowserController(
 
     fun selectTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        captureActivePreview()
         activeTabId = tab.id
         activeProfileId = tab.profileId
         screen = MilaScreen.BROWSER
-        addressText = tab.url.takeUnless { it == "about:blank" }.orEmpty()
+        ensureBrowserView(tab.id)
         if (!privateMode) prefs.edit().putString("activeTabId", tab.id).putString("activeProfileId", activeProfileId).apply()
     }
 
@@ -240,7 +318,7 @@ class BrowserController(
 
     fun closeTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
-        destroyWebView(tab.id, true)
+        destroyBrowserTab(tab.id, true)
         tabs.removeAll { it.id == tabId }
         if (privateMode) {
             if (tabs.isEmpty()) {
@@ -251,7 +329,6 @@ class BrowserController(
             if (activeTabId == tabId) {
                 val next = tabs.first()
                 activeTabId = next.id
-                addressText = next.url.takeUnless { it == "about:blank" }.orEmpty()
             }
             return
         }
@@ -268,6 +345,7 @@ class BrowserController(
     fun switchProfile(profileId: String) {
         if (privateMode) return
         if (profiles.none { it.id == profileId }) return
+        captureActivePreview()
         activeProfileId = profileId
         val existing = tabs.firstOrNull { it.profileId == profileId }
         if (existing != null) activeTabId = existing.id
@@ -280,7 +358,8 @@ class BrowserController(
     fun createProfile(name: String, accent: Int) {
         if (privateMode) return
         val id = UUID.randomUUID().toString()
-        profiles.add(BrowserProfile(id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, "mila_profile_" + id))
+        val contextId = "mila_profile_" + id
+        profiles.add(BrowserProfile(id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, contextId))
         persistProfiles()
         switchProfile(id)
     }
@@ -292,15 +371,39 @@ class BrowserController(
         persistProfiles()
     }
 
+    fun openProfileEditor(profile: BrowserProfile?) {
+        if (privateMode) return
+        profileEditorId = profile?.id
+        profileDraftName = profile?.name.orEmpty()
+        profileDraftAccent = profile?.let { item ->
+            milaPalettes.indexOfFirst { it.color.toInt() == item.accent }.coerceAtLeast(0)
+        } ?: paletteIndex
+        sheet = MilaSheet.PROFILE_EDITOR
+    }
+
+    fun saveProfileEditor() {
+        if (privateMode) return
+        val accent = milaPalettes[profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
+        val id = profileEditorId
+        if (id == null) createProfile(profileDraftName, accent)
+        else updateProfile(id, profileDraftName, accent)
+        profileEditorId = null
+        sheet = MilaSheet.NONE
+        screen = MilaScreen.TABS
+    }
+
+    fun cancelProfileEditor() {
+        profileEditorId = null
+        sheet = MilaSheet.NONE
+    }
+
     fun deleteProfile(id: String) {
         if (privateMode || profiles.size <= 1) return
         val profile = profiles.firstOrNull { it.id == id } ?: return
-        tabs.filter { it.profileId == id }.map { it.id }.forEach { destroyWebView(it, true) }
+        tabs.filter { it.profileId == id }.map { it.id }.forEach { destroyBrowserTab(it, true) }
         tabs.removeAll { it.profileId == id }
         profiles.removeAll { it.id == id }
-        if (profileIsolationAvailable) {
-            try { ProfileStore.getInstance().deleteProfile(profile.webProfileName) } catch (_: Throwable) { }
-        }
+        try { MilaGeckoRuntime.get(activity).storageController.clearDataForSessionContext(profile.webProfileName) } catch (_: Throwable) { }
         if (activeProfileId == id) activeProfileId = profiles.first().id
         if (tabs.none { it.profileId == activeProfileId }) {
             createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
@@ -331,32 +434,40 @@ class BrowserController(
             activeTab ?: return
         }
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
-        addressText = target
         val existingView = webViews[tab.id]
-        if (existingView != null) existingView.loadUrl(target) else obtainWebView(tab.id)
+        if (existingView != null) existingView.loadUrl(target) else obtainBrowserView(tab.id)
         screen = MilaScreen.BROWSER
     }
 
-    fun reload() { currentWebView?.reload() }
+    fun reload() {
+        val tab = activeTab ?: return
+        val view = webViews[tab.id]
+        if (view != null) {
+            view.reloadPage()
+            return
+        }
 
-    fun goBack(): Boolean {
-        val view = currentWebView ?: return false
-        if (!view.canGoBack()) return false
-        view.goBack()
-        return true
+        // A terminated Gecko process is replaced with a fresh session using the same profile context.
+        updateTab(tab.id) {
+            it.copy(
+                loading = true,
+                progress = 0,
+                errorMessage = null,
+                rendererGeneration = it.rendererGeneration + 1
+            )
+        }
+        ensureBrowserView(tab.id)
     }
 
-    fun goForward(): Boolean {
-        val view = currentWebView ?: return false
-        if (!view.canGoForward()) return false
-        view.goForward()
-        return true
-    }
+    fun goBack(): Boolean = currentBrowserView?.goBackInPage() ?: false
+
+    fun goForward(): Boolean = currentBrowserView?.goForwardInPage() ?: false
 
     fun handleBack(): Boolean {
         when (sheet) {
             MilaSheet.SITE_PERMISSION -> { denySitePermission(); return true }
             MilaSheet.CLOSE_TAB -> { cancelCloseTab(); return true }
+            MilaSheet.PROFILE_EDITOR -> { cancelProfileEditor(); return true }
             MilaSheet.NONE -> Unit
             else -> { sheet = MilaSheet.NONE; return true }
         }
@@ -373,177 +484,164 @@ class BrowserController(
             MilaScreen.TABS -> { screen = MilaScreen.BROWSER; return true }
             MilaScreen.BROWSER -> Unit
         }
+        val tab = activeTab
+        if (tab != null && tab.url != "about:blank" && webViews[tab.id] == null) {
+            // A restored tab may not have a renderer attached yet. Recreate it first;
+            // don't let a fast Back press finish the Activity while that work is pending.
+            ensureBrowserView(tab.id)
+            return true
+        }
+        if (goBack()) return true
+        if (tabs.size > 1 && tab != null) {
+            requestCloseTab(tab.id)
+            return true
+        }
         if (privateMode) {
-            if (goBack()) return true
             exitPrivateMode()
             return true
         }
-        return goBack()
+        return false
     }
 
-    fun obtainWebView(tabId: String): WebView {
-        webViews[tabId]?.let {
-            (it.parent as? android.view.ViewGroup)?.removeView(it)
-            return it
-        }
+
+    internal fun obtainBrowserView(tabId: String, openSession: Boolean = true): MilaGeckoTabView {
+        webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
-        val view = WebView(activity)
-        view.setBackgroundColor(webSurfaceColor)
-        if (!privateMode && tab.profileId != "personal") {
-            val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-            profileIsolationAvailable = supported
-            if (supported) {
-                try {
-                    // Profile must be selected before settings, clients or loadUrl.
-                    WebViewCompat.setProfile(view, tab.webProfileName)
-                } catch (_: Throwable) { profileIsolationAvailable = false }
-            }
-        } else if (!privateMode) {
-            profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-            if (profileIsolationAvailable) {
-                try { WebViewCompat.setProfile(view, tab.webProfileName) } catch (_: Throwable) { profileIsolationAvailable = false }
-            }
-        }
-        view.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            databaseEnabled = true
-            loadsImagesAutomatically = true
-            javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
-            builtInZoomControls = true
-            displayZoomControls = false
-            allowFileAccess = false
-            allowContentAccess = true
-            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            safeBrowsingEnabled = true
-        }
-        view.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val uri = request.url
-                val scheme = uri.scheme?.lowercase().orEmpty()
-                val host = uri.host?.lowercase().orEmpty()
-                // Only hand off a top-level OAuth navigation. Embedded frames and
-                // resource requests must stay in the page and must not trigger a modal.
-                if (!request.isForMainFrame) return false
-                if ((scheme == "http" || scheme == "https") &&
-                    (host == "accounts.google.com" || host.endsWith(".accounts.google.com"))) {
-                    // Launch the initiating page externally so Chrome owns the
-                    // first-party OAuth state and can complete the full login redirect.
-                    googleAuthPage = view.url?.takeIf {
-                        it.startsWith("https://") || it.startsWith("http://")
-                    } ?: uri.toString()
-                    sheet = MilaSheet.GOOGLE_SIGN_IN
-                    return true
-                }
-                if (scheme == "http" || scheme == "https") return false
-                if (scheme in setOf("mailto", "tel", "sms", "geo", "market")) {
-                    try { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                    catch (_: ActivityNotFoundException) { toastText = "No app can open this link" }
-                    return true
-                }
-                if (scheme == "intent") {
-                    try { activity.startActivity(Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)) }
-                    catch (_: Throwable) { toastText = "This link could not be opened" }
-                    return true
-                }
-                return true
-            }
-
-            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                val current = url ?: return
-                updateTab(tabId) { it.copy(url = current, loading = true, progress = 5, errorMessage = null) }
-                if (activeTabId == tabId) addressText = current
-            }
-
-            override fun onPageCommitVisible(view: WebView, url: String?) {
-                updateTab(tabId) { it.copy(loading = false, progress = 100, errorMessage = null) }
-            }
-
-            override fun onPageFinished(view: WebView, url: String?) {
-                val current = url ?: view.url ?: return
-                val title = view.title?.takeIf { it.isNotBlank() } ?: current
+        lateinit var view: MilaGeckoTabView
+        view = MilaGeckoTabView(
+            context = activity,
+            runtime = MilaGeckoRuntime.get(activity),
+            contextId = if (privateMode) "mila-private-session" else tab.webProfileName,
+            privateMode = privateMode,
+            openSession = openSession,
+            onLocationChanged = { url ->
+                updateTab(tabId) { it.copy(url = url, loading = true, progress = it.progress.coerceAtLeast(5), errorMessage = null) }
+            },
+            onTitleChanged = { title -> updateTab(tabId) { it.copy(title = title) } },
+            onProgressChanged = { progress ->
+                updateTab(tabId) { it.copy(progress = progress, loading = progress < 100) }
+            },
+            onPageStopped = { success ->
+                val current = tabs.firstOrNull { it.id == tabId } ?: tab
                 updateTab(tabId) {
-                    it.copy(url = current, title = title, loading = false, progress = 100, canGoBack = view.canGoBack(), canGoForward = view.canGoForward())
+                    it.copy(
+                        loading = false,
+                        progress = if (success) 100 else 0,
+                        errorMessage = if (success) null else "The page couldn't finish loading."
+                    )
                 }
-                if (!privateMode) recordHistory(current, title, tab.profileId)
-                applyScripts(view, current, tab.profileId)
-            }
-
-            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) {
-                    updateTab(tabId) { it.copy(loading = false, progress = 0, errorMessage = error.description?.toString() ?: "Page couldn't load") }
+                if (success && !privateMode) {
+                    val active = tabs.firstOrNull { it.id == tabId } ?: current
+                    recordHistory(view.currentUrl, active.title, active.profileId)
                 }
-            }
-
-            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+            },
+            onNavigationChanged = { back, forward ->
+                updateTab(tabId) { it.copy(canGoBack = back, canGoForward = forward) }
+            },
+            onExternalNavigation = { url -> openExternalNavigation(url) },
+            onExternalResponse = { response -> saveGeckoDownload(response) },
+            onRendererCrashed = {
                 webViews.remove(tabId)
-                updateTab(tabId) { it.copy(loading = false, errorMessage = "The page renderer stopped. Reload this tab to restore it.") }
-                return true
-            }
-        }
-        view.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                updateTab(tabId) { it.copy(progress = newProgress.coerceIn(0, 100), loading = newProgress < 100) }
-            }
-            override fun onReceivedTitle(view: WebView?, title: String?) {
-                if (!title.isNullOrBlank()) updateTab(tabId) { it.copy(title = title) }
-            }
-            override fun onPermissionRequest(request: PermissionRequest) {
-                handleWebPermissionRequest(request)
-            }
-
-            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
-                handleGeolocationPermissionRequest(origin, callback)
-            }
-
-            override fun onShowFileChooser(
-                webView: WebView,
-                filePathCallback: ValueCallback<Array<Uri>>,
-                fileChooserParams: WebChromeClient.FileChooserParams
-            ): Boolean {
-                return showAndroidFilePicker(filePathCallback, fileChooserParams)
-            }
-        }
-        view.setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
-            startDownload(url, userAgent, disposition, mimeType)
-        })
-        view.setFindListener { _, numberOfMatches, done ->
-            if (done) toastText = "$numberOfMatches matches"
-        }
+                browserTabIds.remove(tabId)
+                try { (view.parent as? android.view.ViewGroup)?.removeView(view) } catch (_: Throwable) { }
+                view.closeSession()
+                updateTab(tabId) {
+                    it.copy(
+                        loading = false,
+                        progress = 0,
+                        rendererGeneration = it.rendererGeneration + 1,
+                        errorMessage = "The page process stopped. Reload this tab to restore it."
+                    )
+                }
+            },
+            onNewSession = { _ -> createPopupSession(tab.profileId) },
+            onContentPermissionRequest = { permission -> requestGeckoContentPermission(permission) },
+            onAndroidPermissionsRequest = { permissions, callback -> requestGeckoAndroidPermissions(permissions, callback) },
+            onMediaPermissionRequest = { uri, video, audio, callback ->
+                requestGeckoMediaPermission(uri, video, audio, callback)
+            },
+            onFilePrompt = { prompt -> beginGeckoFilePrompt(prompt) },
+            getUserScripts = { url -> userScriptsForPage(url, tab.profileId) }
+        )
+        view.updateSurfaceColor(webSurfaceColor)
         webViews[tabId] = view
+        if (!browserTabIds.contains(tabId)) browserTabIds.add(tabId)
         if (tab.url != "about:blank") view.loadUrl(tab.url)
-        trimWebViewCache()
+        trimBrowserViewCache()
         return view
+    }
+
+    private fun openExternalNavigation(url: String) {
+        try {
+            val uri = Uri.parse(url)
+            if (uri.scheme.equals("intent", ignoreCase = true)) {
+                activity.startActivity(Intent.parseUri(url, Intent.URI_INTENT_SCHEME))
+            } else {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, uri))
+            }
+        } catch (_: Throwable) {
+            toastText = "No app can open this link"
+        }
+    }
+
+    private fun saveGeckoDownload(response: WebResponse) {
+        val source = response.body
+        if (source == null) {
+            toastText = "This download did not provide a readable file stream"
+            return
+        }
+        val name = Uri.parse(response.uri).lastPathSegment?.takeIf { it.isNotBlank() } ?: "download"
+        val safeName = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "download" }
+        toastText = "Saving $safeName"
+        ioScope.launch {
+            val folder = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: File(activity.filesDir, "downloads")
+            val output = File(folder, safeName)
+            val saved = try {
+                folder.mkdirs()
+                source.use { input -> FileOutputStream(output).use { out -> input.copyTo(out) } }
+                true
+            } catch (_: Throwable) {
+                output.delete()
+                false
+            }
+            withContext(Dispatchers.Main) {
+                if (saved) {
+                    downloads.add(0, MilaDownload(-System.currentTimeMillis(), safeName, response.uri, "Saved"))
+                    toastText = "Download saved"
+                } else {
+                    toastText = "Download couldn't be saved"
+                }
+            }
+        }
     }
 
     fun setWebSurfaceColor(color: Int) {
         webSurfaceColor = color
-        webViews.values.forEach { it.setBackgroundColor(color) }
+        webViews.values.forEach { it.updateSurfaceColor(color) }
     }
 
-    private fun trimWebViewCache() {
+    private fun trimBrowserViewCache() {
         while (webViews.size > 4) {
             val inactive = webViews.keys.firstOrNull { it != activeTabId } ?: break
-            destroyWebView(inactive, true)
+            destroyBrowserTab(inactive, true)
         }
     }
 
-    fun destroyWebView(tabId: String, capturePreview: Boolean) {
-        val view = webViews.remove(tabId) ?: return
+    fun destroyBrowserTab(tabId: String, capturePreview: Boolean) {
+        val view = webViews[tabId] ?: return
         val tab = tabs.firstOrNull { it.id == tabId }
         if (capturePreview && tab != null && showTabPreviews && !privateMode) capturePreview(view, tab)
-        try {
-            view.stopLoading()
-            view.onPause()
-            (view.parent as? android.view.ViewGroup)?.removeView(view)
-            view.destroy()
-        } catch (_: Throwable) { }
+        webViews.remove(tabId)
+        browserTabIds.remove(tabId)
+        try { view.stopLoading() } catch (_: Throwable) { }
+        try { (view.parent as? android.view.ViewGroup)?.removeView(view) } catch (_: Throwable) { }
+        view.closeSession()
     }
 
-    private fun capturePreview(view: WebView, tab: BrowserTab) {
-        // WebView drawing must stay on the UI thread; JPEG encoding and file I/O do not.
-        if (view.width <= 0 || view.height <= 0) return
+    private fun capturePreview(view: MilaGeckoTabView, tab: BrowserTab) {
+        // Only snapshot an actually visible surface. Hidden tabs already have their last
+        // captured preview and must not overwrite it with an empty/black frame.
+        if (view.visibility != android.view.View.VISIBLE || view.width <= 0 || view.height <= 0) return
         val bitmap = try {
             Bitmap.createBitmap(360, 220, Bitmap.Config.RGB_565).also { preview ->
                 val canvas = Canvas(preview)
@@ -618,13 +716,21 @@ class BrowserController(
         screen = MilaScreen.BROWSER
     }
 
-    fun addUserScript(name: String, match: String, source: String, enabled: Boolean = true) {
+    fun addUserScript(
+        name: String,
+        match: String,
+        source: String,
+        enabled: Boolean = true,
+        allowPrivate: Boolean = false
+    ) {
         scripts.add(MilaUserScript(
             UUID.randomUUID().toString(),
-            if (privateMode) "private" else activeProfileId,
+            if (privateMode) privateSourceProfileId else activeProfileId,
             name.ifBlank { "New script" },
             match.ifBlank { "*://*/*" },
-            source, enabled, false
+            source,
+            enabled,
+            allowPrivate
         ))
         persistScripts()
     }
@@ -647,6 +753,7 @@ class BrowserController(
         scriptDraftMatch = item?.matchPattern ?: "*://*/*"
         scriptDraftCode = item?.source.orEmpty()
         scriptDraftEnabled = item?.enabled ?: true
+        scriptDraftAllowPrivate = item?.allowPrivate ?: false
         screen = MilaScreen.SCRIPTS
     }
 
@@ -656,10 +763,23 @@ class BrowserController(
             return
         }
         val id = scriptEditorId
-        if (id == null) addUserScript(scriptDraftName, scriptDraftMatch, scriptDraftCode, scriptDraftEnabled)
-        else {
+        if (id == null) {
+            addUserScript(
+                scriptDraftName,
+                scriptDraftMatch,
+                scriptDraftCode,
+                scriptDraftEnabled,
+                scriptDraftAllowPrivate
+            )
+        } else {
             val old = scripts.firstOrNull { it.id == id } ?: return
-            updateUserScript(old.copy(name = scriptDraftName, matchPattern = scriptDraftMatch, source = scriptDraftCode, enabled = scriptDraftEnabled))
+            updateUserScript(old.copy(
+                name = scriptDraftName,
+                matchPattern = scriptDraftMatch,
+                source = scriptDraftCode,
+                enabled = scriptDraftEnabled,
+                allowPrivate = scriptDraftAllowPrivate
+            ))
         }
         scriptEditorId = null
         isScriptEditorOpen = false
@@ -676,111 +796,150 @@ class BrowserController(
         toastText = "Imported"
     }
 
-    private fun applyScripts(view: WebView, url: String, profileId: String) {
-        val host = Uri.parse(url).host?.lowercase().orEmpty()
-        if (host == "accounts.google.com" || host.endsWith(".accounts.google.com")) return
-        scripts.filter {
-            it.enabled &&
-                (it.profileId == profileId || it.profileId == "global") &&
-                (!privateMode || it.allowPrivate) &&
-                matchesPattern(it.matchPattern, host)
-        }.forEach {
-            view.evaluateJavascript("(function(){try{\\n" + it.source + "\\n}catch(e){console.error('Mila user script:',e);}})();", null)
+    private fun userScriptsForPage(url: String, profileId: String): JSONArray {
+        val effectiveProfileId = if (privateMode) privateSourceProfileId else profileId
+        return JSONArray().apply {
+            scripts.filter { item ->
+                item.enabled &&
+                    (item.profileId == effectiveProfileId || item.profileId == "global") &&
+                    (!privateMode || item.allowPrivate) &&
+                    UserScriptMatcher.matches(item.matchPattern, url)
+            }.forEach { item ->
+                put(JSONObject().put("id", item.id).put("source", item.source))
+            }
         }
     }
 
-    private fun showAndroidFilePicker(
-        callback: ValueCallback<Array<Uri>>,
-        params: WebChromeClient.FileChooserParams
-    ): Boolean {
-        fileChooserCallback?.onReceiveValue(null)
-        fileChooserCallback = callback
-        return try {
-            openFilePicker(params.createIntent())
-            true
-        } catch (_: Throwable) {
-            fileChooserCallback = null
-            callback.onReceiveValue(null)
-            toastText = "Android couldn't open the file picker"
-            false
+    private fun beginGeckoFilePrompt(
+        prompt: GeckoSession.PromptDelegate.FilePrompt
+    ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
+        pendingFilePrompt?.dismiss()
+        val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+        pendingFilePrompt = prompt
+        pendingFilePromptResult = result
+        val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = prompt.mimeTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, prompt.type == GeckoSession.PromptDelegate.FilePrompt.Type.MULTIPLE)
         }
+        try {
+            openFilePicker(picker)
+        } catch (_: Throwable) {
+            pendingFilePrompt = null
+            pendingFilePromptResult = null
+            result.complete(prompt.dismiss())
+            toastText = "Android couldn't open the file picker"
+        }
+        return result
     }
 
     fun onFilePickerResult(resultCode: Int, data: Intent?) {
-        val callback = fileChooserCallback ?: return
-        fileChooserCallback = null
-        val result = if (resultCode == android.app.Activity.RESULT_OK) {
-            WebChromeClient.FileChooserParams.parseResult(resultCode, data)
-        } else null
-        callback.onReceiveValue(result)
+        val prompt = pendingFilePrompt ?: return
+        val result = pendingFilePromptResult ?: return
+        pendingFilePrompt = null
+        pendingFilePromptResult = null
+        val uris = if (resultCode == android.app.Activity.RESULT_OK) {
+            val clip = data?.clipData
+            when {
+                clip != null -> Array(clip.itemCount) { index -> clip.getItemAt(index).uri }
+                data?.data != null -> arrayOf(data.data!!)
+                else -> emptyArray()
+            }
+        } else emptyArray()
+        result.complete(if (uris.isNotEmpty()) prompt.confirm(activity, uris) else prompt.dismiss())
     }
 
-    private fun handleWebPermissionRequest(request: PermissionRequest) {
-        val requested = request.resources.filter {
-            it == PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
-                it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
-        }.toTypedArray()
-        if (requested.isEmpty()) {
-            request.deny()
-            return
-        }
-        pendingPermissionRequest?.deny()
-        pendingGeoCallback = null
-        pendingPermissionRequest = request
-        pendingPermissionOrigin = request.origin.toString()
-        pendingPermissionResources = requested
-        pendingRuntimePermissions = buildList {
-            if (requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) add(android.Manifest.permission.CAMERA)
-            if (requested.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) add(android.Manifest.permission.RECORD_AUDIO)
-        }.toTypedArray()
-        pendingPermissionDescription = when {
-            requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
-                requested.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) -> "Camera and microphone"
-            requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) -> "Camera"
-            else -> "Microphone"
-        }
-        sheet = MilaSheet.SITE_PERMISSION
-    }
-
-    private fun handleGeolocationPermissionRequest(
-        origin: String,
-        callback: GeolocationPermissions.Callback
-    ) {
-        pendingPermissionRequest?.deny()
-        pendingPermissionRequest = null
-        pendingGeoCallback = callback
-        pendingGeoOrigin = origin
-        pendingPermissionOrigin = origin
-        pendingPermissionResources = emptyArray()
-        pendingRuntimePermissions = arrayOf(
-            android.Manifest.permission.ACCESS_FINE_LOCATION,
-            android.Manifest.permission.ACCESS_COARSE_LOCATION
+    private fun createPopupSession(profileId: String): GeckoResult<GeckoSession>? {
+        val targetProfile = if (privateMode) "private" else profileId
+        createTabInternal(
+            targetProfile,
+            "about:blank",
+            privateMode,
+            if (privateMode) "mila-private-session" else webNameFor(targetProfile)
         )
-        pendingPermissionDescription = "Location"
-        sheet = MilaSheet.SITE_PERMISSION
+        val popup = activeTab ?: return null
+        val popupView = obtainBrowserView(popup.id, openSession = false)
+        screen = MilaScreen.BROWSER
+        if (!privateMode) persistTabs()
+        return GeckoResult.fromValue(popupView.session)
     }
 
-    fun approveSitePermission() {
-        if (pendingRuntimePermissions.isEmpty()) {
-            denySitePermission()
-            return
-        }
-        val missing = pendingRuntimePermissions.filter {
+    private fun requestGeckoAndroidPermissions(
+        permissions: Array<String>,
+        callback: GeckoSession.PermissionDelegate.Callback
+    ) {
+        val missing = permissions.filter {
             androidx.core.content.ContextCompat.checkSelfPermission(activity, it) != PackageManager.PERMISSION_GRANTED
         }
         if (missing.isEmpty()) {
-            finishSitePermissionDecision(true)
+            callback.grant()
         } else {
+            pendingAndroidPermissionCallback?.reject()
+            pendingAndroidPermissionCallback = callback
+            pendingRuntimePermissions = missing.toTypedArray()
             activity.requestPermissions(missing.toTypedArray(), WEB_PERMISSION_REQUEST)
         }
     }
 
-    fun denySitePermission() {
-        pendingPermissionRequest?.deny()
-        pendingPermissionRequest = null
-        pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", false, false)
-        clearPendingSitePermission()
+    private fun requestGeckoContentPermission(
+        permission: GeckoSession.PermissionDelegate.ContentPermission
+    ): GeckoResult<Int>? {
+        if (permission.value == GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW) {
+            return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+        }
+        pendingContentPermissionResult?.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+        val result = GeckoResult<Int>()
+        pendingContentPermissionResult = result
+        pendingPermissionOrigin = permission.uri
+        pendingPermissionDescription = when (permission.permission) {
+            GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> "Location"
+            GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> "Notifications"
+            GeckoSession.PermissionDelegate.PERMISSION_PERSISTENT_STORAGE -> "Storage"
+            else -> "Site permission"
+        }
+        pendingRuntimePermissions = if (permission.permission == GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION) {
+            arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        } else emptyArray()
+        permission.notifyShown()
+        sheet = MilaSheet.SITE_PERMISSION
+        return result
     }
+
+    private fun requestGeckoMediaPermission(
+        origin: String,
+        video: Array<GeckoSession.PermissionDelegate.MediaSource>?,
+        audio: Array<GeckoSession.PermissionDelegate.MediaSource>?,
+        callback: GeckoSession.PermissionDelegate.MediaCallback
+    ) {
+        pendingMediaPermissionCallback?.reject()
+        pendingMediaPermissionCallback = callback
+        pendingVideoSource = video?.firstOrNull()
+        pendingAudioSource = audio?.firstOrNull()
+        pendingPermissionOrigin = origin
+        pendingPermissionDescription = when {
+            video != null && audio != null -> "Camera and microphone"
+            video != null -> "Camera"
+            else -> "Microphone"
+        }
+        pendingRuntimePermissions = buildList {
+            if (video != null) add(android.Manifest.permission.CAMERA)
+            if (audio != null) add(android.Manifest.permission.RECORD_AUDIO)
+        }.toTypedArray()
+        sheet = MilaSheet.SITE_PERMISSION
+    }
+
+    fun approveSitePermission() {
+        val missing = pendingRuntimePermissions.filter {
+            androidx.core.content.ContextCompat.checkSelfPermission(activity, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            activity.requestPermissions(missing.toTypedArray(), WEB_PERMISSION_REQUEST)
+            return
+        }
+        finishSitePermissionDecision(true)
+    }
+
+    fun denySitePermission() = finishSitePermissionDecision(false)
 
     fun onRuntimePermissionResult(
         requestCode: Int,
@@ -789,62 +948,40 @@ class BrowserController(
     ) {
         if (requestCode != WEB_PERMISSION_REQUEST) return
         val grantMap = permissions.zip(grantResults.toList()).toMap()
-        val granted = if (pendingPermissionDescription == "Location") {
-            listOf(
-                android.Manifest.permission.ACCESS_FINE_LOCATION,
-                android.Manifest.permission.ACCESS_COARSE_LOCATION
-            ).any { permission ->
-                androidx.core.content.ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED ||
-                    grantMap[permission] == PackageManager.PERMISSION_GRANTED
-            }
-        } else {
-            pendingRuntimePermissions.all { permission ->
-                androidx.core.content.ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED ||
-                    grantMap[permission] == PackageManager.PERMISSION_GRANTED
-            }
+        val granted = pendingRuntimePermissions.all { permission ->
+            androidx.core.content.ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED ||
+                grantMap[permission] == PackageManager.PERMISSION_GRANTED
         }
-        finishSitePermissionDecision(granted)
+        val callback = pendingAndroidPermissionCallback
+        pendingAndroidPermissionCallback = null
+        if (callback != null) {
+            if (granted) callback.grant() else callback.reject()
+            pendingRuntimePermissions = emptyArray()
+        } else {
+            finishSitePermissionDecision(granted)
+        }
     }
 
     private fun finishSitePermissionDecision(granted: Boolean) {
-        if (granted) {
-            pendingPermissionRequest?.grant(pendingPermissionResources)
-            pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", true, false)
-        } else {
-            pendingPermissionRequest?.deny()
-            pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", false, false)
+        val value = if (granted) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+        else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+        pendingContentPermissionResult?.complete(value)
+        pendingContentPermissionResult = null
+        val media = pendingMediaPermissionCallback
+        pendingMediaPermissionCallback = null
+        if (media != null) {
+            if (granted) media.grant(pendingVideoSource, pendingAudioSource) else media.reject()
         }
-        clearPendingSitePermission()
-    }
-
-    private fun clearPendingSitePermission() {
-        pendingPermissionRequest = null
-        pendingGeoCallback = null
-        pendingGeoOrigin = null
+        pendingVideoSource = null
+        pendingAudioSource = null
         pendingPermissionOrigin = ""
         pendingPermissionDescription = ""
-        pendingPermissionResources = emptyArray()
         pendingRuntimePermissions = emptyArray()
         sheet = MilaSheet.NONE
     }
 
     private companion object {
         const val WEB_PERMISSION_REQUEST = 7419
-    }
-
-    fun launchGoogleSignInInBrowser() {
-        val url = googleAuthPage.ifBlank { activeTab?.url.orEmpty() }
-        sheet = MilaSheet.NONE
-        if (!url.startsWith("https://") && !url.startsWith("http://")) {
-            toastText = "No page to open"
-            return
-        }
-        try {
-            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(activity, url.toUri())
-        } catch (_: Throwable) {
-            try { activity.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
-            catch (_: Throwable) { toastText = "No browser is available to complete Google sign-in" }
-        }
     }
 
     fun openExternal(url: String) {
@@ -856,52 +993,33 @@ class BrowserController(
         }
     }
 
-    fun clearCurrentSiteData() {
-        val tab = activeTab ?: return
-        val origin = originOf(tab.url)
-        if (origin.isBlank()) return
+    private fun clearPrivateBrowsingData(onComplete: () -> Unit) {
         try {
-            if (!privateMode && profileIsolationAvailable) {
-                val profile = ProfileStore.getInstance().getOrCreateProfile(tab.webProfileName)
-                profile.cookieManager.removeAllCookies(null)
-                profile.cookieManager.flush()
-                profile.webStorage.deleteOrigin(origin)
-            } else {
-                CookieManager.getInstance().removeAllCookies(null)
-                CookieManager.getInstance().flush()
-                WebStorage.getInstance().deleteOrigin(origin)
-            }
-            toastText = "Site data cleared"
+            MilaGeckoRuntime.get(activity).storageController.clearDataForSessionContext("mila-private-session")
+        } catch (_: Throwable) { }
+        onComplete()
+    }
+
+    fun clearCurrentSiteData() {
+        val host = activeTab?.url?.let { Uri.parse(it).host }
+        if (host.isNullOrBlank()) return
+        try {
+            MilaGeckoRuntime.get(activity).storageController
+                .clearDataFromBaseDomain(host, StorageController.ClearFlags.SITE_DATA)
+            toastText = "Site data clear requested"
         } catch (_: Throwable) {
-            toastText = "Site-data controls aren't supported by this WebView"
+            toastText = "Site-data controls aren't supported by this engine"
         }
     }
 
     fun findOnPage(query: String) {
         findText = query
-        currentWebView?.findAllAsync(query)
+        currentBrowserView?.findInPage(query)
     }
 
     fun clearFind() {
-        currentWebView?.clearMatches()
+        currentBrowserView?.clearFindInPage()
         findText = ""
-    }
-
-    private fun startDownload(url: String, userAgent: String?, disposition: String?, mimeType: String?) {
-        try {
-            val name = Uri.parse(url).lastPathSegment?.takeIf { it.isNotBlank() } ?: "download"
-            val request = DownloadManager.Request(Uri.parse(url))
-                .setMimeType(mimeType)
-                .addRequestHeader("User-Agent", userAgent.orEmpty())
-                .setTitle(name)
-                .setDescription("Downloading with Mila Browse")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, name)
-            val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val id = manager.enqueue(request)
-            downloads.add(0, MilaDownload(id, name, url, "Queued"))
-            screen = MilaScreen.DOWNLOADS
-        } catch (_: Throwable) { toastText = "Download couldn't start" }
     }
 
     private fun recordHistory(url: String, title: String, profileId: String) {
@@ -927,13 +1045,6 @@ class BrowserController(
             else -> "https://www.google.com/search?q="
         }
         return base + query
-    }
-
-    private fun matchesPattern(pattern: String, host: String): Boolean {
-        val value = pattern.trim()
-        if (value.isBlank() || value == "*://*/*" || value == "<all_urls>") return true
-        val domain = value.substringAfter("://", value).substringBefore('/').removePrefix("*.")
-        return host == domain || host.endsWith("." + domain)
     }
 
     private fun originOf(url: String): String = try {
@@ -989,6 +1100,21 @@ class BrowserController(
         prefs.edit().putString("scripts", array.toString()).apply()
     }
 
+    private fun loadPrivatePreferences(settings: Bundle?) {
+        // Private mode runs in :private. Consume the source process's explicit snapshot
+        // instead of trying to read SharedPreferences concurrently across processes.
+        searchEngine = settings?.getString("searchEngine") ?: "Google"
+        darkMode = settings?.getBoolean("darkMode", false) ?: false
+        dynamicPalette = settings?.getBoolean("dynamicPalette", false) ?: false
+        animationsEnabled = settings?.getBoolean("animationsEnabled", false) ?: false
+        showTabPreviews = settings?.getBoolean("showTabPreviews", true) ?: true
+        confirmCloseTabs = settings?.getBoolean("confirmCloseTabs", true) ?: true
+        accentStrength = settings?.getString("accentStrength") ?: "Strong"
+        paletteIndex = (settings?.getInt("paletteIndex", 0) ?: 0).coerceIn(0, milaPalettes.lastIndex)
+        toolbarDensity = settings?.getString("toolbarDensity") ?: "Compact"
+        webSurfaceColor = if (darkMode) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
+    }
+
     private fun loadPreferences() {
         activeProfileId = prefs.getString("activeProfileId", "personal") ?: "personal"
         activeTabId = prefs.getString("activeTabId", "") ?: ""
@@ -1001,6 +1127,7 @@ class BrowserController(
         accentStrength = prefs.getString("accentStrength", "Strong") ?: "Strong"
         paletteIndex = prefs.getInt("paletteIndex", 0).coerceIn(0, milaPalettes.lastIndex)
         toolbarDensity = prefs.getString("toolbarDensity", "Compact") ?: "Compact"
+        webSurfaceColor = if (darkMode) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
     }
 
     private fun loadProfiles() {
@@ -1040,13 +1167,42 @@ class BrowserController(
                 val o = h.getJSONObject(i)
                 history.add(MilaHistoryItem(o.getString("id"), o.getString("profile"), o.getString("title"), o.getString("url"), o.optLong("at")))
             }
-            val s = JSONArray(prefs.getString("scripts", "[]"))
-            for (i in 0 until s.length()) {
-                val o = s.getJSONObject(i)
-                scripts.add(MilaUserScript(o.getString("id"), o.getString("profile"), o.getString("name"),
-                    o.optString("match", "*://*/*"), o.getString("source"), o.optBoolean("enabled", true), o.optBoolean("private", false)))
-            }
         } catch (_: Throwable) { }
+        loadUserScripts()
+    }
+
+    private fun loadUserScripts(snapshotPath: String? = null) {
+        scripts.clear()
+        val serialized = if (snapshotPath != null) {
+            // The private process gets a one-shot file snapshot from the owner process;
+            // don't read its own potentially stale SharedPreferences cache.
+            try {
+                File(snapshotPath).readText(Charsets.UTF_8).also { File(snapshotPath).delete() }
+            } catch (_: Throwable) {
+                ""
+            }
+        } else {
+            prefs.getString("scripts", "[]") ?: "[]"
+        }
+        try {
+            val stored = JSONArray(serialized)
+            for (i in 0 until stored.length()) {
+                val item = stored.getJSONObject(i)
+                scripts.add(
+                    MilaUserScript(
+                        item.getString("id"),
+                        item.getString("profile"),
+                        item.getString("name"),
+                        item.optString("match", "*://*/*"),
+                        item.getString("source"),
+                        item.optBoolean("enabled", true),
+                        item.optBoolean("private", false)
+                    )
+                )
+            }
+        } catch (_: Throwable) {
+            scripts.clear()
+        }
     }
 
     private fun persistSetting(key: String, value: Any) {
@@ -1060,7 +1216,11 @@ class BrowserController(
         editor.apply()
     }
 
-    fun updateDarkMode(value: Boolean) { darkMode = value; persistSetting("darkMode", value) }
+    fun updateDarkMode(value: Boolean) {
+        darkMode = value
+        setWebSurfaceColor(if (value) 0xFF111512.toInt() else 0xFFF8FAF8.toInt())
+        persistSetting("darkMode", value)
+    }
     fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
     fun setAnimations(value: Boolean) { animationsEnabled = value; persistSetting("animationsEnabled", value) }
     fun setPreviews(value: Boolean) { showTabPreviews = value; persistSetting("showTabPreviews", value) }
@@ -1072,29 +1232,26 @@ class BrowserController(
 
     fun dispose() {
         ioScope.cancel()
-        fileChooserCallback?.onReceiveValue(null)
-        fileChooserCallback = null
-        pendingPermissionRequest?.deny()
-        pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", false, false)
-        pendingPermissionRequest = null
-        pendingGeoCallback = null
+        pendingFilePrompt?.let { prompt ->
+            pendingFilePromptResult?.complete(prompt.dismiss())
+        }
+        pendingFilePromptResult = null
+        pendingFilePrompt = null
+        pendingContentPermissionResult?.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+        pendingContentPermissionResult = null
+        pendingAndroidPermissionCallback?.reject()
+        pendingAndroidPermissionCallback = null
+        pendingMediaPermissionCallback?.reject()
+        pendingMediaPermissionCallback = null
         webViews.values.toList().forEach { view ->
-            try {
-                view.stopLoading()
-                view.clearHistory()
-                view.clearFormData()
-                if (privateMode) view.clearCache(true)
-                (view.parent as? android.view.ViewGroup)?.removeView(view)
-                view.destroy()
-            } catch (_: Throwable) { }
+            try { view.stopLoading() } catch (_: Throwable) { }
+            try { (view.parent as? android.view.ViewGroup)?.removeView(view) } catch (_: Throwable) { }
+            view.closeSession()
         }
         webViews.clear()
+        browserTabIds.clear()
         if (privateMode) {
-            try {
-                CookieManager.getInstance().removeAllCookies(null)
-                CookieManager.getInstance().flush()
-                WebStorage.getInstance().deleteAllData()
-            } catch (_: Throwable) { }
+            if (!privateExitStarted) clearPrivateBrowsingData {}
         } else {
             persistTabs()
             persistProfiles()

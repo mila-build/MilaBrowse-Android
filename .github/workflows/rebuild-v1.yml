@@ -24,12 +24,12 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
 concurrency:
   group: mila-v043-clean-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -39,6 +39,8 @@ jobs:
     steps:
       - name: Check out source project
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -54,85 +56,54 @@ jobs:
           SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
-          test -s "$ANDROID_HOME/platforms/android-37.1/android.jar"
+          "$SDKMANAGER" --install "platforms;android-37.2" "build-tools;36.0.0" "platform-tools"
+          test -s "$ANDROID_HOME/platforms/android-37.2/android.jar"
           test -x "$ANDROID_HOME/build-tools/36.0.0/aapt"
 
-      - name: Download and verify Gradle 9.6.0
+      - name: Verify committed Gradle wrapper
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip -o "$RUNNER_TEMP/gradle-9.6.0-bin.zip"
-          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip.sha256 -o "$RUNNER_TEMP/gradle-9.6.0.sha256"
-          expected="$(tr -d '[:space:]' < "$RUNNER_TEMP/gradle-9.6.0.sha256")"
-          if [[ ! "$expected" =~ ^[a-fA-F0-9]{64}$ ]]; then
-            echo "Unexpected Gradle checksum format."
-            cat "$RUNNER_TEMP/gradle-9.6.0.sha256"
-            exit 1
-          fi
-          echo "$expected  $RUNNER_TEMP/gradle-9.6.0-bin.zip" | sha256sum --check -
-          unzip -q "$RUNNER_TEMP/gradle-9.6.0-bin.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-9.6.0/bin" >> "$GITHUB_PATH"
-
-      - name: Generate Gradle Wrapper
-        shell: bash
-        run: |
-          set -euo pipefail
-          gradle wrapper --gradle-version 9.6.0 --distribution-type bin
-          chmod +x gradlew
+          test -s gradle/wrapper/gradle-wrapper.jar
+          test -s gradle/wrapper/gradle-wrapper.properties
           ./gradlew --version
-
-      - name: Commit Gradle Wrapper for Android Studio
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if [[ -n "$(git status --porcelain -- gradlew gradlew.bat gradle/wrapper)" ]]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add gradlew gradlew.bat gradle/wrapper
-            git commit -m "build: add verified Gradle 9.6 wrapper"
-            # The branch may advance while Gradle is being configured. Rebase the
-            # wrapper commit on the latest main before pushing to avoid stale-checkout
-            # non-fast-forward failures.
-            git fetch origin main
-            git rebase origin/main
-            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
-          fi
 
       - name: Compile, lint and run unit tests
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p rebuild-output
-          ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:lintDebug :app:testDebugUnitTest 2>&1 | tee rebuild-output/gradle-build.log
+          ./gradlew --no-daemon --stacktrace -PgeckoAbi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest 2>&1 | tee rebuild-output/gradle-build.log
           APK="app/build/outputs/apk/debug/app-debug.apk"
+          TEST_APK="app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
           test -s "$APK"
+          test -s "$TEST_APK"
           unzip -t "$APK" > rebuild-output/APK_ZIP_TEST.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > rebuild-output/APK_BADGING.txt
-          grep -q "package: name='com.milagro.browser' versionCode='45' versionName='0.43.0'" rebuild-output/APK_BADGING.txt
+          grep -q "package: name='com.milagro.browser' versionCode='46' versionName='0.43.1'" rebuild-output/APK_BADGING.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > rebuild-output/APK_SIGNATURE.txt
           sha256sum "$APK" > rebuild-output/APK_SHA256.txt
           {
             echo "# Mila Browse v0.43.0 build result"
             echo
-            echo "- Gradle assembleDebug: passed"
+            echo "- Gradle assembleDebug and assembleDebugAndroidTest: passed"
             echo "- Android Lint: passed"
             echo "- Unit test task: passed"
+            echo "- Instrumentation APK: $TEST_APK"
             echo "- Package: com.milagro.browser"
-            echo "- Version: 0.43.0 (versionCode 45)"
+            echo "- Version: 0.43.1 (versionCode 46)"
             echo "- APK bytes: $(stat -c '%s' "$APK")"
             cat rebuild-output/APK_SHA256.txt
           } > rebuild-output/BUILD_REPORT.md
 
-      - name: Upload debug APK and Gradle evidence
+      - name: Upload debug APKs and Gradle evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: MilaBrowse-v0.43.0-debug-build
           path: |
             app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             app/build/reports/lint-results-debug.html
             app/build/test-results/testDebugUnitTest/**
             rebuild-output/**
@@ -152,8 +123,10 @@ jobs:
     steps:
       - name: Check out smoke-test source
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - name: Download debug APK
+      - name: Download debug APKs
         uses: actions/download-artifact@v7
         with:
           name: MilaBrowse-v0.43.0-debug-build
@@ -181,7 +154,7 @@ jobs:
           disable-linux-hw-accel: false
           disable-animations: true
           emulator-boot-timeout: 600
-          script: bash tools/rebuild-v1-smoke-test.sh "$GITHUB_WORKSPACE/emulator-input/app/build/outputs/apk/debug/app-debug.apk"
+          script: bash tools/rebuild-v1-smoke-test.sh "$GITHUB_WORKSPACE/emulator-input/app/build/outputs/apk/debug/app-debug.apk" "$GITHUB_WORKSPACE/emulator-input/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
 
       - name: Upload API ${{ matrix.api }} screenshots and logs
         if: always()

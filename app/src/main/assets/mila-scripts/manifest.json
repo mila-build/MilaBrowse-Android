@@ -1,0 +1,24 @@
+{
+  "manifest_version": 2,
+  "name": "Mila Browse User Scripts",
+  "version": "1.0.0",
+  "description": "Runs user-enabled scripts in the active Mila Browse profile.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "mila-scripts@milagro.browser"
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

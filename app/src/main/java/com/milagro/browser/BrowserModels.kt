@@ -20,7 +20,10 @@ data class BrowserTab(
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
     val errorMessage: String? = null,
-    val thumbnailPath: String? = null
+    val thumbnailPath: String? = null,
+    // Incremented only when a dead renderer must be replaced. This gives Compose
+    // a stable, explicit lifecycle key without rebuilding the WebView on every state update.
+    val rendererGeneration: Int = 0
 )
 
 data class MilaBookmark(
@@ -60,7 +63,7 @@ enum class MilaScreen {
 }
 
 enum class MilaSheet {
-    NONE, SITE_INFO, GOOGLE_SIGN_IN, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB
+    NONE, TOOLS, SITE_INFO, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB
 }
 
 data class MilaPalette(
