@@ -266,7 +266,8 @@ if grep -q 'Create profile' "$OUT/profiles.xml"; then
   read -r nx ny <<< "$center"
   adb shell input tap "$nx" "$ny"
   adb shell input text 'QAProfile'
-  save_center="$(find_center "$OUT/profile-editor.xml" text "Save")"
+  dump_ui /sdcard/mila-profile-editor-keyboard.xml "$OUT/profile-editor-keyboard.xml"
+  save_center="$(find_center "$OUT/profile-editor-keyboard.xml" text "Save")"
   read -r svx svy <<< "$save_center"
   adb shell input tap "$svx" "$svy"
   sleep 2
@@ -348,10 +349,9 @@ center="$(find_center "$OUT/script-editor.xml" text "JavaScript")"
 read -r jx jy <<< "$center"
 adb shell input tap "$jx" "$jy"
 adb shell input text 'document.body.innerHTML=12345'
-adb shell input keyevent 4
 sleep 1
-dump_ui /sdcard/mila-script-save.xml "$OUT/script-save.xml"
-tap_node "$OUT/script-save.xml" text "Save script"
+dump_ui /sdcard/mila-script-editor-ready.xml "$OUT/script-editor-ready.xml"
+tap_node "$OUT/script-editor-ready.xml" text "Save script"
 sleep 2
 adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/userscript-target.html' >/dev/null
 wait_for_saved_url "userscript-target.html" "userscript-target"
