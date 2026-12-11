@@ -432,30 +432,23 @@ private fun NewTabPage(controller: BrowserController) {
         Spacer(Modifier.height(20.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
-            QuickAction(Icons.Default.History, "History") { controller.navigateToScreen(MilaScreen.HISTORY) }
-            QuickAction(Icons.Default.Tab, "Tabs") { controller.navigateToScreen(MilaScreen.TABS) }
-            QuickAction(Icons.Default.Tune, "Customize") { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = { controller.sheet = MilaSheet.TOOLS }) {
-                Icon(Icons.Default.MoreVert, null)
-                Spacer(Modifier.width(6.dp))
-                Text("Browser tools")
+            QuickAction(Icons.Default.BookmarkBorder, "Bookmarks", Modifier.weight(1f)) {
+                controller.navigateToScreen(MilaScreen.BOOKMARKS)
             }
-            if (controller.privateMode) {
-                TextButton(onClick = { controller.exitPrivateMode() }) {
-                    Icon(Icons.Default.VisibilityOff, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Close private mode")
-                }
+            QuickAction(Icons.Default.History, "History", Modifier.weight(1f)) {
+                controller.navigateToScreen(MilaScreen.HISTORY)
+            }
+            QuickAction(Icons.Default.Tab, "Tabs", Modifier.weight(1f)) {
+                controller.navigateToScreen(MilaScreen.TABS)
+            }
+            QuickAction(Icons.Default.Tune, "Customize", Modifier.weight(1f)) {
+                controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS)
+            }
+            QuickAction(Icons.Default.MoreVert, "Tools", Modifier.weight(1f)) {
+                controller.sheet = MilaSheet.TOOLS
             }
         }
         Spacer(Modifier.weight(1f))
@@ -591,21 +584,36 @@ private fun SearchField(
 }
 
 @Composable
-private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun QuickAction(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape, modifier = Modifier.size(46.dp)) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = CircleShape,
+            modifier = Modifier.size(40.dp)
+        ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
             }
         }
-        Spacer(Modifier.height(5.dp))
-        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            label,
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onBackground
+        )
     }
 }
 
