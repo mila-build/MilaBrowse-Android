@@ -809,7 +809,7 @@ class BrowserController(
                         override fun onComplete(requestId: Long) {
                             if (webViews[tabId] !== view) return
                             view.invalidate()
-                            if (BuildConfig.DEBUG) {
+                            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                                 val provider = WebView.getCurrentWebViewPackage()
                                 Log.d(
                                     "MilaBrowseWebView",
@@ -823,7 +823,7 @@ class BrowserController(
                         }
                     }
                 )
-                if (BuildConfig.DEBUG) {
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                     val provider = WebView.getCurrentWebViewPackage()
                     Log.d(
                         "MilaBrowseWebView",
