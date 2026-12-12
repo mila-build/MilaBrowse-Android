@@ -33,6 +33,9 @@ internal fun scriptsForProfile(items: List<MilaUserScript>, profileId: String): 
 internal fun downloadsForProfile(items: List<MilaDownload>, profileId: String): List<MilaDownload> =
     items.filter { it.profileId == profileId }
 
+internal fun profileDownloadDirectoryName(profileId: String): String =
+    profileId.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "profile" }
+
 internal fun normalizeStoredScriptProfile(profileId: String, privateMode: Boolean, defaultProfileId: String): String =
     if (!privateMode && profileId == "global") defaultProfileId else profileId
 

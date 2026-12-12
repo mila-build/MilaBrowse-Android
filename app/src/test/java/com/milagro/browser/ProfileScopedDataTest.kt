@@ -35,6 +35,13 @@ class ProfileScopedDataTest {
     }
 
     @Test
+    fun profileDownloadDirectoriesCannotEscapeTheAppDownloadsRoot() {
+        assertEquals("personal", profileDownloadDirectoryName("personal"))
+        assertEquals("private", profileDownloadDirectoryName("private"))
+        assertEquals("profile_bad_id", profileDownloadDirectoryName("profile/bad id"))
+    }
+
+    @Test
     fun scriptsStayProfileScopedUnlessExplicitlyGlobal() {
         val scripts = listOf(
             MilaUserScript("s1", "personal", "Personal", "https://personal.example/*", "1"),
