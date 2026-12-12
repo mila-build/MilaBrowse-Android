@@ -422,6 +422,13 @@ private fun AddressToolbar(controller: BrowserController) {
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
     val queryState = rememberTextFieldState(initialText = tab.url)
     val keyboard = LocalSoftwareKeyboardController.current
+    // Consume Back inside the address editor before the activity-level handler.
+    // On Android 10, allowing the root handler to run here can finish the activity
+    // while the URI keyboard is open instead of dismissing the editor.
+    BackHandler(enabled = editingAddress) {
+        editingAddress = false
+        keyboard?.hide()
+    }
     LaunchedEffect(tab.id, tab.url, editingAddress) {
         if (editingAddress && queryState.text.toString() != tab.url) {
             queryState.setTextAndPlaceCursorAtEnd(tab.url)
