@@ -1,0 +1,38 @@
+package com.milagro.browser
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProfileIsolationAvailabilityTest {
+    private val personal = BrowserProfile(
+        id = "personal",
+        name = "Personal",
+        accent = 0xFF4285F4.toInt(),
+        webProfileName = "mila_profile_personal",
+        isDefault = true
+    )
+    private val secondary = BrowserProfile(
+        id = "work",
+        name = "Work",
+        accent = 0xFF34A853.toInt(),
+        webProfileName = "mila_profile_work"
+    )
+
+    @Test
+    fun personalCanUseTheDefaultWebViewStoreWhenMultiProfileIsUnavailable() {
+        assertTrue(canOpenIsolatedProfile(personal, multiProfileAvailable = false))
+    }
+
+    @Test
+    fun secondaryProfilesRequireWebViewMultiProfileSupport() {
+        assertFalse(canOpenIsolatedProfile(secondary, multiProfileAvailable = false))
+        assertTrue(canOpenIsolatedProfile(secondary, multiProfileAvailable = true))
+    }
+
+    @Test
+    fun legacyDefaultProfileRemainsAvailableEvenWhenNamedProfilesAreUnsupported() {
+        val legacyDefault = personal.copy(id = "legacy-personal")
+        assertTrue(canOpenIsolatedProfile(legacyDefault, multiProfileAvailable = false))
+    }
+}
