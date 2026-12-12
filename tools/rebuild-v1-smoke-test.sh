@@ -71,6 +71,20 @@ wait_for_ui_text() {
   return 1
 }
 
+wait_for_google_signin_content() {
+  local xml="$OUT/google-auth-page.xml"
+  for attempt in $(seq 1 25); do
+    dump_ui "/sdcard/mila-google-auth-content.xml" "$xml"
+    if grep -Eiq 'Email or phone|Choose an account|This browser or app may not be secure|Try again|Sign in' "$xml"; then
+      echo "Google sign-in page content became visible."
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Google sign-in page did not expose visible content after 25 seconds."
+  return 1
+}
+
 wait_for_keyboard_visible() {
   local started ended elapsed state=""
   started="$(date +%s%3N)"
@@ -548,6 +562,10 @@ wait_for_saved_url "MilaBrowseSmokeTest" "google-search"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://accounts.google.com' >/dev/null
 assert_browser_activity "Google account page inside Mila"
 wait_for_saved_url "accounts.google.com" "google-account-page"
+# URL persistence occurs before Google's dynamic sign-in UI finishes loading.
+# Wait for visible page content, not just the navigation address, before
+# judging the page screenshot as blank or nonfunctional.
+wait_for_google_signin_content
 adb shell screencap -p /sdcard/mila-google-auth.png
 adb pull /sdcard/mila-google-auth.png "$OUT/google-auth.png" >/dev/null
 assert_not_black_screen "$OUT/google-auth.png" "Google account page inside Mila"
