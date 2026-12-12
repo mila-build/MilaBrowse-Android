@@ -991,7 +991,6 @@ private fun CustomizationsScreen(controller: BrowserController) {
 }
 
 @Composable
-private fun ScriptsScreen(controller: BrowserController) {@Composable
 private fun ScriptsScreen(controller: BrowserController) {
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
