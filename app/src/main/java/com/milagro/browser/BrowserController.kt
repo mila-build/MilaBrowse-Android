@@ -774,9 +774,10 @@ class BrowserController(
             domStorageEnabled = true
             databaseEnabled = true
             loadsImagesAutomatically = this@BrowserController.imagesEnabled
-            // Automatic script popups remain disabled; explicit user-initiated
-            // target=_blank windows are controlled by the popup preference below.
-            javaScriptCanOpenWindowsAutomatically = false
+            // The user's Pop-up windows switch controls both user-gesture and
+            // JavaScript-opened windows. WebChromeClient routes each accepted
+            // window into a visible tab using the opener's isolated profile.
+            javaScriptCanOpenWindowsAutomatically = this@BrowserController.popupsEnabled
             setSupportMultipleWindows(this@BrowserController.popupsEnabled)
             builtInZoomControls = true
             displayZoomControls = false
@@ -1831,7 +1832,10 @@ class BrowserController(
 
     fun updatePopupsEnabled(value: Boolean) {
         popupsEnabled = value
-        webViews.values.forEach { it.settings.setSupportMultipleWindows(value) }
+        webViews.values.forEach {
+            it.settings.javaScriptCanOpenWindowsAutomatically = value
+            it.settings.setSupportMultipleWindows(value)
+        }
         persistSetting("popupsEnabled", value)
     }
 
