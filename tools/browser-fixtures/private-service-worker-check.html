@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private service worker cleanup check</title>
+</head>
+<body>
+<main id="status">CHECKING_PRIVATE_SERVICE_WORKERS</main>
+<script>
+(async () => {
+  const status = document.getElementById("status");
+  if (!("serviceWorker" in navigator) || !("caches" in window)) {
+    status.textContent = "PRIVATE_SW_API_UNAVAILABLE";
+    return;
+  }
+  try {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    const cacheNames = await caches.keys();
+    status.textContent = registrations.length === 0 && cacheNames.length === 0
+      ? "PRIVATE_SW_CLEAN"
+      : "PRIVATE_SW_LEAK";
+  } catch (error) {
+    status.textContent = "PRIVATE_SW_CHECK_FAILED";
+  }
+})();
+</script>
+</body>
+</html>

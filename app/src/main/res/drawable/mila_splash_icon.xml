@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="240dp"
+    android:viewportWidth="144"
+    android:viewportHeight="144">
+    <group
+        android:translateX="18"
+        android:translateY="18">
+        <path
+            android:fillColor="@android:color/transparent"
+            android:pathData="M81.153,26.847 A38.4,38.4 0,0 0 26.847,26.847 A38.4,38.4 0,0 0 26.847,81.153 A38.4,38.4 0,0 0 81.153,81.153 A38.4,38.4 0,0 0 81.153,26.847"
+            android:strokeColor="@drawable/mila_logo_ring_gradient"
+            android:strokeWidth="12"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="@android:color/transparent"
+            android:pathData="M81.153,54 L54,54"
+            android:strokeColor="@drawable/mila_logo_line_gradient"
+            android:strokeWidth="12"
+            android:strokeLineCap="round" />
+    </group>
+</vector>

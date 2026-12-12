@@ -1,9 +1,14 @@
 package com.milagro.browser.browser
-
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
@@ -12,6 +17,30 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.milagro.browser.BrowserController
 import com.milagro.browser.MilaBrowseApp
+import android.webkit.WebStorage
+import android.webkit.WebViewDatabase
+import androidx.webkit.WebStorageCompat
+import androidx.webkit.WebViewFeature
+
+private fun configureMilaWindow(activity: ComponentActivity) {
+    val darkMode = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
+        .getBoolean("darkMode", false)
+    val window = activity.window
+    // Preserve the recovered launcher splash/window background until Compose paints
+    // the app's opaque surface; replacing it here would hide the centred Mila mark.
+    WindowCompat.setDecorFitsSystemWindows(window, false)
+    window.statusBarColor = AndroidColor.TRANSPARENT
+    window.navigationBarColor = AndroidColor.TRANSPARENT
+    window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    WindowInsetsControllerCompat(window, window.decorView).apply {
+        isAppearanceLightStatusBars = !darkMode
+        isAppearanceLightNavigationBars = !darkMode
+    }
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+        window.isNavigationBarContrastEnforced = false
+        window.isStatusBarContrastEnforced = false
+    }
+}
 
 class BrowserActivity : ComponentActivity() {
     private var controller: BrowserController? = null
@@ -19,7 +48,7 @@ class BrowserActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        configureWindow()
+        configureMilaWindow(this)
         filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             controller?.onFilePickerResult(result.resultCode, result.data)
         }
@@ -54,20 +83,7 @@ class BrowserActivity : ComponentActivity() {
         controller?.onRuntimePermissionResult(requestCode, permissions, grantResults)
     }
 
-    private fun configureWindow() {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = AndroidColor.TRANSPARENT
-        window.navigationBarColor = AndroidColor.TRANSPARENT
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
-        }
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            window.isNavigationBarContrastEnforced = false
-            window.isStatusBarContrastEnforced = false
-        }
-    }
+
 
     override fun onDestroy() {
         if (isFinishing) controller?.dispose()
@@ -79,20 +95,171 @@ class BrowserActivity : ComponentActivity() {
 class PrivateBrowserActivity : ComponentActivity() {
     private var controller: BrowserController? = null
     private lateinit var filePicker: ActivityResultLauncher<Intent>
+    private var initializationStarted = false
+    private var privateStartupCompleted = false
+    private val privateStartupHandler = Handler(Looper.getMainLooper())
+    private val privateStartupTimeout = Runnable {
+        failPrivateStartup("Private website-data cleanup did not finish. Close this screen and try Private Mode again.")
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        configureWindow()
+        configureMilaWindow(this)
         filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             controller?.onFilePickerResult(result.resultCode, result.data)
         }
-        val browser = BrowserController(this, privateMode = true) { intent ->
-            filePicker.launch(intent)
+
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) {
+            showPrivateModeUnavailable("Private browsing requires Android 9 or newer for an isolated WebView data directory.")
+            return
+        }
+
+        showPrivateSessionStartup()
+        // The :private process has its own WebView data-directory suffix. Require the
+        // comprehensive AndroidX deletion API before creating the first WebView;
+        // providers that cannot clear all site data, including service workers, fail closed.
+        privateStartupHandler.postDelayed(privateStartupTimeout, 15_000)
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+            // Legacy WebStorage deletion does not guarantee removal of installed
+            // service workers. Fail closed rather than reuse a dirty private store.
+            failPrivateStartup(
+                "Private browsing requires an updated Android System WebView with complete website-data clearing support, including service workers. Update Android System WebView and try again."
+            )
+            return
+        }
+        try {
+            WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {
+                runOnUiThread {
+                    try {
+                        clearPrivateLegacyAuthenticationData()
+                        completePrivateStartup()
+                    } catch (_: Throwable) {
+                        failPrivateStartup(
+                            "Private website authentication data could not be cleared. Update Android System WebView and try again."
+                        )
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            // An advertised comprehensive deletion API that fails at runtime is
+            // not safe to replace with the incomplete legacy deletion APIs.
+            failPrivateStartup(
+                "Complete private website-data cleanup could not be verified. Update Android System WebView and try again."
+            )
+        }
+    }
+
+    private fun clearPrivateLegacyAuthenticationData() {
+        val database = WebViewDatabase.getInstance(this)
+        database.clearHttpAuthUsernamePassword()
+        database.clearFormData()
+        database.clearUsernamePassword()
+        android.webkit.GeolocationPermissions.getInstance().clearAll()
+    }
+
+    private fun completePrivateStartup() {
+        if (privateStartupCompleted || isFinishing || isDestroyed || initializationStarted) return
+        privateStartupCompleted = true
+        initializationStarted = true
+        privateStartupHandler.removeCallbacks(privateStartupTimeout)
+        try {
+            startPrivateBrowser()
+        } catch (_: Throwable) {
+            showPrivateModeUnavailable("Private browsing could not start safely. Close this screen and try again.")
+        }
+    }
+
+    private fun failPrivateStartup(message: String) {
+        if (privateStartupCompleted || isFinishing || isDestroyed) return
+        privateStartupCompleted = true
+        privateStartupHandler.removeCallbacks(privateStartupTimeout)
+        showPrivateModeUnavailable(message)
+    }
+
+    private fun startPrivateBrowser() {
+        val browser = BrowserController(
+            this,
+            privateMode = true,
+            privateScriptsJson = intent?.getStringExtra("private_scripts")
+        ) { pickerIntent ->
+            filePicker.launch(pickerIntent)
         }
         controller = browser
         val startUrl = intent?.getStringExtra("start_url") ?: intent?.dataString
         if (!startUrl.isNullOrBlank() && startUrl != "about:blank") browser.navigate(startUrl)
         setContent { MilaBrowseApp(controller = browser, activity = this) }
+    }
+
+    private fun showPrivateSessionStartup() {
+        val darkMode = getSharedPreferences("mila_browser_v1", MODE_PRIVATE).getBoolean("darkMode", false)
+        val surfaceColor = if (darkMode) AndroidColor.rgb(17, 21, 18) else AndroidColor.rgb(248, 250, 248)
+        val textColor = if (darkMode) AndroidColor.rgb(234, 240, 236) else AndroidColor.rgb(35, 37, 43)
+        val message = TextView(this).apply {
+            text = "Starting a clean private session…"
+            textSize = 17f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(textColor)
+            setPadding(32, 32, 32, 32)
+        }
+        val close = Button(this).apply {
+            text = "Close private mode"
+            setOnClickListener {
+                privateStartupHandler.removeCallbacks(privateStartupTimeout)
+                finish()
+            }
+        }
+        setContentView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                setBackgroundColor(surfaceColor)
+                setPadding(24, 24, 24, 24)
+                addView(message, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+                ))
+                addView(close, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL })
+            }
+        )
+    }
+
+    private fun showPrivateModeUnavailable(
+        reason: String = "Private browsing needs a newer Android System WebView with complete website-data clearing support. Update Android System WebView and try again."
+    ) {
+        val darkMode = getSharedPreferences("mila_browser_v1", MODE_PRIVATE).getBoolean("darkMode", false)
+        val surfaceColor = if (darkMode) AndroidColor.rgb(17, 21, 18) else AndroidColor.rgb(248, 250, 248)
+        val textColor = if (darkMode) AndroidColor.rgb(234, 240, 236) else AndroidColor.rgb(35, 37, 43)
+        val message = TextView(this).apply {
+            text = reason
+            textSize = 16f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(textColor)
+            setPadding(24, 24, 24, 24)
+        }
+        val close = Button(this).apply {
+            text = "Close"
+            setOnClickListener { finish() }
+        }
+        setContentView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                setBackgroundColor(surfaceColor)
+                setPadding(24, 24, 24, 24)
+                addView(message, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ))
+                addView(close, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                    topMargin = 20
+                })
+            }
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -111,22 +278,10 @@ class PrivateBrowserActivity : ComponentActivity() {
         controller?.onRuntimePermissionResult(requestCode, permissions, grantResults)
     }
 
-    private fun configureWindow() {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = AndroidColor.TRANSPARENT
-        window.navigationBarColor = AndroidColor.TRANSPARENT
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
-        }
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            window.isNavigationBarContrastEnforced = false
-            window.isStatusBarContrastEnforced = false
-        }
-    }
+
 
     override fun onDestroy() {
+        privateStartupHandler.removeCallbacks(privateStartupTimeout)
         if (isFinishing) controller?.dispose()
         controller = null
         super.onDestroy()

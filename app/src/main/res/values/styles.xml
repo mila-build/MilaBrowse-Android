@@ -3,10 +3,24 @@
     <style name="Theme.MilaBrowse" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#FFF8FAF8</item>
-        <item name="android:navigationBarColor">#FFF8FAF8</item>
-        <item name="android:windowBackground">#FFF8FAF8</item>
+        <item name="android:statusBarColor">#FFFFFFFF</item>
+        <item name="android:navigationBarColor">#FFFFFFFF</item>
+        <item name="android:windowBackground">#FFFFFFFF</item>
         <item name="android:colorAccent">#4285F4</item>
         <item name="android:windowActionModeOverlay">true</item>
+    </style>
+
+    <style name="Theme.MilaBrowse.Dark" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#FF000000</item>
+        <item name="android:navigationBarColor">#FF000000</item>
+        <item name="android:windowBackground">#FF000000</item>
+        <item name="android:colorAccent">#8AB4F8</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+
+    <style name="Theme.MilaBrowse.Launcher" parent="@style/Theme.MilaBrowse">
+        <item name="android:windowBackground">@drawable/mila_splash_window</item>
     </style>
 </resources>

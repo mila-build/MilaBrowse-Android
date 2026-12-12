@@ -8,6 +8,46 @@ data class BrowserProfile(
     val isDefault: Boolean = false
 )
 
+/**
+ * The Personal profile can use WebView's default store as a single-profile fallback.
+ * Every secondary profile requires the provider's multi-profile feature.
+ */
+internal fun canAccessProfileStorage(profile: BrowserProfile?, multiProfileAvailable: Boolean): Boolean =
+    profile != null && (multiProfileAvailable || profile.id == "personal" || profile.isDefault)
+
+internal fun canOpenIsolatedProfile(profile: BrowserProfile, multiProfileAvailable: Boolean): Boolean =
+    canAccessProfileStorage(profile, multiProfileAvailable)
+
+internal fun canDeleteProfile(profile: BrowserProfile, profileCount: Int): Boolean =
+    profileCount > 1 && profile.id != "personal" && !profile.isDefault
+
+internal fun bookmarksForProfile(items: List<MilaBookmark>, profileId: String): List<MilaBookmark> =
+    items.filter { it.profileId == profileId }
+
+internal fun historyForProfile(items: List<MilaHistoryItem>, profileId: String): List<MilaHistoryItem> =
+    items.filter { it.profileId == profileId }
+
+internal fun scriptsForProfile(items: List<MilaUserScript>, profileId: String): List<MilaUserScript> =
+    items.filter { it.profileId == profileId }
+
+/** Every profile reads the same OS-managed Downloads queue. */
+internal fun appWideDownloads(items: List<MilaDownload>): List<MilaDownload> = items.toList()
+
+internal fun safeDownloadFileName(rawName: String?): String {
+    val normalizedName = rawName.orEmpty().replace(92.toChar(), '/')
+    val leafName = normalizedName.substringAfterLast('/')
+    val safeName = leafName
+        .replace(Regex("[^A-Za-z0-9._ -]"), "_")
+        .trim()
+        .trim('.')
+        .take(180)
+    return safeName.ifBlank { "download" }
+}
+
+internal fun normalizeStoredScriptProfile(profileId: String, privateMode: Boolean, defaultProfileId: String): String =
+    if (!privateMode && profileId == "global") defaultProfileId else profileId
+
+
 data class BrowserTab(
     val id: String,
     val profileId: String,
@@ -20,7 +60,9 @@ data class BrowserTab(
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
     val errorMessage: String? = null,
-    val thumbnailPath: String? = null
+    val thumbnailPath: String? = null,
+    val webViewGeneration: Int = 0,
+    val isPopup: Boolean = false
 )
 
 data class MilaBookmark(
@@ -56,11 +98,11 @@ data class MilaDownload(
 )
 
 enum class MilaScreen {
-    BROWSER, TABS, PROFILES, SETTINGS, CUSTOMIZATIONS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS
+    BROWSER, TOOLS, TABS, PROFILES, SETTINGS, CUSTOMIZATIONS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS
 }
 
 enum class MilaSheet {
-    NONE, SITE_INFO, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB
+    NONE, SITE_INFO, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB, SETTING_CHOICE
 }
 
 data class MilaPalette(
@@ -90,3 +132,112 @@ val milaPalettes = listOf(
     MilaPalette("Midnight", 0xFF334155L),
     MilaPalette("Peach", 0xFFE58C72L)
 )
+
+
+/**
+ * Resolves an accent color from a profile to the palette index displayed in Customizations.
+ * Unknown legacy colors fall back to the persisted global palette selection.
+ */
+internal fun paletteIndexForAccent(accent: Int, fallback: Int = 0): Int {
+    val index = milaPalettes.indexOfFirst { it.color.toInt() == accent }
+    return if (index >= 0) index else fallback.coerceIn(0, milaPalettes.lastIndex)
+}
+
+/**
+ * Evaluates the host, scheme and path portions of a WebExtension-style match pattern.
+ * This is deliberately limited to HTTP(S) pages: scripts never run on app, file or
+ * content URLs. A wildcard path matches subpaths; an exact path remains exact.
+ */
+internal fun matchesUserScriptPattern(matchPattern: String, rawUrl: String): Boolean {
+    val uri = try {
+        java.net.URI(rawUrl)
+    } catch (_: Exception) {
+        return false
+    }
+    val scheme = uri.scheme?.lowercase() ?: return false
+    val host = uri.host?.lowercase() ?: return false
+    if (scheme != "http" && scheme != "https") return false
+
+    val pattern = matchPattern.trim()
+    if (pattern.isBlank()) return false
+    if (pattern == "<all_urls>" || pattern == "*://*/*") return true
+
+    val separator = pattern.indexOf("://")
+    val schemePattern = if (separator >= 0) pattern.substring(0, separator) else "*"
+    val remainder = if (separator >= 0) pattern.substring(separator + 3) else pattern
+    val pathStart = remainder.indexOf('/')
+    val hostPattern = if (pathStart >= 0) remainder.substring(0, pathStart) else remainder
+    val pathPattern = if (pathStart >= 0) remainder.substring(pathStart) else "/*"
+
+    val schemeMatches = schemePattern == "*" || schemePattern.equals(scheme, ignoreCase = true)
+    if (!schemeMatches || hostPattern.isBlank()) return false
+
+    val normalizedHostPattern = hostPattern.lowercase()
+    val hostMatches = when {
+        normalizedHostPattern == "*" -> true
+        normalizedHostPattern.startsWith("*.") -> {
+            val base = normalizedHostPattern.removePrefix("*.")
+            host == base || host.endsWith(".$base")
+        }
+        else -> host == normalizedHostPattern
+    }
+    if (!hostMatches) return false
+
+    val path = uri.rawPath?.ifBlank { "/" } ?: "/"
+    val regex = buildString {
+        append('^')
+        pathPattern.forEach { character ->
+            if (character == '*') append(".*") else append(Regex.escape(character.toString()))
+        }
+        append(36.toChar())
+    }
+    return Regex(regex).matches(path)
+}
+
+
+/**
+ * All HTTP/HTTPS destinations, including account sign-in pages, use the active
+ * WebView profile. External applications are reserved for non-web URL schemes.
+ */
+internal fun isHttpOrHttpsUrl(rawUrl: String): Boolean {
+    val uri = try {
+        java.net.URI(rawUrl)
+    } catch (_: Exception) {
+        return false
+    }
+    val scheme = uri.scheme
+    return !uri.rawAuthority.isNullOrBlank() &&
+        (scheme.equals("http", ignoreCase = true) || scheme.equals("https", ignoreCase = true))
+}
+
+
+/**
+ * Validates the supported HTTP(S) userscript match-pattern grammar.
+ * A pattern must identify a host; the broad all-sites pattern remains available
+ * only when the user enters it explicitly.
+ */
+internal fun isValidUserScriptMatchPattern(rawPattern: String): Boolean {
+    val pattern = rawPattern.trim()
+    if (pattern.isBlank()) return false
+    if (pattern == "<all_urls>" || pattern == "*://*/*") return true
+
+    val separator = pattern.indexOf("://")
+    if (separator <= 0) return false
+    val schemePattern = pattern.substring(0, separator).lowercase()
+    if (schemePattern !in setOf("*", "http", "https")) return false
+
+    val remainder = pattern.substring(separator + 3)
+    val pathStart = remainder.indexOf('/')
+    val hostPattern = if (pathStart >= 0) remainder.substring(0, pathStart) else remainder
+    if (hostPattern.isBlank() || hostPattern.any { it in ":@?#[]" }) return false
+
+    val sampleHost = when {
+        hostPattern == "*" -> "example.invalid"
+        hostPattern.startsWith("*.") -> hostPattern.removePrefix("*.")
+        else -> hostPattern
+    }
+    val sampleScheme = if (schemePattern == "*") "https" else schemePattern
+    val pathPattern = if (pathStart >= 0) remainder.substring(pathStart) else "/*"
+    val samplePath = pathPattern.replace("*", "mila-probe")
+    return matchesUserScriptPattern(pattern, "$sampleScheme://$sampleHost$samplePath")
+}

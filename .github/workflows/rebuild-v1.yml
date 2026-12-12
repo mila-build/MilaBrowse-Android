@@ -1,16 +1,6 @@
 name: Mila Browse clean source rebuild and emulator tests
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "settings.gradle.kts"
-      - "build.gradle.kts"
-      - "gradle.properties"
-      - "tools/rebuild-v1-smoke-test.sh"
-      - ".github/workflows/rebuild-v1.yml"
-      - ".github/workflows/release-generated-key.yml"
   pull_request:
     branches: [main]
     paths:
@@ -24,11 +14,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
 concurrency:
-  group: mila-v043-clean-build-${{ github.ref }}
+  group: mila-v044-clean-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -75,6 +65,7 @@ jobs:
           echo "$RUNNER_TEMP/gradle-9.6.0/bin" >> "$GITHUB_PATH"
 
       - name: Compile, lint and run unit tests
+        timeout-minutes: 20
         shell: bash
         run: |
           set -euo pipefail
@@ -84,7 +75,7 @@ jobs:
           test -s "$APK"
           unzip -t "$APK" > rebuild-output/APK_ZIP_TEST.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > rebuild-output/APK_BADGING.txt
-          grep -q "package: name='com.milagro.browser' versionCode='45' versionName='0.43.0'" rebuild-output/APK_BADGING.txt
+          grep -q "package: name='com.milagro.browser' versionCode='46' versionName='0.44.0'" rebuild-output/APK_BADGING.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > rebuild-output/APK_SIGNATURE.txt
           sha256sum "$APK" > rebuild-output/APK_SHA256.txt
           RELEASE_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
@@ -97,13 +88,13 @@ jobs:
           unzip -t "$RELEASE_APK" > rebuild-output/release-apk-zip-test.txt
           sha256sum "$RELEASE_APK" > rebuild-output/release-apk-sha256.txt
           {
-            echo "# Mila Browse v0.43.0 build result"
+            echo "# Mila Browse v0.44.0 build result"
             echo
             echo "- Gradle assembleDebug: passed"
             echo "- Android Lint: passed"
             echo "- Unit test task: passed"
             echo "- Package: com.milagro.browser"
-            echo "- Version: 0.43.0 (versionCode 45)"
+            echo "- Version: 0.44.0 (versionCode 46)"
             echo "- Debug APK bytes: $(stat -c '%s' "$APK")"
             echo "- Unsigned release APK bytes: $RELEASE_SIZE_BYTES"
             echo "- Release APK size limit: 15,000,000 bytes"
@@ -115,7 +106,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.43.0-debug-build
+          name: MilaBrowse-v0.44.0-debug-build
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/app-release-unsigned.apk
@@ -142,7 +133,7 @@ jobs:
       - name: Download debug APK
         uses: actions/download-artifact@v7
         with:
-          name: MilaBrowse-v0.43.0-debug-build
+          name: MilaBrowse-v0.44.0-debug-build
           path: emulator-input
 
       - name: Enable KVM access
@@ -163,7 +154,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 3072 -cores 2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 4096 -cores 4
           disable-linux-hw-accel: false
           disable-animations: true
           emulator-boot-timeout: 600
@@ -173,7 +164,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.43.0-API${{ matrix.api }}-emulator-evidence
+          name: MilaBrowse-v0.44.0-API${{ matrix.api }}-emulator-evidence
           path: rebuild-evidence/
           if-no-files-found: warn
           compression-level: 6
