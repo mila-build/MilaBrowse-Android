@@ -613,7 +613,7 @@ class BrowserController(
             return true
         }
         when (screen) {
-            MilaScreen.SCRIPTS -> { screen = MilaScreen.SETTINGS; return true }
+            MilaScreen.SCRIPTS -> { screen = MilaScreen.BROWSER; return true }
             MilaScreen.TOOLS, MilaScreen.CUSTOMIZATIONS, MilaScreen.SETTINGS,
             MilaScreen.BOOKMARKS, MilaScreen.HISTORY, MilaScreen.DOWNLOADS -> {
                 screen = MilaScreen.BROWSER
