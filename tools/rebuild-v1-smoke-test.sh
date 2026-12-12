@@ -413,6 +413,7 @@ import sys, re, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
 label=sys.argv[2]
 height=int(sys.argv[3])
+candidate=None
 for node in root.iter("node"):
     if node.attrib.get("text","") != label:
         continue
@@ -423,9 +424,10 @@ for node in root.iter("node"):
     y=(bounds[1]+bounds[3])//2
     visible=node.attrib.get("visible-to-user","true").lower()=="true"
     if visible and 0 <= x and 0 <= y < height:
-        print(x,y)
-        raise SystemExit(0)
-raise SystemExit(1)
+        candidate=(x,y)
+if candidate is None:
+    raise SystemExit(1)
+print(*candidate)
 PY
 )" || center=""
     if [[ -n "$center" ]]; then
