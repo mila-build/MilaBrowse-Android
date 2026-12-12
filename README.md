@@ -2,9 +2,9 @@
 
 **Package:** `com.milagro.browser`  
 **Reference baseline:** signed v0.42.0 APK (version code 44)  
-**Current reconstructed source line:** v0.45.0 (version code 47)  
+**Current reconstructed source line:** v0.46.0 (version code 48)  
 **Default branch:** `main`  
-**Current implementation:** Settings and website controls update for v0.45.0
+**Current implementation:** Settings and website controls update for v0.46.0
 
 ## Source status
 
@@ -17,11 +17,12 @@ The v0.42.0 APK remains an immutable reference input. Its package is `com.milagr
 - A shared Compose UI and browser controller serve regular and private browsing. The browser engine is Android System WebView; GeckoView is not included.
 - Regular tabs, navigation, tab switching, title updates, renderer-death recovery, downloads, bookmarks, history, site permissions and user scripts are connected to the shared controller.
 - The Tabs screen owns profile switching and profile creation/editing. Profiles use AndroidX WebKit `MULTI_PROFILE` stores when the installed WebView provider supports them. WebView profile selection happens before other WebView operations, and cookie operations use that WebView's profile-specific CookieManager. Named profiles fail closed when isolated storage is unavailable instead of silently sharing cookies or website data.
-- User-gesture popup windows are represented as tabs using the opener tab's profile. They share that profile's WebView cookie and website-storage context; closing a popup closes its associated tab. This does not spoof sign-in identity or bypass website/provider restrictions.
+- Script-created and user-gesture popup windows are allowed when the Pop-up windows setting is enabled. Each popup receives a visible browser surface and shares the opener tab's profile and website data. Closing a popup returns to the remaining tab. This does not spoof sign-in identity or bypass website/provider restrictions.
+- Live tab WebViews remain stored with their tab records instead of being destroyed by a small in-memory cache limit. Switching between tabs or opening Settings no longer forces an avoidable page reload.
 - Private browsing runs in its own `:private` Android process and WebView data directory. It uses the same presentation/search preferences as regular browsing while keeping website data, tabs, history and scripts isolated. A full provider data-clear operation must complete before its first WebView is created. Startup and exit now have bounded failure paths; the app offers a Close action while cleanup is pending and retries cleanup before another private session is opened.
 - Profile-specific browser data and profile accent colors use the same tab and browser UI. Twenty palettes are defined.
 - Browser actions are centralized in one categorized Tools destination: page/site tools, tabs and library, downloads and scripts, privacy and preferences. The same Tools route is available from New Tab and the browsing toolbar; identical actions are not repeated in Settings or Customizations.
-- Customizations contains appearance, dynamic color, palette, accent and browser-layout options. General Settings contains search engine, privacy/security, JavaScript, popup, image-loading, text-size and tab-confirmation controls. Website-content preferences persist and apply to existing and newly created WebViews. Profile management remains in the Tabs/Profiles area rather than a Profile category in Settings.
+- Settings is the single preferences destination: search, privacy/security, website content, appearance, compact palette, accent strength, toolbar item visibility and browser layout are grouped there. Profile selection and editing use the profile icon's anchored menu and editor sheet. The page-title address display switches into URL editing only when tapped; the toolbar's More button opens a bottom tools/settings sheet.
 - Android file-picker callbacks and origin-scoped camera, microphone and location permission handling are connected to the browser controller.
 
 Google account and OAuth URLs follow the same in-profile WebView navigation policy as other HTTP(S) pages. Google may reject OAuth in embedded WebViews under its identity policy; Mila does not spoof its user agent, bypass that policy, or transfer cookies to another browser. A compliant Android identity or system-browser flow may be required for Google sign-in, and that separate session does not share Mila's isolated profile cookie jar.
@@ -39,7 +40,7 @@ The clean-source workflow is `.github/workflows/rebuild-v1.yml`. It runs Gradle 
 
 **Latest validation status:** CI run [48882963349](https://github.com/mila-build/MilaBrowse-Android/actions/runs/48882963349) was for an earlier PR commit. Gradle compilation, Android lint and JVM unit tests passed. The emulator jobs failed in the test harness: API 29 reported its first visible keyboard at 3.156 seconds against a 3.000-second test threshold; API 35 timed out at the synchronous cold-launch wait. The smoke-test harness has since been adjusted to use bounded asynchronous launch checks and a 5-second first-keyboard threshold. Private-mode cleanup lifecycle guards have also been added since that run.
 
-**The latest source revision has not yet been rebuilt or re-run through the emulator matrix.** Do not treat v0.45.0 as release-verified until the updated workflow succeeds and physical-device checks are complete.
+**The latest source revision has not yet been rebuilt or re-run through the emulator matrix.** Do not treat v0.46.0 as release-verified until the updated workflow succeeds and physical-device checks are complete.
 
 ## Release and signing
 
@@ -47,7 +48,7 @@ The original production signing key was not recovered from the reference APK and
 
 A new signing identity is not automatically compatible with an installation signed by a different certificate. Back up important app data and confirm the signing certificate of the installed app before attempting an update. Do not claim an in-place update for older installations unless the certificate fingerprints match.
 
-A release-signed v0.45.0 APK will be produced only after the v0.45.0 build, lint, unit tests, API 29/API 35 emulator checks and signing-certificate verification pass.
+A release-signed v0.46.0 APK will be produced only after the v0.46.0 build, lint, unit tests, API 29/API 35 emulator checks and signing-certificate verification pass.
 
 ## Remaining verification priorities
 

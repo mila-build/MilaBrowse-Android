@@ -102,8 +102,13 @@ enum class MilaScreen {
 }
 
 enum class MilaSheet {
-    NONE, SITE_INFO, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB, SETTING_CHOICE
+    NONE, BROWSER_MENU, SITE_INFO, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB, SETTING_CHOICE
 }
+
+internal fun shouldAllowPopupWindows(popupsEnabled: Boolean): Boolean = popupsEnabled
+
+internal fun paletteColorAt(index: Int): Int =
+    milaPalettes[index.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
 
 data class MilaPalette(
     val name: String,
