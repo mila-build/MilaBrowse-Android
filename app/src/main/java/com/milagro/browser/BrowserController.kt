@@ -25,12 +25,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.View
 import androidx.activity.ComponentActivity
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.net.toUri
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebStorageCompat
@@ -681,41 +679,9 @@ class BrowserController(
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
                 if (!request.isForMainFrame) return false
-                // Google OAuth explicitly blocks embedded WebViews. Open only the Google
-                // account origin in a secure browser; ordinary Google Search remains in Mila.
-                if (requiresExternalOAuthBrowser(uri.toString())) {
-                    val popup = tabs.firstOrNull { it.id == tabId }?.isPopup == true
-                    if (privateMode) {
-                        toastText = "Google sign-in is unavailable in Private Mode."
-                        if (popup) view.post { closeTab(tabId) } else {
-                            updateTab(tabId) {
-                                it.copy(loading = false, progress = 0,
-                                    errorMessage = "Google sign-in must leave the embedded browser and is disabled here to protect private browsing data.")
-                            }
-                        }
-                        return true
-                    }
-
-                    if (openExternal(uri.toString())) {
-                        toastText = "Google sign-in opened in your secure browser. Its cookies are separate from this Mila profile."
-                        if (popup) {
-                            // Close the temporary popup and restore the page that requested sign-in.
-                            view.post { closeTab(tabId) }
-                        } else {
-                            updateTab(tabId) {
-                                it.copy(loading = false, progress = 0,
-                                    errorMessage = "Google sign-in is open in your secure browser. External browser cookies are not shared with this Mila profile.")
-                            }
-                        }
-                    } else {
-                        updateTab(tabId) {
-                            it.copy(loading = false, progress = 0,
-                                errorMessage = "No secure browser is available to open Google sign-in.")
-                        }
-                    }
-                    return true
-                }
-                if (scheme == "http" || scheme == "https") return false
+                // Keep all web pages in the active Mila WebView profile. This preserves
+                // that profile's cookies and storage without spoofing browser identity.
+                if (isHttpOrHttpsUrl(uri.toString())) return false
                 if (scheme in setOf("mailto", "tel", "sms", "geo", "market")) {
                     try { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                     catch (_: ActivityNotFoundException) { toastText = "No app can open this link" }
@@ -1223,21 +1189,6 @@ class BrowserController(
 
     private companion object {
         const val WEB_PERMISSION_REQUEST = 7419
-    }
-
-    fun openExternal(url: String): Boolean {
-        return try {
-            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(activity, url.toUri())
-            true
-        } catch (_: Throwable) {
-            try {
-                activity.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-                true
-            } catch (_: Throwable) {
-                toastText = "No app can open this page"
-                false
-            }
-        }
     }
 
     fun clearCurrentSiteData() {
