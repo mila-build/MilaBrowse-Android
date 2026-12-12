@@ -202,33 +202,6 @@ class BrowserController(
         sheet = MilaSheet.SITE_INFO
     }
 
-    fun openExternal(rawUrl: String) {
-        val value = rawUrl.trim()
-        if (!isHttpOrHttpsUrl(value)) {
-            toastText = "Only valid web pages can be opened in another app"
-            return
-        }
-        val uri = try {
-            Uri.parse(value)
-        } catch (_: Throwable) {
-            toastText = "This page couldn't be opened in another app"
-            return
-        }
-        if (uri.host.isNullOrBlank()) {
-            toastText = "Only valid web pages can be opened in another app"
-            return
-        }
-        try {
-            activity.startActivity(
-                Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
-            )
-        } catch (_: ActivityNotFoundException) {
-            toastText = "No browser app can open this page"
-        } catch (_: Throwable) {
-            toastText = "This page couldn't be opened in another app"
-        }
-    }
-
     fun openPrivateMode() {
         if (privateMode) return
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) {
