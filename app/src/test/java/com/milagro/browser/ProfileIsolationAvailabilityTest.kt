@@ -31,6 +31,17 @@ class ProfileIsolationAvailabilityTest {
     }
 
     @Test
+    fun defaultPersonalProfileCannotBeDeleted() {
+        assertFalse(canDeleteProfile(personal, profileCount = 2))
+    }
+
+    @Test
+    fun secondaryProfileCanOnlyBeDeletedWhenAnotherProfileRemains() {
+        assertTrue(canDeleteProfile(secondary, profileCount = 2))
+        assertFalse(canDeleteProfile(secondary, profileCount = 1))
+    }
+
+    @Test
     fun legacyDefaultProfileRemainsAvailableEvenWhenNamedProfilesAreUnsupported() {
         val legacyDefault = personal.copy(id = "legacy-personal")
         assertTrue(canOpenIsolatedProfile(legacyDefault, multiProfileAvailable = false))
