@@ -98,6 +98,8 @@ class BrowserController(
     var toolbarReloadVisible by mutableStateOf(true)
     var toolbarProfilesVisible by mutableStateOf(true)
     var toolbarBookmarkVisible by mutableStateOf(false)
+    var toolbarSecurityIconVisible by mutableStateOf(true)
+    var toolbarSearchButtonVisible by mutableStateOf(true)
     var websiteJavaScriptEnabled by mutableStateOf(true)
     var safeBrowsingEnabled by mutableStateOf(true)
     var thirdPartyCookiesEnabled by mutableStateOf(true)
@@ -363,7 +365,11 @@ class BrowserController(
         activeProfileId = tab.profileId
         screen = MilaScreen.BROWSER
         addressText = tab.url.takeUnless { it == "about:blank" }.orEmpty()
-        if (!privateMode) prefs.edit().putString("activeTabId", tab.id).putString("activeProfileId", activeProfileId).apply()
+        if (!privateMode) prefs.edit()
+            .putString("activeTabId", tab.id)
+            .putString("activeProfileId", activeProfileId)
+            .putString("lastActiveTabId:$activeProfileId", tab.id)
+            .apply()
     }
 
     fun requestCloseTab(tabId: String) {
@@ -425,11 +431,19 @@ class BrowserController(
         }
         activeProfileId = profileId
         val existing = tabs.firstOrNull { it.profileId == profileId }
+        val rememberedTabId = prefs.getString("lastActiveTabId:$profileId", null)
+        val existing = tabs.firstOrNull { it.id == rememberedTabId && it.profileId == profileId }
+            ?: tabs.firstOrNull { it.profileId == profileId }
         if (existing != null) activeTabId = existing.id
         else createTabInternal(profileId, "about:blank", false, webNameFor(profileId))
-        // Preserve the current destination instead of forcing the user out of Profiles.
+        // Preserve the current destination and the last active tab independently
+        // for each profile, without forcing the user into a full-screen profile route.
         persistTabs()
-        prefs.edit().putString("activeProfileId", profileId).putString("activeTabId", activeTabId).apply()
+        prefs.edit()
+            .putString("activeProfileId", profileId)
+            .putString("activeTabId", activeTabId)
+            .putString("lastActiveTabId:$profileId", activeTabId)
+            .apply()
     }
 
     fun createProfile(name: String, accent: Int) {
@@ -646,7 +660,7 @@ class BrowserController(
                 val currentTab = tabs.firstOrNull { it.id == tabId }
                 val target = currentTab?.url?.takeUnless { it.isBlank() || it == "about:blank" }
                 val liveUrl = view.url?.takeUnless { it.isBlank() || it == "about:blank" }
-                if (!target.isNullOrBlank() && liveUrl.isNullOrBlank()) {
+                if (shouldRestoreSavedTabUrl(target, liveUrl)) {
                     loadUrlWhenAttached(tabId, view, target)
                 } else if (!liveUrl.isNullOrBlank() && !target.isNullOrBlank() && liveUrl != target) {
                     // A redirect or history API update may make the live WebView URL
@@ -1656,6 +1670,8 @@ class BrowserController(
         toolbarReloadVisible = prefs.getBoolean("toolbarReloadVisible", true)
         toolbarProfilesVisible = prefs.getBoolean("toolbarProfilesVisible", true)
         toolbarBookmarkVisible = prefs.getBoolean("toolbarBookmarkVisible", false)
+        toolbarSecurityIconVisible = prefs.getBoolean("toolbarSecurityIconVisible", true)
+        toolbarSearchButtonVisible = prefs.getBoolean("toolbarSearchButtonVisible", true)
         websiteJavaScriptEnabled = prefs.getBoolean("websiteJavaScriptEnabled", true)
         safeBrowsingEnabled = prefs.getBoolean("safeBrowsingEnabled", true)
         thirdPartyCookiesEnabled = prefs.getBoolean("thirdPartyCookiesEnabled", true)
@@ -1809,6 +1825,8 @@ class BrowserController(
     fun updateToolbarReloadVisible(value: Boolean) { toolbarReloadVisible = value; persistSetting("toolbarReloadVisible", value) }
     fun updateToolbarProfilesVisible(value: Boolean) { toolbarProfilesVisible = value; persistSetting("toolbarProfilesVisible", value) }
     fun updateToolbarBookmarkVisible(value: Boolean) { toolbarBookmarkVisible = value; persistSetting("toolbarBookmarkVisible", value) }
+    fun updateToolbarSecurityIconVisible(value: Boolean) { toolbarSecurityIconVisible = value; persistSetting("toolbarSecurityIconVisible", value) }
+    fun updateToolbarSearchButtonVisible(value: Boolean) { toolbarSearchButtonVisible = value; persistSetting("toolbarSearchButtonVisible", value) }
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
         websiteJavaScriptEnabled = value
