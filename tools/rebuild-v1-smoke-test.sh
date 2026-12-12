@@ -738,7 +738,23 @@ switch_profile_from_toolbar "profile-switch-personal" "Personal"
 
 echo "[6/10] Verify consolidated Settings, functional palette and configurable toolbar"
 open_more_menu "settings-entry"
-tap_node "$OUT/settings-entry-more.xml" text "Settings"
+settings_menu_xml="$OUT/settings-entry-more.xml"
+settings_entry_visible=false
+for attempt in $(seq 1 8); do
+  if grep -Fq 'Settings' "$settings_menu_xml"; then
+    settings_entry_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+  dump_ui "/data/local/tmp/mila-settings-menu-visible.xml" "$OUT/settings-menu-visible.xml"
+  settings_menu_xml="$OUT/settings-menu-visible.xml"
+done
+if [[ "$settings_entry_visible" != true ]]; then
+  echo "Settings entry is missing from the toolbar browser-tools sheet."
+  exit 1
+fi
+tap_node "$settings_menu_xml" text "Settings"
 sleep 2
 dump_ui "/data/local/tmp/mila-settings.xml" "$OUT/settings.xml"
 grep -q 'Settings' "$OUT/settings.xml"
