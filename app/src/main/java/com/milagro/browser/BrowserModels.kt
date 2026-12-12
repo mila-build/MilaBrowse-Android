@@ -112,6 +112,13 @@ data class MilaPalette(
 
 internal fun normalizePageTextSize(value: Int): Int = value.coerceIn(80, 150)
 
+/** Restores a saved URL only when a WebView has no live document to preserve. */
+internal fun shouldRestoreSavedTabUrl(savedUrl: String?, liveUrl: String?): Boolean {
+    val saved = savedUrl?.takeUnless { it.isBlank() || it == "about:blank" }
+    val live = liveUrl?.takeUnless { it.isBlank() || it == "about:blank" }
+    return !saved.isNullOrBlank() && live.isNullOrBlank()
+}
+
 val milaPalettes = listOf(
     MilaPalette("Ocean", 0xFF4285F4L),
     MilaPalette("Sage", 0xFF34A853L),
