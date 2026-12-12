@@ -925,7 +925,9 @@ private fun ToolsScreen(controller: BrowserController) {
 
             SectionTitle("Tabs and library")
             SettingAction("Tabs", null, Icons.Default.Tab) { controller.navigateToScreen(MilaScreen.TABS) }
-            SettingAction("Profiles", null, Icons.Default.Person) { controller.navigateToScreen(MilaScreen.PROFILES) }
+            if (!controller.privateMode) {
+                SettingAction("Profiles", null, Icons.Default.Person) { controller.navigateToScreen(MilaScreen.PROFILES) }
+            }
             SettingAction("Bookmarks", null, Icons.Default.Bookmark) { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
             SettingAction("History", null, Icons.Default.History) { controller.navigateToScreen(MilaScreen.HISTORY) }
 

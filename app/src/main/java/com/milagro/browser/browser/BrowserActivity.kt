@@ -160,11 +160,14 @@ class PrivateBrowserActivity : ComponentActivity() {
     }
 
     private fun showPrivateSessionStartup() {
+        val darkMode = getSharedPreferences("mila_browser_v1", MODE_PRIVATE).getBoolean("darkMode", false)
+        val surfaceColor = if (darkMode) AndroidColor.rgb(17, 21, 18) else AndroidColor.rgb(248, 250, 248)
+        val textColor = if (darkMode) AndroidColor.rgb(234, 240, 236) else AndroidColor.rgb(35, 37, 43)
         val message = TextView(this).apply {
             text = "Starting a clean private session…"
             textSize = 17f
             gravity = android.view.Gravity.CENTER
-            setTextColor(AndroidColor.rgb(35, 37, 43))
+            setTextColor(textColor)
             setPadding(32, 32, 32, 32)
         }
         val close = Button(this).apply {
@@ -178,7 +181,7 @@ class PrivateBrowserActivity : ComponentActivity() {
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
-                setBackgroundColor(AndroidColor.rgb(248, 250, 248))
+                setBackgroundColor(surfaceColor)
                 setPadding(24, 24, 24, 24)
                 addView(message, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
@@ -193,11 +196,14 @@ class PrivateBrowserActivity : ComponentActivity() {
     private fun showPrivateModeUnavailable(
         reason: String = "Private browsing needs a newer Android System WebView with complete website-data clearing support. Update Android System WebView and try again."
     ) {
+        val darkMode = getSharedPreferences("mila_browser_v1", MODE_PRIVATE).getBoolean("darkMode", false)
+        val surfaceColor = if (darkMode) AndroidColor.rgb(17, 21, 18) else AndroidColor.rgb(248, 250, 248)
+        val textColor = if (darkMode) AndroidColor.rgb(234, 240, 236) else AndroidColor.rgb(35, 37, 43)
         val message = TextView(this).apply {
             text = reason
             textSize = 16f
             gravity = android.view.Gravity.CENTER
-            setTextColor(AndroidColor.rgb(35, 37, 43))
+            setTextColor(textColor)
             setPadding(24, 24, 24, 24)
         }
         val close = Button(this).apply {
@@ -208,7 +214,7 @@ class PrivateBrowserActivity : ComponentActivity() {
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
-                setBackgroundColor(AndroidColor.rgb(248, 250, 248))
+                setBackgroundColor(surfaceColor)
                 setPadding(24, 24, 24, 24)
                 addView(message, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
