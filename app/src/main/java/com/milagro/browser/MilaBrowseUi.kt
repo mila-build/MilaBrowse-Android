@@ -444,7 +444,7 @@ private fun AddressToolbar(controller: BrowserController) {
             }
         }
         Surface(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).semantics { contentDescription = "Address bar" },
             color = MaterialTheme.colorScheme.surfaceVariant,
             shape = RoundedCornerShape(22.dp)
         ) {
@@ -504,8 +504,7 @@ private fun AddressToolbar(controller: BrowserController) {
                             .clickable {
                                 queryState.setTextAndPlaceCursorAtEnd(tab.url)
                                 editingAddress = true
-                            }
-                            .semantics { contentDescription = "Address bar" },
+                            },
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 14.sp,
                         maxLines = 1,
