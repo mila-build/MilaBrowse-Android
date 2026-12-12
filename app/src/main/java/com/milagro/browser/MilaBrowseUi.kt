@@ -633,12 +633,7 @@ private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TabsScreen(
-    controller: BrowserController,
-    onProfiles: () -> Unit,
-    onCreateProfile: () -> Unit,
-    onEditProfile: (BrowserProfile) -> Unit
-) {
+private fun TabsScreen(controller: BrowserController) {
     val visibleTabs = controller.tabsForCurrentProfile()
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(
@@ -646,41 +641,18 @@ private fun TabsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Tabs", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-                Text(visibleTabs.size.toString() + " open", fontSize = 12.sp, color = MilaMuted)
+                Text("Tabs", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                Text("${visibleTabs.size} open", fontSize = 12.sp, color = MilaMuted)
             }
             IconButton(onClick = { controller.createTab() }) { Icon(Icons.Default.Add, "New tab") }
-            IconButton(onClick = onProfiles) { Icon(Icons.Default.Person, "Profiles") }
             IconButton(onClick = { controller.navigateToScreen(MilaScreen.BROWSER) }) { Icon(Icons.Default.Close, "Done") }
         }
-        if (!controller.privateMode) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+        if (controller.privateMode) {
+            Surface(
+                color = Color(0xFFEDE7FA),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
             ) {
-                controller.profiles.forEach { profile ->
-                    FilterChip(
-                        selected = controller.activeProfileId == profile.id,
-                        enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable),
-                        onClick = { controller.switchProfile(profile.id) },
-                        label = { Text(profile.name, maxLines = 1) },
-                        leadingIcon = {
-                            Box(Modifier.size(9.dp).clip(CircleShape).background(Color(profile.accent)))
-                        }
-                    )
-                }
-                if (controller.profileIsolationAvailable) {
-                    AssistChip(onClick = onCreateProfile, label = { Text("Add profile") }, leadingIcon = {
-                        Icon(Icons.Default.PersonAdd, null, modifier = Modifier.size(16.dp))
-                    })
-                }
-            }
-            TextButton(onClick = onProfiles, modifier = Modifier.align(Alignment.End)) {
-                Text("Manage profiles")
-            }
-        } else {
-            Surface(color = Color(0xFFEDE7FA), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.VisibilityOff, null, tint = Color(0xFF6552A2))
                     Spacer(Modifier.width(8.dp))
@@ -707,9 +679,7 @@ private fun TabsScreen(
                         onClose = { controller.requestCloseTab(tab.id) }
                     )
                 }
-                item {
-                    AddTabCard(onClick = { controller.createTab() })
-                }
+                item { AddTabCard(onClick = { controller.createTab() }) }
             }
         }
     }
@@ -879,7 +849,7 @@ private fun ProfilesScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(42.dp).clip(CircleShape).background(Color(profile.accent)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(30.dp).clip(CircleShape).background(Color(profile.accent)), contentAlignment = Alignment.Center) {
                             Text(profile.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.width(12.dp))
@@ -933,36 +903,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             modifier = Modifier.fillMaxWidth()
         )
         Text("Color", fontWeight = FontWeight.Medium, fontSize = 13.sp)
-        milaPalettes.chunked(4).forEachIndexed { rowIndex, rowPalettes ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                rowPalettes.forEachIndexed { indexInRow, palette ->
-                    val index = rowIndex * 4 + indexInRow
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .weight(1f)
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Color(palette.color.toInt()))
-                            .then(
-                                if (controller.profileDraftAccent == index) {
-                                    Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(22.dp))
-                                } else Modifier
-                            )
-                            .clickable { controller.profileDraftAccent = index },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (controller.profileDraftAccent == index) {
-                            Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-            }
-        }
+        PaletteGrid(selectedIndex = controller.profileDraftAccent, onSelect = { controller.profileDraftAccent = it })
         Text(
             milaPalettes[controller.profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].name,
             color = MilaMuted,
@@ -1000,58 +941,50 @@ private fun SettingsScreen(controller: BrowserController) {
             ) { controller.updateSearchEngine(it) }
 
             SectionTitle("Privacy and security")
-            SettingSwitch(
-                "Safe Browsing",
-                null,
-                controller.safeBrowsingEnabled,
-                onChange = controller::updateSafeBrowsingEnabled
-            )
-            SettingSwitch(
-                "Third-party cookies",
-                null,
-                controller.thirdPartyCookiesEnabled,
-                onChange = controller::updateThirdPartyCookiesEnabled
-            )
+            SettingSwitch("Safe Browsing", null, controller.safeBrowsingEnabled, onChange = controller::updateSafeBrowsingEnabled)
+            SettingSwitch("Third-party cookies", null, controller.thirdPartyCookiesEnabled, onChange = controller::updateThirdPartyCookiesEnabled)
 
             SectionTitle("Website content")
-            SettingSwitch(
-                "JavaScript",
-                null,
-                controller.websiteJavaScriptEnabled,
-                onChange = controller::updateWebsiteJavaScriptEnabled
-            )
-            SettingSwitch(
-                "Pop-up windows",
-                null,
-                controller.popupsEnabled,
-                onChange = controller::updatePopupsEnabled
-            )
-            SettingSwitch(
-                "Load images",
-                null,
-                controller.imagesEnabled,
-                onChange = controller::updateImagesEnabled
-            )
+            SettingSwitch("JavaScript", null, controller.websiteJavaScriptEnabled, onChange = controller::updateWebsiteJavaScriptEnabled)
+            SettingSwitch("Pop-up windows", null, controller.popupsEnabled, onChange = controller::updatePopupsEnabled)
+            SettingSwitch("Load images", null, controller.imagesEnabled, onChange = controller::updateImagesEnabled)
             SettingChoice(
                 controller,
                 "Page text size",
                 "${controller.pageTextSize}%",
                 listOf("80%", "90%", "100%", "110%", "125%", "150%")
-            ) { value ->
-                controller.updatePageTextSize(value.removeSuffix("%").toIntOrNull() ?: 100)
-            }
+            ) { value -> controller.updatePageTextSize(value.removeSuffix("%").toIntOrNull() ?: 100) }
+
+            SectionTitle("Appearance and colors")
+            SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode)
+            SettingSwitch("Dynamic palette", null, controller.dynamicPalette, onChange = controller::updateDynamicPalette)
+            PaletteGrid(selectedIndex = controller.activePaletteIndex, onSelect = controller::setPalette)
+            SettingChoice(
+                controller,
+                "Accent strength",
+                controller.accentStrength,
+                listOf("Soft", "Medium", "Strong")
+            ) { controller.updateAccentStrength(it) }
+
+            SectionTitle("Toolbar")
+            SettingChoice(
+                controller,
+                "Toolbar size",
+                controller.toolbarDensity,
+                listOf("Compact", "Comfortable")
+            ) { controller.updateToolbarDensity(it) }
+            SettingSwitch("Back button", null, controller.toolbarBackVisible, onChange = controller::updateToolbarBackVisible)
+            SettingSwitch("Refresh button", null, controller.toolbarReloadVisible, onChange = controller::updateToolbarReloadVisible)
+            SettingSwitch("Profile button", null, controller.toolbarProfilesVisible, onChange = controller::updateToolbarProfilesVisible)
+            SettingSwitch("Bookmark button", null, controller.toolbarBookmarkVisible, onChange = controller::updateToolbarBookmarkVisible)
+            SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
 
             SectionTitle("Tabs")
-            SettingSwitch(
-                "Confirm closing tabs",
-                null,
-                controller.confirmCloseTabs,
-                onChange = controller::setConfirmClose
-            )
+            SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
 
             SectionTitle("About")
-            SettingAction("Mila Browse", "Version 0.45.0", Icons.Default.Info) {
-                controller.notifyToast("Mila Browse 0.45.0")
+            SettingAction("Mila Browse", "Version 0.46.0", Icons.Default.Info) {
+                controller.notifyToast("Mila Browse 0.46.0")
             }
         }
     }
@@ -1093,64 +1026,13 @@ private fun ToolsScreen(controller: BrowserController) {
             SettingAction("User scripts", null, Icons.Default.Code) { controller.navigateToScreen(MilaScreen.SCRIPTS) }
 
             SectionTitle("Preferences")
-            SettingAction("Customizations", null, Icons.Default.Tune) { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }
             SettingAction("Settings", null, Icons.Default.Settings) { controller.navigateToScreen(MilaScreen.SETTINGS) }
         }
     }
 }
 
 @Composable
-private fun CustomizationsScreen(controller: BrowserController) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Customizations", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            SectionTitle("Appearance")
-            SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode)
-            SettingSwitch("Dynamic palette", null, controller.dynamicPalette, onChange = controller::updateDynamicPalette)
-
-            SectionTitle("Mila palette")
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                milaPalettes.forEachIndexed { index, palette ->
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 5.dp)
-                            .size(width = 36.dp, height = 42.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Color(palette.color.toInt()))
-                            .clickable { controller.setPalette(index) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (controller.activePaletteIndex == index) {
-                            Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-            }
-            SettingChoice(
-                controller,
-                "Accent strength",
-                controller.accentStrength,
-                listOf("Soft", "Medium", "Strong")
-            ) { controller.updateAccentStrength(it) }
-
-            SectionTitle("Browser layout")
-            SettingChoice(
-                controller,
-                "Toolbar size",
-                controller.toolbarDensity,
-                listOf("Compact", "Comfortable")
-            ) { controller.updateToolbarDensity(it) }
-            SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
-        }
-    }
-}
+private fun CustomizationsScreen(controller: BrowserController) = SettingsScreen(controller)
 
 @Composable
 private fun ScriptsScreen(controller: BrowserController) {
