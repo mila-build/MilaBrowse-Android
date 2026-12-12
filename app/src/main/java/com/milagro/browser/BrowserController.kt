@@ -217,10 +217,6 @@ class BrowserController(
             toastText = "Private mode needs Android 9 or newer for isolated WebView storage"
             return
         }
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
-            toastText = "Private mode needs an updated Android System WebView to clear all website data safely"
-            return
-        }
         activity.startActivity(
             Intent(activity, com.milagro.browser.browser.PrivateBrowserActivity::class.java)
                 .putExtra("start_url", "about:blank")
@@ -228,6 +224,7 @@ class BrowserController(
         )
     }
 
+    private var privateCacheClearedForSession = false
     private var privateExitStarted = false
     private var privateCleanupCompleted = false
     private val privateExitHandler = Handler(Looper.getMainLooper())
@@ -685,6 +682,17 @@ class BrowserController(
         }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
         var view = WebView(activity)
+        if (privateMode && !privateCacheClearedForSession) {
+            // The private process has its own data directory. Clear any cached
+            // resources from a prior session before the first page can navigate.
+            try {
+                view.clearCache(true)
+                privateCacheClearedForSession = true
+            } catch (error: Throwable) {
+                view.destroy()
+                throw IllegalStateException("Private browsing could not clear its previous cache", error)
+            }
+        }
         if (!privateMode) {
             val supportsProfiles = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
             profileIsolationAvailable = supportsProfiles
