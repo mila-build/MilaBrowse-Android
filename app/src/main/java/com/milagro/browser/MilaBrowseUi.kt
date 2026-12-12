@@ -1201,9 +1201,10 @@ private fun HistoryScreen(controller: BrowserController) {
 
 @Composable
 private fun DownloadsScreen(controller: BrowserController) {
-    val downloads = controller.downloadsForCurrentProfile()
+    val downloads = controller.downloadsForApp()
+    val scopeLabel = if (controller.privateMode) "Private session" else "Shared across all profiles"
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Downloads", "Files saved by this profile") { controller.navigateToScreen(MilaScreen.BROWSER) }
+        ScreenHeader("Downloads", scopeLabel) { controller.navigateToScreen(MilaScreen.BROWSER) }
         if (downloads.isEmpty()) {
             EmptyState("No downloads", "Downloads will appear here", Icons.Default.Download) { controller.navigateToScreen(MilaScreen.BROWSER) }
         } else {
