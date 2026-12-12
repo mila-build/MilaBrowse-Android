@@ -61,6 +61,12 @@ wait_for_ui_text() {
   local xml="$OUT/wait-$label.xml"
   for attempt in $(seq 1 30); do
     dump_ui "/sdcard/mila-wait.xml" "$xml"
+    if grep -Eiq 'isn.t responding|is not responding' "$xml" && grep -Fq 'text="Wait"' "$xml"; then
+      echo "$label: transient Android launcher/system ANR dialog detected; waiting for system UI."
+      tap_node "$xml" text "Wait"
+      sleep 2
+      continue
+    fi
     if grep -Fq "$needle" "$xml"; then
       echo "$label UI marker found: $needle"
       return 0
@@ -799,7 +805,7 @@ dump_ui /sdcard/mila-private-home.xml "$OUT/private-home.xml"
 PRIVATE_MODE_SUPPORTED=true
 if grep -Fq 'complete website-data clearing support' "$OUT/private-home.xml"; then
   echo "Private Mode correctly failed closed on a provider without comprehensive website-data deletion."
-  tap_node "$OUT/private-home.xml" text "Close"
+  tap_node "$OUT/private-home.xml" text "CLOSE"
   sleep 3
   PRIVATE_MODE_SUPPORTED=false
 fi
