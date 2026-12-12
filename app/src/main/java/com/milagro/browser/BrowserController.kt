@@ -23,6 +23,8 @@ import android.webkit.GeolocationPermissions
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.JsResult
+import android.webkit.JsPromptResult
 import android.view.View
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -92,6 +94,10 @@ class BrowserController(
     var accentStrength by mutableStateOf("Strong")
     var paletteIndex by mutableStateOf(0)
     var toolbarDensity by mutableStateOf("Compact")
+    var toolbarBackVisible by mutableStateOf(true)
+    var toolbarReloadVisible by mutableStateOf(true)
+    var toolbarProfilesVisible by mutableStateOf(true)
+    var toolbarBookmarkVisible by mutableStateOf(false)
     var websiteJavaScriptEnabled by mutableStateOf(true)
     var safeBrowsingEnabled by mutableStateOf(true)
     var thirdPartyCookiesEnabled by mutableStateOf(true)
@@ -632,12 +638,28 @@ class BrowserController(
      * callback; the initial URL is delivered only once the view is attached.
      */
     fun onWebViewAttached(tabId: String, view: WebView) {
+        // Reattaching an existing tab must preserve its live document and navigation
+        // history. Only restore a saved URL when this WebView has no document yet.
+        view.onResume()
         val loadCurrentTab = {
             if (webViews[tabId] === view) {
                 val currentTab = tabs.firstOrNull { it.id == tabId }
-                val target = currentTab?.url?.takeUnless { it == "about:blank" }
-                if (!target.isNullOrBlank() && view.url != target) {
+                val target = currentTab?.url?.takeUnless { it.isBlank() || it == "about:blank" }
+                val liveUrl = view.url?.takeUnless { it.isBlank() || it == "about:blank" }
+                if (!target.isNullOrBlank() && liveUrl.isNullOrBlank()) {
                     loadUrlWhenAttached(tabId, view, target)
+                } else if (!liveUrl.isNullOrBlank() && !target.isNullOrBlank() && liveUrl != target) {
+                    // A redirect or history API update may make the live WebView URL
+                    // differ from the last persisted label. Trust the live document;
+                    // never reload it simply because the user switched tabs.
+                    updateTab(tabId) {
+                        it.copy(
+                            url = liveUrl,
+                            title = view.title?.takeIf(String::isNotBlank) ?: it.title,
+                            canGoBack = view.canGoBack(),
+                            canGoForward = view.canGoForward()
+                        )
+                    }
                 }
             }
         }
@@ -877,6 +899,49 @@ class BrowserController(
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 if (!title.isNullOrBlank()) updateTab(tabId) { it.copy(title = title) }
             }
+            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult): Boolean {
+                val title = Uri.parse(url.orEmpty()).host ?: "Website"
+                android.app.AlertDialog.Builder(activity)
+                    .setTitle(title)
+                    .setMessage(message.orEmpty())
+                    .setPositiveButton(android.R.string.ok) { _, _ -> result.confirm() }
+                    .setOnCancelListener { result.cancel() }
+                    .show()
+                return true
+            }
+
+            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult): Boolean {
+                val title = Uri.parse(url.orEmpty()).host ?: "Website"
+                android.app.AlertDialog.Builder(activity)
+                    .setTitle(title)
+                    .setMessage(message.orEmpty())
+                    .setPositiveButton(android.R.string.ok) { _, _ -> result.confirm() }
+                    .setNegativeButton(android.R.string.cancel) { _, _ -> result.cancel() }
+                    .setOnCancelListener { result.cancel() }
+                    .show()
+                return true
+            }
+
+            override fun onJsPrompt(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                defaultValue: String?,
+                result: JsPromptResult
+            ): Boolean {
+                val input = android.widget.EditText(activity).apply { setText(defaultValue.orEmpty()) }
+                val title = Uri.parse(url.orEmpty()).host ?: "Website"
+                android.app.AlertDialog.Builder(activity)
+                    .setTitle(title)
+                    .setMessage(message.orEmpty())
+                    .setView(input)
+                    .setPositiveButton(android.R.string.ok) { _, _ -> result.confirm(input.text.toString()) }
+                    .setNegativeButton(android.R.string.cancel) { _, _ -> result.cancel() }
+                    .setOnCancelListener { result.cancel() }
+                    .show()
+                return true
+            }
+
             override fun onPermissionRequest(request: PermissionRequest) {
                 handleWebPermissionRequest(request)
             }
@@ -891,7 +956,9 @@ class BrowserController(
                 isUserGesture: Boolean,
                 resultMsg: Message
             ): Boolean {
-                if (!isUserGesture) return false
+                // The user's Pop-up windows setting is the explicit allow/block control.
+                // Do not silently reject script-created windows when that setting is on.
+                if (!popupsEnabled) return false
                 val opener = tabs.firstOrNull { webViews[it.id] === view } ?: return false
                 val popupTab = BrowserTab(
                     id = UUID.randomUUID().toString(),
@@ -956,21 +1023,16 @@ class BrowserController(
         // Initial URL delivery is owned exclusively by onWebViewAttached().
         // Keeping navigation out of construction prevents duplicate loads and keeps
         // WebView creation separate from the keyboard/search event path.
+        // Keep every opened tab's WebView alive while the browser process is alive.
+        // Evicting an inactive WebView here discarded its renderer history and forced
+        // a reload whenever the user returned to a tab.
         webViews[tabId] = view
-        trimWebViewCache()
         return view
     }
 
     fun setWebSurfaceColor(color: Int) {
         webSurfaceColor = color
         webViews.values.forEach { it.setBackgroundColor(color) }
-    }
-
-    private fun trimWebViewCache() {
-        while (webViews.size > 4) {
-            val inactive = webViews.keys.firstOrNull { it != activeTabId } ?: break
-            destroyWebView(inactive, true)
-        }
     }
 
     fun destroyWebView(tabId: String, capturePreview: Boolean) {
@@ -1589,6 +1651,10 @@ class BrowserController(
         accentStrength = prefs.getString("accentStrength", "Strong") ?: "Strong"
         paletteIndex = prefs.getInt("paletteIndex", 0).coerceIn(0, milaPalettes.lastIndex)
         toolbarDensity = prefs.getString("toolbarDensity", "Compact") ?: "Compact"
+        toolbarBackVisible = prefs.getBoolean("toolbarBackVisible", true)
+        toolbarReloadVisible = prefs.getBoolean("toolbarReloadVisible", true)
+        toolbarProfilesVisible = prefs.getBoolean("toolbarProfilesVisible", true)
+        toolbarBookmarkVisible = prefs.getBoolean("toolbarBookmarkVisible", false)
         websiteJavaScriptEnabled = prefs.getBoolean("websiteJavaScriptEnabled", true)
         safeBrowsingEnabled = prefs.getBoolean("safeBrowsingEnabled", true)
         thirdPartyCookiesEnabled = prefs.getBoolean("thirdPartyCookiesEnabled", true)
@@ -1738,6 +1804,10 @@ class BrowserController(
     }
     fun updateSearchEngine(value: String) { searchEngine = value; persistSetting("searchEngine", value) }
     fun updateToolbarDensity(value: String) { toolbarDensity = value; persistSetting("toolbarDensity", value) }
+    fun updateToolbarBackVisible(value: Boolean) { toolbarBackVisible = value; persistSetting("toolbarBackVisible", value) }
+    fun updateToolbarReloadVisible(value: Boolean) { toolbarReloadVisible = value; persistSetting("toolbarReloadVisible", value) }
+    fun updateToolbarProfilesVisible(value: Boolean) { toolbarProfilesVisible = value; persistSetting("toolbarProfilesVisible", value) }
+    fun updateToolbarBookmarkVisible(value: Boolean) { toolbarBookmarkVisible = value; persistSetting("toolbarBookmarkVisible", value) }
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
         websiteJavaScriptEnabled = value
