@@ -513,6 +513,8 @@ private fun AddressToolbar(controller: BrowserController) {
                         .onFocusChanged { focus ->
                             if (focus.isFocused && tab.url != "about:blank") {
                                 queryState.setTextAndPlaceCursorAtEnd(tab.url)
+                            } else if (!focus.isFocused) {
+                                queryState.setTextAndPlaceCursorAtEnd(displayedTitle)
                             }
                         },
                     lineLimits = TextFieldLineLimits.SingleLine,
