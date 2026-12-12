@@ -973,7 +973,8 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                     Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
                                 } else Modifier
                             )
-                            .clickable { controller.profileDraftAccent = index },
+                            .clickable { controller.profileDraftAccent = index }
+                            .semantics { contentDescription = "Profile color ${palette.name}" },
                         contentAlignment = Alignment.Center
                     ) {
                         if (controller.profileDraftAccent == index) {
@@ -1057,7 +1058,8 @@ private fun SettingsScreen(controller: BrowserController) {
                                     Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
                                 } else Modifier
                             )
-                            .clickable { controller.setPalette(index) },
+                            .clickable { controller.setPalette(index) }
+                            .semantics { contentDescription = "Palette ${palette.name}" },
                         contentAlignment = Alignment.Center
                     ) {
                         if (controller.activePaletteIndex == index) {
@@ -1167,7 +1169,8 @@ private fun CustomizationsScreen(controller: BrowserController) {
                             .size(width = 36.dp, height = 42.dp)
                             .clip(RoundedCornerShape(22.dp))
                             .background(Color(palette.color.toInt()))
-                            .clickable { controller.setPalette(index) },
+                            .clickable { controller.setPalette(index) }
+                            .semantics { contentDescription = "Palette ${palette.name}" },
                         contentAlignment = Alignment.Center
                     ) {
                         if (controller.activePaletteIndex == index) {
