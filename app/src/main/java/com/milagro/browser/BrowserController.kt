@@ -803,21 +803,26 @@ class BrowserController(
                 // request a fresh frame. This avoids storing/carrying a stale blank frame on
                 // newer WebView providers where DOM accessibility can lead surface paint.
                 val visualStateRequestId = android.os.SystemClock.uptimeMillis()
-                view.postVisualStateCallback(visualStateRequestId) {
-                    if (webViews[tabId] !== view) return@postVisualStateCallback
-                    view.invalidate()
-                    if (BuildConfig.DEBUG) {
-                        val provider = WebView.getCurrentWebViewPackage()
-                        Log.d(
-                            "MilaBrowseWebView",
-                            "VISUAL_STATE_READY api=${android.os.Build.VERSION.SDK_INT} provider=${provider?.packageName}/${provider?.versionName} profile=${tab.webProfileName} attached=${view.isAttachedToWindow} shown=${view.isShown} hardware=${view.isHardwareAccelerated} size=${view.width}x${view.height}"
-                        )
+                view.postVisualStateCallback(
+                    visualStateRequestId,
+                    object : WebView.VisualStateCallback() {
+                        override fun onComplete(requestId: Long) {
+                            if (webViews[tabId] !== view) return
+                            view.invalidate()
+                            if (BuildConfig.DEBUG) {
+                                val provider = WebView.getCurrentWebViewPackage()
+                                Log.d(
+                                    "MilaBrowseWebView",
+                                    "VISUAL_STATE_READY api=${android.os.Build.VERSION.SDK_INT} provider=${provider?.packageName}/${provider?.versionName} profile=${tab.webProfileName} attached=${view.isAttachedToWindow} shown=${view.isShown} hardware=${view.isHardwareAccelerated} size=${view.width}x${view.height}"
+                                )
+                            }
+                            if (showTabPreviews && !privateMode) {
+                                val latest = tabs.firstOrNull { it.id == tabId }
+                                if (latest != null) capturePreview(view, latest)
+                            }
+                        }
                     }
-                    if (showTabPreviews && !privateMode) {
-                        val latest = tabs.firstOrNull { it.id == tabId }
-                        if (latest != null) capturePreview(view, latest)
-                    }
-                }
+                )
                 if (BuildConfig.DEBUG) {
                     val provider = WebView.getCurrentWebViewPackage()
                     Log.d(
