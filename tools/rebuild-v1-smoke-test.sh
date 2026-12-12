@@ -420,7 +420,7 @@ grep -q 'Search engine' "$OUT/customizations-entry.xml"
 grep -q 'Dark appearance' "$OUT/customizations-entry.xml"
 # Tab previews sits below the first viewport. Verify it after scrolling rather
 # than treating an off-screen Compose item as a missing customization.
-display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\\r')"
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
 display_width="${display_size%x*}"
 display_height="${display_size#*x}"
 customizations_has_tab_previews=false
