@@ -36,6 +36,18 @@ internal fun downloadsForProfile(items: List<MilaDownload>, profileId: String): 
 internal fun profileDownloadDirectoryName(profileId: String): String =
     profileId.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "profile" }
 
+internal fun safeDownloadFileName(rawName: String?): String {
+    val leafName = rawName.orEmpty()
+        .substringAfterLast('/')
+        .substringAfterLast('\\\\')
+    val safeName = leafName
+        .replace(Regex("[^A-Za-z0-9._ -]"), "_")
+        .trim()
+        .trim('.')
+        .take(180)
+    return safeName.ifBlank { "download" }
+}
+
 internal fun normalizeStoredScriptProfile(profileId: String, privateMode: Boolean, defaultProfileId: String): String =
     if (!privateMode && profileId == "global") defaultProfileId else profileId
 

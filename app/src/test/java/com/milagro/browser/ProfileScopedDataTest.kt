@@ -42,6 +42,14 @@ class ProfileScopedDataTest {
     }
 
     @Test
+    fun downloadedFileNamesCannotInjectPathsOrControlCharacters() {
+        assertEquals("report.pdf", safeDownloadFileName("../../report.pdf"))
+        assertEquals("report.pdf", safeDownloadFileName("..\\\\private\\\\report.pdf"))
+        assertEquals("download", safeDownloadFileName("../../"))
+        assertEquals("name_bad.pdf", safeDownloadFileName("name\r\n_bad.pdf"))
+    }
+
+    @Test
     fun scriptsStayProfileScopedUnlessExplicitlyGlobal() {
         val scripts = listOf(
             MilaUserScript("s1", "personal", "Personal", "https://personal.example/*", "1"),

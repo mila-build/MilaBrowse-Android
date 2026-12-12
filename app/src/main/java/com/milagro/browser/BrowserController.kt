@@ -1332,7 +1332,8 @@ class BrowserController(
         mimeType: String?
     ) {
         try {
-            val name = Uri.parse(url).lastPathSegment?.takeIf { it.isNotBlank() } ?: "download"
+            val name = safeDownloadFileName(Uri.parse(url).lastPathSegment)
+            val storedFileName = UUID.randomUUID().toString() + "-" + name
             val ownerProfileId = tabs.firstOrNull { it.id == tabId }?.profileId
                 ?: if (privateMode) "private" else activeProfileId
             val profileFolder = profileDownloadDirectoryName(ownerProfileId)
@@ -1348,7 +1349,7 @@ class BrowserController(
                 .setTitle(name)
                 .setDescription("Downloading with Mila Browse")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, "$profileFolder/$name")
+                .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, "$profileFolder/$storedFileName")
             val cookies = cookieManagerForDownload(tabId)?.getCookie(url)
             if (!cookies.isNullOrBlank()) {
                 request.addRequestHeader("Cookie", cookies)
