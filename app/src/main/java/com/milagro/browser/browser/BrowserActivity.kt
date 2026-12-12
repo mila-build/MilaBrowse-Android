@@ -2,6 +2,7 @@ package com.milagro.browser.browser
 
 import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -63,6 +64,9 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun configureWindow() {
+        val darkMode = getSharedPreferences("mila_browser_v1", MODE_PRIVATE).getBoolean("darkMode", false)
+        val windowColor = if (darkMode) AndroidColor.rgb(17, 21, 18) else AndroidColor.rgb(248, 250, 248)
+        window.setBackgroundDrawable(ColorDrawable(windowColor))
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = AndroidColor.TRANSPARENT
         window.navigationBarColor = AndroidColor.TRANSPARENT
@@ -156,14 +160,32 @@ class PrivateBrowserActivity : ComponentActivity() {
     }
 
     private fun showPrivateSessionStartup() {
+        val message = TextView(this).apply {
+            text = "Starting a clean private session…"
+            textSize = 17f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(AndroidColor.rgb(35, 37, 43))
+            setPadding(32, 32, 32, 32)
+        }
+        val close = Button(this).apply {
+            text = "Close private mode"
+            setOnClickListener {
+                privateStartupHandler.removeCallbacks(privateStartupTimeout)
+                finish()
+            }
+        }
         setContentView(
-            TextView(this).apply {
-                text = "Starting a clean private session…"
-                textSize = 17f
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
-                setTextColor(AndroidColor.rgb(35, 37, 43))
                 setBackgroundColor(AndroidColor.rgb(248, 250, 248))
-                setPadding(32, 32, 32, 32)
+                setPadding(24, 24, 24, 24)
+                addView(message, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+                ))
+                addView(close, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL })
             }
         )
     }
@@ -220,6 +242,9 @@ class PrivateBrowserActivity : ComponentActivity() {
     }
 
     private fun configureWindow() {
+        val darkMode = getSharedPreferences("mila_browser_v1", MODE_PRIVATE).getBoolean("darkMode", false)
+        val windowColor = if (darkMode) AndroidColor.rgb(17, 21, 18) else AndroidColor.rgb(248, 250, 248)
+        window.setBackgroundDrawable(ColorDrawable(windowColor))
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = AndroidColor.TRANSPARENT
         window.navigationBarColor = AndroidColor.TRANSPARENT

@@ -16,14 +16,14 @@ The v0.42.0 APK remains an immutable reference input. Its package is `com.milagr
 
 - A shared Compose UI and browser controller serve regular and private browsing. The browser engine is Android System WebView; GeckoView is not included.
 - Regular tabs, navigation, tab switching, title updates, renderer-death recovery, downloads, bookmarks, history, site permissions and user scripts are connected to the shared controller.
-- The Tabs screen owns profile switching and profile creation/editing. Profiles use AndroidX WebKit `MULTI_PROFILE` stores when the installed WebView provider supports them. WebView profile selection happens before other WebView operations; named profiles fail closed when isolated storage is unavailable instead of silently sharing cookies or website data.
+- The Tabs screen owns profile switching and profile creation/editing. Profiles use AndroidX WebKit `MULTI_PROFILE` stores when the installed WebView provider supports them. WebView profile selection happens before other WebView operations, and cookie operations use that WebView's profile-specific CookieManager. Named profiles fail closed when isolated storage is unavailable instead of silently sharing cookies or website data.
 - User-gesture popup windows are represented as tabs using the opener tab's profile. They share that profile's WebView cookie and website-storage context; closing a popup closes its associated tab. This does not spoof sign-in identity or bypass website/provider restrictions.
 - Private browsing runs in its own `:private` Android process and WebView data directory. A full provider data-clear operation must complete before its first WebView is created. Startup and exit now have bounded failure paths; the app offers a Close action if cleanup cannot complete, and cleanup is retried before another private session is opened.
 - Profile-specific browser data and profile accent colors use the same tab and browser UI. Twenty palettes are defined.
-- Settings and Customizations are separate destinations. Profile management is in the Tabs area rather than a Profile category in Settings.
+- Settings and Customizations are separate destinations. Appearance, palette, search-engine and toolbar options are grouped in Customizations; General Settings contains privacy, downloads and app information. Profile management is in the Tabs area rather than a Profile category in Settings.
 - Android file-picker callbacks and origin-scoped camera, microphone and location permission handling are connected to the browser controller.
 
-Google account and other identity flows remain subject to the identity provider's WebView policies. Mila handles user-initiated popup plumbing in the same profile, but local popup tests cannot certify successful real-account OAuth. No sign-in identity spoofing or provider-policy bypass is implemented.
+Google OAuth authorization at `accounts.google.com` is handed to Android Custom Tabs because Google prohibits OAuth inside embedded WebViews. Ordinary Google Search remains in Mila. The external browser has its own cookie jar: it does not share cookies with an isolated Mila profile, so a website's popup-based login may not return an authenticated session to the embedded page. Private Mode blocks this handoff to avoid leaking private-session navigation or credentials. No sign-in identity spoofing or provider-policy bypass is implemented.
 
 Key source files:
 - `app/src/main/java/com/milagro/browser/BrowserController.kt`

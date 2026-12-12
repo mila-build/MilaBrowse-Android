@@ -355,7 +355,7 @@ private fun NewTabPage(controller: BrowserController) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (controller.darkMode) Color.Black else Color.White)
+            .background(if (controller.darkMode) Color(0xFF111512) else Color.White)
             .padding(horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -856,7 +856,8 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 4.dp)
-                            .size(width = 64.dp, height = 40.dp)
+                            .weight(1f)
+                            .height(40.dp)
                             .clip(RoundedCornerShape(22.dp))
                             .background(Color(palette.color.toInt()))
                             .then(
@@ -899,8 +900,6 @@ private fun SettingsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader("Settings", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            SectionTitle("Search")
-            SettingChoice(controller, "Search engine", controller.searchEngine, listOf("Google", "Bing", "DuckDuckGo", "Brave")) { controller.updateSearchEngine(it) }
             SectionTitle("Privacy")
             SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
             SettingAction("Current site data", "", Icons.Default.Security) { controller.openSiteInformation() }
@@ -917,6 +916,8 @@ private fun CustomizationsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader("Customizations", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            SectionTitle("Search")
+            SettingChoice(controller, "Search engine", controller.searchEngine, listOf("Google", "Bing", "DuckDuckGo", "Brave")) { controller.updateSearchEngine(it) }
             SectionTitle("Appearance")
             SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode)
             SettingSwitch("Dynamic palette", null, controller.dynamicPalette, onChange = controller::updateDynamicPalette)

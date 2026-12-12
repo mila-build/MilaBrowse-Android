@@ -267,14 +267,6 @@ class BrowserController(
         screen = MilaScreen.BROWSER
         addressText = url.takeUnless { it == "about:blank" }.orEmpty()
         if (!privateMode) persistTabs()
-        if (url != "about:blank") activeTab?.let { tab ->
-            try {
-                obtainWebView(tab.id)
-            } catch (error: Throwable) {
-                updateTab(tab.id) { it.copy(loading = false, progress = 0, errorMessage = error.message ?: "This profile could not be opened safely") }
-                toastText = error.message ?: "This profile could not be opened safely"
-            }
-        }
     }
 
     private fun createTabInternal(profileId: String, url: String, isPrivate: Boolean, webName: String) {
@@ -480,14 +472,26 @@ class BrowserController(
         }
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
         addressText = target
-        val existingView = webViews[tab.id]
-        try {
-            if (existingView != null) existingView.loadUrl(target) else obtainWebView(tab.id)
-        } catch (error: Throwable) {
-            updateTab(tab.id) { it.copy(loading = false, progress = 0, errorMessage = error.message ?: "This profile could not be opened safely") }
-            toastText = error.message ?: "This profile could not be opened safely"
-        }
         screen = MilaScreen.BROWSER
+        // Let Compose attach the BrowserScreen before constructing a new WebView.
+        // This keeps keyboard submission and the first navigation off the WebView
+        // construction path, which can otherwise stall the main thread.
+        val existingView = webViews[tab.id]
+        if (existingView != null) {
+            existingView.post {
+                if (webViews[tab.id] === existingView && tabs.any { it.id == tab.id }) {
+                    try {
+                        existingView.loadUrl(target)
+                    } catch (error: Throwable) {
+                        updateTab(tab.id) {
+                            it.copy(loading = false, progress = 0,
+                                errorMessage = error.message ?: "This page could not be loaded")
+                        }
+                        toastText = error.message ?: "This page could not be loaded"
+                    }
+                }
+            }
+        }
     }
 
     fun reload() {
@@ -594,17 +598,55 @@ class BrowserController(
             safeBrowsingEnabled = true
         }
 
-        // Android defaults third-party cookies to disabled for apps targeting Lollipop+.
-        // This policy is per WebView; profile cookie stores remain isolated.
-        // Some legitimate embedded identity flows depend on cross-site cookies.
-        CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
+        // CookieManager.getInstance() addresses only WebView's default profile.
+        // Each named Mila profile owns a separate CookieManager and cookie jar.
+        // Configure the manager belonging to this WebView, not the global default.
+        val profileCookieManager = if (!privateMode && profileIsolationAvailable) {
+            WebViewCompat.getProfile(view).getCookieManager()
+        } else {
+            CookieManager.getInstance()
+        }
+        profileCookieManager.setAcceptThirdPartyCookies(view, true)
 
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
                 if (!request.isForMainFrame) return false
-                // Keep every normal web navigation, including Google account pages, in this WebView.
+                // Google OAuth explicitly blocks embedded WebViews. Open only the Google
+                // account origin in a secure browser; ordinary Google Search remains in Mila.
+                if (requiresExternalOAuthBrowser(uri.toString())) {
+                    val popup = tabs.firstOrNull { it.id == tabId }?.isPopup == true
+                    if (privateMode) {
+                        toastText = "Google sign-in is unavailable in Private Mode."
+                        if (popup) view.post { closeTab(tabId) } else {
+                            updateTab(tabId) {
+                                it.copy(loading = false, progress = 0,
+                                    errorMessage = "Google sign-in must leave the embedded browser and is disabled here to protect private browsing data.")
+                            }
+                        }
+                        return true
+                    }
+
+                    if (openExternal(uri.toString())) {
+                        toastText = "Google sign-in opened in your secure browser. Its cookies are separate from this Mila profile."
+                        if (popup) {
+                            // Close the temporary popup and restore the page that requested sign-in.
+                            view.post { closeTab(tabId) }
+                        } else {
+                            updateTab(tabId) {
+                                it.copy(loading = false, progress = 0,
+                                    errorMessage = "Google sign-in is open in your secure browser. External browser cookies are not shared with this Mila profile.")
+                            }
+                        }
+                    } else {
+                        updateTab(tabId) {
+                            it.copy(loading = false, progress = 0,
+                                errorMessage = "No secure browser is available to open Google sign-in.")
+                        }
+                    }
+                    return true
+                }
                 if (scheme == "http" || scheme == "https") return false
                 if (scheme in setOf("mailto", "tel", "sms", "geo", "market")) {
                     try { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
@@ -1111,12 +1153,18 @@ class BrowserController(
         const val WEB_PERMISSION_REQUEST = 7419
     }
 
-    fun openExternal(url: String) {
-        try {
+    fun openExternal(url: String): Boolean {
+        return try {
             CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(activity, url.toUri())
+            true
         } catch (_: Throwable) {
-            try { activity.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
-            catch (_: Throwable) { toastText = "No app can open this page" }
+            try {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                true
+            } catch (_: Throwable) {
+                toastText = "No app can open this page"
+                false
+            }
         }
     }
 
