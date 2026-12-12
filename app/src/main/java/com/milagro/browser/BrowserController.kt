@@ -493,8 +493,9 @@ class BrowserController(
     }
 
     fun deleteProfile(id: String) {
-        if (privateMode || profiles.size <= 1) return
+        if (privateMode) return
         val profile = profiles.firstOrNull { it.id == id } ?: return
+        if (!canDeleteProfile(profile, profiles.size)) return
         tabs.filter { it.profileId == id }.forEach { tab ->
             val preview = tab.thumbnailPath?.let(::File)
             destroyWebView(tab.id, false)
@@ -520,7 +521,13 @@ class BrowserController(
             // ProfileStore API. The data is not reused by Personal in the meantime.
             queueProfileStoreDeletion(profile.webProfileName)
         }
-        if (activeProfileId == id) activeProfileId = profiles.first().id
+        if (activeProfileId == id) {
+            activeProfileId = if (profileIsolationAvailable) {
+                profiles.first().id
+            } else {
+                profiles.firstOrNull { it.id == "personal" || it.isDefault }?.id ?: profiles.first().id
+            }
+        }
         if (tabs.none { it.profileId == activeProfileId }) {
             createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
         }
