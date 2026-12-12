@@ -405,9 +405,6 @@ private fun NewTabPage(controller: BrowserController) {
                     controller.navigateToScreen(MilaScreen.BOOKMARKS)
                 }
             }
-            QuickAction(Icons.Default.MoreVert, "Tools") {
-                controller.navigateToScreen(MilaScreen.TOOLS)
-            }
             if (controller.privateMode) {
                 QuickAction(Icons.Default.VisibilityOff, "Close private") {
                     controller.exitPrivateMode()
@@ -1450,6 +1447,10 @@ private fun BrowserMenuSheet(controller: BrowserController) {
             controller.sheet = MilaSheet.NONE
             controller.navigateToScreen(MilaScreen.DOWNLOADS)
         }
+        SettingAction("User scripts", null, Icons.Default.Code) {
+            controller.sheet = MilaSheet.NONE
+            controller.navigateToScreen(MilaScreen.SCRIPTS)
+        }
         SettingAction("Find in page", null, Icons.Default.FindInPage) {
             controller.sheet = MilaSheet.FIND_IN_PAGE
         }
@@ -1466,10 +1467,6 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                 controller.sheet = MilaSheet.NONE
                 controller.openPrivateMode()
             }
-        }
-        SettingAction("Tools", "All browser tools", Icons.Default.Folder) {
-            controller.sheet = MilaSheet.NONE
-            controller.navigateToScreen(MilaScreen.TOOLS)
         }
         SettingAction("Settings", "Browser, appearance and toolbar", Icons.Default.Settings) {
             controller.sheet = MilaSheet.NONE
