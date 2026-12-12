@@ -171,14 +171,18 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         else -> 0f
     }
     val accent = softenAccent(baseAccent, accentSoftening)
-    val lightVariant = if (controller.dynamicPalette) blendColor(Color(0xFFF1F4F2), accent, 0.10f) else Color(0xFFF1F4F2)
-    val darkVariant = if (controller.dynamicPalette) blendColor(Color(0xFF252D29), accent, 0.17f) else Color(0xFF252D29)
+    val dynamicLightBackground = if (controller.dynamicPalette) blendColor(MilaBackground, accent, 0.065f) else MilaBackground
+    val dynamicLightSurface = if (controller.dynamicPalette) blendColor(MilaSurface, accent, 0.045f) else MilaSurface
+    val dynamicDarkBackground = if (controller.dynamicPalette) blendColor(Color(0xFF111512), accent, 0.10f) else Color(0xFF111512)
+    val dynamicDarkSurface = if (controller.dynamicPalette) blendColor(Color(0xFF1B211E), accent, 0.12f) else Color(0xFF1B211E)
+    val lightVariant = if (controller.dynamicPalette) blendColor(Color(0xFFF1F4F2), accent, 0.18f) else Color(0xFFF1F4F2)
+    val darkVariant = if (controller.dynamicPalette) blendColor(Color(0xFF252D29), accent, 0.22f) else Color(0xFF252D29)
     val scheme = if (controller.darkMode) {
         darkColorScheme(
             primary = accent,
             secondary = accent,
-            background = Color(0xFF111512),
-            surface = Color(0xFF1B211E),
+            background = dynamicDarkBackground,
+            surface = dynamicDarkSurface,
             surfaceVariant = darkVariant,
             onPrimary = Color.White,
             onSurface = Color(0xFFEAF0EC),
@@ -188,8 +192,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         lightColorScheme(
             primary = accent,
             secondary = accent,
-            background = MilaBackground,
-            surface = MilaSurface,
+            background = dynamicLightBackground,
+            surface = dynamicLightSurface,
             surfaceVariant = lightVariant,
             onPrimary = Color.White,
             onSurface = MilaText,
@@ -301,7 +305,7 @@ private fun BrowserScreen(controller: BrowserController) {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(if (controller.darkMode) Color(0xFF111512) else MilaBackground)
+                .background(MaterialTheme.colorScheme.background)
         ) {
             key(tab.id, tab.webViewGeneration) {
                 AndroidView(
@@ -357,7 +361,7 @@ private fun NewTabPage(controller: BrowserController) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (controller.darkMode) Color(0xFF111512) else Color.White)
+            .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
