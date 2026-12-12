@@ -313,6 +313,13 @@ class BrowserController(
     }
 
     fun createTab(url: String = "about:blank", profileId: String = activeProfileId) {
+        if (!privateMode) {
+            val targetProfile = profiles.firstOrNull { it.id == profileId } ?: return
+            if (!canOpenIsolatedProfile(targetProfile, profileIsolationAvailable)) {
+                toastText = "This Android System WebView cannot open isolated profiles. Update WebView and try again."
+                return
+            }
+        }
         createTabInternal(
             if (privateMode) "private" else profileId,
             url,
@@ -687,13 +694,17 @@ class BrowserController(
                 } catch (error: Throwable) {
                     profileIsolationAvailable = false
                     view.destroy()
-                    if (tab.profileId != "personal") {
+                    val isDefaultProfile = tab.profileId == "personal" ||
+                        profiles.any { it.id == tab.profileId && it.isDefault }
+                    if (!isDefaultProfile) {
                         throw IllegalStateException("The selected profile's isolated WebView store could not be opened", error)
                     }
                     // A failed named-profile selection must never reuse the destroyed view.
                     view = WebView(activity)
                 }
-            } else if (tab.profileId != "personal") {
+            } else if (tab.profileId != "personal" &&
+                profiles.none { it.id == tab.profileId && it.isDefault }
+            ) {
                 view.destroy()
                 throw IllegalStateException("This Android System WebView does not support isolated profiles")
             }
@@ -999,6 +1010,14 @@ class BrowserController(
             createTab(bookmark.url, bookmark.profileId)
         }
         screen = MilaScreen.BROWSER
+    }
+
+    fun openHistory(item: MilaHistoryItem) {
+        if (privateMode) return
+        if (item.profileId != activeProfileId) switchProfile(item.profileId)
+        if (activeProfileId != item.profileId) return
+        createTab(item.url, item.profileId)
+        if (activeTab?.url == item.url) screen = MilaScreen.BROWSER
     }
 
     fun addUserScript(
