@@ -159,3 +159,35 @@ internal fun requiresExternalOAuthBrowser(rawUrl: String): Boolean {
     return uri.scheme?.equals("https", ignoreCase = true) == true &&
         uri.host?.equals("accounts.google.com", ignoreCase = true) == true
 }
+
+
+/**
+ * Validates the supported HTTP(S) userscript match-pattern grammar.
+ * A pattern must identify a host; the broad all-sites pattern remains available
+ * only when the user enters it explicitly.
+ */
+internal fun isValidUserScriptMatchPattern(rawPattern: String): Boolean {
+    val pattern = rawPattern.trim()
+    if (pattern.isBlank()) return false
+    if (pattern == "<all_urls>" || pattern == "*://*/*") return true
+
+    val separator = pattern.indexOf("://")
+    if (separator <= 0) return false
+    val schemePattern = pattern.substring(0, separator).lowercase()
+    if (schemePattern !in setOf("*", "http", "https")) return false
+
+    val remainder = pattern.substring(separator + 3)
+    val pathStart = remainder.indexOf('/')
+    val hostPattern = if (pathStart >= 0) remainder.substring(0, pathStart) else remainder
+    if (hostPattern.isBlank() || hostPattern.any { it in ":@?#[]" }) return false
+
+    val sampleHost = when {
+        hostPattern == "*" -> "example.invalid"
+        hostPattern.startsWith("*.") -> hostPattern.removePrefix("*.")
+        else -> hostPattern
+    }
+    val sampleScheme = if (schemePattern == "*") "https" else schemePattern
+    val pathPattern = if (pathStart >= 0) remainder.substring(pathStart) else "/*"
+    val samplePath = pathPattern.replace("*", "mila-probe")
+    return matchesUserScriptPattern(pattern, "$sampleScheme://$sampleHost$samplePath")
+}

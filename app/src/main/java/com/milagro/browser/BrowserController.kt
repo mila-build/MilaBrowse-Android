@@ -959,22 +959,30 @@ class BrowserController(
         name: String,
         match: String,
         source: String,
-        enabled: Boolean = true,
+        enabled: Boolean = false,
         allowPrivate: Boolean = false
     ) {
+        val scopedPattern = match.trim()
+        val canEnable = isValidUserScriptMatchPattern(scopedPattern)
         scripts.add(MilaUserScript(
             UUID.randomUUID().toString(),
             if (privateMode) "private" else activeProfileId,
             name.ifBlank { "New script" },
-            match.ifBlank { "*://*/*" },
-            source, enabled, allowPrivate
+            scopedPattern,
+            source,
+            enabled = enabled && canEnable,
+            allowPrivate = allowPrivate
         ))
         persistScripts()
     }
 
     fun updateUserScript(item: MilaUserScript) {
-        val index = scripts.indexOfFirst { it.id == item.id }
-        if (index >= 0) scripts[index] = item
+        val safeItem = item.copy(
+            matchPattern = item.matchPattern.trim(),
+            enabled = item.enabled && isValidUserScriptMatchPattern(item.matchPattern)
+        )
+        val index = scripts.indexOfFirst { it.id == safeItem.id }
+        if (index >= 0) scripts[index] = safeItem
         persistScripts()
     }
 
@@ -987,9 +995,9 @@ class BrowserController(
         scriptEditorId = item?.id
         isScriptEditorOpen = true
         scriptDraftName = item?.name.orEmpty()
-        scriptDraftMatch = item?.matchPattern ?: "*://*/*"
+        scriptDraftMatch = item?.matchPattern.orEmpty()
         scriptDraftCode = item?.source.orEmpty()
-        scriptDraftEnabled = item?.enabled ?: true
+        scriptDraftEnabled = item?.enabled ?: false
         scriptDraftAllowPrivate = item?.allowPrivate ?: false
         screen = MilaScreen.SCRIPTS
     }
@@ -997,6 +1005,11 @@ class BrowserController(
     fun saveScriptDraft() {
         if (scriptDraftCode.isBlank()) {
             toastText = "Add JavaScript before saving"
+            return
+        }
+        if (!isValidUserScriptMatchPattern(scriptDraftMatch)) {
+            scriptDraftEnabled = false
+            toastText = "Add a valid HTTP or HTTPS site match pattern before saving"
             return
         }
         val id = scriptEditorId
@@ -1025,8 +1038,8 @@ class BrowserController(
             toastText = "JavaScript file is larger than 512 KB"
             return
         }
-        addUserScript(fileName.substringBeforeLast('.', fileName), "*://*/*", content)
-        toastText = "Imported"
+        addUserScript(fileName.substringBeforeLast('.', fileName), "", content, enabled = false)
+        toastText = "Imported disabled. Edit the script to choose the sites where it can run."
     }
 
     private fun applyScripts(view: WebView, url: String, profileId: String) {

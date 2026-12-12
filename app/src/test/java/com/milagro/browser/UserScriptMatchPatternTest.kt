@@ -39,4 +39,20 @@ class UserScriptMatchPatternTest {
         assertFalse(matchesUserScriptPattern("://broken", "https://example.com/"))
         assertFalse(matchesUserScriptPattern("*://example.com/*", "not a URL"))
     }
+
+    @Test
+    fun explicitSiteScopeIsRequiredAndValidated() {
+        assertTrue(isValidUserScriptMatchPattern("https://example.com/*"))
+        assertTrue(isValidUserScriptMatchPattern("*://*.example.com/account/*"))
+        assertTrue(isValidUserScriptMatchPattern("http://127.0.0.1/*"))
+        assertTrue(isValidUserScriptMatchPattern("*://*/*"))
+
+        assertFalse(isValidUserScriptMatchPattern(""))
+        assertFalse(isValidUserScriptMatchPattern("   "))
+        assertFalse(isValidUserScriptMatchPattern("file:///*"))
+        assertFalse(isValidUserScriptMatchPattern("ftp://example.com/*"))
+        assertFalse(isValidUserScriptMatchPattern("://broken"))
+        assertFalse(isValidUserScriptMatchPattern("https://user@example.com/*"))
+        assertFalse(isValidUserScriptMatchPattern("https://example.com:8443/*"))
+    }
 }

@@ -454,14 +454,29 @@ dump_ui /sdcard/mila-script-editor.xml "$OUT/script-editor.xml"
 grep -q 'JavaScript' "$OUT/script-editor.xml"
 adb shell screencap -p /sdcard/mila-script-editor.png
 adb pull /sdcard/mila-script-editor.png "$OUT/script-editor.png" >/dev/null
-center="$(find_center "$OUT/script-editor.xml" text "JavaScript")"
+center="$(find_center "$OUT/script-editor.xml" text "Match pattern")"
+read -r mx my <<< "$center"
+adb shell input tap "$mx" "$my"
+adb shell input text 'http://127.0.0.1/*'
+adb shell input keyevent 4
+sleep 1
+dump_ui "/data/local/tmp/mila-script-editor-pattern.xml" "$OUT/script-editor-pattern.xml"
+center="$(find_center "$OUT/script-editor-pattern.xml" text "JavaScript")"
 read -r jx jy <<< "$center"
 adb shell input tap "$jx" "$jy"
 adb shell input text 'document.body.innerHTML=12345'
 adb shell input keyevent 4
 sleep 1
-dump_ui /sdcard/mila-script-editor-ready.xml "$OUT/script-editor-ready.xml"
-tap_node "$OUT/script-editor-ready.xml" text "Save script"
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+sleep 1
+dump_ui /data/local/tmp/mila-script-editor-ready.xml "$OUT/script-editor-ready.xml"
+tap_node "$OUT/script-editor-ready.xml" text "Enabled"
+sleep 1
+dump_ui "/data/local/tmp/mila-script-editor-enabled.xml" "$OUT/script-editor-enabled.xml"
+tap_node "$OUT/script-editor-enabled.xml" text "Save script"
 sleep 2
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/userscript-target.html' >/dev/null
 wait_for_saved_url "userscript-target.html" "userscript-target"

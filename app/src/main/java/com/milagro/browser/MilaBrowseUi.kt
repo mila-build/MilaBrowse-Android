@@ -1045,9 +1045,16 @@ private fun ScriptsScreen(controller: BrowserController) {
                 )
                 OutlinedTextField(
                     value = controller.scriptDraftMatch,
-                    onValueChange = { controller.scriptDraftMatch = it },
+                    onValueChange = {
+                        controller.scriptDraftMatch = it
+                        if (!isValidUserScriptMatchPattern(it)) controller.scriptDraftEnabled = false
+                    },
                     label = { Text("Match pattern") },
-                    supportingText = { Text("Examples: *://example.com/* or *://*.example.com/*") },
+                    supportingText = {
+                        Text("Required. Use https://example.com/* or *://*.example.com/*. The all-sites pattern must be chosen explicitly.")
+                    },
+                    isError = controller.scriptDraftMatch.isNotBlank() &&
+                        !isValidUserScriptMatchPattern(controller.scriptDraftMatch),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1060,7 +1067,14 @@ private fun ScriptsScreen(controller: BrowserController) {
                     maxLines = 30,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 )
-                SettingSwitch("Enabled", null, controller.scriptDraftEnabled, onChange = { controller.scriptDraftEnabled = it })
+                val scriptPatternValid = isValidUserScriptMatchPattern(controller.scriptDraftMatch)
+                SettingSwitch(
+                    "Enabled",
+                    if (scriptPatternValid) null else "Choose a valid site match pattern first",
+                    controller.scriptDraftEnabled,
+                    enabled = scriptPatternValid,
+                    onChange = { controller.scriptDraftEnabled = it }
+                )
                 SettingSwitch(
                     "Allow in Private Mode",
                     null,
@@ -1107,9 +1121,21 @@ private fun ScriptsScreen(controller: BrowserController) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
                                             Text(script.name, fontWeight = FontWeight.SemiBold)
-                                            Text(script.matchPattern, fontSize = 11.sp, color = MilaMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            val scopeValid = isValidUserScriptMatchPattern(script.matchPattern)
+                                            Text(
+                                                if (scopeValid) script.matchPattern else "No site scope — edit before enabling",
+                                                fontSize = 11.sp,
+                                                color = MilaMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
-                                        Switch(checked = script.enabled, onCheckedChange = { controller.updateUserScript(script.copy(enabled = it)) })
+                                        val scopeValid = isValidUserScriptMatchPattern(script.matchPattern)
+                                        Switch(
+                                            checked = script.enabled && scopeValid,
+                                            enabled = scopeValid,
+                                            onCheckedChange = { controller.updateUserScript(script.copy(enabled = it)) }
+                                        )
                                     }
                                     Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                                         TextButton(onClick = { controller.openScriptEditor(script) }) { Icon(Icons.Default.Edit, null); Text("Edit") }
