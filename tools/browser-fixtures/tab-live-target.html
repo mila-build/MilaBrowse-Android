@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tab state check</title>
+</head>
+<body>
+  <main>
+    <h1 id="state">TAB_STATE_PENDING</h1>
+    <p>This page changes its title token only when its document is created.</p>
+  </main>
+  <script>
+    (function () {
+      const token = "TAB_STATE_" + Date.now();
+      document.title = token;
+      document.getElementById("state").textContent = token;
+    })();
+  </script>
+</body>
+</html>

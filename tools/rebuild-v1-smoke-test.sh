@@ -575,11 +575,19 @@ wait_for_focused_edit_text_exact "$search_url" "address-entered"
 adb shell input keyevent 66
 wait_for_saved_url "search-target.html" "render-target"
 wait_for_ui_text "WEBSITE_CONTENT_RENDERED" "search-rendered"
-dump_ui "/data/local/tmp/mila-title-toolbar.xml" "$OUT/title-toolbar.xml"
-grep -Fq 'Mila Browser Render Check' "$OUT/title-toolbar.xml" || {
+title_visible=false
+for attempt in 1 2 3 4 5 6 7 8; do
+  dump_ui "/data/local/tmp/mila-title-toolbar.xml" "$OUT/title-toolbar.xml"
+  if grep -Fq 'Mila Browser Render Check' "$OUT/title-toolbar.xml"; then
+    title_visible=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$title_visible" != true ]]; then
   echo "Address bar is not displaying the committed page title."
   exit 1
-}
+fi
 
 # DOM accessibility may become visible before Chromium has committed a frame
 # to the Android surface. Wait for the app visual-state callback before taking
@@ -647,6 +655,15 @@ adb shell input keyevent 4
 sleep 1
 
 echo "[5/10] Verify tab switching preserves live pages and profile menu stays anchored"
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/tab-live-target.html' >/dev/null
+wait_for_saved_url "tab-live-target.html" "tab-live-target"
+wait_for_ui_text "TAB_STATE_" "tab-live-target"
+dump_ui "/data/local/tmp/mila-tab-live-initial.xml" "$OUT/tab-live-initial.xml"
+live_tab_state="$(grep -o 'TAB_STATE_[0-9][0-9]*' "$OUT/tab-live-initial.xml" | head -n 1)"
+if [[ -z "$live_tab_state" ]]; then
+  echo "Tab live-state fixture did not expose its state token."
+  exit 1
+fi
 open_tabs_from_toolbar "tabs-first"
 cp "$OUT/tabs-first-tabs.xml" "$OUT/tabs-1.xml"
 for attempt in 1 2; do
@@ -676,6 +693,19 @@ print("Tab preview column centers:",columns)
 if len(columns)<2:
     raise SystemExit("Tab previews are not arranged in two visible columns.")
 PY
+grep -Fq "$live_tab_state" "$OUT/tabs-1.xml" || {
+  echo "The original live tab is missing from the tab grid."
+  exit 1
+}
+tap_node "$OUT/tabs-1.xml" text "$live_tab_state"
+sleep 3
+dump_ui "/data/local/tmp/mila-tab-live-restored.xml" "$OUT/tab-live-restored.xml"
+grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
+  echo "Switching back to a tab recreated its WebView or reloaded its document."
+  exit 1
+}
+open_tabs_from_toolbar "tabs-final"
+cp "$OUT/tabs-final-tabs.xml" "$OUT/tabs-1.xml"
 tap_node "$OUT/tabs-1.xml" desc "Done"
 sleep 1
 # Profile selection is a compact anchored dropdown on the browser toolbar,
