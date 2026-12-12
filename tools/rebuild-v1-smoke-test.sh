@@ -399,7 +399,7 @@ open_tabs_manager() {
   dump_ui "/data/local/tmp/mila-tabs-manager.xml" "$OUT/tabs-manager.xml"
 }
 
-open_profile_menu() {
+${helper}open_profile_menu() {
   dump_ui "/data/local/tmp/mila-profile-toolbar.xml" "$OUT/profile-toolbar.xml"
   tap_node "$OUT/profile-toolbar.xml" desc "Profiles"
   sleep 1
@@ -656,7 +656,7 @@ tap_node "$OUT/search-toolbar-ready.xml" text "Mila Browser Render Check"
 adb shell input keyevent 4
 sleep 1
 dump_ui "/sdcard/mila-search-toolbar-warm.xml" "$OUT/search-toolbar-warm.xml"
-tap_node "$OUT/search-toolbar-warm.xml" text "$search_url"
+tap_node "$OUT/search-toolbar-warm.xml" text "Mila Browser Render Check"
 {
   echo "Warm address-editor keyboard activation (same editor):"
   wait_for_keyboard_visible 5000
@@ -754,9 +754,7 @@ if grep -Fq 'content-desc="Tabs"' "$OUT/profile-toolbar-check.xml"; then
   exit 1
 fi
 echo "[6/10] Verify Settings contains visual customizations and toolbar controls"
-open_tools_menu
-tap_node "$OUT/tools-menu.xml" text "Settings"
-sleep 2
+tap_tools_item "Settings"
 dump_ui "/data/local/tmp/mila-settings.xml" "$OUT/settings.xml"
 grep -Fq 'Settings' "$OUT/settings.xml"
 for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "JavaScript" "Pop-up windows" "Load images" "Page text size" "Dark appearance" "Customizations" "Dynamic palette" "Toolbar size" "Back button" "Refresh button" "Profile button" "Bookmark button" "Security icon" "Address search button" "Tab previews" "Confirm closing tabs"; do
@@ -784,9 +782,7 @@ sleep 1
 
 
 echo "[7/10] Verify User Script write/editor screen"
-open_tools_menu
-tap_node "$OUT/tools-menu.xml" text "User scripts"
-sleep 2
+tap_tools_item "User scripts"
 dump_ui /sdcard/mila-scripts.xml "$OUT/scripts.xml"
 tap_node "$OUT/scripts.xml" text "Write"
 sleep 2
