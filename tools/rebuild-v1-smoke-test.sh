@@ -824,6 +824,7 @@ tap_node "$OUT/personal-tools-download.xml" text "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-personal-downloads-after-private.xml" "$OUT/personal-downloads-after-private.xml"
 personal_download_count="$(grep -o 'mila-download-test.txt' "$OUT/personal-downloads-after-private.xml" | wc -l | tr -d ' ')"
+echo "Personal sees $personal_download_count shared download records after Private Mode closes."
 if (( personal_download_count < 2 )); then
   echo "Personal cannot see both records after the private process closes."
   echo "Visible matching records: $personal_download_count"
