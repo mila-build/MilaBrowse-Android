@@ -567,6 +567,12 @@ grep -q 'mila-download-test.txt' "$OUT/downloads-personal.xml" || {
   echo "The downloaded file is missing from the app-wide Downloads screen."
   exit 1
 }
+# The download event opens Downloads immediately; return to the browser before
+# using the toolbar's Tabs action to switch profiles.
+tap_node "$OUT/downloads-personal.xml" desc "Back"
+sleep 1
+dump_ui /sdcard/mila-browser-after-download.xml "$OUT/browser-after-download.xml"
+grep -q 'Tools' "$OUT/browser-after-download.xml"
 if [[ "$PROFILE_CREATED" == true ]]; then
   # Switch to the second profile and verify it reads the same queue.
   adb shell input tap 849 138
