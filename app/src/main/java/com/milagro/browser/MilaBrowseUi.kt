@@ -468,11 +468,12 @@ private fun ProfileMenuButton(controller: BrowserController) {
 @Composable
 private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
-    val displayedTitle = if (tab.url == "about:blank") "" else tab.title.ifBlank { "" }
+    val isNewTab = tab.url == "about:blank"
+    val displayedTitle = if (isNewTab) "Mila Browse" else tab.title.ifBlank { "" }
     val queryState = rememberTextFieldState(initialText = displayedTitle)
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(tab.id, tab.title, tab.url) {
-        val title = if (tab.url == "about:blank") "" else tab.title.ifBlank { "" }
+        val title = if (tab.url == "about:blank") "Mila Browse" else tab.title.ifBlank { "" }
         if (queryState.text.toString() != title) queryState.setTextAndPlaceCursorAtEnd(title)
     }
     val compactToolbar = controller.toolbarDensity == "Compact"
@@ -498,7 +499,7 @@ private fun AddressToolbar(controller: BrowserController) {
                 Modifier.padding(start = 10.dp, end = 3.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (controller.toolbarSecurityIconVisible) {
+                if (controller.toolbarSecurityIconVisible && !isNewTab) {
                     Icon(
                         if (tab.url.startsWith("https://")) Icons.Default.Lock else Icons.Default.Web,
                         null,
@@ -506,36 +507,45 @@ private fun AddressToolbar(controller: BrowserController) {
                         modifier = Modifier.size(16.dp)
                     )
                 }
-                BasicTextField(
-                    state = queryState,
-                    modifier = Modifier.weight(1f).padding(horizontal = 7.dp)
-                        .heightIn(min = if (compactToolbar) 34.dp else 42.dp)
-                        .onFocusChanged { focus ->
-                            if (focus.isFocused && tab.url != "about:blank") {
-                                queryState.setTextAndPlaceCursorAtEnd(tab.url)
-                            } else if (!focus.isFocused) {
-                                queryState.setTextAndPlaceCursorAtEnd(displayedTitle)
-                            }
+                if (isNewTab) {
+                    Text(
+                        "Mila Browse",
+                        modifier = Modifier.weight(1f).padding(horizontal = 7.dp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp
+                    )
+                } else {
+                    BasicTextField(
+                        state = queryState,
+                        modifier = Modifier.weight(1f).padding(horizontal = 7.dp)
+                            .heightIn(min = if (compactToolbar) 34.dp else 42.dp)
+                            .onFocusChanged { focus ->
+                                if (focus.isFocused) {
+                                    queryState.setTextAndPlaceCursorAtEnd(tab.url)
+                                } else {
+                                    queryState.setTextAndPlaceCursorAtEnd(displayedTitle)
+                                }
+                            },
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                        keyboardOptions = KeyboardOptions(
+                            autoCorrectEnabled = false,
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Go
+                        ),
+                        onKeyboardAction = {
+                            controller.navigate(queryState.text.toString())
+                            keyboard?.hide()
                         },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                    keyboardOptions = KeyboardOptions(
-                        autoCorrectEnabled = false,
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = ImeAction.Go
-                    ),
-                    onKeyboardAction = {
-                        controller.navigate(queryState.text.toString())
-                        keyboard?.hide()
-                    },
-                    decorator = { innerTextField ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (queryState.text.isEmpty()) Text("Search or enter address", color = MilaMuted, fontSize = 13.sp)
-                            innerTextField()
+                        decorator = { innerTextField ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                innerTextField()
+                            }
                         }
-                    }
-                )
-                if (controller.toolbarSearchButtonVisible) {
+                    )
+                }
+                if (controller.toolbarSearchButtonVisible && !isNewTab) {
                     IconButton(
                         modifier = Modifier.size(34.dp),
                         onClick = {
