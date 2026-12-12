@@ -191,7 +191,7 @@ class BrowserController(
         if (privateMode) emptyList() else historyForProfile(history, activeProfileId)
 
     /** One app-wide Downloads queue. Private entries are kept in-memory only. */
-    fun downloadsForApp(): List<MilaDownload> = downloadsForApp(downloads)
+    fun downloadsForApp(): List<MilaDownload> = appWideDownloads(downloads)
 
     fun navigateToScreen(target: MilaScreen) {
         if (!privateMode && target == MilaScreen.TABS && showTabPreviews) {
