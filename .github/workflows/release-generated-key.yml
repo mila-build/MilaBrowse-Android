@@ -10,7 +10,6 @@ on:
       - "gradlew"
       - "gradle/wrapper/**"
       - "tools/rebuild-v1-smoke-test.sh"
-      - ".github/workflows/release-generated-key.yml"
 
 permissions:
   contents: write
@@ -32,7 +31,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          artifact_ids="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false and (.name == "MilaBrowse-v0.43.0-owner-signing-recovery" or .name == "MilaBrowse-v0.43.0-owner-signing-recovery-corrected")) | .id')"
+          artifact_ids="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false and (.name == "MilaBrowse-v0.43.0-owner-signing-recovery" or .name == "MilaBrowse-v0.43.0-owner-signing-recovery-corrected" or .name == "MilaBrowse-new-release-signing-key-backup")) | .id')"
           if [[ -n "$artifact_ids" ]]; then
             while IFS= read -r artifact_id; do
               [[ -z "$artifact_id" ]] || gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/$artifact_id"
@@ -160,16 +159,14 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
           test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
 
-      - name: Restore or generate persistent private signing identity
+      - name: Restore persistent signing identity from encrypted Actions secret
         env:
-          GH_TOKEN: ${{ github.token }}
+          MILA_SIGNING_RECOVERY_B64: ${{ secrets.MILA_RELEASE_SIGNING_RECOVERY_B64 }}
         shell: bash
         run: |
           set -euo pipefail
-          PRIVATE_KEY_TAG="mila-private-signing-v0.43.0"
-          RECOVERY_ASSET="MilaBrowse-v0.43.0-private-signing-recovery.zip"
           KEY_DIR="$RUNNER_TEMP/mila-signing"
-          RECOVERY_ZIP="$KEY_DIR/$RECOVERY_ASSET"
+          RECOVERY_ZIP="$KEY_DIR/MilaBrowse-v0.43.0-private-signing-recovery.zip"
           KEYSTORE="$KEY_DIR/MilaBrowse-v0.43.0-signing-key.p12"
           PASSWORD_FILE="$KEY_DIR/KEYSTORE_PASSWORD.txt"
           ALIAS_FILE="$KEY_DIR/KEY_ALIAS.txt"
@@ -177,15 +174,14 @@ jobs:
           KEY_ALIAS="mila-release-v0430"
           mkdir -p "$KEY_DIR" release-output
 
-          if gh release view "$PRIVATE_KEY_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$PRIVATE_KEY_TAG" --jq '.assets[].name' | grep -Fqx "$RECOVERY_ASSET"; then
-            echo "Restoring the existing private signing identity."
-            gh release download "$PRIVATE_KEY_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$RECOVERY_ASSET" --dir "$KEY_DIR"
-            unzip -q "$RECOVERY_ZIP" -d "$KEY_DIR"
-            rm -f "$RECOVERY_ZIP"
-          else
-            echo "::error::The existing Mila Browse signing recovery asset is missing. Refusing to generate a different signing identity for an update release."
+          if [[ -z "${MILA_SIGNING_RECOVERY_B64:-}" ]]; then
+            echo "::error::MILA_RELEASE_SIGNING_RECOVERY_B64 is missing. Refusing to create a different signing identity."
             exit 1
           fi
+          printf '%s' "$MILA_SIGNING_RECOVERY_B64" | base64 --decode > "$RECOVERY_ZIP"
+          unset MILA_SIGNING_RECOVERY_B64
+          unzip -q "$RECOVERY_ZIP" -d "$KEY_DIR"
+          rm -f "$RECOVERY_ZIP"
 
           test -s "$KEYSTORE" && test -s "$PASSWORD_FILE" && test -s "$ALIAS_FILE"
           KEY_PASSWORD="$(cat "$PASSWORD_FILE")"
