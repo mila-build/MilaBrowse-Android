@@ -172,16 +172,16 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val accent = softenAccent(baseAccent, accentSoftening)
     // The selected profile palette must be visible across the app even when
     // Dynamic palette is off; that toggle increases surface tint, not accent use.
-    val lightVariant = blendColor(Color(0xFFF1F4F2), accent, if (controller.dynamicPalette) 0.18f else 0.08f)
-    val darkVariant = blendColor(Color(0xFF252D29), accent, if (controller.dynamicPalette) 0.24f else 0.12f)
-    val lightBackground = blendColor(MilaBackground, accent, if (controller.dynamicPalette) 0.06f else 0.025f)
-    val darkBackground = blendColor(Color(0xFF111512), accent, if (controller.dynamicPalette) 0.06f else 0.025f)
+    val lightVariant = blendColor(Color(0xFFF1F4F2), accent, if (controller.dynamicPalette) 0.22f else 0.13f)
+    val darkVariant = blendColor(Color(0xFF252D29), accent, if (controller.dynamicPalette) 0.28f else 0.16f)
+    val lightBackground = blendColor(MilaBackground, accent, if (controller.dynamicPalette) 0.095f else 0.055f)
+    val darkBackground = blendColor(Color(0xFF111512), accent, if (controller.dynamicPalette) 0.10f else 0.06f)
     val scheme = if (controller.darkMode) {
         darkColorScheme(
             primary = accent,
             secondary = accent,
             background = darkBackground,
-            surface = blendColor(Color(0xFF1B211E), accent, if (controller.dynamicPalette) 0.10f else 0.04f),
+            surface = blendColor(Color(0xFF1B211E), accent, if (controller.dynamicPalette) 0.14f else 0.075f),
             surfaceVariant = darkVariant,
             onPrimary = Color.White,
             onSurface = Color(0xFFEAF0EC),
@@ -192,7 +192,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             primary = accent,
             secondary = accent,
             background = lightBackground,
-            surface = blendColor(MilaSurface, accent, if (controller.dynamicPalette) 0.04f else 0.015f),
+            surface = blendColor(MilaSurface, accent, if (controller.dynamicPalette) 0.08f else 0.045f),
             surfaceVariant = lightVariant,
             onPrimary = Color.White,
             onSurface = MilaText,
