@@ -229,7 +229,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             ) {
                 when (controller.screen) {
                     MilaScreen.BROWSER -> BrowserScreen(controller)
-                    MilaScreen.TOOLS -> ToolsScreen(controller)
+                    MilaScreen.TOOLS -> BrowserScreen(controller)
                     MilaScreen.TABS -> TabsScreen(controller)
                     // Profile management now lives in the anchored toolbar dropdown.
                     MilaScreen.PROFILES -> BrowserScreen(controller)
