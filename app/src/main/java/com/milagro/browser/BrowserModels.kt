@@ -34,7 +34,7 @@ internal fun downloadsForProfile(items: List<MilaDownload>, profileId: String): 
     items.filter { it.profileId == profileId }
 
 internal fun profileDownloadDirectoryName(profileId: String): String =
-    profileId.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "profile" }
+    profileId.replace(Regex("[^A-Za-z0-9_-]"), "_").trim().trim('.').take(80).ifBlank { "profile" }
 
 internal fun safeDownloadFileName(rawName: String?): String {
     val normalizedName = rawName.orEmpty().replace(92.toChar(), '/')

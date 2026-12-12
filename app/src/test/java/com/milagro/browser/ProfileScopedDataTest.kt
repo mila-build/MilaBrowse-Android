@@ -39,6 +39,8 @@ class ProfileScopedDataTest {
         assertEquals("personal", profileDownloadDirectoryName("personal"))
         assertEquals("private", profileDownloadDirectoryName("private"))
         assertEquals("profile_bad_id", profileDownloadDirectoryName("profile/bad id"))
+        assertEquals("profile", profileDownloadDirectoryName(".."))
+        assertEquals("profile", profileDownloadDirectoryName("..."))
     }
 
     @Test
