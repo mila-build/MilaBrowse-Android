@@ -824,39 +824,26 @@ sleep 3
 dump_ui /sdcard/mila-popup-return.xml "$OUT/popup-return.xml"
 grep -q 'Open authentication popup' "$OUT/popup-return.xml"
 
-# Seed the Personal profile's cookie and localStorage before comparing other stores.
-if [[ "$PROFILE_CREATED" == true ]]; then
-  adb shell input tap 849 138
-  sleep 2
-  dump_ui /sdcard/mila-tabs-personal-seed.xml "$OUT/tabs-personal-seed.xml"
-  tap_node "$OUT/tabs-personal-seed.xml" text "Personal"
-  sleep 1
-  dump_ui /sdcard/mila-tabs-personal-seed-new.xml "$OUT/tabs-personal-seed-new.xml"
-  tap_node "$OUT/tabs-personal-seed-new.xml" desc "New tab"
-  sleep 2
-  dump_ui /sdcard/mila-personal-seed-home.xml "$OUT/personal-seed-home.xml"
-  center="$(find_center "$OUT/personal-seed-home.xml" text "Search or enter address")"
-  read -r seed_x seed_y <<< "$center"
-  adb shell input tap "$seed_x" "$seed_y"
-  type_text_in_chunks 'http://127.0.0.1:8765/storage-set.html'
-  adb shell input keyevent 66
-else
-  start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/storage-set.html' >/dev/null
-fi
+# Seed Personal's profile store and prove a second profile cannot see it.
+switch_profile_from_toolbar "profile-before-seed" "Personal"
+open_tabs_from_toolbar "tabs-personal-seed"
+tap_node "$OUT/tabs-personal-seed-tabs.xml" desc "New tab"
+sleep 2
+dump_ui "/data/local/tmp/mila-personal-seed-home.xml" "$OUT/personal-seed-home.xml"
+center="$(find_center "$OUT/personal-seed-home.xml" text "Search or enter address")"
+read -r seed_x seed_y <<< "$center"
+adb shell input tap "$seed_x" "$seed_y"
+type_text_in_chunks 'http://127.0.0.1:8765/storage-set.html'
+adb shell input keyevent 66
 wait_for_saved_url "storage-set.html" "personal-storage"
 wait_for_ui_text "PERSONAL_STORAGE_READY" "personal-storage"
 
-# A separately created profile must not see the seeded Personal cookies or localStorage.
 if [[ "$PROFILE_CREATED" == true ]]; then
-  adb shell input tap 849 138
+  switch_profile_from_toolbar "switch-qa-profile" "QAProfile"
+  open_tabs_from_toolbar "tabs-qa-profile"
+  tap_node "$OUT/tabs-qa-profile-tabs.xml" desc "New tab"
   sleep 2
-  dump_ui /sdcard/mila-tabs-qa-profile.xml "$OUT/tabs-qa-profile.xml"
-  tap_node "$OUT/tabs-qa-profile.xml" text "QAProfile"
-  sleep 1
-  dump_ui /sdcard/mila-tabs-qa-new.xml "$OUT/tabs-qa-new.xml"
-  tap_node "$OUT/tabs-qa-new.xml" desc "New tab"
-  sleep 2
-  dump_ui /sdcard/mila-qa-profile-home.xml "$OUT/qa-profile-home.xml"
+  dump_ui "/data/local/tmp/mila-qa-profile-home.xml" "$OUT/qa-profile-home.xml"
   center="$(find_center "$OUT/qa-profile-home.xml" text "Search or enter address")"
   read -r qa_x qa_y <<< "$center"
   adb shell input tap "$qa_x" "$qa_y"
@@ -864,16 +851,11 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   adb shell input keyevent 66
   wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "named-profile-storage"
 
-  # Return to Personal and prove its data was not disturbed by the other profile.
-  adb shell input tap 849 138
+  switch_profile_from_toolbar "switch-personal-check" "Personal"
+  open_tabs_from_toolbar "tabs-personal-check"
+  tap_node "$OUT/tabs-personal-check-tabs.xml" desc "New tab"
   sleep 2
-  dump_ui /sdcard/mila-tabs-personal-check.xml "$OUT/tabs-personal-check.xml"
-  tap_node "$OUT/tabs-personal-check.xml" text "Personal"
-  sleep 1
-  dump_ui /sdcard/mila-tabs-personal-check-new.xml "$OUT/tabs-personal-check-new.xml"
-  tap_node "$OUT/tabs-personal-check-new.xml" desc "New tab"
-  sleep 2
-  dump_ui /sdcard/mila-personal-check-home.xml "$OUT/personal-check-home.xml"
+  dump_ui "/data/local/tmp/mila-personal-check-home.xml" "$OUT/personal-check-home.xml"
   center="$(find_center "$OUT/personal-check-home.xml" text "Search or enter address")"
   read -r owner_x owner_y <<< "$center"
   adb shell input tap "$owner_x" "$owner_y"
@@ -894,26 +876,14 @@ grep -q 'mila-download-test.txt' "$OUT/downloads-personal.xml" || {
   echo "The downloaded file is missing from the app-wide Downloads screen."
   exit 1
 }
-# The download event opens Downloads immediately; return to the browser before
-# using the toolbar's Tabs action to switch profiles.
 tap_node "$OUT/downloads-personal.xml" desc "Back"
 sleep 1
 dump_ui /sdcard/mila-browser-after-download.xml "$OUT/browser-after-download.xml"
-grep -q 'Tools' "$OUT/browser-after-download.xml"
+grep -q 'More options' "$OUT/browser-after-download.xml"
 if [[ "$PROFILE_CREATED" == true ]]; then
-  # Switch to the second profile and verify it reads the same queue.
-  adb shell input tap 849 138
-  sleep 2
-  dump_ui /sdcard/mila-tabs-download-qa.xml "$OUT/tabs-download-qa.xml"
-  tap_node "$OUT/tabs-download-qa.xml" text "QAProfile"
-  sleep 2
-  dump_ui /sdcard/mila-tabs-download-qa-active.xml "$OUT/tabs-download-qa-active.xml"
-  tap_node "$OUT/tabs-download-qa-active.xml" desc "Done"
-  sleep 1
-  adb shell input tap 992 138
-  sleep 2
-  dump_ui /sdcard/mila-tools-download-qa.xml "$OUT/tools-download-qa.xml"
-  tap_node "$OUT/tools-download-qa.xml" text "Downloads"
+  switch_profile_from_toolbar "switch-qa-download" "QAProfile"
+  open_more_menu "more-download-qa"
+  tap_node "$OUT/more-download-qa-more.xml" text "Downloads"
   sleep 2
   dump_ui /sdcard/mila-downloads-qa.xml "$OUT/downloads-qa.xml"
   grep -q 'mila-download-test.txt' "$OUT/downloads-qa.xml" || {
@@ -922,37 +892,22 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   }
   tap_node "$OUT/downloads-qa.xml" desc "Back"
   sleep 1
-  adb shell input tap 849 138
-  sleep 2
-  dump_ui /sdcard/mila-tabs-download-personal.xml "$OUT/tabs-download-personal.xml"
-  tap_node "$OUT/tabs-download-personal.xml" text "Personal"
-  sleep 1
-  dump_ui /sdcard/mila-tabs-download-personal-active.xml "$OUT/tabs-download-personal-active.xml"
-  tap_node "$OUT/tabs-download-personal-active.xml" desc "Done"
-  sleep 1
+  switch_profile_from_toolbar "switch-personal-download" "Personal"
 fi
 
-# Open the single Tools hub through its accessible toolbar action.
-dump_ui "/data/local/tmp/mila-personal-tools-toolbar.xml" "$OUT/personal-tools-toolbar.xml"
-tap_node "$OUT/personal-tools-toolbar.xml" desc "Tools"
-sleep 2
-display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
-display_width="${display_size%x*}"
-display_height="${display_size#*x}"
-private_actions_visible=false
-for attempt in 1 2 3 4 5 6; do
-  dump_ui "/data/local/tmp/mila-private-tools.xml" "$OUT/private-tools.xml"
-  if grep -q 'Private browsing' "$OUT/private-tools.xml"; then
-    private_actions_visible=true
+# Snapshot Personal's existing thumbnails before opening Private Mode.
+private_preview_before=""
+for attempt in 1 2 3 4; do
+  private_preview_before="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+  sleep 1
+  private_preview_stable="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+  if [[ "$private_preview_before" == "$private_preview_stable" ]]; then
+    private_preview_before="$private_preview_stable"
     break
   fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 1
+  private_preview_before="$private_preview_stable"
 done
-if [[ "$private_actions_visible" != true ]]; then
-  echo "Private browsing action did not appear in Tools."
-  exit 1
-fi
+open_private_mode_from_personal
 private_preview_before=""
 for attempt in 1 2 3 4; do
   private_preview_before="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
