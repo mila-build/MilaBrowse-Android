@@ -797,7 +797,7 @@ dump_ui /sdcard/mila-private-close-toolbar.xml "$OUT/private-close-toolbar.xml"
 tap_node "$OUT/private-close-toolbar.xml" desc "Close private mode"
 sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
-printf 'After explicit private close: %s\\n' "$owner_top"
+printf 'After explicit private close: %s\n' "$owner_top"
 grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
 
 # The main process must still see both the Personal and private-session records.
@@ -831,9 +831,6 @@ if (( personal_download_count < 2 )); then
 fi
 tap_node "$OUT/personal-downloads-after-private.xml" desc "Back"
 sleep 2
-printf 'After explicit private close: %s\n' "$owner_top"
-grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
-
 # Re-enter Private Mode as a brand-new activity/process session. The startup wipe
 # must run before the initial WebView is created and leave the previous seed absent.
 start_activity com.milagro.browser/.browser.PrivateBrowserActivity --es start_url 'http://127.0.0.1:8765/storage-check.html' >/dev/null
