@@ -24,6 +24,7 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.View
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -795,11 +796,34 @@ class BrowserController(
                 }
                 if (!privateMode) recordHistory(current, title, tab.profileId)
                 applyScripts(view, current, tab.profileId)
-                if (showTabPreviews && !privateMode) {
-                    view.post {
-                        val latest = tabs.firstOrNull { it.id == tabId }
-                        if (latest != null && webViews[tabId] === view) capturePreview(view, latest)
+
+                // onPageFinished reports navigation completion, not necessarily that
+                // Chromium has committed the corresponding pixels to the WebView surface.
+                // Wait for the WebView visual state before snapshotting tabs and explicitly
+                // request a fresh frame. This avoids storing/carrying a stale blank frame on
+                // newer WebView providers where DOM accessibility can lead surface paint.
+                val visualStateRequestId = android.os.SystemClock.uptimeMillis()
+                view.postVisualStateCallback(visualStateRequestId) {
+                    if (webViews[tabId] !== view) return@postVisualStateCallback
+                    view.invalidate()
+                    if (BuildConfig.DEBUG) {
+                        val provider = WebView.getCurrentWebViewPackage()
+                        Log.d(
+                            "MilaBrowseWebView",
+                            "VISUAL_STATE_READY api=${android.os.Build.VERSION.SDK_INT} provider=${provider?.packageName}/${provider?.versionName} profile=${tab.webProfileName} attached=${view.isAttachedToWindow} shown=${view.isShown} hardware=${view.isHardwareAccelerated} size=${view.width}x${view.height}"
+                        )
                     }
+                    if (showTabPreviews && !privateMode) {
+                        val latest = tabs.firstOrNull { it.id == tabId }
+                        if (latest != null) capturePreview(view, latest)
+                    }
+                }
+                if (BuildConfig.DEBUG) {
+                    val provider = WebView.getCurrentWebViewPackage()
+                    Log.d(
+                        "MilaBrowseWebView",
+                        "PAGE_FINISHED api=${android.os.Build.VERSION.SDK_INT} provider=${provider?.packageName}/${provider?.versionName} multiProfile=${profileIsolationAvailable} profile=${tab.webProfileName} attached=${view.isAttachedToWindow} shown=${view.isShown} hardware=${view.isHardwareAccelerated} size=${view.width}x${view.height} url=$current"
+                    )
                 }
             }
 
