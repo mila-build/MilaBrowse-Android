@@ -144,8 +144,11 @@ class PrivateBrowserActivity : ComponentActivity() {
                 try {
                     cookies.flush()
                     WebStorage.getInstance().deleteAllData()
-                    WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword()
-                    WebViewDatabase.getInstance(this).clearFormData()
+                    val database = WebViewDatabase.getInstance(this)
+                    database.clearHttpAuthUsernamePassword()
+                    database.clearFormData()
+                    database.clearUsernamePassword()
+                    android.webkit.GeolocationPermissions.getInstance().clearAll()
                     completePrivateStartup()
                 } catch (_: Throwable) {
                     failPrivateStartup("Private website data could not be cleared. Close this screen and update Android System WebView before trying again.")
