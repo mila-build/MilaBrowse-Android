@@ -10,6 +10,7 @@ on:
       - "gradlew"
       - "gradle/wrapper/**"
       - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/browser-fixtures/**"
       - ".github/workflows/release-generated-key.yml"
 
 permissions:
