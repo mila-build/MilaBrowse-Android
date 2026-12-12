@@ -1287,6 +1287,14 @@ class BrowserController(
         val tab = activeTab ?: return
         val parsed = Uri.parse(tab.url)
         val host = parsed.host?.takeIf { it.isNotBlank() } ?: return
+        if (!privateMode && !canAccessProfileStorage(
+                profiles.firstOrNull { it.id == tab.profileId },
+                profileIsolationAvailable
+            )
+        ) {
+            toastText = "This profile's isolated storage is unavailable; no other profile's data was changed."
+            return
+        }
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
             toastText = "Full site-data clearing needs an updated Android System WebView"
             return
