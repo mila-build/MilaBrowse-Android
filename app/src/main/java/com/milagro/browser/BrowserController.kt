@@ -613,13 +613,13 @@ class BrowserController(
             return true
         }
         when (screen) {
-            MilaScreen.SCRIPTS -> { screen = MilaScreen.CUSTOMIZATIONS; return true }
+            MilaScreen.SCRIPTS -> { screen = MilaScreen.SETTINGS; return true }
             MilaScreen.TOOLS, MilaScreen.CUSTOMIZATIONS, MilaScreen.SETTINGS,
             MilaScreen.BOOKMARKS, MilaScreen.HISTORY, MilaScreen.DOWNLOADS -> {
                 screen = MilaScreen.BROWSER
                 return true
             }
-            MilaScreen.PROFILES -> { screen = MilaScreen.TABS; return true }
+            MilaScreen.PROFILES -> { screen = MilaScreen.BROWSER; return true }
             MilaScreen.TABS -> { screen = MilaScreen.BROWSER; return true }
             MilaScreen.BROWSER -> Unit
         }
@@ -757,8 +757,8 @@ class BrowserController(
             domStorageEnabled = true
             databaseEnabled = true
             loadsImagesAutomatically = this@BrowserController.imagesEnabled
-            // Automatic script popups remain disabled; explicit user-initiated
-            // target=_blank windows are controlled by the popup preference below.
+            // Both user-gesture and script-created windows follow the user's
+            // Pop-up windows setting; the WebChromeClient routes each into a tab.
             javaScriptCanOpenWindowsAutomatically = this@BrowserController.popupsEnabled
             setSupportMultipleWindows(this@BrowserController.popupsEnabled)
             builtInZoomControls = true
@@ -1785,7 +1785,10 @@ class BrowserController(
 
     fun updatePopupsEnabled(value: Boolean) {
         popupsEnabled = value
-        webViews.values.forEach { it.settings.setSupportMultipleWindows(value) }
+        webViews.values.forEach { view ->
+            view.settings.javaScriptCanOpenWindowsAutomatically = value
+            view.settings.setSupportMultipleWindows(value)
+        }
         persistSetting("popupsEnabled", value)
     }
 
