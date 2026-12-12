@@ -147,12 +147,25 @@ class BrowserController(
             loadProfiles()
             loadTabs()
             loadCollections()
-            if (profiles.isEmpty()) {
-                profiles.add(BrowserProfile("personal", "Personal", 0xFF4285F4.toInt(), "mila_profile_personal", true))
+            if (profiles.none { it.id == "personal" || it.isDefault }) {
+                profiles.add(0, BrowserProfile("personal", "Personal", 0xFF4285F4.toInt(), "mila_profile_personal", true))
             }
-            if (profiles.none { it.id == activeProfileId }) activeProfileId = profiles.first().id
-            if (tabs.isEmpty()) createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
-            if (tabs.none { it.id == activeTabId }) activeTabId = tabs.first().id
+            if (profileIsolationAvailable) {
+                if (profiles.none { it.id == activeProfileId }) activeProfileId = profiles.first().id
+                if (tabs.isEmpty()) createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
+                if (tabs.none { it.id == activeTabId }) activeTabId = tabs.first { it.profileId == activeProfileId }.id
+            } else {
+                // A WebView downgrade must never make Mila open a secondary profile
+                // through the Personal cookie jar. Preserve its saved tabs, but restore
+                // the app into Personal until isolated profiles become available again.
+                val personal = profiles.first { it.id == "personal" || it.isDefault }
+                activeProfileId = personal.id
+                val personalTab = tabs.firstOrNull { it.profileId == personal.id && !it.isPrivate }
+                if (personalTab != null) activeTabId = personalTab.id
+                else {
+                    createTabInternal(personal.id, "about:blank", false, personal.webProfileName)
+                }
+            }
             addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
         }
     }
@@ -352,7 +365,11 @@ class BrowserController(
 
     fun switchProfile(profileId: String) {
         if (privateMode) return
-        if (profiles.none { it.id == profileId }) return
+        val targetProfile = profiles.firstOrNull { it.id == profileId } ?: return
+        if (!canOpenIsolatedProfile(targetProfile, profileIsolationAvailable)) {
+            toastText = "This Android System WebView cannot open isolated profiles. Update WebView and try again."
+            return
+        }
         activeProfileId = profileId
         val existing = tabs.firstOrNull { it.profileId == profileId }
         if (existing != null) activeTabId = existing.id
@@ -443,12 +460,13 @@ class BrowserController(
             try {
                 ProfileStore.getInstance().deleteProfile(profile.webProfileName)
             } catch (_: Throwable) {
-                // AndroidX WebKit refuses deletion while the Profile object is loaded.
-                // Queue removal for the next process start, before any profile is opened.
-                val pending = (prefs.getStringSet("pending_profile_deletes", emptySet()) ?: emptySet()).toMutableSet()
-                pending.add(profile.webProfileName)
-                prefs.edit().putStringSet("pending_profile_deletes", pending).apply()
+                // AndroidX WebKit refuses deletion while a Profile object is still loaded.
+                queueProfileStoreDeletion(profile.webProfileName)
             }
+        } else {
+            // Preserve the deletion request until an installed WebView supports the
+            // ProfileStore API. The data is not reused by Personal in the meantime.
+            queueProfileStoreDeletion(profile.webProfileName)
         }
         if (activeProfileId == id) activeProfileId = profiles.first().id
         if (tabs.none { it.profileId == activeProfileId }) {
@@ -1340,7 +1358,14 @@ class BrowserController(
         toolbarDensity = prefs.getString("toolbarDensity", "Compact") ?: "Compact"
     }
 
+    private fun queueProfileStoreDeletion(name: String) {
+        val pending = (prefs.getStringSet("pending_profile_deletes", emptySet()) ?: emptySet()).toMutableSet()
+        pending.add(name)
+        prefs.edit().putStringSet("pending_profile_deletes", pending).apply()
+    }
+
     private fun deletePendingProfileStores() {
+        if (!profileIsolationAvailable) return
         val pending = (prefs.getStringSet("pending_profile_deletes", emptySet()) ?: emptySet()).toMutableSet()
         if (pending.isEmpty()) return
         val remaining = pending.toMutableSet()
