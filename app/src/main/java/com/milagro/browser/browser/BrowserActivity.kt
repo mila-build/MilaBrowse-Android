@@ -17,7 +17,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.milagro.browser.BrowserController
 import com.milagro.browser.MilaBrowseApp
-import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebViewDatabase
 import androidx.webkit.WebStorageCompat
@@ -121,42 +120,42 @@ class PrivateBrowserActivity : ComponentActivity() {
         // AndroidX deletion API; older supported providers use the legacy cookie and
         // WebStorage APIs, followed by a private-process cache clear before first load.
         privateStartupHandler.postDelayed(privateStartupTimeout, 15_000)
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+            // Legacy WebStorage deletion does not guarantee removal of installed
+            // service workers. Fail closed rather than reuse a dirty private store.
+            failPrivateStartup(
+                "Private browsing requires an updated Android System WebView with complete website-data clearing support, including service workers. Update Android System WebView and try again."
+            )
+            return
+        }
         try {
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
-                WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {
-                    runOnUiThread { completePrivateStartup() }
+            WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {
+                runOnUiThread {
+                    try {
+                        clearPrivateLegacyAuthenticationData()
+                        completePrivateStartup()
+                    } catch (_: Throwable) {
+                        failPrivateStartup(
+                            "Private website authentication data could not be cleared. Update Android System WebView and try again."
+                        )
+                    }
                 }
-            } else {
-                clearPrivateWebsiteDataWithLegacyApis()
             }
         } catch (_: Throwable) {
-            // Some provider builds advertise the API but fail at runtime. Use the
-            // conservative legacy cleanup path before deciding that private browsing
-            // cannot safely start.
-            clearPrivateWebsiteDataWithLegacyApis()
+            // An advertised comprehensive deletion API that fails at runtime is
+            // not safe to replace with the incomplete legacy deletion APIs.
+            failPrivateStartup(
+                "Complete private website-data cleanup could not be verified. Update Android System WebView and try again."
+            )
         }
     }
 
-    private fun clearPrivateWebsiteDataWithLegacyApis() {
-        val cookies = CookieManager.getInstance()
-        try {
-            cookies.removeAllCookies {
-                try {
-                    cookies.flush()
-                    WebStorage.getInstance().deleteAllData()
-                    val database = WebViewDatabase.getInstance(this)
-                    database.clearHttpAuthUsernamePassword()
-                    database.clearFormData()
-                    database.clearUsernamePassword()
-                    android.webkit.GeolocationPermissions.getInstance().clearAll()
-                    completePrivateStartup()
-                } catch (_: Throwable) {
-                    failPrivateStartup("Private website data could not be cleared. Close this screen and update Android System WebView before trying again.")
-                }
-            }
-        } catch (_: Throwable) {
-            failPrivateStartup("Private website data could not be cleared. Close this screen and update Android System WebView before trying again.")
-        }
+    private fun clearPrivateLegacyAuthenticationData() {
+        val database = WebViewDatabase.getInstance(this)
+        database.clearHttpAuthUsernamePassword()
+        database.clearFormData()
+        database.clearUsernamePassword()
+        android.webkit.GeolocationPermissions.getInstance().clearAll()
     }
 
     private fun completePrivateStartup() {

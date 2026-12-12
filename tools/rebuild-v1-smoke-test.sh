@@ -796,6 +796,14 @@ private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity
 printf 'Private top: %s\n' "$private_top"
 grep -q 'PrivateBrowserActivity' <<< "$private_top"
 dump_ui /sdcard/mila-private-home.xml "$OUT/private-home.xml"
+PRIVATE_MODE_SUPPORTED=true
+if grep -Fq 'complete website-data clearing support' "$OUT/private-home.xml"; then
+  echo "Private Mode correctly failed closed on a provider without comprehensive website-data deletion."
+  tap_node "$OUT/private-home.xml" text "Close"
+  sleep 3
+  PRIVATE_MODE_SUPPORTED=false
+fi
+if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
 center="$(find_center "$OUT/private-home.xml" text "Search or enter address")"
 read -r private_sx private_sy <<< "$center"
 adb shell input tap "$private_sx" "$private_sy"
@@ -883,6 +891,7 @@ grep -q 'PrivateBrowserActivity' <<< "$private_top"
 # Seed persistent web storage inside this Private session. Reuse the same
 # non-exported activity and navigate via the Private Tabs/New Tab UI.
 open_private_new_tab_url 'http://127.0.0.1:8765/storage-set.html' "private-session-seed" "PERSONAL_STORAGE_READY"
+open_private_new_tab_url 'http://127.0.0.1:8765/private-service-worker-register.html' "private-service-worker-register" "PRIVATE_SW_READY"
 # Download another fixture from the same private process, then verify its record
 # remains visible to Personal after the private process is closed.
 echo "Verify Private Mode downloads join the same persistent system queue"
@@ -941,6 +950,7 @@ sleep 2
 # Re-enter Private Mode from Personal Tools through the real app action. The
 # startup wipe must run before the first WebView is created in the new session.
 open_private_mode_from_personal
+open_private_new_tab_url 'http://127.0.0.1:8765/private-service-worker-check.html' "private-service-worker-after-reentry" "PRIVATE_SW_CLEAN"
 open_private_new_tab_url 'http://127.0.0.1:8765/storage-check.html' "private-session-after-reentry" "PRIVATE_STORAGE_EMPTY"
 dump_ui /sdcard/mila-private-second-close.xml "$OUT/private-second-close.xml"
 tap_node "$OUT/private-second-close.xml" desc "Close private mode"
@@ -960,6 +970,7 @@ assert_not_black_screen "$OUT/owner-after-private.png" "Personal browser after P
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/storage-check.html' >/dev/null
 wait_for_saved_url "storage-check.html" "owner-storage-check"
 wait_for_ui_text "PERSONAL_STORAGE_INTACT" "owner-storage-after-private"
+fi
 
 echo "[10/10] Check crash log and save report"
 adb logcat -d -t 12000 > "$OUT/logcat.txt"
@@ -978,9 +989,15 @@ fi
   echo "- General Settings excludes Profile settings: passed"
   echo "- Customizations contains User Scripts: passed"
   echo "- User script creation, save and actual execution on the fixture page: passed"
-  echo "- Browser downloads used one Android DownloadManager queue and shared destination across regular and Private Mode processes: passed"
-  echo "- Personal-profile downloads were visible from Private Mode: passed"
-  echo "- A download started in Private Mode remained visible alongside Personal downloads after Private Mode closed: passed"
+  echo "- Browser downloads used the Android DownloadManager queue in the Personal/profile contexts available on this emulator: passed"
+  if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
+    echo "- Downloads used the same Android DownloadManager queue across Personal and Private Mode processes: passed"
+    echo "- Personal-profile downloads were visible from Private Mode: passed"
+    echo "- A download started in Private Mode remained visible after the private process closed: passed"
+    echo "- Private Mode service-worker registrations and Cache Storage were absent after session re-entry: passed"
+  else
+    echo "- Private Mode failed closed because this WebView does not support complete website-data deletion, including service workers."
+  fi
   if [[ "$PROFILE_CREATED" == true ]]; then
     echo "- The same downloaded file remained visible after switching to a second profile: passed"
   else
@@ -995,11 +1012,16 @@ fi
   else
     echo "- Named profiles disabled because this WebView does not support MULTI_PROFILE; shared-storage fallback was not allowed."
   fi
-  echo "- Explicit Close Private Mode toolbar action returned to the personal BrowserActivity: passed"
-  echo "- Website cookies and storage seeded in one private session were absent on the next private-session entry: passed"
-  echo "- Personal-profile cookie/localStorage seed was absent in Private Mode: passed"
-  echo "- Personal-profile cookie/localStorage remained intact after Private Mode: passed"
-  echo "- Screenshot pixel checks passed for New Tab, page, Tabs, Profiles, Settings, popup, userscript, private page and return."
+  if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
+    echo "- Explicit Close Private Mode toolbar action returned to the personal BrowserActivity: passed"
+    echo "- Website cookies and storage seeded in one private session were absent on the next private-session entry: passed"
+    echo "- Personal-profile cookie/localStorage seed was absent in Private Mode: passed"
+    echo "- Personal-profile cookie/localStorage remained intact after Private Mode: passed"
+    echo "- Screenshot pixel checks passed for New Tab, page, Tabs, Profiles, Settings, popup, userscript, private page and return."
+  else
+    echo "- Private Mode was not started; the provider capability check blocked WebView creation."
+    echo "- Screenshot pixel checks passed for New Tab, page, Tabs, Profiles, Settings, popup and userscript."
+  fi
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
   echo "Scope: emulator acceptance checks. Real-account Google/ChatGPT OAuth, long-duration performance, physical-device keyboard latency, permission prompts and provider-specific download behavior still require supported-device verification."

@@ -270,36 +270,46 @@ class BrowserController(
         }
 
         try {
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
-                WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {
-                    finishAfterCleanup()
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+                android.widget.Toast.makeText(
+                    activity,
+                    "Private data cleanup is unavailable in this Android System WebView. Update WebView before using Private Mode again.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+                finishAfterCleanup()
+                return
+            }
+            WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {
+                try {
+                    clearPrivateLegacyAuthenticationData()
+                } catch (_: Throwable) {
+                    android.widget.Toast.makeText(
+                        activity,
+                        "Some private authentication data could not be cleared. Update Android System WebView before another private session.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
                 }
-            } else {
-                clearPrivateDataFallback(finishAfterCleanup)
+                finishAfterCleanup()
             }
         } catch (_: Throwable) {
-            clearPrivateDataFallback(finishAfterCleanup)
+            // Do not substitute the legacy WebStorage APIs: they do not guarantee
+            // removal of installed service workers. The next startup must verify the
+            // comprehensive deletion API before creating another private WebView.
+            android.widget.Toast.makeText(
+                activity,
+                "Private data cleanup could not be verified. Private Mode will remain unavailable until WebView can clear all site data.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            finishAfterCleanup()
         }
     }
 
-    private fun clearPrivateDataFallback(onComplete: () -> Unit) {
-        val cookies = CookieManager.getInstance()
-        try {
-            cookies.removeAllCookies {
-                try {
-                    cookies.flush()
-                    WebStorage.getInstance().deleteAllData()
-                    val database = android.webkit.WebViewDatabase.getInstance(activity)
-                    database.clearHttpAuthUsernamePassword()
-                    database.clearFormData()
-                    database.clearUsernamePassword()
-                    GeolocationPermissions.getInstance().clearAll()
-                } catch (_: Throwable) { }
-                onComplete()
-            }
-        } catch (_: Throwable) {
-            onComplete()
-        }
+    private fun clearPrivateLegacyAuthenticationData() {
+        val database = android.webkit.WebViewDatabase.getInstance(activity)
+        database.clearHttpAuthUsernamePassword()
+        database.clearFormData()
+        database.clearUsernamePassword()
+        GeolocationPermissions.getInstance().clearAll()
     }
 
     fun createTab(url: String = "about:blank", profileId: String = activeProfileId) {
@@ -1702,9 +1712,8 @@ class BrowserController(
         if (privateMode) {
             privateExitTimeout?.let(privateExitHandler::removeCallbacks)
             privateExitTimeout = null
-            // This fallback also runs after a timed-out Close Private Mode operation.
-            // A new private session still performs the full provider cleanup before use.
-            if (!privateCleanupCompleted) clearPrivateDataFallback { }
+            // A new private session must pass the comprehensive provider cleanup gate
+            // in PrivateBrowserActivity before any WebView can be created.
         } else {
             persistTabs()
             persistProfiles()
