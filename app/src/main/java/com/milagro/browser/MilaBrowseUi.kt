@@ -1067,7 +1067,7 @@ private fun ScriptsScreen(controller: BrowserController) {
                 )
                 Surface(color = Color(0xFFFFF2DA), shape = RoundedCornerShape(12.dp)) {
                     Text(
-                        "Only install scripts you trust. A userscript can read and change page content while it runs. Google sign-in pages are excluded.",
+                        "New and imported scripts start disabled. Choose the exact sites where each script may run. Scripts can read and change matching pages; *://*/* runs on every HTTP(S) site. Google sign-in pages are excluded.",
                         modifier = Modifier.padding(12.dp),
                         color = Color(0xFF704D17),
                         fontSize = 12.sp
