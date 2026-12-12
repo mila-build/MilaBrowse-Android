@@ -15,6 +15,9 @@ data class BrowserProfile(
 internal fun canOpenIsolatedProfile(profile: BrowserProfile, multiProfileAvailable: Boolean): Boolean =
     multiProfileAvailable || profile.id == "personal" || profile.isDefault
 
+internal fun canDeleteProfile(profile: BrowserProfile, profileCount: Int): Boolean =
+    profileCount > 1 && profile.id != "personal" && !profile.isDefault
+
 internal fun bookmarksForProfile(items: List<MilaBookmark>, profileId: String): List<MilaBookmark> =
     items.filter { it.profileId == profileId }
 
