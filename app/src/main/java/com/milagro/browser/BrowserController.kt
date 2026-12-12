@@ -406,8 +406,12 @@ class BrowserController(
             }
             // Keep the active selection valid when the active private tab is closed.
             if (activeTabId == tabId) {
-                val next = tabs.first()
+                val opener = tab.openerTabId?.let { openerId ->
+                    tabs.firstOrNull { it.id == openerId && it.profileId == tab.profileId }
+                }
+                val next = opener ?: tabs.first()
                 activeTabId = next.id
+                activeProfileId = next.profileId
                 addressText = next.url.takeUnless { it == "about:blank" }.orEmpty()
             }
             return
@@ -428,6 +432,7 @@ class BrowserController(
         prefs.edit()
             .putString("activeTabId", activeTabId)
             .putString("activeProfileId", activeProfileId)
+            .putString("lastActiveTabId:$activeProfileId", activeTabId)
             .apply()
     }
 
