@@ -212,7 +212,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         }
     }
 
-    LaunchedEffect(controller.darkMode, controller.activePaletteIndex, controller.dynamicPalette) {
+    LaunchedEffect(controller.darkMode, controller.activePaletteIndex, controller.dynamicPalette, controller.accentStrength) {
         controller.setWebSurfaceColor(scheme.background.toArgb())
     }
 
