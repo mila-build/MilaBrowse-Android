@@ -1185,8 +1185,7 @@ private fun HistoryScreen(controller: BrowserController) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(controller.history, key = { it.id }) { item ->
                     PageListRow(item.title, item.url, Icons.Default.History, onClick = {
-                        if (item.profileId != controller.activeProfileId) controller.switchProfile(item.profileId)
-                        controller.createTab(item.url, item.profileId)
+                        controller.openHistory(item)
                     }, onDelete = null)
                 }
             }
