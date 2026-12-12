@@ -1733,6 +1733,10 @@ class BrowserController(
     fun updateAccentStrength(value: String) { accentStrength = value; persistSetting("accentStrength", value) }
     fun setPalette(value: Int) {
         paletteIndex = value.coerceIn(0, milaPalettes.lastIndex)
+        // Choosing a palette should immediately apply it to the app surfaces,
+        // not only recolor the active profile's accent icon.
+        dynamicPalette = true
+        persistSetting("dynamicPalette", true)
         if (!privateMode) {
             activeProfile?.let { profile ->
                 updateProfile(profile.id, profile.name, paletteColorAt(paletteIndex))
