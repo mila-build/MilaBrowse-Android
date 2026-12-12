@@ -734,6 +734,12 @@ class BrowserController(
                 throw IllegalStateException("This Android System WebView does not support isolated profiles")
             }
         }
+        // Chromium's WebView compositor can otherwise paint over sibling
+        // Compose content in the same window while its surface is attached.
+        // Give the WebView an explicit bounds outline so its surface stays clipped
+        // to the measured AndroidView area and the Mila address toolbar remains visible.
+        view.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
+        view.clipToOutline = true
         view.setBackgroundColor(webSurfaceColor)
         view.settings.apply {
             javaScriptEnabled = true
