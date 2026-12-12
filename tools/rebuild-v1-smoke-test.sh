@@ -748,7 +748,7 @@ display_height="${display_size#*x}"
 private_download_entry_visible=false
 for attempt in 1 2 3 4 5 6 7; do
   dump_ui "/data/local/tmp/mila-private-tools-download.xml" "$OUT/private-tools-download.xml"
-  if grep -q 'Downloads' "$OUT/private-tools-download.xml"; then
+  if grep -Fq 'text="Downloads"' "$OUT/private-tools-download.xml"; then
     private_download_entry_visible=true
     break
   fi
@@ -836,7 +836,7 @@ display_height="${display_size#*x}"
 personal_download_entry_visible=false
 for attempt in 1 2 3 4 5 6; do
   dump_ui "/data/local/tmp/mila-personal-tools-download.xml" "$OUT/personal-tools-download.xml"
-  if grep -q 'Downloads' "$OUT/personal-tools-download.xml"; then
+  if grep -Fq 'text="Downloads"' "$OUT/personal-tools-download.xml"; then
     personal_download_entry_visible=true
     break
   fi
