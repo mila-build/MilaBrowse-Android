@@ -289,6 +289,11 @@ class BrowserController(
                 try {
                     cookies.flush()
                     WebStorage.getInstance().deleteAllData()
+                    val database = android.webkit.WebViewDatabase.getInstance(activity)
+                    database.clearHttpAuthUsernamePassword()
+                    database.clearFormData()
+                    database.clearUsernamePassword()
+                    GeolocationPermissions.getInstance().clearAll()
                 } catch (_: Throwable) { }
                 onComplete()
             }
