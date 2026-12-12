@@ -960,7 +960,7 @@ private fun SettingsScreen(controller: BrowserController) {
                 listOf("80%", "90%", "100%", "110%", "125%", "150%")
             ) { value -> controller.updatePageTextSize(value.removeSuffix("%").toIntOrNull() ?: 100) }
 
-            SectionTitle("Appearance and colors")
+            SectionTitle("Customizations")
             SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode)
             SettingSwitch("Dynamic palette", null, controller.dynamicPalette, onChange = controller::updateDynamicPalette)
             PaletteGrid(selectedIndex = controller.activePaletteIndex, onSelect = controller::setPalette)
