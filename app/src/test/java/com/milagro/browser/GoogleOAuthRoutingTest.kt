@@ -6,23 +6,27 @@ import org.junit.Test
 
 class GoogleOAuthRoutingTest {
     @Test
-    fun googleAccountOriginRequiresExternalBrowser() {
-        assertTrue(requiresExternalOAuthBrowser("https://accounts.google.com/"))
-        assertTrue(requiresExternalOAuthBrowser("https://accounts.google.com/o/oauth2/v2/auth?client_id=test"))
-        assertTrue(requiresExternalOAuthBrowser("https://ACCOUNTS.GOOGLE.COM/signin"))
+    fun googleSearchAndAccountPagesUseTheActiveWebViewProfile() {
+        assertTrue(isHttpOrHttpsUrl("https://accounts.google.com/"))
+        assertTrue(isHttpOrHttpsUrl("https://accounts.google.com/o/oauth2/v2/auth?client_id=test"))
+        assertTrue(isHttpOrHttpsUrl("https://www.google.com/search?q=mila"))
+        assertTrue(isHttpOrHttpsUrl("https://google.com/"))
+        assertTrue(isHttpOrHttpsUrl("http://accounts.google.com/"))
     }
 
     @Test
-    fun ordinaryGoogleSearchStaysInMila() {
-        assertFalse(requiresExternalOAuthBrowser("https://www.google.com/search?q=mila"))
-        assertFalse(requiresExternalOAuthBrowser("https://google.com/"))
+    fun allStandardHttpAndHttpsHostsFollowTheSameNavigationPolicy() {
+        assertTrue(isHttpOrHttpsUrl("https://example.com/path"))
+        assertTrue(isHttpOrHttpsUrl("http://127.0.0.1:8080/test"))
+        assertTrue(isHttpOrHttpsUrl("HTTPS://accounts.google.com/signin"))
     }
 
     @Test
-    fun lookalikeAndNonHttpsHostsAreNotExternalized() {
-        assertFalse(requiresExternalOAuthBrowser("https://accounts.google.com.evil.test/"))
-        assertFalse(requiresExternalOAuthBrowser("https://evil.test/?next=accounts.google.com"))
-        assertFalse(requiresExternalOAuthBrowser("http://accounts.google.com/"))
-        assertFalse(requiresExternalOAuthBrowser("not a URL"))
+    fun externalProtocolsAndMalformedUrlsAreNotWebViewPages() {
+        assertFalse(isHttpOrHttpsUrl("mailto:help@example.com"))
+        assertFalse(isHttpOrHttpsUrl("tel:+123456789"))
+        assertFalse(isHttpOrHttpsUrl("intent://scan/#Intent;scheme=zxing;end"))
+        assertFalse(isHttpOrHttpsUrl("not a URL"))
+        assertFalse(isHttpOrHttpsUrl("https:///missing-host"))
     }
 }
