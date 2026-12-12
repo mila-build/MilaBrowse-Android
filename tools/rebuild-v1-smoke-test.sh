@@ -731,7 +731,10 @@ tap_node "$OUT/home-customize.xml" text "Customize"
 sleep 2
 dump_ui "/data/local/tmp/mila-customizations-entry.xml" "$OUT/customizations-entry.xml"
 grep -q 'Customizations' "$OUT/customizations-entry.xml"
-grep -q 'Search engine' "$OUT/customizations-entry.xml"
+if grep -q 'Search engine' "$OUT/customizations-entry.xml"; then
+  echo "Search engine selection is incorrectly duplicated inside Customizations."
+  exit 1
+fi
 grep -q 'Dark appearance' "$OUT/customizations-entry.xml"
 # Tab previews sits below the first viewport. Verify it after scrolling rather
 # than treating an off-screen Compose item as a missing customization.
@@ -784,6 +787,22 @@ tap_node "$OUT/tools-scrolled.xml" text "Settings"
 sleep 2
 dump_ui "/data/local/tmp/mila-settings.xml" "$OUT/settings.xml"
 grep -q 'Settings' "$OUT/settings.xml"
+for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "JavaScript" "Pop-up windows" "Load images" "Page text size" "Confirm closing tabs"; do
+  settings_found=false
+  for attempt in 1 2 3 4 5; do
+    dump_ui "/data/local/tmp/mila-settings-visible.xml" "$OUT/settings-visible.xml"
+    if grep -Fq "$settings_label" "$OUT/settings-visible.xml"; then
+      settings_found=true
+      break
+    fi
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+    sleep 1
+  done
+  if [[ "$settings_found" != true ]]; then
+    echo "General Settings is missing a functional setting row: $settings_label"
+    exit 1
+  fi
+done
 if grep -Eq 'Profile settings|User scripts|Downloads' "$OUT/settings.xml"; then
   echo "Browser tools or misplaced profile options remain in General Settings."
   exit 1
