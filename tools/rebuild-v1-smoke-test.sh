@@ -526,14 +526,14 @@ adb pull /sdcard/mila-script-editor.png "$OUT/script-editor.png" >/dev/null
 center="$(find_center "$OUT/script-editor.xml" text "Match pattern")"
 read -r mx my <<< "$center"
 adb shell input tap "$mx" "$my"
-adb shell input text 'http://127.0.0.1/*'
+type_text_in_chunks 'http://127.0.0.1/*'
 adb shell input keyevent 4
 sleep 1
 dump_ui "/data/local/tmp/mila-script-editor-pattern.xml" "$OUT/script-editor-pattern.xml"
 center="$(find_center "$OUT/script-editor-pattern.xml" text "JavaScript")"
 read -r jx jy <<< "$center"
 adb shell input tap "$jx" "$jy"
-adb shell input text 'document.body.innerHTML=12345'
+type_text_in_chunks 'document.body.innerHTML=12345'
 adb shell input keyevent 4
 sleep 1
 display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
@@ -599,7 +599,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   center="$(find_center "$OUT/personal-seed-home.xml" text "Search or enter address")"
   read -r seed_x seed_y <<< "$center"
   adb shell input tap "$seed_x" "$seed_y"
-  adb shell input text 'http://127.0.0.1:8765/storage-set.html'
+  type_text_in_chunks 'http://127.0.0.1:8765/storage-set.html'
   adb shell input keyevent 66
 else
   start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/storage-set.html' >/dev/null
@@ -621,7 +621,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   center="$(find_center "$OUT/qa-profile-home.xml" text "Search or enter address")"
   read -r qa_x qa_y <<< "$center"
   adb shell input tap "$qa_x" "$qa_y"
-  adb shell input text 'http://127.0.0.1:8765/storage-check.html'
+  type_text_in_chunks 'http://127.0.0.1:8765/storage-check.html'
   adb shell input keyevent 66
   wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "named-profile-storage"
 
@@ -638,7 +638,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   center="$(find_center "$OUT/personal-check-home.xml" text "Search or enter address")"
   read -r owner_x owner_y <<< "$center"
   adb shell input tap "$owner_x" "$owner_y"
-  adb shell input text 'http://127.0.0.1:8765/storage-check.html'
+  type_text_in_chunks 'http://127.0.0.1:8765/storage-check.html'
   adb shell input keyevent 66
   wait_for_ui_text "PERSONAL_STORAGE_INTACT" "personal-storage-after-profile"
 fi
@@ -734,7 +734,7 @@ center="$(find_center "$OUT/private-home.xml" text "Search or enter address")"
 read -r private_sx private_sy <<< "$center"
 adb shell input tap "$private_sx" "$private_sy"
 sleep 1
-adb shell input text 'http://127.0.0.1:8765/storage-check.html'
+type_text_in_chunks 'http://127.0.0.1:8765/storage-check.html'
 adb shell input keyevent 66
 wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "private-storage"
 
