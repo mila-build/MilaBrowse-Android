@@ -31,6 +31,18 @@ class ProfileIsolationAvailabilityTest {
     }
 
     @Test
+    fun siteDataCannotFallBackToPersonalStorageForAnUnavailableSecondaryProfile() {
+        assertFalse(canAccessProfileStorage(secondary, multiProfileAvailable = false))
+        assertTrue(canAccessProfileStorage(personal, multiProfileAvailable = false))
+    }
+
+    @Test
+    fun siteDataUsesTheSelectedNamedProfileWhenMultiProfileIsAvailable() {
+        assertTrue(canAccessProfileStorage(secondary, multiProfileAvailable = true))
+        assertFalse(canAccessProfileStorage(null, multiProfileAvailable = true))
+    }
+
+    @Test
     fun defaultPersonalProfileCannotBeDeleted() {
         assertFalse(canDeleteProfile(personal, profileCount = 2))
     }
