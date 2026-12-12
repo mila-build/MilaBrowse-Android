@@ -776,11 +776,61 @@ grep -q 'PrivateBrowserActivity' <<< "$private_top"
 # must not inherit this cookie/localStorage state.
 start_activity com.milagro.browser/.browser.PrivateBrowserActivity --es start_url 'http://127.0.0.1:8765/storage-set.html' >/dev/null
 wait_for_ui_text "PERSONAL_STORAGE_READY" "private-session-seed"
-
+# Download another fixture from the private WebView, then verify its record
+# remains available to Personal after this separate-process session is closed.
+echo "Verify Private Mode downloads join the same persistent system queue"
+start_activity com.milagro.browser/.browser.PrivateBrowserActivity --es start_url 'http://127.0.0.1:8765/download-target.html' >/dev/null
+wait_for_ui_text "DOWNLOAD_FIXTURE_READY" "private-download-fixture"
+dump_ui /sdcard/mila-private-download-target.xml "$OUT/private-download-target.xml"
+tap_node "$OUT/private-download-target.xml" text "DOWNLOAD_FIXTURE"
+wait_for_ui_text "mila-download-test.txt" "private-download-created"
+dump_ui /sdcard/mila-private-downloads-created.xml "$OUT/private-downloads-created.xml"
+private_download_count="$(grep -o 'mila-download-test.txt' "$OUT/private-downloads-created.xml" | wc -l | tr -d ' ')"
+if (( private_download_count < 2 )); then
+  echo "Private Mode did not add a second record to the shared DownloadManager queue."
+  echo "Visible matching records: $private_download_count"
+  exit 1
+fi
+tap_node "$OUT/private-downloads-created.xml" desc "Back"
+sleep 2
 dump_ui /sdcard/mila-private-close-toolbar.xml "$OUT/private-close-toolbar.xml"
 tap_node "$OUT/private-close-toolbar.xml" desc "Close private mode"
 sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
+printf 'After explicit private close: %s\\n' "$owner_top"
+grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
+
+# The main process must still see both the Personal and private-session records.
+adb shell input tap 992 138
+sleep 1
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\\r')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+personal_download_entry_visible=false
+for attempt in 1 2 3 4 5 6; do
+  dump_ui "/data/local/tmp/mila-personal-tools-download.xml" "$OUT/personal-tools-download.xml"
+  if grep -q 'Downloads' "$OUT/personal-tools-download.xml"; then
+    personal_download_entry_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+done
+if [[ "$personal_download_entry_visible" != true ]]; then
+  echo "Personal Tools does not expose Downloads after Private Mode closes."
+  exit 1
+fi
+tap_node "$OUT/personal-tools-download.xml" text "Downloads"
+sleep 2
+dump_ui "/data/local/tmp/mila-personal-downloads-after-private.xml" "$OUT/personal-downloads-after-private.xml"
+personal_download_count="$(grep -o 'mila-download-test.txt' "$OUT/personal-downloads-after-private.xml" | wc -l | tr -d ' ')"
+if (( personal_download_count < 2 )); then
+  echo "Personal cannot see both records after the private process closes."
+  echo "Visible matching records: $personal_download_count"
+  exit 1
+fi
+tap_node "$OUT/personal-downloads-after-private.xml" desc "Back"
+sleep 2
 printf 'After explicit private close: %s\n' "$owner_top"
 grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
 
@@ -826,6 +876,7 @@ fi
   echo "- User script creation, save and actual execution on the fixture page: passed"
   echo "- Browser downloads used one Android DownloadManager queue and shared destination across regular and Private Mode processes: passed"
   echo "- Personal-profile downloads were visible from Private Mode: passed"
+  echo "- A download started in Private Mode remained visible alongside Personal downloads after Private Mode closed: passed"
   if [[ "$PROFILE_CREATED" == true ]]; then
     echo "- The same downloaded file remained visible after switching to a second profile: passed"
   else
