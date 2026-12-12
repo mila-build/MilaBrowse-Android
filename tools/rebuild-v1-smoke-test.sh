@@ -244,14 +244,22 @@ open_private_mode_from_personal() {
 # the deliberately non-exported private activity.
 open_private_new_tab_url() {
   local url="$1" label="$2" marker="$3" center x y
-  dump_ui "/data/local/tmp/mila-$label-toolbar.xml" "$OUT/$label-toolbar.xml"
-  tap_node "$OUT/$label-toolbar.xml" desc "Tabs"
-  sleep 2
-  dump_ui "/data/local/tmp/mila-$label-tabs.xml" "$OUT/$label-tabs.xml"
-  grep -Fq 'Private tabs' "$OUT/$label-tabs.xml"
-  tap_node "$OUT/$label-tabs.xml" desc "New tab"
-  sleep 2
-  dump_ui "/data/local/tmp/mila-$label-home.xml" "$OUT/$label-home.xml"
+  # A newly created private activity begins on NewTabPage, where the search
+  # field is already available and no address-toolbar Tabs button is rendered.
+  # From a loaded site, create a fresh private tab first, then use that field.
+  dump_ui "/data/local/tmp/mila-$label-current.xml" "$OUT/$label-current.xml"
+  if grep -Fq 'text="Search or enter address"' "$OUT/$label-current.xml"; then
+    cp "$OUT/$label-current.xml" "$OUT/$label-home.xml"
+  else
+    dump_ui "/data/local/tmp/mila-$label-toolbar.xml" "$OUT/$label-toolbar.xml"
+    tap_node "$OUT/$label-toolbar.xml" desc "Tabs"
+    sleep 2
+    dump_ui "/data/local/tmp/mila-$label-tabs.xml" "$OUT/$label-tabs.xml"
+    grep -Fq 'Private tabs' "$OUT/$label-tabs.xml"
+    tap_node "$OUT/$label-tabs.xml" desc "New tab"
+    sleep 2
+    dump_ui "/data/local/tmp/mila-$label-home.xml" "$OUT/$label-home.xml"
+  fi
   center="$(find_center "$OUT/$label-home.xml" text "Search or enter address")"
   read -r x y <<< "$center"
   adb shell input tap "$x" "$y"
