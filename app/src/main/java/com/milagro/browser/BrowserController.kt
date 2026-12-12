@@ -613,14 +613,12 @@ class BrowserController(
             return true
         }
         when (screen) {
-            MilaScreen.SCRIPTS -> { screen = MilaScreen.BROWSER; return true }
-            MilaScreen.TOOLS, MilaScreen.CUSTOMIZATIONS, MilaScreen.SETTINGS,
-            MilaScreen.BOOKMARKS, MilaScreen.HISTORY, MilaScreen.DOWNLOADS -> {
+            MilaScreen.SCRIPTS, MilaScreen.SETTINGS,
+            MilaScreen.BOOKMARKS, MilaScreen.HISTORY, MilaScreen.DOWNLOADS,
+            MilaScreen.TABS -> {
                 screen = MilaScreen.BROWSER
                 return true
             }
-            MilaScreen.PROFILES -> { screen = MilaScreen.BROWSER; return true }
-            MilaScreen.TABS -> { screen = MilaScreen.BROWSER; return true }
             MilaScreen.BROWSER -> Unit
         }
         if (privateMode) {
