@@ -13,7 +13,7 @@ finish() {
   adb logcat -d -t 12000 > "$OUT/logcat.txt" 2>&1 || true
   if [[ "$rc" -ne 0 ]]; then
     {
-      echo "# Mila Browse v0.45.0 emulator test failed"
+      echo "# Mila Browse v0.46.0 emulator test failed"
       echo
       echo "- Exit code: $rc"
       echo "- Review the Actions step output and logcat.txt."
@@ -321,53 +321,55 @@ type_text_in_chunks() {
   done
 }
 
-# Start a fresh Private Mode session through the app's own Tools flow. The
-# activity is intentionally non-exported and must never be launched from ADB.
-open_private_mode_from_personal() {
-  dump_ui "/data/local/tmp/mila-personal-tools-private-toolbar.xml" "$OUT/personal-tools-private-toolbar.xml"
-  tap_node "$OUT/personal-tools-private-toolbar.xml" desc "Tools"
+# All toolbar navigation is exercised through accessible controls, never fixed coordinates.
+open_more_menu() {
+  local label="$1"
+  dump_ui "/data/local/tmp/mila-$label-toolbar.xml" "$OUT/$label-toolbar.xml"
+  tap_node "$OUT/$label-toolbar.xml" desc "More options"
+  sleep 1
+  dump_ui "/data/local/tmp/mila-$label-more.xml" "$OUT/$label-more.xml"
+}
+
+open_tabs_from_toolbar() {
+  local label="$1"
+  open_more_menu "$label"
+  tap_node "$OUT/$label-more.xml" text "Tabs"
   sleep 2
-  local display_size display_width display_height visible=false
-  display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
-  display_width="${display_size%x*}"
-  display_height="${display_size#*x}"
-  for attempt in 1 2 3 4 5 6 7; do
-    dump_ui "/data/local/tmp/mila-tools-private-reentry.xml" "$OUT/tools-private-reentry.xml"
-    if grep -Fq 'text="Private browsing"' "$OUT/tools-private-reentry.xml"; then
-      visible=true
-      break
-    fi
-    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-    sleep 1
-  done
-  if [[ "$visible" != true ]]; then
-    echo "Personal Tools does not expose Private browsing for a new session."
-    exit 1
-  fi
-  tap_node "$OUT/tools-private-reentry.xml" text "Private browsing"
+  dump_ui "/data/local/tmp/mila-$label-tabs.xml" "$OUT/$label-tabs.xml"
+}
+
+open_profile_menu() {
+  local label="$1"
+  dump_ui "/data/local/tmp/mila-$label-profile-toolbar.xml" "$OUT/$label-profile-toolbar.xml"
+  tap_node "$OUT/$label-profile-toolbar.xml" desc "Profiles"
+  sleep 1
+  dump_ui "/data/local/tmp/mila-$label-profile-menu.xml" "$OUT/$label-profile-menu.xml"
+}
+
+switch_profile_from_toolbar() {
+  local label="$1" profile="$2"
+  open_profile_menu "$label"
+  tap_node "$OUT/$label-profile-menu.xml" text "$profile"
+  sleep 2
+}
+
+open_private_mode_from_personal() {
+  open_more_menu "personal-tools-private"
+  tap_node "$OUT/personal-tools-private-more.xml" text "Private browsing"
   sleep 5
   local private_top
   private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
-  printf 'Private session opened from Tools: %s\n' "$private_top"
+  printf 'Private session opened from toolbar menu: %s\n' "$private_top"
   grep -q 'PrivateBrowserActivity' <<< "$private_top"
 }
 
-# Open a new tab while remaining inside the current PrivateBrowserActivity.
-# This navigates fixture URLs through the browser UI rather than shell-starting
-# the deliberately non-exported private activity.
 open_private_new_tab_url() {
   local url="$1" label="$2" marker="$3" center x y
-  # A newly created private activity begins on NewTabPage, where the search
-  # field is already available and no address-toolbar Tabs button is rendered.
-  # From a loaded site, create a fresh private tab first, then use that field.
   dump_ui "/data/local/tmp/mila-$label-current.xml" "$OUT/$label-current.xml"
   if grep -Fq 'text="Search or enter address"' "$OUT/$label-current.xml"; then
     cp "$OUT/$label-current.xml" "$OUT/$label-home.xml"
   else
-    dump_ui "/data/local/tmp/mila-$label-toolbar.xml" "$OUT/$label-toolbar.xml"
-    tap_node "$OUT/$label-toolbar.xml" desc "Tabs"
-    sleep 2
-    dump_ui "/data/local/tmp/mila-$label-tabs.xml" "$OUT/$label-tabs.xml"
+    open_tabs_from_toolbar "$label"
     grep -Fq 'Private tabs' "$OUT/$label-tabs.xml"
     tap_node "$OUT/$label-tabs.xml" desc "New tab"
     sleep 2
@@ -378,9 +380,6 @@ open_private_new_tab_url() {
   adb shell input tap "$x" "$y"
   wait_for_keyboard_visible
   type_text_in_chunks "$url"
-  # Private tabs intentionally never persist navigation URLs to shared
-  # preferences. Verify the typed address before submit, then wait for visible
-  # page content; reading shared prefs here would be a privacy-violating test.
   wait_for_ui_text "$url" "$label-address-entered"
   adb shell input keyevent 66
   wait_for_ui_text "$marker" "$label"
@@ -524,7 +523,7 @@ display_width="${display_size%x*}"
 display_height="${display_size#*x}"
 TOOLS_XMLS=("$OUT/tools.xml")
 tools_scroll_capture=0
-for tool_label in "Site information" "Find in page" "Tabs" "Profiles" "Bookmarks" "History" "Downloads" "User scripts" "Private browsing" "Customizations" "Settings"; do
+for tool_label in "Site information" "Find in page" "Tabs" "Bookmarks" "History" "Downloads" "User scripts" "Private browsing" "Settings"; do
   found=false
   for visible_xml in "${TOOLS_XMLS[@]}"; do
     if grep -Fq "$tool_label" "$visible_xml"; then
@@ -626,7 +625,7 @@ fi
 # transition; a second open on the same editor remains subject to the strict
 # five-second keyboard responsiveness target.
 dump_ui "/sdcard/mila-search-toolbar-ready.xml" "$OUT/search-toolbar-ready.xml"
-tap_node "$OUT/search-toolbar-ready.xml" text "$search_url"
+tap_node "$OUT/search-toolbar-ready.xml" desc "Address bar"
 {
   echo "First address-editor keyboard activation (new editor/InputConnection):"
   wait_for_keyboard_visible 6500
@@ -634,7 +633,7 @@ tap_node "$OUT/search-toolbar-ready.xml" text "$search_url"
 adb shell input keyevent 4
 sleep 1
 dump_ui "/sdcard/mila-search-toolbar-warm.xml" "$OUT/search-toolbar-warm.xml"
-tap_node "$OUT/search-toolbar-warm.xml" text "$search_url"
+tap_node "$OUT/search-toolbar-warm.xml" desc "Address bar"
 {
   echo "Warm address-editor keyboard activation (same editor):"
   wait_for_keyboard_visible 5000
@@ -1225,7 +1224,7 @@ if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser';
   exit 1
 fi
 {
-  echo "# Mila Browse v0.45.0 Android emulator smoke tests"
+  echo "# Mila Browse v0.46.0 Android emulator smoke tests"
   echo
   echo "- Debug APK install via Android PackageManager: passed"
   echo "- New Tab logo/header with search below brand: passed"
