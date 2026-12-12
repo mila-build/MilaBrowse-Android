@@ -233,11 +233,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             ) {
                 when (controller.screen) {
                     MilaScreen.BROWSER -> BrowserScreen(controller)
-                    MilaScreen.TOOLS -> ToolsScreen(controller)
                     MilaScreen.TABS -> TabsScreen(controller)
-                    MilaScreen.PROFILES -> BrowserScreen(controller)
                     MilaScreen.SETTINGS -> SettingsScreen(controller)
-                    MilaScreen.CUSTOMIZATIONS -> SettingsScreen(controller)
                     MilaScreen.SCRIPTS -> ScriptsScreen(controller)
                     MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
                     MilaScreen.HISTORY -> HistoryScreen(controller)
@@ -1102,98 +1099,6 @@ private fun SettingsScreen(controller: BrowserController) {
             SettingAction("Mila Browse", "Version 0.46.0", Icons.Default.Info) {
                 controller.notifyToast("Mila Browse 0.46.0")
             }
-        }
-    }
-}
-
-@Composable
-private fun ToolsScreen(controller: BrowserController) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Tools", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            SectionTitle("Page")
-            SettingAction("Site information", null, Icons.Default.Security) { controller.openSiteInformation() }
-            SettingAction("Find in page", null, Icons.Default.FindInPage) { controller.sheet = MilaSheet.FIND_IN_PAGE }
-
-            SectionTitle("Privacy")
-            if (controller.privateMode) {
-                SettingAction("Close private mode", null, Icons.Default.VisibilityOff) { controller.exitPrivateMode() }
-            } else {
-                SettingAction("Private browsing", null, Icons.Default.VisibilityOff) { controller.openPrivateMode() }
-            }
-
-            SectionTitle("Tabs and library")
-            SettingAction("Tabs", null, Icons.Default.Tab) { controller.navigateToScreen(MilaScreen.TABS) }
-            if (!controller.privateMode) {
-                SettingAction("Bookmarks", null, Icons.Default.Bookmark) { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
-                SettingAction("History", null, Icons.Default.History) { controller.navigateToScreen(MilaScreen.HISTORY) }
-            }
-
-            SectionTitle("Downloads and scripts")
-            SettingAction("Downloads", null, Icons.Default.Download) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
-            SettingAction("User scripts", null, Icons.Default.Code) { controller.navigateToScreen(MilaScreen.SCRIPTS) }
-
-            SectionTitle("Preferences")
-            SettingAction("Settings", "Appearance, palette and toolbar", Icons.Default.Settings) {
-                controller.navigateToScreen(MilaScreen.SETTINGS)
-            }
-        }
-    }
-}
-
-@Composable
-private fun CustomizationsScreen(controller: BrowserController) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Customizations", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            SectionTitle("Appearance")
-            SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode)
-            SettingSwitch("Dynamic palette", null, controller.dynamicPalette, onChange = controller::updateDynamicPalette)
-
-            SectionTitle("Mila palette")
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                milaPalettes.forEachIndexed { index, palette ->
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 5.dp)
-                            .size(width = 36.dp, height = 42.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Color(palette.color.toInt()))
-                            .clickable { controller.setPalette(index) }
-                            .semantics { contentDescription = "Palette ${palette.name}" },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (controller.activePaletteIndex == index) {
-                            Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-            }
-            SettingChoice(
-                controller,
-                "Accent strength",
-                controller.accentStrength,
-                listOf("Soft", "Medium", "Strong")
-            ) { controller.updateAccentStrength(it) }
-
-            SectionTitle("Browser layout")
-            SettingChoice(
-                controller,
-                "Toolbar size",
-                controller.toolbarDensity,
-                listOf("Compact", "Comfortable")
-            ) { controller.updateToolbarDensity(it) }
-            SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
         }
     }
 }
