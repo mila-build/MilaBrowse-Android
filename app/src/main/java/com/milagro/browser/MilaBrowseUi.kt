@@ -309,6 +309,7 @@ private fun BrowserScreen(controller: BrowserController) {
                     val browserView: android.view.View = try {
                         controller.obtainWebView(tab.id).apply {
                             setBackgroundColor(if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18) else android.graphics.Color.rgb(248, 250, 248))
+                            controller.onWebViewAttached(tab.id, this)
                         }
                     } catch (error: Throwable) {
                         profileFailure = error.message ?: "This profile's isolated storage is unavailable."

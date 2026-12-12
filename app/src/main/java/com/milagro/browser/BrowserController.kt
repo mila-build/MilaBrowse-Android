@@ -476,25 +476,11 @@ class BrowserController(
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
         addressText = target
         screen = MilaScreen.BROWSER
-        // Let Compose attach the BrowserScreen before constructing a new WebView.
-        // This keeps keyboard submission and the first navigation off the WebView
-        // construction path, which can otherwise stall the main thread.
-        val existingView = webViews[tab.id]
-        if (existingView != null) {
-            existingView.post {
-                if (webViews[tab.id] === existingView && tabs.any { it.id == tab.id }) {
-                    try {
-                        existingView.loadUrl(target)
-                    } catch (error: Throwable) {
-                        updateTab(tab.id) {
-                            it.copy(loading = false, progress = 0,
-                                errorMessage = error.message ?: "This page could not be loaded")
-                        }
-                        toastText = error.message ?: "This page could not be loaded"
-                    }
-                }
-            }
-        }
+        // Do not construct a WebView from the keyboard callback. If this tab already
+        // owns a WebView, schedule the load against its attached UI surface. Otherwise
+        // BrowserScreen's AndroidView factory will create it and onWebViewAttached()
+        // will dispatch the URL stored on the tab.
+        webViews[tab.id]?.let { view -> loadUrlWhenAttached(tab.id, view, target) }
     }
 
     fun reload() {
@@ -504,12 +490,9 @@ class BrowserController(
             view.reload()
         } else {
             updateTab(tab.id) { it.copy(loading = true, progress = 0, errorMessage = null) }
-            try {
-                obtainWebView(tab.id)
-            } catch (error: Throwable) {
-                updateTab(tab.id) { it.copy(loading = false, progress = 0, errorMessage = error.message ?: "This profile could not be reopened") }
-                toastText = error.message ?: "This profile could not be reopened"
-            }
+            // Recompose BrowserScreen. Its AndroidView factory will restore the current
+            // tab URL after the new WebView has been attached to the window.
+            screen = MilaScreen.BROWSER
         }
     }
 
@@ -554,6 +537,63 @@ class BrowserController(
             return true
         }
         return goBack()
+    }
+
+    /**
+     * Called by BrowserScreen after AndroidView creates this tab's WebView.
+     * WebView construction is deliberately separate from the search/keyboard
+     * callback; the initial URL is delivered only once the view is attached.
+     */
+    fun onWebViewAttached(tabId: String, view: WebView) {
+        val loadCurrentTab = {
+            if (webViews[tabId] === view) {
+                val currentTab = tabs.firstOrNull { it.id == tabId }
+                val target = currentTab?.url?.takeUnless { it == "about:blank" }
+                if (!target.isNullOrBlank() && view.url != target) {
+                    loadUrlWhenAttached(tabId, view, target)
+                }
+            }
+        }
+        runWhenWebViewAttached(view, loadCurrentTab)
+    }
+
+    private fun loadUrlWhenAttached(tabId: String, view: WebView, url: String) {
+        runWhenWebViewAttached(view) {
+            if (webViews[tabId] !== view || tabs.none { it.id == tabId }) return@runWhenWebViewAttached
+            try {
+                view.loadUrl(url)
+            } catch (error: Throwable) {
+                updateTab(tabId) {
+                    it.copy(
+                        loading = false,
+                        progress = 0,
+                        errorMessage = error.message ?: "This page could not be loaded"
+                    )
+                }
+                toastText = error.message ?: "This page could not be loaded"
+            }
+        }
+    }
+
+    private fun runWhenWebViewAttached(view: WebView, action: () -> Unit) {
+        if (view.isAttachedToWindow) {
+            view.post { action() }
+            return
+        }
+        val listener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(attached: View) {
+                attached.removeOnAttachStateChangeListener(this)
+                attached.post { action() }
+            }
+
+            override fun onViewDetachedFromWindow(detached: View) = Unit
+        }
+        view.addOnAttachStateChangeListener(listener)
+        // Handle the narrow race where attachment occurred while the listener was added.
+        if (view.isAttachedToWindow) {
+            view.removeOnAttachStateChangeListener(listener)
+            view.post { action() }
+        }
     }
 
     fun obtainWebView(tabId: String): WebView {
