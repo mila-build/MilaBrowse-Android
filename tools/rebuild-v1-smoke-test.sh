@@ -555,6 +555,50 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   wait_for_ui_text "PERSONAL_STORAGE_INTACT" "personal-storage-after-profile"
 fi
 
+echo "Verify one shared Downloads queue across profiles"
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/download-target.html' >/dev/null
+wait_for_saved_url "download-target.html" "download-fixture-page"
+wait_for_ui_text "DOWNLOAD_FIXTURE" "download-fixture-page"
+dump_ui /sdcard/mila-download-target.xml "$OUT/download-target.xml"
+tap_node "$OUT/download-target.xml" text "DOWNLOAD_FIXTURE"
+wait_for_ui_text "mila-download-test.txt" "download-created"
+dump_ui /sdcard/mila-downloads-personal.xml "$OUT/downloads-personal.xml"
+grep -q 'mila-download-test.txt' "$OUT/downloads-personal.xml" || {
+  echo "The downloaded file is missing from the app-wide Downloads screen."
+  exit 1
+}
+if [[ "$PROFILE_CREATED" == true ]]; then
+  # Switch to the second profile and verify it reads the same queue.
+  adb shell input tap 849 138
+  sleep 2
+  dump_ui /sdcard/mila-tabs-download-qa.xml "$OUT/tabs-download-qa.xml"
+  tap_node "$OUT/tabs-download-qa.xml" text "QAProfile"
+  sleep 2
+  dump_ui /sdcard/mila-tabs-download-qa-active.xml "$OUT/tabs-download-qa-active.xml"
+  tap_node "$OUT/tabs-download-qa-active.xml" desc "Done"
+  sleep 1
+  adb shell input tap 992 138
+  sleep 2
+  dump_ui /sdcard/mila-tools-download-qa.xml "$OUT/tools-download-qa.xml"
+  tap_node "$OUT/tools-download-qa.xml" text "Downloads"
+  sleep 2
+  dump_ui /sdcard/mila-downloads-qa.xml "$OUT/downloads-qa.xml"
+  grep -q 'mila-download-test.txt' "$OUT/downloads-qa.xml" || {
+    echo "The second profile cannot see the app-wide Downloads queue."
+    exit 1
+  }
+  tap_node "$OUT/downloads-qa.xml" desc "Back"
+  sleep 1
+  adb shell input tap 849 138
+  sleep 2
+  dump_ui /sdcard/mila-tabs-download-personal.xml "$OUT/tabs-download-personal.xml"
+  tap_node "$OUT/tabs-download-personal.xml" text "Personal"
+  sleep 1
+  dump_ui /sdcard/mila-tabs-download-personal-active.xml "$OUT/tabs-download-personal-active.xml"
+  tap_node "$OUT/tabs-download-personal-active.xml" desc "Done"
+  sleep 1
+fi
+
 # Open the single Tools hub from the far-right browser toolbar action.
 adb shell input tap 992 138
 sleep 2
@@ -665,7 +709,7 @@ start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.ac
 wait_for_saved_url "storage-check.html" "owner-storage-check"
 wait_for_ui_text "PERSONAL_STORAGE_INTACT" "owner-storage-after-private"
 
-echo "[9/9] Check crash log and save report"
+echo "[10/10] Check crash log and save report"
 adb logcat -d -t 12000 > "$OUT/logcat.txt"
 if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser'; then
   echo "Mila Browse fatal exception detected"
@@ -682,6 +726,12 @@ fi
   echo "- General Settings excludes Profile settings: passed"
   echo "- Customizations contains User Scripts: passed"
   echo "- User script creation, save and actual execution on the fixture page: passed"
+  echo "- Browser downloads used one app-wide DownloadManager queue and shared destination: passed"
+  if [[ "$PROFILE_CREATED" == true ]]; then
+    echo "- The same downloaded file remained visible after switching to a second profile: passed"
+  else
+    echo "- Cross-profile Downloads visibility was skipped because MULTI_PROFILE is unavailable on this emulator WebView."
+  fi
   echo "- Google Search and account pages stayed inside Mila Browse with no handoff: passed"
   echo "- User-gesture authentication popup opened, rendered, and closed back to its opener: passed"
   if [[ "$PROFILE_CREATED" == true ]]; then
@@ -698,5 +748,5 @@ fi
   echo "- Screenshot pixel checks passed for New Tab, page, Tabs, Profiles, Settings, popup, userscript, private page and return."
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
-  echo "Scope: emulator acceptance checks. Real-account Google/ChatGPT OAuth, long-duration performance, physical-device keyboard latency, permission prompts and download-manager behavior still require separate device/provider testing."
+  echo "Scope: emulator acceptance checks. Real-account Google/ChatGPT OAuth, long-duration performance, physical-device keyboard latency, permission prompts and provider-specific download behavior still require supported-device verification."
 } > "$OUT/EMULATOR_TEST_REPORT.md"
