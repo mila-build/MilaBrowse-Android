@@ -575,6 +575,11 @@ wait_for_focused_edit_text_exact "$search_url" "address-entered"
 adb shell input keyevent 66
 wait_for_saved_url "search-target.html" "render-target"
 wait_for_ui_text "WEBSITE_CONTENT_RENDERED" "search-rendered"
+dump_ui "/data/local/tmp/mila-title-toolbar.xml" "$OUT/title-toolbar.xml"
+grep -Fq 'Mila Browser Render Check' "$OUT/title-toolbar.xml" || {
+  echo "Address bar is not displaying the committed page title."
+  exit 1
+}
 
 # DOM accessibility may become visible before Chromium has committed a frame
 # to the Android surface. Wait for the app visual-state callback before taking
@@ -824,6 +829,24 @@ sleep 3
 dump_ui /sdcard/mila-popup-return.xml "$OUT/popup-return.xml"
 grep -q 'Open authentication popup' "$OUT/popup-return.xml"
 
+# window.open() called from a timer has no user gesture. It must still open
+# as a visible profile-scoped tab while the Pop-up windows setting is enabled.
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/popup-script-launch.html' >/dev/null
+wait_for_saved_url "popup-script-launch.html" "popup-script-launch"
+wait_for_saved_url "popup-target.html" "popup-script-target"
+wait_for_ui_text "OAUTH_POPUP_READY" "popup-script-target"
+adb shell screencap -p /sdcard/mila-popup-script-target.png
+adb pull /sdcard/mila-popup-script-target.png "$OUT/popup-script-target.png" >/dev/null
+assert_not_black_screen "$OUT/popup-script-target.png" "Timer-created JavaScript popup"
+dump_ui /sdcard/mila-popup-script-target.xml "$OUT/popup-script-target.xml"
+tap_node "$OUT/popup-script-target.xml" text "Close popup"
+sleep 2
+dump_ui /sdcard/mila-popup-script-return.xml "$OUT/popup-script-return.xml"
+grep -q 'Delayed popup test' "$OUT/popup-script-return.xml" || {
+  echo "Closing a script-created popup did not restore its opener."
+  exit 1
+}
+
 # Seed Personal's profile store and prove a second profile cannot see it.
 switch_profile_from_toolbar "profile-before-seed" "Personal"
 open_tabs_from_toolbar "tabs-personal-seed"
@@ -945,7 +968,6 @@ grep -q 'mila-download-test.txt' "$OUT/private-downloads.xml" || {
   echo "Private Mode cannot see the Personal profile's app-wide download queue."
   exit 1
 }
-tap_node "$OUT/private-downloads.xml" desc "Back"
 tap_node "$OUT/private-downloads.xml" desc "Back"
 sleep 2
 # Avoid UIAutomator while the private WebView is rendering; after capturing the
