@@ -42,6 +42,17 @@ dump_ui() {
       if adb shell test -s "$candidate_remote" >/dev/null 2>&1; then
         timeout 15 adb pull "$candidate_remote" "$local_file" >/dev/null 2>&1 || true
         if [[ -s "$local_file" ]] && grep -q '<hierarchy' "$local_file"; then
+          # The hosted Pixel emulator can briefly show a system "isn't responding"
+          # dialog for Pixel Launcher over a healthy Mila Browse activity. Do not
+          # mistake that overlay for a missing browser control: choose Wait and
+          # recapture the actual foreground app hierarchy before continuing.
+          if grep -Eiq "isn.t responding|is not responding" "$local_file" &&
+             grep -Fq 'text="Wait"' "$local_file"; then
+            echo "Transient Android system ANR dialog detected during UI capture; waiting for the launcher and retrying."
+            tap_node "$local_file" text "Wait"
+            sleep 2
+            continue 2
+          fi
           return 0
         fi
       fi
