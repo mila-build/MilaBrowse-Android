@@ -494,6 +494,7 @@ for node in root.iter("node"):
 print("Brand/search positions after retry:",nodes)
 raise SystemExit("New Tab search field is not below the Mila Browse header.")
 fi
+fi
 python3 - "$OUT/home.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET, re
 root=ET.parse(sys.argv[1]).getroot()
