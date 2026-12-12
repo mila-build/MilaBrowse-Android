@@ -698,12 +698,17 @@ tap_node "$OUT/search-toolbar-ready.xml" text "Mila Browser Render Check"
 adb shell input keyevent 4
 sleep 1
 dump_ui "/sdcard/mila-search-toolbar-warm.xml" "$OUT/search-toolbar-warm.xml"
-tap_node "$OUT/search-toolbar-warm.xml" text "Mila Browser Render Check"
+tap_node "$OUT/search-toolbar-warm.xml" text "$search_url"
 {
   echo "Warm address-editor keyboard activation (same editor):"
   wait_for_keyboard_visible 5000
 } 2>&1 | tee "$OUT/keyboard-address-editor-warm.txt"
 adb shell input keyevent 4
+sleep 1
+# Hide the editor's URL and restore the page title by moving focus back into
+# the document. Keyboard dismissal alone leaves the address editor focused.
+dump_ui "/sdcard/mila-page-focus-reset.xml" "$OUT/page-focus-reset.xml"
+tap_node "$OUT/page-focus-reset.xml" text "WEBSITE_CONTENT_RENDERED"
 sleep 1
 
 echo "[5/10] Verify persistent tabs and profile dropdown"
