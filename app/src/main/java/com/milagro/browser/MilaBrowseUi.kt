@@ -1258,8 +1258,110 @@ private fun DownloadsScreen(controller: BrowserController) {
 }
 
 @Composable
+private fun PaletteGrid(selectedIndex: Int, onSelect: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        milaPalettes.chunked(5).forEachIndexed { rowIndex, rowPalettes ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                rowPalettes.forEachIndexed { columnIndex, palette ->
+                    val index = rowIndex * 5 + columnIndex
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(Color(palette.color.toInt()))
+                            .then(
+                                if (selectedIndex == index) {
+                                    Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                } else Modifier
+                            )
+                            .clickable { onSelect(index) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selectedIndex == index) {
+                            Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickMenuSheet(controller: BrowserController) {
+    Column(
+        Modifier.fillMaxWidth()
+            .heightIn(max = 600.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Tools", modifier = Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+            IconButton(onClick = { controller.sheet = MilaSheet.NONE }) {
+                Icon(Icons.Default.Close, "Close tools menu")
+            }
+        }
+        SectionTitle("Page")
+        SettingAction("Site information", null, Icons.Default.Security) { controller.openSiteInformation() }
+        SettingAction("Find in page", null, Icons.Default.FindInPage) { controller.sheet = MilaSheet.FIND_IN_PAGE }
+        SettingAction("Tabs", null, Icons.Default.Tab) {
+            controller.sheet = MilaSheet.NONE
+            controller.navigateToScreen(MilaScreen.TABS)
+        }
+
+        SectionTitle("Library")
+        if (!controller.privateMode) {
+            SettingAction("Bookmarks", null, Icons.Default.Bookmark) {
+                controller.sheet = MilaSheet.NONE
+                controller.navigateToScreen(MilaScreen.BOOKMARKS)
+            }
+            SettingAction("History", null, Icons.Default.History) {
+                controller.sheet = MilaSheet.NONE
+                controller.navigateToScreen(MilaScreen.HISTORY)
+            }
+        }
+        SettingAction("Downloads", null, Icons.Default.Download) {
+            controller.sheet = MilaSheet.NONE
+            controller.navigateToScreen(MilaScreen.DOWNLOADS)
+        }
+        if (!controller.privateMode) {
+            SettingAction("User scripts", null, Icons.Default.Code) {
+                controller.sheet = MilaSheet.NONE
+                controller.navigateToScreen(MilaScreen.SCRIPTS)
+            }
+        }
+
+        SectionTitle("Privacy")
+        if (controller.privateMode) {
+            SettingAction("Close private mode", null, Icons.Default.VisibilityOff) {
+                controller.sheet = MilaSheet.NONE
+                controller.exitPrivateMode()
+            }
+        } else {
+            SettingAction("Private browsing", null, Icons.Default.VisibilityOff) {
+                controller.sheet = MilaSheet.NONE
+                controller.openPrivateMode()
+            }
+        }
+
+        SectionTitle("Settings")
+        SettingAction("Settings", null, Icons.Default.Settings) {
+            controller.sheet = MilaSheet.NONE
+            controller.navigateToScreen(MilaScreen.SETTINGS)
+        }
+    }
+}
+
+@Composable
 private fun SharedSheetContent(controller: BrowserController) {
     when (controller.sheet) {
+        MilaSheet.QUICK_MENU -> QuickMenuSheet(controller)
         MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
         MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
         MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
