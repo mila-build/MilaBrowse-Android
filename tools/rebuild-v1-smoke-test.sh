@@ -399,7 +399,49 @@ open_tabs_manager() {
   dump_ui "/data/local/tmp/mila-tabs-manager.xml" "$OUT/tabs-manager.xml"
 }
 
-${helper}open_profile_menu() {
+tap_tools_item() {
+  local label="$1" display_size display_width display_height xml center
+  display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
+  display_width="${display_size%x*}"
+  display_height="${display_size#*x}"
+  open_tools_menu
+  for attempt in $(seq 1 10); do
+    xml="$OUT/tools-menu-item.xml"
+    dump_ui "/data/local/tmp/mila-tools-menu-item.xml" "$xml"
+    center="$(python3 - "$xml" "$label" "$display_height" <<'PY'
+import sys, re, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+label=sys.argv[2]
+height=int(sys.argv[3])
+for node in root.iter("node"):
+    if node.attrib.get("text","") != label:
+        continue
+    bounds=list(map(int,re.findall(r"-?\\d+",node.attrib.get("bounds",""))))
+    if len(bounds)!=4:
+        continue
+    x=(bounds[0]+bounds[2])//2
+    y=(bounds[1]+bounds[3])//2
+    visible=node.attrib.get("visible-to-user","true").lower()=="true"
+    if visible and 0 <= x and 0 <= y < height:
+        print(x,y)
+        raise SystemExit(0)
+raise SystemExit(1)
+PY
+)" || center=""
+    if [[ -n "$center" ]]; then
+      read -r x y <<< "$center"
+      adb shell input tap "$x" "$y"
+      sleep 2
+      return 0
+    fi
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+    sleep 1
+  done
+  echo "Tools menu item never became visible: $label"
+  return 1
+}
+
+open_profile_menu() {
   dump_ui "/data/local/tmp/mila-profile-toolbar.xml" "$OUT/profile-toolbar.xml"
   tap_node "$OUT/profile-toolbar.xml" desc "Profiles"
   sleep 1
