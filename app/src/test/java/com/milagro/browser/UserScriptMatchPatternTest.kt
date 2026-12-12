@@ -21,13 +21,14 @@ class UserScriptMatchPatternTest {
 
     @Test
     fun fixtureScriptScopeDoesNotOverrideOtherLocalPages() {
+        val userscriptPattern = "http://127.0.0.1/userscript-target.html"
         val userscriptTarget = "http://127.0.0.1:8765/userscript-target.html"
         val popupLaunch = "http://127.0.0.1:8765/popup-launch.html"
         val popupTarget = "http://127.0.0.1:8765/popup-target.html"
 
-        assertTrue(matchesUserScriptPattern(userscriptTarget, userscriptTarget))
-        assertFalse(matchesUserScriptPattern(userscriptTarget, popupLaunch))
-        assertFalse(matchesUserScriptPattern(userscriptTarget, popupTarget))
+        assertTrue(matchesUserScriptPattern(userscriptPattern, userscriptTarget))
+        assertFalse(matchesUserScriptPattern(userscriptPattern, popupLaunch))
+        assertFalse(matchesUserScriptPattern(userscriptPattern, popupTarget))
     }
 
     @Test
