@@ -1363,6 +1363,42 @@ class BrowserController(
         } catch (_: Throwable) { toastText = "Download couldn't start" }
     }
 
+    fun openDownload(item: MilaDownload) {
+        val currentProfileId = if (privateMode) "private" else activeProfileId
+        if (item.profileId != currentProfileId) return
+        try {
+            val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val fileUri = manager.getUriForDownloadedFile(item.id)
+            if (fileUri == null) {
+                refreshDownloadStatuses()
+                toastText = "Download isn't complete yet"
+                return
+            }
+            val mimeType = manager.getMimeTypeForDownloadedFile(item.id) ?: "*/*"
+            val openIntent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(fileUri, mimeType)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            activity.startActivity(openIntent)
+        } catch (_: ActivityNotFoundException) {
+            toastText = "No app can open this file"
+        } catch (_: Throwable) {
+            toastText = "This downloaded file couldn't be opened"
+        }
+    }
+
+    fun removeDownload(item: MilaDownload) {
+        val currentProfileId = if (privateMode) "private" else activeProfileId
+        if (item.profileId != currentProfileId) return
+        try {
+            val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            // DownloadManager.remove also cancels an active transfer and deletes its file.
+            manager.remove(item.id)
+        } catch (_: Throwable) { }
+        downloads.removeAll { it.id == item.id && it.profileId == item.profileId }
+        persistDownloads()
+        toastText = "Download removed"
+    }
+
     private fun recordHistory(url: String, title: String, profileId: String) {
         if (privateMode || url == "about:blank" || !url.startsWith("http")) return
         history.add(0, MilaHistoryItem(UUID.randomUUID().toString(), profileId, title, url, System.currentTimeMillis()))
