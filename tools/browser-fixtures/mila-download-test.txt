@@ -1,0 +1,2 @@
+Mila Browse shared Downloads acceptance fixture.
+The file is intentionally harmless and contains no account or profile data.
