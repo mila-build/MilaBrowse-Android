@@ -30,11 +30,8 @@ internal fun historyForProfile(items: List<MilaHistoryItem>, profileId: String):
 internal fun scriptsForProfile(items: List<MilaUserScript>, profileId: String): List<MilaUserScript> =
     items.filter { it.profileId == profileId }
 
-internal fun downloadsForProfile(items: List<MilaDownload>, profileId: String): List<MilaDownload> =
-    items.filter { it.profileId == profileId }
-
-internal fun profileDownloadDirectoryName(profileId: String): String =
-    profileId.replace(Regex("[^A-Za-z0-9_-]"), "_").trim().trim('.').take(80).ifBlank { "profile" }
+/** All regular profiles read from one shared app-level Downloads queue. */
+internal fun downloadsForApp(items: List<MilaDownload>): List<MilaDownload> = items.toList()
 
 internal fun safeDownloadFileName(rawName: String?): String {
     val normalizedName = rawName.orEmpty().replace(92.toChar(), '/')
