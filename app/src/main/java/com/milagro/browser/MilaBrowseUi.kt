@@ -445,7 +445,7 @@ private fun AddressToolbar(controller: BrowserController) {
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp).heightIn(min = if (compactToolbar) 36.dp else 44.dp),
                     lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     onKeyboardAction = {
                         controller.navigate(queryState.text.toString())
                         keyboard?.hide()
@@ -513,7 +513,7 @@ private fun SearchField(
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                 onKeyboardAction = {
                     onSubmit(textState.text.toString())
                     keyboard?.hide()
