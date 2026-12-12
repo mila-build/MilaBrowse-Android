@@ -31,7 +31,7 @@ internal fun scriptsForProfile(items: List<MilaUserScript>, profileId: String): 
     items.filter { it.profileId == profileId }
 
 /** All regular profiles read from one shared app-level Downloads queue. */
-internal fun downloadsForApp(items: List<MilaDownload>): List<MilaDownload> = items.toList()
+internal fun appWideDownloads(items: List<MilaDownload>): List<MilaDownload> = items.toList()
 
 internal fun safeDownloadFileName(rawName: String?): String {
     val normalizedName = rawName.orEmpty().replace(92.toChar(), '/')
