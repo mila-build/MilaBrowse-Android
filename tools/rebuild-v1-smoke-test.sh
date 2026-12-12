@@ -686,7 +686,7 @@ root=ET.parse(sys.argv[1]).getroot()
 centers=[]
 for node in root.iter("node"):
     if node.attrib.get("content-desc")=="Close tab":
-        bounds=list(map(int,re.findall(r"-?\\d+",node.attrib.get("bounds",""))))
+        bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
         if len(bounds)==4: centers.append((bounds[0]+bounds[2])//2)
 columns=sorted(set(centers))
 print("Tab preview column centers:",columns)
