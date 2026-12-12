@@ -908,19 +908,6 @@ for attempt in 1 2 3 4; do
   private_preview_before="$private_preview_stable"
 done
 open_private_mode_from_personal
-private_preview_before=""
-for attempt in 1 2 3 4; do
-  private_preview_before="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
-  sleep 1
-  private_preview_stable="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
-  if [[ "$private_preview_before" == "$private_preview_stable" ]]; then
-    private_preview_before="$private_preview_stable"
-    break
-  fi
-  private_preview_before="$private_preview_stable"
-done
-tap_node "$OUT/private-tools.xml" text "Private browsing"
-sleep 5
 private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'Private top: %s\n' "$private_top"
 grep -q 'PrivateBrowserActivity' <<< "$private_top"
@@ -941,41 +928,24 @@ type_text_in_chunks 'http://127.0.0.1:8765/storage-check.html'
 adb shell input keyevent 66
 wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "private-storage"
 
-# The private process must read the same Android DownloadManager queue as Personal.
-echo "Verify the shared Downloads queue is visible from Private Mode"
-# Private mode adds a Close Private action to the toolbar; never use a Personal-mode
-# fixed coordinate here, because that coordinate would close the private activity.
-dump_ui "/data/local/tmp/mila-private-browser-tools.xml" "$OUT/private-browser-tools.xml"
-tap_node "$OUT/private-browser-tools.xml" desc "Tools"
-sleep 2
-display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
-display_width="${display_size%x*}"
-display_height="${display_size#*x}"
-private_download_entry_visible=false
-for attempt in 1 2 3 4 5 6 7; do
-  dump_ui "/data/local/tmp/mila-private-tools-download.xml" "$OUT/private-tools-download.xml"
-  if grep -Fq 'text="Downloads"' "$OUT/private-tools-download.xml"; then
-    private_download_entry_visible=true
-    break
-  fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 1
-done
-if [[ "$private_download_entry_visible" != true ]]; then
-  echo "Private Mode Tools does not expose the shared Downloads destination."
+# The private process uses the same More bottom sheet for shared downloads.
+open_more_menu "private-download-menu"
+if ! grep -Fq 'text="Downloads"' "$OUT/private-download-menu-more.xml"; then
+  echo "Private Mode More menu does not expose the shared Downloads destination."
   exit 1
 fi
-if grep -Eq 'Profiles|Bookmarks|History' "$OUT/private-tools-download.xml"; then
-  echo "Private Mode Tools exposed Personal profile/library navigation."
+if grep -Eq 'Profiles|Bookmarks|History' "$OUT/private-download-menu-more.xml"; then
+  echo "Private Mode More menu exposed Personal profile/library navigation."
   exit 1
 fi
-tap_node "$OUT/private-tools-download.xml" text "Downloads"
+tap_node "$OUT/private-download-menu-more.xml" text "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-private-downloads.xml" "$OUT/private-downloads.xml"
 grep -q 'mila-download-test.txt' "$OUT/private-downloads.xml" || {
   echo "Private Mode cannot see the Personal profile's app-wide download queue."
   exit 1
 }
+tap_node "$OUT/private-downloads.xml" desc "Back"
 tap_node "$OUT/private-downloads.xml" desc "Back"
 sleep 2
 # Avoid UIAutomator while the private WebView is rendering; after capturing the
@@ -984,10 +954,8 @@ sleep 2
 adb shell screencap -p /sdcard/mila-private-page.png
 adb pull /sdcard/mila-private-page.png "$OUT/private-page.png" >/dev/null
 assert_not_black_screen "$OUT/private-page.png" "Private page"
-dump_ui "/data/local/tmp/mila-private-browser-toolbar.xml" "$OUT/private-browser-toolbar.xml"
-tap_node "$OUT/private-browser-toolbar.xml" desc "Tabs"
-sleep 2
-dump_ui /sdcard/mila-private-tabs-1.xml "$OUT/private-tabs-1.xml"
+open_tabs_from_toolbar "private-browser-toolbar"
+cp "$OUT/private-browser-toolbar-tabs.xml" "$OUT/private-tabs-1.xml"
 grep -q '1 open' "$OUT/private-tabs-1.xml"
 grep -q 'Private tabs' "$OUT/private-tabs-1.xml"
 if grep -q 'Personal' "$OUT/private-tabs-1.xml"; then
@@ -997,9 +965,8 @@ fi
 tap_node "$OUT/private-tabs-1.xml" desc "New tab"
 sleep 2
 dump_ui /sdcard/mila-private-newtab.xml "$OUT/private-newtab.xml"
-tap_node "$OUT/private-newtab.xml" text "Tabs"
-sleep 2
-dump_ui /sdcard/mila-private-tabs-2.xml "$OUT/private-tabs-2.xml"
+open_tabs_from_toolbar "private-newtab"
+cp "$OUT/private-newtab-tabs.xml" "$OUT/private-tabs-2.xml"
 grep -q '2 open' "$OUT/private-tabs-2.xml"
 # Close the active, newest private tab from the two-column preview grid.
 tap_node "$OUT/private-tabs-2.xml" desc "Close tab"
@@ -1045,26 +1012,8 @@ printf 'After explicit private close: %s\n' "$owner_top"
 grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
 
 # The main process must still see both the Personal and private-session records.
-adb shell input tap 992 138
-sleep 1
-display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
-display_width="${display_size%x*}"
-display_height="${display_size#*x}"
-personal_download_entry_visible=false
-for attempt in 1 2 3 4 5 6; do
-  dump_ui "/data/local/tmp/mila-personal-tools-download.xml" "$OUT/personal-tools-download.xml"
-  if grep -Fq 'text="Downloads"' "$OUT/personal-tools-download.xml"; then
-    personal_download_entry_visible=true
-    break
-  fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 1
-done
-if [[ "$personal_download_entry_visible" != true ]]; then
-  echo "Personal Tools does not expose Downloads after Private Mode closes."
-  exit 1
-fi
-tap_node "$OUT/personal-tools-download.xml" text "Downloads"
+open_more_menu "private-personal-download-menu"
+tap_node "$OUT/private-personal-download-menu-more.xml" text "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-personal-downloads-after-private.xml" "$OUT/personal-downloads-after-private.xml"
 personal_download_count="$(grep -o 'mila-download-test.txt' "$OUT/personal-downloads-after-private.xml" | wc -l | tr -d ' ')"
@@ -1076,8 +1025,6 @@ if (( personal_download_count < 2 )); then
 fi
 tap_node "$OUT/personal-downloads-after-private.xml" desc "Back"
 sleep 2
-# Re-enter Private Mode from Personal Tools through the real app action. The
-# startup wipe must run before the first WebView is created in the new session.
 open_private_mode_from_personal
 open_private_new_tab_url 'http://127.0.0.1:8765/private-service-worker-check.html' "private-service-worker-after-reentry" "PRIVATE_SW_CLEAN"
 open_private_new_tab_url 'http://127.0.0.1:8765/storage-check.html' "private-session-after-reentry" "PRIVATE_STORAGE_EMPTY"
@@ -1118,10 +1065,10 @@ fi
   WARM_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-warm.txt" 2>/dev/null | tail -n 1)"
   echo "- First address-editor keyboard activation: ${COLD_ADDRESS_KEYBOARD_MS:-not captured}ms (limit 6500ms)"
   echo "- Warm keyboard re-open on the same address editor: ${WARM_ADDRESS_KEYBOARD_MS:-not captured}ms (limit 5000ms)"
-  echo "- Two-column tabs screen opened with at least three cards: passed; inspect tabs.png"
-  echo "- Direct Customizations access without the obsolete Browser tools menu: passed"
-  echo "- General Settings excludes Profile settings: passed"
-  echo "- Customizations contains User Scripts: passed"
+  echo "- Two-column tab switcher opened and multiple tabs remained available: passed; inspect tabs.png"
+  echo "- Settings provides the single appearance, palette and toolbar customization destination: passed"
+  echo "- Profiles are selected from the anchored toolbar profile menu: passed"
+  echo "- Tools exposes User Scripts separately from Settings: passed"
   echo "- User script creation, save and actual execution on the fixture page: passed"
   echo "- Browser downloads used the Android DownloadManager queue in the Personal/profile contexts available on this emulator: passed"
   if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
@@ -1138,9 +1085,9 @@ fi
     echo "- Cross-profile Downloads visibility was skipped because MULTI_PROFILE is unavailable on this emulator WebView."
   fi
   echo "- Google Search and account pages stayed inside Mila Browse with no handoff: passed"
-  echo "- User-gesture authentication popup opened, rendered, and closed back to its opener: passed"
+  echo "- User-gesture and delayed JavaScript popups opened, rendered and closed back to their opener: passed"
   if [[ "$PROFILE_CREATED" == true ]]; then
-    echo "- Profiles route remained open during switching and profile creation: passed"
+    echo "- Anchored profile menu switched profiles and created a profile: passed"
     echo "- Named WebView profile did not see Personal profile cookies/localStorage: passed"
     echo "- Personal profile data remained intact after named-profile navigation: passed"
   else
@@ -1151,10 +1098,10 @@ fi
     echo "- Website cookies and storage seeded in one private session were absent on the next private-session entry: passed"
     echo "- Personal-profile cookie/localStorage seed was absent in Private Mode: passed"
     echo "- Personal-profile cookie/localStorage remained intact after Private Mode: passed"
-    echo "- Screenshot pixel checks passed for New Tab, page, Tabs, Profiles, Settings, popup, userscript, private page and return."
+    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, anchored profile menu, Settings, popup, userscript, private page and return."
   else
     echo "- Private Mode was not started; the provider capability check blocked WebView creation."
-    echo "- Screenshot pixel checks passed for New Tab, page, Tabs, Profiles, Settings, popup and userscript."
+    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, anchored profile menu, Settings, popup and userscript."
   fi
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
