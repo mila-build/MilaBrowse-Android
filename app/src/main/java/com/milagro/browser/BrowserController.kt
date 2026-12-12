@@ -92,6 +92,12 @@ class BrowserController(
     var accentStrength by mutableStateOf("Strong")
     var paletteIndex by mutableStateOf(0)
     var toolbarDensity by mutableStateOf("Compact")
+    var websiteJavaScriptEnabled by mutableStateOf(true)
+    var safeBrowsingEnabled by mutableStateOf(true)
+    var thirdPartyCookiesEnabled by mutableStateOf(true)
+    var popupsEnabled by mutableStateOf(true)
+    var imagesEnabled by mutableStateOf(true)
+    var pageTextSize by mutableStateOf(100)
     var toastText by mutableStateOf("")
         private set
     var profileIsolationAvailable by mutableStateOf(true)
@@ -742,19 +748,21 @@ class BrowserController(
         view.clipToOutline = true
         view.setBackgroundColor(webSurfaceColor)
         view.settings.apply {
-            javaScriptEnabled = true
+            javaScriptEnabled = this@BrowserController.websiteJavaScriptEnabled
             domStorageEnabled = true
             databaseEnabled = true
-            loadsImagesAutomatically = true
+            loadsImagesAutomatically = this@BrowserController.imagesEnabled
+            // Automatic script popups remain disabled; explicit user-initiated
+            // target=_blank windows are controlled by the popup preference below.
             javaScriptCanOpenWindowsAutomatically = false
-            // Preserve user-initiated popup windows used by OAuth and identity providers.
-            setSupportMultipleWindows(true)
+            setSupportMultipleWindows(this@BrowserController.popupsEnabled)
             builtInZoomControls = true
             displayZoomControls = false
+            textZoom = this@BrowserController.pageTextSize
             allowFileAccess = false
             allowContentAccess = true
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            safeBrowsingEnabled = true
+            safeBrowsingEnabled = this@BrowserController.safeBrowsingEnabled
         }
 
         // CookieManager.getInstance() addresses only WebView's default profile.
@@ -765,7 +773,7 @@ class BrowserController(
         } else {
             CookieManager.getInstance()
         }
-        profileCookieManager.setAcceptThirdPartyCookies(view, true)
+        profileCookieManager.setAcceptThirdPartyCookies(view, thirdPartyCookiesEnabled)
 
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -1368,7 +1376,7 @@ class BrowserController(
         findText = ""
     }
 
-    private fun cookieManagerForDownload(tabId: String): CookieManager? {
+    private fun cookieManagerForTab(tabId: String): CookieManager? {
         if (privateMode) return CookieManager.getInstance()
         val tab = tabs.firstOrNull { it.id == tabId } ?: return null
         val view = webViews[tabId] ?: return null
@@ -1408,7 +1416,7 @@ class BrowserController(
                 .setDescription("Downloading with Mila Browse")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, storedFileName)
-            val cookies = cookieManagerForDownload(tabId)?.getCookie(url)
+            val cookies = cookieManagerForTab(tabId)?.getCookie(url)
             if (!cookies.isNullOrBlank()) {
                 request.addRequestHeader("Cookie", cookies)
             }
@@ -1581,6 +1589,12 @@ class BrowserController(
         accentStrength = prefs.getString("accentStrength", "Strong") ?: "Strong"
         paletteIndex = prefs.getInt("paletteIndex", 0).coerceIn(0, milaPalettes.lastIndex)
         toolbarDensity = prefs.getString("toolbarDensity", "Compact") ?: "Compact"
+        websiteJavaScriptEnabled = prefs.getBoolean("websiteJavaScriptEnabled", true)
+        safeBrowsingEnabled = prefs.getBoolean("safeBrowsingEnabled", true)
+        thirdPartyCookiesEnabled = prefs.getBoolean("thirdPartyCookiesEnabled", true)
+        popupsEnabled = prefs.getBoolean("popupsEnabled", true)
+        imagesEnabled = prefs.getBoolean("imagesEnabled", true)
+        pageTextSize = normalizePageTextSize(prefs.getInt("pageTextSize", 100))
     }
 
     private fun queueProfileStoreDeletion(name: String) {
@@ -1724,6 +1738,44 @@ class BrowserController(
     }
     fun updateSearchEngine(value: String) { searchEngine = value; persistSetting("searchEngine", value) }
     fun updateToolbarDensity(value: String) { toolbarDensity = value; persistSetting("toolbarDensity", value) }
+
+    fun updateWebsiteJavaScriptEnabled(value: Boolean) {
+        websiteJavaScriptEnabled = value
+        webViews.values.forEach { it.settings.javaScriptEnabled = value }
+        persistSetting("websiteJavaScriptEnabled", value)
+    }
+
+    fun updateSafeBrowsingEnabled(value: Boolean) {
+        safeBrowsingEnabled = value
+        webViews.values.forEach { it.settings.safeBrowsingEnabled = value }
+        persistSetting("safeBrowsingEnabled", value)
+    }
+
+    fun updateThirdPartyCookiesEnabled(value: Boolean) {
+        thirdPartyCookiesEnabled = value
+        webViews.forEach { (tabId, view) ->
+            cookieManagerForTab(tabId)?.setAcceptThirdPartyCookies(view, value)
+        }
+        persistSetting("thirdPartyCookiesEnabled", value)
+    }
+
+    fun updatePopupsEnabled(value: Boolean) {
+        popupsEnabled = value
+        webViews.values.forEach { it.settings.setSupportMultipleWindows(value) }
+        persistSetting("popupsEnabled", value)
+    }
+
+    fun updateImagesEnabled(value: Boolean) {
+        imagesEnabled = value
+        webViews.values.forEach { it.settings.loadsImagesAutomatically = value }
+        persistSetting("imagesEnabled", value)
+    }
+
+    fun updatePageTextSize(value: Int) {
+        pageTextSize = normalizePageTextSize(value)
+        webViews.values.forEach { it.settings.textZoom = pageTextSize }
+        persistSetting("pageTextSize", pageTextSize)
+    }
 
     fun dispose() {
         ioScope.cancel()
