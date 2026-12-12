@@ -126,6 +126,9 @@ class BrowserController(
     init {
         profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         if (privateMode) {
+            // Presentation preferences are shared with regular browsing; only website
+            // data, history, tabs and scripts remain isolated in the private process.
+            loadPreferences(includeNavigationState = false)
             profiles.add(BrowserProfile("private", "Private", 0xFF7C75D8.toInt(), "private"))
             activeProfileId = "private"
             // PrivateBrowserActivity runs in :private with a distinct WebView data directory.
@@ -1300,11 +1303,14 @@ class BrowserController(
         prefs.edit().putString("scripts", array.toString()).apply()
     }
 
-    private fun loadPreferences() {
-        activeProfileId = prefs.getString("activeProfileId", "personal") ?: "personal"
-        activeTabId = prefs.getString("activeTabId", "") ?: ""
+    private fun loadPreferences(includeNavigationState: Boolean = true) {
+        if (includeNavigationState) {
+            activeProfileId = prefs.getString("activeProfileId", "personal") ?: "personal"
+            activeTabId = prefs.getString("activeTabId", "") ?: ""
+        }
         searchEngine = prefs.getString("searchEngine", "Google") ?: "Google"
         darkMode = prefs.getBoolean("darkMode", false)
+        webSurfaceColor = if (darkMode) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
         dynamicPalette = prefs.getBoolean("dynamicPalette", false)
         animationsEnabled = prefs.getBoolean("animationsEnabled", false)
         showTabPreviews = prefs.getBoolean("showTabPreviews", true)
@@ -1416,7 +1422,11 @@ class BrowserController(
         editor.apply()
     }
 
-    fun updateDarkMode(value: Boolean) { darkMode = value; persistSetting("darkMode", value) }
+    fun updateDarkMode(value: Boolean) {
+        darkMode = value
+        webSurfaceColor = if (value) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
+        persistSetting("darkMode", value)
+    }
     fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
     fun setAnimations(value: Boolean) { animationsEnabled = value; persistSetting("animationsEnabled", value) }
     fun setPreviews(value: Boolean) { showTabPreviews = value; persistSetting("showTabPreviews", value) }
