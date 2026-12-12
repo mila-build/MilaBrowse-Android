@@ -584,6 +584,7 @@ private fun TabsScreen(
                 controller.profiles.forEach { profile ->
                     FilterChip(
                         selected = controller.activeProfileId == profile.id,
+                        enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable),
                         onClick = { controller.switchProfile(profile.id) },
                         label = { Text(profile.name, maxLines = 1) },
                         leadingIcon = {
@@ -785,7 +786,7 @@ private fun ProfilesScreen(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
             ) {
                 Text(
-                    "This installed Android System WebView does not report multi-profile storage support. Profiles may share cookies and site data on this device.",
+                    "This installed Android System WebView cannot open isolated secondary profiles. Only Personal is available until WebView is updated.",
                     modifier = Modifier.padding(12.dp),
                     color = Color(0xFF724D17),
                     fontSize = 12.sp
@@ -808,7 +809,10 @@ private fun ProfilesScreen(
                             Text(profile.name, fontWeight = FontWeight.SemiBold)
                             Text(if (profile.isDefault) "Default profile" else "Profile", fontSize = 12.sp, color = MilaMuted)
                         }
-                        IconButton(onClick = { controller.switchProfile(profile.id) }) { Icon(Icons.Default.OpenInBrowser, "Switch") }
+                        IconButton(
+                            enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable),
+                            onClick = { controller.switchProfile(profile.id) }
+                        ) { Icon(Icons.Default.OpenInBrowser, "Switch") }
                         IconButton(onClick = { onEdit(profile) }) { Icon(Icons.Default.Edit, "Edit") }
                         if (!profile.isDefault && controller.profiles.size > 1) {
                             IconButton(onClick = { controller.deleteProfile(profile.id) }) { Icon(Icons.Default.Delete, "Delete") }
