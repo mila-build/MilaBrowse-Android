@@ -37,9 +37,8 @@ internal fun profileDownloadDirectoryName(profileId: String): String =
     profileId.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "profile" }
 
 internal fun safeDownloadFileName(rawName: String?): String {
-    val leafName = rawName.orEmpty()
-        .substringAfterLast('/')
-        .substringAfterLast('\\\\')
+    val normalizedName = rawName.orEmpty().replace(92.toChar(), '/')
+    val leafName = normalizedName.substringAfterLast('/')
     val safeName = leafName
         .replace(Regex("[^A-Za-z0-9._ -]"), "_")
         .trim()

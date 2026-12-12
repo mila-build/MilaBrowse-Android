@@ -44,7 +44,7 @@ class ProfileScopedDataTest {
     @Test
     fun downloadedFileNamesCannotInjectPathsOrControlCharacters() {
         assertEquals("report.pdf", safeDownloadFileName("../../report.pdf"))
-        assertEquals("report.pdf", safeDownloadFileName("..\\\\private\\\\report.pdf"))
+        assertEquals("report.pdf", safeDownloadFileName(".."+92.toChar()+"private"+92.toChar()+"report.pdf"))
         assertEquals("download", safeDownloadFileName("../../"))
         assertEquals("name_bad.pdf", safeDownloadFileName("name\r\n_bad.pdf"))
     }
