@@ -8,6 +8,14 @@ data class BrowserProfile(
     val isDefault: Boolean = false
 )
 
+/**
+ * The Personal profile can use WebView's default store as a single-profile fallback.
+ * Every secondary profile requires the provider's multi-profile feature.
+ */
+internal fun canOpenIsolatedProfile(profile: BrowserProfile, multiProfileAvailable: Boolean): Boolean =
+    multiProfileAvailable || profile.id == "personal" || profile.isDefault
+
+
 data class BrowserTab(
     val id: String,
     val profileId: String,
