@@ -417,9 +417,48 @@ wait_for_ui_text "$search_url" "address-entered"
 adb shell input keyevent 66
 wait_for_saved_url "search-target.html" "render-target"
 wait_for_ui_text "WEBSITE_CONTENT_RENDERED" "search-rendered"
-adb shell screencap -p /sdcard/mila-page.png
-adb pull /sdcard/mila-page.png "$OUT/page.png" >/dev/null
-assert_not_black_screen "$OUT/page.png" "Search page"
+
+# DOM accessibility may become visible before Chromium has committed a frame
+# to the Android surface. Wait for the app visual-state callback, then take
+# passive screenshots to catch delayed composition without touching the page.
+visual_state_ready=false
+for attempt in $(seq 1 20); do
+  adb logcat -d -s MilaBrowseWebView:D > "$OUT/webview-render.log" 2>&1 || true
+  if grep -Fq "VISUAL_STATE_READY" "$OUT/webview-render.log"; then
+    visual_state_ready=true
+    echo "WebView visual-state callback confirmed after ${attempt}s."
+    break
+  fi
+  sleep 1
+done
+
+adb shell dumpsys webviewupdate > "$OUT/webview-provider.txt" 2>&1 || true
+adb shell dumpsys gfxinfo com.milagro.browser framestats > "$OUT/search-page-framestats.txt" 2>&1 || true
+if [[ "$visual_state_ready" != true ]]; then
+  echo "WebView visual-state callback was not received after 20 seconds."
+  adb logcat -d -t 12000 > "$OUT/logcat-before-render-timeout.txt" 2>&1 || true
+  exit 1
+fi
+
+search_page_rendered=false
+for attempt in $(seq 1 10); do
+  remote_page="/sdcard/mila-page-attempt-$attempt.png"
+  local_page="$OUT/page-render-attempt-$attempt.png"
+  adb shell screencap -p "$remote_page"
+  adb pull "$remote_page" "$local_page" >/dev/null
+  if assert_not_black_screen "$local_page" "Search page attempt $attempt"; then
+    cp "$local_page" "$OUT/page.png"
+    search_page_rendered=true
+    echo "Search page surface rendered on passive capture attempt $attempt."
+    break
+  fi
+  sleep 1
+done
+if [[ "$search_page_rendered" != true ]]; then
+  echo "Search page DOM loaded and visual-state callback fired, but the WebView surface remained blank in 10 passive captures."
+  adb logcat -d -t 12000 > "$OUT/logcat-before-render-failure.txt" 2>&1 || true
+  exit 1
+fi
 
 echo "[5/10] Verify two-column tab switcher with multiple tab cards"
 # The Tabs icon is the fourth control in the fixed compact page toolbar.
