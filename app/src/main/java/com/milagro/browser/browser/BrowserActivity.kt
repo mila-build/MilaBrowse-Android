@@ -2,7 +2,6 @@ package com.milagro.browser.browser
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
-import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,8 +25,8 @@ private fun configureMilaWindow(activity: ComponentActivity) {
     val darkMode = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
         .getBoolean("darkMode", false)
     val window = activity.window
-    val windowColor = if (darkMode) AndroidColor.rgb(17, 21, 18) else AndroidColor.rgb(248, 250, 248)
-    window.setBackgroundDrawable(ColorDrawable(windowColor))
+    // Preserve the recovered launcher splash/window background until Compose paints
+    // the app's opaque surface; replacing it here would hide the centred Mila mark.
     WindowCompat.setDecorFitsSystemWindows(window, false)
     window.statusBarColor = AndroidColor.TRANSPARENT
     window.navigationBarColor = AndroidColor.TRANSPARENT

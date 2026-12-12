@@ -9,4 +9,8 @@
         <item name="android:colorAccent">#4285F4</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
+
+    <style name="Theme.MilaBrowse.Launcher" parent="@style/Theme.MilaBrowse">
+        <item name="android:windowBackground">@drawable/mila_splash_window</item>
+    </style>
 </resources>
