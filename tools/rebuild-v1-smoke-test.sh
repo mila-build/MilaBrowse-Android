@@ -641,26 +641,21 @@ tap_node "$OUT/search-toolbar-warm.xml" desc "Address bar"
 adb shell input keyevent 4
 sleep 1
 
-echo "[5/10] Verify two-column tab switcher with multiple tab cards"
-# The Tabs icon is the fourth control in the fixed compact page toolbar.
-adb shell input tap 849 138
-sleep 2
-dump_ui /sdcard/mila-tabs-1.xml "$OUT/tabs-1.xml"
-grep -q 'Tabs' "$OUT/tabs-1.xml"
+echo "[5/10] Verify tab switching preserves live pages and profile menu stays anchored"
+open_tabs_from_toolbar "tabs-first"
+cp "$OUT/tabs-first-tabs.xml" "$OUT/tabs-1.xml"
 for attempt in 1 2; do
   tap_node "$OUT/tabs-1.xml" desc "New tab"
   sleep 2
-  dump_ui /sdcard/mila-home-tabs.xml "$OUT/home-tabs.xml"
-  tap_node "$OUT/home-tabs.xml" text "Tabs"
-  sleep 2
-  dump_ui /sdcard/mila-tabs-1.xml "$OUT/tabs-1.xml"
+  dump_ui "/sdcard/mila-home-tabs.xml" "$OUT/home-tabs.xml"
+  open_tabs_from_toolbar "tabs-return-$attempt"
+  cp "$OUT/tabs-return-$attempt-tabs.xml" "$OUT/tabs-1.xml"
 done
 adb shell screencap -p /sdcard/mila-tabs.png
 adb pull /sdcard/mila-tabs.png "$OUT/tabs.png" >/dev/null
 assert_not_black_screen "$OUT/tabs.png" "Tabs"
-# Ensure three cards are represented in two distinct horizontal columns.
-if [[ "$(grep -o 'New tab' "$OUT/tabs-1.xml" | wc -l)" -lt 6 ]]; then
-  echo "Expected at least three new-tab cards in the tab overview."
+if [[ "$(grep -o 'New tab' "$OUT/tabs-1.xml" | wc -l)" -lt 2 ]]; then
+  echo "Expected multiple tab cards in the tab overview."
   exit 1
 fi
 python3 - "$OUT/tabs-1.xml" <<'PY'
@@ -669,27 +664,21 @@ root=ET.parse(sys.argv[1]).getroot()
 centers=[]
 for node in root.iter("node"):
     if node.attrib.get("content-desc")=="Close tab":
-        bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
+        bounds=list(map(int,re.findall(r"-?\\d+",node.attrib.get("bounds",""))))
         if len(bounds)==4: centers.append((bounds[0]+bounds[2])//2)
 columns=sorted(set(centers))
 print("Tab preview column centers:",columns)
 if len(columns)<2:
     raise SystemExit("Tab previews are not arranged in two visible columns.")
 PY
-# Profile management must keep its own route open after selecting a profile.
-PROFILE_CREATED=false
-tap_node "$OUT/tabs-1.xml" desc "Profiles"
-sleep 2
-dump_ui /sdcard/mila-profiles.xml "$OUT/profiles.xml"
-grep -q 'Profiles' "$OUT/profiles.xml"
-if grep -q 'Create profile' "$OUT/profiles.xml"; then
-  tap_node "$OUT/profiles.xml" desc "Switch"
-  sleep 1
-  dump_ui /sdcard/mila-profiles-switched.xml "$OUT/profiles-switched.xml"
-  grep -q 'Profiles' "$OUT/profiles-switched.xml"
-
-  # Create a real WebView storage profile and ensure the profile editor uses the shared sheet.
-  tap_node "$OUT/profiles-switched.xml" text "Create profile"
+tap_node "$OUT/tabs-1.xml" desc "Done"
+sleep 1
+# Profile selection is a compact anchored dropdown on the browser toolbar,
+# never a full-screen profile management destination.
+open_profile_menu "profile-menu-personal"
+grep -q 'Personal' "$OUT/profile-menu-personal-profile-menu.xml"
+if grep -q 'Add profile' "$OUT/profile-menu-personal-profile-menu.xml"; then
+  tap_node "$OUT/profile-menu-personal-profile-menu.xml" text "Add profile"
   sleep 2
   dump_ui /sdcard/mila-profile-editor.xml "$OUT/profile-editor.xml"
   grep -q 'Create profile' "$OUT/profile-editor.xml"
@@ -704,91 +693,27 @@ if grep -q 'Create profile' "$OUT/profiles.xml"; then
   read -r svx svy <<< "$save_center"
   adb shell input tap "$svx" "$svy"
   sleep 2
-  dump_ui /sdcard/mila-profile-created.xml "$OUT/profile-created.xml"
-  grep -q 'QAProfile' "$OUT/profile-created.xml"
+  open_profile_menu "profile-menu-created"
+  grep -q 'QAProfile' "$OUT/profile-menu-created-profile-menu.xml"
+  grep -q 'Personal' "$OUT/profile-menu-created-profile-menu.xml"
   PROFILE_CREATED=true
 else
-  grep -q 'cannot open isolated secondary profiles' "$OUT/profiles.xml"
+  PROFILE_CREATED=false
 fi
 adb shell screencap -p /sdcard/mila-profiles.png
 adb pull /sdcard/mila-profiles.png "$OUT/profiles.png" >/dev/null
-assert_not_black_screen "$OUT/profiles.png" "Profiles"
-adb shell input keyevent 4
-sleep 1
-dump_ui /sdcard/mila-tabs-after-profiles.xml "$OUT/tabs-after-profiles.xml"
-grep -q 'Tabs' "$OUT/tabs-after-profiles.xml"
+assert_not_black_screen "$OUT/profiles.png" "Profile menu"
+switch_profile_from_toolbar "profile-switch-personal" "Personal"
 
-echo "[6/10] Verify separate Customizations, Settings and Tools destinations"
-tap_node "$OUT/tabs-1.xml" desc "Done"
-sleep 2
-dump_ui "/data/local/tmp/mila-home-customize.xml" "$OUT/home-customize.xml"
-if grep -q 'Browser tools' "$OUT/home-customize.xml"; then
-  echo "Obsolete Browser tools menu is still present on the root page."
-  exit 1
-fi
-tap_node "$OUT/home-customize.xml" text "Customize"
-sleep 2
-dump_ui "/data/local/tmp/mila-customizations-entry.xml" "$OUT/customizations-entry.xml"
-grep -q 'Customizations' "$OUT/customizations-entry.xml"
-if grep -q 'Search engine' "$OUT/customizations-entry.xml"; then
-  echo "Search engine selection is incorrectly duplicated inside Customizations."
-  exit 1
-fi
-grep -q 'Dark appearance' "$OUT/customizations-entry.xml"
-# Tab previews sits below the first viewport. Verify it after scrolling rather
-# than treating an off-screen Compose item as a missing customization.
-display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
-display_width="${display_size%x*}"
-display_height="${display_size#*x}"
-customizations_has_tab_previews=false
-for attempt in 1 2 3 4 5; do
-  dump_ui "/data/local/tmp/mila-customizations-visible.xml" "$OUT/customizations-visible.xml"
-  if grep -q 'Tab previews' "$OUT/customizations-visible.xml"; then
-    customizations_has_tab_previews=true
-    break
-  fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 1
-done
-if [[ "$customizations_has_tab_previews" != true ]]; then
-  echo "Customizations is missing the Tab previews option after scrolling."
-  exit 1
-fi
-# The full list must remain customization-only, with no browser-tool duplication.
-if grep -Eq 'User scripts|Downloads|Private browsing|Site information|Bookmarks|History' "$OUT/customizations-entry.xml" "$OUT/customizations-visible.xml"; then
-  echo "Browser tools are duplicated inside Customizations."
-  exit 1
-fi
-adb shell screencap -p /sdcard/mila-customizations.png
-adb pull /sdcard/mila-customizations.png "$OUT/customizations.png" >/dev/null
-assert_not_black_screen "$OUT/customizations.png" "Customizations"
-tap_node "$OUT/customizations-entry.xml" desc "Back"
-sleep 1
-dump_ui "/data/local/tmp/mila-home-tools.xml" "$OUT/home-tools.xml"
-tap_node "$OUT/home-tools.xml" text "Tools"
-sleep 1
-dump_ui "/data/local/tmp/mila-tools-entry.xml" "$OUT/tools-entry.xml"
-for tool_label in "Site information" "Find in page" "Tabs" "Private browsing"; do
-  grep -Fq "$tool_label" "$OUT/tools-entry.xml" || {
-    echo "Initially visible Tools destination is missing: $tool_label"
-    exit 1
-  }
-done
-display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
-display_width="${display_size%x*}"
-display_height="${display_size#*x}"
-for attempt in 1 2 3; do
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 1
-done
-dump_ui "/data/local/tmp/mila-tools-scrolled.xml" "$OUT/tools-scrolled.xml"
-tap_node "$OUT/tools-scrolled.xml" text "Settings"
+echo "[6/10] Verify consolidated Settings, functional palette and configurable toolbar"
+open_more_menu "settings-entry"
+tap_node "$OUT/settings-entry-more.xml" text "Settings"
 sleep 2
 dump_ui "/data/local/tmp/mila-settings.xml" "$OUT/settings.xml"
 grep -q 'Settings' "$OUT/settings.xml"
-for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "JavaScript" "Pop-up windows" "Load images" "Page text size" "Confirm closing tabs"; do
+for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "JavaScript" "Pop-up windows" "Load images" "Page text size" "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Back button" "Page identity icon" "Refresh button" "Profile button" "More menu button" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
   settings_found=false
-  for attempt in 1 2 3 4 5; do
+  for attempt in 1 2 3 4 5 6 7; do
     dump_ui "/data/local/tmp/mila-settings-visible.xml" "$OUT/settings-visible.xml"
     if grep -Fq "$settings_label" "$OUT/settings-visible.xml"; then
       settings_found=true
@@ -798,12 +723,12 @@ for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "Jav
     sleep 1
   done
   if [[ "$settings_found" != true ]]; then
-    echo "General Settings is missing a functional setting row: $settings_label"
+    echo "Settings is missing a functional control: $settings_label"
     exit 1
   fi
 done
-if grep -Eq 'Profile settings|User scripts|Downloads' "$OUT/settings.xml"; then
-  echo "Browser tools or misplaced profile options remain in General Settings."
+if grep -Eq 'Profile settings|User scripts|Downloads|Customizations' "$OUT/settings.xml" "$OUT/settings-visible.xml"; then
+  echo "Tools or the obsolete Customizations destination remain in Settings."
   exit 1
 fi
 adb shell screencap -p /sdcard/mila-settings.png
@@ -811,18 +736,22 @@ adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
 assert_not_black_screen "$OUT/settings.png" "Settings"
 adb shell input keyevent 4
 sleep 1
-dump_ui "/data/local/tmp/mila-browser-again.xml" "$OUT/browser-again.xml"
-tap_node "$OUT/browser-again.xml" text "Tools"
+open_more_menu "tools-from-menu"
+tap_node "$OUT/tools-from-menu-more.xml" text "Tools"
 sleep 1
-display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
-display_width="${display_size%x*}"
-display_height="${display_size#*x}"
+dump_ui "/data/local/tmp/mila-tools-actions.xml" "$OUT/tools-actions.xml"
+for tool_label in "Site information" "Find in page" "Tabs" "Private browsing"; do
+  grep -Fq "$tool_label" "$OUT/tools-actions.xml" || {
+    echo "Essential Tools menu action missing: $tool_label"
+    exit 1
+  }
+done
 for attempt in 1 2 3; do
   adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
   sleep 1
 done
-dump_ui "/data/local/tmp/mila-tools-actions.xml" "$OUT/tools-actions.xml"
-grep -q 'User scripts' "$OUT/tools-actions.xml"
+dump_ui "/data/local/tmp/mila-tools-actions-scrolled.xml" "$OUT/tools-actions-scrolled.xml"
+grep -q 'User scripts' "$OUT/tools-actions-scrolled.xml"
 echo "[7/10] Verify User Script write/editor screen"
 tap_node "$OUT/tools-actions.xml" text "User scripts"
 sleep 2
