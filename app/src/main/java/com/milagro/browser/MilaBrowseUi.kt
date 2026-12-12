@@ -926,6 +926,15 @@ private fun ToolsScreen(controller: BrowserController) {
             SettingAction("Site information", null, Icons.Default.Security) { controller.openSiteInformation() }
             SettingAction("Find in page", null, Icons.Default.FindInPage) { controller.sheet = MilaSheet.FIND_IN_PAGE }
 
+            // Keep the private-session control near the top so it is reachable without
+            // scrolling, including on smaller Android displays.
+            SectionTitle("Privacy")
+            if (controller.privateMode) {
+                SettingAction("Close private mode", null, Icons.Default.VisibilityOff) { controller.exitPrivateMode() }
+            } else {
+                SettingAction("Private browsing", null, Icons.Default.VisibilityOff) { controller.openPrivateMode() }
+            }
+
             SectionTitle("Tabs and library")
             SettingAction("Tabs", null, Icons.Default.Tab) { controller.navigateToScreen(MilaScreen.TABS) }
             if (!controller.privateMode) {
@@ -937,13 +946,6 @@ private fun ToolsScreen(controller: BrowserController) {
             SectionTitle("Downloads and scripts")
             SettingAction("Downloads", null, Icons.Default.Download) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
             SettingAction("User scripts", null, Icons.Default.Code) { controller.navigateToScreen(MilaScreen.SCRIPTS) }
-
-            SectionTitle("Privacy")
-            if (controller.privateMode) {
-                SettingAction("Close private mode", null, Icons.Default.VisibilityOff) { controller.exitPrivateMode() }
-            } else {
-                SettingAction("Private browsing", null, Icons.Default.VisibilityOff) { controller.openPrivateMode() }
-            }
 
             SectionTitle("Preferences")
             SettingAction("Customizations", null, Icons.Default.Tune) { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }
