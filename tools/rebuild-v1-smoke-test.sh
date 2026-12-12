@@ -688,9 +688,9 @@ if [[ "$private_actions_visible" != true ]]; then
 fi
 private_preview_before=""
 for attempt in 1 2 3 4; do
-  private_preview_before="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \\r')"
+  private_preview_before="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
   sleep 1
-  private_preview_stable="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \\r')"
+  private_preview_stable="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
   if [[ "$private_preview_before" == "$private_preview_stable" ]]; then
     private_preview_before="$private_preview_stable"
     break
@@ -715,7 +715,7 @@ wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "private-storage"
 echo "Verify the shared Downloads queue is visible from Private Mode"
 adb shell input tap 992 138
 sleep 1
-display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\\r')"
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
 display_width="${display_size%x*}"
 display_height="${display_size#*x}"
 private_download_entry_visible=false
@@ -803,7 +803,7 @@ grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
 # The main process must still see both the Personal and private-session records.
 adb shell input tap 992 138
 sleep 1
-display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\\r')"
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
 display_width="${display_size%x*}"
 display_height="${display_size#*x}"
 personal_download_entry_visible=false
@@ -844,7 +844,7 @@ sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'After second private close: %s\n' "$owner_top"
 grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
-private_preview_after="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \\r')"
+private_preview_after="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
 if [[ "$private_preview_after" != "$private_preview_before" ]]; then
   echo "Private browsing wrote page thumbnails into the shared app files directory."
   echo "Before Private Mode: $private_preview_before; after Private Mode: $private_preview_after"
