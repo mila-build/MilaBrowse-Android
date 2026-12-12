@@ -1,5 +1,34 @@
 package com.milagro.browser.browser
 
+import android.content.Context
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
+
+private fun configureMilaWindow(activity: ComponentActivity) {
+    val darkMode = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
+        .getBoolean("darkMode", false)
+    val window = activity.window
+    val windowColor = if (darkMode) AndroidColor.rgb(17, 21, 18) else AndroidColor.rgb(248, 250, 248)
+    window.setBackgroundDrawable(ColorDrawable(windowColor))
+    WindowCompat.setDecorFitsSystemWindows(window, false)
+    window.statusBarColor = AndroidColor.TRANSPARENT
+    window.navigationBarColor = AndroidColor.TRANSPARENT
+    window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    WindowInsetsControllerCompat(window, window.decorView).apply {
+        isAppearanceLightStatusBars = !darkMode
+        isAppearanceLightNavigationBars = !darkMode
+    }
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+        window.isNavigationBarContrastEnforced = false
+        window.isStatusBarContrastEnforced = false
+    }
+}
+
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
@@ -28,7 +57,7 @@ class BrowserActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        configureWindow()
+        configureMilaWindow(this)
         filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             controller?.onFilePickerResult(result.resultCode, result.data)
         }
@@ -63,23 +92,7 @@ class BrowserActivity : ComponentActivity() {
         controller?.onRuntimePermissionResult(requestCode, permissions, grantResults)
     }
 
-    private fun configureWindow() {
-        val darkMode = getSharedPreferences("mila_browser_v1", MODE_PRIVATE).getBoolean("darkMode", false)
-        val windowColor = if (darkMode) AndroidColor.rgb(17, 21, 18) else AndroidColor.rgb(248, 250, 248)
-        window.setBackgroundDrawable(ColorDrawable(windowColor))
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = AndroidColor.TRANSPARENT
-        window.navigationBarColor = AndroidColor.TRANSPARENT
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
-        }
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            window.isNavigationBarContrastEnforced = false
-            window.isStatusBarContrastEnforced = false
-        }
-    }
+
 
     override fun onDestroy() {
         if (isFinishing) controller?.dispose()
@@ -100,7 +113,7 @@ class PrivateBrowserActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        configureWindow()
+        configureMilaWindow(this)
         filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             controller?.onFilePickerResult(result.resultCode, result.data)
         }
@@ -247,23 +260,7 @@ class PrivateBrowserActivity : ComponentActivity() {
         controller?.onRuntimePermissionResult(requestCode, permissions, grantResults)
     }
 
-    private fun configureWindow() {
-        val darkMode = getSharedPreferences("mila_browser_v1", MODE_PRIVATE).getBoolean("darkMode", false)
-        val windowColor = if (darkMode) AndroidColor.rgb(17, 21, 18) else AndroidColor.rgb(248, 250, 248)
-        window.setBackgroundDrawable(ColorDrawable(windowColor))
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = AndroidColor.TRANSPARENT
-        window.navigationBarColor = AndroidColor.TRANSPARENT
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
-        }
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            window.isNavigationBarContrastEnforced = false
-            window.isStatusBarContrastEnforced = false
-        }
-    }
+
 
     override fun onDestroy() {
         privateStartupHandler.removeCallbacks(privateStartupTimeout)
