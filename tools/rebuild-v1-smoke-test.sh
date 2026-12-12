@@ -759,7 +759,7 @@ tap_node "$OUT/tools-menu.xml" text "Settings"
 sleep 2
 dump_ui "/data/local/tmp/mila-settings.xml" "$OUT/settings.xml"
 grep -Fq 'Settings' "$OUT/settings.xml"
-for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "JavaScript" "Pop-up windows" "Load images" "Page text size" "Dark appearance" "Dynamic palette" "Toolbar size" "Back button" "Refresh button" "Profile button" "Bookmark button" "Tab previews" "Confirm closing tabs"; do
+for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "JavaScript" "Pop-up windows" "Load images" "Page text size" "Dark appearance" "Dynamic palette" "Toolbar size" "Back button" "Refresh button" "Profile button" "Bookmark button" "Security icon" "Address search button" "Tab previews" "Confirm closing tabs"; do
   settings_found=false
   for attempt in 1 2 3 4 5 6 7; do
     dump_ui "/data/local/tmp/mila-settings-visible.xml" "$OUT/settings-visible.xml"
@@ -854,6 +854,21 @@ tap_node "$OUT/popup-target.xml" text "Close popup"
 sleep 3
 dump_ui /sdcard/mila-popup-return.xml "$OUT/popup-return.xml"
 grep -q 'Open authentication popup' "$OUT/popup-return.xml"
+# Native JavaScript alert dialogs must be visible and dismissible.
+tap_node "$OUT/popup-return.xml" text "Show page alert"
+sleep 1
+dump_ui /sdcard/mila-popup-alert.xml "$OUT/popup-alert.xml"
+grep -Fq 'MILA_JS_ALERT_VISIBLE' "$OUT/popup-alert.xml"
+tap_node "$OUT/popup-alert.xml" text "OK"
+sleep 1
+# The enabled Pop-up windows setting also permits timer-opened windows.
+dump_ui /sdcard/mila-popup-delayed-launch.xml "$OUT/popup-delayed-launch.xml"
+tap_node "$OUT/popup-delayed-launch.xml" text "Open delayed popup"
+wait_for_saved_url "popup-target.html" "delayed-popup-target"
+wait_for_ui_text "OAUTH_POPUP_READY" "delayed-popup-content"
+dump_ui /sdcard/mila-popup-delayed-target.xml "$OUT/popup-delayed-target.xml"
+tap_node "$OUT/popup-delayed-target.xml" text "Close popup"
+sleep 2
 
 # Seed the Personal profile's cookie and localStorage before comparing other stores.
 if [[ "$PROFILE_CREATED" == true ]]; then
@@ -933,8 +948,6 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   tap_node "$OUT/downloads-qa.xml" desc "Back"
   sleep 1
   select_profile "Personal"
-fi
-
 fi
 
 # Open the single Tools hub through its accessible toolbar action.
@@ -1094,15 +1107,17 @@ fi
 tap_node "$OUT/private-downloads-created.xml" desc "Back"
 sleep 2
 dump_ui /sdcard/mila-private-close-toolbar.xml "$OUT/private-close-toolbar.xml"
-tap_node "$OUT/private-close-toolbar.xml" desc "Close private mode"
+tap_node "$OUT/private-close-toolbar.xml" desc "Tools"
+sleep 1
+dump_ui /data/local/tmp/mila-private-close-menu.xml "$OUT/private-close-menu.xml"
+tap_node "$OUT/private-close-menu.xml" text "Close private mode"
 sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'After explicit private close: %s\n' "$owner_top"
 grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
 
 # The main process must still see both the Personal and private-session records.
-adb shell input tap 992 138
-sleep 1
+open_tools_menu
 display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
 display_width="${display_size%x*}"
 display_height="${display_size#*x}"
@@ -1138,7 +1153,10 @@ open_private_mode_from_personal
 open_private_new_tab_url 'http://127.0.0.1:8765/private-service-worker-check.html' "private-service-worker-after-reentry" "PRIVATE_SW_CLEAN"
 open_private_new_tab_url 'http://127.0.0.1:8765/storage-check.html' "private-session-after-reentry" "PRIVATE_STORAGE_EMPTY"
 dump_ui /sdcard/mila-private-second-close.xml "$OUT/private-second-close.xml"
-tap_node "$OUT/private-second-close.xml" desc "Close private mode"
+tap_node "$OUT/private-second-close.xml" desc "Tools"
+sleep 1
+dump_ui /data/local/tmp/mila-private-second-close-menu.xml "$OUT/private-second-close-menu.xml"
+tap_node "$OUT/private-second-close-menu.xml" text "Close private mode"
 sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'After second private close: %s\n' "$owner_top"
