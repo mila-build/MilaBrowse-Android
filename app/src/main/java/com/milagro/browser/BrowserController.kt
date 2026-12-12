@@ -209,6 +209,22 @@ class BrowserController(
     fun downloadsForApp(): List<MilaDownload> = appWideDownloads(downloads)
 
     fun navigateToScreen(target: MilaScreen) {
+        when (target) {
+            MilaScreen.TOOLS -> {
+                sheet = MilaSheet.QUICK_MENU
+                return
+            }
+            MilaScreen.PROFILES -> {
+                // Profiles are selected from the toolbar dropdown, never a full-screen route.
+                screen = MilaScreen.BROWSER
+                return
+            }
+            MilaScreen.CUSTOMIZATIONS -> {
+                screen = MilaScreen.SETTINGS
+                return
+            }
+            else -> Unit
+        }
         if (!privateMode && target == MilaScreen.TABS && showTabPreviews) {
             val tab = activeTab
             val view = currentWebView
@@ -648,7 +664,7 @@ class BrowserController(
                 screen = MilaScreen.BROWSER
                 return true
             }
-            MilaScreen.PROFILES -> { screen = MilaScreen.TABS; return true }
+            MilaScreen.PROFILES -> { screen = MilaScreen.BROWSER; return true }
             MilaScreen.TABS -> { screen = MilaScreen.BROWSER; return true }
             MilaScreen.BROWSER -> Unit
         }
