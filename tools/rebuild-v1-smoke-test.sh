@@ -522,7 +522,7 @@ search_url='http://127.0.0.1:8765/search-target.html'
 # timeout and a duplicated initial character while that unpack was still active.
 # Allow that IME initialization to finish before sending the URL; keyboard-open
 # timing remains measured above and is not relaxed.
-api_level="$(adb shell getprop ro.build.version.sdk | tr -d '\\r')"
+api_level="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
 if [[ "$api_level" -le 29 ]]; then
   echo "Allowing first-use Gboard URI editor initialization to settle."
   sleep 8
