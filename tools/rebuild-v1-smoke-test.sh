@@ -26,20 +26,32 @@ trap finish EXIT
 dump_ui() {
   local requested_remote="$1" local_file="$2"
   local remote="/data/local/tmp/$(basename "$requested_remote")"
+  local alternate_remote="/sdcard/$(basename "$requested_remote")"
+  local candidate_remote=""
   local dump_output=""
+  local last_dump_output=""
   local attempt
-  for attempt in 1 2 3; do
-    dump_output="$(timeout 25 adb shell uiautomator dump --compressed "$remote" 2>&1 || true)"
-    if adb shell test -s "$remote" >/dev/null 2>&1; then
-      timeout 15 adb pull "$remote" "$local_file" >/dev/null
-      return 0
-    fi
-    sleep 1
+  # Android 15 can briefly return a null UiTestAutomationBridge root while
+  # the first Compose window is becoming accessible. Retry after idle and try
+  # both app-temp and shared-storage destinations before failing the test.
+  for attempt in $(seq 1 8); do
+    for candidate_remote in "$remote" "$alternate_remote"; do
+      adb shell rm -f "$candidate_remote" >/dev/null 2>&1 || true
+      dump_output="$(timeout 20 adb shell uiautomator dump --compressed "$candidate_remote" 2>&1 || true)"
+      last_dump_output="$dump_output"
+      if adb shell test -s "$candidate_remote" >/dev/null 2>&1; then
+        timeout 15 adb pull "$candidate_remote" "$local_file" >/dev/null 2>&1 || true
+        if [[ -s "$local_file" ]] && grep -q '<hierarchy' "$local_file"; then
+          return 0
+        fi
+      fi
+    done
+    sleep 2
   done
-  echo "UI hierarchy capture failed for $local_file."
-  printf '%s\\n' "$dump_output"
+  echo "UI hierarchy capture failed for $local_file after 8 retries."
+  printf '%s\n' "$last_dump_output"
   adb shell ls -ld /data/local/tmp /sdcard 2>&1 || true
-  adb shell ls -l "$remote" 2>&1 || true
+  adb shell ls -l "$remote" "$alternate_remote" 2>&1 || true
   return 1
 }
 
@@ -258,16 +270,40 @@ echo "[3/10] Verify the single categorized Tools destination"
 tap_node "$OUT/home.xml" text "Tools"
 sleep 1
 dump_ui "/data/local/tmp/mila-tools.xml" "$OUT/tools.xml"
-for tool_label in "Site information" "Find in page" "Tabs" "Profiles" "Bookmarks" "History" "Downloads" "User scripts" "Private browsing" "Customizations" "Settings"; do
-  grep -Fq "$tool_label" "$OUT/tools.xml" || {
-    echo "Tools destination is missing: $tool_label"
-    exit 1
-  }
-done
+# Preserve the initial Tools view, then scroll through the full categorized list.
 adb shell screencap -p /sdcard/mila-tools.png
 adb pull /sdcard/mila-tools.png "$OUT/tools.png" >/dev/null
 assert_not_black_screen "$OUT/tools.png" "Tools"
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+TOOLS_XMLS=("$OUT/tools.xml")
+tools_scroll_capture=0
+for tool_label in "Site information" "Find in page" "Tabs" "Profiles" "Bookmarks" "History" "Downloads" "User scripts" "Private browsing" "Customizations" "Settings"; do
+  found=false
+  for visible_xml in "${TOOLS_XMLS[@]}"; do
+    if grep -Fq "$tool_label" "$visible_xml"; then
+      found=true
+      break
+    fi
+  done
+  for attempt in $(seq 1 8); do
+    [[ "$found" == true ]] && break
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+    sleep 1
+    tools_scroll_capture=$((tools_scroll_capture + 1))
+    visible_xml="$OUT/tools-visible-$tools_scroll_capture.xml"
+    dump_ui "/data/local/tmp/mila-tools-visible.xml" "$visible_xml"
+    TOOLS_XMLS+=("$visible_xml")
+    if grep -Fq "$tool_label" "$visible_xml"; then found=true; fi
+  done
+  if [[ "$found" != true ]]; then
+    echo "Tools destination is missing after scrolling: $tool_label"
+    exit 1
+  fi
+done
 tap_node "$OUT/tools.xml" desc "Back"
+
 sleep 1
 dump_ui "/data/local/tmp/mila-home-after-tools.xml" "$OUT/home-after-tools.xml"
 grep -q "Search or enter address" "$OUT/home-after-tools.xml"
@@ -390,9 +426,9 @@ dump_ui "/data/local/tmp/mila-home-tools.xml" "$OUT/home-tools.xml"
 tap_node "$OUT/home-tools.xml" text "Tools"
 sleep 1
 dump_ui "/data/local/tmp/mila-tools-entry.xml" "$OUT/tools-entry.xml"
-for tool_label in "Site information" "Find in page" "Tabs" "Profiles" "Bookmarks" "History" "Downloads" "User scripts" "Private browsing" "Customizations" "Settings"; do
+for tool_label in "Site information" "Find in page" "Tabs" "Private browsing"; do
   grep -Fq "$tool_label" "$OUT/tools-entry.xml" || {
-    echo "Tools destination is missing: $tool_label"
+    echo "Initially visible Tools destination is missing: $tool_label"
     exit 1
   }
 done
