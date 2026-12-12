@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Delayed popup test</title>
+</head>
+<body>
+  <main>
+    <h1>Delayed popup test</h1>
+    <p>This fixture opens a second page after the user gesture has ended.</p>
+  </main>
+  <script>
+    window.setTimeout(function () {
+      window.open("/popup-target.html", "mila-delayed-popup");
+    }, 900);
+  </script>
+</body>
+</html>

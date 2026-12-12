@@ -12,4 +12,17 @@ class BrowserSettingsTest {
         assertEquals(150, normalizePageTextSize(150))
         assertEquals(150, normalizePageTextSize(240))
     }
+
+    @Test
+    fun popupWindowsFollowTheUserSettingEvenForScriptCreatedWindows() {
+        assertEquals(true, shouldAllowPopupWindows(true))
+        assertEquals(false, shouldAllowPopupWindows(false))
+    }
+
+    @Test
+    fun paletteColorSelectionIsClampedAndMatchesTheDisplayedSwatch() {
+        assertEquals(milaPalettes.first().color.toInt(), paletteColorAt(-1))
+        assertEquals(milaPalettes[4].color.toInt(), paletteColorAt(4))
+        assertEquals(milaPalettes.last().color.toInt(), paletteColorAt(999))
+    }
 }

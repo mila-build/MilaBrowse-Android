@@ -92,6 +92,11 @@ class BrowserController(
     var accentStrength by mutableStateOf("Strong")
     var paletteIndex by mutableStateOf(0)
     var toolbarDensity by mutableStateOf("Compact")
+    var toolbarShowBack by mutableStateOf(true)
+    var toolbarShowPageIcon by mutableStateOf(true)
+    var toolbarShowReload by mutableStateOf(true)
+    var toolbarShowProfile by mutableStateOf(true)
+    var toolbarShowMenu by mutableStateOf(true)
     var websiteJavaScriptEnabled by mutableStateOf(true)
     var safeBrowsingEnabled by mutableStateOf(true)
     var thirdPartyCookiesEnabled by mutableStateOf(true)
@@ -608,14 +613,12 @@ class BrowserController(
             return true
         }
         when (screen) {
-            MilaScreen.SCRIPTS -> { screen = MilaScreen.CUSTOMIZATIONS; return true }
-            MilaScreen.TOOLS, MilaScreen.CUSTOMIZATIONS, MilaScreen.SETTINGS,
-            MilaScreen.BOOKMARKS, MilaScreen.HISTORY, MilaScreen.DOWNLOADS -> {
+            MilaScreen.SCRIPTS, MilaScreen.SETTINGS,
+            MilaScreen.BOOKMARKS, MilaScreen.HISTORY, MilaScreen.DOWNLOADS,
+            MilaScreen.TABS -> {
                 screen = MilaScreen.BROWSER
                 return true
             }
-            MilaScreen.PROFILES -> { screen = MilaScreen.TABS; return true }
-            MilaScreen.TABS -> { screen = MilaScreen.BROWSER; return true }
             MilaScreen.BROWSER -> Unit
         }
         if (privateMode) {
@@ -752,9 +755,9 @@ class BrowserController(
             domStorageEnabled = true
             databaseEnabled = true
             loadsImagesAutomatically = this@BrowserController.imagesEnabled
-            // Automatic script popups remain disabled; explicit user-initiated
-            // target=_blank windows are controlled by the popup preference below.
-            javaScriptCanOpenWindowsAutomatically = false
+            // Both user-gesture and script-created windows follow the user's
+            // Pop-up windows setting; the WebChromeClient routes each into a tab.
+            javaScriptCanOpenWindowsAutomatically = this@BrowserController.popupsEnabled
             setSupportMultipleWindows(this@BrowserController.popupsEnabled)
             builtInZoomControls = true
             displayZoomControls = false
@@ -891,7 +894,7 @@ class BrowserController(
                 isUserGesture: Boolean,
                 resultMsg: Message
             ): Boolean {
-                if (!isUserGesture) return false
+                if (!shouldAllowPopupWindows(popupsEnabled)) return false
                 val opener = tabs.firstOrNull { webViews[it.id] === view } ?: return false
                 val popupTab = BrowserTab(
                     id = UUID.randomUUID().toString(),
@@ -956,21 +959,15 @@ class BrowserController(
         // Initial URL delivery is owned exclusively by onWebViewAttached().
         // Keeping navigation out of construction prevents duplicate loads and keeps
         // WebView creation separate from the keyboard/search event path.
+        // Keep each live tab's WebView instance. Recreating it on tab switches
+        // reloads the document and loses in-page state, scroll position and form state.
         webViews[tabId] = view
-        trimWebViewCache()
         return view
     }
 
     fun setWebSurfaceColor(color: Int) {
         webSurfaceColor = color
         webViews.values.forEach { it.setBackgroundColor(color) }
-    }
-
-    private fun trimWebViewCache() {
-        while (webViews.size > 4) {
-            val inactive = webViews.keys.firstOrNull { it != activeTabId } ?: break
-            destroyWebView(inactive, true)
-        }
     }
 
     fun destroyWebView(tabId: String, capturePreview: Boolean) {
@@ -1589,6 +1586,11 @@ class BrowserController(
         accentStrength = prefs.getString("accentStrength", "Strong") ?: "Strong"
         paletteIndex = prefs.getInt("paletteIndex", 0).coerceIn(0, milaPalettes.lastIndex)
         toolbarDensity = prefs.getString("toolbarDensity", "Compact") ?: "Compact"
+        toolbarShowBack = prefs.getBoolean("toolbarShowBack", true)
+        toolbarShowPageIcon = prefs.getBoolean("toolbarShowPageIcon", true)
+        toolbarShowReload = prefs.getBoolean("toolbarShowReload", true)
+        toolbarShowProfile = prefs.getBoolean("toolbarShowProfile", true)
+        toolbarShowMenu = prefs.getBoolean("toolbarShowMenu", true)
         websiteJavaScriptEnabled = prefs.getBoolean("websiteJavaScriptEnabled", true)
         safeBrowsingEnabled = prefs.getBoolean("safeBrowsingEnabled", true)
         thirdPartyCookiesEnabled = prefs.getBoolean("thirdPartyCookiesEnabled", true)
@@ -1729,15 +1731,39 @@ class BrowserController(
     fun updateAccentStrength(value: String) { accentStrength = value; persistSetting("accentStrength", value) }
     fun setPalette(value: Int) {
         paletteIndex = value.coerceIn(0, milaPalettes.lastIndex)
+        // Choosing a palette should immediately apply it to the app surfaces,
+        // not only recolor the active profile's accent icon.
+        dynamicPalette = true
+        persistSetting("dynamicPalette", true)
         if (!privateMode) {
             activeProfile?.let { profile ->
-                updateProfile(profile.id, profile.name, milaPalettes[paletteIndex].color.toInt())
+                updateProfile(profile.id, profile.name, paletteColorAt(paletteIndex))
             }
         }
         persistSetting("paletteIndex", paletteIndex)
     }
     fun updateSearchEngine(value: String) { searchEngine = value; persistSetting("searchEngine", value) }
     fun updateToolbarDensity(value: String) { toolbarDensity = value; persistSetting("toolbarDensity", value) }
+    fun updateToolbarShowBack(value: Boolean) { toolbarShowBack = value; persistSetting("toolbarShowBack", value) }
+    fun updateToolbarShowPageIcon(value: Boolean) { toolbarShowPageIcon = value; persistSetting("toolbarShowPageIcon", value) }
+    fun updateToolbarShowReload(value: Boolean) { toolbarShowReload = value; persistSetting("toolbarShowReload", value) }
+    fun updateToolbarShowProfile(value: Boolean) { toolbarShowProfile = value; persistSetting("toolbarShowProfile", value) }
+    fun updateToolbarShowMenu(value: Boolean) { toolbarShowMenu = value; persistSetting("toolbarShowMenu", value) }
+
+    fun restoreToolbarDefaults() {
+        toolbarShowBack = true
+        toolbarShowPageIcon = true
+        toolbarShowReload = true
+        toolbarShowProfile = true
+        toolbarShowMenu = true
+        persistSetting("toolbarShowBack", true)
+        persistSetting("toolbarShowPageIcon", true)
+        persistSetting("toolbarShowReload", true)
+        persistSetting("toolbarShowProfile", true)
+        persistSetting("toolbarShowMenu", true)
+    }
+
+    fun openBrowserMenu() { sheet = MilaSheet.BROWSER_MENU }
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
         websiteJavaScriptEnabled = value
@@ -1761,7 +1787,10 @@ class BrowserController(
 
     fun updatePopupsEnabled(value: Boolean) {
         popupsEnabled = value
-        webViews.values.forEach { it.settings.setSupportMultipleWindows(value) }
+        webViews.values.forEach { view ->
+            view.settings.javaScriptCanOpenWindowsAutomatically = value
+            view.settings.setSupportMultipleWindows(value)
+        }
         persistSetting("popupsEnabled", value)
     }
 
