@@ -1224,14 +1224,14 @@ fi
     echo "- Named profiles disabled because this WebView does not support MULTI_PROFILE; shared-storage fallback was not allowed."
   fi
   if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
-    echo "- Explicit Close Private Mode toolbar action returned to the personal BrowserActivity: passed"
+    echo "- Explicit Close Private Mode action in the Tools bottom sheet returned to the personal BrowserActivity: passed"
     echo "- Website cookies and storage seeded in one private session were absent on the next private-session entry: passed"
     echo "- Personal-profile cookie/localStorage seed was absent in Private Mode: passed"
     echo "- Personal-profile cookie/localStorage remained intact after Private Mode: passed"
-    echo "- Screenshot pixel checks passed for New Tab, page, Tabs, Profiles, Settings, popup, userscript, private page and return."
+    echo "- Screenshot pixel checks passed for New Tab, page, Tabs, profile dropdown, Settings, popup, userscript, private page and return."
   else
     echo "- Private Mode was not started; the provider capability check blocked WebView creation."
-    echo "- Screenshot pixel checks passed for New Tab, page, Tabs, Profiles, Settings, popup and userscript."
+    echo "- Screenshot pixel checks passed for New Tab, page, Tabs, profile dropdown, Settings, popup and userscript."
   fi
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
