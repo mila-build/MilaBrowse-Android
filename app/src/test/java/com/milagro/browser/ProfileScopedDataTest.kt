@@ -30,7 +30,7 @@ class ProfileScopedDataTest {
 
         // Profile ownership remains available for attribution, not list filtering.
         assertEquals(listOf(1L, 2L), appWideDownloads(downloads).map { it.id })
-        assertEquals(listOf("personal", "work"), downloadsForApp(downloads).map { it.profileId })
+        assertEquals(listOf("personal", "work"), appWideDownloads(downloads).map { it.profileId })
     }
 
     @Test
