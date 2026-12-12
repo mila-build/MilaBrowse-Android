@@ -183,21 +183,8 @@ jobs:
             unzip -q "$RECOVERY_ZIP" -d "$KEY_DIR"
             rm -f "$RECOVERY_ZIP"
           else
-            echo "Generating the new persistent Mila Browse signing identity."
-            openssl rand -hex 32 > "$PASSWORD_FILE"
-            printf '%s\n' "$KEY_ALIAS" > "$ALIAS_FILE"
-            KEY_PASSWORD="$(cat "$PASSWORD_FILE")"
-            echo "::add-mask::$KEY_PASSWORD"
-            echo "::add-mask::$KEY_ALIAS"
-            keytool -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$KEY_PASSWORD" -keypass "$KEY_PASSWORD" -alias "$KEY_ALIAS" -keyalg RSA -keysize 4096 -validity 9125 -dname "CN=Mila Browse, OU=Mobile, O=Mila Browse, C=NG" -noprompt >/dev/null
-            chmod 600 "$KEYSTORE" "$PASSWORD_FILE" "$ALIAS_FILE"
-            (cd "$KEY_DIR" && zip -q -j "$RECOVERY_ZIP" "$(basename "$KEYSTORE")" "$(basename "$PASSWORD_FILE")" "$(basename "$ALIAS_FILE")")
-            if gh release view "$PRIVATE_KEY_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              gh release upload "$PRIVATE_KEY_TAG" "$RECOVERY_ZIP" --repo "$GITHUB_REPOSITORY" --clobber
-            else
-              gh release create "$PRIVATE_KEY_TAG" "$RECOVERY_ZIP" --repo "$GITHUB_REPOSITORY" --title "Private signing recovery — Mila Browse v0.43.0" --notes "Private recovery bundle for the persistent Mila Browse Android signing identity. Restricted to authorized collaborators of this private repository. Do not distribute."
-            fi
-            rm -f "$RECOVERY_ZIP"
+            echo "::error::The existing Mila Browse signing recovery asset is missing. Refusing to generate a different signing identity for an update release."
+            exit 1
           fi
 
           test -s "$KEYSTORE" && test -s "$PASSWORD_FILE" && test -s "$ALIAS_FILE"
@@ -248,7 +235,7 @@ jobs:
             echo "- Build, lint and unit tests: passed"
             echo "- Android API 29 and API 35 acceptance tests: passed"
             echo "- APK integrity and signature checks: passed"
-            echo "- Signing identity: new persistent RSA 4096-bit identity"
+            echo "- Signing identity: restored persistent RSA 4096-bit v0.43.0 identity"
              echo "- Install note: this release reuses the 0.43.0 signing identity created for Mila Browse. It updates that signed build in place; older installations signed with the previous certificate must be backed up and uninstalled first."
             echo "- APK bytes: $APK_SIZE_BYTES"
             echo "- APK size limit: 15,000,000 bytes"
