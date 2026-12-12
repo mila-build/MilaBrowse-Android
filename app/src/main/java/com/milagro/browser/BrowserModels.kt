@@ -110,6 +110,8 @@ data class MilaPalette(
     val color: Long
 )
 
+internal fun normalizePageTextSize(value: Int): Int = value.coerceIn(80, 150)
+
 val milaPalettes = listOf(
     MilaPalette("Ocean", 0xFF4285F4L),
     MilaPalette("Sage", 0xFF34A853L),
