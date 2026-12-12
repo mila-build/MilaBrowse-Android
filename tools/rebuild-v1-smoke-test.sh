@@ -30,7 +30,9 @@ dump_ui() {
 }
 
 wait_for_ui_text() {
-  local needle="$1" label="$2" xml="$OUT/wait-$label.xml"
+  local needle="$1"
+  local label="$2"
+  local xml="$OUT/wait-$label.xml"
   for attempt in $(seq 1 30); do
     dump_ui "/sdcard/mila-wait.xml" "$xml"
     if grep -Fq "$needle" "$xml"; then
