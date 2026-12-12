@@ -685,6 +685,37 @@ sleep 1
 adb shell input text 'http://127.0.0.1:8765/storage-check.html'
 adb shell input keyevent 66
 wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "private-storage"
+
+# The private process must read the same Android DownloadManager queue as Personal.
+echo "Verify the shared Downloads queue is visible from Private Mode"
+adb shell input tap 992 138
+sleep 1
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\\r')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+private_download_entry_visible=false
+for attempt in 1 2 3 4 5 6 7; do
+  dump_ui "/data/local/tmp/mila-private-tools-download.xml" "$OUT/private-tools-download.xml"
+  if grep -q 'Downloads' "$OUT/private-tools-download.xml"; then
+    private_download_entry_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+done
+if [[ "$private_download_entry_visible" != true ]]; then
+  echo "Private Mode Tools does not expose the shared Downloads destination."
+  exit 1
+fi
+tap_node "$OUT/private-tools-download.xml" text "Downloads"
+sleep 2
+dump_ui "/data/local/tmp/mila-private-downloads.xml" "$OUT/private-downloads.xml"
+grep -q 'mila-download-test.txt' "$OUT/private-downloads.xml" || {
+  echo "Private Mode cannot see the Personal profile's app-wide download queue."
+  exit 1
+}
+tap_node "$OUT/private-downloads.xml" desc "Back"
+sleep 2
 # Avoid UIAutomator while the private WebView is rendering; open Tabs via the toolbar.
 adb shell screencap -p /sdcard/mila-private-page.png
 adb pull /sdcard/mila-private-page.png "$OUT/private-page.png" >/dev/null
@@ -768,7 +799,8 @@ fi
   echo "- General Settings excludes Profile settings: passed"
   echo "- Customizations contains User Scripts: passed"
   echo "- User script creation, save and actual execution on the fixture page: passed"
-  echo "- Browser downloads used one app-wide DownloadManager queue and shared destination: passed"
+  echo "- Browser downloads used one Android DownloadManager queue and shared destination across regular and Private Mode processes: passed"
+  echo "- Personal-profile downloads were visible from Private Mode: passed"
   if [[ "$PROFILE_CREATED" == true ]]; then
     echo "- The same downloaded file remained visible after switching to a second profile: passed"
   else
