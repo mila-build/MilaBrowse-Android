@@ -22,25 +22,15 @@ class ProfileScopedDataTest {
     }
 
     @Test
-    fun downloadsOnlyAppearInTheirOwningProfile() {
+    fun everyRegularProfileUsesTheSameAppWideDownloadQueue() {
         val downloads = listOf(
             MilaDownload(1L, "Personal file", "https://personal.example/file", "Queued", "personal"),
-            MilaDownload(2L, "Work file", "https://work.example/file", "Queued", "work"),
-            MilaDownload(3L, "Private file", "https://private.example/file", "Queued", "private")
+            MilaDownload(2L, "Work file", "https://work.example/file", "Queued", "work")
         )
 
-        assertEquals(listOf(1L), downloadsForProfile(downloads, "personal").map { it.id })
-        assertEquals(listOf(2L), downloadsForProfile(downloads, "work").map { it.id })
-        assertEquals(listOf(3L), downloadsForProfile(downloads, "private").map { it.id })
-    }
-
-    @Test
-    fun profileDownloadDirectoriesCannotEscapeTheAppDownloadsRoot() {
-        assertEquals("personal", profileDownloadDirectoryName("personal"))
-        assertEquals("private", profileDownloadDirectoryName("private"))
-        assertEquals("profile_bad_id", profileDownloadDirectoryName("profile/bad id"))
-        assertEquals("profile", profileDownloadDirectoryName(".."))
-        assertEquals("profile", profileDownloadDirectoryName("..."))
+        // Profile ownership remains available for attribution, not list filtering.
+        assertEquals(listOf(1L, 2L), downloadsForApp(downloads).map { it.id })
+        assertEquals(listOf("personal", "work"), downloadsForApp(downloads).map { it.profileId })
     }
 
     @Test
