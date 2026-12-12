@@ -768,11 +768,14 @@ grep -q 'mila-download-test.txt' "$OUT/private-downloads.xml" || {
 }
 tap_node "$OUT/private-downloads.xml" desc "Back"
 sleep 2
-# Avoid UIAutomator while the private WebView is rendering; open Tabs via the toolbar.
+# Avoid UIAutomator while the private WebView is rendering; after capturing the
+# page, find the actual Tabs toolbar control by accessibility label instead of
+# relying on a fixed screen coordinate that can hit Tools/Close Private.
 adb shell screencap -p /sdcard/mila-private-page.png
 adb pull /sdcard/mila-private-page.png "$OUT/private-page.png" >/dev/null
 assert_not_black_screen "$OUT/private-page.png" "Private page"
-adb shell input tap 849 138
+dump_ui "/data/local/tmp/mila-private-browser-toolbar.xml" "$OUT/private-browser-toolbar.xml"
+tap_node "$OUT/private-browser-toolbar.xml" desc "Tabs"
 sleep 2
 dump_ui /sdcard/mila-private-tabs-1.xml "$OUT/private-tabs-1.xml"
 grep -q '1 open' "$OUT/private-tabs-1.xml"
