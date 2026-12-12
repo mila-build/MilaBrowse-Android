@@ -740,8 +740,11 @@ wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "private-storage"
 
 # The private process must read the same Android DownloadManager queue as Personal.
 echo "Verify the shared Downloads queue is visible from Private Mode"
-adb shell input tap 992 138
-sleep 1
+# Private mode adds a Close Private action to the toolbar; never use a Personal-mode
+# fixed coordinate here, because that coordinate would close the private activity.
+dump_ui "/data/local/tmp/mila-private-browser-tools.xml" "$OUT/private-browser-tools.xml"
+tap_node "$OUT/private-browser-tools.xml" desc "Tools"
+sleep 2
 display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
 display_width="${display_size%x*}"
 display_height="${display_size#*x}"
@@ -757,6 +760,10 @@ for attempt in 1 2 3 4 5 6 7; do
 done
 if [[ "$private_download_entry_visible" != true ]]; then
   echo "Private Mode Tools does not expose the shared Downloads destination."
+  exit 1
+fi
+if grep -Eq 'Profiles|Bookmarks|History' "$OUT/private-tools-download.xml"; then
+  echo "Private Mode Tools exposed Personal profile/library navigation."
   exit 1
 fi
 tap_node "$OUT/private-tools-download.xml" text "Downloads"
@@ -779,6 +786,11 @@ tap_node "$OUT/private-browser-toolbar.xml" desc "Tabs"
 sleep 2
 dump_ui /sdcard/mila-private-tabs-1.xml "$OUT/private-tabs-1.xml"
 grep -q '1 open' "$OUT/private-tabs-1.xml"
+grep -q 'Private tabs' "$OUT/private-tabs-1.xml"
+if grep -q 'Personal' "$OUT/private-tabs-1.xml"; then
+  echo "Private tab switcher exposed Personal profile controls or tabs."
+  exit 1
+fi
 tap_node "$OUT/private-tabs-1.xml" desc "New tab"
 sleep 2
 dump_ui /sdcard/mila-private-newtab.xml "$OUT/private-newtab.xml"
