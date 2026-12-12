@@ -115,6 +115,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -211,11 +212,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         }
     }
 
-    LaunchedEffect(controller.darkMode) {
-        controller.setWebSurfaceColor(
-            if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18)
-            else android.graphics.Color.rgb(248, 250, 248)
-        )
+    LaunchedEffect(controller.darkMode, controller.activePaletteIndex, controller.dynamicPalette) {
+        controller.setWebSurfaceColor(scheme.background.toArgb())
     }
 
     MaterialTheme(colorScheme = scheme) {
@@ -318,10 +316,7 @@ private fun BrowserScreen(controller: BrowserController) {
                         factory = { context ->
                             val browserView: android.view.View = try {
                                 controller.obtainWebView(tab.id).apply {
-                                    setBackgroundColor(
-                                        if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18)
-                                        else android.graphics.Color.rgb(248, 250, 248)
-                                    )
+                                    setBackgroundColor(controller.webSurfaceColor)
                                     controller.onWebViewAttached(tab.id, this)
                                 }
                             } catch (error: Throwable) {
@@ -506,12 +501,14 @@ private fun AddressToolbar(controller: BrowserController) {
                 Modifier.padding(start = 10.dp, end = 3.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    if (tab.url.startsWith("https://")) Icons.Default.Lock else Icons.Default.Web,
-                    null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
+                if (controller.toolbarSecurityIconVisible) {
+                    Icon(
+                        if (tab.url.startsWith("https://")) Icons.Default.Lock else Icons.Default.Web,
+                        null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
                 BasicTextField(
                     state = queryState,
                     modifier = Modifier.weight(1f).padding(horizontal = 7.dp)
@@ -539,14 +536,16 @@ private fun AddressToolbar(controller: BrowserController) {
                         }
                     }
                 )
-                IconButton(
-                    modifier = Modifier.size(34.dp),
-                    onClick = {
-                        controller.navigate(queryState.text.toString())
-                        keyboard?.hide()
+                if (controller.toolbarSearchButtonVisible) {
+                    IconButton(
+                        modifier = Modifier.size(34.dp),
+                        onClick = {
+                            controller.navigate(queryState.text.toString())
+                            keyboard?.hide()
+                        }
+                    ) {
+                        Icon(Icons.Default.Search, "Go", modifier = Modifier.size(17.dp))
                     }
-                ) {
-                    Icon(Icons.Default.Search, "Go", modifier = Modifier.size(17.dp))
                 }
             }
         }
@@ -560,7 +559,7 @@ private fun AddressToolbar(controller: BrowserController) {
                 Icon(Icons.Default.Refresh, "Refresh")
             }
         }
-        if (controller.toolbarProfilesVisible) ProfileMenuButton(controller)
+        if (controller.toolbarProfilesVisible && !controller.privateMode) ProfileMenuButton(controller)
         IconButton(onClick = { controller.sheet = MilaSheet.QUICK_MENU }) {
             Icon(Icons.Default.MoreVert, "Tools")
         }
@@ -983,6 +982,8 @@ private fun SettingsScreen(controller: BrowserController) {
             SettingSwitch("Refresh button", null, controller.toolbarReloadVisible, onChange = controller::updateToolbarReloadVisible)
             SettingSwitch("Profile button", null, controller.toolbarProfilesVisible, onChange = controller::updateToolbarProfilesVisible)
             SettingSwitch("Bookmark button", null, controller.toolbarBookmarkVisible, onChange = controller::updateToolbarBookmarkVisible)
+            SettingSwitch("Security icon", null, controller.toolbarSecurityIconVisible, onChange = controller::updateToolbarSecurityIconVisible)
+            SettingSwitch("Address search button", null, controller.toolbarSearchButtonVisible, onChange = controller::updateToolbarSearchButtonVisible)
             SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
 
             SectionTitle("Tabs")
