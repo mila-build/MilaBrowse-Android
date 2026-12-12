@@ -62,7 +62,8 @@ data class BrowserTab(
     val errorMessage: String? = null,
     val thumbnailPath: String? = null,
     val webViewGeneration: Int = 0,
-    val isPopup: Boolean = false
+    val isPopup: Boolean = false,
+    val openerTabId: String? = null
 )
 
 data class MilaBookmark(
