@@ -22,15 +22,18 @@ class ProfileScopedDataTest {
     }
 
     @Test
-    fun everyRegularProfileUsesTheSameAppWideDownloadQueue() {
-        val downloads = listOf(
-            MilaDownload(1L, "Personal file", "https://personal.example/file", "Queued", "personal"),
-            MilaDownload(2L, "Work file", "https://work.example/file", "Queued", "work")
+    fun everyProfileReadsTheSameSystemDownloadQueue() {
+        val systemQueue = listOf(
+            MilaDownload(1L, "Personal file", "https://personal.example/file", "Queued"),
+            MilaDownload(2L, "Work file", "https://work.example/file", "Complete"),
+            MilaDownload(3L, "Private file", "https://private.example/file", "Downloading")
         )
 
-        // Profile ownership remains available for attribution, not list filtering.
-        assertEquals(listOf(1L, 2L), appWideDownloads(downloads).map { it.id })
-        assertEquals(listOf("personal", "work"), appWideDownloads(downloads).map { it.profileId })
+        // All profile screens consume one queue, with no profile-based filtering.
+        val expectedIds = listOf(1L, 2L, 3L)
+        assertEquals(expectedIds, appWideDownloads(systemQueue).map { it.id })
+        assertEquals(expectedIds, appWideDownloads(systemQueue).map { it.id })
+        assertEquals(expectedIds, appWideDownloads(systemQueue).map { it.id })
     }
 
     @Test
