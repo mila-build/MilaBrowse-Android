@@ -734,7 +734,8 @@ fi
 adb shell screencap -p /sdcard/mila-profiles.png
 adb pull /sdcard/mila-profiles.png "$OUT/profiles.png" >/dev/null
 assert_not_black_screen "$OUT/profiles.png" "Profile menu"
-switch_profile_from_toolbar "profile-switch-personal" "Personal"
+tap_node "$OUT/profile-menu-personal-profile-menu.xml" text "Personal"
+sleep 2
 
 echo "[6/10] Verify consolidated Settings, functional palette and configurable toolbar"
 open_more_menu "settings-entry"
