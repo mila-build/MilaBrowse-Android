@@ -447,23 +447,64 @@ printf '%s\n' "$start_out"
 grep -q 'Starting: Intent' <<< "$start_out"
 assert_browser_activity "Initial cold launch"
 wait_for_ui_text "Mila Browse" "initial-home"
-sleep 1
-dump_ui /sdcard/mila-home.xml "$OUT/home.xml"
+# On cold emulator startup, Android 15's Pixel Launcher can show repeated
+# system ANR dialogs even after the first Mila home marker was observed. Do not
+# take one unguarded follow-up dump: wait until both browser labels are in the
+# same live accessibility hierarchy, dismissing transient system dialogs.
+home_layout_ready=false
+for attempt in $(seq 1 12); do
+  dump_ui /sdcard/mila-home.xml "$OUT/home.xml"
+  if grep -Eiq "isn.t responding|is not responding" "$OUT/home.xml" && grep -Fq 'text="Wait"' "$OUT/home.xml"; then
+    echo "New Tab layout: transient Android launcher/system ANR dialog; waiting for home UI."
+    tap_node "$OUT/home.xml" text "Wait"
+    sleep 2
+    continue
+  fi
+  if python3 - "$OUT/home.xml" >/dev/null 2>&1 <<'PY'
+import sys, xml.etree.ElementTree as ET, re
+root=ET.parse(sys.argv[1]).getroot()
+positions={}
+for node in root.iter("node"):
+    label=node.attrib.get("text","")
+    if label in ("Mila Browse","Search or enter address"):
+        bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
+        if len(bounds)==4:
+            positions[label]=(bounds[1]+bounds[3])//2
+brand=positions.get("Mila Browse")
+search=positions.get("Search or enter address")
+raise SystemExit(0 if brand is not None and search is not None and search > brand else 1)
+PY
+  then
+    home_layout_ready=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$home_layout_ready" != true ]]; then
+  python3 - "$OUT/home.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET, re
+root=ET.parse(sys.argv[1]).getroot()
+nodes=[]
+for node in root.iter("node"):
+    label=node.attrib.get("text","")
+    if label in ("Mila Browse","Search or enter address"):
+        bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
+        if len(bounds)==4:
+            nodes.append((label,(bounds[1]+bounds[3])//2))
+print("Brand/search positions after retry:",nodes)
+raise SystemExit("New Tab search field is not below the Mila Browse header.")
+fi
 python3 - "$OUT/home.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET, re
 root=ET.parse(sys.argv[1]).getroot()
 nodes=[]
-for n in root.iter("node"):
-    t=n.attrib.get("text","")
-    if t in ("Mila Browse","Search or enter address"):
-        b=list(map(int,re.findall(r"-?\d+",n.attrib.get("bounds",""))))
-        if len(b)==4:
-            nodes.append((t,(b[1]+b[3])//2))
+for node in root.iter("node"):
+    label=node.attrib.get("text","")
+    if label in ("Mila Browse","Search or enter address"):
+        bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
+        if len(bounds)==4:
+            nodes.append((label,(bounds[1]+bounds[3])//2))
 print("Brand/search positions:",nodes)
-brand=next((y for t,y in nodes if t=="Mila Browse"),None)
-search=next((y for t,y in nodes if t=="Search or enter address"),None)
-if brand is None or search is None or search <= brand:
-    raise SystemExit("New Tab search field is not below the Mila Browse header.")
 PY
 adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
