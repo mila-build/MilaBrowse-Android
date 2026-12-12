@@ -1,6 +1,16 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Popup test</title></head>
-<body><main>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Popup test</title>
+</head>
+<body>
+<main>
 <h1>Popup window test</h1>
 <a href="/popup-target.html" target="_blank" rel="noopener">Open authentication popup</a>
-</main></body></html>
+<p><button id="delayed" onclick="window.setTimeout(() => window.open('/popup-target.html', 'mila-delayed-popup'), 300)">Open delayed popup</button></p>
+<p><button id="alert" onclick="alert('MILA_JS_ALERT_VISIBLE')">Show page alert</button></p>
+</main>
+</body>
+</html>

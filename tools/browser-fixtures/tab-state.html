@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tab Persistence Check</title>
+</head>
+<body>
+<h1>Tab Persistence Check</h1>
+<p id="load-state"></p>
+<script>
+  const key = "mila-tab-document-loads";
+  const count = Number(sessionStorage.getItem(key) || "0") + 1;
+  sessionStorage.setItem(key, String(count));
+  document.getElementById("load-state").textContent = "TAB_LOAD_COUNT_" + count;
+</script>
+</body>
+</html>
