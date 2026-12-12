@@ -687,7 +687,7 @@ private fun TabsScreen(controller: BrowserController) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text("Tabs", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                Text("\${visibleTabs.size} open", fontSize = 12.sp, color = MilaMuted)
+                Text("${visibleTabs.size} open", fontSize = 12.sp, color = MilaMuted)
             }
             IconButton(onClick = { controller.createTab() }) {
                 Icon(Icons.Default.Add, "New tab")
@@ -1031,7 +1031,7 @@ private fun SettingsScreen(controller: BrowserController) {
             SettingChoice(
                 controller,
                 "Page text size",
-                "\${controller.pageTextSize}%",
+                "${controller.pageTextSize}%",
                 listOf("80%", "90%", "100%", "110%", "125%", "150%")
             ) { value ->
                 controller.updatePageTextSize(value.removeSuffix("%").toIntOrNull() ?: 100)
