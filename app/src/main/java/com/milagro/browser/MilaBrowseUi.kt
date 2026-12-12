@@ -1120,7 +1120,7 @@ private fun ScriptsScreen(controller: BrowserController) {
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                val scopedScripts = controller.scripts.filter { it.profileId == controller.activeProfileId || it.profileId == "global" }
+                val scopedScripts = scriptsForProfile(controller.scripts, controller.activeProfileId)
                 if (scopedScripts.isEmpty()) {
                     EmptyState("No user scripts", "Write JavaScript or import a .js file", Icons.Default.Code) { controller.openScriptEditor(null) }
                 } else {
