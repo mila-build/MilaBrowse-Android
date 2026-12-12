@@ -911,11 +911,72 @@ private fun ProfileEditorSheet(controller: BrowserController) {
 private fun SettingsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader("Settings", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            SectionTitle("Privacy")
-            SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            SectionTitle("Search")
+            SettingChoice(
+                controller,
+                "Search engine",
+                controller.searchEngine,
+                listOf("Google", "Bing", "DuckDuckGo", "Brave")
+            ) { controller.updateSearchEngine(it) }
+
+            SectionTitle("Privacy and security")
+            SettingSwitch(
+                "Safe Browsing",
+                null,
+                controller.safeBrowsingEnabled,
+                onChange = controller::updateSafeBrowsingEnabled
+            )
+            SettingSwitch(
+                "Third-party cookies",
+                null,
+                controller.thirdPartyCookiesEnabled,
+                onChange = controller::updateThirdPartyCookiesEnabled
+            )
+
+            SectionTitle("Website content")
+            SettingSwitch(
+                "JavaScript",
+                null,
+                controller.websiteJavaScriptEnabled,
+                onChange = controller::updateWebsiteJavaScriptEnabled
+            )
+            SettingSwitch(
+                "Pop-up windows",
+                null,
+                controller.popupsEnabled,
+                onChange = controller::updatePopupsEnabled
+            )
+            SettingSwitch(
+                "Load images",
+                null,
+                controller.imagesEnabled,
+                onChange = controller::updateImagesEnabled
+            )
+            SettingChoice(
+                controller,
+                "Page text size",
+                "${controller.pageTextSize}%",
+                listOf("80%", "90%", "100%", "110%", "125%", "150%")
+            ) { value ->
+                controller.updatePageTextSize(value.removeSuffix("%").toIntOrNull() ?: 100)
+            }
+
+            SectionTitle("Tabs")
+            SettingSwitch(
+                "Confirm closing tabs",
+                null,
+                controller.confirmCloseTabs,
+                onChange = controller::setConfirmClose
+            )
+
             SectionTitle("About")
-            SettingAction("Mila Browse", "Version 0.44.0", Icons.Default.Info) { controller.notifyToast("Mila Browse") }
+            SettingAction("Mila Browse", "Version 0.45.0", Icons.Default.Info) {
+                controller.notifyToast("Mila Browse 0.45.0")
+            }
         }
     }
 }
@@ -966,12 +1027,14 @@ private fun ToolsScreen(controller: BrowserController) {
 private fun CustomizationsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader("Customizations", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            SectionTitle("Search")
-            SettingChoice(controller, "Search engine", controller.searchEngine, listOf("Google", "Bing", "DuckDuckGo", "Brave")) { controller.updateSearchEngine(it) }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
             SectionTitle("Appearance")
             SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode)
             SettingSwitch("Dynamic palette", null, controller.dynamicPalette, onChange = controller::updateDynamicPalette)
+
             SectionTitle("Mila palette")
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -988,13 +1051,26 @@ private fun CustomizationsScreen(controller: BrowserController) {
                             .clickable { controller.setPalette(index) },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (controller.activePaletteIndex == index) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        if (controller.activePaletteIndex == index) {
+                            Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
-            SettingChoice(controller, "Accent strength", controller.accentStrength, listOf("Soft", "Medium", "Strong")) { controller.updateAccentStrength(it) }
+            SettingChoice(
+                controller,
+                "Accent strength",
+                controller.accentStrength,
+                listOf("Soft", "Medium", "Strong")
+            ) { controller.updateAccentStrength(it) }
+
             SectionTitle("Browser layout")
-            SettingChoice(controller, "Toolbar size", controller.toolbarDensity, listOf("Compact", "Comfortable")) { controller.updateToolbarDensity(it) }
+            SettingChoice(
+                controller,
+                "Toolbar size",
+                controller.toolbarDensity,
+                listOf("Compact", "Comfortable")
+            ) { controller.updateToolbarDensity(it) }
             SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
         }
     }
