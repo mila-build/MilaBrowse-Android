@@ -591,6 +591,17 @@ if [[ "$private_actions_visible" != true ]]; then
   echo "Private browsing action did not appear in Tools."
   exit 1
 fi
+private_preview_before=""
+for attempt in 1 2 3 4; do
+  private_preview_before="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \\r')"
+  sleep 1
+  private_preview_stable="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \\r')"
+  if [[ "$private_preview_before" == "$private_preview_stable" ]]; then
+    private_preview_before="$private_preview_stable"
+    break
+  fi
+  private_preview_before="$private_preview_stable"
+done
 tap_node "$OUT/private-tools.xml" text "Private browsing"
 sleep 5
 private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
@@ -657,6 +668,12 @@ sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'After second private close: %s\n' "$owner_top"
 grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
+private_preview_after="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \\r')"
+if [[ "$private_preview_after" != "$private_preview_before" ]]; then
+  echo "Private browsing wrote page thumbnails into the shared app files directory."
+  echo "Before Private Mode: $private_preview_before; after Private Mode: $private_preview_after"
+  exit 1
+fi
 adb shell screencap -p /sdcard/mila-owner-after-private.png
 adb pull /sdcard/mila-owner-after-private.png "$OUT/owner-after-private.png" >/dev/null
 assert_not_black_screen "$OUT/owner-after-private.png" "Personal browser after Private Mode"

@@ -163,7 +163,7 @@ class BrowserController(
         tabs.filter { it.profileId == activeProfileId && it.isPrivate == privateMode }
 
     fun navigateToScreen(target: MilaScreen) {
-        if (target == MilaScreen.TABS && showTabPreviews) {
+        if (!privateMode && target == MilaScreen.TABS && showTabPreviews) {
             val tab = activeTab
             val view = currentWebView
             if (tab != null && view != null) capturePreview(view, tab)
@@ -743,7 +743,7 @@ class BrowserController(
                 }
                 if (!privateMode) recordHistory(current, title, tab.profileId)
                 applyScripts(view, current, tab.profileId)
-                if (showTabPreviews) {
+                if (showTabPreviews && !privateMode) {
                     view.post {
                         val latest = tabs.firstOrNull { it.id == tabId }
                         if (latest != null && webViews[tabId] === view) capturePreview(view, latest)
@@ -892,6 +892,8 @@ class BrowserController(
     }
 
     private fun capturePreview(view: WebView, tab: BrowserTab) {
+        // Private pages must never write thumbnails into the shared app files directory.
+        if (privateMode) return
         // Draw the visible WebView viewport into a landscape preview without squeezing
         // the whole portrait page. Drawing stays on UI; JPEG/file work runs off-thread.
         if (view.width <= 0 || view.height <= 0) return
