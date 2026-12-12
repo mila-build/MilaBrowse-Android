@@ -24,7 +24,7 @@ The v0.42.0 APK remains an immutable reference input. Its package is `com.milagr
 - Customizations contains appearance, dynamic color, palette, accent and browser-layout options. General Settings contains search engine, privacy/security, JavaScript, popup, image-loading, text-size and tab-confirmation controls. Website-content preferences persist and apply to existing and newly created WebViews. Profile management remains in the Tabs/Profiles area rather than a Profile category in Settings.
 - Android file-picker callbacks and origin-scoped camera, microphone and location permission handling are connected to the browser controller.
 
-Google OAuth authorization at `accounts.google.com` is handed to Android Custom Tabs because Google prohibits OAuth inside embedded WebViews. Ordinary Google Search remains in Mila. The external browser has its own cookie jar: it does not share cookies with an isolated Mila profile, so a website's popup-based login may not return an authenticated session to the embedded page. Private Mode blocks this handoff to avoid leaking private-session navigation or credentials. No sign-in identity spoofing or provider-policy bypass is implemented.
+Google account and OAuth URLs follow the same in-profile WebView navigation policy as other HTTP(S) pages. Google may reject OAuth in embedded WebViews under its identity policy; Mila does not spoof its user agent, bypass that policy, or transfer cookies to another browser. A compliant Android identity or system-browser flow may be required for Google sign-in, and that separate session does not share Mila's isolated profile cookie jar.
 
 Key source files:
 - `app/src/main/java/com/milagro/browser/BrowserController.kt`
