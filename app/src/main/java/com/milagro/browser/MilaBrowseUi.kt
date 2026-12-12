@@ -1209,9 +1209,13 @@ private fun DownloadsScreen(controller: BrowserController) {
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(downloads, key = { it.id }) { item ->
-                    PageListRow(item.title, item.status + " · " + Uri.parse(item.url).host.orEmpty(), Icons.Default.Download, onClick = {
-                        controller.notifyToast(item.status)
-                    }, onDelete = null)
+                    PageListRow(
+                        item.title,
+                        item.status + " · " + Uri.parse(item.url).host.orEmpty(),
+                        Icons.Default.Download,
+                        onClick = { controller.openDownload(item) },
+                        onDelete = { controller.removeDownload(item) }
+                    )
                 }
             }
         }
