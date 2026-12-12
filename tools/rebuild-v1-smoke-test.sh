@@ -759,7 +759,7 @@ tap_node "$OUT/tools-menu.xml" text "Settings"
 sleep 2
 dump_ui "/data/local/tmp/mila-settings.xml" "$OUT/settings.xml"
 grep -Fq 'Settings' "$OUT/settings.xml"
-for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "JavaScript" "Pop-up windows" "Load images" "Page text size" "Dark appearance" "Dynamic palette" "Toolbar size" "Back button" "Refresh button" "Profile button" "Bookmark button" "Security icon" "Address search button" "Tab previews" "Confirm closing tabs"; do
+for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "JavaScript" "Pop-up windows" "Load images" "Page text size" "Dark appearance" "Customizations" "Dynamic palette" "Toolbar size" "Back button" "Refresh button" "Profile button" "Bookmark button" "Security icon" "Address search button" "Tab previews" "Confirm closing tabs"; do
   settings_found=false
   for attempt in 1 2 3 4 5 6 7; do
     dump_ui "/data/local/tmp/mila-settings-visible.xml" "$OUT/settings-visible.xml"
@@ -772,7 +772,7 @@ for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "Jav
     exit 1
   fi
 done
-if grep -Eq 'Profiles settings|User scripts|Downloads|Customizations' "$OUT/settings.xml"; then
+if grep -Eq 'Profiles settings|User scripts|Downloads' "$OUT/settings.xml"; then
   echo "A separate Profiles/Customizations or browser tools destination remains inside Settings."
   exit 1
 fi
