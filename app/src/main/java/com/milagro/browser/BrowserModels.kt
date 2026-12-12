@@ -12,8 +12,11 @@ data class BrowserProfile(
  * The Personal profile can use WebView's default store as a single-profile fallback.
  * Every secondary profile requires the provider's multi-profile feature.
  */
+internal fun canAccessProfileStorage(profile: BrowserProfile?, multiProfileAvailable: Boolean): Boolean =
+    profile != null && (multiProfileAvailable || profile.id == "personal" || profile.isDefault)
+
 internal fun canOpenIsolatedProfile(profile: BrowserProfile, multiProfileAvailable: Boolean): Boolean =
-    multiProfileAvailable || profile.id == "personal" || profile.isDefault
+    canAccessProfileStorage(profile, multiProfileAvailable)
 
 internal fun canDeleteProfile(profile: BrowserProfile, profileCount: Int): Boolean =
     profileCount > 1 && profile.id != "personal" && !profile.isDefault
