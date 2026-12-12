@@ -200,7 +200,7 @@ class BrowserController(
             if (tab != null && view != null) capturePreview(view, tab)
         }
         screen = target
-        if (target == MilaScreen.DOWNLOADS) refreshDownloadStatuses()
+        if (target == MilaScreen.DOWNLOADS) refreshDownloadsFromSystem()
         if (target == MilaScreen.BROWSER) {
             addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
         }
@@ -1338,10 +1338,8 @@ class BrowserController(
         try {
             val name = safeDownloadFileName(Uri.parse(url).lastPathSegment)
             val storedFileName = UUID.randomUUID().toString() + "-" + name
-            // All profiles write to the same app Downloads directory. Authentication
-            // still uses the CookieManager belonging to the source WebView below.
-            val ownerProfileId = if (privateMode) "private"
-                else tabs.firstOrNull { it.id == tabId }?.profileId ?: activeProfileId
+            // All profiles, including Private Mode, enqueue through the same OS service
+            // and the same app-specific destination. Cookie access remains profile-local.
             if (activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) == null) {
                 throw IllegalStateException("Download storage is unavailable")
             }
@@ -1356,11 +1354,11 @@ class BrowserController(
             if (!cookies.isNullOrBlank()) {
                 request.addRequestHeader("Cookie", cookies)
             }
-            val manager = downloadManager
-            val id = manager.enqueue(request)
-            downloads.add(0, MilaDownload(id, name, url, "Queued", ownerProfileId))
-            persistDownloads()
-            refreshDownloadStatuses()
+            val id = downloadManager.enqueue(request)
+            refreshDownloadsFromSystem()
+            if (downloads.none { it.id == id }) {
+                downloads.add(0, MilaDownload(id, name, url, "Queued"))
+            }
             screen = MilaScreen.DOWNLOADS
         } catch (_: Throwable) { toastText = "Download couldn't start" }
     }
@@ -1370,7 +1368,7 @@ class BrowserController(
             val manager = downloadManager
             val fileUri = manager.getUriForDownloadedFile(item.id)
             if (fileUri == null) {
-                refreshDownloadStatuses()
+                refreshDownloadsFromSystem()
                 toastText = "Download isn't complete yet"
                 return
             }
@@ -1388,13 +1386,12 @@ class BrowserController(
 
     fun removeDownload(item: MilaDownload) {
         try {
-            val manager = downloadManager
-            // DownloadManager.remove also cancels an active transfer and deletes its file.
-            manager.remove(item.id)
-        } catch (_: Throwable) { }
-        downloads.removeAll { it.id == item.id }
-        persistDownloads()
-        toastText = "Download removed"
+            downloadManager.remove(item.id)
+            refreshDownloadsFromSystem()
+            toastText = "Download removed"
+        } catch (_: Throwable) {
+            toastText = "This download couldn't be removed"
+        }
     }
 
     private fun recordHistory(url: String, title: String, profileId: String) {
@@ -1465,31 +1462,16 @@ class BrowserController(
         prefs.edit().putString("history", array.toString()).apply()
     }
 
-    private fun persistDownloads() {
-        if (privateMode) return
-        val array = JSONArray()
-        downloads.forEach { item ->
-            array.put(
-                JSONObject()
-                    .put("id", item.id)
-                    .put("title", item.title)
-                    .put("url", item.url)
-                    .put("status", item.status)
-                    .put("profile", item.profileId)
-            )
-        }
-        prefs.edit().putString("downloads", array.toString()).apply()
-    }
-
-    private fun refreshDownloadStatuses() {
-        if (downloads.isEmpty()) return
+    /** Read the one OS-managed queue for every Mila profile and both app processes. */
+    private fun refreshDownloadsFromSystem() {
         try {
-            val manager = downloadManager
-            val ids = downloads.map { it.id }.toLongArray()
-            val statusById = mutableMapOf<Long, String>()
-            manager.query(DownloadManager.Query().setFilterById(*ids))?.use { cursor ->
+            val rows = mutableListOf<Pair<Long, MilaDownload>>()
+            downloadManager.query(DownloadManager.Query())?.use { cursor ->
                 val idColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
+                val titleColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)
+                val urlColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_URI)
                 val statusColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+                val modifiedColumn = cursor.getColumnIndex(DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP)
                 while (cursor.moveToNext()) {
                     val status = when (cursor.getInt(statusColumn)) {
                         DownloadManager.STATUS_PENDING -> "Queued"
@@ -1499,21 +1481,20 @@ class BrowserController(
                         DownloadManager.STATUS_FAILED -> "Failed"
                         else -> "Unknown"
                     }
-                    statusById[cursor.getLong(idColumn)] = status
+                    val item = MilaDownload(
+                        cursor.getLong(idColumn),
+                        cursor.getString(titleColumn).orEmpty(),
+                        cursor.getString(urlColumn).orEmpty(),
+                        status
+                    )
+                    val modifiedAt = if (modifiedColumn >= 0) cursor.getLong(modifiedColumn) else 0L
+                    rows.add(modifiedAt to item)
                 }
             }
-            var changed = false
-            downloads.indices.forEach { index ->
-                val item = downloads[index]
-                val latestStatus = statusById[item.id]
-                if (latestStatus != null && latestStatus != item.status) {
-                    downloads[index] = item.copy(status = latestStatus)
-                    changed = true
-                }
-            }
-            if (changed) persistDownloads()
+            downloads.clear()
+            downloads.addAll(rows.sortedByDescending { it.first }.map { it.second })
         } catch (_: Throwable) {
-            // Keep the last saved status when DownloadManager is temporarily unavailable.
+            // Keep the last successful snapshot if the system service is temporarily unavailable.
         }
     }
 
@@ -1607,25 +1588,7 @@ class BrowserController(
     }
 
     private fun loadDownloads() {
-        if (privateMode) return
-        try {
-            val stored = JSONArray(prefs.getString("downloads", "[]"))
-            for (i in 0 until stored.length()) {
-                val item = stored.getJSONObject(i)
-                downloads.add(
-                    MilaDownload(
-                        item.getLong("id"),
-                        item.getString("title"),
-                        item.getString("url"),
-                        item.optString("status", "Queued"),
-                        item.optString("profile", "personal").ifBlank { "personal" }
-                    )
-                )
-            }
-        } catch (_: Throwable) {
-            downloads.clear()
-        }
-        refreshDownloadStatuses()
+        refreshDownloadsFromSystem()
     }
 
     private fun privateScriptsPayload(): String {
