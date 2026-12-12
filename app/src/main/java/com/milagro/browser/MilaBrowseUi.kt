@@ -1274,10 +1274,6 @@ private fun SiteInfoSheet(controller: BrowserController) {
         Text("Address", fontSize = 12.sp, color = MilaMuted)
         Text(url, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         SettingAction("Clear this site's data", "Cookies and local storage for this origin", Icons.Default.Delete) { controller.clearCurrentSiteData() }
-        SettingAction("Open in browser", "Open the current page outside the in-app WebView", Icons.Default.OpenInBrowser) {
-            controller.sheet = MilaSheet.NONE
-            controller.openExternal(url)
-        }
     }
 }
 
