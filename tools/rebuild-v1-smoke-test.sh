@@ -77,6 +77,49 @@ wait_for_ui_text() {
   return 1
 }
 
+# Require the focused Compose editor to contain the exact value. A substring
+# match is unsafe for addresses: "hhttp://..." contains "http://..." but is
+# a different host and must never be submitted as a passing navigation test.
+wait_for_focused_edit_text_exact() {
+  local expected="$1"
+  local label="$2"
+  local xml="$OUT/exact-$label.xml"
+  for attempt in $(seq 1 30); do
+    dump_ui "/sdcard/mila-exact-$label.xml" "$xml"
+    if python3 - "$xml" "$expected" >/dev/null 2>&1 <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+expected = sys.argv[2]
+focused = [
+    node.attrib.get("text", "")
+    for node in root.iter("node")
+    if node.attrib.get("class") == "android.widget.EditText"
+    and node.attrib.get("focused") == "true"
+]
+raise SystemExit(0 if len(focused) == 1 and focused[0] == expected else 1)
+PY
+    then
+      echo "$label editor contains the exact expected value."
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Timed out waiting for exact text in the focused editor: $label"
+  python3 - "$xml" "$expected" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+focused = [
+    node.attrib.get("text", "")
+    for node in root.iter("node")
+    if node.attrib.get("class") == "android.widget.EditText"
+    and node.attrib.get("focused") == "true"
+]
+print("Expected:", repr(sys.argv[2]))
+print("Focused editor values:", [repr(value) for value in focused])
+raise SystemExit(1)
+PY
+}
+
 wait_for_google_signin_content() {
   local xml="$OUT/google-auth-page.xml"
   for attempt in $(seq 1 25); do
@@ -474,10 +517,20 @@ read -r sx sy <<< "$center"
 adb shell input tap "$sx" "$sy"
 wait_for_keyboard_visible
 search_url='http://127.0.0.1:8765/search-target.html'
+# The clean API 29 emulator's bundled Gboard performs a one-time language-model
+# unpack on its first activation. Its log showed a 2.5s InputConnection event
+# timeout and a duplicated initial character while that unpack was still active.
+# Allow that IME initialization to finish before sending the URL; keyboard-open
+# timing remains measured above and is not relaxed.
+api_level="$(adb shell getprop ro.build.version.sdk | tr -d '\\r')"
+if [[ "$api_level" -le 29 ]]; then
+  echo "Allowing first-use Gboard URI editor initialization to settle."
+  sleep 8
+fi
 type_text_in_chunks "$search_url"
-# Confirm the complete value is present in the Compose address field before
-# submitting. This guards against dropped trailing IME input events.
-wait_for_ui_text "$search_url" "address-entered"
+# Exact editor equality prevents an extra leading character from being accepted
+# as a substring and then normalized into an invalid navigation host.
+wait_for_focused_edit_text_exact "$search_url" "address-entered"
 adb shell input keyevent 66
 wait_for_saved_url "search-target.html" "render-target"
 wait_for_ui_text "WEBSITE_CONTENT_RENDERED" "search-rendered"
