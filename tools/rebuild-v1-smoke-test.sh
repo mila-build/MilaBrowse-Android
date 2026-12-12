@@ -352,7 +352,7 @@ if grep -q 'Create profile' "$OUT/profiles.xml"; then
   grep -q 'QAProfile' "$OUT/profile-created.xml"
   PROFILE_CREATED=true
 else
-  grep -q 'does not report multi-profile storage support' "$OUT/profiles.xml"
+  grep -q 'cannot open isolated secondary profiles' "$OUT/profiles.xml"
 fi
 adb shell screencap -p /sdcard/mila-profiles.png
 adb pull /sdcard/mila-profiles.png "$OUT/profiles.png" >/dev/null
