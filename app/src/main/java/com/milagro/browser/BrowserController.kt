@@ -180,10 +180,10 @@ class BrowserController(
         tabs.filter { it.profileId == activeProfileId && it.isPrivate == privateMode }
 
     fun bookmarksForCurrentProfile(): List<MilaBookmark> =
-        if (privateMode) emptyList() else bookmarks.filter { it.profileId == activeProfileId }
+        if (privateMode) emptyList() else bookmarksForProfile(bookmarks, activeProfileId)
 
     fun historyForCurrentProfile(): List<MilaHistoryItem> =
-        if (privateMode) emptyList() else history.filter { it.profileId == activeProfileId }
+        if (privateMode) emptyList() else historyForProfile(history, activeProfileId)
 
     fun navigateToScreen(target: MilaScreen) {
         if (!privateMode && target == MilaScreen.TABS && showTabPreviews) {
