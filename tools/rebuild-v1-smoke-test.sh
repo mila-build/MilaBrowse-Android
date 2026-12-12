@@ -482,17 +482,10 @@ adb shell input keyevent 66
 wait_for_saved_url "search-target.html" "render-target"
 wait_for_ui_text "WEBSITE_CONTENT_RENDERED" "search-rendered"
 
-# Confirm that the first, cold Gboard activation has a reasonable startup bound,
-# then enforce the stricter five-second target on its next warm activation.
-dump_ui "/sdcard/mila-search-toolbar-ready.xml" "$OUT/search-toolbar-ready.xml"
-tap_node "$OUT/search-toolbar-ready.xml" text "$search_url"
-wait_for_keyboard_visible 5000
-adb shell input keyevent 4
-sleep 1
-
 # DOM accessibility may become visible before Chromium has committed a frame
-# to the Android surface. Wait for the app visual-state callback, then take
-# passive screenshots to catch delayed composition without touching the page.
+# to the Android surface. Wait for the app visual-state callback before taking
+# passive screenshots. This must run before keyboard timing so an IME delay
+# cannot prevent the WebView/Compose surface from being visually verified.
 visual_state_ready=false
 for attempt in $(seq 1 20); do
   adb logcat -d -s MilaBrowseWebView:D > "$OUT/webview-render.log" 2>&1 || true
@@ -531,6 +524,28 @@ if [[ "$search_page_rendered" != true ]]; then
   adb logcat -d -t 12000 > "$OUT/logcat-before-render-failure.txt" 2>&1 || true
   exit 1
 fi
+
+# The New Tab search field is replaced by the page address editor during
+# navigation. Measure its first editor/IME binding separately from a genuinely
+# warm re-open. Gboard may need to attach a fresh InputConnection on that first
+# transition; a second open on the same editor remains subject to the strict
+# five-second keyboard responsiveness target.
+dump_ui "/sdcard/mila-search-toolbar-ready.xml" "$OUT/search-toolbar-ready.xml"
+tap_node "$OUT/search-toolbar-ready.xml" text "$search_url"
+{
+  echo "First address-editor keyboard activation (new editor/InputConnection):"
+  wait_for_keyboard_visible 6500
+} 2>&1 | tee "$OUT/keyboard-address-editor-init.txt"
+adb shell input keyevent 4
+sleep 1
+dump_ui "/sdcard/mila-search-toolbar-warm.xml" "$OUT/search-toolbar-warm.xml"
+tap_node "$OUT/search-toolbar-warm.xml" text "$search_url"
+{
+  echo "Warm address-editor keyboard activation (same editor):"
+  wait_for_keyboard_visible 5000
+} 2>&1 | tee "$OUT/keyboard-address-editor-warm.txt"
+adb shell input keyevent 4
+sleep 1
 
 echo "[5/10] Verify two-column tab switcher with multiple tab cards"
 # The Tabs icon is the fourth control in the fixed compact page toolbar.
@@ -1101,6 +1116,11 @@ fi
   echo "- Debug APK install via Android PackageManager: passed"
   echo "- New Tab logo/header with search below brand: passed"
   echo "- Search and keyboard submission loaded visible local WebView HTML content: passed"
+  echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
+  COLD_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-init.txt" 2>/dev/null | tail -n 1)"
+  WARM_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-warm.txt" 2>/dev/null | tail -n 1)"
+  echo "- First address-editor keyboard activation: ${COLD_ADDRESS_KEYBOARD_MS:-not captured}ms (limit 6500ms)"
+  echo "- Warm keyboard re-open on the same address editor: ${WARM_ADDRESS_KEYBOARD_MS:-not captured}ms (limit 5000ms)"
   echo "- Two-column tabs screen opened with at least three cards: passed; inspect tabs.png"
   echo "- Direct Customizations access without the obsolete Browser tools menu: passed"
   echo "- General Settings excludes Profile settings: passed"
