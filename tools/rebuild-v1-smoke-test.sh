@@ -313,7 +313,13 @@ center="$(find_center "$OUT/home.xml" text "Search or enter address")"
 read -r sx sy <<< "$center"
 adb shell input tap "$sx" "$sy"
 wait_for_keyboard_visible
-adb shell input text 'http://127.0.0.1:8765/search-target.html'
+search_url='http://127.0.0.1:8765/search-target.html'
+adb shell input text "$search_url"
+# Wait for Compose's state-backed address field to receive every injected
+# character before sending the Go/Enter action. API 35 was submitting midway
+# through the ADB text-event stream and navigating to a truncated path.
+sleep 2
+wait_for_ui_text "$search_url" "address-entered"
 adb shell input keyevent 66
 wait_for_saved_url "search-target.html" "render-target"
 wait_for_ui_text "WEBSITE_CONTENT_RENDERED" "search-rendered"
@@ -412,8 +418,27 @@ dump_ui "/data/local/tmp/mila-customizations-entry.xml" "$OUT/customizations-ent
 grep -q 'Customizations' "$OUT/customizations-entry.xml"
 grep -q 'Search engine' "$OUT/customizations-entry.xml"
 grep -q 'Dark appearance' "$OUT/customizations-entry.xml"
-grep -q 'Tab previews' "$OUT/customizations-entry.xml"
-if grep -Eq 'User scripts|Downloads|Private browsing|Site information|Bookmarks|History' "$OUT/customizations-entry.xml"; then
+# Tab previews sits below the first viewport. Verify it after scrolling rather
+# than treating an off-screen Compose item as a missing customization.
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\\r')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+customizations_has_tab_previews=false
+for attempt in 1 2 3 4 5; do
+  dump_ui "/data/local/tmp/mila-customizations-visible.xml" "$OUT/customizations-visible.xml"
+  if grep -q 'Tab previews' "$OUT/customizations-visible.xml"; then
+    customizations_has_tab_previews=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+done
+if [[ "$customizations_has_tab_previews" != true ]]; then
+  echo "Customizations is missing the Tab previews option after scrolling."
+  exit 1
+fi
+# The full list must remain customization-only, with no browser-tool duplication.
+if grep -Eq 'User scripts|Downloads|Private browsing|Site information|Bookmarks|History' "$OUT/customizations-entry.xml" "$OUT/customizations-visible.xml"; then
   echo "Browser tools are duplicated inside Customizations."
   exit 1
 fi
