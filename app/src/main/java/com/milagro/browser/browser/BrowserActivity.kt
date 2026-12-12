@@ -1,33 +1,4 @@
 package com.milagro.browser.browser
-
-import android.content.Context
-import android.graphics.Color as AndroidColor
-import android.graphics.drawable.ColorDrawable
-import android.view.WindowManager
-import androidx.activity.ComponentActivity
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsControllerCompat
-
-private fun configureMilaWindow(activity: ComponentActivity) {
-    val darkMode = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
-        .getBoolean("darkMode", false)
-    val window = activity.window
-    val windowColor = if (darkMode) AndroidColor.rgb(17, 21, 18) else AndroidColor.rgb(248, 250, 248)
-    window.setBackgroundDrawable(ColorDrawable(windowColor))
-    WindowCompat.setDecorFitsSystemWindows(window, false)
-    window.statusBarColor = AndroidColor.TRANSPARENT
-    window.navigationBarColor = AndroidColor.TRANSPARENT
-    window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-    WindowInsetsControllerCompat(window, window.decorView).apply {
-        isAppearanceLightStatusBars = !darkMode
-        isAppearanceLightNavigationBars = !darkMode
-    }
-    if (android.os.Build.VERSION.SDK_INT >= 29) {
-        window.isNavigationBarContrastEnforced = false
-        window.isStatusBarContrastEnforced = false
-    }
-}
-
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
@@ -50,6 +21,26 @@ import com.milagro.browser.MilaBrowseApp
 import android.webkit.WebStorage
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
+
+private fun configureMilaWindow(activity: ComponentActivity) {
+    val darkMode = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
+        .getBoolean("darkMode", false)
+    val window = activity.window
+    val windowColor = if (darkMode) AndroidColor.rgb(17, 21, 18) else AndroidColor.rgb(248, 250, 248)
+    window.setBackgroundDrawable(ColorDrawable(windowColor))
+    WindowCompat.setDecorFitsSystemWindows(window, false)
+    window.statusBarColor = AndroidColor.TRANSPARENT
+    window.navigationBarColor = AndroidColor.TRANSPARENT
+    window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    WindowInsetsControllerCompat(window, window.decorView).apply {
+        isAppearanceLightStatusBars = !darkMode
+        isAppearanceLightNavigationBars = !darkMode
+    }
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+        window.isNavigationBarContrastEnforced = false
+        window.isStatusBarContrastEnforced = false
+    }
+}
 
 class BrowserActivity : ComponentActivity() {
     private var controller: BrowserController? = null
