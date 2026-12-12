@@ -814,7 +814,7 @@ private fun ProfilesScreen(
                             onClick = { controller.switchProfile(profile.id) }
                         ) { Icon(Icons.Default.OpenInBrowser, "Switch") }
                         IconButton(onClick = { onEdit(profile) }) { Icon(Icons.Default.Edit, "Edit") }
-                        if (!profile.isDefault && controller.profiles.size > 1) {
+                        if (canDeleteProfile(profile, controller.profiles.size)) {
                             IconButton(onClick = { controller.deleteProfile(profile.id) }) { Icon(Icons.Default.Delete, "Delete") }
                         }
                     }
