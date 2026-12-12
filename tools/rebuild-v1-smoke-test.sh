@@ -648,7 +648,7 @@ fi
 # transition; a second open on the same editor remains subject to the strict
 # five-second keyboard responsiveness target.
 dump_ui "/sdcard/mila-search-toolbar-ready.xml" "$OUT/search-toolbar-ready.xml"
-tap_node "$OUT/search-toolbar-ready.xml" text "$search_url"
+tap_node "$OUT/search-toolbar-ready.xml" text "Mila Browser Render Check"
 {
   echo "First address-editor keyboard activation (new editor/InputConnection):"
   wait_for_keyboard_visible 6500
