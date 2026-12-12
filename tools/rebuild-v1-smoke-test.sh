@@ -352,20 +352,18 @@ open_private_mode_from_personal() {
   grep -q 'PrivateBrowserActivity' <<< "$private_top"
 }
 
-# Open a new tab while remaining inside the current PrivateBrowserActivity.
-# This navigates fixture URLs through the browser UI rather than shell-starting
-# the deliberately non-exported private activity.
+# Open a fresh or existing private tab through the shared Tools bottom sheet.
 open_private_new_tab_url() {
   local url="$1" label="$2" marker="$3" center x y
-  # A newly created private activity begins on NewTabPage, where the search
-  # field is already available and no address-toolbar Tabs button is rendered.
-  # From a loaded site, create a fresh private tab first, then use that field.
   dump_ui "/data/local/tmp/mila-$label-current.xml" "$OUT/$label-current.xml"
   if grep -Fq 'text="Search or enter address"' "$OUT/$label-current.xml"; then
     cp "$OUT/$label-current.xml" "$OUT/$label-home.xml"
   else
     dump_ui "/data/local/tmp/mila-$label-toolbar.xml" "$OUT/$label-toolbar.xml"
-    tap_node "$OUT/$label-toolbar.xml" desc "Tabs"
+    tap_node "$OUT/$label-toolbar.xml" desc "Tools"
+    sleep 1
+    dump_ui "/data/local/tmp/mila-$label-tools.xml" "$OUT/$label-tools.xml"
+    tap_node "$OUT/$label-tools.xml" text "Tabs"
     sleep 2
     dump_ui "/data/local/tmp/mila-$label-tabs.xml" "$OUT/$label-tabs.xml"
     grep -Fq 'Private tabs' "$OUT/$label-tabs.xml"
@@ -378,9 +376,6 @@ open_private_new_tab_url() {
   adb shell input tap "$x" "$y"
   wait_for_keyboard_visible
   type_text_in_chunks "$url"
-  # Private tabs intentionally never persist navigation URLs to shared
-  # preferences. Verify the typed address before submit, then wait for visible
-  # page content; reading shared prefs here would be a privacy-violating test.
   wait_for_ui_text "$url" "$label-address-entered"
   adb shell input keyevent 66
   wait_for_ui_text "$marker" "$label"
@@ -389,6 +384,35 @@ open_private_new_tab_url() {
 read_browser_prefs() {
   adb shell run-as com.milagro.browser cat shared_prefs/mila_browser_v1.xml 2>/dev/null | tr -d '\r'
 }
+
+open_tools_menu() {
+  dump_ui "/data/local/tmp/mila-tools-toolbar.xml" "$OUT/tools-toolbar.xml"
+  tap_node "$OUT/tools-toolbar.xml" desc "Tools"
+  sleep 1
+  dump_ui "/data/local/tmp/mila-tools-menu.xml" "$OUT/tools-menu.xml"
+}
+
+open_tabs_manager() {
+  open_tools_menu
+  tap_node "$OUT/tools-menu.xml" text "Tabs"
+  sleep 2
+  dump_ui "/data/local/tmp/mila-tabs-manager.xml" "$OUT/tabs-manager.xml"
+}
+
+open_profile_menu() {
+  dump_ui "/data/local/tmp/mila-profile-toolbar.xml" "$OUT/profile-toolbar.xml"
+  tap_node "$OUT/profile-toolbar.xml" desc "Profiles"
+  sleep 1
+  dump_ui "/data/local/tmp/mila-profile-menu.xml" "$OUT/profile-menu.xml"
+}
+
+select_profile() {
+  local profile_name="$1"
+  open_profile_menu
+  tap_node "$OUT/profile-menu.xml" text "$profile_name"
+  sleep 2
+}
+
 
 wait_for_saved_url() {
   local needle="$1" label="$2" state=""
