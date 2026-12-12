@@ -22,20 +22,30 @@ class ProfileScopedDataTest {
     }
 
     @Test
+    fun downloadsOnlyAppearInTheirOwningProfile() {
+        val downloads = listOf(
+            MilaDownload(1L, "Personal file", "https://personal.example/file", "Queued", "personal"),
+            MilaDownload(2L, "Work file", "https://work.example/file", "Queued", "work"),
+            MilaDownload(3L, "Private file", "https://private.example/file", "Queued", "private")
+        )
+
+        assertEquals(listOf(1L), downloadsForProfile(downloads, "personal").map { it.id })
+        assertEquals(listOf(2L), downloadsForProfile(downloads, "work").map { it.id })
+        assertEquals(listOf(3L), downloadsForProfile(downloads, "private").map { it.id })
+    }
+
+    @Test
     fun scriptsStayProfileScopedUnlessExplicitlyGlobal() {
         val scripts = listOf(
             MilaUserScript("s1", "personal", "Personal", "https://personal.example/*", "1"),
             MilaUserScript("s2", "work", "Work", "https://work.example/*", "2"),
-            MilaUserScript("s3", "global", "Global", "https://example.test/*", "3")
+            MilaUserScript("s3", "global", "Legacy global", "https://example.test/*", "3")
         )
 
-        assertEquals(
-            listOf("s1", "s3"),
-            scriptsForProfile(scripts, "personal").map { it.id }
-        )
-        assertEquals(
-            listOf("s2", "s3"),
-            scriptsForProfile(scripts, "work").map { it.id }
-        )
+        assertEquals(listOf("s1"), scriptsForProfile(scripts, "personal").map { it.id })
+        assertEquals(listOf("s2"), scriptsForProfile(scripts, "work").map { it.id })
+        assertEquals("personal", normalizeStoredScriptProfile("global", false, "personal"))
+        assertEquals("work", normalizeStoredScriptProfile("global", false, "work"))
+        assertEquals("global", normalizeStoredScriptProfile("global", true, "personal"))
     }
 }

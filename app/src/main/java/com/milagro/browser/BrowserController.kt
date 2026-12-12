@@ -185,6 +185,9 @@ class BrowserController(
     fun historyForCurrentProfile(): List<MilaHistoryItem> =
         if (privateMode) emptyList() else historyForProfile(history, activeProfileId)
 
+    fun downloadsForCurrentProfile(): List<MilaDownload> =
+        downloadsForProfile(downloads, if (privateMode) "private" else activeProfileId)
+
     fun navigateToScreen(target: MilaScreen) {
         if (!privateMode && target == MilaScreen.TABS && showTabPreviews) {
             val tab = activeTab
@@ -1105,7 +1108,7 @@ class BrowserController(
         if (host.isBlank() || host == "accounts.google.com" || host.endsWith(".accounts.google.com")) return
         scripts.filter {
             it.enabled &&
-                (it.profileId == profileId || it.profileId == "global") &&
+                it.profileId == profileId &&
                 (!privateMode || it.allowPrivate) &&
                 matchesUserScriptPattern(it.matchPattern, url)
         }.forEach {
@@ -1341,7 +1344,9 @@ class BrowserController(
             }
             val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val id = manager.enqueue(request)
-            downloads.add(0, MilaDownload(id, name, url, "Queued"))
+            val ownerProfileId = tabs.firstOrNull { it.id == tabId }?.profileId
+                ?: if (privateMode) "private" else activeProfileId
+            downloads.add(0, MilaDownload(id, name, url, "Queued", ownerProfileId))
             screen = MilaScreen.DOWNLOADS
         } catch (_: Throwable) { toastText = "Download couldn't start" }
     }
@@ -1506,7 +1511,7 @@ class BrowserController(
         val payload = JSONArray()
         scripts.filter {
             it.enabled && it.allowPrivate &&
-                (it.profileId == activeProfileId || it.profileId == "global")
+                it.profileId == activeProfileId
         }.forEach { item ->
             payload.put(JSONObject()
                 .put("id", item.id)
@@ -1526,9 +1531,15 @@ class BrowserController(
             val stored = JSONArray(serialized ?: prefs.getString("scripts", "[]"))
             for (i in 0 until stored.length()) {
                 val item = stored.getJSONObject(i)
+                val defaultProfileId = profiles.firstOrNull { it.id == "personal" || it.isDefault }?.id ?: "personal"
+                val storedProfileId = normalizeStoredScriptProfile(
+                    item.getString("profile"),
+                    privateMode,
+                    defaultProfileId
+                )
                 scripts.add(MilaUserScript(
                     item.getString("id"),
-                    item.getString("profile"),
+                    storedProfileId,
                     item.getString("name"),
                     item.optString("match", "*://*/*"),
                     item.getString("source"),

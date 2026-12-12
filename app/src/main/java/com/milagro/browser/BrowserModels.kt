@@ -28,7 +28,13 @@ internal fun historyForProfile(items: List<MilaHistoryItem>, profileId: String):
     items.filter { it.profileId == profileId }
 
 internal fun scriptsForProfile(items: List<MilaUserScript>, profileId: String): List<MilaUserScript> =
-    items.filter { it.profileId == profileId || it.profileId == "global" }
+    items.filter { it.profileId == profileId }
+
+internal fun downloadsForProfile(items: List<MilaDownload>, profileId: String): List<MilaDownload> =
+    items.filter { it.profileId == profileId }
+
+internal fun normalizeStoredScriptProfile(profileId: String, privateMode: Boolean, defaultProfileId: String): String =
+    if (!privateMode && profileId == "global") defaultProfileId else profileId
 
 
 data class BrowserTab(
@@ -77,7 +83,8 @@ data class MilaDownload(
     val id: Long,
     val title: String,
     val url: String,
-    val status: String
+    val status: String,
+    val profileId: String = "personal"
 )
 
 enum class MilaScreen {

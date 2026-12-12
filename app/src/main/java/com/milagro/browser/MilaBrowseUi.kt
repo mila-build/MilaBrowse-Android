@@ -391,7 +391,9 @@ private fun NewTabPage(controller: BrowserController) {
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
+            if (!controller.privateMode) {
+                QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
+            }
             QuickAction(Icons.Default.MoreVert, "Tools") { controller.navigateToScreen(MilaScreen.TOOLS) }
             QuickAction(Icons.Default.Tab, "Tabs") { controller.navigateToScreen(MilaScreen.TABS) }
             QuickAction(Icons.Default.Tune, "Customize") { controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS) }
@@ -1199,13 +1201,14 @@ private fun HistoryScreen(controller: BrowserController) {
 
 @Composable
 private fun DownloadsScreen(controller: BrowserController) {
+    val downloads = controller.downloadsForCurrentProfile()
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Downloads", "Files saved by Mila Browse") { controller.navigateToScreen(MilaScreen.BROWSER) }
-        if (controller.downloads.isEmpty()) {
-            EmptyState("No downloads", "Files you download will appear here", Icons.Default.Download) { controller.navigateToScreen(MilaScreen.BROWSER) }
+        ScreenHeader("Downloads", "Files saved by this profile") { controller.navigateToScreen(MilaScreen.BROWSER) }
+        if (downloads.isEmpty()) {
+            EmptyState("No downloads", "Downloads will appear here", Icons.Default.Download) { controller.navigateToScreen(MilaScreen.BROWSER) }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(controller.downloads, key = { it.id }) { item ->
+                items(downloads, key = { it.id }) { item ->
                     PageListRow(item.title, item.status + " · " + Uri.parse(item.url).host.orEmpty(), Icons.Default.Download, onClick = {
                         controller.notifyToast(item.status)
                     }, onDelete = null)
