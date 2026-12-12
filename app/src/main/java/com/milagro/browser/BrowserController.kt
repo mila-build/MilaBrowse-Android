@@ -835,23 +835,10 @@ class BrowserController(
         view.setFindListener { _, numberOfMatches, done ->
             if (done) toastText = "$numberOfMatches matches"
         }
+        // Initial URL delivery is owned exclusively by onWebViewAttached().
+        // Keeping navigation out of construction prevents duplicate loads and keeps
+        // WebView creation separate from the keyboard/search event path.
         webViews[tabId] = view
-        if (tab.url != "about:blank") {
-            val listener = object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) {
-                    v.removeOnAttachStateChangeListener(this)
-                    v.post {
-                        if (webViews[tabId] === view && view.url.isNullOrBlank()) view.loadUrl(tab.url)
-                    }
-                }
-                override fun onViewDetachedFromWindow(v: View) = Unit
-            }
-            view.addOnAttachStateChangeListener(listener)
-            if (view.isAttachedToWindow) {
-                view.removeOnAttachStateChangeListener(listener)
-                view.post { if (webViews[tabId] === view && view.url.isNullOrBlank()) view.loadUrl(tab.url) }
-            }
-        }
         trimWebViewCache()
         return view
     }
