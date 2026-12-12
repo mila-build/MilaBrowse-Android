@@ -900,7 +900,7 @@ class BrowserController(
             }
         }
         view.setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
-            startDownload(url, userAgent, disposition, mimeType)
+            startDownload(tabId, url, userAgent, disposition, mimeType)
         })
         view.setFindListener { _, numberOfMatches, done ->
             if (done) toastText = "$numberOfMatches matches"
@@ -1320,7 +1320,31 @@ class BrowserController(
         findText = ""
     }
 
-    private fun startDownload(url: String, userAgent: String?, disposition: String?, mimeType: String?) {
+    private fun cookieManagerForDownload(tabId: String): CookieManager? {
+        if (privateMode) return CookieManager.getInstance()
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return null
+        val view = webViews[tabId] ?: return null
+        val isDefaultProfile = tab.profileId == "personal" ||
+            profiles.any { it.id == tab.profileId && it.isDefault }
+        if (!profileIsolationAvailable) {
+            // Only the default Personal store may use WebView's global CookieManager.
+            // A secondary profile is never allowed to borrow those credentials.
+            return if (isDefaultProfile) CookieManager.getInstance() else null
+        }
+        return try {
+            WebViewCompat.getProfile(view).getCookieManager()
+        } catch (_: Throwable) {
+            if (isDefaultProfile) CookieManager.getInstance() else null
+        }
+    }
+
+    private fun startDownload(
+        tabId: String,
+        url: String,
+        userAgent: String?,
+        disposition: String?,
+        mimeType: String?
+    ) {
         try {
             val name = Uri.parse(url).lastPathSegment?.takeIf { it.isNotBlank() } ?: "download"
             val request = DownloadManager.Request(Uri.parse(url))
@@ -1330,6 +1354,10 @@ class BrowserController(
                 .setDescription("Downloading with Mila Browse")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, name)
+            val cookies = cookieManagerForDownload(tabId)?.getCookie(url)
+            if (!cookies.isNullOrBlank()) {
+                request.addRequestHeader("Cookie", cookies)
+            }
             val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val id = manager.enqueue(request)
             downloads.add(0, MilaDownload(id, name, url, "Queued"))
