@@ -265,9 +265,11 @@ open_private_new_tab_url() {
   adb shell input tap "$x" "$y"
   wait_for_keyboard_visible
   type_text_in_chunks "$url"
+  # Private tabs intentionally never persist navigation URLs to shared
+  # preferences. Verify the typed address before submit, then wait for visible
+  # page content; reading shared prefs here would be a privacy-violating test.
   wait_for_ui_text "$url" "$label-address-entered"
   adb shell input keyevent 66
-  wait_for_saved_url "${url##*/}" "$label"
   wait_for_ui_text "$marker" "$label"
 }
 
