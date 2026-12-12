@@ -556,7 +556,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   wait_for_ui_text "PERSONAL_STORAGE_INTACT" "personal-storage-after-profile"
 fi
 
-# The Customizations toolbar action is at the far right of the compact Browser toolbar.
+# Open the single Tools hub from the far-right browser toolbar action.
 adb shell input tap 992 138
 sleep 2
 display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
@@ -564,8 +564,8 @@ display_width="${display_size%x*}"
 display_height="${display_size#*x}"
 private_actions_visible=false
 for attempt in 1 2 3 4 5 6; do
-  dump_ui /sdcard/mila-private-customizations.xml "$OUT/private-customizations.xml"
-  if grep -q 'Private browsing' "$OUT/private-customizations.xml"; then
+  dump_ui "/data/local/tmp/mila-private-tools.xml" "$OUT/private-tools.xml"
+  if grep -q 'Private browsing' "$OUT/private-tools.xml"; then
     private_actions_visible=true
     break
   fi
@@ -573,10 +573,10 @@ for attempt in 1 2 3 4 5 6; do
   sleep 1
 done
 if [[ "$private_actions_visible" != true ]]; then
-  echo "Private browsing action did not appear in Customizations."
+  echo "Private browsing action did not appear in Tools."
   exit 1
 fi
-tap_node "$OUT/private-customizations.xml" text "Private browsing"
+tap_node "$OUT/private-tools.xml" text "Private browsing"
 sleep 5
 private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'Private top: %s\n' "$private_top"
