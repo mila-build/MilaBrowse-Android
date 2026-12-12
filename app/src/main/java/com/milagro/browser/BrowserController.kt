@@ -460,7 +460,6 @@ class BrowserController(
             return
         }
         activeProfileId = profileId
-        val existing = tabs.firstOrNull { it.profileId == profileId }
         val rememberedTabId = prefs.getString("lastActiveTabId:$profileId", null)
         val existing = tabs.firstOrNull { it.id == rememberedTabId && it.profileId == profileId }
             ?: tabs.firstOrNull { it.profileId == profileId }
