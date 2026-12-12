@@ -208,6 +208,61 @@ type_text_in_chunks() {
   done
 }
 
+# Start a fresh Private Mode session through the app's own Tools flow. The
+# activity is intentionally non-exported and must never be launched from ADB.
+open_private_mode_from_personal() {
+  dump_ui "/data/local/tmp/mila-personal-tools-private-toolbar.xml" "$OUT/personal-tools-private-toolbar.xml"
+  tap_node "$OUT/personal-tools-private-toolbar.xml" desc "Tools"
+  sleep 2
+  local display_size display_width display_height visible=false
+  display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
+  display_width="${display_size%x*}"
+  display_height="${display_size#*x}"
+  for attempt in 1 2 3 4 5 6 7; do
+    dump_ui "/data/local/tmp/mila-tools-private-reentry.xml" "$OUT/tools-private-reentry.xml"
+    if grep -Fq 'text="Private browsing"' "$OUT/tools-private-reentry.xml"; then
+      visible=true
+      break
+    fi
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+    sleep 1
+  done
+  if [[ "$visible" != true ]]; then
+    echo "Personal Tools does not expose Private browsing for a new session."
+    exit 1
+  fi
+  tap_node "$OUT/tools-private-reentry.xml" text "Private browsing"
+  sleep 5
+  local private_top
+  private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
+  printf 'Private session opened from Tools: %s\n' "$private_top"
+  grep -q 'PrivateBrowserActivity' <<< "$private_top"
+}
+
+# Open a new tab while remaining inside the current PrivateBrowserActivity.
+# This navigates fixture URLs through the browser UI rather than shell-starting
+# the deliberately non-exported private activity.
+open_private_new_tab_url() {
+  local url="$1" label="$2" marker="$3" center x y
+  dump_ui "/data/local/tmp/mila-$label-toolbar.xml" "$OUT/$label-toolbar.xml"
+  tap_node "$OUT/$label-toolbar.xml" desc "Tabs"
+  sleep 2
+  dump_ui "/data/local/tmp/mila-$label-tabs.xml" "$OUT/$label-tabs.xml"
+  grep -Fq 'Private tabs' "$OUT/$label-tabs.xml"
+  tap_node "$OUT/$label-tabs.xml" desc "New tab"
+  sleep 2
+  dump_ui "/data/local/tmp/mila-$label-home.xml" "$OUT/$label-home.xml"
+  center="$(find_center "$OUT/$label-home.xml" text "Search or enter address")"
+  read -r x y <<< "$center"
+  adb shell input tap "$x" "$y"
+  wait_for_keyboard_visible
+  type_text_in_chunks "$url"
+  wait_for_ui_text "$url" "$label-address-entered"
+  adb shell input keyevent 66
+  wait_for_saved_url "${url##*/}" "$label"
+  wait_for_ui_text "$marker" "$label"
+}
+
 read_browser_prefs() {
   adb shell run-as com.milagro.browser cat shared_prefs/mila_browser_v1.xml 2>/dev/null | tr -d '\r'
 }
@@ -693,8 +748,9 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   sleep 1
 fi
 
-# Open the single Tools hub from the far-right browser toolbar action.
-adb shell input tap 992 138
+# Open the single Tools hub through its accessible toolbar action.
+dump_ui "/data/local/tmp/mila-personal-tools-toolbar.xml" "$OUT/personal-tools-toolbar.xml"
+tap_node "$OUT/personal-tools-toolbar.xml" desc "Tools"
 sleep 2
 display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
 display_width="${display_size%x*}"
@@ -814,15 +870,13 @@ private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity
 printf 'Private activity after closing a tab: %s\n' "$private_top"
 grep -q 'PrivateBrowserActivity' <<< "$private_top"
 
-# Seed persistent web storage inside this private session. A second private session
-# must not inherit this cookie/localStorage state.
-start_activity com.milagro.browser/.browser.PrivateBrowserActivity --es start_url 'http://127.0.0.1:8765/storage-set.html' >/dev/null
-wait_for_ui_text "PERSONAL_STORAGE_READY" "private-session-seed"
-# Download another fixture from the private WebView, then verify its record
-# remains available to Personal after this separate-process session is closed.
+# Seed persistent web storage inside this Private session. Reuse the same
+# non-exported activity and navigate via the Private Tabs/New Tab UI.
+open_private_new_tab_url 'http://127.0.0.1:8765/storage-set.html' "private-session-seed" "PERSONAL_STORAGE_READY"
+# Download another fixture from the same private process, then verify its record
+# remains visible to Personal after the private process is closed.
 echo "Verify Private Mode downloads join the same persistent system queue"
-start_activity com.milagro.browser/.browser.PrivateBrowserActivity --es start_url 'http://127.0.0.1:8765/download-target.html' >/dev/null
-wait_for_ui_text "DOWNLOAD_FIXTURE_READY" "private-download-fixture"
+open_private_new_tab_url 'http://127.0.0.1:8765/download-target.html' "private-download-fixture" "DOWNLOAD_FIXTURE_READY"
 dump_ui /sdcard/mila-private-download-target.xml "$OUT/private-download-target.xml"
 tap_node "$OUT/private-download-target.xml" text "DOWNLOAD_FIXTURE"
 wait_for_ui_text "mila-download-test.txt" "private-download-created"
@@ -874,10 +928,10 @@ if (( personal_download_count < 2 )); then
 fi
 tap_node "$OUT/personal-downloads-after-private.xml" desc "Back"
 sleep 2
-# Re-enter Private Mode as a brand-new activity/process session. The startup wipe
-# must run before the initial WebView is created and leave the previous seed absent.
-start_activity com.milagro.browser/.browser.PrivateBrowserActivity --es start_url 'http://127.0.0.1:8765/storage-check.html' >/dev/null
-wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "private-session-after-reentry"
+# Re-enter Private Mode from Personal Tools through the real app action. The
+# startup wipe must run before the first WebView is created in the new session.
+open_private_mode_from_personal
+open_private_new_tab_url 'http://127.0.0.1:8765/storage-check.html' "private-session-after-reentry" "PRIVATE_STORAGE_EMPTY"
 dump_ui /sdcard/mila-private-second-close.xml "$OUT/private-second-close.xml"
 tap_node "$OUT/private-second-close.xml" desc "Close private mode"
 sleep 4
