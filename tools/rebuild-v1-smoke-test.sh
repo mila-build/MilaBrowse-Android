@@ -710,7 +710,7 @@ open_tabs_manager
 tap_node "$OUT/tabs-manager.xml" text "Tab Persistence Check"
 sleep 2
 wait_for_ui_text "TAB_LOAD_COUNT_1" "tab-state-return"
-if grep -Fq 'TAB_LOAD_COUNT_2' "$OUT/tab-state-return.xml" 2>/dev/null; then
+if grep -Fq 'TAB_LOAD_COUNT_2' "$OUT/wait-tab-state-return.xml"; then
   echo "Returning to an existing tab caused a document reload."
   exit 1
 fi
@@ -857,13 +857,9 @@ grep -q 'Open authentication popup' "$OUT/popup-return.xml"
 
 # Seed the Personal profile's cookie and localStorage before comparing other stores.
 if [[ "$PROFILE_CREATED" == true ]]; then
-  adb shell input tap 849 138
-  sleep 2
-  dump_ui /sdcard/mila-tabs-personal-seed.xml "$OUT/tabs-personal-seed.xml"
-  tap_node "$OUT/tabs-personal-seed.xml" text "Personal"
-  sleep 1
-  dump_ui /sdcard/mila-tabs-personal-seed-new.xml "$OUT/tabs-personal-seed-new.xml"
-  tap_node "$OUT/tabs-personal-seed-new.xml" desc "New tab"
+  select_profile "Personal"
+  open_tabs_manager
+  tap_node "$OUT/tabs-manager.xml" desc "New tab"
   sleep 2
   dump_ui /sdcard/mila-personal-seed-home.xml "$OUT/personal-seed-home.xml"
   center="$(find_center "$OUT/personal-seed-home.xml" text "Search or enter address")"
@@ -879,13 +875,9 @@ wait_for_ui_text "PERSONAL_STORAGE_READY" "personal-storage"
 
 # A separately created profile must not see the seeded Personal cookies or localStorage.
 if [[ "$PROFILE_CREATED" == true ]]; then
-  adb shell input tap 849 138
-  sleep 2
-  dump_ui /sdcard/mila-tabs-qa-profile.xml "$OUT/tabs-qa-profile.xml"
-  tap_node "$OUT/tabs-qa-profile.xml" text "QAProfile"
-  sleep 1
-  dump_ui /sdcard/mila-tabs-qa-new.xml "$OUT/tabs-qa-new.xml"
-  tap_node "$OUT/tabs-qa-new.xml" desc "New tab"
+  select_profile "QAProfile"
+  open_tabs_manager
+  tap_node "$OUT/tabs-manager.xml" desc "New tab"
   sleep 2
   dump_ui /sdcard/mila-qa-profile-home.xml "$OUT/qa-profile-home.xml"
   center="$(find_center "$OUT/qa-profile-home.xml" text "Search or enter address")"
@@ -896,13 +888,9 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "named-profile-storage"
 
   # Return to Personal and prove its data was not disturbed by the other profile.
-  adb shell input tap 849 138
-  sleep 2
-  dump_ui /sdcard/mila-tabs-personal-check.xml "$OUT/tabs-personal-check.xml"
-  tap_node "$OUT/tabs-personal-check.xml" text "Personal"
-  sleep 1
-  dump_ui /sdcard/mila-tabs-personal-check-new.xml "$OUT/tabs-personal-check-new.xml"
-  tap_node "$OUT/tabs-personal-check-new.xml" desc "New tab"
+  select_profile "Personal"
+  open_tabs_manager
+  tap_node "$OUT/tabs-manager.xml" desc "New tab"
   sleep 2
   dump_ui /sdcard/mila-personal-check-home.xml "$OUT/personal-check-home.xml"
   center="$(find_center "$OUT/personal-check-home.xml" text "Search or enter address")"
@@ -932,19 +920,10 @@ sleep 1
 dump_ui /sdcard/mila-browser-after-download.xml "$OUT/browser-after-download.xml"
 grep -q 'Tools' "$OUT/browser-after-download.xml"
 if [[ "$PROFILE_CREATED" == true ]]; then
-  # Switch to the second profile and verify it reads the same queue.
-  adb shell input tap 849 138
-  sleep 2
-  dump_ui /sdcard/mila-tabs-download-qa.xml "$OUT/tabs-download-qa.xml"
-  tap_node "$OUT/tabs-download-qa.xml" text "QAProfile"
-  sleep 2
-  dump_ui /sdcard/mila-tabs-download-qa-active.xml "$OUT/tabs-download-qa-active.xml"
-  tap_node "$OUT/tabs-download-qa-active.xml" desc "Done"
-  sleep 1
-  adb shell input tap 992 138
-  sleep 2
-  dump_ui /sdcard/mila-tools-download-qa.xml "$OUT/tools-download-qa.xml"
-  tap_node "$OUT/tools-download-qa.xml" text "Downloads"
+  # The same app-wide Downloads queue is visible after switching profiles.
+  select_profile "QAProfile"
+  open_tools_menu
+  tap_node "$OUT/tools-menu.xml" text "Downloads"
   sleep 2
   dump_ui /sdcard/mila-downloads-qa.xml "$OUT/downloads-qa.xml"
   grep -q 'mila-download-test.txt' "$OUT/downloads-qa.xml" || {
@@ -953,14 +932,9 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   }
   tap_node "$OUT/downloads-qa.xml" desc "Back"
   sleep 1
-  adb shell input tap 849 138
-  sleep 2
-  dump_ui /sdcard/mila-tabs-download-personal.xml "$OUT/tabs-download-personal.xml"
-  tap_node "$OUT/tabs-download-personal.xml" text "Personal"
-  sleep 1
-  dump_ui /sdcard/mila-tabs-download-personal-active.xml "$OUT/tabs-download-personal-active.xml"
-  tap_node "$OUT/tabs-download-personal-active.xml" desc "Done"
-  sleep 1
+  select_profile "Personal"
+fi
+
 fi
 
 # Open the single Tools hub through its accessible toolbar action.
@@ -1061,7 +1035,10 @@ adb shell screencap -p /sdcard/mila-private-page.png
 adb pull /sdcard/mila-private-page.png "$OUT/private-page.png" >/dev/null
 assert_not_black_screen "$OUT/private-page.png" "Private page"
 dump_ui "/data/local/tmp/mila-private-browser-toolbar.xml" "$OUT/private-browser-toolbar.xml"
-tap_node "$OUT/private-browser-toolbar.xml" desc "Tabs"
+tap_node "$OUT/private-browser-toolbar.xml" desc "Tools"
+sleep 1
+dump_ui /sdcard/mila-private-tabs-menu.xml "$OUT/private-tabs-menu.xml"
+tap_node "$OUT/private-tabs-menu.xml" text "Tabs"
 sleep 2
 dump_ui /sdcard/mila-private-tabs-1.xml "$OUT/private-tabs-1.xml"
 grep -q '1 open' "$OUT/private-tabs-1.xml"
@@ -1073,7 +1050,10 @@ fi
 tap_node "$OUT/private-tabs-1.xml" desc "New tab"
 sleep 2
 dump_ui /sdcard/mila-private-newtab.xml "$OUT/private-newtab.xml"
-tap_node "$OUT/private-newtab.xml" text "Tabs"
+tap_node "$OUT/private-newtab.xml" desc "Tools"
+sleep 1
+dump_ui /sdcard/mila-private-newtab-menu.xml "$OUT/private-newtab-menu.xml"
+tap_node "$OUT/private-newtab-menu.xml" text "Tabs"
 sleep 2
 dump_ui /sdcard/mila-private-tabs-2.xml "$OUT/private-tabs-2.xml"
 grep -q '2 open' "$OUT/private-tabs-2.xml"
