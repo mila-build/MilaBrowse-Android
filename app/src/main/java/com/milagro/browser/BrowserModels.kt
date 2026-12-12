@@ -30,7 +30,7 @@ internal fun historyForProfile(items: List<MilaHistoryItem>, profileId: String):
 internal fun scriptsForProfile(items: List<MilaUserScript>, profileId: String): List<MilaUserScript> =
     items.filter { it.profileId == profileId }
 
-/** All regular profiles read from one shared app-level Downloads queue. */
+/** Every profile reads the same OS-managed Downloads queue. */
 internal fun appWideDownloads(items: List<MilaDownload>): List<MilaDownload> = items.toList()
 
 internal fun safeDownloadFileName(rawName: String?): String {
@@ -94,8 +94,7 @@ data class MilaDownload(
     val id: Long,
     val title: String,
     val url: String,
-    val status: String,
-    val profileId: String = "personal"
+    val status: String
 )
 
 enum class MilaScreen {
