@@ -183,6 +183,17 @@ start_activity() {
   adb shell am start -n "$component" "$@"
 }
 
+# ADB input text can lose trailing characters on Android 15 while the IME
+# is processing a long injection. Send short ASCII chunks with small gaps.
+type_text_in_chunks() {
+  local value="$1" chunk_size=6 offset chunk
+  for ((offset = 0; offset < ${#value}; offset += chunk_size)); do
+    chunk="${value:offset:chunk_size}"
+    adb shell input text "$chunk"
+    sleep 0.35
+  done
+}
+
 read_browser_prefs() {
   adb shell run-as com.milagro.browser cat shared_prefs/mila_browser_v1.xml 2>/dev/null | tr -d '\r'
 }
@@ -314,11 +325,9 @@ read -r sx sy <<< "$center"
 adb shell input tap "$sx" "$sy"
 wait_for_keyboard_visible
 search_url='http://127.0.0.1:8765/search-target.html'
-adb shell input text "$search_url"
-# Wait for Compose's state-backed address field to receive every injected
-# character before sending the Go/Enter action. API 35 was submitting midway
-# through the ADB text-event stream and navigating to a truncated path.
-sleep 2
+type_text_in_chunks "$search_url"
+# Confirm the complete value is present in the Compose address field before
+# submitting. This guards against dropped trailing IME input events.
 wait_for_ui_text "$search_url" "address-entered"
 adb shell input keyevent 66
 wait_for_saved_url "search-target.html" "render-target"
