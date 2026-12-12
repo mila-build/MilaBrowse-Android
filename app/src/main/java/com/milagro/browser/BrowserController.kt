@@ -179,6 +179,12 @@ class BrowserController(
     fun tabsForCurrentProfile(): List<BrowserTab> =
         tabs.filter { it.profileId == activeProfileId && it.isPrivate == privateMode }
 
+    fun bookmarksForCurrentProfile(): List<MilaBookmark> =
+        if (privateMode) emptyList() else bookmarks.filter { it.profileId == activeProfileId }
+
+    fun historyForCurrentProfile(): List<MilaHistoryItem> =
+        if (privateMode) emptyList() else history.filter { it.profileId == activeProfileId }
+
     fun navigateToScreen(target: MilaScreen) {
         if (!privateMode && target == MilaScreen.TABS && showTabPreviews) {
             val tab = activeTab
@@ -495,7 +501,13 @@ class BrowserController(
             preview?.delete()
         }
         tabs.removeAll { it.profileId == id }
+        bookmarks.removeAll { it.profileId == id }
+        history.removeAll { it.profileId == id }
+        scripts.removeAll { it.profileId == id }
         profiles.removeAll { it.id == id }
+        persistBookmarks()
+        persistHistory()
+        persistScripts()
         if (profileIsolationAvailable && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             try {
                 ProfileStore.getInstance().deleteProfile(profile.webProfileName)
