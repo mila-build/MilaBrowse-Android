@@ -152,8 +152,14 @@ class BrowserController(
             }
             if (profileIsolationAvailable) {
                 if (profiles.none { it.id == activeProfileId }) activeProfileId = profiles.first().id
-                if (tabs.isEmpty()) createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
-                if (tabs.none { it.id == activeTabId }) activeTabId = tabs.first { it.profileId == activeProfileId }.id
+                val restoredTab = tabs.firstOrNull {
+                    it.id == activeTabId && it.profileId == activeProfileId && !it.isPrivate
+                } ?: tabs.firstOrNull { it.profileId == activeProfileId && !it.isPrivate }
+                if (restoredTab != null) {
+                    activeTabId = restoredTab.id
+                } else {
+                    createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
+                }
             } else {
                 // A WebView downgrade must never make Mila open a secondary profile
                 // through the Personal cookie jar. Preserve its saved tabs, but restore
@@ -364,7 +370,7 @@ class BrowserController(
     fun closeTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
         val previousPreview = tab.thumbnailPath?.let(::File)
-        destroyWebView(tab.id, true)
+        destroyWebView(tab.id, false)
         tabs.removeAll { it.id == tabId }
         previousPreview?.delete()
         if (privateMode) {
@@ -408,7 +414,7 @@ class BrowserController(
 
     fun createProfile(name: String, accent: Int) {
         if (privateMode) return
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+        if (!profileIsolationAvailable || !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             profileIsolationAvailable = false
             toastText = "This Android System WebView does not support isolated profiles"
             return
@@ -478,12 +484,12 @@ class BrowserController(
         val profile = profiles.firstOrNull { it.id == id } ?: return
         tabs.filter { it.profileId == id }.forEach { tab ->
             val preview = tab.thumbnailPath?.let(::File)
-            destroyWebView(tab.id, true)
+            destroyWebView(tab.id, false)
             preview?.delete()
         }
         tabs.removeAll { it.profileId == id }
         profiles.removeAll { it.id == id }
-        if (profileIsolationAvailable) {
+        if (profileIsolationAvailable && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             try {
                 ProfileStore.getInstance().deleteProfile(profile.webProfileName)
             } catch (_: Throwable) {
@@ -985,8 +991,11 @@ class BrowserController(
     }
 
     fun openBookmark(bookmark: MilaBookmark) {
-        if (privateMode) navigate(bookmark.url) else {
+        if (privateMode) {
+            navigate(bookmark.url)
+        } else {
             if (bookmark.profileId != activeProfileId) switchProfile(bookmark.profileId)
+            if (activeProfileId != bookmark.profileId) return
             createTab(bookmark.url, bookmark.profileId)
         }
         screen = MilaScreen.BROWSER
