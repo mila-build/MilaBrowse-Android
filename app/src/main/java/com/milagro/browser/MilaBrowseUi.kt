@@ -944,8 +944,10 @@ private fun ToolsScreen(controller: BrowserController) {
             if (!controller.privateMode) {
                 SettingAction("Profiles", null, Icons.Default.Person) { controller.navigateToScreen(MilaScreen.PROFILES) }
             }
-            SettingAction("Bookmarks", null, Icons.Default.Bookmark) { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
-            SettingAction("History", null, Icons.Default.History) { controller.navigateToScreen(MilaScreen.HISTORY) }
+            if (!controller.privateMode) {
+                SettingAction("Bookmarks", null, Icons.Default.Bookmark) { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
+                SettingAction("History", null, Icons.Default.History) { controller.navigateToScreen(MilaScreen.HISTORY) }
+            }
 
             SectionTitle("Downloads and scripts")
             SettingAction("Downloads", null, Icons.Default.Download) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
@@ -1161,13 +1163,14 @@ private fun ScriptsScreen(controller: BrowserController) {
 
 @Composable
 private fun BookmarksScreen(controller: BrowserController) {
+    val bookmarks = controller.bookmarksForCurrentProfile()
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Bookmarks", "Saved pages for this browser") { controller.navigateToScreen(MilaScreen.BROWSER) }
-        if (controller.bookmarks.isEmpty()) {
+        ScreenHeader("Bookmarks", "Saved pages for this profile") { controller.navigateToScreen(MilaScreen.BROWSER) }
+        if (bookmarks.isEmpty()) {
             EmptyState("No bookmarks", "Saved pages will appear here", Icons.Default.BookmarkBorder) { controller.navigateToScreen(MilaScreen.BROWSER) }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(controller.bookmarks, key = { it.id }) { item ->
+                items(bookmarks, key = { it.id }) { item ->
                     PageListRow(item.title, item.url, Icons.Default.Bookmark, onClick = { controller.openBookmark(item) }, onDelete = { controller.removeBookmark(item.id) })
                 }
             }
@@ -1177,13 +1180,14 @@ private fun BookmarksScreen(controller: BrowserController) {
 
 @Composable
 private fun HistoryScreen(controller: BrowserController) {
+    val history = controller.historyForCurrentProfile()
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader("History", "Recent pages from this profile") { controller.navigateToScreen(MilaScreen.BROWSER) }
-        if (controller.history.isEmpty()) {
+        if (history.isEmpty()) {
             EmptyState("No history", "Pages you visit will appear here", Icons.Default.History) { controller.navigateToScreen(MilaScreen.BROWSER) }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(controller.history, key = { it.id }) { item ->
+                items(history, key = { it.id }) { item ->
                     PageListRow(item.title, item.url, Icons.Default.History, onClick = {
                         controller.openHistory(item)
                     }, onDelete = null)
