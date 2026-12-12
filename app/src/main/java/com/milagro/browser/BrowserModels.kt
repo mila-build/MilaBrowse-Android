@@ -156,6 +156,6 @@ internal fun requiresExternalOAuthBrowser(rawUrl: String): Boolean {
     } catch (_: Exception) {
         return false
     }
-    return uri.scheme.equals("https", ignoreCase = true) &&
-        uri.host.equals("accounts.google.com", ignoreCase = true)
+    return uri.scheme?.equals("https", ignoreCase = true) == true &&
+        uri.host?.equals("accounts.google.com", ignoreCase = true) == true
 }
