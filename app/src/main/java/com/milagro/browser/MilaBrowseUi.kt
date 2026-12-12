@@ -111,6 +111,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -309,7 +310,7 @@ private fun BrowserScreen(controller: BrowserController) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(if (controller.darkMode) Color(0xFF111512) else MilaBackground)
+                    .background(MaterialTheme.colorScheme.background)
             ) {
                 key(tab.id, tab.webViewGeneration) {
                     AndroidView(
@@ -370,7 +371,7 @@ private fun NewTabPage(controller: BrowserController) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (controller.darkMode) Color(0xFF111512) else Color.White)
+            .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -514,7 +515,12 @@ private fun AddressToolbar(controller: BrowserController) {
                 BasicTextField(
                     state = queryState,
                     modifier = Modifier.weight(1f).padding(horizontal = 7.dp)
-                        .heightIn(min = if (compactToolbar) 34.dp else 42.dp),
+                        .heightIn(min = if (compactToolbar) 34.dp else 42.dp)
+                        .onFocusChanged { focus ->
+                            if (focus.isFocused && tab.url != "about:blank") {
+                                queryState.setTextAndPlaceCursorAtEnd(tab.url)
+                            }
+                        },
                     lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                     keyboardOptions = KeyboardOptions(
