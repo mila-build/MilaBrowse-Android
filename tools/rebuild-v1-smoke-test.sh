@@ -269,7 +269,25 @@ adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
 assert_not_black_screen "$OUT/home.png" "New Tab"
 
-echo "[3/9] Verify keyboard, search submission and persisted page navigation"
+echo "[3/10] Verify the single categorized Tools destination"
+tap_node "$OUT/home.xml" text "Tools"
+sleep 1
+dump_ui "/data/local/tmp/mila-tools.xml" "$OUT/tools.xml"
+for tool_label in "Site information" "Find in page" "Tabs" "Profiles" "Bookmarks" "History" "Downloads" "User scripts" "Private browsing" "Customizations" "Settings"; do
+  grep -Fq "$tool_label" "$OUT/tools.xml" || {
+    echo "Tools destination is missing: $tool_label"
+    exit 1
+  }
+done
+adb shell screencap -p /sdcard/mila-tools.png
+adb pull /sdcard/mila-tools.png "$OUT/tools.png" >/dev/null
+assert_not_black_screen "$OUT/tools.png" "Tools"
+tap_node "$OUT/tools.xml" desc "Back"
+sleep 1
+dump_ui "/data/local/tmp/mila-home-after-tools.xml" "$OUT/home-after-tools.xml"
+grep -q "Search or enter address" "$OUT/home-after-tools.xml"
+
+echo "[4/10] Verify keyboard, search submission and persisted page navigation"
 center="$(find_center "$OUT/home.xml" text "Search or enter address")"
 read -r sx sy <<< "$center"
 adb shell input tap "$sx" "$sy"
@@ -282,7 +300,7 @@ adb shell screencap -p /sdcard/mila-page.png
 adb pull /sdcard/mila-page.png "$OUT/page.png" >/dev/null
 assert_not_black_screen "$OUT/page.png" "Search page"
 
-echo "[4/9] Verify two-column tab switcher with multiple tab cards"
+echo "[5/10] Verify two-column tab switcher with multiple tab cards"
 # The Tabs icon is the fourth control in the fixed compact page toolbar.
 adb shell input tap 849 138
 sleep 2
@@ -359,7 +377,7 @@ sleep 1
 dump_ui /sdcard/mila-tabs-after-profiles.xml "$OUT/tabs-after-profiles.xml"
 grep -q 'Tabs' "$OUT/tabs-after-profiles.xml"
 
-echo "[5/9] Verify direct Customizations access and clean Settings categories"
+echo "[6/10] Verify direct Customizations access and clean Settings categories"
 # Open Customizations directly from the clean New Tab page; no overflow menu remains.
 tap_node "$OUT/tabs-1.xml" desc "Done"
 sleep 2
@@ -409,7 +427,7 @@ grep -q 'User scripts' "$OUT/customizations-actions.xml"
 adb shell screencap -p /sdcard/mila-customizations.png
 adb pull /sdcard/mila-customizations.png "$OUT/customizations.png" >/dev/null
 
-echo "[6/9] Verify User Script write/editor screen"
+echo "[7/10] Verify User Script write/editor screen"
 tap_node "$OUT/customizations-actions.xml" text "User scripts"
 sleep 2
 dump_ui /sdcard/mila-scripts.xml "$OUT/scripts.xml"
@@ -435,7 +453,7 @@ adb shell screencap -p /sdcard/mila-userscript-executed.png
 adb pull /sdcard/mila-userscript-executed.png "$OUT/userscript-executed.png" >/dev/null
 assert_not_black_screen "$OUT/userscript-executed.png" "User script execution"
 
-echo "[7/9] Keep Google Search in Mila and hand Google OAuth to a secure browser"
+echo "[8/10] Keep Google Search in Mila and hand Google OAuth to a secure browser"
 adb shell am force-stop com.milagro.browser
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://www.google.com/search?q=MilaBrowseSmokeTest' >/dev/null
 assert_browser_activity "Google Search"
@@ -447,7 +465,7 @@ adb pull /sdcard/mila-google-auth.png "$OUT/google-auth.png" >/dev/null
 assert_not_black_screen "$OUT/google-auth.png" "Google sign-in Custom Tab"
 adb shell input keyevent 4
 assert_browser_activity "Mila Browse after Google sign-in handoff"
-echo "[8/9] Verify popup windows, profile storage isolation, and private-session cleanup"
+echo "[9/10] Verify popup windows, profile storage isolation, and private-session cleanup"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/popup-launch.html' >/dev/null
 wait_for_saved_url "popup-launch.html" "popup-launch"
 dump_ui /sdcard/mila-popup-launch.xml "$OUT/popup-launch.xml"
