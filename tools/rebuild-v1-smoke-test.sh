@@ -510,23 +510,20 @@ adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
 assert_not_black_screen "$OUT/home.png" "New Tab"
 
-echo "[3/10] Verify the single categorized Tools destination"
-tap_node "$OUT/home.xml" text "Tools"
-sleep 1
-dump_ui "/data/local/tmp/mila-tools.xml" "$OUT/tools.xml"
-# Preserve the initial Tools view, then scroll through the full categorized list.
-adb shell screencap -p /sdcard/mila-tools.png
-adb pull /sdcard/mila-tools.png "$OUT/tools.png" >/dev/null
-assert_not_black_screen "$OUT/tools.png" "Tools"
-display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
+echo "[3/10] Verify the toolbar opens one browser-tools bottom sheet"
+open_more_menu "browser-tools-sheet"
+adb shell screencap -p /sdcard/mila-browser-tools-sheet.png
+adb pull /sdcard/mila-browser-tools-sheet.png "$OUT/browser-tools-sheet.png" >/dev/null
+assert_not_black_screen "$OUT/browser-tools-sheet.png" "Browser tools sheet"
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\\r')"
 display_width="${display_size%x*}"
 display_height="${display_size#*x}"
-TOOLS_XMLS=("$OUT/tools.xml")
-tools_scroll_capture=0
-for tool_label in "Site information" "Find in page" "Tabs" "Bookmarks" "History" "Downloads" "User scripts" "Private browsing" "Settings"; do
+MENU_XMLS=("$OUT/browser-tools-sheet-more.xml")
+menu_scroll_capture=0
+for menu_label in "New tab" "Tabs" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Settings"; do
   found=false
-  for visible_xml in "${TOOLS_XMLS[@]}"; do
-    if grep -Fq "$tool_label" "$visible_xml"; then
+  for visible_xml in "${MENU_XMLS[@]}"; do
+    if grep -Fq "$menu_label" "$visible_xml"; then
       found=true
       break
     fi
@@ -535,22 +532,21 @@ for tool_label in "Site information" "Find in page" "Tabs" "Bookmarks" "History"
     [[ "$found" == true ]] && break
     adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
     sleep 1
-    tools_scroll_capture=$((tools_scroll_capture + 1))
-    visible_xml="$OUT/tools-visible-$tools_scroll_capture.xml"
-    dump_ui "/data/local/tmp/mila-tools-visible.xml" "$visible_xml"
-    TOOLS_XMLS+=("$visible_xml")
-    if grep -Fq "$tool_label" "$visible_xml"; then found=true; fi
+    menu_scroll_capture=$((menu_scroll_capture + 1))
+    visible_xml="$OUT/browser-menu-visible-$menu_scroll_capture.xml"
+    dump_ui "/data/local/tmp/mila-browser-menu-visible.xml" "$visible_xml"
+    MENU_XMLS+=("$visible_xml")
+    if grep -Fq "$menu_label" "$visible_xml"; then found=true; fi
   done
   if [[ "$found" != true ]]; then
-    echo "Tools destination is missing after scrolling: $tool_label"
+    echo "Browser tools bottom sheet is missing an action: $menu_label"
     exit 1
   fi
 done
-tap_node "$OUT/tools.xml" desc "Back"
-
+adb shell input keyevent 4
 sleep 1
-dump_ui "/data/local/tmp/mila-home-after-tools.xml" "$OUT/home-after-tools.xml"
-grep -q "Search or enter address" "$OUT/home-after-tools.xml"
+dump_ui "/data/local/tmp/mila-home-after-browser-tools.xml" "$OUT/home-after-browser-tools.xml"
+grep -q "Search or enter address" "$OUT/home-after-browser-tools.xml"
 
 echo "[4/10] Verify keyboard, search submission and persisted page navigation"
 center="$(find_center "$OUT/home.xml" text "Search or enter address")"
@@ -797,24 +793,25 @@ adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
 assert_not_black_screen "$OUT/settings.png" "Settings"
 adb shell input keyevent 4
 sleep 1
-open_more_menu "tools-from-menu"
-tap_node "$OUT/tools-from-menu-more.xml" text "Tools"
-sleep 1
-dump_ui "/data/local/tmp/mila-tools-actions.xml" "$OUT/tools-actions.xml"
-for tool_label in "Site information" "Find in page" "Tabs" "Private browsing"; do
-  grep -Fq "$tool_label" "$OUT/tools-actions.xml" || {
-    echo "Essential Tools menu action missing: $tool_label"
-    exit 1
-  }
-done
-for attempt in 1 2 3; do
+open_more_menu "scripts-from-menu"
+scripts_menu_xml="$OUT/scripts-from-menu-more.xml"
+scripts_menu_visible=false
+for attempt in $(seq 1 8); do
+  if grep -Fq 'User scripts' "$scripts_menu_xml"; then
+    scripts_menu_visible=true
+    break
+  fi
   adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
   sleep 1
+  dump_ui "/data/local/tmp/mila-scripts-menu-visible.xml" "$OUT/scripts-menu-visible.xml"
+  scripts_menu_xml="$OUT/scripts-menu-visible.xml"
 done
-dump_ui "/data/local/tmp/mila-tools-actions-scrolled.xml" "$OUT/tools-actions-scrolled.xml"
-grep -q 'User scripts' "$OUT/tools-actions-scrolled.xml"
+if [[ "$scripts_menu_visible" != true ]]; then
+  echo "User scripts action is missing from the toolbar browser-tools sheet."
+  exit 1
+fi
 echo "[7/10] Verify User Script write/editor screen"
-tap_node "$OUT/tools-actions.xml" text "User scripts"
+tap_node "$scripts_menu_xml" text "User scripts"
 sleep 2
 dump_ui /sdcard/mila-scripts.xml "$OUT/scripts.xml"
 tap_node "$OUT/scripts.xml" text "Write"
