@@ -55,6 +55,9 @@ class BrowserController(
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
     private val webViews = LinkedHashMap<String, WebView>()
+    // One latest pending initial/navigation load per tab. Older attach callbacks
+    // must not replay stale URLs or duplicate the same first navigation.
+    private val pendingWebViewLoads = mutableMapOf<String, Pair<WebView, String>>()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val profiles = mutableStateListOf<BrowserProfile>()
@@ -566,8 +569,22 @@ class BrowserController(
     }
 
     private fun loadUrlWhenAttached(tabId: String, view: WebView, url: String) {
+        val requested = pendingWebViewLoads[tabId]
+        if (requested?.first === view && requested.second == url) return
+
+        val pending = view to url
+        pendingWebViewLoads[tabId] = pending
         runWhenWebViewAttached(view) {
-            if (webViews[tabId] !== view || tabs.none { it.id == tabId }) return@runWhenWebViewAttached
+            // A newer navigation may have replaced this pending request while the
+            // WebView was detached. Only the most recent URL is allowed to load.
+            val latest = pendingWebViewLoads[tabId]
+            if (latest?.first !== view || latest.second != url) return@runWhenWebViewAttached
+            if (webViews[tabId] !== view || tabs.none { it.id == tabId }) {
+                pendingWebViewLoads.remove(tabId)
+                return@runWhenWebViewAttached
+            }
+
+            pendingWebViewLoads.remove(tabId)
             try {
                 view.loadUrl(url)
             } catch (error: Throwable) {
@@ -741,6 +758,7 @@ class BrowserController(
             }
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                pendingWebViewLoads.remove(tabId)
                 if (webViews[tabId] === view) webViews.remove(tabId)
                 try {
                     (view.parent as? android.view.ViewGroup)?.removeView(view)
@@ -861,6 +879,7 @@ class BrowserController(
     }
 
     fun destroyWebView(tabId: String, capturePreview: Boolean) {
+        pendingWebViewLoads.remove(tabId)
         val view = webViews.remove(tabId) ?: return
         val tab = tabs.firstOrNull { it.id == tabId }
         if (capturePreview && tab != null && showTabPreviews && !privateMode) capturePreview(view, tab)
