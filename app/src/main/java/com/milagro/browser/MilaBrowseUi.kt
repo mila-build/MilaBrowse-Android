@@ -1239,7 +1239,7 @@ private fun ScriptsScreen(controller: BrowserController) {
             if (controller.isScriptEditorOpen) {
                 controller.isScriptEditorOpen = false
                 controller.scriptEditorId = null
-            } else controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS)
+            } else controller.navigateToScreen(MilaScreen.BROWSER)
         }
         if (controller.isScriptEditorOpen) {
             Column(
