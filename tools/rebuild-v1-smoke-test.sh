@@ -788,6 +788,19 @@ grep -q 'Sage' "$OUT/settings-palette-selected.xml" || {
   echo "Selecting a palette did not update the active palette selection."
   exit 1
 }
+dynamic_palette_saved=false
+for attempt in $(seq 1 20); do
+  preferences_state="$(read_browser_prefs || true)"
+  if grep -Eq 'name="dynamicPalette" value="true"' <<< "$preferences_state"; then
+    dynamic_palette_saved=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$dynamic_palette_saved" != true ]]; then
+  echo "Selecting a palette did not enable and persist the dynamic app theme."
+  exit 1
+fi
 adb shell screencap -p /sdcard/mila-settings.png
 adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
 assert_not_black_screen "$OUT/settings.png" "Settings"
