@@ -115,10 +115,9 @@ class PrivateBrowserActivity : ComponentActivity() {
         }
 
         showPrivateSessionStartup()
-        // The :private process has its own WebView data-directory suffix. Clear website
-        // data before creating the first WebView. Newer providers expose the comprehensive
-        // AndroidX deletion API; older supported providers use the legacy cookie and
-        // WebStorage APIs, followed by a private-process cache clear before first load.
+        // The :private process has its own WebView data-directory suffix. Require the
+        // comprehensive AndroidX deletion API before creating the first WebView;
+        // providers that cannot clear all site data, including service workers, fail closed.
         privateStartupHandler.postDelayed(privateStartupTimeout, 15_000)
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
             // Legacy WebStorage deletion does not guarantee removal of installed
