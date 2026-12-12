@@ -212,21 +212,6 @@ assert_browser_activity() {
   return 1
 }
 
-assert_external_auth_activity() {
-  local label="$1"
-  local top=""
-  for attempt in {1..30}; do
-    top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
-    if grep -Eqi 'CustomTabActivity|CustomTabsActivity' <<< "$top"; then
-      echo "$label opened in a secure Custom Tab: $top"
-      return 0
-    fi
-    sleep 1
-  done
-  echo "$label did not leave Mila Browse for a secure Custom Tab."
-  printf 'Last activity state: %s\\n' "$top"
-  return 1
-}
 
 adb wait-for-device
 timeout 45 adb shell pm list packages >/dev/null
@@ -485,18 +470,17 @@ adb shell screencap -p /sdcard/mila-userscript-executed.png
 adb pull /sdcard/mila-userscript-executed.png "$OUT/userscript-executed.png" >/dev/null
 assert_not_black_screen "$OUT/userscript-executed.png" "User script execution"
 
-echo "[8/10] Keep Google Search in Mila and hand Google OAuth to a secure browser"
+echo "[8/10] Keep Google Search and sign-in inside the selected Mila profile"
 adb shell am force-stop com.milagro.browser
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://www.google.com/search?q=MilaBrowseSmokeTest' >/dev/null
 assert_browser_activity "Google Search"
 wait_for_saved_url "MilaBrowseSmokeTest" "google-search"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://accounts.google.com' >/dev/null
-assert_external_auth_activity "Google sign-in"
+assert_browser_activity "Google account page inside Mila"
+wait_for_saved_url "accounts.google.com" "google-account-page"
 adb shell screencap -p /sdcard/mila-google-auth.png
 adb pull /sdcard/mila-google-auth.png "$OUT/google-auth.png" >/dev/null
-assert_not_black_screen "$OUT/google-auth.png" "Google sign-in Custom Tab"
-adb shell input keyevent 4
-assert_browser_activity "Mila Browse after Google sign-in handoff"
+assert_not_black_screen "$OUT/google-auth.png" "Google account page inside Mila"
 echo "[9/10] Verify popup windows, profile storage isolation, and private-session cleanup"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/popup-launch.html' >/dev/null
 wait_for_saved_url "popup-launch.html" "popup-launch"
