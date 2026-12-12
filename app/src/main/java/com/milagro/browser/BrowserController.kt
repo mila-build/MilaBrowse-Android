@@ -414,12 +414,21 @@ class BrowserController(
         }
         if (tabs.isEmpty()) createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
         if (activeTabId == tabId) {
-            val next = tabs.firstOrNull { it.profileId == activeProfileId } ?: tabs.first()
+            val opener = tab.openerTabId?.let { openerId ->
+                tabs.firstOrNull { it.id == openerId && it.profileId == tab.profileId }
+            }
+            val next = opener
+                ?: tabs.firstOrNull { it.profileId == activeProfileId }
+                ?: tabs.first()
             activeTabId = next.id
             activeProfileId = next.profileId
+            addressText = next.url.takeUnless { it == "about:blank" }.orEmpty()
         }
         persistTabs()
-        prefs.edit().putString("activeTabId", activeTabId).apply()
+        prefs.edit()
+            .putString("activeTabId", activeTabId)
+            .putString("activeProfileId", activeProfileId)
+            .apply()
     }
 
     fun switchProfile(profileId: String) {
@@ -980,7 +989,8 @@ class BrowserController(
                     profileId = opener.profileId,
                     webProfileName = opener.webProfileName,
                     isPrivate = privateMode,
-                    isPopup = true
+                    isPopup = true,
+                    openerTabId = opener.id
                 )
                 tabs.add(0, popupTab)
                 activeTabId = popupTab.id
