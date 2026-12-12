@@ -231,11 +231,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     MilaScreen.BROWSER -> BrowserScreen(controller)
                     MilaScreen.TOOLS -> ToolsScreen(controller)
                     MilaScreen.TABS -> TabsScreen(controller)
-                    MilaScreen.PROFILES -> ProfilesScreen(
-                        controller = controller,
-                        onCreate = { controller.openProfileEditor() },
-                        onEdit = { profile -> controller.openProfileEditor(profile) }
-                    )
+                    // Profile management now lives in the anchored toolbar dropdown.
+                    MilaScreen.PROFILES -> BrowserScreen(controller)
                     MilaScreen.SETTINGS -> SettingsScreen(controller)
                     MilaScreen.CUSTOMIZATIONS -> SettingsScreen(controller)
                     MilaScreen.SCRIPTS -> ScriptsScreen(controller)
@@ -1020,9 +1017,6 @@ private fun ToolsScreen(controller: BrowserController) {
 
             SectionTitle("Tabs and library")
             SettingAction("Tabs", null, Icons.Default.Tab) { controller.navigateToScreen(MilaScreen.TABS) }
-            if (!controller.privateMode) {
-                SettingAction("Profiles", null, Icons.Default.Person) { controller.navigateToScreen(MilaScreen.PROFILES) }
-            }
             if (!controller.privateMode) {
                 SettingAction("Bookmarks", null, Icons.Default.Bookmark) { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
                 SettingAction("History", null, Icons.Default.History) { controller.navigateToScreen(MilaScreen.HISTORY) }
