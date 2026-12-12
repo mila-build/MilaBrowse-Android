@@ -156,17 +156,18 @@ internal fun matchesUserScriptPattern(matchPattern: String, rawUrl: String): Boo
 
 
 /**
- * Google blocks OAuth authorization inside embedded WebViews. Keep ordinary
- * Google Search in Mila, but hand the accounts.google.com origin to a secure browser.
+ * All HTTP/HTTPS destinations, including account sign-in pages, use the active
+ * WebView profile. External applications are reserved for non-web URL schemes.
  */
-internal fun requiresExternalOAuthBrowser(rawUrl: String): Boolean {
+internal fun isHttpOrHttpsUrl(rawUrl: String): Boolean {
     val uri = try {
         java.net.URI(rawUrl)
     } catch (_: Exception) {
         return false
     }
-    return uri.scheme?.equals("https", ignoreCase = true) == true &&
-        uri.host?.equals("accounts.google.com", ignoreCase = true) == true
+    val scheme = uri.scheme
+    return !uri.rawAuthority.isNullOrBlank() &&
+        (scheme.equals("http", ignoreCase = true) || scheme.equals("https", ignoreCase = true))
 }
 
 
