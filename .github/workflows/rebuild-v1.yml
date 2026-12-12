@@ -65,6 +65,7 @@ jobs:
           echo "$RUNNER_TEMP/gradle-9.6.0/bin" >> "$GITHUB_PATH"
 
       - name: Compile, lint and run unit tests
+        timeout-minutes: 20
         shell: bash
         run: |
           set -euo pipefail
