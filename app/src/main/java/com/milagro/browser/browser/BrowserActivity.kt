@@ -17,7 +17,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.milagro.browser.BrowserController
 import com.milagro.browser.MilaBrowseApp
+import android.webkit.CookieManager
 import android.webkit.WebStorage
+import android.webkit.WebViewDatabase
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
 
@@ -108,21 +110,46 @@ class PrivateBrowserActivity : ComponentActivity() {
             controller?.onFilePickerResult(result.resultCode, result.data)
         }
 
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P ||
-            !WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)
-        ) {
-            showPrivateModeUnavailable()
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) {
+            showPrivateModeUnavailable("Private browsing requires Android 9 or newer for an isolated WebView data directory.")
             return
         }
 
         showPrivateSessionStartup()
-        // The :private process has its own WebView data-directory suffix. Clear every
-        // website storage subsystem before creating the first WebView for this session.
-        // Never create a WebView unless this callback confirms that cleanup completed.
-        privateStartupHandler.postDelayed(privateStartupTimeout, 10_000)
+        // The :private process has its own WebView data-directory suffix. Clear website
+        // data before creating the first WebView. Newer providers expose the comprehensive
+        // AndroidX deletion API; older supported providers use the legacy cookie and
+        // WebStorage APIs, followed by a private-process cache clear before first load.
+        privateStartupHandler.postDelayed(privateStartupTimeout, 15_000)
         try {
-            WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {
-                runOnUiThread { completePrivateStartup() }
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+                WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {
+                    runOnUiThread { completePrivateStartup() }
+                }
+            } else {
+                clearPrivateWebsiteDataWithLegacyApis()
+            }
+        } catch (_: Throwable) {
+            // Some provider builds advertise the API but fail at runtime. Use the
+            // conservative legacy cleanup path before deciding that private browsing
+            // cannot safely start.
+            clearPrivateWebsiteDataWithLegacyApis()
+        }
+    }
+
+    private fun clearPrivateWebsiteDataWithLegacyApis() {
+        val cookies = CookieManager.getInstance()
+        try {
+            cookies.removeAllCookies {
+                try {
+                    cookies.flush()
+                    WebStorage.getInstance().deleteAllData()
+                    WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword()
+                    WebViewDatabase.getInstance(this).clearFormData()
+                    completePrivateStartup()
+                } catch (_: Throwable) {
+                    failPrivateStartup("Private website data could not be cleared. Close this screen and update Android System WebView before trying again.")
+                }
             }
         } catch (_: Throwable) {
             failPrivateStartup("Private website data could not be cleared. Close this screen and update Android System WebView before trying again.")
