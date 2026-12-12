@@ -526,7 +526,7 @@ adb pull /sdcard/mila-script-editor.png "$OUT/script-editor.png" >/dev/null
 center="$(find_center "$OUT/script-editor.xml" text "Match pattern")"
 read -r mx my <<< "$center"
 adb shell input tap "$mx" "$my"
-type_text_in_chunks 'http://127.0.0.1:8765/userscript-target.html'
+type_text_in_chunks 'http://127.0.0.1/userscript-target.html'
 adb shell input keyevent 4
 sleep 1
 dump_ui "/data/local/tmp/mila-script-editor-pattern.xml" "$OUT/script-editor-pattern.xml"
