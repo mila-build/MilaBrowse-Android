@@ -24,9 +24,23 @@ finish() {
 trap finish EXIT
 
 dump_ui() {
-  local remote="$1" local_file="$2"
-  timeout 25 adb shell uiautomator dump "$remote" >/dev/null 2>&1
-  timeout 15 adb pull "$remote" "$local_file" >/dev/null
+  local requested_remote="$1" local_file="$2"
+  local remote="/data/local/tmp/$(basename "$requested_remote")"
+  local dump_output=""
+  local attempt
+  for attempt in 1 2 3; do
+    dump_output="$(timeout 25 adb shell uiautomator dump --compressed "$remote" 2>&1 || true)"
+    if adb shell test -s "$remote" >/dev/null 2>&1; then
+      timeout 15 adb pull "$remote" "$local_file" >/dev/null
+      return 0
+    fi
+    sleep 1
+  done
+  echo "UI hierarchy capture failed for $local_file."
+  printf '%s\\n' "$dump_output"
+  adb shell ls -ld /data/local/tmp /sdcard 2>&1 || true
+  adb shell ls -l "$remote" 2>&1 || true
+  return 1
 }
 
 wait_for_ui_text() {
