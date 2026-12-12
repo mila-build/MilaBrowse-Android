@@ -13,7 +13,7 @@ finish() {
   adb logcat -d -t 12000 > "$OUT/logcat.txt" 2>&1 || true
   if [[ "$rc" -ne 0 ]]; then
     {
-      echo "# Mila Browse v0.45.0 emulator test failed"
+      echo "# Mila Browse v0.46.0 emulator test failed"
       echo
       echo "- Exit code: $rc"
       echo "- Review the Actions step output and logcat.txt."
@@ -784,7 +784,8 @@ sleep 1
 
 
 echo "[7/10] Verify User Script write/editor screen"
-tap_node "$OUT/tools-actions.xml" text "User scripts"
+open_tools_menu
+tap_node "$OUT/tools-menu.xml" text "User scripts"
 sleep 2
 dump_ui /sdcard/mila-scripts.xml "$OUT/scripts.xml"
 tap_node "$OUT/scripts.xml" text "Write"
@@ -1182,7 +1183,7 @@ if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser';
   exit 1
 fi
 {
-  echo "# Mila Browse v0.45.0 Android emulator smoke tests"
+  echo "# Mila Browse v0.46.0 Android emulator smoke tests"
   echo
   echo "- Debug APK install via Android PackageManager: passed"
   echo "- New Tab logo/header with search below brand: passed"
@@ -1193,9 +1194,10 @@ fi
   echo "- First address-editor keyboard activation: ${COLD_ADDRESS_KEYBOARD_MS:-not captured}ms (limit 6500ms)"
   echo "- Warm keyboard re-open on the same address editor: ${WARM_ADDRESS_KEYBOARD_MS:-not captured}ms (limit 5000ms)"
   echo "- Two-column tabs screen opened with at least three cards: passed; inspect tabs.png"
-  echo "- Direct Customizations access without the obsolete Browser tools menu: passed"
-  echo "- General Settings excludes Profile settings: passed"
-  echo "- Customizations contains User Scripts: passed"
+  echo "- The browser toolbar opens the anchored profile dropdown: passed"
+  echo "- Returning to an existing tab preserves its live document/session: passed"
+  echo "- Settings contains appearance, palette and toolbar customization controls: passed"
+  echo "- The three-dot Tools menu opens as a bottom sheet with Settings: passed"
   echo "- User script creation, save and actual execution on the fixture page: passed"
   echo "- Browser downloads used the Android DownloadManager queue in the Personal/profile contexts available on this emulator: passed"
   if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
@@ -1212,9 +1214,10 @@ fi
     echo "- Cross-profile Downloads visibility was skipped because MULTI_PROFILE is unavailable on this emulator WebView."
   fi
   echo "- Google Search and account pages stayed inside Mila Browse with no handoff: passed"
-  echo "- User-gesture authentication popup opened, rendered, and closed back to its opener: passed"
+  echo "- User-gesture and delayed JavaScript popup windows opened, rendered and closed: passed"
+  echo "- JavaScript alert dialog was visible and dismissible: passed"
   if [[ "$PROFILE_CREATED" == true ]]; then
-    echo "- Profiles route remained open during switching and profile creation: passed"
+    echo "- Anchored profile dropdown switched and created isolated profiles without full-screen navigation: passed"
     echo "- Named WebView profile did not see Personal profile cookies/localStorage: passed"
     echo "- Personal profile data remained intact after named-profile navigation: passed"
   else
