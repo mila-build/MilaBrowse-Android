@@ -52,6 +52,11 @@ class BrowserController(
     private val openFilePicker: (Intent) -> Unit = {}
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
+    // One system DownloadManager and one destination are shared by all Mila profiles.
+    // The profile ID on each record is attribution metadata, not storage ownership.
+    private val downloadManager: DownloadManager by lazy {
+        activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+    }
     private val webViews = LinkedHashMap<String, WebView>()
     // One latest pending initial/navigation load per tab. Older attach callbacks
     // must not replay stale URLs or duplicate the same first navigation.
@@ -185,8 +190,8 @@ class BrowserController(
     fun historyForCurrentProfile(): List<MilaHistoryItem> =
         if (privateMode) emptyList() else historyForProfile(history, activeProfileId)
 
-    fun downloadsForCurrentProfile(): List<MilaDownload> =
-        downloadsForProfile(downloads, if (privateMode) "private" else activeProfileId)
+    /** One app-wide Downloads queue. Private entries are kept in-memory only. */
+    fun downloadsForApp(): List<MilaDownload> = downloadsForApp(downloads)
 
     fun navigateToScreen(target: MilaScreen) {
         if (!privateMode && target == MilaScreen.TABS && showTabPreviews) {
@@ -482,7 +487,6 @@ class BrowserController(
         bookmarks.removeAll { it.profileId == id }
         history.removeAll { it.profileId == id }
         scripts.removeAll { it.profileId == id }
-        removeProfileDownloads(id)
         profiles.removeAll { it.id == id }
         persistBookmarks()
         persistHistory()
@@ -1334,14 +1338,12 @@ class BrowserController(
         try {
             val name = safeDownloadFileName(Uri.parse(url).lastPathSegment)
             val storedFileName = UUID.randomUUID().toString() + "-" + name
-            val ownerProfileId = tabs.firstOrNull { it.id == tabId }?.profileId
-                ?: if (privateMode) "private" else activeProfileId
-            val profileFolder = profileDownloadDirectoryName(ownerProfileId)
-            val downloadsRoot = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                ?: throw IllegalStateException("Download storage is unavailable")
-            val profileDirectory = File(downloadsRoot, profileFolder)
-            if (!profileDirectory.exists() && !profileDirectory.mkdirs()) {
-                throw IllegalStateException("The profile download folder could not be created")
+            // All profiles write to the same app Downloads directory. Authentication
+            // still uses the CookieManager belonging to the source WebView below.
+            val ownerProfileId = if (privateMode) "private"
+                else tabs.firstOrNull { it.id == tabId }?.profileId ?: activeProfileId
+            if (activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) == null) {
+                throw IllegalStateException("Download storage is unavailable")
             }
             val request = DownloadManager.Request(Uri.parse(url))
                 .setMimeType(mimeType)
@@ -1349,12 +1351,12 @@ class BrowserController(
                 .setTitle(name)
                 .setDescription("Downloading with Mila Browse")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, "$profileFolder/$storedFileName")
+                .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, storedFileName)
             val cookies = cookieManagerForDownload(tabId)?.getCookie(url)
             if (!cookies.isNullOrBlank()) {
                 request.addRequestHeader("Cookie", cookies)
             }
-            val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val manager = downloadManager
             val id = manager.enqueue(request)
             downloads.add(0, MilaDownload(id, name, url, "Queued", ownerProfileId))
             persistDownloads()
@@ -1364,10 +1366,8 @@ class BrowserController(
     }
 
     fun openDownload(item: MilaDownload) {
-        val currentProfileId = if (privateMode) "private" else activeProfileId
-        if (item.profileId != currentProfileId) return
         try {
-            val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val manager = downloadManager
             val fileUri = manager.getUriForDownloadedFile(item.id)
             if (fileUri == null) {
                 refreshDownloadStatuses()
@@ -1387,14 +1387,12 @@ class BrowserController(
     }
 
     fun removeDownload(item: MilaDownload) {
-        val currentProfileId = if (privateMode) "private" else activeProfileId
-        if (item.profileId != currentProfileId) return
         try {
-            val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val manager = downloadManager
             // DownloadManager.remove also cancels an active transfer and deletes its file.
             manager.remove(item.id)
         } catch (_: Throwable) { }
-        downloads.removeAll { it.id == item.id && it.profileId == item.profileId }
+        downloads.removeAll { it.id == item.id }
         persistDownloads()
         toastText = "Download removed"
     }
@@ -1483,26 +1481,10 @@ class BrowserController(
         prefs.edit().putString("downloads", array.toString()).apply()
     }
 
-    private fun removeProfileDownloads(profileId: String) {
-        val ownedDownloads = downloads.filter { it.profileId == profileId }
-        if (ownedDownloads.isNotEmpty()) {
-            try {
-                val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                manager.remove(*ownedDownloads.map { it.id }.toLongArray())
-            } catch (_: Throwable) { }
-        }
-        downloads.removeAll { it.profileId == profileId }
-        val root = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-        if (root != null) {
-            File(root, profileDownloadDirectoryName(profileId)).deleteRecursively()
-        }
-        persistDownloads()
-    }
-
     private fun refreshDownloadStatuses() {
         if (downloads.isEmpty()) return
         try {
-            val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val manager = downloadManager
             val ids = downloads.map { it.id }.toLongArray()
             val statusById = mutableMapOf<Long, String>()
             manager.query(DownloadManager.Query().setFilterById(*ids))?.use { cursor ->
