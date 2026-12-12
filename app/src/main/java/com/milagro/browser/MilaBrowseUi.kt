@@ -156,7 +156,10 @@ private fun blendColor(base: Color, accent: Color, amount: Float): Color {
 @Composable
 fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val context = LocalContext.current
-    val baseAccent = Color(milaPalettes[controller.paletteIndex.coerceIn(0, milaPalettes.lastIndex)].color.toInt())
+    val globalPaletteAccent = milaPalettes[controller.paletteIndex.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
+    val baseAccent = Color(
+        if (controller.privateMode) globalPaletteAccent else controller.activeProfile?.accent ?: globalPaletteAccent
+    )
     val accentSoftening = when (controller.accentStrength) {
         "Soft" -> 0.22f
         "Medium" -> 0.10f
@@ -975,7 +978,7 @@ private fun CustomizationsScreen(controller: BrowserController) {
                             .clickable { controller.setPalette(index) },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (controller.paletteIndex == index) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        if (controller.activePaletteIndex == index) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                 }
             }

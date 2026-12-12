@@ -95,6 +95,15 @@ val milaPalettes = listOf(
 
 
 /**
+ * Resolves an accent color from a profile to the palette index displayed in Customizations.
+ * Unknown legacy colors fall back to the persisted global palette selection.
+ */
+internal fun paletteIndexForAccent(accent: Int, fallback: Int = 0): Int {
+    val index = milaPalettes.indexOfFirst { it.color.toInt() == accent }
+    return if (index >= 0) index else fallback.coerceIn(0, milaPalettes.lastIndex)
+}
+
+/**
  * Evaluates the host, scheme and path portions of a WebExtension-style match pattern.
  * This is deliberately limited to HTTP(S) pages: scripts never run on app, file or
  * content URLs. A wildcard path matches subpaths; an exact path remains exact.

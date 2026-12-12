@@ -120,6 +120,11 @@ class BrowserController(
     val activeProfile: BrowserProfile?
         get() = profiles.firstOrNull { it.id == activeProfileId }
 
+    val activePaletteIndex: Int
+        get() = if (privateMode) paletteIndex.coerceIn(0, milaPalettes.lastIndex)
+        else activeProfile?.let { paletteIndexForAccent(it.accent, paletteIndex) }
+            ?: paletteIndex.coerceIn(0, milaPalettes.lastIndex)
+
     val currentWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
 
@@ -401,8 +406,8 @@ class BrowserController(
         if (privateMode || !profileIsolationAvailable) return
         profileEditorId = profile?.id
         profileDraftName = profile?.name.orEmpty()
-        profileDraftAccent = if (profile == null) paletteIndex else {
-            milaPalettes.indexOfFirst { it.color.toInt() == profile.accent }.coerceAtLeast(0)
+        profileDraftAccent = if (profile == null) activePaletteIndex else {
+            paletteIndexForAccent(profile.accent, activePaletteIndex)
         }
         sheet = MilaSheet.PROFILE_EDITOR
     }
@@ -1475,7 +1480,15 @@ class BrowserController(
     fun setPreviews(value: Boolean) { showTabPreviews = value; persistSetting("showTabPreviews", value) }
     fun setConfirmClose(value: Boolean) { confirmCloseTabs = value; persistSetting("confirmCloseTabs", value) }
     fun updateAccentStrength(value: String) { accentStrength = value; persistSetting("accentStrength", value) }
-    fun setPalette(value: Int) { paletteIndex = value.coerceIn(0, milaPalettes.lastIndex); persistSetting("paletteIndex", paletteIndex) }
+    fun setPalette(value: Int) {
+        paletteIndex = value.coerceIn(0, milaPalettes.lastIndex)
+        if (!privateMode) {
+            activeProfile?.let { profile ->
+                updateProfile(profile.id, profile.name, milaPalettes[paletteIndex].color.toInt())
+            }
+        }
+        persistSetting("paletteIndex", paletteIndex)
+    }
     fun updateSearchEngine(value: String) { searchEngine = value; persistSetting("searchEngine", value) }
     fun updateToolbarDensity(value: String) { toolbarDensity = value; persistSetting("toolbarDensity", value) }
 
