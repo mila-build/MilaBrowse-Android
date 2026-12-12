@@ -377,20 +377,40 @@ sleep 1
 dump_ui /sdcard/mila-tabs-after-profiles.xml "$OUT/tabs-after-profiles.xml"
 grep -q 'Tabs' "$OUT/tabs-after-profiles.xml"
 
-echo "[6/10] Verify direct Customizations access and clean Settings categories"
-# Open Customizations directly from the clean New Tab page; no overflow menu remains.
+echo "[6/10] Verify separate Customizations, Settings and Tools destinations"
 tap_node "$OUT/tabs-1.xml" desc "Done"
 sleep 2
-dump_ui /sdcard/mila-home-customize.xml "$OUT/home-customize.xml"
+dump_ui "/data/local/tmp/mila-home-customize.xml" "$OUT/home-customize.xml"
 if grep -q 'Browser tools' "$OUT/home-customize.xml"; then
   echo "Obsolete Browser tools menu is still present on the root page."
   exit 1
 fi
 tap_node "$OUT/home-customize.xml" text "Customize"
 sleep 2
-dump_ui /sdcard/mila-customizations-entry.xml "$OUT/customizations-entry.xml"
+dump_ui "/data/local/tmp/mila-customizations-entry.xml" "$OUT/customizations-entry.xml"
 grep -q 'Customizations' "$OUT/customizations-entry.xml"
-# The Settings route is near the bottom of the scrollable Customizations page.
+grep -q 'Search engine' "$OUT/customizations-entry.xml"
+grep -q 'Dark appearance' "$OUT/customizations-entry.xml"
+grep -q 'Tab previews' "$OUT/customizations-entry.xml"
+if grep -Eq 'User scripts|Downloads|Private browsing|Site information|Bookmarks|History' "$OUT/customizations-entry.xml"; then
+  echo "Browser tools are duplicated inside Customizations."
+  exit 1
+fi
+adb shell screencap -p /sdcard/mila-customizations.png
+adb pull /sdcard/mila-customizations.png "$OUT/customizations.png" >/dev/null
+assert_not_black_screen "$OUT/customizations.png" "Customizations"
+tap_node "$OUT/customizations-entry.xml" desc "Back"
+sleep 1
+dump_ui "/data/local/tmp/mila-home-tools.xml" "$OUT/home-tools.xml"
+tap_node "$OUT/home-tools.xml" text "Tools"
+sleep 1
+dump_ui "/data/local/tmp/mila-tools-entry.xml" "$OUT/tools-entry.xml"
+for tool_label in "Site information" "Find in page" "Tabs" "Profiles" "Bookmarks" "History" "Downloads" "User scripts" "Private browsing" "Customizations" "Settings"; do
+  grep -Fq "$tool_label" "$OUT/tools-entry.xml" || {
+    echo "Tools destination is missing: $tool_label"
+    exit 1
+  }
+done
 display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
 display_width="${display_size%x*}"
 display_height="${display_size#*x}"
@@ -398,13 +418,13 @@ for attempt in 1 2 3; do
   adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
   sleep 1
 done
-dump_ui /sdcard/mila-customizations-scrolled.xml "$OUT/customizations-scrolled.xml"
-tap_node "$OUT/customizations-scrolled.xml" text "Settings"
+dump_ui "/data/local/tmp/mila-tools-scrolled.xml" "$OUT/tools-scrolled.xml"
+tap_node "$OUT/tools-scrolled.xml" text "Settings"
 sleep 2
-dump_ui /sdcard/mila-settings.xml "$OUT/settings.xml"
+dump_ui "/data/local/tmp/mila-settings.xml" "$OUT/settings.xml"
 grep -q 'Settings' "$OUT/settings.xml"
-if grep -q 'Profile settings' "$OUT/settings.xml"; then
-  echo "Profile settings is still present in General Settings."
+if grep -Eq 'Profile settings|User scripts|Downloads' "$OUT/settings.xml"; then
+  echo "Browser tools or misplaced profile options remain in General Settings."
   exit 1
 fi
 adb shell screencap -p /sdcard/mila-settings.png
@@ -412,23 +432,20 @@ adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
 assert_not_black_screen "$OUT/settings.png" "Settings"
 adb shell input keyevent 4
 sleep 1
-dump_ui /sdcard/mila-browser.xml "$OUT/browser-again.xml"
-tap_node "$OUT/browser-again.xml" text "Customize"
+dump_ui "/data/local/tmp/mila-browser-again.xml" "$OUT/browser-again.xml"
+tap_node "$OUT/browser-again.xml" text "Tools"
 sleep 1
-dump_ui /sdcard/mila-customizations.xml "$OUT/customizations.xml"
-grep -q 'Customizations' "$OUT/customizations.xml"
-# User scripts is a lower Browser actions item, so reveal that section before asserting it.
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
 for attempt in 1 2 3; do
   adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
   sleep 1
 done
-dump_ui /sdcard/mila-customizations-actions.xml "$OUT/customizations-actions.xml"
-grep -q 'User scripts' "$OUT/customizations-actions.xml"
-adb shell screencap -p /sdcard/mila-customizations.png
-adb pull /sdcard/mila-customizations.png "$OUT/customizations.png" >/dev/null
-
+dump_ui "/data/local/tmp/mila-tools-actions.xml" "$OUT/tools-actions.xml"
+grep -q 'User scripts' "$OUT/tools-actions.xml"
 echo "[7/10] Verify User Script write/editor screen"
-tap_node "$OUT/customizations-actions.xml" text "User scripts"
+tap_node "$OUT/tools-actions.xml" text "User scripts"
 sleep 2
 dump_ui /sdcard/mila-scripts.xml "$OUT/scripts.xml"
 tap_node "$OUT/scripts.xml" text "Write"
