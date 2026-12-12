@@ -515,7 +515,7 @@ open_more_menu "browser-tools-sheet"
 adb shell screencap -p /sdcard/mila-browser-tools-sheet.png
 adb pull /sdcard/mila-browser-tools-sheet.png "$OUT/browser-tools-sheet.png" >/dev/null
 assert_not_black_screen "$OUT/browser-tools-sheet.png" "Browser tools sheet"
-display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\\r')"
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
 display_width="${display_size%x*}"
 display_height="${display_size#*x}"
 MENU_XMLS=("$OUT/browser-tools-sheet-more.xml")
