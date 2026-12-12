@@ -15,6 +15,15 @@ data class BrowserProfile(
 internal fun canOpenIsolatedProfile(profile: BrowserProfile, multiProfileAvailable: Boolean): Boolean =
     multiProfileAvailable || profile.id == "personal" || profile.isDefault
 
+internal fun bookmarksForProfile(items: List<MilaBookmark>, profileId: String): List<MilaBookmark> =
+    items.filter { it.profileId == profileId }
+
+internal fun historyForProfile(items: List<MilaHistoryItem>, profileId: String): List<MilaHistoryItem> =
+    items.filter { it.profileId == profileId }
+
+internal fun scriptsForProfile(items: List<MilaUserScript>, profileId: String): List<MilaUserScript> =
+    items.filter { it.profileId == profileId || it.profileId == "global" }
+
 
 data class BrowserTab(
     val id: String,
