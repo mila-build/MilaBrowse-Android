@@ -106,9 +106,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,7 +117,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -451,33 +448,31 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
 @Composable
 private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
-    var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
+    // Address editing is transient UI state. It must not be restored when returning
+    // to a tab, otherwise a previously focused editor can reopen the IME unexpectedly.
+    var editingAddress by remember(tab.id) { mutableStateOf(false) }
     val queryState = rememberTextFieldState(initialText = tab.url)
-    val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val addressFocusRequester = remember { FocusRequester() }
     val submitAddress = {
-        controller.navigate(queryState.text.toString())
-        editingAddress = false
+        val target = queryState.text.toString()
+        // Compose owns the input connection. Releasing focus is the single hide path;
+        // navigate only after the editor has relinquished focus.
         focusManager.clearFocus(force = true)
-        keyboard?.hide()
+        editingAddress = false
+        controller.navigate(target)
     }
-    // Consume Back inside the address editor before the activity-level handler.
-    // On Android 10, allowing the root handler to run here can finish the activity
-    // while the URI keyboard is open instead of dismissing the editor.
+    // The address field handles Back before the browser's activity-level navigation.
     BackHandler(enabled = editingAddress) {
-        editingAddress = false
         focusManager.clearFocus(force = true)
-        keyboard?.hide()
+        editingAddress = false
     }
     LaunchedEffect(tab.id, editingAddress) {
         if (editingAddress) {
-            // Let Compose commit the editable field before requesting focus. Show the
-            // IME on the next frame so Android binds the InputConnection to that field.
-            withFrameNanos { }
+            // Wait until the BasicTextField is attached, then request focus once.
+            // A focused Compose text field opens the IME; do not call show() again.
+            androidx.compose.runtime.withFrameNanos { }
             addressFocusRequester.requestFocus()
-            withFrameNanos { }
-            keyboard?.show()
         }
     }
     val compactToolbar = controller.toolbarDensity == "Compact"
@@ -602,14 +597,14 @@ private fun SearchField(
     placeholder: String,
     modifier: Modifier = Modifier
 ) {
-    val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val textState = rememberTextFieldState()
     val submitSearch = {
         val query = textState.text.toString()
-        if (query.isNotBlank()) onSubmit(query)
+        // Let the focused field's lifecycle dismiss the single active IME before
+        // navigation replaces the New Tab surface.
         focusManager.clearFocus(force = true)
-        keyboard?.hide()
+        if (query.isNotBlank()) onSubmit(query)
     }
     LaunchedEffect(resetKey) { textState.clearText() }
     Surface(
