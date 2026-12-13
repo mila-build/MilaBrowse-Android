@@ -1580,8 +1580,9 @@ class BrowserController(
             requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) -> "Camera"
             else -> "Microphone"
         }
-        releaseWebViewEditor(webViews[tabId])
-        sheet = MilaSheet.SITE_PERMISSION
+        releaseWebViewEditor(webViews[tabId]) {
+            sheet = MilaSheet.SITE_PERMISSION
+        }
     }
 
     private fun handleGeolocationPermissionRequest(
@@ -1797,8 +1798,9 @@ class BrowserController(
             if (downloads.none { it.id == id }) {
                 downloads.add(0, MilaDownload(id, name, url, "Queued"))
             }
-            clearActiveWebViewFocus()
-            screen = MilaScreen.DOWNLOADS
+            clearActiveWebViewFocus {
+                screen = MilaScreen.DOWNLOADS
+            }
         } catch (_: Throwable) { toastText = "Download couldn't start" }
     }
 
@@ -1837,8 +1839,9 @@ class BrowserController(
         val destination = File(directory, UUID.randomUUID().toString() + "-" + name)
         privateDownloadFiles[id] = destination
         downloads.add(0, MilaDownload(id, name, url, "Downloading"))
-        clearActiveWebViewFocus()
-        screen = MilaScreen.DOWNLOADS
+        clearActiveWebViewFocus {
+            screen = MilaScreen.DOWNLOADS
+        }
 
         privateDownloadJobs[id] = ioScope.launch {
             try {
@@ -2331,8 +2334,10 @@ class BrowserController(
     }
 
     fun openBrowserMenu() {
-        clearActiveWebViewFocus()
-        sheet = if (sheet == MilaSheet.PROFILES) MilaSheet.PROFILE_TOOLS else MilaSheet.BROWSER_MENU
+        val target = if (sheet == MilaSheet.PROFILES) MilaSheet.PROFILE_TOOLS else MilaSheet.BROWSER_MENU
+        clearActiveWebViewFocus {
+            sheet = target
+        }
     }
 
     fun openProfiles() {
