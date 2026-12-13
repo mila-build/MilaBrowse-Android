@@ -247,6 +247,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         when (controller.screen) {
                             MilaScreen.BROWSER -> Unit
                             MilaScreen.SETTINGS -> SettingsScreen(controller)
+                            MilaScreen.CUSTOMIZATIONS -> CustomizationsScreen(controller)
                             MilaScreen.SCRIPTS -> ScriptsScreen(controller)
                             MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
                             MilaScreen.HISTORY -> HistoryScreen(controller)
@@ -881,6 +882,22 @@ private fun SettingsScreen(controller: BrowserController) {
                 controller.updatePageTextSize(value.removeSuffix("%").toIntOrNull() ?: 100)
             }
 
+            SectionTitle("About")
+            SettingAction("Mila Browse", "Version 0.47.0", Icons.Default.Info) {
+                controller.notifyToast("Mila Browse 0.47.0")
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomizationsScreen(controller: BrowserController) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        ScreenHeader("Customizations", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
             SectionTitle("Appearance")
             SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode)
             SettingSwitch("Dynamic palette", null, controller.dynamicPalette, onChange = controller::updateDynamicPalette)
@@ -939,15 +956,9 @@ private fun SettingsScreen(controller: BrowserController) {
             SectionTitle("Browser layout")
             SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
             SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
-
-            SectionTitle("About")
-            SettingAction("Mila Browse", "Version 0.47.0", Icons.Default.Info) {
-                controller.notifyToast("Mila Browse 0.47.0")
-            }
         }
     }
 }
-
 @Composable
 private fun ScriptsScreen(controller: BrowserController) {
     val context = LocalContext.current
@@ -1253,6 +1264,12 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                         controller.sheet = MilaSheet.NONE
                         controller.openPrivateMode()
                     }
+                }
+            }
+            item(key = "tool-customizations") {
+                ToolIconAction("Customizations", Icons.Default.Tune) {
+                    controller.sheet = MilaSheet.NONE
+                    controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS)
                 }
             }
             item(key = "tool-settings") {
