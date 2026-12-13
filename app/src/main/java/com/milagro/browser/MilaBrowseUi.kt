@@ -245,7 +245,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .windowInsetsPadding(
+                        BrowserViewportInsets.rootInsets(controller.webViewUsesNativeImeViewport)
+                    )
             ) {
                 BrowserScreen(controller)
                 if (controller.screen != MilaScreen.BROWSER) {
@@ -393,6 +395,15 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
     Column(
         modifier = modifier
             .fillMaxSize()
+            // On M139+ WebView owns the page viewport; the native New Tab search
+            // field still needs its own IME-safe Compose viewport.
+            .then(
+                if (controller.webViewUsesNativeImeViewport) {
+                    Modifier.windowInsetsPadding(WindowInsets.ime)
+                } else {
+                    Modifier
+                }
+            )
             .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
