@@ -294,7 +294,12 @@ import sys, re, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
 mode,value=sys.argv[2],sys.argv[3]
 for n in root.iter("node"):
-    candidate=n.attrib.get("content-desc","") if mode=="desc" else n.attrib.get("text","")
+    if mode=="desc":
+        candidate=n.attrib.get("content-desc","")
+    elif mode=="id":
+        candidate=n.attrib.get("resource-id","")
+    else:
+        candidate=n.attrib.get("text","")
     if candidate==value:
         b=list(map(int,re.findall(r"-?\d+",n.attrib.get("bounds",""))))
         if len(b)==4:
@@ -719,12 +724,11 @@ sleep 1
 # address editor. The long fixture reproduces the input/IME path used by ChatGPT.
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/keyboard-editor.html' >/dev/null
 wait_for_ui_text "Keyboard editor fixture" "keyboard-editor-ready"
-for attempt in 1 2 3; do
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 0.3
-done
+# The local rich composer is already visible at the page's bottom on load.
+# Do not swipe past it: target its WebView DOM resource-id, which WebView exposes
+# as an EditText node (not as content-desc on all Android API levels).
 dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
-tap_node "$OUT/keyboard-editor.xml" desc "Message composer"
+tap_node "$OUT/keyboard-editor.xml" id "composer"
 wait_for_keyboard_visible 6500
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
