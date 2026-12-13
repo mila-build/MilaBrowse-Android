@@ -235,10 +235,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
         ) {
-            // The root always handles system bars and cutouts. For WebView M139+
-            // the page handles IME visual-viewport resizing itself; older providers
-            // use the native safeDrawing fallback. The shared host forwards only
-            // insets that have not already been handled by this native layout.
+            // Android owns IME resizing. The app only pads for system bars and cutouts.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -248,7 +245,6 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 if (controller.screen != MilaScreen.BROWSER) {
                     Surface(
                         modifier = Modifier
-                            .fillMaxSize()
                             .fillMaxSize(),
                         color = scheme.background
                     ) {
@@ -431,12 +427,12 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
         ) {
             if (!controller.privateMode) {
                 QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") {
-                        controller.navigateToScreen(MilaScreen.BOOKMARKS)
+                    controller.navigateToScreen(MilaScreen.BOOKMARKS)
                 }
             }
             if (controller.privateMode) {
                 QuickAction(Icons.Default.VisibilityOff, "Close private") {
-                        controller.exitPrivateMode()
+                    controller.exitPrivateMode()
                 }
             }
         }
@@ -514,9 +510,11 @@ private fun NativeTextEditor(
 @Composable
 private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
-    // Address editing is transient UI state. It must not be restored when returning
-    // to a tab, otherwise a previously focused editor can reopen the IME unexpectedly.
     var editingAddress by remember(tab.id) { mutableStateOf(false) }
+    BackHandler(enabled = editingAddress) {
+        // Removing the native editor lets Android handle the normal focus/IME lifecycle.
+        editingAddress = false
+    }
     var addressText by remember(tab.id) { mutableStateOf(tab.url) }
     val submitAddress = {
         val target = addressText
@@ -618,11 +616,7 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
     val accent = controller.activeProfile?.accent?.let { Color(it) }
         ?: MaterialTheme.colorScheme.primary
     IconButton(
-        onClick = {
-            // New Tab search is a Compose editor; release it before Profiles takes
-            // over the window, just as loaded pages release their WebView editor.
-                        controller.openProfiles()
-        },
+        onClick = controller::openProfiles,
         modifier = Modifier.size(40.dp)
     ) {
         Icon(
