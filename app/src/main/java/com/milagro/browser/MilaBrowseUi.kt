@@ -1337,7 +1337,7 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                 controller.openPrivateMode()
             }
         }
-        SettingAction("Settings", "Browser, appearance and toolbar", Icons.Default.Settings) {
+        SettingAction("Settings", null, Icons.Default.Settings) {
             controller.sheet = MilaSheet.NONE
             controller.navigateToScreen(MilaScreen.SETTINGS)
         }
