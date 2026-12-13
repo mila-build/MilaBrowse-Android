@@ -1367,7 +1367,7 @@ private fun BrowserMenuSheet(controller: BrowserController) {
 @Composable
 private fun SharedSheetContent(controller: BrowserController) {
     when (controller.sheet) {
-        MilaSheet.BROWSER_MENU, MilaSheet.PROFILE_TOOLS -> BrowserMenuSheet(controller)
+        MilaSheet.PROFILE_TOOLS -> BrowserMenuSheet(controller)
         MilaSheet.PROFILE_TABS -> ProfileTabsSheet(controller)
         MilaSheet.PROFILE_DELETE -> ProfileDeleteSheet(controller)
         MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
