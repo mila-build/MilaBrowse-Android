@@ -1156,6 +1156,24 @@ assert_not_black_screen "$OUT/settings.png" "Settings"
 adb shell input keyevent 4
 sleep 1
 
+open_more_menu "scripts-from-menu"
+scripts_menu_xml="$OUT/scripts-from-menu-more.xml"
+scripts_menu_visible=false
+for attempt in $(seq 1 8); do
+  if grep -Fq 'User scripts' "$scripts_menu_xml"; then
+    scripts_menu_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+  dump_ui "/data/local/tmp/mila-scripts-menu-visible.xml" "$OUT/scripts-menu-visible.xml"
+  scripts_menu_xml="$OUT/scripts-menu-visible.xml"
+done
+if [[ "$scripts_menu_visible" != true ]]; then
+  echo "User scripts action is missing from the toolbar browser-tools sheet."
+  exit 1
+fi
+
 echo "[7/10] Verify User Script write/editor screen"
 tap_node "$scripts_menu_xml" desc "User scripts"
 sleep 2
