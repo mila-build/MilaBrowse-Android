@@ -1396,8 +1396,11 @@ private fun DownloadsScreen(controller: BrowserController) {
 
 @Composable
 private fun BrowserMenuSheet(controller: BrowserController) {
+    val toolCount = if (controller.privateMode) 7 else 9
+    val toolRows = (toolCount + 3) / 4
+    val toolsGridHeight = (100.dp * toolRows + 4.dp * (toolRows - 1)).coerceAtMost(320.dp)
     Column(
-        Modifier.fillMaxWidth().heightIn(max = 600.dp).padding(horizontal = 16.dp).padding(bottom = 18.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 18.dp)
     ) {
         Row(
             Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp),
@@ -1411,7 +1414,7 @@ private fun BrowserMenuSheet(controller: BrowserController) {
         }
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
-            modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
+            modifier = Modifier.fillMaxWidth().height(toolsGridHeight),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
