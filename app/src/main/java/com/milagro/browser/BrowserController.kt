@@ -255,7 +255,6 @@ class BrowserController(
     fun downloadsForApp(): List<MilaDownload> = appWideDownloads(downloads)
 
     fun navigateToScreen(target: MilaScreen) {
-        if (target == MilaScreen.TABS) captureActiveTabPreview()
         screen = target
         if (target == MilaScreen.DOWNLOADS) refreshDownloadsFromSystem()
         if (target == MilaScreen.BROWSER) {
@@ -703,8 +702,7 @@ class BrowserController(
         }
         when (screen) {
             MilaScreen.SCRIPTS, MilaScreen.SETTINGS,
-            MilaScreen.BOOKMARKS, MilaScreen.HISTORY, MilaScreen.DOWNLOADS,
-            MilaScreen.TABS -> {
+            MilaScreen.BOOKMARKS, MilaScreen.HISTORY, MilaScreen.DOWNLOADS -> {
                 screen = MilaScreen.BROWSER
                 return true
             }
