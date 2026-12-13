@@ -835,15 +835,16 @@ private fun TabPreviewCard(
                         )
                     }
                 }
-                Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 13.dp)) {
-                    Text(
-                        tab.title.ifBlank { "New tab" },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
-                    )
-
+                if (tab.url != "about:blank") {
+                    Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 13.dp)) {
+                        Text(
+                            tab.title.ifBlank { tab.url },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
+                    }
                 }
             }
             IconButton(
