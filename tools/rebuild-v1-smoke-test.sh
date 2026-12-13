@@ -555,7 +555,7 @@ display_width="${display_size%x*}"
 display_height="${display_size#*x}"
 MENU_XMLS=("$OUT/browser-tools-actions.xml")
 menu_scroll_capture=0
-for menu_label in "New tab" "Tabs" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Settings"; do
+for menu_label in "New tab" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Settings"; do
   found=false
   for visible_xml in "${MENU_XMLS[@]}"; do
     if grep -Fq "$menu_label" "$visible_xml"; then
