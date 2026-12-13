@@ -1911,7 +1911,15 @@ class BrowserController(
     fun consumeToast() { toastText = "" }
 
     private fun normalizeAddress(input: String): String {
-        if (input.startsWith("http://") || input.startsWith("https://") || input.startsWith("about:")) return input
+        // URI keyboards may capitalize the first scheme character. Schemes are
+        // case-insensitive, so canonicalize them before URL-vs-search detection.
+        val schemeEnd = input.indexOf(':')
+        if (schemeEnd > 0) {
+            val scheme = input.substring(0, schemeEnd).lowercase()
+            if (scheme == "http" || scheme == "https" || scheme == "about") {
+                return scheme + input.substring(schemeEnd)
+            }
+        }
         val hasSpace = input.any { it.isWhitespace() }
         val hasDot = input.contains('.') && !input.startsWith(".")
         if (!hasSpace && hasDot) return "https://" + input
