@@ -95,7 +95,6 @@ class BrowserController(
     var searchEngine by mutableStateOf("Google")
     var darkMode by mutableStateOf(false)
     var dynamicPalette by mutableStateOf(false)
-    var animationsEnabled by mutableStateOf(false)
     var showTabPreviews by mutableStateOf(true)
     var confirmCloseTabs by mutableStateOf(true)
     var accentStrength by mutableStateOf("Strong")
@@ -104,8 +103,6 @@ class BrowserController(
     var toolbarShowBack by mutableStateOf(true)
     var toolbarShowPageIcon by mutableStateOf(true)
     var toolbarShowReload by mutableStateOf(true)
-    var toolbarShowProfile by mutableStateOf(true)
-    var toolbarShowMenu by mutableStateOf(true)
     var websiteJavaScriptEnabled by mutableStateOf(true)
     var safeBrowsingEnabled by mutableStateOf(true)
     var thirdPartyCookiesEnabled by mutableStateOf(true)
@@ -1788,7 +1785,6 @@ class BrowserController(
         darkMode = prefs.getBoolean("darkMode", false)
         webSurfaceColor = if (darkMode) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
         dynamicPalette = prefs.getBoolean("dynamicPalette", false)
-        animationsEnabled = prefs.getBoolean("animationsEnabled", false)
         showTabPreviews = prefs.getBoolean("showTabPreviews", true)
         confirmCloseTabs = prefs.getBoolean("confirmCloseTabs", true)
         accentStrength = prefs.getString("accentStrength", "Strong") ?: "Strong"
@@ -1797,14 +1793,18 @@ class BrowserController(
         toolbarShowBack = prefs.getBoolean("toolbarShowBack", true)
         toolbarShowPageIcon = prefs.getBoolean("toolbarShowPageIcon", true)
         toolbarShowReload = prefs.getBoolean("toolbarShowReload", true)
-        toolbarShowProfile = prefs.getBoolean("toolbarShowProfile", true)
-        toolbarShowMenu = prefs.getBoolean("toolbarShowMenu", true)
         websiteJavaScriptEnabled = prefs.getBoolean("websiteJavaScriptEnabled", true)
         safeBrowsingEnabled = prefs.getBoolean("safeBrowsingEnabled", true)
         thirdPartyCookiesEnabled = prefs.getBoolean("thirdPartyCookiesEnabled", true)
         popupsEnabled = prefs.getBoolean("popupsEnabled", true)
         imagesEnabled = prefs.getBoolean("imagesEnabled", true)
         pageTextSize = normalizePageTextSize(prefs.getInt("pageTextSize", 100))
+        // Remove legacy controls that no longer map to real toolbar or animation behavior.
+        prefs.edit()
+            .remove("animationsEnabled")
+            .remove("toolbarShowProfile")
+            .remove("toolbarShowMenu")
+            .apply()
     }
 
     private fun queueProfileStoreDeletion(name: String) {
@@ -1933,7 +1933,6 @@ class BrowserController(
         persistSetting("darkMode", value)
     }
     fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
-    fun setAnimations(value: Boolean) { animationsEnabled = value; persistSetting("animationsEnabled", value) }
     fun setPreviews(value: Boolean) { showTabPreviews = value; persistSetting("showTabPreviews", value) }
     fun setConfirmClose(value: Boolean) { confirmCloseTabs = value; persistSetting("confirmCloseTabs", value) }
     fun updateAccentStrength(value: String) { accentStrength = value; persistSetting("accentStrength", value) }
@@ -1955,20 +1954,14 @@ class BrowserController(
     fun updateToolbarShowBack(value: Boolean) { toolbarShowBack = value; persistSetting("toolbarShowBack", value) }
     fun updateToolbarShowPageIcon(value: Boolean) { toolbarShowPageIcon = value; persistSetting("toolbarShowPageIcon", value) }
     fun updateToolbarShowReload(value: Boolean) { toolbarShowReload = value; persistSetting("toolbarShowReload", value) }
-    fun updateToolbarShowProfile(value: Boolean) { toolbarShowProfile = value; persistSetting("toolbarShowProfile", value) }
-    fun updateToolbarShowMenu(value: Boolean) { toolbarShowMenu = value; persistSetting("toolbarShowMenu", value) }
 
     fun restoreToolbarDefaults() {
         toolbarShowBack = true
         toolbarShowPageIcon = true
         toolbarShowReload = true
-        toolbarShowProfile = true
-        toolbarShowMenu = true
         persistSetting("toolbarShowBack", true)
         persistSetting("toolbarShowPageIcon", true)
         persistSetting("toolbarShowReload", true)
-        persistSetting("toolbarShowProfile", true)
-        persistSetting("toolbarShowMenu", true)
     }
 
     fun openBrowserMenu() {
