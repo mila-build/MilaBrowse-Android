@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mila-apk-deep-audit-\${{ github.ref }}
+  group: mila-apk-deep-audit-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
