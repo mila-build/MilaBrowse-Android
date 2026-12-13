@@ -1588,7 +1588,7 @@ class BrowserController(
         mimeType: String?
     ) {
         if (privateMode) {
-            startPrivateDownload(tabId, url, userAgent, mimeType)
+            startPrivateDownload(url, userAgent, mimeType)
             return
         }
         try {
@@ -1636,7 +1636,6 @@ class BrowserController(
     }
 
     private fun startPrivateDownload(
-        tabId: String,
         url: String,
         userAgent: String?,
         mimeType: String?
@@ -2195,6 +2194,10 @@ class BrowserController(
     }
 
     fun dispose() {
+        if (privateMode) {
+            clearPrivateDownloadStorage()
+            downloads.clear()
+        }
         ioScope.cancel()
         fileChooserCallback?.onReceiveValue(null)
         fileChooserCallback = null
