@@ -111,6 +111,9 @@ class BrowserController(
     var scriptEditorId by mutableStateOf<String?>(null)
     var isScriptEditorOpen by mutableStateOf(false)
     var pendingCloseTabId by mutableStateOf<String?>(null)
+    private var closeTabReturnSheet: MilaSheet? = null
+    var pendingDeleteProfileId by mutableStateOf<String?>(null)
+        private set
     var scriptDraftName by mutableStateOf("")
     var scriptDraftMatch by mutableStateOf("*://*/*")
     var scriptDraftCode by mutableStateOf("")
@@ -169,8 +172,11 @@ class BrowserController(
             }
             if (profileIsolationAvailable) {
                 if (profiles.none { it.id == activeProfileId }) activeProfileId = profiles.first().id
+                val rememberedTabId = prefs.getString("activeTabIdForProfile:$activeProfileId", null)
                 val restoredTab = tabs.firstOrNull {
                     it.id == activeTabId && it.profileId == activeProfileId && !it.isPrivate
+                } ?: tabs.firstOrNull {
+                    it.id == rememberedTabId && it.profileId == activeProfileId && !it.isPrivate
                 } ?: tabs.firstOrNull { it.profileId == activeProfileId && !it.isPrivate }
                 if (restoredTab != null) {
                     activeTabId = restoredTab.id
@@ -193,8 +199,43 @@ class BrowserController(
         }
     }
 
-    fun tabsForCurrentProfile(): List<BrowserTab> =
-        tabs.filter { it.profileId == activeProfileId && it.isPrivate == privateMode }
+    fun tabsForCurrentProfile(): List<BrowserTab> = tabsForProfile(activeProfileId)
+
+    fun tabsForProfile(profileId: String): List<BrowserTab> =
+        tabs.filter { it.profileId == profileId && it.isPrivate == privateMode }
+
+    fun openProfileHub() {
+        sheet = MilaSheet.PROFILE_TABS
+    }
+
+    fun openProfileTools() {
+        sheet = MilaSheet.PROFILE_TOOLS
+    }
+
+    fun requestDeleteProfile(profileId: String) {
+        if (privateMode) return
+        val profile = profiles.firstOrNull { it.id == profileId } ?: return
+        if (!canDeleteProfile(profile, profiles.size)) return
+        pendingDeleteProfileId = profileId
+        sheet = MilaSheet.PROFILE_DELETE
+    }
+
+    fun confirmDeleteProfile() {
+        val profileId = pendingDeleteProfileId
+        pendingDeleteProfileId = null
+        if (profileId != null) deleteProfile(profileId)
+        sheet = MilaSheet.PROFILE_TABS
+    }
+
+    fun cancelDeleteProfile() {
+        pendingDeleteProfileId = null
+        sheet = MilaSheet.PROFILE_TABS
+    }
+
+    fun cancelProfileEditor() {
+        profileEditorId = null
+        sheet = MilaSheet.PROFILE_TABS
+    }
 
     fun bookmarksForCurrentProfile(): List<MilaBookmark> =
         if (privateMode) emptyList() else bookmarksForProfile(bookmarks, activeProfileId)
@@ -354,6 +395,7 @@ class BrowserController(
         )
         tabs.add(0, tab)
         activeTabId = tab.id
+        if (!isPrivate) prefs.edit().putString("activeTabIdForProfile:$profileId", tab.id).apply()
     }
 
     fun selectTab(tabId: String) {
@@ -362,28 +404,42 @@ class BrowserController(
         activeProfileId = tab.profileId
         screen = MilaScreen.BROWSER
         addressText = tab.url.takeUnless { it == "about:blank" }.orEmpty()
-        if (!privateMode) prefs.edit().putString("activeTabId", tab.id).putString("activeProfileId", activeProfileId).apply()
+        if (!privateMode) {
+            prefs.edit()
+                .putString("activeTabId", tab.id)
+                .putString("activeProfileId", activeProfileId)
+                .putString("activeTabIdForProfile:${tab.profileId}", tab.id)
+                .apply()
+        }
     }
 
     fun requestCloseTab(tabId: String) {
+        closeTabReturnSheet = sheet.takeIf { it == MilaSheet.PROFILE_TABS }
         if (confirmCloseTabs) {
             pendingCloseTabId = tabId
             sheet = MilaSheet.CLOSE_TAB
         } else {
+            val returnSheet = closeTabReturnSheet ?: MilaSheet.NONE
+            closeTabReturnSheet = null
             closeTab(tabId)
+            sheet = returnSheet
         }
     }
 
     fun confirmCloseTab() {
         val id = pendingCloseTabId
+        val returnSheet = closeTabReturnSheet ?: MilaSheet.NONE
         pendingCloseTabId = null
-        sheet = MilaSheet.NONE
+        closeTabReturnSheet = null
         if (id != null) closeTab(id)
+        sheet = returnSheet
     }
 
     fun cancelCloseTab() {
         pendingCloseTabId = null
-        sheet = MilaSheet.NONE
+        val returnSheet = closeTabReturnSheet ?: MilaSheet.NONE
+        closeTabReturnSheet = null
+        sheet = returnSheet
     }
 
     fun closeTab(tabId: String) {
@@ -392,6 +448,16 @@ class BrowserController(
         destroyWebView(tab.id, false)
         tabs.removeAll { it.id == tabId }
         previousPreview?.delete()
+        if (!privateMode) {
+            val profileTabKey = "activeTabIdForProfile:${tab.profileId}"
+            if (prefs.getString(profileTabKey, null) == tab.id) {
+                val replacement = tabs.firstOrNull { it.profileId == tab.profileId && !it.isPrivate }
+                val edit = prefs.edit()
+                if (replacement == null) edit.remove(profileTabKey)
+                else edit.putString(profileTabKey, replacement.id)
+                edit.apply()
+            }
+        }
         if (privateMode) {
             if (tabs.isEmpty()) {
                 exitPrivateMode()
@@ -410,9 +476,10 @@ class BrowserController(
             val next = tabs.firstOrNull { it.profileId == activeProfileId } ?: tabs.first()
             activeTabId = next.id
             activeProfileId = next.profileId
+            prefs.edit().putString("activeTabIdForProfile:${next.profileId}", next.id).apply()
         }
         persistTabs()
-        prefs.edit().putString("activeTabId", activeTabId).apply()
+        prefs.edit().putString("activeTabId", activeTabId).putString("activeProfileId", activeProfileId).apply()
     }
 
     fun switchProfile(profileId: String) {
@@ -423,9 +490,15 @@ class BrowserController(
             return
         }
         activeProfileId = profileId
-        val existing = tabs.firstOrNull { it.profileId == profileId }
-        if (existing != null) activeTabId = existing.id
-        else createTabInternal(profileId, "about:blank", false, webNameFor(profileId))
+        val rememberedTabId = prefs.getString("activeTabIdForProfile:$profileId", null)
+        val existing = tabs.firstOrNull { it.id == rememberedTabId && it.profileId == profileId }
+            ?: tabs.firstOrNull { it.profileId == profileId }
+        if (existing != null) {
+            activeTabId = existing.id
+            prefs.edit().putString("activeTabIdForProfile:$profileId", existing.id).apply()
+        } else {
+            createTabInternal(profileId, "about:blank", false, webNameFor(profileId))
+        }
         // Preserve the current destination instead of forcing the user out of Profiles.
         persistTabs()
         prefs.edit().putString("activeProfileId", profileId).putString("activeTabId", activeTabId).apply()
@@ -488,7 +561,7 @@ class BrowserController(
         if (id == null) createProfile(profileDraftName, color)
         else updateProfile(id, profileDraftName, color)
         profileEditorId = null
-        sheet = MilaSheet.NONE
+        sheet = MilaSheet.PROFILE_TABS
     }
 
     fun updateProfile(id: String, name: String, accent: Int) {
@@ -1763,7 +1836,58 @@ class BrowserController(
         persistSetting("toolbarShowMenu", true)
     }
 
-    fun openBrowserMenu() { sheet = MilaSheet.BROWSER_MENU }
+    fun openBrowserMenu() { openProfileTools() }
+
+    /**
+     * Older Chromium WebView providers do not consistently resize the visual viewport
+     * when the IME opens. Reposition a focused editable element after the native window
+     * receives the keyboard inset so long pages keep their composer/input visible.
+     * This is scoped to the active tab and never navigates or reloads the document.
+     */
+    fun keepFocusedWebEditorVisible() {
+        val tabId = activeTabId
+        val view = webViews[tabId] ?: return
+        val script = """
+            (function () {
+              const isEditable = (element) => {
+                if (!element) return false;
+                const tag = (element.tagName || '').toLowerCase();
+                const type = (element.getAttribute('type') || 'text').toLowerCase();
+                return element.isContentEditable ||
+                  element.getAttribute('role') === 'textbox' ||
+                  tag === 'textarea' ||
+                  (tag === 'input' && !['button','checkbox','color','file','hidden','image','radio','range','reset','submit'].includes(type));
+              };
+              let element = document.activeElement;
+              if (!isEditable(element)) {
+                element = document.querySelector(
+                  'textarea:focus,input:focus,[contenteditable="true"]:focus,[role="textbox"]:focus'
+                );
+              }
+              if (!isEditable(element)) return 'no-editable-focus';
+              const viewport = window.visualViewport;
+              const top = viewport ? viewport.offsetTop : 0;
+              const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+              const rect = element.getBoundingClientRect();
+              const margin = Math.max(20, Math.min(72, (bottom - top) * 0.08));
+              if (rect.bottom > bottom - margin || rect.top < top + margin) {
+                try {
+                  element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+                } catch (_) {
+                  element.scrollIntoView();
+                }
+              }
+              return 'editable-visible';
+            })();
+        """.trimIndent()
+        listOf(140L, 420L).forEach { delay ->
+            view.postDelayed({
+                if (webViews[tabId] === view && activeTabId == tabId && view.isAttachedToWindow) {
+                    try { view.evaluateJavascript(script, null) } catch (_: Throwable) { }
+                }
+            }, delay)
+        }
+    }
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
         websiteJavaScriptEnabled = value
