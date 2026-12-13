@@ -51,8 +51,9 @@
       let fiveMinuteCheckScheduled = false;
 
       const mark = (value) => {
+        // Keep the tab title stable; expose live keyboard/viewport checkpoints
+        // through the visible status element rather than renaming the browser tab.
         status.textContent = value;
-        document.title = value;
       };
 
       const checkVisibility = () => {
