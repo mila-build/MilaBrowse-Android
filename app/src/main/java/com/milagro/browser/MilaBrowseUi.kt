@@ -112,6 +112,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -434,6 +436,7 @@ private fun AddressToolbar(controller: BrowserController) {
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
     val queryState = rememberTextFieldState(initialText = tab.url)
     val keyboard = LocalSoftwareKeyboardController.current
+    val addressFocusRequester = remember { FocusRequester() }
     // Consume Back inside the address editor before the activity-level handler.
     // On Android 10, allowing the root handler to run here can finish the activity
     // while the URI keyboard is open instead of dismissing the editor.
@@ -442,8 +445,12 @@ private fun AddressToolbar(controller: BrowserController) {
         keyboard?.hide()
     }
     LaunchedEffect(tab.id, tab.url, editingAddress) {
-        if (editingAddress && queryState.text.toString() != tab.url) {
-            queryState.setTextAndPlaceCursorAtEnd(tab.url)
+        if (editingAddress) {
+            if (queryState.text.toString() != tab.url) {
+                queryState.setTextAndPlaceCursorAtEnd(tab.url)
+            }
+            addressFocusRequester.requestFocus()
+            keyboard?.show()
         }
     }
     val compactToolbar = controller.toolbarDensity == "Compact"
@@ -480,7 +487,9 @@ private fun AddressToolbar(controller: BrowserController) {
                 if (editingAddress) {
                     BasicTextField(
                         state = queryState,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                        modifier = Modifier.weight(1f)
+                            .focusRequester(addressFocusRequester)
+                            .padding(horizontal = 8.dp)
                             .heightIn(min = if (compactToolbar) 34.dp else 42.dp),
                         lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
