@@ -806,7 +806,7 @@ private fun AddTabCard(onClick: () -> Unit) {
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.Add, null, modifier = Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Default.Add, "New tab", modifier = Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -1346,39 +1346,42 @@ private fun ProfilesSheet(controller: BrowserController) {
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                "Profiles",
+                if (controller.privateMode) "Private" else "Profiles",
                 modifier = Modifier.weight(1f),
                 fontSize = 21.sp,
                 fontWeight = FontWeight.SemiBold
             )
-            IconButton(
-                enabled = activeProfile != null && controller.profileIsolationAvailable,
-                onClick = { activeProfile?.let(controller::openProfileEditor) }
-            ) { Icon(Icons.Default.Edit, "Edit profile") }
-            IconButton(
-                enabled = controller.profileIsolationAvailable,
-                onClick = { controller.openProfileEditor() }
-            ) { Icon(Icons.Default.Add, "Add profile") }
-            IconButton(
-                enabled = activeProfile != null && activeProfile.let {
-                    canDeleteProfile(it, controller.profiles.size)
-                },
-                onClick = { deleteConfirmation = activeProfile }
-            ) { Icon(Icons.Default.Delete, "Delete profile") }
+            if (!controller.privateMode) {
+                IconButton(
+                    enabled = activeProfile != null && controller.profileIsolationAvailable,
+                    onClick = { activeProfile?.let(controller::openProfileEditor) }
+                ) { Icon(Icons.Default.Edit, "Edit profile") }
+                IconButton(
+                    enabled = controller.profileIsolationAvailable,
+                    onClick = { controller.openProfileEditor() }
+                ) { Icon(Icons.Default.Add, "Add profile") }
+                IconButton(
+                    enabled = activeProfile != null && activeProfile.let {
+                        canDeleteProfile(it, controller.profiles.size)
+                    },
+                    onClick = { deleteConfirmation = activeProfile }
+                ) { Icon(Icons.Default.Delete, "Delete profile") }
+            }
             IconButton(onClick = controller::openBrowserMenu) {
-                Icon(Icons.Default.MoreVert, "More tools and settings")
+                Icon(Icons.Default.MoreVert, "More tools")
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(top = 5.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            controller.profiles.forEach { profile ->
+        if (!controller.privateMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(top = 5.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                controller.profiles.forEach { profile ->
                 val selected = profile.id == controller.activeProfileId
                 Column(
                     modifier = Modifier
@@ -1419,6 +1422,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                             Modifier.size(5.dp).clip(CircleShape)
                                 .background(Color(profile.accent))
                         )
+                    }
                     }
                 }
             }
