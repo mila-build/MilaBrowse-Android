@@ -13,7 +13,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.milagro.browser.BrowserController
 import com.milagro.browser.MilaBrowseApp
@@ -21,6 +23,21 @@ import android.webkit.WebStorage
 import android.webkit.WebViewDatabase
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
+
+private fun installWebEditorImeCompatibility(activity: ComponentActivity, controller: BrowserController) {
+    var imeWasVisible = false
+    ViewCompat.setOnApplyWindowInsetsListener(activity.window.decorView) { _, insets ->
+        val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+        if (imeVisible && !imeWasVisible) {
+            // Do not consume or rewrite insets: Compose still resizes its content and
+            // WebView still receives the system dispatch. This is an additional,
+            // old-provider fallback for editors that stay below the visual viewport.
+            controller.keepFocusedWebEditorVisible()
+        }
+        imeWasVisible = imeVisible
+        insets
+    }
+}
 
 private fun configureMilaWindow(activity: ComponentActivity) {
     val darkMode = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
@@ -56,6 +73,7 @@ class BrowserActivity : ComponentActivity() {
             filePicker.launch(intent)
         }
         controller = browser
+        installWebEditorImeCompatibility(this, browser)
         intent?.let { applyIncomingIntent(it, browser) }
         setContent { MilaBrowseApp(controller = browser, activity = this) }
     }
@@ -185,6 +203,7 @@ class PrivateBrowserActivity : ComponentActivity() {
             filePicker.launch(pickerIntent)
         }
         controller = browser
+        installWebEditorImeCompatibility(this, browser)
         val startUrl = intent?.getStringExtra("start_url") ?: intent?.dataString
         if (!startUrl.isNullOrBlank() && startUrl != "about:blank") browser.navigate(startUrl)
         setContent { MilaBrowseApp(controller = browser, activity = this) }
