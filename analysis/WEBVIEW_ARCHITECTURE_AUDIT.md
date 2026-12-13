@@ -12,7 +12,7 @@ WebView providers from M139 onward can also resize the page visual viewport from
 
 ## 2. Engine, navigation and page lifetime
 
-- `BrowserController` owns tab records, profile records, the WebView map, navigation requests, permissions, downloads, persistence and script dispatch.
+- `BrowserController` owns tab records, profile records, the WebView map, navigation requests, permissions, downloads, persistence and script dispatch. Personal and named profiles use one Android `DownloadManager` queue; Private Mode uses a separate in-memory queue and private-cache files that are deleted on session exit or next private startup.
 - Each active/persisted tab maps to a long-lived WebView instance. `bindWebViewHost()` reuses existing WebViews and changes visibility/focus; it should not create a new document on tab selection.
 - Initial URL delivery is separated from WebView construction and occurs through `onWebViewAttached()` and `loadUrlWhenAttached()`.
 - `onPageFinished()` records metadata, dispatches only user-enabled/user-authored scripts for matching sites and requests Chromium visual-state completion for previews.
@@ -21,6 +21,7 @@ WebView providers from M139 onward can also resize the page visual viewport from
 ## 3. Profiles, storage and private browsing
 
 - Personal uses the default WebView store.
+- Private browsing download records and files are session-only: they are fetched using the private process's WebView cookie jar, stored under `cache/mila-private-downloads`, never enqueued in the Personal `DownloadManager` queue, and cleared on private exit/startup.
 - Secondary profiles are allowed only when the installed WebView advertises `MULTI_PROFILE`; Mila does not silently fall back to shared cookies/storage.
 - Private browsing runs in the separate `:private` process and requires comprehensive WebView data deletion support before starting.
 - Capability-dependent features are disabled/fail-closed when the installed WebView provider does not support the required AndroidX WebKit API.
