@@ -1851,44 +1851,63 @@ class BrowserController(
     fun keepFocusedWebEditorVisible() {
         val tabId = activeTabId
         val view = webViews[tabId] ?: return
-        val script = """
-            (function () {
-              const isEditable = (element) => {
-                if (!element) return false;
-                const tag = (element.tagName || '').toLowerCase();
-                const type = (element.getAttribute('type') || 'text').toLowerCase();
-                return element.isContentEditable ||
-                  element.getAttribute('role') === 'textbox' ||
-                  tag === 'textarea' ||
-                  (tag === 'input' && !['button','checkbox','color','file','hidden','image','radio','range','reset','submit'].includes(type));
-              };
-              let element = document.activeElement;
-              if (!isEditable(element)) {
-                element = document.querySelector(
-                  'textarea:focus,input:focus,[contenteditable="true"]:focus,[role="textbox"]:focus'
-                );
-              }
-              if (!isEditable(element)) return 'no-editable-focus';
-              const viewport = window.visualViewport;
-              const top = viewport ? viewport.offsetTop : 0;
-              const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-              const rect = element.getBoundingClientRect();
-              const margin = Math.max(20, Math.min(72, (bottom - top) * 0.08));
-              if (rect.bottom > bottom - margin || rect.top < top + margin) {
-                try {
-                  element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-                } catch (_) {
-                  element.scrollIntoView();
-                }
-              }
-              return 'editable-visible';
-            })();
-        """.trimIndent()
+        val density = view.resources.displayMetrics.density.coerceAtLeast(1f)
+        // Compose imePadding + adjustResize shrink the native AndroidView. Older
+        // WebView versions do not expose that smaller height through visualViewport,
+        // so pass the measured native height into the page as a second viewport bound.
         listOf(140L, 420L).forEach { delay ->
             view.postDelayed({
-                if (webViews[tabId] === view && activeTabId == tabId && view.isAttachedToWindow) {
-                    try { view.evaluateJavascript(script, null) } catch (_: Throwable) { }
-                }
+                if (webViews[tabId] !== view || activeTabId != tabId || !view.isAttachedToWindow) return@postDelayed
+                val nativeVisibleHeightCss = (view.height / density).toInt().coerceAtLeast(1)
+                val script = """
+                    (function () {
+                      const isEditable = (element) => {
+                        if (!element) return false;
+                        const tag = (element.tagName || '').toLowerCase();
+                        const type = (element.getAttribute('type') || 'text').toLowerCase();
+                        return element.isContentEditable ||
+                          element.getAttribute('role') === 'textbox' ||
+                          tag === 'textarea' ||
+                          (tag === 'input' && !['button','checkbox','color','file','hidden','image','radio','range','reset','submit'].includes(type));
+                      };
+                      let element = document.activeElement;
+                      if (!isEditable(element)) {
+                        element = document.querySelector(
+                          'textarea:focus,input:focus,[contenteditable="true"]:focus,[role="textbox"]:focus'
+                        );
+                      }
+                      if (!isEditable(element)) return 'no-editable-focus';
+                      const visualViewport = window.visualViewport;
+                      const top = visualViewport ? visualViewport.offsetTop : 0;
+                      const visualBottom = visualViewport ? visualViewport.offsetTop + visualViewport.height : window.innerHeight;
+                      const bottom = Math.min(visualBottom, $nativeVisibleHeightCss);
+                      const margin = Math.max(18, Math.min(56, (bottom - top) * 0.08));
+                      let rect = element.getBoundingClientRect();
+                      if (rect.bottom > bottom - margin || rect.top < top + margin) {
+                        try {
+                          element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' });
+                        } catch (_) {
+                          element.scrollIntoView();
+                        }
+                      }
+                      // Recheck after the scroll. Some sites put their editor inside a
+                      // nested scrolling panel; scrollIntoView moves that panel without
+                      // affecting document focus or rebuilding the page.
+                      rect = element.getBoundingClientRect();
+                      if (rect.bottom > bottom - margin) {
+                        const scrollable = element.parentElement;
+                        if (scrollable && scrollable.scrollHeight > scrollable.clientHeight) {
+                          scrollable.scrollTop += rect.bottom - (bottom - margin);
+                        } else {
+                          window.scrollBy(0, rect.bottom - (bottom - margin));
+                        }
+                      }
+                      return 'editable-visibility-adjusted';
+                    })();
+                """.trimIndent()
+                try {
+                    view.evaluateJavascript(script, null)
+                } catch (_: Throwable) { }
             }, delay)
         }
     }
