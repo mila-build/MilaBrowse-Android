@@ -2232,6 +2232,9 @@ class BrowserController(
     }
 
     fun openProfiles() {
+        // A modal browser sheet and a focused website editor must not compete
+        // for one keyboard viewport. Release the page input before showing it.
+        clearActiveWebViewFocus()
         sheet = MilaSheet.PROFILES
     }
 
