@@ -471,12 +471,20 @@ class BrowserController(
             }
             return
         }
-        if (tabs.isEmpty()) createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
+        if (tabs.isEmpty()) {
+            createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
+        }
         if (activeTabId == tabId) {
-            val next = tabs.firstOrNull { it.profileId == activeProfileId } ?: tabs.first()
-            activeTabId = next.id
-            activeProfileId = next.profileId
-            prefs.edit().putString("activeTabIdForProfile:${next.profileId}", next.id).apply()
+            // Closing the last tab in a profile must not silently jump into another
+            // profile. Keep the selected profile and give it a fresh blank tab.
+            val next = tabs.firstOrNull { it.profileId == activeProfileId && !it.isPrivate }
+            if (next != null) {
+                activeTabId = next.id
+                prefs.edit().putString("activeTabIdForProfile:$activeProfileId", next.id).apply()
+            } else {
+                createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
+            }
+            addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
         }
         persistTabs()
         prefs.edit().putString("activeTabId", activeTabId).putString("activeProfileId", activeProfileId).apply()
