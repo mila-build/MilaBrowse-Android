@@ -204,7 +204,15 @@ class BrowserController(
     fun tabsForProfile(profileId: String): List<BrowserTab> =
         tabs.filter { it.profileId == profileId && it.isPrivate == privateMode }
 
+    private fun captureActiveTabPreview() {
+        if (privateMode || !showTabPreviews) return
+        val tab = activeTab ?: return
+        val view = currentWebView ?: return
+        capturePreview(view, tab)
+    }
+
     fun openProfileHub() {
+        captureActiveTabPreview()
         sheet = MilaSheet.PROFILE_TABS
     }
 
@@ -247,11 +255,7 @@ class BrowserController(
     fun downloadsForApp(): List<MilaDownload> = appWideDownloads(downloads)
 
     fun navigateToScreen(target: MilaScreen) {
-        if (!privateMode && target == MilaScreen.TABS && showTabPreviews) {
-            val tab = activeTab
-            val view = currentWebView
-            if (tab != null && view != null) capturePreview(view, tab)
-        }
+        if (target == MilaScreen.TABS) captureActiveTabPreview()
         screen = target
         if (target == MilaScreen.DOWNLOADS) refreshDownloadsFromSystem()
         if (target == MilaScreen.BROWSER) {
@@ -497,6 +501,7 @@ class BrowserController(
             toastText = "This Android System WebView cannot open isolated profiles. Update WebView and try again."
             return
         }
+        captureActiveTabPreview()
         activeProfileId = profileId
         val rememberedTabId = prefs.getString("activeTabIdForProfile:$profileId", null)
         val existing = tabs.firstOrNull { it.id == rememberedTabId && it.profileId == profileId }
