@@ -1023,6 +1023,35 @@ if adb logcat -d -t 20000 | grep -F 'MilaBrowseWindows' | grep -E 'CREATE|CLOSE'
   exit 1
 fi
 
+# Focus handoff test: while the website editor owns the IME, tapping the page
+# title/address control must blur that HTML editor and focus only Compose's
+# address field. The first Back hides the IME; the second exits address editing.
+dump_ui /sdcard/mila-composer-focus-handoff.xml "$OUT/composer-focus-handoff.xml"
+tap_node "$OUT/composer-focus-handoff.xml" class "android.widget.EditText"
+wait_for_keyboard_visible 5000
+dump_ui /sdcard/mila-address-focus-handoff-toolbar.xml "$OUT/address-focus-handoff-toolbar.xml"
+tap_node "$OUT/address-focus-handoff-toolbar.xml" desc "Address bar"
+wait_for_keyboard_visible 5000
+dump_ui /sdcard/mila-address-focus-handoff-focused.xml "$OUT/address-focus-handoff-focused.xml"
+assert_single_focused_editor "$OUT/address-focus-handoff-focused.xml" "WebView-to-address focus handoff"
+wait_for_ui_text "COMPOSER_BLURRED" "web-composer-blurred-for-address"
+adb shell input keyevent 4
+wait_for_keyboard_hidden
+adb shell input keyevent 4
+sleep 0.5
+dump_ui /sdcard/mila-address-focus-handoff-closed.xml "$OUT/address-focus-handoff-closed.xml"
+python3 - "$OUT/address-focus-handoff-closed.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+focused = [n for n in root.iter("node")
+           if n.attrib.get("focused") == "true"
+           and n.attrib.get("class") == "android.widget.EditText"]
+if focused:
+    raise SystemExit(f"Address editor did not fully release focus after Back: {len(focused)} focused field(s)")
+print("Address editor released focus after IME dismissal and Back.")
+PY
+wait_for_keyboard_hidden
+
 echo "[5/10] Verify profile and tab switching preserve live pages"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/tab-live-target.html' >/dev/null
 wait_for_saved_url "tab-live-target.html" "tab-live-target"
