@@ -98,7 +98,7 @@ data class MilaDownload(
 )
 
 enum class MilaScreen {
-    BROWSER, SETTINGS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS
+    BROWSER, SETTINGS, CUSTOMIZATIONS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS
 }
 
 enum class MilaSheet {
