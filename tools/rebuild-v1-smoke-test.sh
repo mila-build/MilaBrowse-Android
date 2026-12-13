@@ -816,6 +816,12 @@ wait_for_ui_text "Search or enter address" "newtab-after-compose-focus"
 wait_for_keyboard_hidden
 dump_ui "/sdcard/mila-newtab-after-compose-focus.xml" "$OUT/newtab-after-compose-focus.xml"
 
+# The native editor was made INVISIBLE while Profiles was open, so Android
+# correctly discarded its old focus/InputConnection. Re-focus it with a real
+# user tap before typing; do not expect a hidden editor to retain focus.
+tap_node "$OUT/newtab-after-compose-focus.xml" class "android.widget.EditText"
+wait_for_keyboard_visible 6500
+
 search_url='http://127.0.0.1:8765/search-target.html'
 # The clean API 29 emulator's bundled Gboard performs a one-time language-model
 # unpack on its first activation. Its log showed a 2.5s InputConnection event
