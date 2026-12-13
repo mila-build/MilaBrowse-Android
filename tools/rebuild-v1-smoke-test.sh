@@ -438,6 +438,29 @@ wait_for_saved_url() {
   return 1
 }
 
+wait_for_bookmark() {
+  local expected_url="$1" label="$2" state=""
+  for attempt in $(seq 1 30); do
+    state="$(read_browser_prefs || true)"
+    if python3 - "$state" "$expected_url" >/dev/null 2>&1 <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+entry = next((node for node in root.findall("string") if node.attrib.get("name") == "bookmarks"), None)
+items = json.loads(entry.text or "[]") if entry is not None else []
+raise SystemExit(0 if any(item.get("url") == sys.argv[2] for item in items) else 1)
+PY
+    then
+      printf '%s\n' "$state" > "$OUT/$label-preferences.xml"
+      echo "$label was saved in the active profile's bookmark store."
+      return 0
+    fi
+    sleep 1
+  done
+  printf '%s\n' "$state" > "$OUT/$label-preferences.xml"
+  echo "Timed out waiting for $label in the active profile's bookmark store."
+  return 1
+}
+
 assert_browser_activity() {
   local label="$1" top="" focus=""
   for attempt in $(seq 1 30); do
@@ -589,7 +612,7 @@ display_width="${display_size%x*}"
 display_height="${display_size#*x}"
 MENU_XMLS=("$OUT/browser-tools-actions.xml")
 menu_scroll_capture=0
-for menu_label in "New tab" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Customizations" "Settings"; do
+for menu_label in "New tab" "Bookmark page" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Customizations" "Settings"; do
   found=false
   for visible_xml in "${MENU_XMLS[@]}"; do
     if grep -Fq "$menu_label" "$visible_xml"; then
@@ -700,6 +723,11 @@ if [[ "$title_visible" != true ]]; then
   echo "Address bar is not displaying the committed page title."
   exit 1
 fi
+
+echo "Verify current-page bookmarking uses the active profile store"
+open_more_menu "bookmark-current-page"
+tap_node "$OUT/bookmark-current-page-more.xml" desc "Bookmark page"
+wait_for_bookmark "http://127.0.0.1:8765/search-target.html" "current-page-bookmark"
 
 # DOM accessibility may become visible before Chromium has committed a frame
 # to the Android surface. Wait for the app visual-state callback before taking
