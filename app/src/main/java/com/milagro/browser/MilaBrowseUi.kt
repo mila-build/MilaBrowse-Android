@@ -1182,8 +1182,8 @@ private fun SettingsScreen(controller: BrowserController) {
             SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
 
             SectionTitle("About")
-            SettingAction("Mila Browse", "Version 0.46.0", Icons.Default.Info) {
-                controller.notifyToast("Mila Browse 0.46.0")
+            SettingAction("Mila Browse", "Version 0.47.0", Icons.Default.Info) {
+                controller.notifyToast("Mila Browse 0.47.0")
             }
         }
     }
