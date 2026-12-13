@@ -1599,6 +1599,7 @@ private fun CloseTabSheet(controller: BrowserController) {
 @Composable
 private fun FindSheet(controller: BrowserController) {
     var query by rememberSaveable { mutableStateOf(controller.findText) }
+    val focusManager = LocalFocusManager.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Find in page", fontWeight = FontWeight.SemiBold, fontSize = 21.sp)
         OutlinedTextField(
@@ -1611,7 +1612,14 @@ private fun FindSheet(controller: BrowserController) {
             singleLine = true,
             label = { Text("Text to find") }
         )
-        Button(onClick = { controller.findOnPage(query); controller.sheet = MilaSheet.NONE }, modifier = Modifier.fillMaxWidth()) { Text("Find") }
+        Button(
+            onClick = {
+                focusManager.clearFocus(force = true)
+                controller.findOnPage(query)
+                controller.sheet = MilaSheet.NONE
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Find") }
     }
 }
 
