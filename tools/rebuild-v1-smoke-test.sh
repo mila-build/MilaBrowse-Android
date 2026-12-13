@@ -544,6 +544,18 @@ grep -Fq 'content-desc="Edit profile"' "$OUT/browser-tools-sheet-profile-menu.xm
 grep -Fq 'content-desc="Add profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="Delete profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="More tools"' "$OUT/browser-tools-sheet-profile-menu.xml"
+python3 - "$OUT/browser-tools-sheet-profile-menu.xml" <<'PY'
+import sys, re, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+root_bounds=list(map(int,re.findall(r"-?\d+",root.attrib.get("bounds",""))))
+edit=next((n for n in root.iter("node") if n.attrib.get("content-desc")=="Edit profile"),None)
+if len(root_bounds)!=4 or edit is None:
+    raise SystemExit("Profiles sheet header bounds were not found.")
+bounds=list(map(int,re.findall(r"-?\d+",edit.attrib.get("bounds",""))))
+if len(bounds)!=4 or bounds[1] <= root_bounds[3] * 0.25:
+    raise SystemExit(f"Profiles sheet is expanded too far instead of wrapping its one-row tab grid: edit={bounds}, screen={root_bounds}")
+print(f"Compact Profiles popup verified: header begins at y={bounds[1]} of {root_bounds[3]} pixels.")
+PY
 adb shell screencap -p /sdcard/mila-browser-tools-sheet.png
 adb pull /sdcard/mila-browser-tools-sheet.png "$OUT/browser-tools-sheet.png" >/dev/null
 assert_not_black_screen "$OUT/browser-tools-sheet.png" "Profiles and tabs sheet"
