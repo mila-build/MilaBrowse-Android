@@ -249,6 +249,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     when (controller.sheet) {
                         MilaSheet.SITE_PERMISSION -> controller.denySitePermission()
                         MilaSheet.CLOSE_TAB -> controller.cancelCloseTab()
+                        MilaSheet.PROFILE_DELETE -> controller.cancelDeleteProfile()
+                        MilaSheet.PROFILE_EDITOR -> controller.cancelProfileEditor()
                         MilaSheet.SETTING_CHOICE -> controller.dismissSettingChoice()
                         else -> controller.sheet = MilaSheet.NONE
                     }
@@ -366,14 +368,8 @@ private fun NewTabPage(controller: BrowserController) {
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (controller.toolbarShowProfile) ProfileSwitcherButton(controller)
-            else Spacer(Modifier.size(48.dp))
+            ProfileSwitcherButton(controller)
             Spacer(Modifier.weight(1f))
-            if (controller.toolbarShowMenu) {
-                IconButton(onClick = controller::openBrowserMenu) {
-                    Icon(Icons.Default.MoreVert, "More options")
-                }
-            }
         }
         Spacer(Modifier.weight(0.6f))
         Image(
@@ -523,12 +519,7 @@ private fun AddressToolbar(controller: BrowserController) {
                 Icon(Icons.Default.Refresh, "Refresh")
             }
         }
-        if (controller.toolbarShowProfile) ProfileSwitcherButton(controller)
-        if (controller.toolbarShowMenu) {
-            IconButton(onClick = controller::openBrowserMenu) {
-                Icon(Icons.Default.MoreVert, "More options")
-            }
-        }
+        ProfileSwitcherButton(controller)
         if (controller.privateMode) {
             IconButton(onClick = { controller.exitPrivateMode() }) {
                 Icon(Icons.Default.VisibilityOff, "Close private mode")
@@ -539,74 +530,172 @@ private fun AddressToolbar(controller: BrowserController) {
 
 @Composable
 private fun ProfileSwitcherButton(controller: BrowserController) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { expanded = true }) {
-            Icon(Icons.Default.Person, "Profiles")
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
+    IconButton(
+        onClick = controller::openProfileHub,
+        modifier = Modifier.semantics { contentDescription = "Profiles" }
+    ) {
+        Icon(Icons.Default.Person, contentDescription = null)
+    }
+}
+
+@Composable
+private fun ProfileTabsSheet(controller: BrowserController) {
+    val activeProfile = controller.activeProfile ?: controller.profiles.firstOrNull()
+    val profileTabs = activeProfile?.let { controller.tabsForProfile(it.id) }.orEmpty()
+    val canManageProfiles = !controller.privateMode && controller.profileIsolationAvailable
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 360.dp, max = 620.dp)
+            .padding(horizontal = 16.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (controller.privateMode) {
-                DropdownMenuItem(
-                    text = { Text("Private browsing") },
-                    leadingIcon = { Icon(Icons.Default.VisibilityOff, null) },
-                    onClick = { expanded = false }
-                )
-                DropdownMenuItem(
-                    text = { Text("Close private mode") },
-                    leadingIcon = { Icon(Icons.Default.Close, null) },
-                    onClick = {
-                        expanded = false
-                        controller.exitPrivateMode()
-                    }
-                )
-            } else {
-                controller.profiles.forEach { profile ->
-                    DropdownMenuItem(
-                        text = { Text(profile.name, maxLines = 1) },
-                        leadingIcon = {
-                            Box(
-                                Modifier.size(12.dp).clip(CircleShape)
-                                    .background(Color(profile.accent))
-                            )
-                        },
-                        trailingIcon = {
-                            if (controller.activeProfileId == profile.id) {
-                                Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
-                            }
-                        },
-                        enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable),
-                        onClick = {
-                            expanded = false
-                            controller.switchProfile(profile.id)
-                        }
+            Text("Profiles", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            IconButton(
+                onClick = { activeProfile?.let(controller::openProfileEditor) },
+                enabled = canManageProfiles && activeProfile != null,
+                modifier = Modifier.semantics { contentDescription = "Edit profile" }
+            ) { Icon(Icons.Default.Edit, contentDescription = null) }
+            IconButton(
+                onClick = { controller.openProfileEditor() },
+                enabled = canManageProfiles,
+                modifier = Modifier.semantics { contentDescription = "Add profile" }
+            ) { Icon(Icons.Default.PersonAdd, contentDescription = null) }
+            IconButton(
+                onClick = { activeProfile?.let { controller.requestDeleteProfile(it.id) } },
+                enabled = canManageProfiles && activeProfile?.let { canDeleteProfile(it, controller.profiles.size) } == true,
+                modifier = Modifier.semantics { contentDescription = "Delete profile" }
+            ) { Icon(Icons.Default.Delete, contentDescription = null) }
+            IconButton(
+                onClick = controller::openProfileTools,
+                modifier = Modifier.semantics { contentDescription = "More tools" }
+            ) { Icon(Icons.Default.MoreVert, contentDescription = null) }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            controller.profiles.forEach { profile ->
+                val selected = profile.id == controller.activeProfileId
+                val enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable)
+                val accent = Color(profile.accent)
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(22.dp))
+                        .clickable(enabled = enabled) { controller.switchProfile(profile.id) },
+                    shape = RoundedCornerShape(22.dp),
+                    color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                    border = androidx.compose.foundation.BorderStroke(
+                        if (selected) 1.5.dp else 1.dp,
+                        if (selected) accent else MilaStroke
                     )
-                }
-                if (controller.profileIsolationAvailable) {
-                    HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text("Add profile") },
-                        leadingIcon = { Icon(Icons.Default.PersonAdd, null) },
-                        onClick = {
-                            expanded = false
-                            controller.openProfileEditor()
-                        }
-                    )
-                    controller.activeProfile?.let { profile ->
-                        DropdownMenuItem(
-                            text = { Text("Edit profile") },
-                            leadingIcon = { Icon(Icons.Default.Edit, null) },
-                            onClick = {
-                                expanded = false
-                                controller.openProfileEditor(profile)
-                            }
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Box(
+                            Modifier.size(11.dp).clip(CircleShape).background(accent)
                         )
+                        Text(
+                            profile.name,
+                            maxLines = 1,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (selected) {
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                     }
                 }
             }
         }
+
+        Spacer(Modifier.height(12.dp))
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            gridItems(profileTabs, key = { it.id }) { tab ->
+                TabPreviewCard(
+                    tab = tab,
+                    showPreview = controller.showTabPreviews,
+                    onClick = {
+                        controller.sheet = MilaSheet.NONE
+                        controller.selectTab(tab.id)
+                    },
+                    onClose = { controller.requestCloseTab(tab.id) }
+                )
+            }
+            item {
+                AddTabCard(onClick = {
+                    val profileId = activeProfile?.id ?: controller.activeProfileId
+                    controller.sheet = MilaSheet.NONE
+                    controller.createTab(profileId = profileId)
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolIconAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .padding(5.dp)
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(17.dp))
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = label },
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(17.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(25.dp))
+        }
+    }
+}
+
+@Composable
+private fun ProfileDeleteSheet(controller: BrowserController) {
+    val profile = controller.profiles.firstOrNull { it.id == controller.pendingDeleteProfileId }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Delete profile?", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+        Text(
+            "This removes the profile and closes its open tabs.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp
+        )
+        Button(
+            onClick = controller::confirmDeleteProfile,
+            enabled = profile != null,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Delete") }
+        TextButton(
+            onClick = controller::cancelDeleteProfile,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        ) { Text("Cancel") }
     }
 }
 
@@ -832,15 +921,7 @@ private fun TabPreviewCard(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp
                     )
-                    if (tab.url != "about:blank") {
-                        Text(
-                            tab.url,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = MilaMuted,
-                            fontSize = 11.sp
-                        )
-                    }
+
                 }
             }
             IconButton(
@@ -864,9 +945,12 @@ private fun AddTabCard(onClick: () -> Unit) {
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.Add, null, modifier = Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(8.dp))
-                Text("New tab", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = "New tab",
+                    modifier = Modifier.size(30.dp).semantics { contentDescription = "New tab" },
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }
@@ -997,10 +1081,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             Text("Save")
         }
         TextButton(
-            onClick = {
-                controller.profileEditorId = null
-                controller.sheet = MilaSheet.NONE
-            },
+            onClick = controller::cancelProfileEditor,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         ) {
             Text("Cancel")
@@ -1094,8 +1175,6 @@ private fun SettingsScreen(controller: BrowserController) {
             SettingSwitch("Back button", null, controller.toolbarShowBack, onChange = controller::updateToolbarShowBack)
             SettingSwitch("Page identity icon", null, controller.toolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon)
             SettingSwitch("Refresh button", null, controller.toolbarShowReload, onChange = controller::updateToolbarShowReload)
-            SettingSwitch("Profile button", null, controller.toolbarShowProfile, onChange = controller::updateToolbarShowProfile)
-            SettingSwitch("More menu button", null, controller.toolbarShowMenu, onChange = controller::updateToolbarShowMenu)
             SettingAction("Restore toolbar defaults", null, Icons.Default.Refresh, onClick = controller::restoreToolbarDefaults)
 
             SectionTitle("Browser layout")
@@ -1336,57 +1415,93 @@ private fun DownloadsScreen(controller: BrowserController) {
 @Composable
 private fun BrowserMenuSheet(controller: BrowserController) {
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp).padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+        Modifier.fillMaxWidth().heightIn(max = 600.dp).padding(horizontal = 16.dp).padding(bottom = 18.dp)
     ) {
-        Text("Tools", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-        SettingAction("New tab", null, Icons.Default.Add) {
-            controller.sheet = MilaSheet.NONE
-            controller.createTab()
+        Row(
+            Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = { controller.sheet = MilaSheet.PROFILE_TABS },
+                modifier = Modifier.semantics { contentDescription = "Back to profiles" }
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
+            Text("More tools", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
         }
-        SettingAction("Tabs", null, Icons.Default.Tab) {
-            controller.sheet = MilaSheet.NONE
-            controller.navigateToScreen(MilaScreen.TABS)
-        }
-        if (!controller.privateMode) {
-            SettingAction("Bookmarks", null, Icons.Default.Bookmark) {
-                controller.sheet = MilaSheet.NONE
-                controller.navigateToScreen(MilaScreen.BOOKMARKS)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(4),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            item {
+                ToolIconAction(Icons.Default.Add, "New tab") {
+                    controller.sheet = MilaSheet.NONE
+                    controller.createTab()
+                }
             }
-            SettingAction("History", null, Icons.Default.History) {
-                controller.sheet = MilaSheet.NONE
-                controller.navigateToScreen(MilaScreen.HISTORY)
+            item {
+                ToolIconAction(Icons.Default.Tab, "Tabs") {
+                    controller.sheet = MilaSheet.PROFILE_TABS
+                }
             }
-        }
-        SettingAction("Downloads", null, Icons.Default.Download) {
-            controller.sheet = MilaSheet.NONE
-            controller.navigateToScreen(MilaScreen.DOWNLOADS)
-        }
-        SettingAction("User scripts", null, Icons.Default.Code) {
-            controller.sheet = MilaSheet.NONE
-            controller.navigateToScreen(MilaScreen.SCRIPTS)
-        }
-        SettingAction("Find in page", null, Icons.Default.FindInPage) {
-            controller.sheet = MilaSheet.FIND_IN_PAGE
-        }
-        SettingAction("Site information", null, Icons.Default.Security) {
-            controller.openSiteInformation()
-        }
-        if (controller.privateMode) {
-            SettingAction("Close private mode", null, Icons.Default.VisibilityOff) {
-                controller.sheet = MilaSheet.NONE
-                controller.exitPrivateMode()
+            if (!controller.privateMode) {
+                item {
+                    ToolIconAction(Icons.Default.Bookmark, "Bookmarks") {
+                        controller.sheet = MilaSheet.NONE
+                        controller.navigateToScreen(MilaScreen.BOOKMARKS)
+                    }
+                }
+                item {
+                    ToolIconAction(Icons.Default.History, "History") {
+                        controller.sheet = MilaSheet.NONE
+                        controller.navigateToScreen(MilaScreen.HISTORY)
+                    }
+                }
             }
-        } else {
-            SettingAction("Private browsing", null, Icons.Default.VisibilityOff) {
-                controller.sheet = MilaSheet.NONE
-                controller.openPrivateMode()
+            item {
+                ToolIconAction(Icons.Default.Download, "Downloads") {
+                    controller.sheet = MilaSheet.NONE
+                    controller.navigateToScreen(MilaScreen.DOWNLOADS)
+                }
             }
-        }
-        SettingAction("Settings", "Browser, appearance and toolbar", Icons.Default.Settings) {
-            controller.sheet = MilaSheet.NONE
-            controller.navigateToScreen(MilaScreen.SETTINGS)
+            item {
+                ToolIconAction(Icons.Default.Code, "User scripts") {
+                    controller.sheet = MilaSheet.NONE
+                    controller.navigateToScreen(MilaScreen.SCRIPTS)
+                }
+            }
+            item {
+                ToolIconAction(Icons.Default.FindInPage, "Find in page") {
+                    controller.sheet = MilaSheet.FIND_IN_PAGE
+                }
+            }
+            item {
+                ToolIconAction(Icons.Default.Security, "Site information") {
+                    controller.openSiteInformation()
+                }
+            }
+            if (controller.privateMode) {
+                item {
+                    ToolIconAction(Icons.Default.VisibilityOff, "Close private mode") {
+                        controller.sheet = MilaSheet.NONE
+                        controller.exitPrivateMode()
+                    }
+                }
+            } else {
+                item {
+                    ToolIconAction(Icons.Default.VisibilityOff, "Private browsing") {
+                        controller.sheet = MilaSheet.NONE
+                        controller.openPrivateMode()
+                    }
+                }
+            }
+            item {
+                ToolIconAction(Icons.Default.Settings, "Settings") {
+                    controller.sheet = MilaSheet.NONE
+                    controller.navigateToScreen(MilaScreen.SETTINGS)
+                }
+            }
         }
     }
 }
@@ -1394,7 +1509,9 @@ private fun BrowserMenuSheet(controller: BrowserController) {
 @Composable
 private fun SharedSheetContent(controller: BrowserController) {
     when (controller.sheet) {
-        MilaSheet.BROWSER_MENU -> BrowserMenuSheet(controller)
+        MilaSheet.BROWSER_MENU, MilaSheet.PROFILE_TOOLS -> BrowserMenuSheet(controller)
+        MilaSheet.PROFILE_TABS -> ProfileTabsSheet(controller)
+        MilaSheet.PROFILE_DELETE -> ProfileDeleteSheet(controller)
         MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
         MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
         MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
