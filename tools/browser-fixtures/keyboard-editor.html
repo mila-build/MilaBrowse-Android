@@ -32,15 +32,22 @@
       const status = document.getElementById("status");
       const probe = document.getElementById("probe");
 
+      const viewportHeight = () => Math.round(
+        window.visualViewport ? window.visualViewport.height : window.innerHeight
+      );
+      const initialViewportHeight = viewportHeight();
+      const closeTolerance = 48;
       let inputAccepted = false;
-      composer.addEventListener("input", () => {
-        const value = composer.textContent || "";
-        if (value.includes("mila-composer-accepted")) {
-          inputAccepted = true;
-          status.textContent = "COMPOSER_TEXT_ACCEPTED";
-          document.title = "COMPOSER_TEXT_ACCEPTED";
-        }
-      });
+      let keyboardObserved = false;
+      let returnedToBaselineAt = null;
+      let closedViewportHeight = null;
+      let viewportChangedAfterClose = false;
+      let idleCheckCompleted = false;
+
+      const mark = (value) => {
+        status.textContent = value;
+        document.title = value;
+      };
 
       const checkVisibility = () => {
         const rect = composer.getBoundingClientRect();
@@ -49,25 +56,76 @@
         const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
         const visible = rect.bottom > top && rect.top < bottom &&
           rect.bottom <= bottom + 4 && rect.top >= top - 4;
-        probe.textContent = "viewport=" + Math.round(bottom - top) +
+        probe.textContent = "viewport=" + viewportHeight() +
+          " initial=" + initialViewportHeight +
           " editor=" + Math.round(rect.top) + ":" + Math.round(rect.bottom) +
           " focus=" + (document.activeElement === composer);
         if (document.activeElement === composer && !inputAccepted) {
-          const marker = visible ? "COMPOSER_IN_VIEWPORT" : "COMPOSER_OUT_OF_VIEWPORT";
-          status.textContent = marker;
-          document.title = marker;
+          mark(visible ? "COMPOSER_IN_VIEWPORT" : "COMPOSER_OUT_OF_VIEWPORT");
         }
       };
+
+      const checkViewportStability = () => {
+        const currentHeight = viewportHeight();
+        if (!keyboardObserved && initialViewportHeight - currentHeight > 80) {
+          keyboardObserved = true;
+        }
+
+        if (keyboardObserved && returnedToBaselineAt === null) {
+          if (currentHeight >= initialViewportHeight - closeTolerance) {
+            if (returnedToBaselineAt === null) returnedToBaselineAt = Date.now();
+            if (Date.now() - returnedToBaselineAt >= 900) {
+              closedViewportHeight = currentHeight;
+              mark("COMPOSER_IME_CLOSED_STABLE");
+            }
+          } else {
+            returnedToBaselineAt = null;
+          }
+        } else if (closedViewportHeight !== null && !viewportChangedAfterClose) {
+          if (Math.abs(currentHeight - closedViewportHeight) > closeTolerance) {
+            viewportChangedAfterClose = true;
+            mark("COMPOSER_VIEWPORT_CHANGED_AFTER_CLOSE");
+          }
+        }
+
+        probe.textContent = "viewport=" + currentHeight +
+          " initial=" + initialViewportHeight +
+          " keyboardObserved=" + keyboardObserved +
+          " closed=" + (closedViewportHeight !== null);
+      };
+
+      composer.addEventListener("input", () => {
+        const value = composer.textContent || "";
+        if (value.includes("mila-composer-accepted")) {
+          inputAccepted = true;
+          mark("COMPOSER_TEXT_ACCEPTED");
+        }
+      });
 
       composer.addEventListener("focus", () => {
         window.setTimeout(checkVisibility, 120);
         window.setTimeout(checkVisibility, 450);
         window.setTimeout(checkVisibility, 900);
       });
+
       if (window.visualViewport) {
-        window.visualViewport.addEventListener("resize", checkVisibility);
+        window.visualViewport.addEventListener("resize", checkViewportStability);
         window.visualViewport.addEventListener("scroll", checkVisibility);
       }
+      window.addEventListener("resize", checkViewportStability);
+      window.setInterval(checkViewportStability, 500);
+
+      // Recheck after the full five-minute window that reproduced the delayed
+      // stale keyboard-sized page layout. Any later viewport jump is a failure.
+      window.setTimeout(() => {
+        idleCheckCompleted = true;
+        const stable = closedViewportHeight !== null &&
+          !viewportChangedAfterClose &&
+          Math.abs(viewportHeight() - closedViewportHeight) <= closeTolerance;
+        mark(stable
+          ? "COMPOSER_VIEWPORT_STABLE_AFTER_FIVE_MINUTES"
+          : "COMPOSER_VIEWPORT_CHANGED_AFTER_CLOSE");
+      }, 310000);
     })();
   </script>
 </body>
