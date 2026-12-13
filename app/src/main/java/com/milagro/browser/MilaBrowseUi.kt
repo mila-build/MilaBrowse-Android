@@ -251,6 +251,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         MilaSheet.CLOSE_TAB -> controller.cancelCloseTab()
                         MilaSheet.PROFILE_DELETE -> controller.cancelDeleteProfile()
                         MilaSheet.PROFILE_EDITOR -> controller.cancelProfileEditor()
+                        MilaSheet.PROFILE_TOOLS -> controller.sheet = MilaSheet.PROFILE_TABS
                         MilaSheet.SETTING_CHOICE -> controller.dismissSettingChoice()
                         else -> controller.sheet = MilaSheet.NONE
                     }
