@@ -9,11 +9,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 /**
- * The browser window has one native viewport owner: MilaBrowseApp's
- * WindowInsets.safeDrawing padding. It resizes the shared browser surface for
- * IME/system bars/cutouts so old WebView providers work as well as new ones.
- *
- * The WebView provider owns IME visual-viewport resizing starting at M139.
+ * One coordinated policy chooses one IME viewport owner per installed provider.
+ * WebView M139+ handles the page visual viewport from IME insets; older providers
+ * use the root Compose safeDrawing fallback. System bars and cutouts remain native.
  * Older providers need the native Compose viewport to resize instead.
  *
  * Every page lives in one FrameLayout, so clear the native-owned dimensions once
