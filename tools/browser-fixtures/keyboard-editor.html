@@ -32,9 +32,11 @@
       const status = document.getElementById("status");
       const probe = document.getElementById("probe");
 
+      let inputAccepted = false;
       composer.addEventListener("input", () => {
         const value = composer.textContent || "";
         if (value.includes("mila-composer-accepted")) {
+          inputAccepted = true;
           status.textContent = "COMPOSER_TEXT_ACCEPTED";
           document.title = "COMPOSER_TEXT_ACCEPTED";
         }
@@ -50,9 +52,10 @@
         probe.textContent = "viewport=" + Math.round(bottom - top) +
           " editor=" + Math.round(rect.top) + ":" + Math.round(rect.bottom) +
           " focus=" + (document.activeElement === composer);
-        if (document.activeElement === composer && visible) {
-          status.textContent = "COMPOSER_IN_VIEWPORT";
-          document.title = "COMPOSER_IN_VIEWPORT";
+        if (document.activeElement === composer && !inputAccepted) {
+          const marker = visible ? "COMPOSER_IN_VIEWPORT" : "COMPOSER_OUT_OF_VIEWPORT";
+          status.textContent = marker;
+          document.title = marker;
         }
       };
 
