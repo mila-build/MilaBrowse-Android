@@ -59,6 +59,9 @@ class BrowserController(
     private val privateScriptsJson: String? = null,
     private val openFilePicker: (Intent) -> Unit = {}
 ) {
+    val webViewUsesNativeImeViewport = BrowserViewportInsets.supportsNativeImeViewport(
+        WebView.getCurrentWebViewPackage()?.versionName
+    )
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
     // Regular profiles share Android DownloadManager. Private Mode never enqueues
     // into this system queue; it has an in-memory session queue and private cache.
@@ -800,7 +803,8 @@ class BrowserController(
             BrowserViewportInsets.installOnHost(
                 host = host,
                 debugLogging = (activity.applicationInfo.flags and
-                    android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                    android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0,
+                webViewOwnsImeViewport = webViewUsesNativeImeViewport
             )
         }
         lastBoundSelectedTabId = selectedTabId
