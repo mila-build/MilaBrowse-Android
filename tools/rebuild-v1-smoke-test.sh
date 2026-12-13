@@ -983,7 +983,7 @@ wait_for_keyboard_hidden
 wait_for_ui_text "Search or enter address" "keyboard-switch-new-tab"
 # Return to the original live page. It must retain its document but not reopen IME.
 open_profile_menu "keyboard-switch-back"
-tap_node "$OUT/keyboard-switch-back-profile-menu.xml" text "COMPOSER_IN_VIEWPORT"
+tap_node "$OUT/keyboard-switch-back-profile-menu.xml" text "COMPOSER_TEXT_ACCEPTED"
 wait_for_keyboard_hidden
 
 # No app-level IME bridge or viewport listener is installed. The activity's
