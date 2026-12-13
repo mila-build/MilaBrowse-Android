@@ -76,6 +76,7 @@ import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Web
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -225,20 +226,31 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
         ) {
-            Column(
+            // Keep the browser and all of its WebViews mounted behind every browser
+            // tool screen. The same IME-aware root also resizes the live WebView host
+            // when a website or the address editor opens the Android keyboard.
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .imePadding()
             ) {
-                when (controller.screen) {
-                    MilaScreen.BROWSER -> BrowserScreen(controller)
-                    MilaScreen.TABS -> TabsScreen(controller)
-                    MilaScreen.SETTINGS -> SettingsScreen(controller)
-                    MilaScreen.SCRIPTS -> ScriptsScreen(controller)
-                    MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
-                    MilaScreen.HISTORY -> HistoryScreen(controller)
-                    MilaScreen.DOWNLOADS -> DownloadsScreen(controller)
+                BrowserScreen(controller)
+                if (controller.screen != MilaScreen.BROWSER) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = scheme.background
+                    ) {
+                        when (controller.screen) {
+                            MilaScreen.BROWSER -> Unit
+                            MilaScreen.TABS -> TabsScreen(controller)
+                            MilaScreen.SETTINGS -> SettingsScreen(controller)
+                            MilaScreen.SCRIPTS -> ScriptsScreen(controller)
+                            MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
+                            MilaScreen.HISTORY -> HistoryScreen(controller)
+                            MilaScreen.DOWNLOADS -> DownloadsScreen(controller)
+                        }
+                    }
                 }
             }
         }
@@ -269,7 +281,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 640.dp)
+                        .heightIn(max = 720.dp)
                 ) {
                     SharedSheetContent(controller)
                 }
@@ -281,71 +293,71 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
 
 @Composable
 private fun BrowserScreen(controller: BrowserController) {
-    var profileFailure by remember(controller.activeTabId, controller.activeTab?.webViewGeneration) { mutableStateOf<String?>(null) }
     val tab = controller.activeTab
-    if (tab == null || (tab.url == "about:blank" && !tab.isPopup)) {
-        NewTabPage(controller)
-        return
-    }
+    val isNewTab = tab == null || (tab.url == "about:blank" && !tab.isPopup)
+    val openTabs = controller.tabs.toList()
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        AddressToolbar(controller)
-        if (tab.loading) {
-            LinearProgressIndicator(
-                progress = { (tab.progress / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(2.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = Color.Transparent
-            )
-        } else {
-            Spacer(Modifier.height(2.dp))
+        if (!isNewTab) {
+            AddressToolbar(controller)
+            if (tab?.loading == true) {
+                LinearProgressIndicator(
+                    progress = { (tab.progress / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(2.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color.Transparent
+                )
+            } else {
+                Spacer(Modifier.height(2.dp))
+            }
         }
+
         Box(
             Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .weight(1f)
                 .background(MaterialTheme.colorScheme.background)
         ) {
-            key(tab.id, tab.webViewGeneration) {
-                AndroidView(
+            // This AndroidView is deliberately stable: it is never keyed to a tab.
+            // Each open WebView remains attached to this one host while selection
+            // changes only which existing view is brought to the front.
+            AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
-                    val browserView: android.view.View = try {
-                        controller.obtainWebView(tab.id).apply {
-                            setBackgroundColor(if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18) else android.graphics.Color.rgb(248, 250, 248))
-                            controller.onWebViewAttached(tab.id, this)
-                        }
-                    } catch (error: Throwable) {
-                        profileFailure = error.message ?: "This profile's isolated storage is unavailable."
-                        android.widget.TextView(context).apply {
-                            text = "This profile cannot be opened safely on the installed WebView."
-                            gravity = android.view.Gravity.CENTER
-                            setTextColor(if (controller.darkMode) android.graphics.Color.WHITE else android.graphics.Color.DKGRAY)
-                            setBackgroundColor(if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18) else android.graphics.Color.rgb(248, 250, 248))
-                            setPadding(32, 32, 32, 32)
-                        }
+                    android.widget.FrameLayout(context).apply {
+                        clipChildren = true
+                        clipToPadding = true
+                        setBackgroundColor(
+                            if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18)
+                            else android.graphics.Color.rgb(248, 250, 248)
+                        )
                     }
-                    browserView
                 },
-                update = { view ->
-                    view.visibility = android.view.View.VISIBLE
+                update = { host ->
+                    controller.bindWebViewHost(host, tab?.id.orEmpty(), openTabs)
                 }
-                )
-            }
-            val visibleError = profileFailure ?: tab.errorMessage
-            if (!visibleError.isNullOrBlank()) {
-                Surface(
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(16.dp),
-                    shadowElevation = 3.dp
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+            )
+
+            if (isNewTab) {
+                NewTabPage(controller, Modifier.fillMaxSize())
+            } else {
+                val visibleError = tab?.errorMessage
+                if (!visibleError.isNullOrBlank()) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(16.dp),
+                        shadowElevation = 3.dp
                     ) {
-                        Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.primary)
-                        Text(visibleError, Modifier.weight(1f), fontSize = 13.sp)
-                        TextButton(onClick = { controller.reload() }) { Text("Reload") }
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.primary)
+                            Text(visibleError, Modifier.weight(1f), fontSize = 13.sp)
+                            TextButton(onClick = { controller.reload() }) { Text("Reload") }
+                        }
                     }
                 }
             }
@@ -354,9 +366,9 @@ private fun BrowserScreen(controller: BrowserController) {
 }
 
 @Composable
-private fun NewTabPage(controller: BrowserController) {
+private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modifier) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 18.dp),
@@ -369,11 +381,6 @@ private fun NewTabPage(controller: BrowserController) {
             if (controller.toolbarShowProfile) ProfileSwitcherButton(controller)
             else Spacer(Modifier.size(48.dp))
             Spacer(Modifier.weight(1f))
-            if (controller.toolbarShowMenu) {
-                IconButton(onClick = controller::openBrowserMenu) {
-                    Icon(Icons.Default.MoreVert, "More options")
-                }
-            }
         }
         Spacer(Modifier.weight(0.6f))
         Image(
@@ -502,8 +509,11 @@ private fun AddressToolbar(controller: BrowserController) {
                         Icon(Icons.Default.Search, "Go", modifier = Modifier.size(18.dp))
                     }
                 } else {
+                    val title = tab.title.takeIf { it.isNotBlank() && it != tab.url }
+                        ?: Uri.parse(tab.url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+                        ?: "New tab"
                     Text(
-                        text = tab.title.ifBlank { tab.url.ifBlank { "New tab" } },
+                        text = title,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
                             .heightIn(min = if (compactToolbar) 34.dp else 42.dp)
                             .clickable {
@@ -524,11 +534,6 @@ private fun AddressToolbar(controller: BrowserController) {
             }
         }
         if (controller.toolbarShowProfile) ProfileSwitcherButton(controller)
-        if (controller.toolbarShowMenu) {
-            IconButton(onClick = controller::openBrowserMenu) {
-                Icon(Icons.Default.MoreVert, "More options")
-            }
-        }
         if (controller.privateMode) {
             IconButton(onClick = { controller.exitPrivateMode() }) {
                 Icon(Icons.Default.VisibilityOff, "Close private mode")
@@ -539,74 +544,17 @@ private fun AddressToolbar(controller: BrowserController) {
 
 @Composable
 private fun ProfileSwitcherButton(controller: BrowserController) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { expanded = true }) {
-            Icon(Icons.Default.Person, "Profiles")
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
-        ) {
-            if (controller.privateMode) {
-                DropdownMenuItem(
-                    text = { Text("Private browsing") },
-                    leadingIcon = { Icon(Icons.Default.VisibilityOff, null) },
-                    onClick = { expanded = false }
-                )
-                DropdownMenuItem(
-                    text = { Text("Close private mode") },
-                    leadingIcon = { Icon(Icons.Default.Close, null) },
-                    onClick = {
-                        expanded = false
-                        controller.exitPrivateMode()
-                    }
-                )
-            } else {
-                controller.profiles.forEach { profile ->
-                    DropdownMenuItem(
-                        text = { Text(profile.name, maxLines = 1) },
-                        leadingIcon = {
-                            Box(
-                                Modifier.size(12.dp).clip(CircleShape)
-                                    .background(Color(profile.accent))
-                            )
-                        },
-                        trailingIcon = {
-                            if (controller.activeProfileId == profile.id) {
-                                Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
-                            }
-                        },
-                        enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable),
-                        onClick = {
-                            expanded = false
-                            controller.switchProfile(profile.id)
-                        }
-                    )
-                }
-                if (controller.profileIsolationAvailable) {
-                    HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text("Add profile") },
-                        leadingIcon = { Icon(Icons.Default.PersonAdd, null) },
-                        onClick = {
-                            expanded = false
-                            controller.openProfileEditor()
-                        }
-                    )
-                    controller.activeProfile?.let { profile ->
-                        DropdownMenuItem(
-                            text = { Text("Edit profile") },
-                            leadingIcon = { Icon(Icons.Default.Edit, null) },
-                            onClick = {
-                                expanded = false
-                                controller.openProfileEditor(profile)
-                            }
-                        )
-                    }
-                }
-            }
-        }
+    val accent = controller.activeProfile?.accent?.let(::Color)
+        ?: MaterialTheme.colorScheme.primary
+    IconButton(
+        onClick = controller::openProfiles,
+        modifier = Modifier.size(40.dp)
+    ) {
+        Icon(
+            if (controller.privateMode) Icons.Default.VisibilityOff else Icons.Default.Person,
+            contentDescription = "Profiles",
+            tint = if (controller.privateMode) MaterialTheme.colorScheme.primary else accent
+        )
     }
 }
 
@@ -832,15 +780,6 @@ private fun TabPreviewCard(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp
                     )
-                    if (tab.url != "about:blank") {
-                        Text(
-                            tab.url,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = MilaMuted,
-                            fontSize = 11.sp
-                        )
-                    }
                 }
             }
             IconButton(
@@ -865,8 +804,6 @@ private fun AddTabCard(onClick: () -> Unit) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Default.Add, null, modifier = Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(8.dp))
-                Text("New tab", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -998,8 +935,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         }
         TextButton(
             onClick = {
-                controller.profileEditorId = null
-                controller.sheet = MilaSheet.NONE
+                controller.cancelProfileEditor()
             },
             modifier = Modifier.align(Alignment.CenterHorizontally)
         ) {
@@ -1346,8 +1282,7 @@ private fun BrowserMenuSheet(controller: BrowserController) {
             controller.createTab()
         }
         SettingAction("Tabs", null, Icons.Default.Tab) {
-            controller.sheet = MilaSheet.NONE
-            controller.navigateToScreen(MilaScreen.TABS)
+            controller.sheet = MilaSheet.PROFILES
         }
         if (!controller.privateMode) {
             SettingAction("Bookmarks", null, Icons.Default.Bookmark) {
@@ -1392,8 +1327,147 @@ private fun BrowserMenuSheet(controller: BrowserController) {
 }
 
 @Composable
+private fun ProfilesSheet(controller: BrowserController) {
+    var deleteConfirmation by remember { mutableStateOf<BrowserProfile?>(null) }
+    val activeProfile = controller.activeProfile
+    val profileTabs = controller.tabsForProfile(controller.activeProfileId)
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 420.dp, max = 680.dp)
+            .padding(horizontal = 14.dp)
+            .padding(bottom = 16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                "Profiles",
+                modifier = Modifier.weight(1f),
+                fontSize = 21.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            IconButton(
+                enabled = activeProfile != null && controller.profileIsolationAvailable,
+                onClick = { activeProfile?.let(controller::openProfileEditor) }
+            ) { Icon(Icons.Default.Edit, "Edit profile") }
+            IconButton(
+                enabled = controller.profileIsolationAvailable,
+                onClick = { controller.openProfileEditor() }
+            ) { Icon(Icons.Default.Add, "Add profile") }
+            IconButton(
+                enabled = activeProfile != null && activeProfile.let {
+                    canDeleteProfile(it, controller.profiles.size)
+                },
+                onClick = { deleteConfirmation = activeProfile }
+            ) { Icon(Icons.Default.Delete, "Delete profile") }
+            IconButton(onClick = controller::openBrowserMenu) {
+                Icon(Icons.Default.MoreVert, "More tools and settings")
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(top = 5.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            controller.profiles.forEach { profile ->
+                val selected = profile.id == controller.activeProfileId
+                Column(
+                    modifier = Modifier
+                        .width(82.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (selected) Color(profile.accent).copy(alpha = 0.15f)
+                            else MaterialTheme.colorScheme.surfaceVariant
+                        )
+                        .clickable(enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable)) {
+                            controller.switchProfile(profile.id)
+                        }
+                        .padding(horizontal = 7.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).background(Color(profile.accent)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Person,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Text(
+                        profile.name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (selected) {
+                        Box(
+                            Modifier.size(5.dp).clip(CircleShape)
+                                .background(Color(profile.accent))
+                        )
+                    }
+                }
+            }
+        }
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            gridItems(profileTabs, key = { it.id }) { tab ->
+                TabPreviewCard(
+                    tab = tab,
+                    showPreview = controller.showTabPreviews,
+                    onClick = { controller.selectTab(tab.id) },
+                    onClose = { controller.requestCloseTab(tab.id) }
+                )
+            }
+            item(key = "new-tab") {
+                AddTabCard(onClick = { controller.createTab(profileId = controller.activeProfileId) })
+            }
+        }
+    }
+
+    deleteConfirmation?.let { profile ->
+        AlertDialog(
+            onDismissRequest = { deleteConfirmation = null },
+            title = { Text("Delete profile?") },
+            text = { Text(profile.name) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteConfirmation = null
+                        controller.deleteProfile(profile.id)
+                    }
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirmation = null }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
 private fun SharedSheetContent(controller: BrowserController) {
     when (controller.sheet) {
+        MilaSheet.PROFILES -> ProfilesSheet(controller)
         MilaSheet.BROWSER_MENU -> BrowserMenuSheet(controller)
         MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
         MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
