@@ -497,8 +497,17 @@ private fun NativeTextEditor(
                     // This callback changes only the value shown in the address field.
                     latestClick?.invoke()
                 }
-                setOnEditorActionListener { _, actionId, _ ->
-                    if (actionId == imeAction && latestSubmit != null) {
+                setOnEditorActionListener { _, actionId, event ->
+                    // Modern IMEs send the configured action ID. Older Android
+                    // IMEs may report IME_NULL with a physical Enter key event.
+                    // Accept either normal submission signal without commanding
+                    // the keyboard or focus state.
+                    val enterKeyDown = event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
+                        event.action == android.view.KeyEvent.ACTION_DOWN
+                    val submitAction = actionId == imeAction ||
+                        actionId == EditorInfo.IME_NULL ||
+                        enterKeyDown
+                    if (submitAction && latestSubmit != null) {
                         latestSubmit?.invoke()
                         true
                     } else {
