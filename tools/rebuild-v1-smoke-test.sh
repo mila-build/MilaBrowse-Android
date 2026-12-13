@@ -1190,21 +1190,23 @@ if [[ "$toolbar_defaults_restored" != true ]]; then
   echo "Restore toolbar defaults did not reset Compact density and all toolbar controls."
   exit 1
 fi
-adb shell input keyevent 4
-# The acceptance flow deliberately leaves a live web page selected here.
-# Verify its actual toolbar control, not the New Tab editor placeholder.
-wait_for_ui_text "Address bar" "toolbar-defaults-home"
-dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
-grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-defaults-home.xml"
-grep -Fq 'content-desc="Refresh"' "$OUT/toolbar-defaults-home.xml"
-
+# Capture Customizations while that screen is still displayed.
 adb shell screencap -p /sdcard/mila-customizations.png
 adb pull /sdcard/mila-customizations.png "$OUT/customizations.png" >/dev/null
 assert_not_black_screen "$OUT/customizations.png" "Customizations"
 
-# Settings is deliberately limited to browser behavior, privacy and search.
+# One Back returns from Customizations to the still-live browser tab.
+# Verify the real page toolbar and keep the Activity open for the next tools check.
 adb shell input keyevent 4
-sleep 1
+wait_for_ui_text "Address bar" "toolbar-defaults-home"
+dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="Refresh"' "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="Profiles"' "$OUT/toolbar-defaults-home.xml"
+
+# Do not send a second Back here: with no page history it correctly exits the
+# browser Activity. Open the tools sheet directly from the still-active page.
+# Settings is deliberately limited to browser behavior, privacy and search.
 open_more_menu "settings-entry"
 settings_menu_xml="$OUT/settings-entry-more.xml"
 settings_entry_visible=false
