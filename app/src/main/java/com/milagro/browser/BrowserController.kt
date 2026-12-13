@@ -1654,13 +1654,6 @@ class BrowserController(
         return base + query
     }
 
-    private fun originOf(url: String): String = try {
-        val uri = Uri.parse(url)
-        if ((uri.scheme == "http" || uri.scheme == "https") && !uri.host.isNullOrBlank()) {
-            uri.scheme + "://" + uri.host + if (uri.port != -1) ":" + uri.port else ""
-        } else ""
-    } catch (_: Throwable) { "" }
-
     private fun webNameFor(profileId: String): String =
         profiles.firstOrNull { it.id == profileId }?.webProfileName ?: "mila_profile_" + profileId
 
