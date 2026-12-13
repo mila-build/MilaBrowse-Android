@@ -652,6 +652,7 @@ class BrowserController(
         when (sheet) {
             MilaSheet.SITE_PERMISSION -> { denySitePermission(); return true }
             MilaSheet.CLOSE_TAB -> { cancelCloseTab(); return true }
+            MilaSheet.PROFILE_TOOLS -> { sheet = MilaSheet.PROFILES; return true }
             MilaSheet.SETTING_CHOICE -> { dismissSettingChoice(); return true }
             MilaSheet.NONE -> Unit
             else -> { sheet = MilaSheet.NONE; return true }
@@ -1903,7 +1904,9 @@ class BrowserController(
         persistSetting("toolbarShowMenu", true)
     }
 
-    fun openBrowserMenu() { sheet = MilaSheet.BROWSER_MENU }
+    fun openBrowserMenu() {
+        sheet = if (sheet == MilaSheet.PROFILES) MilaSheet.PROFILE_TOOLS else MilaSheet.BROWSER_MENU
+    }
 
     fun openProfiles() {
         sheet = MilaSheet.PROFILES
