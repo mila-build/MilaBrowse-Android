@@ -347,6 +347,21 @@ open_tabs_from_toolbar() {
   cp "$OUT/$label-profile-menu.xml" "$OUT/$label-tabs.xml"
 }
 
+tap_new_tab_from_profile_sheet() {
+  local xml_path="$1" label="$2"
+  for attempt in $(seq 1 8); do
+    if grep -Fq 'content-desc="New tab"' "$xml_path"; then
+      tap_node "$xml_path" desc "New tab"
+      return 0
+    fi
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+    sleep 0.5
+    dump_ui "/sdcard/mila-$label-add-tab-scroll.xml" "$xml_path"
+  done
+  echo "Add Tab icon did not become visible in the Profiles grid for $label."
+  return 1
+}
+
 open_profile_menu() {
   local label="$1"
   dump_ui "/data/local/tmp/mila-$label-profile-toolbar.xml" "$OUT/$label-profile-toolbar.xml"
@@ -382,7 +397,7 @@ open_private_new_tab_url() {
   else
     open_tabs_from_toolbar "$label"
     grep -Fq 'text="Private"' "$OUT/$label-tabs.xml"
-    tap_node "$OUT/$label-tabs.xml" desc "New tab"
+    tap_new_tab_from_profile_sheet "$OUT/$label-tabs.xml" "$label"
     sleep 2
     dump_ui "/data/local/tmp/mila-$label-home.xml" "$OUT/$label-home.xml"
   fi
@@ -699,7 +714,7 @@ fi
 open_tabs_from_toolbar "tabs-first"
 cp "$OUT/tabs-first-tabs.xml" "$OUT/tabs-1.xml"
 for attempt in 1 2; do
-  tap_node "$OUT/tabs-1.xml" desc "New tab"
+  tap_new_tab_from_profile_sheet "$OUT/tabs-1.xml" "tabs-add-$attempt"
   sleep 2
   dump_ui "/sdcard/mila-home-tabs.xml" "$OUT/home-tabs.xml"
   open_tabs_from_toolbar "tabs-return-$attempt"
@@ -1050,7 +1065,7 @@ wait_for_ui_text "PERSONAL_STORAGE_READY" "personal-storage"
 if [[ "$PROFILE_CREATED" == true ]]; then
   switch_profile_from_toolbar "switch-qa-profile" "QAProfile"
   open_tabs_from_toolbar "tabs-qa-profile"
-  tap_node "$OUT/tabs-qa-profile-tabs.xml" desc "New tab"
+  tap_new_tab_from_profile_sheet "$OUT/tabs-qa-profile-tabs.xml" "qa-profile"
   sleep 2
   dump_ui "/data/local/tmp/mila-qa-profile-home.xml" "$OUT/qa-profile-home.xml"
   center="$(find_center "$OUT/qa-profile-home.xml" text "Search or enter address")"
@@ -1062,7 +1077,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
 
   switch_profile_from_toolbar "switch-personal-check" "Personal"
   open_tabs_from_toolbar "tabs-personal-check"
-  tap_node "$OUT/tabs-personal-check-tabs.xml" desc "New tab"
+  tap_new_tab_from_profile_sheet "$OUT/tabs-personal-check-tabs.xml" "personal-check"
   sleep 2
   dump_ui "/data/local/tmp/mila-personal-check-home.xml" "$OUT/personal-check-home.xml"
   center="$(find_center "$OUT/personal-check-home.xml" text "Search or enter address")"
@@ -1173,7 +1188,7 @@ if grep -q 'Personal' "$OUT/private-tabs-1.xml"; then
   echo "Private tab switcher exposed Personal profile controls or tabs."
   exit 1
 fi
-tap_node "$OUT/private-tabs-1.xml" desc "New tab"
+tap_new_tab_from_profile_sheet "$OUT/private-tabs-1.xml" "private-tabs-1"
 sleep 2
 dump_ui /sdcard/mila-private-newtab.xml "$OUT/private-newtab.xml"
 open_tabs_from_toolbar "private-newtab"
