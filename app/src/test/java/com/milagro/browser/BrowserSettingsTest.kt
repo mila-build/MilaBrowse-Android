@@ -33,6 +33,20 @@ class BrowserSettingsTest {
     }
 
     @Test
+    fun pendingChooserAndPermissionCallbacksBelongOnlyToTheirOriginatingTab() {
+        assertTrue(isCallbackOwnedByTab("tab-a", "tab-a"))
+        assertFalse(isCallbackOwnedByTab("tab-a", "tab-b"))
+        assertFalse(isCallbackOwnedByTab(null, "tab-a"))
+    }
+
+    @Test
+    fun lateRuntimePermissionResultsCannotResolveAReplacedRequest() {
+        assertTrue(isCurrentPermissionRequestResult(7420, 7420))
+        assertFalse(isCurrentPermissionRequestResult(7421, 7420))
+        assertFalse(isCurrentPermissionRequestResult(null, 7420))
+    }
+
+    @Test
     fun paletteColorSelectionIsClampedAndMatchesTheDisplayedSwatch() {
         assertEquals(milaPalettes.first().color.toInt(), paletteColorAt(-1))
         assertEquals(milaPalettes[4].color.toInt(), paletteColorAt(4))

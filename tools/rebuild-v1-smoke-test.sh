@@ -13,7 +13,7 @@ finish() {
   adb logcat -d -t 12000 > "$OUT/logcat.txt" 2>&1 || true
   if [[ "$rc" -ne 0 ]]; then
     {
-      echo "# Mila Browse v0.46.0 emulator test failed"
+      echo "# Mila Browse v0.47.0 emulator test failed"
       echo
       echo "- Exit code: $rc"
       echo "- Review the Actions step output and logcat.txt."
@@ -438,6 +438,29 @@ wait_for_saved_url() {
   return 1
 }
 
+wait_for_bookmark() {
+  local expected_url="$1" label="$2" state=""
+  for attempt in $(seq 1 30); do
+    state="$(read_browser_prefs || true)"
+    if python3 - "$state" "$expected_url" >/dev/null 2>&1 <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+entry = next((node for node in root.findall("string") if node.attrib.get("name") == "bookmarks"), None)
+items = json.loads(entry.text or "[]") if entry is not None else []
+raise SystemExit(0 if any(item.get("url") == sys.argv[2] for item in items) else 1)
+PY
+    then
+      printf '%s\n' "$state" > "$OUT/$label-preferences.xml"
+      echo "$label was saved in the active profile's bookmark store."
+      return 0
+    fi
+    sleep 1
+  done
+  printf '%s\n' "$state" > "$OUT/$label-preferences.xml"
+  echo "Timed out waiting for $label in the active profile's bookmark store."
+  return 1
+}
+
 assert_browser_activity() {
   local label="$1" top="" focus=""
   for attempt in $(seq 1 30); do
@@ -587,9 +610,33 @@ fi
 display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
 display_width="${display_size%x*}"
 display_height="${display_size#*x}"
+
+# The Tools grid is a second state of the shared Profiles bottom sheet. A
+# downward swipe on the visible drag handle must return to Profiles. Starting
+# in the dimmed scrim above the sheet would dismiss the whole overlay instead.
+adb shell input swipe "$((display_width / 2))" "$((display_height * 50 / 100))" "$((display_width / 2))" "$((display_height * 84 / 100))" 500
+wait_for_ui_text "Profiles" "tools-sheet-swipe-dismiss"
+dump_ui "/data/local/tmp/mila-tools-swipe-dismissed.xml" "$OUT/tools-swipe-dismissed.xml"
+grep -Fq 'Personal' "$OUT/tools-swipe-dismissed.xml"
+grep -Fq 'content-desc="More tools"' "$OUT/tools-swipe-dismissed.xml"
+tap_node "$OUT/tools-swipe-dismissed.xml" desc "More tools"
+tools_reopened=false
+for attempt in $(seq 1 12); do
+  sleep 1
+  dump_ui "/data/local/tmp/mila-browser-tools-actions-reopened.xml" "$OUT/browser-tools-actions.xml"
+  if grep -Fq 'content-desc="Back to profiles"' "$OUT/browser-tools-actions.xml"; then
+    tools_reopened=true
+    break
+  fi
+done
+if [[ "$tools_reopened" != true ]]; then
+  echo "Tools grid did not reopen after swipe-dismiss returned to Profiles."
+  exit 1
+fi
+
 MENU_XMLS=("$OUT/browser-tools-actions.xml")
 menu_scroll_capture=0
-for menu_label in "New tab" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Settings"; do
+for menu_label in "New tab" "Bookmark page" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Customizations" "Settings"; do
   found=false
   for visible_xml in "${MENU_XMLS[@]}"; do
     if grep -Fq "$menu_label" "$visible_xml"; then
@@ -612,13 +659,57 @@ for menu_label in "New tab" "Bookmarks" "History" "Downloads" "Find in page" "Si
     exit 1
   fi
 done
-# System Back from More Tools returns to Profiles; a second Back closes the hub.
+# Customizations and Settings are separate destinations, not one mixed list.
+# Open Customizations from the tools grid and verify that visual/toolbar controls
+# live there while browser/privacy controls do not.
+customizations_visible=false
+for attempt in $(seq 1 8); do
+  dump_ui "/data/local/tmp/mila-customizations-menu.xml" "$OUT/customizations-menu.xml"
+  if grep -Fq 'Customizations' "$OUT/customizations-menu.xml"; then
+    customizations_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+done
+if [[ "$customizations_visible" != true ]]; then
+  echo "Customizations action is not reachable from the shared tools sheet."
+  exit 1
+fi
+tap_node "$OUT/customizations-menu.xml" desc "Customizations"
+wait_for_ui_text "Toolbar size" "customizations-screen"
+dump_ui "/data/local/tmp/mila-customizations-screen.xml" "$OUT/customizations-screen.xml"
+grep -Fq 'text="Customizations"' "$OUT/customizations-screen.xml"
+grep -Fq 'Toolbar size' "$OUT/customizations-screen.xml"
+grep -Fq 'Dynamic palette' "$OUT/customizations-screen.xml"
+if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/customizations-screen.xml"; then
+  echo "Search/privacy/website behavior settings leaked into Customizations."
+  exit 1
+fi
 adb shell input keyevent 4
-wait_for_ui_text "Profiles" "profiles-after-tools-back"
-cp "$OUT/wait-profiles-after-tools-back.xml" "$OUT/profiles-after-tools-back.xml"
+wait_for_ui_text "Search or enter address" "home-after-customizations"
+
+# Reopen the shared tools sheet and verify Settings contains only browser behavior,
+# privacy, search and information rather than palette/toolbar/layout controls.
+open_more_menu "settings-split"
+tap_node "$OUT/settings-split-more.xml" desc "Settings"
+wait_for_ui_text "Search engine" "settings-screen"
+dump_ui "/data/local/tmp/mila-settings-screen.xml" "$OUT/settings-screen.xml"
+grep -Fq 'text="Settings"' "$OUT/settings-screen.xml"
+grep -Fq 'Search engine' "$OUT/settings-screen.xml"
+grep -Fq 'Safe Browsing' "$OUT/settings-screen.xml"
+grep -Fq 'Pop-up windows' "$OUT/settings-screen.xml"
+if grep -Eq 'Toolbar size|Dynamic palette|Accent strength|Tab previews' "$OUT/settings-screen.xml"; then
+  echo "Appearance/toolbar/layout controls leaked into Settings."
+  exit 1
+fi
+adb shell input keyevent 4
+wait_for_ui_text "Search or enter address" "home-after-settings"
+
+# System Back from More Tools returns to Profiles; a second Back closes the hub.
+open_tabs_from_toolbar "tools-back-navigation"
 adb shell input keyevent 4
 wait_for_ui_text "Search or enter address" "home-after-browser-tools"
-cp "$OUT/wait-home-after-browser-tools.xml" "$OUT/home-after-browser-tools.xml"
 
 echo "[4/10] Verify keyboard, search submission and persisted page navigation"
 center="$(find_center "$OUT/home.xml" text "Search or enter address")"
@@ -656,6 +747,11 @@ if [[ "$title_visible" != true ]]; then
   echo "Address bar is not displaying the committed page title."
   exit 1
 fi
+
+echo "Verify current-page bookmarking uses the active profile store"
+open_more_menu "bookmark-current-page"
+tap_node "$OUT/bookmark-current-page-more.xml" desc "Bookmark page"
+wait_for_bookmark "http://127.0.0.1:8765/search-target.html" "current-page-bookmark"
 
 # DOM accessibility may become visible before Chromium has committed a frame
 # to the Android surface. Wait for the app visual-state callback before taking
@@ -726,6 +822,17 @@ sleep 1
 # address editor. The long fixture reproduces the input/IME path used by ChatGPT.
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/keyboard-editor.html' >/dev/null
 wait_for_ui_text "Keyboard editor fixture" "keyboard-editor-ready"
+# Record the existing tab count before touching the composer. Some pages create
+# unexpected blank popup windows during focus changes; that must not create a
+# second empty tab or replace the page containing the editor.
+open_profile_menu "keyboard-before"
+keyboard_tabs_before="$(grep -o 'content-desc="Close tab"' "$OUT/keyboard-before-profile-menu.xml" | wc -l)"
+if (( keyboard_tabs_before < 1 )); then
+  echo "The keyboard fixture did not have its expected profile tab."
+  exit 1
+fi
+adb shell input keyevent 4
+sleep 1
 # The local rich composer is already visible at the page's bottom on load.
 # WebView exposes this focused editable as android.widget.EditText on Android 9+
 # but newer providers may omit its HTML id from resource-id. Its class is unique
@@ -737,7 +844,41 @@ wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
 adb shell input keyevent 4
-sleep 1
+wait_for_ui_text "COMPOSER_IME_CLOSED_STABLE" "web-composer-ime-dismissed"
+
+# Keep the same page foregrounded for five minutes after the native IME closes.
+# The fixture records any later WebView visual-viewport jump, including the
+# delayed 2-5 minute resize regression reported on physical devices.
+echo "Holding the page for five minutes to detect a delayed stale IME viewport..."
+sleep 312
+dump_ui /sdcard/mila-keyboard-after-idle.xml "$OUT/keyboard-after-idle.xml"
+if grep -Fq "COMPOSER_VIEWPORT_CHANGED_AFTER_CLOSE" "$OUT/keyboard-after-idle.xml"; then
+  echo "The WebView viewport changed again after the keyboard had closed."
+  exit 1
+fi
+if ! grep -Fq "COMPOSER_VIEWPORT_STABLE_AFTER_FIVE_MINUTES" "$OUT/keyboard-after-idle.xml"; then
+  echo "The five-minute WebView viewport stability checkpoint did not complete."
+  cat "$OUT/keyboard-after-idle.xml"
+  exit 1
+fi
+adb shell screencap -p /sdcard/mila-keyboard-after-idle.png
+adb pull /sdcard/mila-keyboard-after-idle.png "$OUT/keyboard-after-idle.png" >/dev/null
+assert_not_black_screen "$OUT/keyboard-after-idle.png" "WebView page after five-minute keyboard idle"
+assert_toolbar_visible "$OUT/keyboard-after-idle.png"
+
+open_profile_menu "keyboard-after"
+keyboard_tabs_after="$(grep -o 'content-desc="Close tab"' "$OUT/keyboard-after-profile-menu.xml" | wc -l)"
+adb shell input keyevent 4
+if [[ "$keyboard_tabs_after" != "$keyboard_tabs_before" ]]; then
+  echo "Focusing the page composer changed the tab count: before=$keyboard_tabs_before after=$keyboard_tabs_after"
+  exit 1
+fi
+# The fixture never requests a popup. Any popup callback during composer focus
+# indicates an unexpected blank browser window and fails this regression.
+if adb logcat -d -t 20000 | grep -F 'MilaBrowseWindows' | grep -E 'CREATE|CLOSE' | grep -F 'keyboard-editor.html' >/dev/null; then
+  echo "Unexpected WebView popup activity occurred while the composer fixture was foregrounded."
+  exit 1
+fi
 
 echo "[5/10] Verify profile and tab switching preserve live pages"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/tab-live-target.html' >/dev/null
@@ -877,7 +1018,219 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   wait_for_ui_text "$live_tab_state" "personal-live-tab-restored-again"
 fi
 
-echo "[6/10] Verify consolidated Settings, functional palette and configurable toolbar"
+echo "[6/10] Verify Settings and Customizations are separate, functional destinations"
+open_more_menu "customizations-entry"
+customizations_menu_xml="$OUT/customizations-entry-more.xml"
+customizations_entry_visible=false
+for attempt in $(seq 1 8); do
+  if grep -Fq 'Customizations' "$customizations_menu_xml"; then
+    customizations_entry_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+  dump_ui "/data/local/tmp/mila-customizations-menu-visible.xml" "$OUT/customizations-menu-visible.xml"
+  customizations_menu_xml="$OUT/customizations-menu-visible.xml"
+done
+if [[ "$customizations_entry_visible" != true ]]; then
+  echo "Customizations entry is missing from the toolbar browser-tools sheet."
+  exit 1
+fi
+tap_node "$customizations_menu_xml" desc "Customizations"
+wait_for_ui_text "Toolbar size" "customizations-screen"
+dump_ui "/data/local/tmp/mila-customizations.xml" "$OUT/customizations.xml"
+grep -q 'Customizations' "$OUT/customizations.xml"
+for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Back button" "Page identity icon" "Refresh button" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
+  customizations_found=false
+  for attempt in 1 2 3 4 5 6 7; do
+    dump_ui "/data/local/tmp/mila-customizations-visible.xml" "$OUT/customizations-visible.xml"
+    if grep -Fq "$customizations_label" "$OUT/customizations-visible.xml"; then
+      customizations_found=true
+      break
+    fi
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+    sleep 1
+  done
+  if [[ "$customizations_found" != true ]]; then
+    echo "Customizations is missing a functional control: $customizations_label"
+    exit 1
+  fi
+done
+if grep -Eq 'Search engine|Safe Browsing|Third-party cookies|Pop-up windows|Page text size' "$OUT/customizations.xml" "$OUT/customizations-visible.xml"; then
+  echo "Search/privacy/website controls leaked into Customizations."
+  exit 1
+fi
+
+# The palette is a Customizations feature. Verify the swatch is fully visible,
+# select Sage, and assert that the active palette and stored settings both change.
+for attempt in 1 2 3 4 5 6; do
+  adb shell input swipe "$((display_width / 2))" "$((display_height / 4))" "$((display_width / 2))" "$((display_height * 4 / 5))" 450
+  sleep 0.2
+done
+palette_visible=false
+for attempt in $(seq 1 10); do
+  dump_ui "/data/local/tmp/mila-customizations-palette.xml" "$OUT/customizations-palette.xml"
+  if python3 - "$OUT/customizations-palette.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+nodes = list(root.iter("node"))
+def bounds(node):
+    values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
+    return values if len(values) == 4 else None
+root_bounds = bounds(nodes[0]) if nodes else None
+target = next((n for n in nodes if n.attrib.get("content-desc") == "Palette Sage" and n.attrib.get("clickable") == "true"), None)
+target_bounds = bounds(target) if target is not None else None
+if not root_bounds or not target_bounds:
+    raise SystemExit(1)
+window_bottom = root_bounds[3]
+top, bottom = target_bounds[1], target_bounds[3]
+print(f"Sage swatch bounds: {target_bounds}; app window bottom: {window_bottom}")
+raise SystemExit(0 if top >= 220 and bottom <= window_bottom - 160 else 1)
+PY
+  then
+    palette_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+done
+if [[ "$palette_visible" != true ]]; then
+  echo "Sage palette swatch never became fully visible inside the Customizations scroll viewport."
+  exit 1
+fi
+tap_node "$OUT/customizations-palette.xml" desc "Palette Sage"
+sleep 1
+dump_ui "/data/local/tmp/mila-customizations-palette-selected.xml" "$OUT/customizations-palette-selected.xml"
+if ! python3 - "$OUT/customizations-palette-selected.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+raise SystemExit(0 if any(n.attrib.get("text", "").strip() == "Sage" for n in root.iter("node")) else 1)
+PY
+then
+  echo "Tapping Sage did not update the visible active-palette label."
+  exit 1
+fi
+dynamic_palette_saved=false
+for attempt in $(seq 1 20); do
+  preferences_state="$(read_browser_prefs || true)"
+  printf '%s\n' "$preferences_state" > "$OUT/customizations-palette-preferences.xml"
+  if grep -Eq 'name="dynamicPalette" value="true"' <<< "$preferences_state" &&
+     grep -Eq 'name="paletteIndex" value="1"' <<< "$preferences_state"; then
+    dynamic_palette_saved=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$dynamic_palette_saved" != true ]]; then
+  echo "Selecting Sage did not persist both dynamicPalette=true and paletteIndex=1."
+  echo "Final palette preferences captured in customizations-palette-preferences.xml."
+  exit 1
+fi
+
+# Verify the toolbar customization is live and Restore defaults resets both
+# visibility switches and density, not just the three icon toggles.
+for attempt in $(seq 1 8); do
+  dump_ui "/data/local/tmp/mila-customizations-toolbar.xml" "$OUT/customizations-toolbar.xml"
+  if grep -Fq 'Toolbar size' "$OUT/customizations-toolbar.xml"; then break; fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+done
+tap_node "$OUT/customizations-toolbar.xml" text "Toolbar size"
+wait_for_ui_text "Comfortable" "toolbar-density-choice"
+dump_ui "/data/local/tmp/mila-toolbar-density-choice.xml" "$OUT/toolbar-density-choice.xml"
+tap_node "$OUT/toolbar-density-choice.xml" text "Comfortable"
+toolbar_density_saved=false
+for attempt in $(seq 1 15); do
+  preferences_state="$(read_browser_prefs || true)"
+  if grep -Fq '<string name="toolbarDensity">Comfortable</string>' <<< "$preferences_state"; then
+    toolbar_density_saved=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$toolbar_density_saved" != true ]]; then
+  echo "Selecting Comfortable did not persist toolbarDensity."
+  exit 1
+fi
+# Returning from the choice sheet preserves the scroll offset, which can
+# leave the controls below the fold. Scroll the Customizations viewport until
+# the Refresh switch is actually visible before interacting with it.
+refresh_control_visible=false
+for attempt in $(seq 1 8); do
+  dump_ui "/data/local/tmp/mila-toolbar-density-active.xml" "$OUT/toolbar-density-active.xml"
+  if grep -Fq 'Refresh button' "$OUT/toolbar-density-active.xml"; then
+    refresh_control_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+done
+if [[ "$refresh_control_visible" != true ]]; then
+  echo "Refresh button customization never became visible in Customizations."
+  exit 1
+fi
+tap_node "$OUT/toolbar-density-active.xml" text "Refresh button"
+reload_hidden=false
+for attempt in $(seq 1 15); do
+  preferences_state="$(read_browser_prefs || true)"
+  if grep -Eq 'name="toolbarShowReload" value="false"' <<< "$preferences_state"; then
+    reload_hidden=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$reload_hidden" != true ]]; then
+  echo "Refresh button customization did not update the toolbar setting."
+  exit 1
+fi
+restore_action_visible=false
+for attempt in $(seq 1 8); do
+  dump_ui "/data/local/tmp/mila-toolbar-restore.xml" "$OUT/toolbar-restore.xml"
+  if grep -Fq 'Restore toolbar defaults' "$OUT/toolbar-restore.xml"; then
+    restore_action_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+done
+if [[ "$restore_action_visible" != true ]]; then
+  echo "Restore toolbar defaults action never became visible in Customizations."
+  exit 1
+fi
+tap_node "$OUT/toolbar-restore.xml" text "Restore toolbar defaults"
+toolbar_defaults_restored=false
+for attempt in $(seq 1 15); do
+  preferences_state="$(read_browser_prefs || true)"
+  if grep -Fq '<string name="toolbarDensity">Compact</string>' <<< "$preferences_state" &&
+     grep -Eq 'name="toolbarShowBack" value="true"' <<< "$preferences_state" &&
+     grep -Eq 'name="toolbarShowPageIcon" value="true"' <<< "$preferences_state" &&
+     grep -Eq 'name="toolbarShowReload" value="true"' <<< "$preferences_state"; then
+    toolbar_defaults_restored=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$toolbar_defaults_restored" != true ]]; then
+  echo "Restore toolbar defaults did not reset Compact density and all toolbar controls."
+  exit 1
+fi
+# Capture Customizations while that screen is still displayed.
+adb shell screencap -p /sdcard/mila-customizations.png
+adb pull /sdcard/mila-customizations.png "$OUT/customizations.png" >/dev/null
+assert_not_black_screen "$OUT/customizations.png" "Customizations"
+
+# One Back returns from Customizations to the still-live browser tab.
+# Verify the real page toolbar and keep the Activity open for the next tools check.
+adb shell input keyevent 4
+wait_for_ui_text "Address bar" "toolbar-defaults-home"
+dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="Refresh"' "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="Profiles"' "$OUT/toolbar-defaults-home.xml"
+
+# Do not send a second Back here: with no page history it correctly exits the
+# browser Activity. Open the tools sheet directly from the still-active page.
+# Settings is deliberately limited to browser behavior, privacy and search.
 open_more_menu "settings-entry"
 settings_menu_xml="$OUT/settings-entry-more.xml"
 settings_entry_visible=false
@@ -896,10 +1249,10 @@ if [[ "$settings_entry_visible" != true ]]; then
   exit 1
 fi
 tap_node "$settings_menu_xml" desc "Settings"
-sleep 2
+wait_for_ui_text "Search engine" "settings-screen"
 dump_ui "/data/local/tmp/mila-settings.xml" "$OUT/settings.xml"
 grep -q 'Settings' "$OUT/settings.xml"
-for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "JavaScript" "Pop-up windows" "Load images" "Page text size" "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Back button" "Page identity icon" "Refresh button"  "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
+for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "JavaScript" "Pop-up windows" "Load images" "Page text size"; do
   settings_found=false
   for attempt in 1 2 3 4 5 6 7; do
     dump_ui "/data/local/tmp/mila-settings-visible.xml" "$OUT/settings-visible.xml"
@@ -911,81 +1264,12 @@ for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "Jav
     sleep 1
   done
   if [[ "$settings_found" != true ]]; then
-    echo "Settings is missing a functional control: $settings_label"
+    echo "Settings is missing a browser/privacy control: $settings_label"
     exit 1
   fi
 done
-if grep -Eq 'Profile settings|User scripts|Downloads|Customizations' "$OUT/settings.xml" "$OUT/settings-visible.xml"; then
-  echo "Tools or the obsolete Customizations destination remain in Settings."
-  exit 1
-fi
-# Scroll to the palette row. A partially clipped accessibility node at the
-# bottom edge is not tappable evidence: require the complete Sage swatch to sit
-# comfortably inside the app window before attempting the selection.
-for attempt in 1 2 3 4 5 6; do
-  adb shell input swipe "$((display_width / 2))" "$((display_height / 4))" "$((display_width / 2))" "$((display_height * 4 / 5))" 450
-  sleep 0.2
-done
-palette_visible=false
-for attempt in $(seq 1 10); do
-  dump_ui "/data/local/tmp/mila-settings-palette.xml" "$OUT/settings-palette.xml"
-  if python3 - "$OUT/settings-palette.xml" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-nodes = list(root.iter("node"))
-def bounds(node):
-    values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
-    return values if len(values) == 4 else None
-root_bounds = bounds(nodes[0]) if nodes else None
-target = next((n for n in nodes if n.attrib.get("content-desc") == "Palette Sage" and n.attrib.get("clickable") == "true"), None)
-target_bounds = bounds(target) if target is not None else None
-if not root_bounds or not target_bounds:
-    raise SystemExit(1)
-window_bottom = root_bounds[3]
-top, bottom = target_bounds[1], target_bounds[3]
-print(f"Sage swatch bounds: {target_bounds}; app window bottom: {window_bottom}")
-# Keep a 160 px safety margin so the tap is not clipped by the scroll viewport,
-# navigation bar, or gesture area.
-raise SystemExit(0 if top >= 220 and bottom <= window_bottom - 160 else 1)
-PY
-  then
-    palette_visible=true
-    break
-  fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 1
-done
-if [[ "$palette_visible" != true ]]; then
-  echo "Sage palette swatch never became fully visible inside the Settings scroll viewport."
-  exit 1
-fi
-tap_node "$OUT/settings-palette.xml" desc "Palette Sage"
-sleep 1
-dump_ui "/data/local/tmp/mila-settings-palette-selected.xml" "$OUT/settings-palette-selected.xml"
-if ! python3 - "$OUT/settings-palette-selected.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-# The selected palette name is a visible text label below the swatch row.
-raise SystemExit(0 if any(n.attrib.get("text", "").strip() == "Sage" for n in root.iter("node")) else 1)
-PY
-then
-  echo "Tapping Sage did not update the visible active-palette label."
-  exit 1
-fi
-dynamic_palette_saved=false
-for attempt in $(seq 1 20); do
-  preferences_state="$(read_browser_prefs || true)"
-  printf '%s\n' "$preferences_state" > "$OUT/settings-palette-preferences.xml"
-  if grep -Eq 'name="dynamicPalette" value="true"' <<< "$preferences_state" &&
-     grep -Eq 'name="paletteIndex" value="1"' <<< "$preferences_state"; then
-    dynamic_palette_saved=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$dynamic_palette_saved" != true ]]; then
-  echo "Selecting Sage did not persist both dynamicPalette=true and paletteIndex=1."
-  echo "Final palette preferences captured in settings-palette-preferences.xml."
+if grep -Eq 'Dark appearance|Dynamic palette|Accent strength|Toolbar size|Tab previews|Confirm closing tabs' "$OUT/settings.xml" "$OUT/settings-visible.xml"; then
+  echo "Appearance/toolbar/layout controls leaked into Settings."
   exit 1
 fi
 adb shell screencap -p /sdcard/mila-settings.png
@@ -993,6 +1277,7 @@ adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
 assert_not_black_screen "$OUT/settings.png" "Settings"
 adb shell input keyevent 4
 sleep 1
+
 open_more_menu "scripts-from-menu"
 scripts_menu_xml="$OUT/scripts-from-menu-more.xml"
 scripts_menu_visible=false
@@ -1010,6 +1295,7 @@ if [[ "$scripts_menu_visible" != true ]]; then
   echo "User scripts action is missing from the toolbar browser-tools sheet."
   exit 1
 fi
+
 echo "[7/10] Verify User Script write/editor screen"
 tap_node "$scripts_menu_xml" desc "User scripts"
 sleep 2
@@ -1204,10 +1490,11 @@ type_text_in_chunks 'http://127.0.0.1:8765/storage-check.html'
 adb shell input keyevent 66
 wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "private-storage"
 
-# The private process uses the same More bottom sheet for shared downloads.
+# Private Mode has a separate in-memory Downloads queue. It must not see
+# the existing Personal DownloadManager entry.
 open_more_menu "private-download-menu"
 if ! grep -Fq 'content-desc="Downloads"' "$OUT/private-download-menu-more.xml"; then
-  echo "Private Mode More menu does not expose the shared Downloads destination."
+  echo "Private Mode More menu does not expose Downloads."
   exit 1
 fi
 if grep -Eq 'content-desc="Bookmarks"|content-desc="History"|text="Personal"' "$OUT/private-download-menu-more.xml"; then
@@ -1217,8 +1504,16 @@ fi
 tap_node "$OUT/private-download-menu-more.xml" desc "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-private-downloads.xml" "$OUT/private-downloads.xml"
-grep -q 'mila-download-test.txt' "$OUT/private-downloads.xml" || {
-  echo "Private Mode cannot see the Personal profile's app-wide download queue."
+grep -Fq 'Private session only' "$OUT/private-downloads.xml" || {
+  echo "Private Downloads screen does not identify its session-only scope."
+  exit 1
+}
+if grep -q 'mila-download-test.txt' "$OUT/private-downloads.xml"; then
+  echo "Private Mode exposed a Personal-profile DownloadManager entry."
+  exit 1
+fi
+grep -q 'No downloads' "$OUT/private-downloads.xml" || {
+  echo "A new private session should start with an empty in-memory Downloads queue."
   exit 1
 }
 tap_node "$OUT/private-downloads.xml" desc "Back"
@@ -1272,18 +1567,27 @@ grep -q 'PrivateBrowserActivity' <<< "$private_top"
 # non-exported activity and navigate via the Private Tabs/New Tab UI.
 open_private_new_tab_url 'http://127.0.0.1:8765/storage-set.html' "private-session-seed" "PERSONAL_STORAGE_READY"
 open_private_new_tab_url 'http://127.0.0.1:8765/private-service-worker-register.html' "private-service-worker-register" "PRIVATE_SW_READY"
-# Download another fixture from the same private process, then verify its record
-# remains visible to Personal after the private process is closed.
-echo "Verify Private Mode downloads join the same persistent system queue"
+# A private download must be visible only in the private process queue and
+# stored only in the private cache directory. It must not alter DownloadManager.
+echo "Verify Private Mode downloads remain ephemeral and session-local"
 open_private_new_tab_url 'http://127.0.0.1:8765/download-target.html' "private-download-fixture" "DOWNLOAD_FIXTURE_READY"
 dump_ui /sdcard/mila-private-download-target.xml "$OUT/private-download-target.xml"
 tap_node "$OUT/private-download-target.xml" text "DOWNLOAD_FIXTURE"
 wait_for_ui_text "mila-download-test.txt" "private-download-created"
+# DownloadListener switches to the Downloads screen when the private transfer starts.
 dump_ui /sdcard/mila-private-downloads-created.xml "$OUT/private-downloads-created.xml"
+grep -Fq 'Private session only' "$OUT/private-downloads-created.xml" || {
+  echo "The private download opened a non-private Downloads queue."
+  exit 1
+}
 private_download_count="$(grep -o 'mila-download-test.txt' "$OUT/private-downloads-created.xml" | wc -l | tr -d ' ')"
-if (( private_download_count < 2 )); then
-  echo "Private Mode did not add a second record to the shared DownloadManager queue."
-  echo "Visible matching records: $private_download_count"
+if (( private_download_count != 1 )); then
+  echo "Expected exactly one private-only download record; found $private_download_count."
+  exit 1
+fi
+private_cache_count="$(adb shell run-as com.milagro.browser sh -c 'find cache/mila-private-downloads -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+if (( private_cache_count != 1 )); then
+  echo "Expected one file in the private cache; found $private_cache_count."
   exit 1
 fi
 tap_node "$OUT/private-downloads-created.xml" desc "Back"
@@ -1294,16 +1598,21 @@ sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'After explicit private close: %s\n' "$owner_top"
 grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
+private_cache_after_close="$(adb shell run-as com.milagro.browser sh -c 'find cache/mila-private-downloads -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+if (( private_cache_after_close != 0 )); then
+  echo "Private download files remained after the session closed: $private_cache_after_close"
+  exit 1
+fi
 
-# The main process must still see both the Personal and private-session records.
+# Personal must still see exactly its original OS-managed download, not the private file.
 open_more_menu "private-personal-download-menu"
 tap_node "$OUT/private-personal-download-menu-more.xml" desc "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-personal-downloads-after-private.xml" "$OUT/personal-downloads-after-private.xml"
 personal_download_count="$(grep -o 'mila-download-test.txt' "$OUT/personal-downloads-after-private.xml" | wc -l | tr -d ' ')"
 echo "Personal sees $personal_download_count shared download records after Private Mode closes."
-if (( personal_download_count < 2 )); then
-  echo "Personal cannot see both records after the private process closes."
+if (( personal_download_count != 1 )); then
+  echo "Private downloads leaked into the Personal DownloadManager queue."
   echo "Visible matching records: $personal_download_count"
   exit 1
 fi
@@ -1339,28 +1648,31 @@ if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser';
   exit 1
 fi
 {
-  echo "# Mila Browse v0.46.0 Android emulator smoke tests"
+  echo "# Mila Browse v0.47.0 Android emulator smoke tests"
   echo
   echo "- Debug APK install via Android PackageManager: passed"
   echo "- New Tab logo/header with search below brand: passed"
   echo "- Search and keyboard submission loaded visible local WebView HTML content: passed"
   echo "- The focused WebView contenteditable composer remained in the visible viewport with the software keyboard open: passed"
   echo "- The WebView contenteditable composer accepted typed text with the software keyboard open: passed"
+  echo "- Closing the IME restored the WebView visual viewport to its original height: passed"
+  echo "- The WebView visual viewport and page surface remained stable for five minutes after IME dismissal; no delayed stale keyboard-sized layout: passed"
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
   COLD_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-init.txt" 2>/dev/null | tail -n 1)"
   WARM_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-warm.txt" 2>/dev/null | tail -n 1)"
   echo "- First address-editor keyboard activation: ${COLD_ADDRESS_KEYBOARD_MS:-not captured}ms (limit 6500ms)"
   echo "- Warm keyboard re-open on the same address editor: ${WARM_ADDRESS_KEYBOARD_MS:-not captured}ms (limit 5000ms)"
   echo "- Profile icon opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
-  echo "- Settings provides the single appearance, palette and toolbar customization destination: passed"
+  echo "- Customizations contains appearance, palettes, toolbar and browser-layout controls: passed"
+  echo "- Settings contains search, privacy and website-content controls only: passed"
   echo "- Switching profiles and tabs preserved their existing WebViews: passed"
   echo "- Tools exposes User Scripts separately from Settings: passed"
   echo "- User script creation, save and actual execution on the fixture page: passed"
-  echo "- Browser downloads used the Android DownloadManager queue in the Personal/profile contexts available on this emulator: passed"
+  echo "- Personal/profile downloads used the shared Android DownloadManager queue: passed"
   if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
-    echo "- Downloads used the same Android DownloadManager queue across Personal and Private Mode processes: passed"
-    echo "- Personal-profile downloads were visible from Private Mode: passed"
-    echo "- A download started in Private Mode remained visible after the private process closed: passed"
+    echo "- Private Mode used a session-only in-memory Downloads queue, isolated from Personal: passed"
+    echo "- Private download files were removed from the private cache when the session closed: passed"
+    echo "- Private downloads never appeared in the Personal DownloadManager queue: passed"
     echo "- Private Mode service-worker registrations and Cache Storage were absent after session re-entry: passed"
   else
     echo "- Private Mode failed closed because this WebView does not support complete website-data deletion, including service workers."
@@ -1384,10 +1696,10 @@ fi
     echo "- Website cookies and storage seeded in one private session were absent on the next private-session entry: passed"
     echo "- Personal-profile cookie/localStorage seed was absent in Private Mode: passed"
     echo "- Personal-profile cookie/localStorage remained intact after Private Mode: passed"
-    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, popup, userscript, private page and return."
+    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Customizations, popup, userscript, private page and return."
   else
     echo "- Private Mode was not started; the provider capability check blocked WebView creation."
-    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, popup and userscript."
+    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Customizations, popup and userscript."
   fi
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
