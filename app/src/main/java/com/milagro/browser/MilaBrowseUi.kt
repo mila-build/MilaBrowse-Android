@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -230,14 +232,14 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
         ) {
-            // Keep the browser and all of its WebViews mounted behind every browser
-            // tool screen. The same IME-aware root also resizes the live WebView host
-            // when a website or the address editor opens the Android keyboard.
+            // WebView/Chromium owns the web page's IME visual viewport. Do not
+            // apply safeDrawing here: safeDrawing includes the keyboard (IME), which
+            // would resize this shared host as well as WebView's own page viewport.
+            // Only native system bars and cutouts are padded at the browser root.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .imePadding()
+                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
             ) {
                 BrowserScreen(controller)
                 if (controller.screen != MilaScreen.BROWSER) {
@@ -382,6 +384,9 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
     Column(
         modifier = modifier
             .fillMaxSize()
+            // New Tab's native Compose search field needs IME room. This inset is
+            // deliberately local so it never changes the persistent WebView host.
+            .imePadding()
             .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
