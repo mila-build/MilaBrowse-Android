@@ -1,6 +1,8 @@
 package com.milagro.browser
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrowserSettingsTest {
@@ -17,6 +19,17 @@ class BrowserSettingsTest {
     fun popupWindowsFollowTheUserSettingEvenForScriptCreatedWindows() {
         assertEquals(true, shouldAllowPopupWindows(true))
         assertEquals(false, shouldAllowPopupWindows(false))
+    }
+
+    @Test
+    fun clickedTargetBlankLinksOpenEvenWhenAutomaticPopupsAreDisabled() {
+        assertTrue(shouldOpenWindowInNewTab(popupsEnabled = false, isUserGesture = true))
+    }
+
+    @Test
+    fun scriptCreatedWindowsStillRespectTheAutomaticPopupSetting() {
+        assertTrue(shouldOpenWindowInNewTab(popupsEnabled = true, isUserGesture = false))
+        assertFalse(shouldOpenWindowInNewTab(popupsEnabled = false, isUserGesture = false))
     }
 
     @Test
