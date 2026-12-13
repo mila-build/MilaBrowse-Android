@@ -1,9 +1,9 @@
 package com.milagro.browser
 
 import android.util.Log
-import android.webkit.WebView
-import androidx.compose.foundation.layout.WindowInsets
 import android.widget.FrameLayout
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.union
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -12,7 +12,6 @@ import androidx.core.view.WindowInsetsCompat
  * One coordinated policy chooses one IME viewport owner per installed provider.
  * WebView M139+ handles the page visual viewport from IME insets; older providers
  * use the root Compose safeDrawing fallback. System bars and cutouts remain native.
- * Older providers need the native Compose viewport to resize instead.
  *
  * Every page lives in one FrameLayout, so clear the native-owned dimensions once
  * at that shared boundary before Android dispatches insets to any WebView. Never
@@ -45,9 +44,14 @@ internal object BrowserViewportInsets {
         debugLogging: Boolean,
         webViewOwnsImeViewport: Boolean
     ) {
+        val imeOwnedByNative = if (webViewOwnsImeViewport) {
+            0
+        } else {
+            WindowInsetsCompat.Type.ime()
+        }
         val nativeOwnedTypes = WindowInsetsCompat.Type.systemBars() or
             WindowInsetsCompat.Type.displayCutout() or
-            if (webViewOwnsImeViewport) 0 else WindowInsetsCompat.Type.ime()
+            imeOwnedByNative
 
         ViewCompat.setOnApplyWindowInsetsListener(host) { view, received ->
             val delivered = WindowInsetsCompat.Builder(received)
