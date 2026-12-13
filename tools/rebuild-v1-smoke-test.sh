@@ -546,11 +546,12 @@ grep -Fq 'content-desc="Delete profile"' "$OUT/browser-tools-sheet-profile-menu.
 grep -Fq 'content-desc="More tools"' "$OUT/browser-tools-sheet-profile-menu.xml"
 python3 - "$OUT/browser-tools-sheet-profile-menu.xml" <<'PY'
 import sys, re, xml.etree.ElementTree as ET
-root=ET.parse(sys.argv[1]).getroot()
-root_bounds=list(map(int,re.findall(r"-?\d+",root.attrib.get("bounds",""))))
-edit=next((n for n in root.iter("node") if n.attrib.get("content-desc")=="Edit profile"),None)
+hierarchy=ET.parse(sys.argv[1]).getroot()
+root_node=next(iter(hierarchy.findall("node")),None)
+root_bounds=list(map(int,re.findall(r"-?\d+",root_node.attrib.get("bounds","") if root_node is not None else "")))
+edit=next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")=="Edit profile"),None)
 if len(root_bounds)!=4 or edit is None:
-    raise SystemExit("Profiles sheet header bounds were not found.")
+    raise SystemExit("Profiles sheet root or header bounds were not found in the UI hierarchy.")
 bounds=list(map(int,re.findall(r"-?\d+",edit.attrib.get("bounds",""))))
 if len(bounds)!=4 or bounds[1] <= root_bounds[3] * 0.25:
     raise SystemExit(f"Profiles sheet is expanded too far instead of wrapping its one-row tab grid: edit={bounds}, screen={root_bounds}")
