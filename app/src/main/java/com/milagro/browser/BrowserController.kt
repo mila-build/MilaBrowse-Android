@@ -175,8 +175,24 @@ class BrowserController(
      * Release a website editor before focus moves to a native Compose editor.
      * The platform IME is dismissed by the normal focus/InputConnection lifecycle.
      */
+    private fun releaseWebViewEditor(view: WebView?) {
+        if (view == null) return
+        // Clear the page's active editable element once when focus explicitly moves
+        // into Mila's native UI. This is not a viewport/resize shim: it runs only on
+        // a user-initiated handoff, so the page receives a normal DOM blur event.
+        runCatching {
+            view.evaluateJavascript(
+                "(function(){var e=document.activeElement;" +
+                    "if(e&&(e.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/i.test(e.tagName))&&" +
+                    "typeof e.blur==='function'){e.blur();}})();",
+                null
+            )
+        }
+        if (view.hasFocus()) view.clearFocus()
+    }
+
     fun clearActiveWebViewFocus() {
-        currentWebView?.takeIf { it.hasFocus() }?.clearFocus()
+        releaseWebViewEditor(currentWebView)
     }
 
     init {
@@ -255,6 +271,7 @@ class BrowserController(
 
     fun openPrivateMode() {
         if (privateMode) return
+        clearActiveWebViewFocus()
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) {
             toastText = "Private mode needs Android 9 or newer for isolated WebView storage"
             return
@@ -520,6 +537,7 @@ class BrowserController(
         options: List<String>,
         onSelect: (String) -> Unit
     ) {
+        clearActiveWebViewFocus()
         settingChoiceTitle = title
         settingChoiceCurrent = current
         settingChoiceOptions.clear()
@@ -636,6 +654,7 @@ class BrowserController(
     }
 
     fun navigate(input: String) {
+        clearActiveWebViewFocus()
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return
         val target = normalizeAddress(trimmed)
@@ -653,6 +672,7 @@ class BrowserController(
     }
 
     fun reload() {
+        clearActiveWebViewFocus()
         val tab = activeTab ?: return
         val view = webViews[tab.id]
         if (view != null) {
@@ -673,6 +693,7 @@ class BrowserController(
     }
 
     fun goBack(): Boolean {
+        clearActiveWebViewFocus()
         val view = currentWebView ?: return false
         if (!view.canGoBack()) return false
         view.goBack()
@@ -680,6 +701,7 @@ class BrowserController(
     }
 
     fun goForward(): Boolean {
+        clearActiveWebViewFocus()
         val view = currentWebView ?: return false
         if (!view.canGoForward()) return false
         view.goForward()
@@ -1326,6 +1348,7 @@ class BrowserController(
     }
 
     fun openScriptEditor(item: MilaUserScript?) {
+        clearActiveWebViewFocus()
         scriptEditorId = item?.id
         isScriptEditorOpen = true
         scriptDraftName = item?.name.orEmpty()
@@ -1481,6 +1504,7 @@ class BrowserController(
             requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) -> "Camera"
             else -> "Microphone"
         }
+        releaseWebViewEditor(webViews[tabId])
         sheet = MilaSheet.SITE_PERMISSION
     }
 
@@ -1500,6 +1524,7 @@ class BrowserController(
             android.Manifest.permission.ACCESS_COARSE_LOCATION
         )
         pendingPermissionDescription = "Location"
+        releaseWebViewEditor(webViews[tabId])
         sheet = MilaSheet.SITE_PERMISSION
     }
 
@@ -1696,6 +1721,7 @@ class BrowserController(
             if (downloads.none { it.id == id }) {
                 downloads.add(0, MilaDownload(id, name, url, "Queued"))
             }
+            clearActiveWebViewFocus()
             screen = MilaScreen.DOWNLOADS
         } catch (_: Throwable) { toastText = "Download couldn't start" }
     }
@@ -1735,6 +1761,7 @@ class BrowserController(
         val destination = File(directory, UUID.randomUUID().toString() + "-" + name)
         privateDownloadFiles[id] = destination
         downloads.add(0, MilaDownload(id, name, url, "Downloading"))
+        clearActiveWebViewFocus()
         screen = MilaScreen.DOWNLOADS
 
         privateDownloadJobs[id] = ioScope.launch {
