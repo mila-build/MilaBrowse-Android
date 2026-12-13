@@ -1587,6 +1587,10 @@ class BrowserController(
         disposition: String?,
         mimeType: String?
     ) {
+        if (privateMode) {
+            startPrivateDownload(tabId, url, userAgent, mimeType)
+            return
+        }
         try {
             val name = safeDownloadFileName(Uri.parse(url).lastPathSegment)
             val storedFileName = UUID.randomUUID().toString() + "-" + name
@@ -1615,7 +1619,173 @@ class BrowserController(
         } catch (_: Throwable) { toastText = "Download couldn't start" }
     }
 
+    private fun privateDownloadDirectory(): File =
+        File(activity.cacheDir, "mila-private-downloads")
+
+    /** Removes session-only downloads and aborts any in-flight private transfer. */
+    private fun clearPrivateDownloadStorage() {
+        privateDownloadJobs.values.toList().forEach { it.cancel() }
+        privateDownloadJobs.clear()
+        privateDownloadConnections.values.toList().forEach { connection ->
+            try { connection.disconnect() } catch (_: Throwable) { }
+        }
+        privateDownloadConnections.clear()
+        privateDownloadFiles.clear()
+        privateDownloadMimeTypes.clear()
+        privateDownloadDirectory().deleteRecursively()
+    }
+
+    private fun startPrivateDownload(
+        tabId: String,
+        url: String,
+        userAgent: String?,
+        mimeType: String?
+    ) {
+        if (!isHttpOrHttpsUrl(url)) {
+            toastText = "Private downloads support HTTP and HTTPS links only"
+            return
+        }
+        val name = safeDownloadFileName(Uri.parse(url).lastPathSegment)
+        val directory = privateDownloadDirectory()
+        if (!directory.exists() && !directory.mkdirs()) {
+            toastText = "Private download storage is unavailable"
+            return
+        }
+        val id = nextPrivateDownloadId--
+        val destination = File(directory, UUID.randomUUID().toString() + "-" + name)
+        privateDownloadFiles[id] = destination
+        downloads.add(0, MilaDownload(id, name, url, "Downloading"))
+        screen = MilaScreen.DOWNLOADS
+
+        privateDownloadJobs[id] = ioScope.launch {
+            try {
+                val resolvedMimeType = downloadPrivateFile(
+                    id = id,
+                    url = url,
+                    userAgent = userAgent,
+                    fallbackMimeType = mimeType,
+                    destination = destination
+                )
+                withContext(Dispatchers.Main) {
+                    privateDownloadJobs.remove(id)
+                    val index = downloads.indexOfFirst { it.id == id }
+                    if (index >= 0) {
+                        privateDownloadMimeTypes[id] = resolvedMimeType
+                        downloads[index] = downloads[index].copy(status = "Complete")
+                    } else {
+                        privateDownloadFiles.remove(id)?.delete()
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                destination.delete()
+                throw cancelled
+            } catch (_: Throwable) {
+                destination.delete()
+                withContext(Dispatchers.Main) {
+                    privateDownloadJobs.remove(id)
+                    privateDownloadMimeTypes.remove(id)
+                    val index = downloads.indexOfFirst { it.id == id }
+                    if (index >= 0) downloads[index] = downloads[index].copy(status = "Failed")
+                    toastText = "Private download failed"
+                }
+            }
+        }
+    }
+
+    /**
+     * A private download is fetched inside the :private process, with that process's
+     * WebView cookie jar. Redirects are followed manually so credentials are read
+     * for each destination URL rather than forwarding a copied Cookie header.
+     */
+    private fun downloadPrivateFile(
+        id: Long,
+        url: String,
+        userAgent: String?,
+        fallbackMimeType: String?,
+        destination: File
+    ): String {
+        var currentUrl = URL(url)
+        for (redirectCount in 0..5) {
+            val scheme = currentUrl.protocol.lowercase()
+            if (scheme != "http" && scheme != "https") {
+                throw IOException("Unsupported private download redirect")
+            }
+            val connection = currentUrl.openConnection() as? HttpURLConnection
+                ?: throw IOException("Unsupported download connection")
+            privateDownloadConnections[id] = connection
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 60_000
+                connection.setRequestProperty("Accept", "*/*")
+                if (!userAgent.isNullOrBlank()) {
+                    connection.setRequestProperty("User-Agent", userAgent)
+                }
+                val cookies = CookieManager.getInstance().getCookie(currentUrl.toExternalForm())
+                if (!cookies.isNullOrBlank()) {
+                    connection.setRequestProperty("Cookie", cookies)
+                }
+
+                val responseCode = connection.responseCode
+                if (responseCode in 300..399) {
+                    val location = connection.getHeaderField("Location")
+                        ?: throw IOException("Private download redirect has no destination")
+                    currentUrl = URL(currentUrl, location)
+                    continue
+                }
+                if (responseCode !in 200..299) {
+                    throw IOException("Private download server returned HTTP $responseCode")
+                }
+
+                val responseMimeType = connection.contentType
+                    ?.substringBefore(';')
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                connection.inputStream.use { input ->
+                    FileOutputStream(destination).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                return responseMimeType
+                    ?: fallbackMimeType?.takeIf { it.isNotBlank() }
+                    ?: URLConnection.guessContentTypeFromName(destination.name)
+                    ?: "*/*"
+            } finally {
+                privateDownloadConnections.remove(id, connection)
+                connection.disconnect()
+            }
+        }
+        throw IOException("Private download exceeded the redirect limit")
+    }
+
     fun openDownload(item: MilaDownload) {
+        if (privateMode) {
+            val file = privateDownloadFiles[item.id]
+            if (item.status != "Complete" || file == null || !file.isFile) {
+                toastText = "Private download isn't complete yet"
+                return
+            }
+            try {
+                val fileUri = FileProvider.getUriForFile(
+                    activity,
+                    "${activity.packageName}.private-downloads",
+                    file
+                )
+                val mimeType = privateDownloadMimeTypes[item.id]
+                    ?: URLConnection.guessContentTypeFromName(file.name)
+                    ?: "*/*"
+                activity.startActivity(
+                    Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(fileUri, mimeType)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                )
+            } catch (_: ActivityNotFoundException) {
+                toastText = "No app can open this file"
+            } catch (_: Throwable) {
+                toastText = "This private download couldn't be opened"
+            }
+            return
+        }
         try {
             val manager = downloadManager
             val fileUri = manager.getUriForDownloadedFile(item.id)
@@ -1637,6 +1807,17 @@ class BrowserController(
     }
 
     fun removeDownload(item: MilaDownload) {
+        if (privateMode) {
+            privateDownloadJobs.remove(item.id)?.cancel()
+            privateDownloadConnections.remove(item.id)?.let {
+                try { it.disconnect() } catch (_: Throwable) { }
+            }
+            privateDownloadFiles.remove(item.id)?.delete()
+            privateDownloadMimeTypes.remove(item.id)
+            downloads.removeAll { it.id == item.id }
+            toastText = "Private download removed"
+            return
+        }
         try {
             downloadManager.remove(item.id)
             refreshDownloadsFromSystem()
@@ -1719,6 +1900,7 @@ class BrowserController(
 
     /** Read the one OS-managed queue for every Mila profile and both app processes. */
     private fun refreshDownloadsFromSystem() {
+        if (privateMode) return
         try {
             val rows = mutableListOf<Pair<Long, MilaDownload>>()
             downloadManager.query(DownloadManager.Query())?.use { cursor ->
