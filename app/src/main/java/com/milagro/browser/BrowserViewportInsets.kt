@@ -25,9 +25,10 @@ internal object BrowserViewportInsets {
     private const val WEBVIEW_IME_RESIZE_MILESTONE = 139
 
     fun supportsNativeImeViewport(versionName: String?): Boolean {
-        val majorVersion = versionName
-            ?.substringBefore('.')
-            ?.toIntOrNull()
+        val providerVersion = versionName?.trim()
+            ?.takeIf { it.contains('.') }
+            ?: return false
+        val majorVersion = providerVersion.substringBefore('.').toIntOrNull()
             ?: return false
         return majorVersion >= WEBVIEW_IME_RESIZE_MILESTONE
     }
