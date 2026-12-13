@@ -709,8 +709,14 @@ echo "[5/10] Verify profile and tab switching preserve live pages"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/tab-live-target.html' >/dev/null
 wait_for_saved_url "tab-live-target.html" "tab-live-target"
 wait_for_ui_text "TAB_STATE_" "tab-live-target"
+wait_for_ui_text "TAB_BACKGROUND_TICK_" "tab-live-background-marker"
 dump_ui "/data/local/tmp/mila-tab-live-initial.xml" "$OUT/tab-live-initial.xml"
 live_tab_state="$(grep -o 'TAB_STATE_[0-9][0-9]*' "$OUT/tab-live-initial.xml" | head -n 1)"
+live_tab_initial_tick="$(grep -o 'TAB_BACKGROUND_TICK_[0-9][0-9]*' "$OUT/tab-live-initial.xml" | head -n 1 | sed 's/.*_//')"
+if [[ -z "$live_tab_initial_tick" ]]; then
+  echo "The live-tab fixture did not expose its initial background timer value."
+  exit 1
+fi
 if [[ -z "$live_tab_state" ]]; then
   echo "Tab live-state fixture did not expose its state token."
   exit 1
@@ -765,8 +771,9 @@ grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
   echo "Switching back to a tab recreated its WebView or reloaded its document."
   exit 1
 }
-if ! grep -Eq 'TAB_BACKGROUND_TICK_[1-9][0-9]*' "$OUT/tab-live-restored.xml"; then
-  echo "The inactive tab did not continue running its background page timer."
+live_tab_restored_tick="$(grep -o 'TAB_BACKGROUND_TICK_[0-9][0-9]*' "$OUT/tab-live-restored.xml" | head -n 1 | sed 's/.*_//')"
+if [[ -z "$live_tab_restored_tick" ]] || (( live_tab_restored_tick <= live_tab_initial_tick )); then
+  echo "The inactive tab timer did not advance: before=$live_tab_initial_tick after=${live_tab_restored_tick:-missing}."
   exit 1
 fi
 open_tabs_from_toolbar "tabs-final"
