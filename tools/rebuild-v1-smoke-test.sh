@@ -615,13 +615,13 @@ display_height="${display_size#*x}"
 # Read the live Back-to-profiles row position from the accessibility tree and
 # calculate the actual drag-handle center. A fixed percentage can land above
 # this shorter sheet on API 35 and touch only the dimmed scrim.
-tools_handle_y="$(python3 - "$OUT/browser-tools-actions.xml" "$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\\r')" <<'PY'
+tools_handle_y="$(python3 - "$OUT/browser-tools-actions.xml" "$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\r')" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
 node=next((n for n in root.iter("node") if n.attrib.get("content-desc")=="Back to profiles"),None)
 if node is None:
     raise SystemExit("The visible Tools sheet has no Back to profiles control.")
-bounds=list(map(int,re.findall(r"-?\\d+",node.attrib.get("bounds",""))))
+bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
 if len(bounds)!=4:
     raise SystemExit("Could not read the Back to profiles control bounds.")
 density=float(sys.argv[2]) if len(sys.argv)>2 and sys.argv[2] else 160.0
