@@ -138,6 +138,9 @@
           mark("COMPOSER_TEXT_ACCEPTED");
         }
       });
+      composer.addEventListener("blur", () => {
+        mark("COMPOSER_BLURRED");
+      });
 
       composer.addEventListener("focus", () => {
         window.setTimeout(checkVisibility, 120);
