@@ -1216,6 +1216,12 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                 }
             }
             if (!controller.privateMode) {
+                item(key = "tool-bookmark-page") {
+                    ToolIconAction("Bookmark page", Icons.Default.Bookmark) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.addBookmark()
+                    }
+                }
                 item(key = "tool-bookmarks") {
                     ToolIconAction("Bookmarks", Icons.Default.Bookmark) {
                         controller.sheet = MilaSheet.NONE
@@ -1312,7 +1318,7 @@ private fun ToolIconAction(
 private fun ProfilesSheet(controller: BrowserController) {
     var deleteConfirmation by remember { mutableStateOf<BrowserProfile?>(null) }
     val activeProfile = controller.activeProfile
-    val profileTabs = controller.tabsForProfile(controller.activeProfileId)
+    val profileTabs = controller.tabsForCurrentProfile()
 
     Column(
         Modifier
@@ -1574,7 +1580,10 @@ private fun FindSheet(controller: BrowserController) {
         Text("Find in page", fontWeight = FontWeight.SemiBold, fontSize = 21.sp)
         OutlinedTextField(
             value = query,
-            onValueChange = { query = it; controller.findOnPage(it) },
+            onValueChange = {
+                query = it
+                if (it.isBlank()) controller.clearFind() else controller.findOnPage(it)
+            },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text("Text to find") }
