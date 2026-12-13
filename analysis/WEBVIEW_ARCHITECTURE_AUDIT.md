@@ -39,14 +39,21 @@ WebView providers from M139 onward can also resize the page visual viewport from
 - Activity window configuration owns edge-to-edge and `adjustResize`; the Compose root owns one native safe-area/IME resize; `obtainWebView()` removes those already-handled insets before they reach each Chromium surface.
 - The identified defect was allowing the IME to be applied both to the Compose host and independently by WebView. The new inset boundary makes the parent the single owner and applies the same listener to normal tabs and popup tabs through the common WebView factory.
 
-## 6. Scope and remaining architecture debt
+## 6. Settings ownership and customization
+
+- Settings contains search-provider selection, privacy/security, website behavior and About information.
+- Customizations contains appearance, dynamic palettes, accent strength, toolbar controls and browser-layout preferences.
+- The shared tools sheet routes to each destination independently; Profiles remain in the Profiles bottom sheet rather than a Settings category.
+- Current-page bookmarking is exposed from the same tools sheet and writes to the active non-private profile's bookmark store.
+
+## 7. Scope and remaining architecture debt
 
 The audit did not replace functioning tabs, profile stores, permission flows or popup routing. The codebase still has large coordinator/UI files (`BrowserController.kt` and `MilaBrowseUi.kt`). A later modularization should extract cohesive services (tab/session lifecycle, profile storage, navigation/popup routing, site permission, download handling, persisted state and shared overlay UI) behind stable interfaces, with regression coverage before moving each responsibility. Splitting those files wholesale in the same fix would introduce broad lifecycle risk without being necessary to remove the keyboard-resize conflict.
 
-## 7. APK decompilation evidence
+## 8. APK decompilation evidence
 
 The v0.46.0 release APK is checked by SHA-256 before analysis. The accompanying CI forensic workflow uses Apktool to decode the manifest/resources/smali and JADX to reconstruct Java-like source from every DEX file, then searches for IME, viewport, delayed callbacks, JavaScript injection, WebView and popup hooks. Decompiled Java is not original Kotlin source; conclusions are checked against the maintained Gradle/Kotlin source tree.
 
-## 8. Regression acceptance
+## 9. Regression acceptance
 
 The Android emulator test opens a real in-page contenteditable composer, verifies it is visible while the Android keyboard is open, types into it, dismisses the IME, verifies the viewport returns to its original size, then keeps the same page foregrounded for five minutes. A later viewport jump or failure to reach the five-minute stable marker fails the test. The same test suite continues checking page rendering, tabs, profiles, user scripts, pop-ups and navigation on API 29 and API 35.
