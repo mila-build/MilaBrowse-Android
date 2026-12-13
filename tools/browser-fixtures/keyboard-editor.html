@@ -146,12 +146,17 @@
         window.setTimeout(checkVisibility, 900);
       });
 
+      const refreshViewport = () => {
+        checkViewportStability();
+        checkVisibility();
+      };
+
       if (window.visualViewport) {
-        window.visualViewport.addEventListener("resize", checkViewportStability);
+        window.visualViewport.addEventListener("resize", refreshViewport);
         window.visualViewport.addEventListener("scroll", checkVisibility);
       }
-      window.addEventListener("resize", checkViewportStability);
-      window.setInterval(checkViewportStability, 500);
+      window.addEventListener("resize", refreshViewport);
+      window.setInterval(refreshViewport, 500);
 
     })();
   </script>
