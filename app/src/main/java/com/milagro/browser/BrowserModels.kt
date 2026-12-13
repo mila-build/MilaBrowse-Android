@@ -103,7 +103,6 @@ enum class MilaScreen {
 
 enum class MilaSheet {
     NONE,
-    BROWSER_MENU,
     PROFILE_TABS,
     PROFILE_TOOLS,
     PROFILE_DELETE,
