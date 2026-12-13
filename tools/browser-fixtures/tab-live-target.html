@@ -19,6 +19,11 @@
       let ticks = 0;
       state.textContent = token;
       document.title = token;
+      // Exercise an SPA-style address change without a document reload. Tab restoration
+      // must preserve this exact document and its running timer when the toolbar is rebound.
+      window.setTimeout(() => {
+        history.replaceState({ milaLive: token }, "", location.pathname + "?live=" + encodeURIComponent(token));
+      }, 700);
       window.setInterval(() => {
         ticks += 1;
         background.textContent = "TAB_BACKGROUND_TICK_" + ticks;
