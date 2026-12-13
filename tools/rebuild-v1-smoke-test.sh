@@ -1321,10 +1321,11 @@ type_text_in_chunks 'http://127.0.0.1:8765/storage-check.html'
 adb shell input keyevent 66
 wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "private-storage"
 
-# The private process uses the same More bottom sheet for shared downloads.
+# Private Mode has a separate in-memory Downloads queue. It must not see
+# the existing Personal DownloadManager entry.
 open_more_menu "private-download-menu"
 if ! grep -Fq 'content-desc="Downloads"' "$OUT/private-download-menu-more.xml"; then
-  echo "Private Mode More menu does not expose the shared Downloads destination."
+  echo "Private Mode More menu does not expose Downloads."
   exit 1
 fi
 if grep -Eq 'content-desc="Bookmarks"|content-desc="History"|text="Personal"' "$OUT/private-download-menu-more.xml"; then
@@ -1334,8 +1335,16 @@ fi
 tap_node "$OUT/private-download-menu-more.xml" desc "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-private-downloads.xml" "$OUT/private-downloads.xml"
-grep -q 'mila-download-test.txt' "$OUT/private-downloads.xml" || {
-  echo "Private Mode cannot see the Personal profile's app-wide download queue."
+grep -Fq 'Private session only' "$OUT/private-downloads.xml" || {
+  echo "Private Downloads screen does not identify its session-only scope."
+  exit 1
+}
+if grep -q 'mila-download-test.txt' "$OUT/private-downloads.xml"; then
+  echo "Private Mode exposed a Personal-profile DownloadManager entry."
+  exit 1
+fi
+grep -q 'No downloads' "$OUT/private-downloads.xml" || {
+  echo "A new private session should start with an empty in-memory Downloads queue."
   exit 1
 }
 tap_node "$OUT/private-downloads.xml" desc "Back"
@@ -1389,18 +1398,27 @@ grep -q 'PrivateBrowserActivity' <<< "$private_top"
 # non-exported activity and navigate via the Private Tabs/New Tab UI.
 open_private_new_tab_url 'http://127.0.0.1:8765/storage-set.html' "private-session-seed" "PERSONAL_STORAGE_READY"
 open_private_new_tab_url 'http://127.0.0.1:8765/private-service-worker-register.html' "private-service-worker-register" "PRIVATE_SW_READY"
-# Download another fixture from the same private process, then verify its record
-# remains visible to Personal after the private process is closed.
-echo "Verify Private Mode downloads join the same persistent system queue"
+# A private download must be visible only in the private process queue and
+# stored only in the private cache directory. It must not alter DownloadManager.
+echo "Verify Private Mode downloads remain ephemeral and session-local"
 open_private_new_tab_url 'http://127.0.0.1:8765/download-target.html' "private-download-fixture" "DOWNLOAD_FIXTURE_READY"
 dump_ui /sdcard/mila-private-download-target.xml "$OUT/private-download-target.xml"
 tap_node "$OUT/private-download-target.xml" text "DOWNLOAD_FIXTURE"
 wait_for_ui_text "mila-download-test.txt" "private-download-created"
+# DownloadListener switches to the Downloads screen when the private transfer starts.
 dump_ui /sdcard/mila-private-downloads-created.xml "$OUT/private-downloads-created.xml"
+grep -Fq 'Private session only' "$OUT/private-downloads-created.xml" || {
+  echo "The private download opened a non-private Downloads queue."
+  exit 1
+}
 private_download_count="$(grep -o 'mila-download-test.txt' "$OUT/private-downloads-created.xml" | wc -l | tr -d ' ')"
-if (( private_download_count < 2 )); then
-  echo "Private Mode did not add a second record to the shared DownloadManager queue."
-  echo "Visible matching records: $private_download_count"
+if (( private_download_count != 1 )); then
+  echo "Expected exactly one private-only download record; found $private_download_count."
+  exit 1
+fi
+private_cache_count="$(adb shell run-as com.milagro.browser sh -c 'find cache/mila-private-downloads -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+if (( private_cache_count != 1 )); then
+  echo "Expected one file in the private cache; found $private_cache_count."
   exit 1
 fi
 tap_node "$OUT/private-downloads-created.xml" desc "Back"
@@ -1411,16 +1429,21 @@ sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'After explicit private close: %s\n' "$owner_top"
 grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
+private_cache_after_close="$(adb shell run-as com.milagro.browser sh -c 'find cache/mila-private-downloads -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+if (( private_cache_after_close != 0 )); then
+  echo "Private download files remained after the session closed: $private_cache_after_close"
+  exit 1
+fi
 
-# The main process must still see both the Personal and private-session records.
+# Personal must still see exactly its original OS-managed download, not the private file.
 open_more_menu "private-personal-download-menu"
 tap_node "$OUT/private-personal-download-menu-more.xml" desc "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-personal-downloads-after-private.xml" "$OUT/personal-downloads-after-private.xml"
 personal_download_count="$(grep -o 'mila-download-test.txt' "$OUT/personal-downloads-after-private.xml" | wc -l | tr -d ' ')"
 echo "Personal sees $personal_download_count shared download records after Private Mode closes."
-if (( personal_download_count < 2 )); then
-  echo "Personal cannot see both records after the private process closes."
+if (( personal_download_count != 1 )); then
+  echo "Private downloads leaked into the Personal DownloadManager queue."
   echo "Visible matching records: $personal_download_count"
   exit 1
 fi
@@ -1475,11 +1498,11 @@ fi
   echo "- Switching profiles and tabs preserved their existing WebViews: passed"
   echo "- Tools exposes User Scripts separately from Settings: passed"
   echo "- User script creation, save and actual execution on the fixture page: passed"
-  echo "- Browser downloads used the Android DownloadManager queue in the Personal/profile contexts available on this emulator: passed"
+  echo "- Personal/profile downloads used the shared Android DownloadManager queue: passed"
   if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
-    echo "- Downloads used the same Android DownloadManager queue across Personal and Private Mode processes: passed"
-    echo "- Personal-profile downloads were visible from Private Mode: passed"
-    echo "- A download started in Private Mode remained visible after the private process closed: passed"
+    echo "- Private Mode used a session-only in-memory Downloads queue, isolated from Personal: passed"
+    echo "- Private download files were removed from the private cache when the session closed: passed"
+    echo "- Private downloads never appeared in the Personal DownloadManager queue: passed"
     echo "- Private Mode service-worker registrations and Cache Storage were absent after session re-entry: passed"
   else
     echo "- Private Mode failed closed because this WebView does not support complete website-data deletion, including service workers."
