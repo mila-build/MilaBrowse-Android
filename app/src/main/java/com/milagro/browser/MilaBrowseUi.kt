@@ -531,6 +531,12 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
 
 @Composable
 private fun ProfileTabsSheet(controller: BrowserController) {
+    // Own system Back while the Profiles hub is visible. The enclosing
+    // ModalBottomSheet disables its default Back dismissal, so the hub must
+    // explicitly close itself rather than relying on the activity handler.
+    BackHandler(enabled = controller.sheet == MilaSheet.PROFILE_TABS) {
+        controller.sheet = MilaSheet.NONE
+    }
     val activeProfile = controller.activeProfile ?: controller.profiles.firstOrNull()
     val profileTabs = activeProfile?.let { controller.tabsForProfile(it.id) }.orEmpty()
     val canManageProfiles = !controller.privateMode && controller.profileIsolationAvailable
@@ -565,7 +571,10 @@ private fun ProfileTabsSheet(controller: BrowserController) {
                 modifier = Modifier.semantics { contentDescription = "Delete profile" }
             ) { Icon(Icons.Default.Delete, contentDescription = null) }
             IconButton(
-                onClick = controller::openProfileTools,
+                onClick = {
+                    android.util.Log.d("MilaBrowseUI", "PROFILE_TOOLS_CLICK")
+                    controller.openProfileTools()
+                },
                 modifier = Modifier.semantics { contentDescription = "More tools" }
             ) { Icon(Icons.Default.MoreVert, contentDescription = null) }
         }
