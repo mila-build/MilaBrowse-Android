@@ -62,6 +62,9 @@ class BrowserController(
     // Remember the selected tab independently for every profile so switching away
     // and back restores the same live WebView instead of choosing or reloading a tab.
     private val activeTabIdsByProfile = mutableMapOf<String, String>()
+    private var boundWebViewHost: android.widget.FrameLayout? = null
+    private var lastBoundSelectedTabId = ""
+    private var lastBoundTabSignature: List<Pair<String, Int>> = emptyList()
     // One latest pending initial/navigation load per tab. Older attach callbacks
     // must not replay stale URLs or duplicate the same first navigation.
     private val pendingWebViewLoads = mutableMapOf<String, Pair<WebView, String>>()
@@ -617,9 +620,16 @@ class BrowserController(
         if (view != null) {
             view.reload()
         } else {
-            updateTab(tab.id) { it.copy(loading = true, progress = 0, errorMessage = null) }
-            // Recompose BrowserScreen. Its AndroidView factory will restore the current
-            // tab URL after the new WebView has been attached to the window.
+            updateTab(tab.id) {
+                it.copy(
+                    loading = true,
+                    progress = 0,
+                    errorMessage = null,
+                    webViewGeneration = it.webViewGeneration + 1
+                )
+            }
+            // The stable FrameLayout host observes the new generation and creates a
+            // replacement renderer without replacing the host or any other live tab.
             screen = MilaScreen.BROWSER
         }
     }
@@ -749,7 +759,19 @@ class BrowserController(
         selectedTabId: String,
         openTabs: List<BrowserTab>
     ) {
-        openTabs.filter { it.isPrivate == privateMode }.forEach { tab ->
+        val eligibleTabs = openTabs.filter { it.isPrivate == privateMode }
+        val tabSignature = eligibleTabs.map { it.id to it.webViewGeneration }
+        if (
+            boundWebViewHost === host &&
+            lastBoundSelectedTabId == selectedTabId &&
+            lastBoundTabSignature == tabSignature
+        ) return
+
+        boundWebViewHost = host
+        lastBoundSelectedTabId = selectedTabId
+        lastBoundTabSignature = tabSignature
+
+        eligibleTabs.forEach { tab ->
             val existing = webViews[tab.id]
             if (existing == null && tab.id != selectedTabId && tab.url == "about:blank" && !tab.isPopup) {
                 return@forEach
