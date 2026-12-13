@@ -42,6 +42,7 @@
       let returnedToBaselineAt = null;
       let closedViewportHeight = null;
       let viewportChangedAfterClose = false;
+      let fiveMinuteCheckScheduled = false;
 
       const mark = (value) => {
         status.textContent = value;
@@ -76,6 +77,19 @@
             if (Date.now() - returnedToBaselineAt >= 900) {
               closedViewportHeight = currentHeight;
               mark("COMPOSER_IME_CLOSED_STABLE");
+              if (!fiveMinuteCheckScheduled) {
+                fiveMinuteCheckScheduled = true;
+                // Start the five-minute regression window only after the native
+                // keyboard has closed and the WebView viewport has settled.
+                window.setTimeout(() => {
+                  const stable = closedViewportHeight !== null &&
+                    !viewportChangedAfterClose &&
+                    Math.abs(viewportHeight() - closedViewportHeight) <= closeTolerance;
+                  mark(stable
+                    ? "COMPOSER_VIEWPORT_STABLE_AFTER_FIVE_MINUTES"
+                    : "COMPOSER_VIEWPORT_CHANGED_AFTER_CLOSE");
+                }, 310000);
+              }
             }
           } else {
             returnedToBaselineAt = null;
@@ -114,16 +128,6 @@
       window.addEventListener("resize", checkViewportStability);
       window.setInterval(checkViewportStability, 500);
 
-      // Recheck after the full five-minute window that reproduced the delayed
-      // stale keyboard-sized page layout. Any later viewport jump is a failure.
-      window.setTimeout(() => {
-        const stable = closedViewportHeight !== null &&
-          !viewportChangedAfterClose &&
-          Math.abs(viewportHeight() - closedViewportHeight) <= closeTolerance;
-        mark(stable
-          ? "COMPOSER_VIEWPORT_STABLE_AFTER_FIVE_MINUTES"
-          : "COMPOSER_VIEWPORT_CHANGED_AFTER_CLOSE");
-      }, 310000);
     })();
   </script>
 </body>
