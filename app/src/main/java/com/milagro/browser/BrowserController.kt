@@ -1969,7 +1969,14 @@ class BrowserController(
                             const active = deepActiveElement(root);
                             if (isEditable(active)) return active;
                             try {
-                              const direct = root.querySelector(editableSelector + ':focus');
+                              // Apply :focus to every selector branch. Appending it only
+                              // to the comma-separated group would also match any
+                              // unfocused textarea/input elsewhere on a long page.
+                              const focusedSelector = editableSelector
+                                .split(',')
+                                .map(selector => selector + ':focus')
+                                .join(',');
+                              const direct = root.querySelector(focusedSelector);
                               if (isEditable(direct)) return direct;
                             } catch (_) { }
                             let nodes = [];
