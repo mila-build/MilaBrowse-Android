@@ -246,7 +246,6 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     ) {
                         when (controller.screen) {
                             MilaScreen.BROWSER -> Unit
-                            MilaScreen.TABS -> Unit
                             MilaScreen.SETTINGS -> SettingsScreen(controller)
                             MilaScreen.SCRIPTS -> ScriptsScreen(controller)
                             MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
