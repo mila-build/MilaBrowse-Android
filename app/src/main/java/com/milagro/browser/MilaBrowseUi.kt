@@ -334,6 +334,10 @@ private fun BrowserScreen(controller: BrowserController) {
                     }
                 },
                 update = { host ->
+                    // Keep every child attached, but let Compose overlays/new-tab
+                    // content draw above the WebView surface when the browser is not
+                    // the active full-screen destination.
+                    host.alpha = if (!isNewTab && controller.screen == MilaScreen.BROWSER) 1f else 0f
                     controller.bindWebViewHost(host, tab?.id.orEmpty(), openTabs)
                 }
             )
@@ -378,8 +382,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (controller.toolbarShowProfile) ProfileSwitcherButton(controller)
-            else Spacer(Modifier.size(48.dp))
+            ProfileSwitcherButton(controller)
             Spacer(Modifier.weight(1f))
         }
         Spacer(Modifier.weight(0.6f))
@@ -533,7 +536,7 @@ private fun AddressToolbar(controller: BrowserController) {
                 Icon(Icons.Default.Refresh, "Refresh")
             }
         }
-        if (controller.toolbarShowProfile) ProfileSwitcherButton(controller)
+        ProfileSwitcherButton(controller)
         if (controller.privateMode) {
             IconButton(onClick = { controller.exitPrivateMode() }) {
                 Icon(Icons.Default.VisibilityOff, "Close private mode")
@@ -544,7 +547,7 @@ private fun AddressToolbar(controller: BrowserController) {
 
 @Composable
 private fun ProfileSwitcherButton(controller: BrowserController) {
-    val accent = controller.activeProfile?.accent?.let(::Color)
+    val accent = controller.activeProfile?.accent?.let { Color(it) }
         ?: MaterialTheme.colorScheme.primary
     IconButton(
         onClick = controller::openProfiles,
@@ -1030,8 +1033,6 @@ private fun SettingsScreen(controller: BrowserController) {
             SettingSwitch("Back button", null, controller.toolbarShowBack, onChange = controller::updateToolbarShowBack)
             SettingSwitch("Page identity icon", null, controller.toolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon)
             SettingSwitch("Refresh button", null, controller.toolbarShowReload, onChange = controller::updateToolbarShowReload)
-            SettingSwitch("Profile button", null, controller.toolbarShowProfile, onChange = controller::updateToolbarShowProfile)
-            SettingSwitch("More menu button", null, controller.toolbarShowMenu, onChange = controller::updateToolbarShowMenu)
             SettingAction("Restore toolbar defaults", null, Icons.Default.Refresh, onClick = controller::restoreToolbarDefaults)
 
             SectionTitle("Browser layout")
