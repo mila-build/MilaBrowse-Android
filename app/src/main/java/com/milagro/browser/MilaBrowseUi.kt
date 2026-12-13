@@ -234,7 +234,6 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             ) {
                 when (controller.screen) {
                     MilaScreen.BROWSER -> BrowserScreen(controller)
-                    MilaScreen.TABS -> TabsScreen(controller)
                     MilaScreen.SETTINGS -> SettingsScreen(controller)
                     MilaScreen.SCRIPTS -> ScriptsScreen(controller)
                     MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
@@ -760,65 +759,6 @@ private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TabsScreen(controller: BrowserController) {
-    val visibleTabs = controller.tabsForCurrentProfile()
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Tabs", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                Text("${visibleTabs.size} open", fontSize = 12.sp, color = MilaMuted)
-            }
-            IconButton(onClick = { controller.createTab() }) {
-                Icon(Icons.Default.Add, "New tab")
-            }
-            IconButton(onClick = { controller.navigateToScreen(MilaScreen.BROWSER) }) {
-                Icon(Icons.Default.Close, "Done")
-            }
-        }
-        if (controller.privateMode) {
-            Surface(
-                color = Color(0xFFEDE7FA),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-            ) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.VisibilityOff, null, tint = Color(0xFF6552A2))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Private tabs", color = Color(0xFF493B76), modifier = Modifier.weight(1f))
-                    TextButton(onClick = { controller.exitPrivateMode() }) { Text("Close private mode") }
-                }
-            }
-        }
-        if (visibleTabs.isEmpty()) {
-            EmptyState("No tabs", "Open a new tab to start browsing", Icons.Default.Tab) {
-                controller.createTab()
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 22.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                gridItems(visibleTabs, key = { it.id }) { tab ->
-                    TabPreviewCard(
-                        tab = tab,
-                        showPreview = controller.showTabPreviews,
-                        onClick = { controller.selectTab(tab.id) },
-                        onClose = { controller.requestCloseTab(tab.id) }
-                    )
-                }
-                item { AddTabCard(onClick = { controller.createTab() }) }
-            }
-        }
-    }
-}
-
-@Composable
 private fun TabPreviewCard(
     tab: BrowserTab,
     showPreview: Boolean,
@@ -933,68 +873,6 @@ private fun AddTabCard(onClick: () -> Unit) {
                     modifier = Modifier.size(30.dp).semantics { contentDescription = "New tab" },
                     tint = MaterialTheme.colorScheme.primary
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProfilesScreen(
-    controller: BrowserController,
-    onCreate: () -> Unit,
-    onEdit: (BrowserProfile) -> Unit
-) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Profiles", "Same Mila Browse tools, with a separate profile store where supported") {
-            controller.navigateToScreen(MilaScreen.TABS)
-        }
-        if (!controller.profileIsolationAvailable) {
-            Surface(
-                color = Color(0xFFFFF2DA),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-            ) {
-                Text(
-                    "This installed Android System WebView cannot open isolated secondary profiles. Only Personal is available until WebView is updated.",
-                    modifier = Modifier.padding(12.dp),
-                    color = Color(0xFF724D17),
-                    fontSize = 12.sp
-                )
-            }
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
-            items(controller.profiles, key = { it.id }) { profile ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(42.dp).clip(CircleShape).background(Color(profile.accent)), contentAlignment = Alignment.Center) {
-                            Text(profile.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(profile.name, fontWeight = FontWeight.SemiBold)
-                            Text(if (profile.isDefault) "Default profile" else "Profile", fontSize = 12.sp, color = MilaMuted)
-                        }
-                        IconButton(
-                            enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable),
-                            onClick = { controller.switchProfile(profile.id) }
-                        ) { Icon(Icons.Default.OpenInBrowser, "Switch") }
-                        IconButton(onClick = { onEdit(profile) }) { Icon(Icons.Default.Edit, "Edit") }
-                        if (canDeleteProfile(profile, controller.profiles.size)) {
-                            IconButton(onClick = { controller.deleteProfile(profile.id) }) { Icon(Icons.Default.Delete, "Delete") }
-                        }
-                    }
-                }
-            }
-        }
-        if (controller.profileIsolationAvailable) {
-            Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.PersonAdd, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Create profile")
             }
         }
     }
