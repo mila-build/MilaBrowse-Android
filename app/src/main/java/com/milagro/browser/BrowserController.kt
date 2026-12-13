@@ -175,49 +175,54 @@ class BrowserController(
      * Release a website editor before focus moves to a native Compose editor.
      * The platform IME is dismissed by the normal focus/InputConnection lifecycle.
      */
-    private fun releaseWebViewEditor(view: WebView?) {
-        if (view == null) return
-        val clearNativeFocus = {
-            if (view.hasFocus()) view.clearFocus()
-        }
-        // Blur the page editor before clearing the Android WebView focus. The old
-        // sequence cleared native focus immediately after queueing evaluateJavascript,
-        // which could close the InputConnection before Chromium dispatched DOM blur.
-        // This is a one-shot handoff only, never a viewport or resize listener.
-        val canBlurDom = runCatching { view.settings.javaScriptEnabled }.getOrDefault(false)
-        if (!canBlurDom) {
-            clearNativeFocus()
+    private fun releaseWebViewEditor(view: WebView?, onReleased: () -> Unit = {}) {
+        if (view == null) {
+            onReleased()
             return
         }
-        val blurScript = (
+        val debug = (activity.applicationInfo.flags and
+            android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        var completed = false
+        var fallback: Runnable? = null
+        val complete = { reason: String, detail: String ->
+            if (!completed) {
+                completed = true
+                fallback?.let(privateExitHandler::removeCallbacks)
+                if (view.hasFocus()) view.clearFocus()
+                if (debug) Log.d("MilaBrowseFocus", "handoff=$reason detail=$detail")
+                onReleased()
+            }
+        }
+
+        // Blur the page editor before clearing the Android WebView focus. Clearing
+        // native focus first can close the InputConnection before Chromium dispatches
+        // DOM blur. This is a one-shot handoff, never a viewport/resize listener.
+        val canBlurDom = runCatching { view.settings.javaScriptEnabled }.getOrDefault(false)
+        if (!canBlurDom) {
+            complete("javascript-disabled", "native-focus-only")
+            return
+        }
+        val blurScript =
             "(function(){var e=document.activeElement;" +
                 "var before=e?String(e.tagName||'')+':'+String(!!e.isContentEditable):'none';" +
                 "if(e&&e!==document.body&&e!==document.documentElement&&typeof e.blur==='function'){e.blur();}" +
                 "var a=document.activeElement;" +
                 "var after=a?String(a.tagName||'')+':'+String(!!a.isContentEditable):'none';" +
                 "return JSON.stringify({before:before,after:after});})()"
-            )
+        val timeout = Runnable { complete("timeout", "DOM blur callback not received") }
+        fallback = timeout
+        privateExitHandler.postDelayed(timeout, 500)
         try {
             view.evaluateJavascript(blurScript) { result ->
-                if ((activity.applicationInfo.flags and
-                        android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-                ) {
-                    Log.d("MilaBrowseFocus", "DOM editor handoff result=$result")
-                }
-                clearNativeFocus()
+                complete("javascript-callback", result ?: "null")
             }
         } catch (error: Throwable) {
-            if ((activity.applicationInfo.flags and
-                    android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-            ) {
-                Log.w("MilaBrowseFocus", "DOM editor handoff unavailable; releasing native focus", error)
-            }
-            clearNativeFocus()
+            complete("javascript-error", error.javaClass.simpleName)
         }
     }
 
-    fun clearActiveWebViewFocus() {
-        releaseWebViewEditor(currentWebView)
+    fun clearActiveWebViewFocus(onReleased: () -> Unit = {}) {
+        releaseWebViewEditor(currentWebView, onReleased)
     }
 
     init {
@@ -2285,10 +2290,10 @@ class BrowserController(
     }
 
     fun openProfiles() {
-        // A modal browser sheet and a focused website editor must not compete
-        // for one keyboard viewport. Release the page input before showing it.
-        clearActiveWebViewFocus()
-        sheet = MilaSheet.PROFILES
+        // Wait for the page editor's DOM blur before the modal sheet takes over.
+        clearActiveWebViewFocus {
+            sheet = MilaSheet.PROFILES
+        }
     }
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
