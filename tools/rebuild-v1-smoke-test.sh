@@ -610,6 +610,29 @@ fi
 display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
 display_width="${display_size%x*}"
 display_height="${display_size#*x}"
+
+# The Tools grid is a second state of the shared Profiles bottom sheet. A
+# downward dismissal must return to Profiles, not tear down the whole overlay.
+adb shell input swipe "$((display_width / 2))" "$((display_height * 32 / 100))" "$((display_width / 2))" "$((display_height * 84 / 100))" 500
+wait_for_ui_text "Profiles" "tools-sheet-swipe-dismiss"
+dump_ui "/data/local/tmp/mila-tools-swipe-dismissed.xml" "$OUT/tools-swipe-dismissed.xml"
+grep -Fq 'Personal' "$OUT/tools-swipe-dismissed.xml"
+grep -Fq 'content-desc="More tools"' "$OUT/tools-swipe-dismissed.xml"
+tap_node "$OUT/tools-swipe-dismissed.xml" desc "More tools"
+tools_reopened=false
+for attempt in $(seq 1 12); do
+  sleep 1
+  dump_ui "/data/local/tmp/mila-browser-tools-actions-reopened.xml" "$OUT/browser-tools-actions.xml"
+  if grep -Fq 'content-desc="Back to profiles"' "$OUT/browser-tools-actions.xml"; then
+    tools_reopened=true
+    break
+  fi
+done
+if [[ "$tools_reopened" != true ]]; then
+  echo "Tools grid did not reopen after swipe-dismiss returned to Profiles."
+  exit 1
+fi
+
 MENU_XMLS=("$OUT/browser-tools-actions.xml")
 menu_scroll_capture=0
 for menu_label in "New tab" "Bookmark page" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Customizations" "Settings"; do

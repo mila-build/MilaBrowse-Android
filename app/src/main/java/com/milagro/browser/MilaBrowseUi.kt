@@ -266,6 +266,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         MilaSheet.CLOSE_TAB -> controller.cancelCloseTab()
                         MilaSheet.PROFILE_EDITOR -> controller.cancelProfileEditor()
                         MilaSheet.SETTING_CHOICE -> controller.dismissSettingChoice()
+                        // Dismissing the Tools grid backs out to Profiles, matching
+                        // handleBack(); dismissing Profiles itself closes the sheet.
+                        MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU -> controller.sheet = MilaSheet.PROFILES
                         else -> controller.sheet = MilaSheet.NONE
                     }
                 },
