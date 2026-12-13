@@ -60,9 +60,6 @@ class BrowserController(
     private val privateScriptsJson: String? = null,
     private val openFilePicker: (Intent) -> Unit = {}
 ) {
-    val webViewUsesNativeImeViewport = BrowserViewportInsets.supportsNativeImeViewport(
-        WebView.getCurrentWebViewPackage()?.versionName
-    )
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
     // Regular profiles share Android DownloadManager. Private Mode never enqueues
     // into this system queue; it has an in-memory session queue and private cache.
@@ -82,8 +79,6 @@ class BrowserController(
     // All native/UI focus changes share one serialized WebView handoff queue.
     // This prevents overlapping evaluateJavascript blur callbacks from opening
     // multiple editors or modal surfaces against the same InputConnection.
-    private val pendingFocusHandoffs = java.util.ArrayDeque<Pair<() -> WebView?, () -> Unit>>()
-    private var focusHandoffInProgress = false
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // Private downloads never enter Android DownloadManager or the normal profile queue.
     // They exist only in this :private process and in its app-private cache directory.
@@ -176,104 +171,6 @@ class BrowserController(
     val currentWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
 
-    /**
-     * Release a website editor before focus moves to a native Compose editor.
-     * The platform IME is dismissed by the normal focus/InputConnection lifecycle.
-     */
-    private fun releaseWebViewEditor(view: WebView?, onReleased: () -> Unit = {}) {
-        if (view == null) {
-            onReleased()
-            return
-        }
-        val debug = (activity.applicationInfo.flags and
-            android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        var completed = false
-        var fallback: Runnable? = null
-        val complete = { reason: String, detail: String ->
-            if (!completed) {
-                completed = true
-                fallback?.let(privateExitHandler::removeCallbacks)
-                if (view.hasFocus()) view.clearFocus()
-                if (debug) Log.d("MilaBrowseFocus", "handoff=$reason detail=$detail")
-                onReleased()
-            }
-        }
-
-        // Blur the page editor before clearing the Android WebView focus. Clearing
-        // native focus first can close the InputConnection before Chromium dispatches
-        // DOM blur. This is a one-shot handoff, never a viewport/resize listener.
-        val canBlurDom = runCatching { view.settings.javaScriptEnabled }.getOrDefault(false)
-        if (!canBlurDom) {
-            complete("javascript-disabled", "native-focus-only")
-            return
-        }
-        val blurScript =
-            "(function(){var e=document.activeElement;" +
-                "var before=e?String(e.tagName||'')+':'+String(!!e.isContentEditable):'none';" +
-                "if(e&&e!==document.body&&e!==document.documentElement&&typeof e.blur==='function'){e.blur();}" +
-                "var a=document.activeElement;" +
-                "var after=a?String(a.tagName||'')+':'+String(!!a.isContentEditable):'none';" +
-                "return JSON.stringify({before:before,after:after});})()"
-        val timeout = Runnable { complete("timeout", "DOM blur callback not received") }
-        fallback = timeout
-        privateExitHandler.postDelayed(timeout, 500)
-        try {
-            view.evaluateJavascript(blurScript) { result ->
-                complete("javascript-callback", result ?: "null")
-            }
-        } catch (error: Throwable) {
-            complete("javascript-error", error.javaClass.simpleName)
-        }
-    }
-
-    private fun enqueueWebViewFocusHandoff(
-        resolveView: () -> WebView?,
-        onReleased: () -> Unit = {}
-    ) {
-        pendingFocusHandoffs.addLast(resolveView to onReleased)
-        processNextFocusHandoff()
-    }
-
-    private fun processNextFocusHandoff() {
-        if (focusHandoffInProgress || pendingFocusHandoffs.isEmpty()) return
-        val (resolveView, onReleased) = pendingFocusHandoffs.removeFirst()
-        focusHandoffInProgress = true
-        // Resolve at execution time: a preceding queued handoff may have switched
-        // tabs/profiles while this request was waiting in the queue.
-        val view = runCatching(resolveView).getOrNull()
-        releaseWebViewEditor(view) {
-            focusHandoffInProgress = false
-            try {
-                onReleased()
-            } finally {
-                processNextFocusHandoff()
-            }
-        }
-    }
-
-    private fun resolveActiveFocusTarget(): WebView? {
-        val focusedView = webViews.values.lastOrNull { it.hasFocus() }
-        val activeView = webViews[activeTabId] ?: currentWebView
-        return focusedView ?: activeView ?: webViews.values.lastOrNull()
-    }
-
-    fun clearActiveWebViewFocus(onReleased: () -> Unit = {}) {
-        // A page may still own Android focus even if the selected-tab id was
-        // updated by an external VIEW intent. Resolve the currently focused page
-        // only when this serialized request reaches the front of the queue.
-        if ((activity.applicationInfo.flags and
-                android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        ) {
-            Log.i(
-                "MilaBrowseFocus",
-                "request activeTab=$activeTabId activeUrl=${activeTab?.url} " +
-                    "mapKeys=${webViews.keys} queued=${pendingFocusHandoffs.size} " +
-                    "inProgress=$focusHandoffInProgress"
-            )
-        }
-        enqueueWebViewFocusHandoff(::resolveActiveFocusTarget, onReleased)
-    }
-
     init {
         profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         if (privateMode) {
@@ -342,16 +239,12 @@ class BrowserController(
             screen = target
             return
         }
-        clearActiveWebViewFocus {
-            screen = target
-            if (target == MilaScreen.DOWNLOADS && !privateMode) refreshDownloadsFromSystem()
-        }
+                screen = target
+        if (target == MilaScreen.DOWNLOADS && !privateMode) refreshDownloadsFromSystem()
     }
 
     fun openSiteInformation() {
-        clearActiveWebViewFocus {
-            sheet = MilaSheet.SITE_INFO
-        }
+                sheet = MilaSheet.SITE_INFO
     }
 
     fun openPrivateMode() {
@@ -360,13 +253,11 @@ class BrowserController(
             toastText = "Private mode needs Android 9 or newer for isolated WebView storage"
             return
         }
-        clearActiveWebViewFocus {
-            activity.startActivity(
-                Intent(activity, com.milagro.browser.browser.PrivateBrowserActivity::class.java)
-                    .putExtra("start_url", "about:blank")
-                    .putExtra("private_scripts", privateScriptsPayload())
-            )
-        }
+                activity.startActivity(
+            Intent(activity, com.milagro.browser.browser.PrivateBrowserActivity::class.java)
+                .putExtra("start_url", "about:blank")
+                .putExtra("private_scripts", privateScriptsPayload())
+        )
     }
 
     private var privateCacheClearedForSession = false
@@ -497,36 +388,34 @@ class BrowserController(
             return
         }
         if (tabs.none { it.id == tabId }) return
-        clearActiveWebViewFocus {
-            val tab = tabs.firstOrNull { it.id == tabId } ?: return@clearActiveWebViewFocus
-            // Chromium can change the address without a full navigation callback
-            // (for example history.replaceState(), hash routes and SPA routing).
-            // Capture the live URL/title for the toolbar, but never reload the document.
-            webViews[activeTabId]?.let { liveView ->
-                val current = activeTab
-                val liveUrl = liveView.url
-                if (current != null && !liveUrl.isNullOrBlank() && liveUrl != "about:blank") {
-                    val liveTitle = liveView.title?.takeIf { it.isNotBlank() } ?: current.title
-                    if (liveUrl != current.url || liveTitle != current.title) {
-                        updateTab(current.id) {
-                            it.copy(
-                                url = liveUrl,
-                                title = liveTitle,
-                                canGoBack = liveView.canGoBack(),
-                                canGoForward = liveView.canGoForward()
-                            )
-                        }
+                val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        // Chromium can change the address without a full navigation callback
+        // (for example history.replaceState(), hash routes and SPA routing).
+        // Capture the live URL/title for the toolbar, but never reload the document.
+        webViews[activeTabId]?.let { liveView ->
+            val current = activeTab
+            val liveUrl = liveView.url
+            if (current != null && !liveUrl.isNullOrBlank() && liveUrl != "about:blank") {
+                val liveTitle = liveView.title?.takeIf { it.isNotBlank() } ?: current.title
+                if (liveUrl != current.url || liveTitle != current.title) {
+                    updateTab(current.id) {
+                        it.copy(
+                            url = liveUrl,
+                            title = liveTitle,
+                            canGoBack = liveView.canGoBack(),
+                            canGoForward = liveView.canGoForward()
+                        )
                     }
                 }
             }
-            activeTabIdsByProfile[activeProfileId] = activeTabId
-            activeTabId = tab.id
-            activeProfileId = tab.profileId
-            activeTabIdsByProfile[tab.profileId] = tab.id
-            screen = MilaScreen.BROWSER
-            if (sheet == MilaSheet.PROFILES) sheet = MilaSheet.NONE
-            if (!privateMode) persistTabs()
         }
+        activeTabIdsByProfile[activeProfileId] = activeTabId
+        activeTabId = tab.id
+        activeProfileId = tab.profileId
+        activeTabIdsByProfile[tab.profileId] = tab.id
+        screen = MilaScreen.BROWSER
+        if (sheet == MilaSheet.PROFILES) sheet = MilaSheet.NONE
+        if (!privateMode) persistTabs()
     }
 
     fun requestCloseTab(tabId: String) {
@@ -595,26 +484,24 @@ class BrowserController(
             onSwitched()
             return
         }
-        clearActiveWebViewFocus {
-            if (activeTabId.isNotBlank() && tabs.any { it.id == activeTabId && it.profileId == activeProfileId }) {
-                activeTabIdsByProfile[activeProfileId] = activeTabId
-            }
-            activeProfileId = profileId
-            val rememberedId = activeTabIdsByProfile[profileId]
-            val existing = tabs.firstOrNull { it.id == rememberedId && it.profileId == profileId }
-                ?: tabs.firstOrNull { it.profileId == profileId }
-            if (existing != null) {
-                activeTabId = existing.id
-                activeTabIdsByProfile[profileId] = existing.id
-            } else {
-                createTabInternal(profileId, "about:blank", false, webNameFor(profileId))
-            }
-            // The profile sheet stays open. The selected WebView changes in-place;
-            // its document, form state, scroll position and renderer are not recreated.
-            persistTabs()
-            prefs.edit().putString("activeProfileId", profileId).putString("activeTabId", activeTabId).apply()
-            onSwitched()
+                if (activeTabId.isNotBlank() && tabs.any { it.id == activeTabId && it.profileId == activeProfileId }) {
+            activeTabIdsByProfile[activeProfileId] = activeTabId
         }
+        activeProfileId = profileId
+        val rememberedId = activeTabIdsByProfile[profileId]
+        val existing = tabs.firstOrNull { it.id == rememberedId && it.profileId == profileId }
+            ?: tabs.firstOrNull { it.profileId == profileId }
+        if (existing != null) {
+            activeTabId = existing.id
+            activeTabIdsByProfile[profileId] = existing.id
+        } else {
+            createTabInternal(profileId, "about:blank", false, webNameFor(profileId))
+        }
+        // The profile sheet stays open. The selected WebView changes in-place;
+        // its document, form state, scroll position and renderer are not recreated.
+        persistTabs()
+        prefs.edit().putString("activeProfileId", profileId).putString("activeTabId", activeTabId).apply()
+        onSwitched()
     }
 
     fun createProfile(name: String, accent: Int) {
@@ -636,14 +523,12 @@ class BrowserController(
         options: List<String>,
         onSelect: (String) -> Unit
     ) {
-        clearActiveWebViewFocus {
-            settingChoiceTitle = title
-            settingChoiceCurrent = current
-            settingChoiceOptions.clear()
-            settingChoiceOptions.addAll(options)
-            settingChoiceCallback = onSelect
-            sheet = MilaSheet.SETTING_CHOICE
-        }
+                settingChoiceTitle = title
+        settingChoiceCurrent = current
+        settingChoiceOptions.clear()
+        settingChoiceOptions.addAll(options)
+        settingChoiceCallback = onSelect
+        sheet = MilaSheet.SETTING_CHOICE
     }
 
     fun selectSettingChoice(value: String) {
@@ -662,15 +547,13 @@ class BrowserController(
 
     fun openProfileEditor(profile: BrowserProfile? = null) {
         if (privateMode || !profileIsolationAvailable) return
-        clearActiveWebViewFocus {
-            profileEditorReturnsToProfiles = sheet == MilaSheet.PROFILES
-            profileEditorId = profile?.id
-            profileDraftName = profile?.name.orEmpty()
-            profileDraftAccent = if (profile == null) activePaletteIndex else {
-                paletteIndexForAccent(profile.accent, activePaletteIndex)
-            }
-            sheet = MilaSheet.PROFILE_EDITOR
+                profileEditorReturnsToProfiles = sheet == MilaSheet.PROFILES
+        profileEditorId = profile?.id
+        profileDraftName = profile?.name.orEmpty()
+        profileDraftAccent = if (profile == null) activePaletteIndex else {
+            paletteIndexForAccent(profile.accent, activePaletteIndex)
         }
+        sheet = MilaSheet.PROFILE_EDITOR
     }
 
     fun saveProfileDraft() {
@@ -758,41 +641,37 @@ class BrowserController(
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return
         val target = normalizeAddress(trimmed)
-        clearActiveWebViewFocus {
-            val tab = activeTab ?: run {
-                createTab()
-                activeTab ?: return@clearActiveWebViewFocus
-            }
-            updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
-            screen = MilaScreen.BROWSER
-            // Do not construct a WebView from the keyboard callback. If this tab already
-            // owns a WebView, schedule the load against its attached UI surface. Otherwise
-            // BrowserScreen's AndroidView factory will create it and onWebViewAttached()
-            // will dispatch the URL stored on the tab.
-            webViews[tab.id]?.let { view -> loadUrlWhenAttached(tab.id, view, target) }
+                val tab = activeTab ?: run {
+            createTab()
+            activeTab ?: return
         }
+        updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
+        screen = MilaScreen.BROWSER
+        // Do not construct a WebView from the keyboard callback. If this tab already
+        // owns a WebView, schedule the load against its attached UI surface. Otherwise
+        // BrowserScreen's AndroidView factory will create it and onWebViewAttached()
+        // will dispatch the URL stored on the tab.
+        webViews[tab.id]?.let { view -> loadUrlWhenAttached(tab.id, view, target) }
     }
 
     fun reload() {
         val tabId = activeTabId
-        clearActiveWebViewFocus {
-            val tab = tabs.firstOrNull { it.id == tabId } ?: return@clearActiveWebViewFocus
-            val view = webViews[tab.id]
-            if (view != null) {
-                view.reload()
-            } else {
-                updateTab(tab.id) {
-                    it.copy(
-                        loading = true,
-                        progress = 0,
-                        errorMessage = null,
-                        webViewGeneration = it.webViewGeneration + 1
-                    )
-                }
-                // The stable FrameLayout host observes the new generation and creates a
-                // replacement renderer without replacing the host or any other live tab.
-                screen = MilaScreen.BROWSER
+                val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        val view = webViews[tab.id]
+        if (view != null) {
+            view.reload()
+        } else {
+            updateTab(tab.id) {
+                it.copy(
+                    loading = true,
+                    progress = 0,
+                    errorMessage = null,
+                    webViewGeneration = it.webViewGeneration + 1
+                )
             }
+            // The stable FrameLayout host observes the new generation and creates a
+            // replacement renderer without replacing the host or any other live tab.
+            screen = MilaScreen.BROWSER
         }
     }
 
@@ -800,10 +679,8 @@ class BrowserController(
         val tabId = activeTabId
         val view = currentWebView ?: return false
         if (!view.canGoBack()) return false
-        clearActiveWebViewFocus {
-            if (activeTabId == tabId && webViews[tabId] === view && view.canGoBack()) {
-                view.goBack()
-            }
+                if (activeTabId == tabId && webViews[tabId] === view && view.canGoBack()) {
+            view.goBack()
         }
         return true
     }
@@ -812,10 +689,8 @@ class BrowserController(
         val tabId = activeTabId
         val view = currentWebView ?: return false
         if (!view.canGoForward()) return false
-        clearActiveWebViewFocus {
-            if (activeTabId == tabId && webViews[tabId] === view && view.canGoForward()) {
-                view.goForward()
-            }
+                if (activeTabId == tabId && webViews[tabId] === view && view.canGoForward()) {
+            view.goForward()
         }
         return true
     }
@@ -939,19 +814,10 @@ class BrowserController(
             lastBoundSelectedTabId == selectedTabId &&
             lastBoundTabSignature == tabSignature
         ) return
-
-        val previouslySelectedTabId = lastBoundSelectedTabId
-        val selectionChanged = previouslySelectedTabId != selectedTabId
         if (boundWebViewHost !== host) {
             // Every live tab shares one FrameLayout. Sanitize platform insets once
             // at this boundary rather than installing competing listeners on each page.
             boundWebViewHost = host
-            BrowserViewportInsets.installOnHost(
-                host = host,
-                debugLogging = (activity.applicationInfo.flags and
-                    android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0,
-                webViewOwnsImeViewport = webViewUsesNativeImeViewport
-            )
         }
         lastBoundSelectedTabId = selectedTabId
         lastBoundTabSignature = tabSignature
@@ -985,21 +851,8 @@ class BrowserController(
                 )
             }
             val selected = tab.id == selectedTabId
-            // Clear only the page that just lost selection. The old implementation
-            // cleared every inactive WebView on each host rebind, repeatedly
-            // disturbing page input/focus while unrelated tabs were being updated.
-            if (
-                selectionChanged &&
-                !selected &&
-                tab.id == previouslySelectedTabId &&
-                view.hasFocus()
-            ) {
-                view.clearFocus()
-            }
             view.visibility = View.VISIBLE
             view.alpha = if (selected) 1f else 0f
-            view.isFocusable = selected
-            view.isFocusableInTouchMode = selected
             view.isClickable = selected
             view.importantForAccessibility = if (selected) {
                 View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
@@ -1468,16 +1321,14 @@ class BrowserController(
     }
 
     fun openScriptEditor(item: MilaUserScript?) {
-        clearActiveWebViewFocus {
-            scriptEditorId = item?.id
-            isScriptEditorOpen = true
-            scriptDraftName = item?.name.orEmpty()
-            scriptDraftMatch = item?.matchPattern.orEmpty()
-            scriptDraftCode = item?.source.orEmpty()
-            scriptDraftEnabled = item?.enabled ?: false
-            scriptDraftAllowPrivate = item?.allowPrivate ?: false
-            screen = MilaScreen.SCRIPTS
-        }
+                scriptEditorId = item?.id
+        isScriptEditorOpen = true
+        scriptDraftName = item?.name.orEmpty()
+        scriptDraftMatch = item?.matchPattern.orEmpty()
+        scriptDraftCode = item?.source.orEmpty()
+        scriptDraftEnabled = item?.enabled ?: false
+        scriptDraftAllowPrivate = item?.allowPrivate ?: false
+        screen = MilaScreen.SCRIPTS
     }
 
     fun saveScriptDraft() {
@@ -1542,19 +1393,15 @@ class BrowserController(
         cancelFileChooserForTab()
         fileChooserCallback = callback
         fileChooserTabId = tabId
-        // The system picker takes ownership of the activity window. Release the
-        // website's editor/InputConnection first, then launch it from that callback.
-        clearActiveWebViewFocus {
-            try {
-                openFilePicker(params.createIntent())
-            } catch (_: Throwable) {
-                if (fileChooserCallback === callback) {
-                    fileChooserCallback = null
-                    fileChooserTabId = null
-                }
-                runCatching { callback.onReceiveValue(null) }
-                toastText = "Android couldn't open the file picker"
+                try {
+            openFilePicker(params.createIntent())
+        } catch (_: Throwable) {
+            if (fileChooserCallback === callback) {
+                fileChooserCallback = null
+                fileChooserTabId = null
             }
+            runCatching { callback.onReceiveValue(null) }
+            toastText = "Android couldn't open the file picker"
         }
         // The callback remains pending until Android returns a picker result.
         return true
@@ -1629,9 +1476,7 @@ class BrowserController(
             requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) -> "Camera"
             else -> "Microphone"
         }
-        enqueueWebViewFocusHandoff({ webViews[tabId] }) {
-            sheet = MilaSheet.SITE_PERMISSION
-        }
+                sheet = MilaSheet.SITE_PERMISSION
     }
 
     private fun handleGeolocationPermissionRequest(
@@ -1650,9 +1495,7 @@ class BrowserController(
             android.Manifest.permission.ACCESS_COARSE_LOCATION
         )
         pendingPermissionDescription = "Location"
-        enqueueWebViewFocusHandoff({ webViews[tabId] }) {
-            sheet = MilaSheet.SITE_PERMISSION
-        }
+                sheet = MilaSheet.SITE_PERMISSION
     }
 
     private fun hasLivePermissionOwner(): Boolean {
@@ -1848,9 +1691,7 @@ class BrowserController(
             if (downloads.none { it.id == id }) {
                 downloads.add(0, MilaDownload(id, name, url, "Queued"))
             }
-            clearActiveWebViewFocus {
-                screen = MilaScreen.DOWNLOADS
-            }
+                        screen = MilaScreen.DOWNLOADS
         } catch (_: Throwable) { toastText = "Download couldn't start" }
     }
 
@@ -1889,9 +1730,7 @@ class BrowserController(
         val destination = File(directory, UUID.randomUUID().toString() + "-" + name)
         privateDownloadFiles[id] = destination
         downloads.add(0, MilaDownload(id, name, url, "Downloading"))
-        clearActiveWebViewFocus {
-            screen = MilaScreen.DOWNLOADS
-        }
+                screen = MilaScreen.DOWNLOADS
 
         privateDownloadJobs[id] = ioScope.launch {
             try {
@@ -2385,16 +2224,12 @@ class BrowserController(
 
     fun openBrowserMenu() {
         val target = if (sheet == MilaSheet.PROFILES) MilaSheet.PROFILE_TOOLS else MilaSheet.BROWSER_MENU
-        clearActiveWebViewFocus {
-            sheet = target
-        }
+                sheet = target
     }
 
     fun openProfiles() {
         // Wait for the page editor's DOM blur before the modal sheet takes over.
-        clearActiveWebViewFocus {
-            sheet = MilaSheet.PROFILES
-        }
+                sheet = MilaSheet.PROFILES
     }
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
