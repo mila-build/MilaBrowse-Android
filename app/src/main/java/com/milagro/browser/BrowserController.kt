@@ -691,6 +691,7 @@ class BrowserController(
             MilaSheet.CLOSE_TAB -> { cancelCloseTab(); return true }
             MilaSheet.PROFILE_DELETE -> { cancelDeleteProfile(); return true }
             MilaSheet.PROFILE_EDITOR -> { cancelProfileEditor(); return true }
+            MilaSheet.PROFILE_TOOLS -> { sheet = MilaSheet.PROFILE_TABS; return true }
             MilaSheet.SETTING_CHOICE -> { dismissSettingChoice(); return true }
             MilaSheet.NONE -> Unit
             else -> { sheet = MilaSheet.NONE; return true }
