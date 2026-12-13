@@ -805,7 +805,7 @@ import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
 nodes = list(root.iter("node"))
 def bounds(node):
-    values = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+    values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
     return values if len(values) == 4 else None
 root_bounds = bounds(nodes[0]) if nodes else None
 target = next((n for n in nodes if n.attrib.get("content-desc") == "Palette Sage" and n.attrib.get("clickable") == "true"), None)
@@ -846,7 +846,7 @@ fi
 dynamic_palette_saved=false
 for attempt in $(seq 1 20); do
   preferences_state="$(read_browser_prefs || true)"
-  printf '%s\\n' "$preferences_state" > "$OUT/settings-palette-preferences.xml"
+  printf '%s\n' "$preferences_state" > "$OUT/settings-palette-preferences.xml"
   if grep -Eq 'name="dynamicPalette" value="true"' <<< "$preferences_state" &&
      grep -Eq 'name="paletteIndex" value="1"' <<< "$preferences_state"; then
     dynamic_palette_saved=true
