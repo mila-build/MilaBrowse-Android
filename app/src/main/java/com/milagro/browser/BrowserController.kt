@@ -893,9 +893,22 @@ class BrowserController(
             WindowInsetsCompat.Type.displayCutout() or
             WindowInsetsCompat.Type.ime()
         ViewCompat.setOnApplyWindowInsetsListener(view) { _, windowInsets ->
-            WindowInsetsCompat.Builder(windowInsets)
+            // Always return a fresh, non-consumed object. WebView must receive the
+            // zero-height update when the IME closes or it can retain ghost padding.
+            val deliveredInsets = WindowInsetsCompat.Builder(windowInsets)
                 .setInsets(nativeHandledInsets, Insets.NONE)
                 .build()
+            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                val imeType = WindowInsetsCompat.Type.ime()
+                Log.d(
+                    "MilaBrowseInsets",
+                    "tab=$tabId imeVisible=${windowInsets.isVisible(imeType)} " +
+                        "imeReceived=${windowInsets.getInsets(imeType).bottom}px " +
+                        "imeDelivered=${deliveredInsets.getInsets(imeType).bottom}px " +
+                        "webView=${view.width}x${view.height} attached=${view.isAttachedToWindow}"
+                )
+            }
+            deliveredInsets
         }
 
         // Chromium's WebView compositor can otherwise paint over sibling
@@ -1055,6 +1068,12 @@ class BrowserController(
             ): Boolean {
                 if (!shouldOpenWindowInNewTab(popupsEnabled, isUserGesture)) return false
                 val opener = tabs.firstOrNull { webViews[it.id] === view } ?: return false
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    Log.d(
+                        "MilaBrowseWindows",
+                        "CREATE openerTab=${opener.id} openerUrl=${view.url} gesture=$isUserGesture dialog=$isDialog"
+                    )
+                }
                 val popupTab = BrowserTab(
                     id = UUID.randomUUID().toString(),
                     profileId = opener.profileId,
@@ -1103,6 +1122,9 @@ class BrowserController(
 
             override fun onCloseWindow(window: WebView) {
                 val popupId = webViews.entries.firstOrNull { it.value === window }?.key ?: return
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    Log.d("MilaBrowseWindows", "CLOSE popupTab=$popupId url=${window.url}")
+                }
                 closeTab(popupId)
             }
 
