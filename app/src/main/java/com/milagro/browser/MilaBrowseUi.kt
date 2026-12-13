@@ -1277,7 +1277,24 @@ private fun BrowserMenuSheet(controller: BrowserController) {
             .padding(horizontal = 18.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Text("Tools", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        if (controller.sheet == MilaSheet.PROFILE_TOOLS) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { controller.sheet = MilaSheet.PROFILES }) {
+                    Icon(Icons.Default.ArrowBack, "Back to profiles")
+                }
+                Text(
+                    "Tools",
+                    modifier = Modifier.weight(1f),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        } else {
+            Text("Tools", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        }
         SettingAction("New tab", null, Icons.Default.Add) {
             controller.sheet = MilaSheet.NONE
             controller.createTab()
@@ -1473,7 +1490,7 @@ private fun ProfilesSheet(controller: BrowserController) {
 private fun SharedSheetContent(controller: BrowserController) {
     when (controller.sheet) {
         MilaSheet.PROFILES -> ProfilesSheet(controller)
-        MilaSheet.BROWSER_MENU -> BrowserMenuSheet(controller)
+        MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU -> BrowserMenuSheet(controller)
         MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
         MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
         MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
