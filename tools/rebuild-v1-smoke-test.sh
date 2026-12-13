@@ -561,8 +561,22 @@ adb shell screencap -p /sdcard/mila-browser-tools-sheet.png
 adb pull /sdcard/mila-browser-tools-sheet.png "$OUT/browser-tools-sheet.png" >/dev/null
 assert_not_black_screen "$OUT/browser-tools-sheet.png" "Profiles and tabs sheet"
 tap_node "$OUT/browser-tools-sheet-profile-menu.xml" desc "More tools"
-sleep 1
-dump_ui "/data/local/tmp/mila-browser-tools-actions.xml" "$OUT/browser-tools-actions.xml"
+# Wait for the sheet's content transition instead of assuming one second is
+# enough on slower API 35 WebView/emulator startup.
+tools_opened=false
+for attempt in $(seq 1 12); do
+  sleep 1
+  dump_ui "/data/local/tmp/mila-browser-tools-actions.xml" "$OUT/browser-tools-actions.xml"
+  if grep -Fq 'content-desc="Back to profiles"' "$OUT/browser-tools-actions.xml"; then
+    tools_opened=true
+    break
+  fi
+done
+if [[ "$tools_opened" != true ]]; then
+  adb logcat -d -t 12000 > "$OUT/logcat-more-tools-open-failed.txt" 2>&1 || true
+  echo "More tools icon did not open the tools grid."
+  exit 1
+fi
 display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
 display_width="${display_size%x*}"
 display_height="${display_size#*x}"
@@ -596,9 +610,8 @@ adb shell input keyevent 4
 wait_for_ui_text "Profiles" "profiles-after-tools-back"
 cp "$OUT/wait-profiles-after-tools-back.xml" "$OUT/profiles-after-tools-back.xml"
 adb shell input keyevent 4
-sleep 1
-dump_ui "/data/local/tmp/mila-home-after-browser-tools.xml" "$OUT/home-after-browser-tools.xml"
-grep -q "Search or enter address" "$OUT/home-after-browser-tools.xml"
+wait_for_ui_text "Search or enter address" "home-after-browser-tools"
+cp "$OUT/wait-home-after-browser-tools.xml" "$OUT/home-after-browser-tools.xml"
 
 echo "[4/10] Verify keyboard, search submission and persisted page navigation"
 center="$(find_center "$OUT/home.xml" text "Search or enter address")"
