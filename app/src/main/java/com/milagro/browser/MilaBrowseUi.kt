@@ -392,23 +392,6 @@ private fun NewTabPage(controller: BrowserController) {
             placeholder = "Search or enter address",
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(Modifier.height(20.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (!controller.privateMode) {
-                QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") {
-                    controller.navigateToScreen(MilaScreen.BOOKMARKS)
-                }
-            }
-            if (controller.privateMode) {
-                QuickAction(Icons.Default.VisibilityOff, "Close private") {
-                    controller.exitPrivateMode()
-                }
-            }
-        }
         Spacer(Modifier.weight(1f))
     }
 }
