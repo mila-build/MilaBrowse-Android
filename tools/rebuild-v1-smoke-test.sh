@@ -1008,7 +1008,7 @@ if [[ "$scripts_menu_visible" != true ]]; then
   exit 1
 fi
 echo "[7/10] Verify User Script write/editor screen"
-tap_node "$scripts_menu_xml" text "User scripts"
+tap_node "$scripts_menu_xml" desc "User scripts"
 sleep 2
 dump_ui /sdcard/mila-scripts.xml "$OUT/scripts.xml"
 tap_node "$OUT/scripts.xml" text "Write"
