@@ -796,8 +796,8 @@ class BrowserController(
 
     /**
      * Keep every opened page attached to one persistent FrameLayout. Inactive pages
-     * remain visible to Chromium as live background documents (alpha-hidden, never
-     * detached or paused); the selected page alone receives input and sits on top.
+     * remain attached but Android marks them INVISIBLE, which automatically removes
+     * their focus and InputConnection while preserving the WebView and its live document.
      */
     fun bindWebViewHost(
         host: android.widget.FrameLayout,
@@ -847,8 +847,10 @@ class BrowserController(
                 )
             }
             val selected = tab.id == selectedTabId
-            view.visibility = View.VISIBLE
-            view.alpha = if (selected) 1f else 0f
+            // Android clears focus automatically when a focused View becomes INVISIBLE.
+            // This drops an inactive page's InputConnection and leaves one live IME owner,
+            // without JavaScript blur calls or app-managed keyboard commands.
+            view.visibility = if (selected) View.VISIBLE else View.INVISIBLE
             view.isClickable = selected
             view.importantForAccessibility = if (selected) {
                 View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
