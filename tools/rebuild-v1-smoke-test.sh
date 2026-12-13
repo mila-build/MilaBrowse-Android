@@ -148,15 +148,24 @@ wait_for_google_signin_content() {
 wait_for_keyboard_visible() {
   local max_allowed_ms="${1:-6500}"
   local started ended elapsed state=""
-  started="$(date +%s%3N)"
+  # Wall-clock adjustments can produce impossible negative durations. Measure
+  # elapsed time with the host's monotonic clock instead of calendar time.
+  monotonic_ms() {
+    python3 -c 'import time; print(time.monotonic_ns() // 1_000_000)'
+  }
+  started="$(monotonic_ms)"
   # The first Gboard activation on a clean API 35 emulator initializes its
   # keyboard bundle inside the IME process. Measure that cold activation separately
   # from the next, warm activation, which retains the strict five-second threshold.
   for attempt in $(seq 1 80); do
     state="$(adb shell dumpsys input_method 2>/dev/null || true)"
     if grep -Eiq 'mInputShown=true|mShowRequested=true|mShowInputRequested=true|isInputViewShown=true' <<< "$state"; then
-      ended="$(date +%s%3N)"
+      ended="$(monotonic_ms)"
       elapsed=$((ended - started))
+      if (( elapsed < 0 )); then
+        echo "Monotonic keyboard timing returned an invalid negative duration: ${elapsed}ms."
+        return 1
+      fi
       echo "Software keyboard shown in ${elapsed}ms (limit: ${max_allowed_ms}ms)"
       if (( elapsed > max_allowed_ms )); then
         echo "Software-keyboard display exceeded the ${max_allowed_ms}ms CI acceptance threshold."
@@ -611,10 +620,36 @@ display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '
 display_width="${display_size%x*}"
 display_height="${display_size#*x}"
 
-# The Tools grid is a second state of the shared Profiles bottom sheet. A
-# downward swipe on the visible drag handle must return to Profiles. Starting
-# in the dimmed scrim above the sheet would dismiss the whole overlay instead.
-adb shell input swipe "$((display_width / 2))" "$((display_height * 50 / 100))" "$((display_width / 2))" "$((display_height * 84 / 100))" 500
+# The Tools grid is a second state of the shared Profiles bottom sheet.
+# The scrim's lower edge is the exact top edge of the visible sheet. Use it
+# to calculate the center of MilaBrowseUi.kt's padded 4dp drag handle.
+tools_handle_y="$(python3 - "$OUT/browser-tools-actions.xml" "$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\r')" "$display_height" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+scrim=next((n for n in root.iter("node") if n.attrib.get("content-desc")=="Close sheet"),None)
+if scrim is None:
+    raise SystemExit("The visible Tools sheet has no Close sheet scrim boundary.")
+bounds=list(map(int,re.findall(r"-?\d+",scrim.attrib.get("bounds",""))))
+if len(bounds)!=4:
+    raise SystemExit("Could not read the bottom-sheet top boundary.")
+sheet_top=bounds[3]
+density=float(sys.argv[2]) if len(sys.argv)>2 and sys.argv[2] else 160.0
+screen_height=int(sys.argv[3])
+# Drag handle uses 10dp top padding plus half of its 4dp height.
+handle_y=sheet_top + round(12 * density / 160)
+if not 0 < handle_y < screen_height * 0.8:
+    raise SystemExit(f"Calculated drag handle is outside the expected sheet region: {handle_y}")
+print(handle_y)
+PY
+)"
+if [[ -z "$tools_handle_y" ]]; then
+  echo "Could not determine the Tools sheet drag-handle position."
+  exit 1
+fi
+echo "Dragging Tools sheet from its measured handle at y=$tools_handle_y."
+adb shell screencap -p /sdcard/mila-tools-before-dismiss.png
+adb pull /sdcard/mila-tools-before-dismiss.png "$OUT/tools-before-dismiss.png" >/dev/null
+adb shell input swipe "$((display_width / 2))" "$tools_handle_y" "$((display_width / 2))" "$((display_height * 88 / 100))" 650
 wait_for_ui_text "Profiles" "tools-sheet-swipe-dismiss"
 dump_ui "/data/local/tmp/mila-tools-swipe-dismissed.xml" "$OUT/tools-swipe-dismissed.xml"
 grep -Fq 'Personal' "$OUT/tools-swipe-dismissed.xml"
@@ -1660,8 +1695,16 @@ fi
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
   COLD_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-init.txt" 2>/dev/null | tail -n 1)"
   WARM_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-warm.txt" 2>/dev/null | tail -n 1)"
-  echo "- First address-editor keyboard activation: ${COLD_ADDRESS_KEYBOARD_MS:-not captured}ms (limit 6500ms)"
-  echo "- Warm keyboard re-open on the same address editor: ${WARM_ADDRESS_KEYBOARD_MS:-not captured}ms (limit 5000ms)"
+  if [[ ! "$COLD_ADDRESS_KEYBOARD_MS" =~ ^[0-9]+$ ]]; then
+    echo "Cold address-editor keyboard latency was not recorded as a valid nonnegative duration."
+    exit 1
+  fi
+  if [[ ! "$WARM_ADDRESS_KEYBOARD_MS" =~ ^[0-9]+$ ]]; then
+    echo "Warm address-editor keyboard latency was not recorded as a valid nonnegative duration."
+    exit 1
+  fi
+  echo "- First address-editor keyboard activation: ${COLD_ADDRESS_KEYBOARD_MS}ms (limit 6500ms)"
+  echo "- Warm keyboard re-open on the same address editor: ${WARM_ADDRESS_KEYBOARD_MS}ms (limit 5000ms)"
   echo "- Profile icon opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
   echo "- Customizations contains appearance, palettes, toolbar and browser-layout controls: passed"
   echo "- Settings contains search, privacy and website-content controls only: passed"
