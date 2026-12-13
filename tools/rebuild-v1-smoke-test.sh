@@ -726,6 +726,17 @@ sleep 1
 # address editor. The long fixture reproduces the input/IME path used by ChatGPT.
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/keyboard-editor.html' >/dev/null
 wait_for_ui_text "Keyboard editor fixture" "keyboard-editor-ready"
+# Record the existing tab count before touching the composer. Some pages create
+# unexpected blank popup windows during focus changes; that must not create a
+# second empty tab or replace the page containing the editor.
+open_profile_menu "keyboard-before"
+keyboard_tabs_before="$(grep -o 'content-desc="Close tab"' "$OUT/keyboard-before-profile-menu.xml" | wc -l)"
+if (( keyboard_tabs_before < 1 )); then
+  echo "The keyboard fixture did not have its expected profile tab."
+  exit 1
+fi
+adb shell input keyevent 4
+sleep 1
 # The local rich composer is already visible at the page's bottom on load.
 # WebView exposes this focused editable as android.widget.EditText on Android 9+
 # but newer providers may omit its HTML id from resource-id. Its class is unique
@@ -758,6 +769,20 @@ adb shell screencap -p /sdcard/mila-keyboard-after-idle.png
 adb pull /sdcard/mila-keyboard-after-idle.png "$OUT/keyboard-after-idle.png" >/dev/null
 assert_not_black_screen "$OUT/keyboard-after-idle.png" "WebView page after five-minute keyboard idle"
 assert_toolbar_visible "$OUT/keyboard-after-idle.png"
+
+open_profile_menu "keyboard-after"
+keyboard_tabs_after="$(grep -o 'content-desc="Close tab"' "$OUT/keyboard-after-profile-menu.xml" | wc -l)"
+adb shell input keyevent 4
+if [[ "$keyboard_tabs_after" != "$keyboard_tabs_before" ]]; then
+  echo "Focusing the page composer changed the tab count: before=$keyboard_tabs_before after=$keyboard_tabs_after"
+  exit 1
+fi
+# The fixture never requests a popup. Any popup callback during composer focus
+# indicates an unexpected blank browser window and fails this regression.
+if adb logcat -d -t 20000 | grep -F 'MilaBrowseWindows' | grep -E 'CREATE|CLOSE' | grep -F 'keyboard-editor.html' >/dev/null; then
+  echo "Unexpected WebView popup activity occurred while the composer fixture was foregrounded."
+  exit 1
+fi
 
 echo "[5/10] Verify profile and tab switching preserve live pages"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/tab-live-target.html' >/dev/null
