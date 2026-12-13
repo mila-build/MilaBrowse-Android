@@ -790,15 +790,36 @@ if grep -Eq 'Profile settings|User scripts|Downloads|Customizations' "$OUT/setti
   echo "Tools or the obsolete Customizations destination remain in Settings."
   exit 1
 fi
-# Scroll back to the palette row, select an actual swatch and verify the selection.
+# Scroll to the palette row. A partially clipped accessibility node at the
+# bottom edge is not tappable evidence: require the complete Sage swatch to sit
+# comfortably inside the app window before attempting the selection.
 for attempt in 1 2 3 4 5 6; do
   adb shell input swipe "$((display_width / 2))" "$((display_height / 4))" "$((display_width / 2))" "$((display_height * 4 / 5))" 450
   sleep 0.2
 done
 palette_visible=false
-for attempt in 1 2 3 4 5; do
+for attempt in $(seq 1 10); do
   dump_ui "/data/local/tmp/mila-settings-palette.xml" "$OUT/settings-palette.xml"
-  if grep -Fq 'Palette Sage' "$OUT/settings-palette.xml"; then
+  if python3 - "$OUT/settings-palette.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+nodes = list(root.iter("node"))
+def bounds(node):
+    values = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+    return values if len(values) == 4 else None
+root_bounds = bounds(nodes[0]) if nodes else None
+target = next((n for n in nodes if n.attrib.get("content-desc") == "Palette Sage" and n.attrib.get("clickable") == "true"), None)
+target_bounds = bounds(target) if target is not None else None
+if not root_bounds or not target_bounds:
+    raise SystemExit(1)
+window_bottom = root_bounds[3]
+top, bottom = target_bounds[1], target_bounds[3]
+print(f"Sage swatch bounds: {target_bounds}; app window bottom: {window_bottom}")
+# Keep a 160 px safety margin so the tap is not clipped by the scroll viewport,
+# navigation bar, or gesture area.
+raise SystemExit(0 if top >= 220 and bottom <= window_bottom - 160 else 1)
+PY
+  then
     palette_visible=true
     break
   fi
@@ -806,27 +827,36 @@ for attempt in 1 2 3 4 5; do
   sleep 1
 done
 if [[ "$palette_visible" != true ]]; then
-  echo "Settings palette swatches are not exposed as interactive controls."
+  echo "Sage palette swatch never became fully visible inside the Settings scroll viewport."
   exit 1
 fi
 tap_node "$OUT/settings-palette.xml" desc "Palette Sage"
 sleep 1
 dump_ui "/data/local/tmp/mila-settings-palette-selected.xml" "$OUT/settings-palette-selected.xml"
-grep -q 'Sage' "$OUT/settings-palette-selected.xml" || {
-  echo "Selecting a palette did not update the active palette selection."
+if ! python3 - "$OUT/settings-palette-selected.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+# The selected palette name is a visible text label below the swatch row.
+raise SystemExit(0 if any(n.attrib.get("text", "").strip() == "Sage" for n in root.iter("node")) else 1)
+PY
+then
+  echo "Tapping Sage did not update the visible active-palette label."
   exit 1
-}
+fi
 dynamic_palette_saved=false
 for attempt in $(seq 1 20); do
   preferences_state="$(read_browser_prefs || true)"
-  if grep -Eq 'name="dynamicPalette" value="true"' <<< "$preferences_state"; then
+  printf '%s\\n' "$preferences_state" > "$OUT/settings-palette-preferences.xml"
+  if grep -Eq 'name="dynamicPalette" value="true"' <<< "$preferences_state" &&
+     grep -Eq 'name="paletteIndex" value="1"' <<< "$preferences_state"; then
     dynamic_palette_saved=true
     break
   fi
   sleep 1
 done
 if [[ "$dynamic_palette_saved" != true ]]; then
-  echo "Selecting a palette did not enable and persist the dynamic app theme."
+  echo "Selecting Sage did not persist both dynamicPalette=true and paletteIndex=1."
+  echo "Final palette preferences captured in settings-palette-preferences.xml."
   exit 1
 fi
 adb shell screencap -p /sdcard/mila-settings.png
