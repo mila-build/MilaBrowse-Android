@@ -177,18 +177,43 @@ class BrowserController(
      */
     private fun releaseWebViewEditor(view: WebView?) {
         if (view == null) return
-        // Clear the page's active editable element once when focus explicitly moves
-        // into Mila's native UI. This is not a viewport/resize shim: it runs only on
-        // a user-initiated handoff, so the page receives a normal DOM blur event.
-        runCatching {
-            view.evaluateJavascript(
-                "(function(){var e=document.activeElement;" +
-                    "if(e&&(e.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/i.test(e.tagName))&&" +
-                    "typeof e.blur==='function'){e.blur();}})();",
-                null
-            )
+        val clearNativeFocus = {
+            if (view.hasFocus()) view.clearFocus()
         }
-        if (view.hasFocus()) view.clearFocus()
+        // Blur the page editor before clearing the Android WebView focus. The old
+        // sequence cleared native focus immediately after queueing evaluateJavascript,
+        // which could close the InputConnection before Chromium dispatched DOM blur.
+        // This is a one-shot handoff only, never a viewport or resize listener.
+        val canBlurDom = runCatching { view.settings.javaScriptEnabled }.getOrDefault(false)
+        if (!canBlurDom) {
+            clearNativeFocus()
+            return
+        }
+        val blurScript = (
+            "(function(){var e=document.activeElement;" +
+                "var before=e?String(e.tagName||'')+':'+String(!!e.isContentEditable):'none';" +
+                "if(e&&e!==document.body&&e!==document.documentElement&&typeof e.blur==='function'){e.blur();}" +
+                "var a=document.activeElement;" +
+                "var after=a?String(a.tagName||'')+':'+String(!!a.isContentEditable):'none';" +
+                "return JSON.stringify({before:before,after:after});})()"
+            )
+        try {
+            view.evaluateJavascript(blurScript) { result ->
+                if ((activity.applicationInfo.flags and
+                        android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                ) {
+                    Log.d("MilaBrowseFocus", "DOM editor handoff result=$result")
+                }
+                clearNativeFocus()
+            }
+        } catch (error: Throwable) {
+            if ((activity.applicationInfo.flags and
+                    android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            ) {
+                Log.w("MilaBrowseFocus", "DOM editor handoff unavailable; releasing native focus", error)
+            }
+            clearNativeFocus()
+        }
     }
 
     fun clearActiveWebViewFocus() {
