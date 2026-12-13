@@ -98,16 +98,23 @@ wait_for_focused_edit_text_exact() {
   for attempt in $(seq 1 30); do
     dump_ui "/sdcard/mila-exact-$label.xml" "$xml"
     if python3 - "$xml" "$expected" >/dev/null 2>&1 <<'PY'
-import sys, xml.etree.ElementTree as ET
+import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
 expected = sys.argv[2]
+def canonical_uri_scheme(value):
+    # Android URI keyboards can capitalize the first scheme character.
+    # Compare the scheme case-insensitively, but keep the complete remainder exact.
+    match = re.match(r"^(https?|about):", value, flags=re.IGNORECASE)
+    if match:
+        return match.group(1).lower() + value[match.end(1):]
+    return value
 focused = [
     node.attrib.get("text", "")
     for node in root.iter("node")
     if node.attrib.get("class") == "android.widget.EditText"
     and node.attrib.get("focused") == "true"
 ]
-raise SystemExit(0 if len(focused) == 1 and focused[0] == expected else 1)
+raise SystemExit(0 if len(focused) == 1 and canonical_uri_scheme(focused[0]) == canonical_uri_scheme(expected) else 1)
 PY
     then
       echo "$label editor contains the exact expected value."
