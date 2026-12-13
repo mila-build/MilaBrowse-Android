@@ -629,7 +629,7 @@ if [[ "$customizations_visible" != true ]]; then
   echo "Customizations action is not reachable from the shared tools sheet."
   exit 1
 fi
-tap_node "$OUT/customizations-menu.xml" text "Customizations"
+tap_node "$OUT/customizations-menu.xml" desc "Customizations"
 wait_for_ui_text "Toolbar size" "customizations-screen"
 dump_ui "/data/local/tmp/mila-customizations-screen.xml" "$OUT/customizations-screen.xml"
 grep -Fq 'text="Customizations"' "$OUT/customizations-screen.xml"
@@ -645,7 +645,7 @@ wait_for_ui_text "Search or enter address" "home-after-customizations"
 # Reopen the shared tools sheet and verify Settings contains only browser behavior,
 # privacy, search and information rather than palette/toolbar/layout controls.
 open_more_menu "settings-split"
-tap_node "$OUT/settings-split-more.xml" text "Settings"
+tap_node "$OUT/settings-split-more.xml" desc "Settings"
 wait_for_ui_text "Search engine" "settings-screen"
 dump_ui "/data/local/tmp/mila-settings-screen.xml" "$OUT/settings-screen.xml"
 grep -Fq 'text="Settings"' "$OUT/settings-screen.xml"
