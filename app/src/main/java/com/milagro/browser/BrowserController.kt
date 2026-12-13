@@ -835,6 +835,10 @@ class BrowserController(
         view.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
         view.clipToOutline = true
         view.setBackgroundColor(webSurfaceColor)
+        // Keep a background tab's renderer bound to the app while its WebView
+        // remains alive in the tab map. A low/waived renderer priority can let
+        // Android reclaim a detached tab and force a reload on the next switch.
+        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
         view.isFocusable = true
         view.isFocusableInTouchMode = true
         view.settings.apply {
