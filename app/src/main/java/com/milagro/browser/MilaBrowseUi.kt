@@ -90,6 +90,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -257,6 +258,13 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     }
                 },
                 sheetState = sheetState,
+                // The app-level BackHandler owns navigation inside the sheet:
+                // More Tools -> Profiles -> dismiss. Material's default Back
+                // handler otherwise closes the entire sheet on the first press.
+                properties = ModalBottomSheetProperties(
+                    shouldDismissOnBackPress = false,
+                    shouldDismissOnClickOutside = true
+                ),
                 containerColor = scheme.surface,
                 contentColor = scheme.onSurface,
                 dragHandle = {
