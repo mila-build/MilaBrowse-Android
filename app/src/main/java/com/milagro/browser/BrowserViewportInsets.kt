@@ -3,6 +3,9 @@ package com.milagro.browser
 import android.util.Log
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
