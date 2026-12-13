@@ -222,7 +222,23 @@ class BrowserController(
     }
 
     fun clearActiveWebViewFocus(onReleased: () -> Unit = {}) {
-        releaseWebViewEditor(currentWebView, onReleased)
+        // A page may still own Android focus even if the selected-tab id was
+        // updated by an external VIEW intent. Prefer the actual focused WebView,
+        // then the active tab, and finally the most recently attached live view.
+        val focusedView = webViews.values.lastOrNull { it.hasFocus() }
+        val activeView = webViews[activeTabId] ?: currentWebView
+        val target = focusedView ?: activeView ?: webViews.values.lastOrNull()
+        if ((activity.applicationInfo.flags and
+                android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        ) {
+            Log.i(
+                "MilaBrowseFocus",
+                "request activeTab=$activeTabId activeUrl=${activeTab?.url} " +
+                    "mapKeys=${webViews.keys} targetUrl=${target?.url} " +
+                    "targetHasFocus=${target?.hasFocus()} targetIsActive=${target === activeView}"
+            )
+        }
+        releaseWebViewEditor(target, onReleased)
     }
 
     init {
