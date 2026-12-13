@@ -958,6 +958,30 @@ for attempt in $(seq 1 20); do
 done
 
 adb shell dumpsys webviewupdate > "$OUT/webview-provider.txt" 2>&1 || true
+android_api="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+webview_major="$(python3 - "$OUT/webview-provider.txt" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+match = re.search(
+    r"Current WebView package \(name, version\):\s*\([^,]+,\s*(\d+)\.",
+    text,
+)
+if not match:
+    raise SystemExit("Could not determine the installed Android System WebView major version.")
+print(match.group(1))
+PY
+)"
+if (( webview_major >= 139 )); then
+  WEBVIEW_IME_RESIZE_SUPPORTED=true
+  echo "WebView M$webview_major: native IME visual-viewport support is available."
+else
+  WEBVIEW_IME_RESIZE_SUPPORTED=false
+  echo "WebView M$webview_major: native IME visual-viewport support is unavailable before M139."
+  if (( android_api >= 37 )); then
+    echo "The current Android API image must ship WebView M139 or newer; refusing an obsolete test provider."
+    exit 1
+  fi
+fi
 adb shell dumpsys gfxinfo com.milagro.browser framestats > "$OUT/search-page-framestats.txt" 2>&1 || true
 if [[ "$visual_state_ready" != true ]]; then
   echo "WebView visual-state callback was not received after 20 seconds."
@@ -1049,7 +1073,8 @@ wait_for_keyboard_visible 6500
 wait_for_composer_in_viewport
 dump_ui /sdcard/mila-web-composer-visible.xml "$OUT/web-composer-visible.xml"
 assert_single_focused_editor "$OUT/web-composer-visible.xml" "WebView rich composer"
-python3 - "$OUT/web-composer-visible.xml" <<'PY'
+if [[ "$WEBVIEW_IME_RESIZE_SUPPORTED" == true ]]; then
+  python3 - "$OUT/web-composer-visible.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
 probe = next((n.attrib.get("text", "") for n in root.iter("node")
@@ -1062,6 +1087,9 @@ if observed != "true" or initial - visual <= 80:
     raise SystemExit(f"WebView viewport did not resize with the IME: initial={initial}, visual={visual}, keyboardObserved={observed}")
 print(f"WebView viewport resized with the IME: initial={initial}px, visual={visual}px.")
 PY
+else
+  echo "Skipping only the WebView viewport-size assertion: this provider predates M139; native editor/keyboard/input checks continue."
+fi
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
 
@@ -1082,22 +1110,26 @@ wait_for_keyboard_hidden
 # Keep the same page foregrounded for five minutes after the native IME closes.
 # The fixture records any later WebView visual-viewport jump, including the
 # delayed 2-5 minute resize regression reported on physical devices.
-echo "Holding the page for five minutes to detect a delayed stale IME viewport..."
-sleep 312
-dump_ui /sdcard/mila-keyboard-after-idle.xml "$OUT/keyboard-after-idle.xml"
-if grep -Fq "COMPOSER_VIEWPORT_CHANGED_AFTER_CLOSE" "$OUT/keyboard-after-idle.xml"; then
-  echo "The WebView viewport changed again after the keyboard had closed."
-  exit 1
+if [[ "$WEBVIEW_IME_RESIZE_SUPPORTED" == true ]]; then
+  echo "Holding the page for five minutes to detect a delayed stale IME viewport..."
+  sleep 312
+  dump_ui /sdcard/mila-keyboard-after-idle.xml "$OUT/keyboard-after-idle.xml"
+  if grep -Fq "COMPOSER_VIEWPORT_CHANGED_AFTER_CLOSE" "$OUT/keyboard-after-idle.xml"; then
+    echo "The WebView viewport changed again after the keyboard had closed."
+    exit 1
+  fi
+  if ! grep -Fq "COMPOSER_VIEWPORT_STABLE_AFTER_FIVE_MINUTES" "$OUT/keyboard-after-idle.xml"; then
+    echo "Android did not leave the WebView viewport at its stable post-IME size."
+    cat "$OUT/keyboard-after-idle.xml"
+    exit 1
+  fi
+  adb shell screencap -p /sdcard/mila-keyboard-after-idle.png
+  adb pull /sdcard/mila-keyboard-after-idle.png "$OUT/keyboard-after-idle.png" >/dev/null
+  assert_not_black_screen "$OUT/keyboard-after-idle.png" "WebView page after five-minute keyboard idle"
+  assert_toolbar_visible "$OUT/keyboard-after-idle.png"
+else
+  echo "Skipping the five-minute visual-viewport timer: the installed WebView predates M139; tab/input/IME regressions remain covered below."
 fi
-if ! grep -Fq "COMPOSER_VIEWPORT_STABLE_AFTER_FIVE_MINUTES" "$OUT/keyboard-after-idle.xml"; then
-  echo "Android did not leave the WebView viewport at its stable post-IME size."
-  cat "$OUT/keyboard-after-idle.xml"
-  exit 1
-fi
-adb shell screencap -p /sdcard/mila-keyboard-after-idle.png
-adb pull /sdcard/mila-keyboard-after-idle.png "$OUT/keyboard-after-idle.png" >/dev/null
-assert_not_black_screen "$OUT/keyboard-after-idle.png" "WebView page after five-minute keyboard idle"
-assert_toolbar_visible "$OUT/keyboard-after-idle.png"
 
 open_profile_menu "keyboard-after"
 keyboard_tabs_after="$(grep -o 'content-desc="Close tab"' "$OUT/keyboard-after-profile-menu.xml" | wc -l)"
