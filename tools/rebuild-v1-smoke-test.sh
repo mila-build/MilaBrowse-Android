@@ -944,15 +944,15 @@ PY
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
 
-# Move to a different tab while the website editor still owns focus. The old
-# page must release its editor and the IME must close exactly once; returning
-# to the old tab must not resurrect the keyboard.
+# Opening Profiles while a website editor owns the keyboard must release
+# that page input before the modal sheet takes over. Switching to a new tab and
+# returning must not reopen the old page's keyboard.
 open_profile_menu "keyboard-switch-away"
+wait_for_keyboard_hidden
+wait_for_ui_text "COMPOSER_BLURRED" "keyboard-old-tab-blurred"
 tap_new_tab_from_profile_sheet "$OUT/keyboard-switch-away-profile-menu.xml" "keyboard-switch-away"
 wait_for_ui_text "Search or enter address" "keyboard-switch-new-tab"
-wait_for_keyboard_hidden
 open_profile_menu "keyboard-switch-back"
-wait_for_ui_text "COMPOSER_BLURRED" "keyboard-old-tab-blurred"
 tap_node "$OUT/keyboard-switch-back-profile-menu.xml" text "COMPOSER_BLURRED"
 wait_for_ui_text "COMPOSER_BLURRED" "keyboard-old-tab-restored"
 wait_for_keyboard_hidden
