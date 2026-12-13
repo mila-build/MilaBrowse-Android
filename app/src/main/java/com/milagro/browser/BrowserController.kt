@@ -544,7 +544,7 @@ class BrowserController(
 
     fun openProfileEditor(profile: BrowserProfile? = null) {
         if (privateMode || !profileIsolationAvailable) return
-                profileEditorReturnsToProfiles = sheet == MilaSheet.PROFILES
+        profileEditorReturnsToProfiles = sheet == MilaSheet.PROFILES
         profileEditorId = profile?.id
         profileDraftName = profile?.name.orEmpty()
         profileDraftAccent = if (profile == null) activePaletteIndex else {
@@ -676,7 +676,7 @@ class BrowserController(
         val tabId = activeTabId
         val view = currentWebView ?: return false
         if (!view.canGoBack()) return false
-                if (activeTabId == tabId && webViews[tabId] === view && view.canGoBack()) {
+        if (activeTabId == tabId && webViews[tabId] === view && view.canGoBack()) {
             view.goBack()
         }
         return true
@@ -686,7 +686,7 @@ class BrowserController(
         val tabId = activeTabId
         val view = currentWebView ?: return false
         if (!view.canGoForward()) return false
-                if (activeTabId == tabId && webViews[tabId] === view && view.canGoForward()) {
+        if (activeTabId == tabId && webViews[tabId] === view && view.canGoForward()) {
             view.goForward()
         }
         return true
@@ -1391,7 +1391,7 @@ class BrowserController(
         cancelFileChooserForTab()
         fileChooserCallback = callback
         fileChooserTabId = tabId
-                try {
+        try {
             openFilePicker(params.createIntent())
         } catch (_: Throwable) {
             if (fileChooserCallback === callback) {
