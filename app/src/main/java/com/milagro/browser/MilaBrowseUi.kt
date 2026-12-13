@@ -774,67 +774,6 @@ private fun AddTabCard(onClick: () -> Unit) {
 }
 
 @Composable
-private fun ProfilesScreen(
-    controller: BrowserController,
-    onCreate: () -> Unit,
-    onEdit: (BrowserProfile) -> Unit
-) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Profiles", "Same Mila Browse tools, with a separate profile store where supported") {
-            controller.navigateToScreen(MilaScreen.TABS)
-        }
-        if (!controller.profileIsolationAvailable) {
-            Surface(
-                color = Color(0xFFFFF2DA),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-            ) {
-                Text(
-                    "This installed Android System WebView cannot open isolated secondary profiles. Only Personal is available until WebView is updated.",
-                    modifier = Modifier.padding(12.dp),
-                    color = Color(0xFF724D17),
-                    fontSize = 12.sp
-                )
-            }
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
-            items(controller.profiles, key = { it.id }) { profile ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(42.dp).clip(CircleShape).background(Color(profile.accent)), contentAlignment = Alignment.Center) {
-                            Text(profile.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(profile.name, fontWeight = FontWeight.SemiBold)
-                            Text(if (profile.isDefault) "Default profile" else "Profile", fontSize = 12.sp, color = MilaMuted)
-                        }
-                        IconButton(
-                            enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable),
-                            onClick = { controller.switchProfile(profile.id) }
-                        ) { Icon(Icons.Default.OpenInBrowser, "Switch") }
-                        IconButton(onClick = { onEdit(profile) }) { Icon(Icons.Default.Edit, "Edit") }
-                        if (canDeleteProfile(profile, controller.profiles.size)) {
-                            IconButton(onClick = { controller.deleteProfile(profile.id) }) { Icon(Icons.Default.Delete, "Delete") }
-                        }
-                    }
-                }
-            }
-        }
-        if (controller.profileIsolationAvailable) {
-            Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.PersonAdd, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Create profile")
-            }
-        }
-    }
-}
-
 @Composable
 private fun ProfileEditorSheet(controller: BrowserController) {
     BackHandler(enabled = controller.sheet == MilaSheet.PROFILE_EDITOR) {
