@@ -462,14 +462,13 @@ private fun NativeTextEditor(
     visible: Boolean = true,
     transparentBackground: Boolean = false,
     onClick: (() -> Unit)? = null,
-    selectAllOnClick: Boolean = false,
+    selectAllOnValueChange: Boolean = false,
     onSubmit: (() -> Unit)? = null
 ) {
     val latestValue by rememberUpdatedState(value)
     val latestChange by rememberUpdatedState(onValueChange)
     val latestSubmit by rememberUpdatedState(onSubmit)
     val latestClick by rememberUpdatedState(onClick)
-    val latestSelectAllOnClick by rememberUpdatedState(selectAllOnClick)
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -495,9 +494,6 @@ private fun NativeTextEditor(
                     // EditText handles touch focus and opening the platform IME.
                     // This callback changes only the value shown in the address field.
                     latestClick?.invoke()
-                    if (latestSelectAllOnClick) {
-                        post { if (hasFocus()) selectAll() }
-                    }
                 }
                 setOnEditorActionListener { _, actionId, _ ->
                     if (actionId == imeAction && latestSubmit != null) {
@@ -518,7 +514,11 @@ private fun NativeTextEditor(
                 val start = editor.selectionStart.coerceAtLeast(0).coerceAtMost(value.length)
                 val end = editor.selectionEnd.coerceAtLeast(0).coerceAtMost(value.length)
                 editor.setText(value)
-                editor.setSelection(minOf(start, end), maxOf(start, end))
+                if (selectAllOnValueChange && editor.hasFocus()) {
+                    editor.selectAll()
+                } else {
+                    editor.setSelection(minOf(start, end), maxOf(start, end))
+                }
             }
         }
     )
@@ -596,7 +596,7 @@ private fun AddressToolbar(controller: BrowserController) {
                             editingAddress = true
                         }
                     },
-                    selectAllOnClick = !editingAddress,
+                    selectAllOnValueChange = true,
                     onSubmit = { submitAddress() },
                     visible = controller.sheet == MilaSheet.NONE,
                     textSizeSp = 14f,
