@@ -79,6 +79,11 @@ class BrowserController(
     // One latest pending initial/navigation load per tab. Older attach callbacks
     // must not replay stale URLs or duplicate the same first navigation.
     private val pendingWebViewLoads = mutableMapOf<String, Pair<WebView, String>>()
+    // All native/UI focus changes share one serialized WebView handoff queue.
+    // This prevents overlapping evaluateJavascript blur callbacks from opening
+    // multiple editors or modal surfaces against the same InputConnection.
+    private val pendingFocusHandoffs = java.util.ArrayDeque<Pair<WebView?, () -> Unit>>()
+    private var focusHandoffInProgress = false
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // Private downloads never enter Android DownloadManager or the normal profile queue.
     // They exist only in this :private process and in its app-private cache directory.
@@ -221,10 +226,26 @@ class BrowserController(
         }
     }
 
+    private fun enqueueWebViewFocusHandoff(view: WebView?, onReleased: () -> Unit = {}) {
+        pendingFocusHandoffs.addLast(view to onReleased)
+        processNextFocusHandoff()
+    }
+
+    private fun processNextFocusHandoff() {
+        if (focusHandoffInProgress || pendingFocusHandoffs.isEmpty()) return
+        val (view, onReleased) = pendingFocusHandoffs.removeFirst()
+        focusHandoffInProgress = true
+        releaseWebViewEditor(view) {
+            focusHandoffInProgress = false
+            onReleased()
+            processNextFocusHandoff()
+        }
+    }
+
     fun clearActiveWebViewFocus(onReleased: () -> Unit = {}) {
         // A page may still own Android focus even if the selected-tab id was
-        // updated by an external VIEW intent. Prefer the actual focused WebView,
-        // then the active tab, and finally the most recently attached live view.
+        // updated by an external VIEW intent. Prefer the actually focused page,
+        // then the active tab, then the most recently attached live page.
         val focusedView = webViews.values.lastOrNull { it.hasFocus() }
         val activeView = webViews[activeTabId] ?: currentWebView
         val target = focusedView ?: activeView ?: webViews.values.lastOrNull()
@@ -235,10 +256,11 @@ class BrowserController(
                 "MilaBrowseFocus",
                 "request activeTab=$activeTabId activeUrl=${activeTab?.url} " +
                     "mapKeys=${webViews.keys} targetUrl=${target?.url} " +
-                    "targetHasFocus=${target?.hasFocus()} targetIsActive=${target === activeView}"
+                    "targetHasFocus=${target?.hasFocus()} targetIsActive=${target === activeView} " +
+                    "queued=${pendingFocusHandoffs.size} inProgress=$focusHandoffInProgress"
             )
         }
-        releaseWebViewEditor(target, onReleased)
+        enqueueWebViewFocusHandoff(target, onReleased)
     }
 
     init {
@@ -1596,7 +1618,7 @@ class BrowserController(
             requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) -> "Camera"
             else -> "Microphone"
         }
-        releaseWebViewEditor(webViews[tabId]) {
+        enqueueWebViewFocusHandoff(webViews[tabId]) {
             sheet = MilaSheet.SITE_PERMISSION
         }
     }
@@ -1617,7 +1639,7 @@ class BrowserController(
             android.Manifest.permission.ACCESS_COARSE_LOCATION
         )
         pendingPermissionDescription = "Location"
-        releaseWebViewEditor(webViews[tabId]) {
+        enqueueWebViewFocusHandoff(webViews[tabId]) {
             sheet = MilaSheet.SITE_PERMISSION
         }
     }
