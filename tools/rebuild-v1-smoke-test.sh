@@ -980,6 +980,12 @@ wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
 # returning must not reopen the old page's keyboard.
 open_profile_menu "keyboard-switch-away"
 wait_for_keyboard_hidden
+adb logcat -d -s MilaBrowseFocus:D > "$OUT/webview-focus-handoff-profiles.log" 2>&1 || true
+if ! grep -Fq "handoff=javascript-callback" "$OUT/webview-focus-handoff-profiles.log"; then
+  echo "The focused WebView did not finish its DOM blur callback before Profiles opened."
+  cat "$OUT/webview-focus-handoff-profiles.log"
+  exit 1
+fi
 wait_for_ui_text "COMPOSER_BLURRED" "keyboard-old-tab-blurred"
 tap_new_tab_from_profile_sheet "$OUT/keyboard-switch-away-profile-menu.xml" "keyboard-switch-away"
 wait_for_ui_text "Search or enter address" "keyboard-switch-new-tab"
