@@ -218,14 +218,10 @@ class BrowserController(
 
     fun navigateToScreen(target: MilaScreen) {
         if (target == MilaScreen.TABS) {
+            // Tabs belong to the Profiles popup; never open a separate full-screen grid.
             screen = MilaScreen.BROWSER
             sheet = MilaSheet.PROFILES
             return
-        }
-        if (!privateMode && target == MilaScreen.TABS && showTabPreviews) {
-            val tab = activeTab
-            val view = currentWebView
-            if (tab != null && view != null) capturePreview(view, tab)
         }
         screen = target
         if (target == MilaScreen.DOWNLOADS) refreshDownloadsFromSystem()
