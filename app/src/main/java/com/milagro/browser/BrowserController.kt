@@ -24,6 +24,9 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.View
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
@@ -887,6 +890,21 @@ class BrowserController(
                 throw IllegalStateException("This Android System WebView does not support isolated profiles")
             }
         }
+        // The Compose root applies safeDrawing once to resize the shared browser
+        // viewport. That is also the compatibility path for WebView providers older
+        // than M139, which do not resize their visual viewport from IME insets.
+        // Zero the exact inset types already handled by the native parent before
+        // dispatching them into WebView. Newer providers then cannot apply a second
+        // IME/system-bar offset to the page; unrelated gesture insets still pass through.
+        val nativeHandledInsets = WindowInsetsCompat.Type.systemBars() or
+            WindowInsetsCompat.Type.displayCutout() or
+            WindowInsetsCompat.Type.ime()
+        ViewCompat.setOnApplyWindowInsetsListener(view) { _, windowInsets ->
+            WindowInsetsCompat.Builder(windowInsets)
+                .setInsets(nativeHandledInsets, Insets.NONE)
+                .build()
+        }
+
         // Chromium's WebView compositor can otherwise paint over sibling
         // Compose content in the same window while its surface is attached.
         // Give the WebView an explicit bounds outline so its surface stays clipped
