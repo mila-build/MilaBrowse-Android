@@ -958,6 +958,25 @@ wait_for_ui_text "COMPOSER_BLURRED" "keyboard-old-tab-restored"
 wait_for_keyboard_hidden
 wait_for_ui_text "COMPOSER_IME_CLOSED_STABLE" "web-composer-ime-dismissed"
 
+# Confirm the shared host receives both IME transitions and forwards zero
+# keyboard insets to all WebViews. Individual tab listeners are forbidden.
+adb logcat -d -s MilaBrowseInsets:D > "$OUT/ime-viewport-ownership.log" 2>&1 || true
+if ! grep -Fq "host imeVisible=true" "$OUT/ime-viewport-ownership.log"; then
+  echo "The shared WebView host did not record the IME show transition."
+  cat "$OUT/ime-viewport-ownership.log"
+  exit 1
+fi
+if ! grep -Fq "imeDelivered=0px" "$OUT/ime-viewport-ownership.log"; then
+  echo "The shared WebView host did not clear parent-owned IME insets for its children."
+  cat "$OUT/ime-viewport-ownership.log"
+  exit 1
+fi
+if grep -Eq "tab=.*imeVisible=" "$OUT/ime-viewport-ownership.log"; then
+  echo "A per-tab WebView IME listener remains installed."
+  cat "$OUT/ime-viewport-ownership.log"
+  exit 1
+fi
+
 # Keep the same page foregrounded for five minutes after the native IME closes.
 # The fixture records any later WebView visual-viewport jump, including the
 # delayed 2-5 minute resize regression reported on physical devices.
