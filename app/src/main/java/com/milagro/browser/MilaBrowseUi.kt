@@ -18,12 +18,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,12 +38,6 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.key
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -91,7 +87,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -106,28 +101,29 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.text.Editable
+import android.text.TextWatcher
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -246,24 +242,14 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(
-                        BrowserViewportInsets.rootInsets(controller.webViewUsesNativeImeViewport)
-                    )
+                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
             ) {
                 BrowserScreen(controller)
                 if (controller.screen != MilaScreen.BROWSER) {
                     Surface(
                         modifier = Modifier
                             .fillMaxSize()
-                            // These destinations contain native Compose editors, so
-                            // they need IME padding even when WebView owns page resizing.
-                            .then(
-                                if (controller.webViewUsesNativeImeViewport) {
-                                    Modifier.windowInsetsPadding(WindowInsets.ime)
-                                } else {
-                                    Modifier
-                                }
-                            ),
+                            .fillMaxSize(),
                         color = scheme.background
                     ) {
                         when (controller.screen) {
@@ -403,19 +389,9 @@ private fun BrowserScreen(controller: BrowserController) {
 
 @Composable
 private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modifier) {
-    val focusManager = LocalFocusManager.current
     Column(
         modifier = modifier
             .fillMaxSize()
-            // On M139+ WebView owns the page viewport; the native New Tab search
-            // field still needs its own IME-safe Compose viewport.
-            .then(
-                if (controller.webViewUsesNativeImeViewport) {
-                    Modifier.windowInsetsPadding(WindowInsets.ime)
-                } else {
-                    Modifier
-                }
-            )
             .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -455,14 +431,12 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
         ) {
             if (!controller.privateMode) {
                 QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") {
-                    focusManager.clearFocus(force = true)
-                    controller.navigateToScreen(MilaScreen.BOOKMARKS)
+                        controller.navigateToScreen(MilaScreen.BOOKMARKS)
                 }
             }
             if (controller.privateMode) {
                 QuickAction(Icons.Default.VisibilityOff, "Close private") {
-                    focusManager.clearFocus(force = true)
-                    controller.exitPrivateMode()
+                        controller.exitPrivateMode()
                 }
             }
         }
@@ -471,34 +445,83 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
 }
 
 @Composable
+private fun NativeTextEditor(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    hint: String = "",
+    inputType: Int = InputType.TYPE_CLASS_TEXT,
+    imeAction: Int = EditorInfo.IME_ACTION_DONE,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = 1,
+    textSizeSp: Float = 16f,
+    monospace: Boolean = false,
+    autoFocus: Boolean = false,
+    transparentBackground: Boolean = false,
+    onSubmit: (() -> Unit)? = null
+) {
+    val latestValue by rememberUpdatedState(value)
+    val latestChange by rememberUpdatedState(onValueChange)
+    val latestSubmit by rememberUpdatedState(onSubmit)
+    var focusRequested by remember { mutableStateOf(false) }
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            EditText(context).apply {
+                this.hint = hint
+                this.inputType = inputType
+                imeOptions = imeAction
+                setSingleLine(singleLine)
+                setMinLines(minLines)
+                setMaxLines(maxLines)
+                textSize = textSizeSp
+                if (monospace) typeface = android.graphics.Typeface.MONOSPACE
+                if (transparentBackground) setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    override fun afterTextChanged(editable: Editable?) {
+                        val updated = editable?.toString().orEmpty()
+                        if (updated != latestValue) latestChange(updated)
+                    }
+                })
+                setOnEditorActionListener { _, actionId, _ ->
+                    if (actionId == imeAction && latestSubmit != null) {
+                        latestSubmit?.invoke()
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+        },
+        update = { editor ->
+            editor.hint = hint
+            if (editor.text.toString() != value) {
+                val cursor = editor.selectionStart.coerceAtLeast(0).coerceAtMost(value.length)
+                editor.setText(value)
+                editor.setSelection(cursor)
+            }
+            if (autoFocus && !focusRequested) {
+                focusRequested = true
+                editor.requestFocus()
+            }
+        }
+    )
+}
+
+@Composable
 private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
     // Address editing is transient UI state. It must not be restored when returning
     // to a tab, otherwise a previously focused editor can reopen the IME unexpectedly.
     var editingAddress by remember(tab.id) { mutableStateOf(false) }
-    val queryState = rememberTextFieldState(initialText = tab.url)
-    val focusManager = LocalFocusManager.current
-    val addressFocusRequester = remember { FocusRequester() }
+    var addressText by remember(tab.id) { mutableStateOf(tab.url) }
     val submitAddress = {
-        val target = queryState.text.toString()
-        // Compose owns the input connection. Releasing focus is the single hide path;
-        // navigate only after the editor has relinquished focus.
-        focusManager.clearFocus(force = true)
+        val target = addressText
         editingAddress = false
         controller.navigate(target)
-    }
-    // The address field handles Back before the browser's activity-level navigation.
-    BackHandler(enabled = editingAddress) {
-        focusManager.clearFocus(force = true)
-        editingAddress = false
-    }
-    LaunchedEffect(tab.id, editingAddress) {
-        if (editingAddress) {
-            // Wait until the BasicTextField is attached, then request focus once.
-            // A focused Compose text field opens the IME; do not call show() again.
-            androidx.compose.runtime.withFrameNanos { }
-            addressFocusRequester.requestFocus()
-        }
     }
     val compactToolbar = controller.toolbarDensity == "Compact"
     Row(
@@ -536,28 +559,19 @@ private fun AddressToolbar(controller: BrowserController) {
                     )
                 }
                 if (editingAddress) {
-                    BasicTextField(
-                        state = queryState,
+                    NativeTextEditor(
+                        value = addressText,
+                        onValueChange = { addressText = it },
                         modifier = Modifier.weight(1f)
-                            .focusRequester(addressFocusRequester)
                             .padding(horizontal = 8.dp)
                             .heightIn(min = if (compactToolbar) 32.dp else 40.dp),
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                        keyboardOptions = KeyboardOptions(
-                            autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Go
-                        ),
-                        onKeyboardAction = { submitAddress() },
-                        decorator = { innerTextField ->
-                            Box(contentAlignment = Alignment.CenterStart) {
-                                if (queryState.text.isEmpty()) {
-                                    Text("Search or enter address", color = MilaMuted, fontSize = 13.sp)
-                                }
-                                innerTextField()
-                            }
-                        }
+                        hint = "Search or enter address",
+                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+                        imeAction = EditorInfo.IME_ACTION_GO,
+                        onSubmit = { submitAddress() },
+                        autoFocus = true,
+                        textSizeSp = 14f,
+                        transparentBackground = true
                     )
                     IconButton(
                         modifier = Modifier.size(34.dp),
@@ -574,12 +588,8 @@ private fun AddressToolbar(controller: BrowserController) {
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
                             .heightIn(min = if (compactToolbar) 32.dp else 40.dp)
                             .clickable {
-                                // Wait for the website editor's DOM blur before creating
-                                // the native address-field InputConnection.
-                                controller.clearActiveWebViewFocus {
-                                    queryState.setTextAndPlaceCursorAtEnd(tab.url)
-                                    editingAddress = true
-                                }
+                                addressText = tab.url
+                                editingAddress = true
                             },
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 14.sp,
@@ -605,15 +615,13 @@ private fun AddressToolbar(controller: BrowserController) {
 
 @Composable
 private fun ProfileSwitcherButton(controller: BrowserController) {
-    val focusManager = LocalFocusManager.current
     val accent = controller.activeProfile?.accent?.let { Color(it) }
         ?: MaterialTheme.colorScheme.primary
     IconButton(
         onClick = {
             // New Tab search is a Compose editor; release it before Profiles takes
             // over the window, just as loaded pages release their WebView editor.
-            focusManager.clearFocus(force = true)
-            controller.openProfiles()
+                        controller.openProfiles()
         },
         modifier = Modifier.size(40.dp)
     ) {
@@ -632,16 +640,11 @@ private fun SearchField(
     placeholder: String,
     modifier: Modifier = Modifier
 ) {
-    val focusManager = LocalFocusManager.current
-    val textState = rememberTextFieldState()
+    var query by remember(resetKey) { mutableStateOf("") }
     val submitSearch = {
-        val query = textState.text.toString()
-        // Let the focused field's lifecycle dismiss the single active IME before
-        // navigation replaces the New Tab surface.
-        focusManager.clearFocus(force = true)
-        if (query.isNotBlank()) onSubmit(query)
+        val target = query.trim()
+        if (target.isNotBlank()) onSubmit(target)
     }
-    LaunchedEffect(resetKey) { textState.clearText() }
     Surface(
         modifier = modifier.height(56.dp),
         shape = RoundedCornerShape(28.dp),
@@ -655,23 +658,18 @@ private fun SearchField(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary)
-            BasicTextField(
-                state = textState,
+            NativeTextEditor(
+                value = query,
+                onValueChange = { query = it },
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                onKeyboardAction = { submitSearch() },
-                decorator = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (textState.text.isEmpty()) Text(placeholder, color = MilaMuted, fontSize = 14.sp)
-                        innerTextField()
-                    }
-                }
+                hint = placeholder,
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
+                imeAction = EditorInfo.IME_ACTION_GO,
+                onSubmit = { submitSearch() },
+                textSizeSp = 16f,
+                transparentBackground = true
             )
-            IconButton(
-                onClick = { submitSearch() }
-            ) {
+            IconButton(onClick = { submitSearch() }) {
                 Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary)
             }
         }
@@ -813,7 +811,6 @@ private fun AddTabCard(onClick: () -> Unit) {
 
 @Composable
 private fun ProfileEditorSheet(controller: BrowserController) {
-    val focusManager = LocalFocusManager.current
     Column(
         Modifier
             .fillMaxWidth()
@@ -828,12 +825,12 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             fontSize = 22.sp,
             fontWeight = FontWeight.SemiBold
         )
-        OutlinedTextField(
+        NativeTextEditor(
             value = controller.profileDraftName,
             onValueChange = { controller.profileDraftName = it },
-            label = { Text("Name") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            hint = "Name",
+            modifier = Modifier.fillMaxWidth(),
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
         )
         Text("Color", fontWeight = FontWeight.Medium, fontSize = 13.sp)
         milaPalettes.chunked(5).forEachIndexed { rowIndex, rowPalettes ->
@@ -873,7 +870,6 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         )
         Button(
             onClick = {
-                focusManager.clearFocus(force = true)
                 controller.saveProfileDraft()
             },
             modifier = Modifier.fillMaxWidth()
@@ -882,7 +878,6 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         }
         TextButton(
             onClick = {
-                focusManager.clearFocus(force = true)
                 controller.cancelProfileEditor()
             },
             modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -1005,7 +1000,6 @@ private fun CustomizationsScreen(controller: BrowserController) {
 @Composable
 private fun ScriptsScreen(controller: BrowserController) {
     val context = LocalContext.current
-    val focusManager = LocalFocusManager.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             try {
@@ -1042,11 +1036,9 @@ private fun ScriptsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader(if (controller.isScriptEditorOpen) "User script" else "User scripts", "JavaScript runs in matching pages with the permissions of the page") {
             if (controller.isScriptEditorOpen) {
-                focusManager.clearFocus(force = true)
                 controller.isScriptEditorOpen = false
                 controller.scriptEditorId = null
             } else {
-                focusManager.clearFocus(force = true)
                 controller.navigateToScreen(MilaScreen.BROWSER)
             }
         }
@@ -1055,36 +1047,34 @@ private fun ScriptsScreen(controller: BrowserController) {
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                OutlinedTextField(
+                NativeTextEditor(
                     value = controller.scriptDraftName,
                     onValueChange = { controller.scriptDraftName = it },
-                    label = { Text("Script name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    hint = "Script name",
+                    modifier = Modifier.fillMaxWidth(),
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 )
-                OutlinedTextField(
+                NativeTextEditor(
                     value = controller.scriptDraftMatch,
                     onValueChange = {
                         controller.scriptDraftMatch = it
                         if (!isValidUserScriptMatchPattern(it)) controller.scriptDraftEnabled = false
                     },
-                    label = { Text("Match pattern") },
-                    supportingText = {
-                        Text("Required. Use https://example.com/* or *://*.example.com/*. The all-sites pattern must be chosen explicitly.")
-                    },
-                    isError = controller.scriptDraftMatch.isNotBlank() &&
-                        !isValidUserScriptMatchPattern(controller.scriptDraftMatch),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    hint = "Match pattern · https://example.com/*",
+                    modifier = Modifier.fillMaxWidth(),
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 )
-                OutlinedTextField(
+                NativeTextEditor(
                     value = controller.scriptDraftCode,
                     onValueChange = { controller.scriptDraftCode = it },
-                    label = { Text("JavaScript") },
+                    hint = "JavaScript",
                     modifier = Modifier.fillMaxWidth().heightIn(min = 260.dp),
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+                    singleLine = false,
                     minLines = 14,
                     maxLines = 30,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    textSizeSp = 13f,
+                    monospace = true
                 )
                 val scriptPatternValid = isValidUserScriptMatchPattern(controller.scriptDraftMatch)
                 SettingSwitch(
@@ -1110,8 +1100,7 @@ private fun ScriptsScreen(controller: BrowserController) {
                 }
                 Button(
                     onClick = {
-                        focusManager.clearFocus(force = true)
-                        controller.saveScriptDraft()
+                                controller.saveScriptDraft()
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1130,8 +1119,7 @@ private fun ScriptsScreen(controller: BrowserController) {
                     }
                     OutlinedButton(
                         onClick = {
-                            focusManager.clearFocus(force = true)
-                            picker.launch(arrayOf("text/javascript", "application/javascript", "text/plain", "application/x-javascript"))
+                                        picker.launch(arrayOf("text/javascript", "application/javascript", "text/plain", "application/x-javascript"))
                         },
                         modifier = Modifier.weight(1f)
                     ) {
@@ -1633,22 +1621,21 @@ private fun CloseTabSheet(controller: BrowserController) {
 @Composable
 private fun FindSheet(controller: BrowserController) {
     var query by rememberSaveable { mutableStateOf(controller.findText) }
-    val focusManager = LocalFocusManager.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Find in page", fontWeight = FontWeight.SemiBold, fontSize = 21.sp)
-        OutlinedTextField(
+        NativeTextEditor(
             value = query,
             onValueChange = {
                 query = it
                 if (it.isBlank()) controller.clearFind() else controller.findOnPage(it)
             },
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("Text to find") }
+            hint = "Text to find",
+            imeAction = EditorInfo.IME_ACTION_SEARCH,
+            inputType = InputType.TYPE_CLASS_TEXT
         )
         Button(
             onClick = {
-                focusManager.clearFocus(force = true)
                 controller.findOnPage(query)
                 controller.sheet = MilaSheet.NONE
             },
