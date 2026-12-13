@@ -796,7 +796,9 @@ if [[ "$live_tab_visible" != true ]]; then
   echo "Vertical scrolling through the Profiles tab grid did not reveal the original live tab."
   exit 1
 fi
-tap_node "$OUT/tabs-1.xml" text "$live_tab_state"
+# The token is exposed on the tab preview's accessibility description, not as
+# a separate visible text node in the two-column grid. Select the existing card.
+tap_node "$OUT/tabs-1.xml" desc "Preview of $live_tab_state"
 sleep 3
 dump_ui "/data/local/tmp/mila-tab-live-restored.xml" "$OUT/tab-live-restored.xml"
 grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
