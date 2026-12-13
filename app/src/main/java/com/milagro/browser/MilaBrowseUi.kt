@@ -23,11 +23,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -232,14 +229,14 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
         ) {
-            // WebView/Chromium owns the web page's IME visual viewport. Do not
-            // apply safeDrawing here: safeDrawing includes the keyboard (IME), which
-            // would resize this shared host as well as WebView's own page viewport.
-            // Only native system bars and cutouts are padded at the browser root.
+            // Native layout owns one safe viewport for all browser pages, including
+            // older WebView providers that predate IME visual-viewport support. Each
+            // WebView receives the already-handled insets zeroed in obtainWebView(),
+            // so Chromium cannot apply a second keyboard/system-bar offset.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
                 BrowserScreen(controller)
                 if (controller.screen != MilaScreen.BROWSER) {
@@ -384,9 +381,6 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
     Column(
         modifier = modifier
             .fillMaxSize()
-            // New Tab's native Compose search field needs IME room. This inset is
-            // deliberately local so it never changes the persistent WebView host.
-            .imePadding()
             .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
