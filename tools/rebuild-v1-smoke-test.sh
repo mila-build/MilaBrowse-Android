@@ -618,17 +618,24 @@ display_height="${display_size#*x}"
 tools_handle_y="$(python3 - "$OUT/browser-tools-actions.xml" "$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\r')" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
-node=next((n for n in root.iter("node") if n.attrib.get("content-desc")=="Back to profiles"),None)
-if node is None:
-    raise SystemExit("The visible Tools sheet has no Back to profiles control.")
-bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
+# Android exposes the dimmed scrim as the area above the bottom sheet.
+# Its lower edge is the exact top edge of the visible sheet.
+scrim=next((n for n in root.iter("node") if n.attrib.get("content-desc")=="Close sheet"),None)
+if scrim is None:
+    raise SystemExit("The visible Tools sheet has no Close sheet scrim boundary.")
+bounds=list(map(int,re.findall(r"-?\d+",scrim.attrib.get("bounds",""))))
 if len(bounds)!=4:
-    raise SystemExit("Could not read the Back to profiles control bounds.")
+    raise SystemExit("Could not read the bottom-sheet top boundary.")
+sheet_top=bounds[3]
 density=float(sys.argv[2]) if len(sys.argv)>2 and sys.argv[2] else 160.0
-# BrowserMenuSheet's drag handle is centered 10dp above the first row.
-print(bounds[1] - round(10 * density / 160))
+# MilaBrowseUi.kt places the 4dp handle after 10dp top padding;
+# its center is therefore 12dp below the sheet top.
+handle_y=sheet_top + round(12 * density / 160)
+if not 0 < handle_y < 0.8 * 1920:
+    raise SystemExit(f"Calculated drag handle is outside the expected sheet region: {handle_y}")
+print(handle_y)
 PY
-)"
+)""
 if [[ -z "$tools_handle_y" ]]; then
   echo "Could not determine the Tools sheet drag-handle position."
   exit 1
