@@ -152,6 +152,8 @@ class BrowserController(
         private set
     private var pendingPermissionResources: Array<String> = emptyArray()
     private var pendingRuntimePermissions: Array<String> = emptyArray()
+    private var pendingRuntimePermissionRequestCode: Int? = null
+    private var nextRuntimePermissionRequestCode = WEB_PERMISSION_REQUEST
     var webSurfaceColor: Int = 0xFFF8FAF8.toInt()
         private set
 
@@ -1513,7 +1515,17 @@ class BrowserController(
         if (missing.isEmpty()) {
             finishSitePermissionDecision(true)
         } else {
-            activity.requestPermissions(missing.toTypedArray(), WEB_PERMISSION_REQUEST)
+            // A tab can close while the Android permission dialog is visible. Give
+            // each dialog a distinct token so a late result cannot resolve a newer
+            // request from another tab.
+            val requestCode = nextRuntimePermissionRequestCode
+            nextRuntimePermissionRequestCode = if (requestCode >= 65534) {
+                WEB_PERMISSION_REQUEST
+            } else {
+                requestCode + 1
+            }
+            pendingRuntimePermissionRequestCode = requestCode
+            activity.requestPermissions(missing.toTypedArray(), requestCode)
         }
     }
 
@@ -1526,7 +1538,8 @@ class BrowserController(
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
-        if (requestCode != WEB_PERMISSION_REQUEST) return
+        if (!isCurrentPermissionRequestResult(pendingRuntimePermissionRequestCode, requestCode)) return
+        pendingRuntimePermissionRequestCode = null
         if (!hasLivePermissionOwner()) {
             cancelPendingSitePermission()
             return
@@ -1569,6 +1582,7 @@ class BrowserController(
         pendingGeoCallback = null
         pendingGeoOrigin = null
         pendingPermissionTabId = null
+        pendingRuntimePermissionRequestCode = null
         pendingPermissionOrigin = ""
         pendingPermissionDescription = ""
         pendingPermissionResources = emptyArray()

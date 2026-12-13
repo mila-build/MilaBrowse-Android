@@ -25,6 +25,12 @@ internal fun canDeleteProfile(profile: BrowserProfile, profileCount: Int): Boole
 internal fun isCallbackOwnedByTab(ownerTabId: String?, tabId: String): Boolean =
     ownerTabId != null && ownerTabId == tabId
 
+/** Ignore late Android permission-dialog results after their owning request was replaced. */
+internal fun isCurrentPermissionRequestResult(
+    pendingRequestCode: Int?,
+    resultRequestCode: Int
+): Boolean = pendingRequestCode != null && pendingRequestCode == resultRequestCode
+
 internal fun bookmarksForProfile(items: List<MilaBookmark>, profileId: String): List<MilaBookmark> =
     items.filter { it.profileId == profileId }
 

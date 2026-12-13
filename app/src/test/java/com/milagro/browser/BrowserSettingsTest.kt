@@ -40,6 +40,13 @@ class BrowserSettingsTest {
     }
 
     @Test
+    fun lateRuntimePermissionResultsCannotResolveAReplacedRequest() {
+        assertTrue(isCurrentPermissionRequestResult(7420, 7420))
+        assertFalse(isCurrentPermissionRequestResult(7421, 7420))
+        assertFalse(isCurrentPermissionRequestResult(null, 7420))
+    }
+
+    @Test
     fun paletteColorSelectionIsClampedAndMatchesTheDisplayedSwatch() {
         assertEquals(milaPalettes.first().color.toInt(), paletteColorAt(-1))
         assertEquals(milaPalettes[4].color.toInt(), paletteColorAt(4))
