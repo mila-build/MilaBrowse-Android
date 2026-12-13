@@ -35,12 +35,18 @@
       const viewportHeight = () => Math.round(
         window.visualViewport ? window.visualViewport.height : window.innerHeight
       );
+      const layoutViewportHeight = () => Math.round(window.innerHeight);
+      const documentViewportHeight = () => Math.round(document.documentElement.clientHeight);
       const initialViewportHeight = viewportHeight();
+      const initialLayoutViewportHeight = layoutViewportHeight();
+      const initialDocumentViewportHeight = documentViewportHeight();
       const closeTolerance = 48;
       let inputAccepted = false;
       let keyboardObserved = false;
       let returnedToBaselineAt = null;
       let closedViewportHeight = null;
+      let closedLayoutViewportHeight = null;
+      let closedDocumentViewportHeight = null;
       let viewportChangedAfterClose = false;
       let fiveMinuteCheckScheduled = false;
 
@@ -56,8 +62,12 @@
         const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
         const visible = rect.bottom > top && rect.top < bottom &&
           rect.bottom <= bottom + 4 && rect.top >= top - 4;
-        probe.textContent = "viewport=" + viewportHeight() +
-          " initial=" + initialViewportHeight +
+        probe.textContent = "visual=" + viewportHeight() +
+          " layout=" + layoutViewportHeight() +
+          " document=" + documentViewportHeight() +
+          " initialVisual=" + initialViewportHeight +
+          " initialLayout=" + initialLayoutViewportHeight +
+          " initialDocument=" + initialDocumentViewportHeight +
           " editor=" + Math.round(rect.top) + ":" + Math.round(rect.bottom) +
           " focus=" + (document.activeElement === composer);
         if (document.activeElement === composer && !inputAccepted) {
@@ -76,6 +86,8 @@
             if (returnedToBaselineAt === null) returnedToBaselineAt = Date.now();
             if (Date.now() - returnedToBaselineAt >= 900) {
               closedViewportHeight = currentHeight;
+              closedLayoutViewportHeight = layoutViewportHeight();
+              closedDocumentViewportHeight = documentViewportHeight();
               mark("COMPOSER_IME_CLOSED_STABLE");
               if (!fiveMinuteCheckScheduled) {
                 fiveMinuteCheckScheduled = true;
@@ -83,8 +95,12 @@
                 // keyboard has closed and the WebView viewport has settled.
                 window.setTimeout(() => {
                   const stable = closedViewportHeight !== null &&
+                    closedLayoutViewportHeight !== null &&
+                    closedDocumentViewportHeight !== null &&
                     !viewportChangedAfterClose &&
-                    Math.abs(viewportHeight() - closedViewportHeight) <= closeTolerance;
+                    Math.abs(viewportHeight() - closedViewportHeight) <= closeTolerance &&
+                    Math.abs(layoutViewportHeight() - closedLayoutViewportHeight) <= closeTolerance &&
+                    Math.abs(documentViewportHeight() - closedDocumentViewportHeight) <= closeTolerance;
                   mark(stable
                     ? "COMPOSER_VIEWPORT_STABLE_AFTER_FIVE_MINUTES"
                     : "COMPOSER_VIEWPORT_CHANGED_AFTER_CLOSE");
@@ -95,14 +111,22 @@
             returnedToBaselineAt = null;
           }
         } else if (closedViewportHeight !== null && !viewportChangedAfterClose) {
-          if (Math.abs(currentHeight - closedViewportHeight) > closeTolerance) {
+          const visualChanged = Math.abs(currentHeight - closedViewportHeight) > closeTolerance;
+          const layoutChanged = closedLayoutViewportHeight !== null &&
+            Math.abs(layoutViewportHeight() - closedLayoutViewportHeight) > closeTolerance;
+          const documentChanged = closedDocumentViewportHeight !== null &&
+            Math.abs(documentViewportHeight() - closedDocumentViewportHeight) > closeTolerance;
+          if (visualChanged || layoutChanged || documentChanged) {
             viewportChangedAfterClose = true;
             mark("COMPOSER_VIEWPORT_CHANGED_AFTER_CLOSE");
           }
         }
 
-        probe.textContent = "viewport=" + currentHeight +
-          " initial=" + initialViewportHeight +
+        probe.textContent = "visual=" + currentHeight +
+          " layout=" + layoutViewportHeight() +
+          " document=" + documentViewportHeight() +
+          " initialVisual=" + initialViewportHeight +
+          " closedVisual=" + (closedViewportHeight === null ? "pending" : closedViewportHeight) +
           " keyboardObserved=" + keyboardObserved +
           " closed=" + (closedViewportHeight !== null);
       };
