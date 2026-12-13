@@ -1100,7 +1100,7 @@ grep -q 'Delayed popup test' "$OUT/popup-script-return.xml" || {
 # Seed Personal's profile store and prove a second profile cannot see it.
 switch_profile_from_toolbar "profile-before-seed" "Personal"
 open_tabs_from_toolbar "tabs-personal-seed"
-tap_node "$OUT/tabs-personal-seed-tabs.xml" desc "New tab"
+tap_new_tab_from_profile_sheet "$OUT/tabs-personal-seed-tabs.xml" "personal-seed"
 sleep 2
 dump_ui "/data/local/tmp/mila-personal-seed-home.xml" "$OUT/personal-seed-home.xml"
 center="$(find_center "$OUT/personal-seed-home.xml" text "Search or enter address")"
