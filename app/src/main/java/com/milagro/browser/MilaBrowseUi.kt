@@ -422,6 +422,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             resetKey = controller.activeTabId,
             onSubmit = { controller.navigate(it) },
             placeholder = "Search or enter address",
+            editorVisible = controller.sheet == MilaSheet.NONE,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(20.dp))
@@ -459,6 +460,7 @@ private fun NativeTextEditor(
     textSizeSp: Float = 16f,
     monospace: Boolean = false,
     autoFocus: Boolean = false,
+    visible: Boolean = true,
     transparentBackground: Boolean = false,
     onSubmit: (() -> Unit)? = null
 ) {
@@ -499,12 +501,15 @@ private fun NativeTextEditor(
         },
         update = { editor ->
             editor.hint = hint
+            // Removing an editor from the visible View hierarchy lets Android
+            // drop its focus/InputConnection; no app-directed IME or clearFocus call.
+            editor.visibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE
             if (editor.text.toString() != value) {
                 val cursor = editor.selectionStart.coerceAtLeast(0).coerceAtMost(value.length)
                 editor.setText(value)
                 editor.setSelection(cursor)
             }
-            if (autoFocus && !focusRequested) {
+            if (visible && autoFocus && !focusRequested) {
                 focusRequested = true
                 editor.requestFocus()
             }
@@ -573,6 +578,7 @@ private fun AddressToolbar(controller: BrowserController) {
                         imeAction = EditorInfo.IME_ACTION_GO,
                         onSubmit = { submitAddress() },
                         autoFocus = true,
+                        visible = controller.sheet == MilaSheet.NONE,
                         textSizeSp = 14f,
                         transparentBackground = true
                     )
@@ -637,6 +643,7 @@ private fun SearchField(
     resetKey: String,
     onSubmit: (String) -> Unit,
     placeholder: String,
+    editorVisible: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     var query by remember(resetKey) { mutableStateOf("") }
@@ -666,6 +673,7 @@ private fun SearchField(
                 imeAction = EditorInfo.IME_ACTION_GO,
                 onSubmit = { submitSearch() },
                 textSizeSp = 16f,
+                visible = editorVisible,
                 transparentBackground = true
             )
             IconButton(onClick = { submitSearch() }) {
