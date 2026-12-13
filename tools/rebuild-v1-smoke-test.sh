@@ -148,15 +148,24 @@ wait_for_google_signin_content() {
 wait_for_keyboard_visible() {
   local max_allowed_ms="${1:-6500}"
   local started ended elapsed state=""
-  started="$(date +%s%3N)"
+  # Wall-clock adjustments can produce impossible negative durations. Measure
+  # elapsed time with the host's monotonic clock instead of calendar time.
+  monotonic_ms() {
+    python3 -c 'import time; print(time.monotonic_ns() // 1_000_000)'
+  }
+  started="$(monotonic_ms)"
   # The first Gboard activation on a clean API 35 emulator initializes its
   # keyboard bundle inside the IME process. Measure that cold activation separately
   # from the next, warm activation, which retains the strict five-second threshold.
   for attempt in $(seq 1 80); do
     state="$(adb shell dumpsys input_method 2>/dev/null || true)"
     if grep -Eiq 'mInputShown=true|mShowRequested=true|mShowInputRequested=true|isInputViewShown=true' <<< "$state"; then
-      ended="$(date +%s%3N)"
+      ended="$(monotonic_ms)"
       elapsed=$((ended - started))
+      if (( elapsed < 0 )); then
+        echo "Monotonic keyboard timing returned an invalid negative duration: ${elapsed}ms."
+        return 1
+      fi
       echo "Software keyboard shown in ${elapsed}ms (limit: ${max_allowed_ms}ms)"
       if (( elapsed > max_allowed_ms )); then
         echo "Software-keyboard display exceeded the ${max_allowed_ms}ms CI acceptance threshold."
