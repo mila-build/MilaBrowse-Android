@@ -64,8 +64,8 @@ class BrowserController(
     private val openFilePicker: (Intent) -> Unit = {}
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
-    // One system DownloadManager and one destination are shared by all Mila profiles.
-    // The profile ID on each record is attribution metadata, not storage ownership.
+    // Regular profiles share Android DownloadManager. Private Mode never enqueues
+    // into this system queue; it has an in-memory session queue and private cache.
     private val downloadManager: DownloadManager by lazy {
         activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     }
@@ -233,8 +233,6 @@ class BrowserController(
     fun navigateToScreen(target: MilaScreen) {
         screen = target
         if (target == MilaScreen.DOWNLOADS && !privateMode) refreshDownloadsFromSystem()
-        if (target == MilaScreen.BROWSER) {
-            }
     }
 
     fun openSiteInformation() {
@@ -1594,8 +1592,8 @@ class BrowserController(
         try {
             val name = safeDownloadFileName(Uri.parse(url).lastPathSegment)
             val storedFileName = UUID.randomUUID().toString() + "-" + name
-            // All profiles, including Private Mode, enqueue through the same OS service
-            // and the same app-specific destination. Cookie access remains profile-local.
+            // Regular profiles use the one OS-managed queue and app-specific destination.
+            // Private Mode returns above and never copies private cookies into this queue.
             if (activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) == null) {
                 throw IllegalStateException("Download storage is unavailable")
             }
@@ -1897,7 +1895,7 @@ class BrowserController(
         prefs.edit().putString("history", array.toString()).apply()
     }
 
-    /** Read the one OS-managed queue for every Mila profile and both app processes. */
+    /** Read the regular-profile DownloadManager queue. Private Mode never queries it. */
     private fun refreshDownloadsFromSystem() {
         if (privateMode) return
         try {
