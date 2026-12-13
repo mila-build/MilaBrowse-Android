@@ -459,15 +459,17 @@ private fun NativeTextEditor(
     maxLines: Int = 1,
     textSizeSp: Float = 16f,
     monospace: Boolean = false,
-    autoFocus: Boolean = false,
     visible: Boolean = true,
     transparentBackground: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    selectAllOnClick: Boolean = false,
     onSubmit: (() -> Unit)? = null
 ) {
     val latestValue by rememberUpdatedState(value)
     val latestChange by rememberUpdatedState(onValueChange)
     val latestSubmit by rememberUpdatedState(onSubmit)
-    var focusRequested by remember { mutableStateOf(false) }
+    val latestClick by rememberUpdatedState(onClick)
+    val latestSelectAllOnClick by rememberUpdatedState(selectAllOnClick)
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -489,6 +491,14 @@ private fun NativeTextEditor(
                         if (updated != latestValue) latestChange(updated)
                     }
                 })
+                setOnClickListener {
+                    // EditText handles touch focus and opening the platform IME.
+                    // This callback changes only the value shown in the address field.
+                    latestClick?.invoke()
+                    if (latestSelectAllOnClick) {
+                        post { if (hasFocus()) selectAll() }
+                    }
+                }
                 setOnEditorActionListener { _, actionId, _ ->
                     if (actionId == imeAction && latestSubmit != null) {
                         latestSubmit?.invoke()
@@ -501,17 +511,14 @@ private fun NativeTextEditor(
         },
         update = { editor ->
             editor.hint = hint
-            // Removing an editor from the visible View hierarchy lets Android
-            // drop its focus/InputConnection; no app-directed IME or clearFocus call.
+            // Android drops focus and the InputConnection when an underlying editor
+            // becomes INVISIBLE beneath a sheet. No app-directed focus/IME command.
             editor.visibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE
             if (editor.text.toString() != value) {
-                val cursor = editor.selectionStart.coerceAtLeast(0).coerceAtMost(value.length)
+                val start = editor.selectionStart.coerceAtLeast(0).coerceAtMost(value.length)
+                val end = editor.selectionEnd.coerceAtLeast(0).coerceAtMost(value.length)
                 editor.setText(value)
-                editor.setSelection(cursor)
-            }
-            if (visible && autoFocus && !focusRequested) {
-                focusRequested = true
-                editor.requestFocus()
+                editor.setSelection(minOf(start, end), maxOf(start, end))
             }
         }
     )
@@ -550,7 +557,7 @@ private fun AddressToolbar(controller: BrowserController) {
             modifier = Modifier
                 .weight(1f)
                 .height(if (compactToolbar) 40.dp else 48.dp)
-                .semantics { contentDescription = "Address bar" },
+                .semantics { contentDescription = "Address bar container" },
             color = MaterialTheme.colorScheme.surfaceVariant,
             shape = RoundedCornerShape(22.dp)
         ) {
@@ -566,45 +573,42 @@ private fun AddressToolbar(controller: BrowserController) {
                         modifier = Modifier.size(16.dp)
                     )
                 }
+                val title = tab.title.takeIf { it.isNotBlank() && it != tab.url }
+                    ?: Uri.parse(tab.url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+                    ?: "New tab"
+                NativeTextEditor(
+                    value = if (editingAddress) addressText else title,
+                    onValueChange = {
+                        addressText = it
+                        editingAddress = true
+                    },
+                    modifier = Modifier.weight(1f)
+                        .padding(horizontal = 8.dp)
+                        .heightIn(min = if (compactToolbar) 32.dp else 40.dp)
+                        .semantics { contentDescription = "Address bar" },
+                    hint = "Search or enter address",
+                    inputType = InputType.TYPE_CLASS_TEXT or
+                        InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+                    imeAction = EditorInfo.IME_ACTION_GO,
+                    onClick = {
+                        if (!editingAddress) {
+                            addressText = tab.url
+                            editingAddress = true
+                        }
+                    },
+                    selectAllOnClick = !editingAddress,
+                    onSubmit = { submitAddress() },
+                    visible = controller.sheet == MilaSheet.NONE,
+                    textSizeSp = 14f,
+                    transparentBackground = true
+                )
                 if (editingAddress) {
-                    NativeTextEditor(
-                        value = addressText,
-                        onValueChange = { addressText = it },
-                        modifier = Modifier.weight(1f)
-                            .padding(horizontal = 8.dp)
-                            .heightIn(min = if (compactToolbar) 32.dp else 40.dp),
-                        hint = "Search or enter address",
-                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
-                        imeAction = EditorInfo.IME_ACTION_GO,
-                        onSubmit = { submitAddress() },
-                        autoFocus = true,
-                        visible = controller.sheet == MilaSheet.NONE,
-                        textSizeSp = 14f,
-                        transparentBackground = true
-                    )
                     IconButton(
                         modifier = Modifier.size(34.dp),
                         onClick = { submitAddress() }
                     ) {
                         Icon(Icons.Default.Search, "Go", modifier = Modifier.size(18.dp))
                     }
-                } else {
-                    val title = tab.title.takeIf { it.isNotBlank() && it != tab.url }
-                        ?: Uri.parse(tab.url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
-                        ?: "New tab"
-                    Text(
-                        text = title,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-                            .heightIn(min = if (compactToolbar) 32.dp else 40.dp)
-                            .clickable {
-                                addressText = tab.url
-                                editingAddress = true
-                            },
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
         }
