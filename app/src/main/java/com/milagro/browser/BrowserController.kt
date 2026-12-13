@@ -90,8 +90,6 @@ class BrowserController(
     var settingChoiceCurrent by mutableStateOf("")
     val settingChoiceOptions = mutableStateListOf<String>()
     private var settingChoiceCallback: ((String) -> Unit)? = null
-    var addressText by mutableStateOf("")
-    var siteInfoOrigin by mutableStateOf("")
     var searchEngine by mutableStateOf("Google")
     var darkMode by mutableStateOf(false)
     var dynamicPalette by mutableStateOf(false)
@@ -197,7 +195,6 @@ class BrowserController(
                     createTabInternal(personal.id, "about:blank", false, personal.webProfileName)
                 }
             }
-            addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
             activeTab?.let { activeTabIdsByProfile[it.profileId] = it.id }
         }
     }
@@ -220,12 +217,10 @@ class BrowserController(
         screen = target
         if (target == MilaScreen.DOWNLOADS) refreshDownloadsFromSystem()
         if (target == MilaScreen.BROWSER) {
-            addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
-        }
+            }
     }
 
     fun openSiteInformation() {
-        siteInfoOrigin = activeTab?.url?.let(::originOf).orEmpty()
         sheet = MilaSheet.SITE_INFO
     }
 
@@ -345,7 +340,6 @@ class BrowserController(
             if (privateMode) "private" else webNameFor(profileId)
         )
         screen = MilaScreen.BROWSER
-        addressText = url.takeUnless { it == "about:blank" }.orEmpty()
         if (!privateMode) persistTabs()
     }
 
@@ -437,7 +431,6 @@ class BrowserController(
                 val next = tabs.first()
                 activeTabId = next.id
                 activeTabIdsByProfile[next.profileId] = next.id
-                addressText = next.url.takeUnless { it == "about:blank" }.orEmpty()
             }
             return
         }
@@ -621,7 +614,6 @@ class BrowserController(
             activeTab ?: return
         }
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
-        addressText = target
         screen = MilaScreen.BROWSER
         // Do not construct a WebView from the keyboard callback. If this tab already
         // owns a WebView, schedule the load against its attached UI surface. Otherwise
@@ -971,7 +963,6 @@ class BrowserController(
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 val current = url ?: return
                 updateTab(tabId) { it.copy(url = current, loading = true, progress = 5, errorMessage = null) }
-                if (activeTabId == tabId) addressText = current
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
@@ -1082,7 +1073,6 @@ class BrowserController(
                 activeTabId = popupTab.id
                 activeProfileId = popupTab.profileId
                 activeTabIdsByProfile[popupTab.profileId] = popupTab.id
-                addressText = ""
                 screen = MilaScreen.BROWSER
                 val popupView = try {
                     obtainWebView(popupTab.id)
@@ -1091,7 +1081,6 @@ class BrowserController(
                     activeTabId = opener.id
                     activeProfileId = opener.profileId
                     activeTabIdsByProfile[opener.profileId] = opener.id
-                    addressText = opener.url.takeUnless { it == "about:blank" }.orEmpty()
                     toastText = error.message ?: "Could not open the sign-in window"
                     return false
                 }
