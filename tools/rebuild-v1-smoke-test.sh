@@ -1695,8 +1695,16 @@ fi
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
   COLD_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-init.txt" 2>/dev/null | tail -n 1)"
   WARM_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-warm.txt" 2>/dev/null | tail -n 1)"
-  echo "- First address-editor keyboard activation: ${COLD_ADDRESS_KEYBOARD_MS:-not captured}ms (limit 6500ms)"
-  echo "- Warm keyboard re-open on the same address editor: ${WARM_ADDRESS_KEYBOARD_MS:-not captured}ms (limit 5000ms)"
+  if [[ ! "$COLD_ADDRESS_KEYBOARD_MS" =~ ^[0-9]+$ ]]; then
+    echo "Cold address-editor keyboard latency was not recorded as a valid nonnegative duration."
+    exit 1
+  fi
+  if [[ ! "$WARM_ADDRESS_KEYBOARD_MS" =~ ^[0-9]+$ ]]; then
+    echo "Warm address-editor keyboard latency was not recorded as a valid nonnegative duration."
+    exit 1
+  fi
+  echo "- First address-editor keyboard activation: ${COLD_ADDRESS_KEYBOARD_MS}ms (limit 6500ms)"
+  echo "- Warm keyboard re-open on the same address editor: ${WARM_ADDRESS_KEYBOARD_MS}ms (limit 5000ms)"
   echo "- Profile icon opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
   echo "- Customizations contains appearance, palettes, toolbar and browser-layout controls: passed"
   echo "- Settings contains search, privacy and website-content controls only: passed"
