@@ -141,9 +141,11 @@ class BrowserController(
     var profileDraftName by mutableStateOf("")
     var profileDraftAccent by mutableStateOf(0)
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+    private var fileChooserTabId: String? = null
     private var pendingPermissionRequest: PermissionRequest? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var pendingGeoOrigin: String? = null
+    private var pendingPermissionTabId: String? = null
     var pendingPermissionOrigin by mutableStateOf("")
         private set
     var pendingPermissionDescription by mutableStateOf("")
@@ -1031,6 +1033,7 @@ class BrowserController(
             }
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                cancelPendingCallbacksForTab(tabId)
                 pendingWebViewLoads.remove(tabId)
                 if (webViews[tabId] === view) webViews.remove(tabId)
                 try {
@@ -1056,11 +1059,19 @@ class BrowserController(
                 if (!title.isNullOrBlank()) updateTab(tabId) { it.copy(title = title) }
             }
             override fun onPermissionRequest(request: PermissionRequest) {
-                handleWebPermissionRequest(request)
+                handleWebPermissionRequest(tabId, request)
+            }
+
+            override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                if (pendingPermissionTabId == tabId && pendingPermissionRequest === request) {
+                    // Chromium has already cancelled this request. Clear the matching
+                    // sheet without trying to grant/deny an expired WebView request.
+                    clearPendingSitePermission()
+                }
             }
 
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
-                handleGeolocationPermissionRequest(origin, callback)
+                handleGeolocationPermissionRequest(tabId, origin, callback)
             }
 
             override fun onCreateWindow(
@@ -1134,7 +1145,7 @@ class BrowserController(
                 filePathCallback: ValueCallback<Array<Uri>>,
                 fileChooserParams: WebChromeClient.FileChooserParams
             ): Boolean {
-                return showAndroidFilePicker(filePathCallback, fileChooserParams)
+                return showAndroidFilePicker(tabId, filePathCallback, fileChooserParams)
             }
         }
         view.setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
@@ -1158,6 +1169,7 @@ class BrowserController(
     }
 
     fun destroyWebView(tabId: String, capturePreview: Boolean) {
+        cancelPendingCallbacksForTab(tabId)
         pendingWebViewLoads.remove(tabId)
         val view = webViews.remove(tabId) ?: return
         val tab = tabs.firstOrNull { it.id == tabId }
@@ -1373,17 +1385,22 @@ class BrowserController(
     }
 
     private fun showAndroidFilePicker(
+        tabId: String,
         callback: ValueCallback<Array<Uri>>,
         params: WebChromeClient.FileChooserParams
     ): Boolean {
-        fileChooserCallback?.onReceiveValue(null)
+        cancelFileChooserForTab()
         fileChooserCallback = callback
+        fileChooserTabId = tabId
         return try {
             openFilePicker(params.createIntent())
             true
         } catch (_: Throwable) {
-            fileChooserCallback = null
-            callback.onReceiveValue(null)
+            if (fileChooserCallback === callback) {
+                fileChooserCallback = null
+                fileChooserTabId = null
+            }
+            runCatching { callback.onReceiveValue(null) }
             toastText = "Android couldn't open the file picker"
             false
         }
@@ -1391,24 +1408,60 @@ class BrowserController(
 
     fun onFilePickerResult(resultCode: Int, data: Intent?) {
         val callback = fileChooserCallback ?: return
+        val ownerTabId = fileChooserTabId
         fileChooserCallback = null
-        val result = if (resultCode == android.app.Activity.RESULT_OK) {
+        fileChooserTabId = null
+        val ownerIsAlive = ownerTabId != null &&
+            tabs.any { it.id == ownerTabId } &&
+            webViews.containsKey(ownerTabId)
+        val result = if (ownerIsAlive && resultCode == android.app.Activity.RESULT_OK) {
             WebChromeClient.FileChooserParams.parseResult(resultCode, data)
         } else null
-        callback.onReceiveValue(result)
+        runCatching { callback.onReceiveValue(result) }
     }
 
-    private fun handleWebPermissionRequest(request: PermissionRequest) {
+    private fun cancelFileChooserForTab(tabId: String? = null) {
+        val ownerTabId = fileChooserTabId ?: return
+        if (tabId != null && !isCallbackOwnedByTab(ownerTabId, tabId)) return
+        val callback = fileChooserCallback
+        fileChooserCallback = null
+        fileChooserTabId = null
+        runCatching { callback?.onReceiveValue(null) }
+    }
+
+    private fun cancelPendingCallbacksForTab(tabId: String) {
+        cancelFileChooserForTab(tabId)
+        cancelPendingSitePermission(tabId = tabId)
+    }
+
+    private fun cancelPendingSitePermission(
+        tabId: String? = null,
+        expectedRequest: PermissionRequest? = null
+    ) {
+        val ownerTabId = pendingPermissionTabId
+        if (tabId != null && !isCallbackOwnedByTab(ownerTabId, tabId)) return
+        if (expectedRequest != null && pendingPermissionRequest !== expectedRequest) return
+        val request = pendingPermissionRequest
+        val geoCallback = pendingGeoCallback
+        val geoOrigin = pendingGeoOrigin ?: pendingPermissionOrigin
+        clearPendingSitePermission()
+        runCatching { request?.deny() }
+        runCatching { geoCallback?.invoke(geoOrigin, false, false) }
+    }
+
+    private fun handleWebPermissionRequest(tabId: String, request: PermissionRequest) {
         val requested = request.resources.filter {
             it == PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
                 it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
         }.toTypedArray()
         if (requested.isEmpty()) {
-            request.deny()
+            runCatching { request.deny() }
             return
         }
-        pendingPermissionRequest?.deny()
-        pendingGeoCallback = null
+        // Only one permission sheet can be visible. Resolve both callback types
+        // before replacing the current request so neither site is left hanging.
+        cancelPendingSitePermission()
+        pendingPermissionTabId = tabId
         pendingPermissionRequest = request
         pendingPermissionOrigin = request.origin.toString()
         pendingPermissionResources = requested
@@ -1426,11 +1479,12 @@ class BrowserController(
     }
 
     private fun handleGeolocationPermissionRequest(
+        tabId: String,
         origin: String,
         callback: GeolocationPermissions.Callback
     ) {
-        pendingPermissionRequest?.deny()
-        pendingPermissionRequest = null
+        cancelPendingSitePermission()
+        pendingPermissionTabId = tabId
         pendingGeoCallback = callback
         pendingGeoOrigin = origin
         pendingPermissionOrigin = origin
@@ -1443,9 +1497,14 @@ class BrowserController(
         sheet = MilaSheet.SITE_PERMISSION
     }
 
+    private fun hasLivePermissionOwner(): Boolean {
+        val ownerTabId = pendingPermissionTabId ?: return false
+        return tabs.any { it.id == ownerTabId } && webViews.containsKey(ownerTabId)
+    }
+
     fun approveSitePermission() {
-        if (pendingRuntimePermissions.isEmpty()) {
-            denySitePermission()
+        if (!hasLivePermissionOwner() || pendingRuntimePermissions.isEmpty()) {
+            cancelPendingSitePermission()
             return
         }
         val missing = pendingRuntimePermissions.filter {
@@ -1459,10 +1518,7 @@ class BrowserController(
     }
 
     fun denySitePermission() {
-        pendingPermissionRequest?.deny()
-        pendingPermissionRequest = null
-        pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", false, false)
-        clearPendingSitePermission()
+        cancelPendingSitePermission()
     }
 
     fun onRuntimePermissionResult(
@@ -1471,6 +1527,10 @@ class BrowserController(
         grantResults: IntArray
     ) {
         if (requestCode != WEB_PERMISSION_REQUEST) return
+        if (!hasLivePermissionOwner()) {
+            cancelPendingSitePermission()
+            return
+        }
         val grantMap = permissions.zip(grantResults.toList()).toMap()
         val granted = if (pendingPermissionDescription == "Location") {
             listOf(
@@ -1490,25 +1550,30 @@ class BrowserController(
     }
 
     private fun finishSitePermissionDecision(granted: Boolean) {
-        if (granted) {
-            pendingPermissionRequest?.grant(pendingPermissionResources)
-            pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", true, false)
-        } else {
-            pendingPermissionRequest?.deny()
-            pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", false, false)
-        }
+        val request = pendingPermissionRequest
+        val resources = pendingPermissionResources
+        val geoCallback = pendingGeoCallback
+        val geoOrigin = pendingGeoOrigin ?: pendingPermissionOrigin
         clearPendingSitePermission()
+        if (granted) {
+            runCatching { request?.grant(resources) }
+            runCatching { geoCallback?.invoke(geoOrigin, true, false) }
+        } else {
+            runCatching { request?.deny() }
+            runCatching { geoCallback?.invoke(geoOrigin, false, false) }
+        }
     }
 
     private fun clearPendingSitePermission() {
         pendingPermissionRequest = null
         pendingGeoCallback = null
         pendingGeoOrigin = null
+        pendingPermissionTabId = null
         pendingPermissionOrigin = ""
         pendingPermissionDescription = ""
         pendingPermissionResources = emptyArray()
         pendingRuntimePermissions = emptyArray()
-        sheet = MilaSheet.NONE
+        if (sheet == MilaSheet.SITE_PERMISSION) sheet = MilaSheet.NONE
     }
 
     private companion object {
@@ -2134,9 +2199,11 @@ class BrowserController(
     fun updateToolbarShowReload(value: Boolean) { toolbarShowReload = value; persistSetting("toolbarShowReload", value) }
 
     fun restoreToolbarDefaults() {
+        toolbarDensity = "Compact"
         toolbarShowBack = true
         toolbarShowPageIcon = true
         toolbarShowReload = true
+        persistSetting("toolbarDensity", "Compact")
         persistSetting("toolbarShowBack", true)
         persistSetting("toolbarShowPageIcon", true)
         persistSetting("toolbarShowReload", true)
@@ -2197,12 +2264,8 @@ class BrowserController(
             downloads.clear()
         }
         ioScope.cancel()
-        fileChooserCallback?.onReceiveValue(null)
-        fileChooserCallback = null
-        pendingPermissionRequest?.deny()
-        pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", false, false)
-        pendingPermissionRequest = null
-        pendingGeoCallback = null
+        cancelFileChooserForTab()
+        cancelPendingSitePermission()
         webViews.values.toList().forEach { view ->
             try {
                 view.stopLoading()

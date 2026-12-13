@@ -33,6 +33,13 @@ class BrowserSettingsTest {
     }
 
     @Test
+    fun pendingChooserAndPermissionCallbacksBelongOnlyToTheirOriginatingTab() {
+        assertTrue(isCallbackOwnedByTab("tab-a", "tab-a"))
+        assertFalse(isCallbackOwnedByTab("tab-a", "tab-b"))
+        assertFalse(isCallbackOwnedByTab(null, "tab-a"))
+    }
+
+    @Test
     fun paletteColorSelectionIsClampedAndMatchesTheDisplayedSwatch() {
         assertEquals(milaPalettes.first().color.toInt(), paletteColorAt(-1))
         assertEquals(milaPalettes[4].color.toInt(), paletteColorAt(4))

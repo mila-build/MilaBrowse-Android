@@ -710,15 +710,8 @@ private fun TabPreviewCard(
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(8.dp))
-                            if (tab.url == "about:blank") {
-                                Text(
-                                    "New tab",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            } else {
+                            if (tab.url != "about:blank") {
+                                Spacer(Modifier.height(8.dp))
                                 Text(
                                     Uri.parse(tab.url).host.orEmpty(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,

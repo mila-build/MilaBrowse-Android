@@ -21,6 +21,10 @@ internal fun canOpenIsolatedProfile(profile: BrowserProfile, multiProfileAvailab
 internal fun canDeleteProfile(profile: BrowserProfile, profileCount: Int): Boolean =
     profileCount > 1 && profile.id != "personal" && !profile.isDefault
 
+/** A pending WebView callback may only be completed by the tab that created it. */
+internal fun isCallbackOwnedByTab(ownerTabId: String?, tabId: String): Boolean =
+    ownerTabId != null && ownerTabId == tabId
+
 internal fun bookmarksForProfile(items: List<MilaBookmark>, profileId: String): List<MilaBookmark> =
     items.filter { it.profileId == profileId }
 
@@ -30,7 +34,7 @@ internal fun historyForProfile(items: List<MilaHistoryItem>, profileId: String):
 internal fun scriptsForProfile(items: List<MilaUserScript>, profileId: String): List<MilaUserScript> =
     items.filter { it.profileId == profileId }
 
-/** Every profile reads the same OS-managed Downloads queue. */
+/** Regular profiles share the OS-managed Downloads queue; Private Mode has its own session queue. */
 internal fun appWideDownloads(items: List<MilaDownload>): List<MilaDownload> = items.toList()
 
 internal fun safeDownloadFileName(rawName: String?): String {

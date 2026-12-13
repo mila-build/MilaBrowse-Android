@@ -1102,6 +1102,70 @@ if [[ "$dynamic_palette_saved" != true ]]; then
   echo "Final palette preferences captured in customizations-palette-preferences.xml."
   exit 1
 fi
+
+# Verify the toolbar customization is live and Restore defaults resets both
+# visibility switches and density, not just the three icon toggles.
+for attempt in $(seq 1 8); do
+  dump_ui "/data/local/tmp/mila-customizations-toolbar.xml" "$OUT/customizations-toolbar.xml"
+  if grep -Fq 'Toolbar size' "$OUT/customizations-toolbar.xml"; then break; fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+done
+tap_node "$OUT/customizations-toolbar.xml" text "Toolbar size"
+wait_for_ui_text "Comfortable" "toolbar-density-choice"
+dump_ui "/data/local/tmp/mila-toolbar-density-choice.xml" "$OUT/toolbar-density-choice.xml"
+tap_node "$OUT/toolbar-density-choice.xml" text "Comfortable"
+toolbar_density_saved=false
+for attempt in $(seq 1 15); do
+  preferences_state="$(read_browser_prefs || true)"
+  if grep -Fq '<string name="toolbarDensity">Comfortable</string>' <<< "$preferences_state"; then
+    toolbar_density_saved=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$toolbar_density_saved" != true ]]; then
+  echo "Selecting Comfortable did not persist toolbarDensity."
+  exit 1
+fi
+dump_ui "/data/local/tmp/mila-toolbar-density-active.xml" "$OUT/toolbar-density-active.xml"
+tap_node "$OUT/toolbar-density-active.xml" text "Refresh button"
+reload_hidden=false
+for attempt in $(seq 1 15); do
+  preferences_state="$(read_browser_prefs || true)"
+  if grep -Eq 'name="toolbarShowReload" value="false"' <<< "$preferences_state"; then
+    reload_hidden=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$reload_hidden" != true ]]; then
+  echo "Refresh button customization did not update the toolbar setting."
+  exit 1
+fi
+dump_ui "/data/local/tmp/mila-toolbar-restore.xml" "$OUT/toolbar-restore.xml"
+tap_node "$OUT/toolbar-restore.xml" text "Restore toolbar defaults"
+toolbar_defaults_restored=false
+for attempt in $(seq 1 15); do
+  preferences_state="$(read_browser_prefs || true)"
+  if grep -Fq '<string name="toolbarDensity">Compact</string>' <<< "$preferences_state" &&
+     grep -Eq 'name="toolbarShowBack" value="true"' <<< "$preferences_state" &&
+     grep -Eq 'name="toolbarShowPageIcon" value="true"' <<< "$preferences_state" &&
+     grep -Eq 'name="toolbarShowReload" value="true"' <<< "$preferences_state"; then
+    toolbar_defaults_restored=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$toolbar_defaults_restored" != true ]]; then
+  echo "Restore toolbar defaults did not reset Compact density and all toolbar controls."
+  exit 1
+fi
+adb shell input keyevent 4
+wait_for_ui_text "Search or enter address" "toolbar-defaults-home"
+dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="Refresh"' "$OUT/toolbar-defaults-home.xml"
+
 adb shell screencap -p /sdcard/mila-customizations.png
 adb pull /sdcard/mila-customizations.png "$OUT/customizations.png" >/dev/null
 assert_not_black_screen "$OUT/customizations.png" "Customizations"
