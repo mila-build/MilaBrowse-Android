@@ -551,14 +551,17 @@ class BrowserController(
         prefs.edit().putString("activeTabId", activeTabId).apply()
     }
 
-    fun switchProfile(profileId: String) {
+    fun switchProfile(profileId: String, onSwitched: () -> Unit = {}) {
         if (privateMode) return
         val targetProfile = profiles.firstOrNull { it.id == profileId } ?: return
         if (!canOpenIsolatedProfile(targetProfile, profileIsolationAvailable)) {
             toastText = "This Android System WebView cannot open isolated profiles. Update WebView and try again."
             return
         }
-        if (profileId == activeProfileId) return
+        if (profileId == activeProfileId) {
+            onSwitched()
+            return
+        }
         clearActiveWebViewFocus {
             if (activeTabId.isNotBlank() && tabs.any { it.id == activeTabId && it.profileId == activeProfileId }) {
                 activeTabIdsByProfile[activeProfileId] = activeTabId
@@ -577,6 +580,7 @@ class BrowserController(
             // its document, form state, scroll position and renderer are not recreated.
             persistTabs()
             prefs.edit().putString("activeProfileId", profileId).putString("activeTabId", activeTabId).apply()
+            onSwitched()
         }
     }
 
@@ -1370,20 +1374,28 @@ class BrowserController(
     fun openBookmark(bookmark: MilaBookmark) {
         if (privateMode) {
             navigate(bookmark.url)
-        } else {
-            if (bookmark.profileId != activeProfileId) switchProfile(bookmark.profileId)
-            if (activeProfileId != bookmark.profileId) return
-            createTab(bookmark.url, bookmark.profileId)
+            return
         }
-        screen = MilaScreen.BROWSER
+        val openInTargetProfile = {
+            if (activeProfileId == bookmark.profileId) {
+                createTab(bookmark.url, bookmark.profileId)
+                screen = MilaScreen.BROWSER
+            }
+        }
+        if (bookmark.profileId == activeProfileId) openInTargetProfile()
+        else switchProfile(bookmark.profileId, openInTargetProfile)
     }
 
     fun openHistory(item: MilaHistoryItem) {
         if (privateMode) return
-        if (item.profileId != activeProfileId) switchProfile(item.profileId)
-        if (activeProfileId != item.profileId) return
-        createTab(item.url, item.profileId)
-        if (activeTab?.url == item.url) screen = MilaScreen.BROWSER
+        val openInTargetProfile = {
+            if (activeProfileId == item.profileId) {
+                createTab(item.url, item.profileId)
+                if (activeTab?.url == item.url) screen = MilaScreen.BROWSER
+            }
+        }
+        if (item.profileId == activeProfileId) openInTargetProfile()
+        else switchProfile(item.profileId, openInTargetProfile)
     }
 
     fun addUserScript(
@@ -1601,8 +1613,9 @@ class BrowserController(
             android.Manifest.permission.ACCESS_COARSE_LOCATION
         )
         pendingPermissionDescription = "Location"
-        releaseWebViewEditor(webViews[tabId])
-        sheet = MilaSheet.SITE_PERMISSION
+        releaseWebViewEditor(webViews[tabId]) {
+            sheet = MilaSheet.SITE_PERMISSION
+        }
     }
 
     private fun hasLivePermissionOwner(): Boolean {
