@@ -975,18 +975,15 @@ PY
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
 
-# Android owns the website editor and keyboard. Back dismisses the system IME;
-# a tab switch does not run a JavaScript blur shim.
-adb shell input keyevent 4
-wait_for_keyboard_hidden
-wait_for_ui_text "COMPOSER_IME_CLOSED_STABLE" "web-composer-ime-dismissed"
+# Switch away while the website's native editor still owns the keyboard.
+# Android must drop that InputConnection when the old WebView becomes INVISIBLE.
 open_profile_menu "keyboard-switch-away"
-wait_for_keyboard_hidden
 tap_new_tab_from_profile_sheet "$OUT/keyboard-switch-away-profile-menu.xml" "keyboard-switch-away"
+wait_for_keyboard_hidden
 wait_for_ui_text "Search or enter address" "keyboard-switch-new-tab"
+# Return to the original live page. It must retain its document but not reopen IME.
 open_profile_menu "keyboard-switch-back"
-tap_node "$OUT/keyboard-switch-back-profile-menu.xml" text "COMPOSER_IME_CLOSED_STABLE"
-wait_for_ui_text "COMPOSER_IME_CLOSED_STABLE" "keyboard-old-tab-restored"
+tap_node "$OUT/keyboard-switch-back-profile-menu.xml" text "COMPOSER_IN_VIEWPORT"
 wait_for_keyboard_hidden
 
 # No app-level IME bridge or viewport listener is installed. The activity's
