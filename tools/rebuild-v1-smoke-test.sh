@@ -737,7 +737,27 @@ wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
 adb shell input keyevent 4
-sleep 1
+wait_for_ui_text "COMPOSER_IME_CLOSED_STABLE" "web-composer-ime-dismissed"
+
+# Keep the same page foregrounded for five minutes after the native IME closes.
+# The fixture records any later WebView visual-viewport jump, including the
+# delayed 2-5 minute resize regression reported on physical devices.
+echo "Holding the page for five minutes to detect a delayed stale IME viewport..."
+sleep 312
+dump_ui /sdcard/mila-keyboard-after-idle.xml "$OUT/keyboard-after-idle.xml"
+if grep -Fq "COMPOSER_VIEWPORT_CHANGED_AFTER_CLOSE" "$OUT/keyboard-after-idle.xml"; then
+  echo "The WebView viewport changed again after the keyboard had closed."
+  exit 1
+fi
+if ! grep -Fq "COMPOSER_VIEWPORT_STABLE_AFTER_FIVE_MINUTES" "$OUT/keyboard-after-idle.xml"; then
+  echo "The five-minute WebView viewport stability checkpoint did not complete."
+  cat "$OUT/keyboard-after-idle.xml"
+  exit 1
+fi
+adb shell screencap -p /sdcard/mila-keyboard-after-idle.png
+adb pull /sdcard/mila-keyboard-after-idle.png "$OUT/keyboard-after-idle.png" >/dev/null
+assert_not_black_screen "$OUT/keyboard-after-idle.png" "WebView page after five-minute keyboard idle"
+assert_toolbar_visible "$OUT/keyboard-after-idle.png"
 
 echo "[5/10] Verify profile and tab switching preserve live pages"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/tab-live-target.html' >/dev/null
@@ -1346,6 +1366,8 @@ fi
   echo "- Search and keyboard submission loaded visible local WebView HTML content: passed"
   echo "- The focused WebView contenteditable composer remained in the visible viewport with the software keyboard open: passed"
   echo "- The WebView contenteditable composer accepted typed text with the software keyboard open: passed"
+  echo "- Closing the IME restored the WebView visual viewport to its original height: passed"
+  echo "- The WebView visual viewport and page surface remained stable for five minutes after IME dismissal; no delayed stale keyboard-sized layout: passed"
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
   COLD_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-init.txt" 2>/dev/null | tail -n 1)"
   WARM_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-warm.txt" 2>/dev/null | tail -n 1)"
