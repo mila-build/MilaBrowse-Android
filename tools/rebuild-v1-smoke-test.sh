@@ -1143,7 +1143,7 @@ if ! grep -Fq 'content-desc="Downloads"' "$OUT/private-download-menu-more.xml"; 
   echo "Private Mode More menu does not expose the shared Downloads destination."
   exit 1
 fi
-if grep -Eq 'Profiles|Bookmarks|History' "$OUT/private-download-menu-more.xml"; then
+if grep -Eq 'content-desc="Bookmarks"|content-desc="History"|text="Personal"' "$OUT/private-download-menu-more.xml"; then
   echo "Private Mode More menu exposed Personal profile/library navigation."
   exit 1
 fi
@@ -1230,7 +1230,7 @@ grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
 
 # The main process must still see both the Personal and private-session records.
 open_more_menu "private-personal-download-menu"
-tap_node "$OUT/private-personal-download-menu-more.xml" text "Downloads"
+tap_node "$OUT/private-personal-download-menu-more.xml" desc "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-personal-downloads-after-private.xml" "$OUT/personal-downloads-after-private.xml"
 personal_download_count="$(grep -o 'mila-download-test.txt' "$OUT/personal-downloads-after-private.xml" | wc -l | tr -d ' ')"
