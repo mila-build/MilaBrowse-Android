@@ -403,6 +403,7 @@ private fun BrowserScreen(controller: BrowserController) {
 
 @Composable
 private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modifier) {
+    val focusManager = LocalFocusManager.current
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -454,11 +455,13 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
         ) {
             if (!controller.privateMode) {
                 QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") {
+                    focusManager.clearFocus(force = true)
                     controller.navigateToScreen(MilaScreen.BOOKMARKS)
                 }
             }
             if (controller.privateMode) {
                 QuickAction(Icons.Default.VisibilityOff, "Close private") {
+                    focusManager.clearFocus(force = true)
                     controller.exitPrivateMode()
                 }
             }
@@ -602,10 +605,16 @@ private fun AddressToolbar(controller: BrowserController) {
 
 @Composable
 private fun ProfileSwitcherButton(controller: BrowserController) {
+    val focusManager = LocalFocusManager.current
     val accent = controller.activeProfile?.accent?.let { Color(it) }
         ?: MaterialTheme.colorScheme.primary
     IconButton(
-        onClick = controller::openProfiles,
+        onClick = {
+            // New Tab search is a Compose editor; release it before Profiles takes
+            // over the window, just as loaded pages release their WebView editor.
+            focusManager.clearFocus(force = true)
+            controller.openProfiles()
+        },
         modifier = Modifier.size(40.dp)
     ) {
         Icon(
@@ -804,6 +813,7 @@ private fun AddTabCard(onClick: () -> Unit) {
 
 @Composable
 private fun ProfileEditorSheet(controller: BrowserController) {
+    val focusManager = LocalFocusManager.current
     Column(
         Modifier
             .fillMaxWidth()
@@ -861,11 +871,18 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             color = MilaMuted,
             fontSize = 12.sp
         )
-        Button(onClick = { controller.saveProfileDraft() }, modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = {
+                focusManager.clearFocus(force = true)
+                controller.saveProfileDraft()
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Text("Save")
         }
         TextButton(
             onClick = {
+                focusManager.clearFocus(force = true)
                 controller.cancelProfileEditor()
             },
             modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -988,6 +1005,7 @@ private fun CustomizationsScreen(controller: BrowserController) {
 @Composable
 private fun ScriptsScreen(controller: BrowserController) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             try {
@@ -1024,9 +1042,13 @@ private fun ScriptsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader(if (controller.isScriptEditorOpen) "User script" else "User scripts", "JavaScript runs in matching pages with the permissions of the page") {
             if (controller.isScriptEditorOpen) {
+                focusManager.clearFocus(force = true)
                 controller.isScriptEditorOpen = false
                 controller.scriptEditorId = null
-            } else controller.navigateToScreen(MilaScreen.BROWSER)
+            } else {
+                focusManager.clearFocus(force = true)
+                controller.navigateToScreen(MilaScreen.BROWSER)
+            }
         }
         if (controller.isScriptEditorOpen) {
             Column(
@@ -1086,7 +1108,13 @@ private fun ScriptsScreen(controller: BrowserController) {
                         fontSize = 12.sp
                     )
                 }
-                Button(onClick = { controller.saveScriptDraft() }, modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        controller.saveScriptDraft()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Icon(Icons.Default.Check, null)
                     Spacer(Modifier.width(8.dp))
                     Text("Save script")
@@ -1100,7 +1128,13 @@ private fun ScriptsScreen(controller: BrowserController) {
                         Spacer(Modifier.width(5.dp))
                         Text("Write")
                     }
-                    OutlinedButton(onClick = { picker.launch(arrayOf("text/javascript", "application/javascript", "text/plain", "application/x-javascript")) }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = {
+                            focusManager.clearFocus(force = true)
+                            picker.launch(arrayOf("text/javascript", "application/javascript", "text/plain", "application/x-javascript"))
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Icon(Icons.Default.Folder, null)
                         Spacer(Modifier.width(5.dp))
                         Text("Import .js")
