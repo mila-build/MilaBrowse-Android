@@ -18,7 +18,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: mila-v046-clean-build-${{ github.ref }}
+  group: mila-v047-profile-hub-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -94,7 +94,7 @@ jobs:
             echo "- Android Lint: passed"
             echo "- Unit test task: passed"
             echo "- Package: com.milagro.browser"
-            echo "- Version: 0.47.0 (versionCode 48)"
+            echo "- Version: 0.47.0 (versionCode 49)"
             echo "- Debug APK bytes: $(stat -c '%s' "$APK")"
             echo "- Unsigned release APK bytes: $RELEASE_SIZE_BYTES"
             echo "- Release APK size limit: 15,000,000 bytes"
