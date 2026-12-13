@@ -1862,54 +1862,108 @@ class BrowserController(
         val density = view.resources.displayMetrics.density.coerceAtLeast(1f)
         // Compose imePadding + adjustResize shrink the native AndroidView. Older
         // WebView versions do not expose that smaller height through visualViewport,
-        // so pass the measured native height into the page as a second viewport bound.
-        listOf(140L, 420L).forEach { delay ->
+        // so pass the measured native height into the page as an additional bound.
+        listOf(140L, 420L, 900L).forEach { delay ->
             view.postDelayed({
                 if (webViews[tabId] !== view || activeTabId != tabId || !view.isAttachedToWindow) return@postDelayed
                 val nativeVisibleHeightCss = (view.height / density).toInt().coerceAtLeast(1)
                 val script = """
                     (function () {
+                      const editableSelector = 'textarea,input,[contenteditable="true"],[role="textbox"],[aria-multiline="true"]';
                       const isEditable = (element) => {
-                        if (!element) return false;
-                        const tag = (element.tagName || '').toLowerCase();
+                        if (!element || !element.tagName) return false;
+                        const tag = element.tagName.toLowerCase();
                         const type = (element.getAttribute('type') || 'text').toLowerCase();
                         return element.isContentEditable ||
                           element.getAttribute('role') === 'textbox' ||
+                          element.getAttribute('aria-multiline') === 'true' ||
                           tag === 'textarea' ||
                           (tag === 'input' && !['button','checkbox','color','file','hidden','image','radio','range','reset','submit'].includes(type));
                       };
-                      let element = document.activeElement;
-                      if (!isEditable(element)) {
-                        element = document.querySelector(
-                          'textarea:focus,input:focus,[contenteditable="true"]:focus,[role="textbox"]:focus'
-                        );
-                      }
-                      if (!isEditable(element)) return 'no-editable-focus';
-                      const visualViewport = window.visualViewport;
-                      const top = visualViewport ? visualViewport.offsetTop : 0;
-                      const visualBottom = visualViewport ? visualViewport.offsetTop + visualViewport.height : window.innerHeight;
-                      const bottom = Math.min(visualBottom, $nativeVisibleHeightCss);
-                      const margin = Math.max(18, Math.min(56, (bottom - top) * 0.08));
-                      let rect = element.getBoundingClientRect();
-                      if (rect.bottom > bottom - margin || rect.top < top + margin) {
+                      const deepActiveElement = (root) => {
+                        let element = root && root.activeElement;
+                        let guard = 0;
+                        while (element && guard++ < 12) {
+                          if (element.shadowRoot && element.shadowRoot.activeElement) {
+                            element = element.shadowRoot.activeElement;
+                            continue;
+                          }
+                          if (element.tagName === 'IFRAME') {
+                            try {
+                              const nested = element.contentDocument && element.contentDocument.activeElement;
+                              if (nested) { element = nested; continue; }
+                            } catch (_) { }
+                          }
+                          break;
+                        }
+                        return element;
+                      };
+                      const findEditable = (root, depth) => {
+                        if (!root || depth > 8) return null;
+                        const active = deepActiveElement(root);
+                        if (isEditable(active)) return active;
                         try {
-                          element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' });
-                        } catch (_) {
-                          element.scrollIntoView();
+                          const direct = root.querySelector(editableSelector + ':focus');
+                          if (isEditable(direct)) return direct;
+                        } catch (_) { }
+                        let nodes = [];
+                        try { nodes = root.querySelectorAll('*'); } catch (_) { }
+                        for (const node of nodes) {
+                          if (node.shadowRoot) {
+                            const found = findEditable(node.shadowRoot, depth + 1);
+                            if (found) return found;
+                          }
+                        }
+                        return null;
+                      };
+                      let element = findEditable(document, 0);
+                      if (!element) return 'no-editable-focus';
+                      const currentViewport = window.visualViewport;
+                      const top = currentViewport ? currentViewport.offsetTop : 0;
+                      const viewportBottom = currentViewport
+                        ? currentViewport.offsetTop + currentViewport.height
+                        : window.innerHeight;
+                      const visibleHeight = Math.min(viewportBottom, $nativeVisibleHeightCss);
+                      const margin = Math.max(18, Math.min(56, (visibleHeight - top) * 0.08));
+                      const reveal = () => {
+                        let rect = element.getBoundingClientRect();
+                        if (rect.bottom > visibleHeight - margin || rect.top < top + margin) {
+                          try {
+                            element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+                          } catch (_) {
+                            element.scrollIntoView();
+                          }
+                        }
+                        rect = element.getBoundingClientRect();
+                        if (rect.bottom > visibleHeight - margin) {
+                          window.scrollBy(0, rect.bottom - (visibleHeight - margin));
+                        } else if (rect.top < top + margin) {
+                          window.scrollBy(0, rect.top - (top + margin));
+                        }
+                      };
+                      // Retain a viewport-aware hook so late layout changes on
+                      // script-heavy sites (rich editors, async toolbars) are corrected
+                      // after the first IME resize as well.
+                      window.__milaNativeImeHeight = $nativeVisibleHeightCss;
+                      if (!window.__milaEditorImeFixInstalled) {
+                        window.__milaEditorImeFixInstalled = true;
+                        const schedule = () => {
+                          window.requestAnimationFrame(() => {
+                            const target = findEditable(document, 0);
+                            if (!target) return;
+                            element = target;
+                            reveal();
+                          });
+                        };
+                        document.addEventListener('focusin', schedule, true);
+                        document.addEventListener('input', schedule, true);
+                        window.addEventListener('resize', schedule, { passive: true });
+                        if (window.visualViewport) {
+                          window.visualViewport.addEventListener('resize', schedule, { passive: true });
+                          window.visualViewport.addEventListener('scroll', schedule, { passive: true });
                         }
                       }
-                      // Recheck after the scroll. Some sites put their editor inside a
-                      // nested scrolling panel; scrollIntoView moves that panel without
-                      // affecting document focus or rebuilding the page.
-                      rect = element.getBoundingClientRect();
-                      if (rect.bottom > bottom - margin) {
-                        const scrollable = element.parentElement;
-                        if (scrollable && scrollable.scrollHeight > scrollable.clientHeight) {
-                          scrollable.scrollTop += rect.bottom - (bottom - margin);
-                        } else {
-                          window.scrollBy(0, rect.bottom - (bottom - margin));
-                        }
-                      }
+                      reveal();
                       return 'editable-visibility-adjusted';
                     })();
                 """.trimIndent()
