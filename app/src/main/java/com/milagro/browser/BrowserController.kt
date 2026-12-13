@@ -385,7 +385,7 @@ class BrowserController(
             return
         }
         if (tabs.none { it.id == tabId }) return
-                val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
         // Chromium can change the address without a full navigation callback
         // (for example history.replaceState(), hash routes and SPA routing).
         // Capture the live URL/title for the toolbar, but never reload the document.
