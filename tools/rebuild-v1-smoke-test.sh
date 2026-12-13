@@ -725,10 +725,20 @@ print("Tab preview column centers:",columns)
 if len(columns)<2:
     raise SystemExit("Tab previews are not arranged in two visible columns.")
 PY
-grep -Fq "$live_tab_state" "$OUT/tabs-1.xml" || {
-  echo "The original live tab is missing from the tab grid."
+live_tab_visible=false
+for attempt in $(seq 1 7); do
+  if grep -Fq "$live_tab_state" "$OUT/tabs-1.xml"; then
+    live_tab_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+  dump_ui /sdcard/mila-tabs-scroll.xml "$OUT/tabs-1.xml"
+done
+if [[ "$live_tab_visible" != true ]]; then
+  echo "Vertical scrolling through the Profiles tab grid did not reveal the original live tab."
   exit 1
-}
+fi
 tap_node "$OUT/tabs-1.xml" text "$live_tab_state"
 sleep 3
 dump_ui "/data/local/tmp/mila-tab-live-restored.xml" "$OUT/tab-live-restored.xml"
@@ -779,6 +789,26 @@ tap_node "$OUT/profile-menu-personal-profile-menu.xml" text "Personal"
 sleep 2
 adb shell input keyevent 4
 sleep 1
+
+if [[ "$PROFILE_CREATED" == true ]]; then
+  # Put a live page in the named profile, switch away and back, and compare its
+  # one-time document token. A reload would produce a different token.
+  switch_profile_from_toolbar "live-profile-qa" "QAProfile"
+  start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/tab-live-target.html' >/dev/null
+  wait_for_ui_text "TAB_STATE_" "qa-live-profile"
+  dump_ui /sdcard/mila-qa-live-initial.xml "$OUT/qa-live-initial.xml"
+  qa_live_tab_state="$(grep -o 'TAB_STATE_[0-9][0-9]*' "$OUT/qa-live-initial.xml" | head -n 1)"
+  if [[ -z "$qa_live_tab_state" ]]; then
+    echo "Named profile did not expose a live tab token."
+    exit 1
+  fi
+  switch_profile_from_toolbar "live-profile-personal" "Personal"
+  wait_for_ui_text "$live_tab_state" "personal-live-tab-restored"
+  switch_profile_from_toolbar "live-profile-qa-return" "QAProfile"
+  wait_for_ui_text "$qa_live_tab_state" "qa-live-tab-restored"
+  switch_profile_from_toolbar "live-profile-personal-return" "Personal"
+  wait_for_ui_text "$live_tab_state" "personal-live-tab-restored-again"
+fi
 
 echo "[6/10] Verify consolidated Settings, functional palette and configurable toolbar"
 open_more_menu "settings-entry"
