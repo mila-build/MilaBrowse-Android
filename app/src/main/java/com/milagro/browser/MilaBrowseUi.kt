@@ -768,9 +768,6 @@ private fun AddTabCard(onClick: () -> Unit) {
 
 @Composable
 private fun ProfileEditorSheet(controller: BrowserController) {
-    BackHandler(enabled = controller.sheet == MilaSheet.PROFILE_EDITOR) {
-        controller.cancelProfileEditor()
-    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -1177,9 +1174,6 @@ private fun DownloadsScreen(controller: BrowserController) {
 
 @Composable
 private fun BrowserMenuSheet(controller: BrowserController) {
-    BackHandler(enabled = controller.sheet == MilaSheet.PROFILE_TOOLS) {
-        controller.sheet = MilaSheet.PROFILES
-    }
     Column(
         Modifier
             .fillMaxWidth()
