@@ -1,0 +1,154 @@
+name: Mila Browse released APK decompilation audit
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/apk-deep-audit.yml"
+      - "app/src/main/**"
+      - "tools/browser-fixtures/**"
+      - "tools/rebuild-v1-smoke-test.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mila-apk-deep-audit-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  decompile:
+    name: Decode and decompile the released APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out audit source
+        uses: actions/checkout@v7
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify the current v0.46.0 release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit-input audit-output
+          APK="audit-input/MilaBrowse-v0.46.0-release-signed.apk"
+          curl --fail --location --retry 3 \
+            "https://github.com/\${GITHUB_REPOSITORY}/releases/download/v0.46.0/MilaBrowse-v0.46.0-release-signed.apk" \
+            --output "$APK"
+          expected="a38beabc246831192f3cccef74854362e9ebf31533939ca67e1a6d75b35751c4"
+          actual="$(sha256sum "$APK" | awk '{print $1}')"
+          test "$actual" = "$expected"
+          unzip -t "$APK" > audit-output/APK_ZIP_TEST.txt
+          unzip -j "$APK" 'classes*.dex' -d audit-output/dex >/dev/null
+          printf '%s\n' "$actual" > audit-output/APK_SHA256.txt
+          ls -lh "$APK" audit-output/dex/* > audit-output/APK_INVENTORY.txt
+
+      - name: Download JADX and Apktool
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            "https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip" \
+            --output "$RUNNER_TEMP/jadx-1.5.7.zip"
+          unzip -q "$RUNNER_TEMP/jadx-1.5.7.zip" -d "$RUNNER_TEMP/jadx-1.5.7"
+          test -x "$RUNNER_TEMP/jadx-1.5.7/bin/jadx"
+          curl --fail --location --retry 3 \
+            "https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar" \
+            --output "$RUNNER_TEMP/apktool_3.0.3.jar"
+
+      - name: Decode manifest, resources and smali with Apktool
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" d -f \
+            audit-input/MilaBrowse-v0.46.0-release-signed.apk \
+            -o audit-output/apktool \
+            > audit-output/apktool.log 2>&1
+          test -s audit-output/apktool/AndroidManifest.xml
+          test -d audit-output/apktool/smali
+
+      - name: Decompile DEX classes with JADX
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          JAVA_OPTS="-Xmx5g" "$RUNNER_TEMP/jadx-1.5.7/bin/jadx" \
+            --show-bad-code --no-res \
+            -d audit-output/jadx \
+            audit-input/MilaBrowse-v0.46.0-release-signed.apk \
+            > audit-output/jadx.log 2>&1
+          jadx_exit=$?
+          set -e
+          printf '%s\n' "$jadx_exit" > audit-output/JADX_EXIT_CODE.txt
+          if [[ ! -d audit-output/jadx/sources ]]; then
+            echo "JADX did not produce a source tree."
+            tail -n 100 audit-output/jadx.log
+            exit 1
+          fi
+          find audit-output/jadx/sources -type f -name '*.java' | wc -l \
+            > audit-output/JADX_SOURCE_COUNT.txt
+          find audit-output/apktool/smali -type f -name '*.smali' | wc -l \
+            > audit-output/SMALI_FILE_COUNT.txt
+
+      - name: Search the decompiled app for browser, IME and delayed layout hooks
+        shell: bash
+        run: |
+          set -euo pipefail
+          SEARCH_ROOT="audit-output/jadx/sources"
+          {
+            echo "# Decompiled WebView / IME / navigation symbol search"
+            echo
+            for pattern in \
+              "visualViewport" \
+              "innerHeight" \
+              "safeDrawing" \
+              "imePadding" \
+              "SOFT_INPUT_ADJUST_RESIZE" \
+              "setSoftInputMode" \
+              "onApplyWindowInsets" \
+              "postDelayed" \
+              "evaluateJavascript" \
+              "addJavascriptInterface" \
+              "onCreateWindow" \
+              "onPageFinished" \
+              "bindWebViewHost" \
+              "WebViewTransport"; do
+              echo "## $pattern"
+              grep -RIn --include='*.java' -- "$pattern" "$SEARCH_ROOT" || true
+              echo
+            done
+          } > audit-output/DECOMPILED_SYMBOL_SEARCH.md
+
+      - name: Write forensic report
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "# Mila Browse v0.46.0 APK forensic audit"
+            echo
+            echo "- Package/version: com.milagro.browser / 0.46.0 (versionCode 48)"
+            echo "- Source APK SHA-256: $(cat audit-output/APK_SHA256.txt 2>/dev/null || echo unavailable)"
+            echo "- APK ZIP integrity: $(test -s audit-output/APK_ZIP_TEST.txt && echo passed || echo unavailable)"
+            echo "- Apktool decode: $(test -s audit-output/apktool/AndroidManifest.xml && echo passed || echo failed)"
+            echo "- JADX source files: $(cat audit-output/JADX_SOURCE_COUNT.txt 2>/dev/null || echo unavailable)"
+            echo "- JADX exit code: $(cat audit-output/JADX_EXIT_CODE.txt 2>/dev/null || echo unavailable)"
+            echo "- Smali files: $(cat audit-output/SMALI_FILE_COUNT.txt 2>/dev/null || echo unavailable)"
+            echo
+            echo "JADX's Java-like output is a reconstruction aid, not original Kotlin source. Review JADX warnings and compare call paths with the maintained project."
+          } > audit-output/FORENSIC_REPORT.md
+
+      - name: Upload decompilation and forensic evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.46.0-apk-decompilation-audit
+          path: audit-output/
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 30
