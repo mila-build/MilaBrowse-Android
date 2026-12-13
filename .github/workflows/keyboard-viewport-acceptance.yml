@@ -77,7 +77,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 35, 36]
+        api: [29, 35, 36, 37]
     steps:
       - name: Check out test harness
         uses: actions/checkout@v7
