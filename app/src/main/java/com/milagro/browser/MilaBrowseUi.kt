@@ -1370,7 +1370,9 @@ private fun ProfilesSheet(controller: BrowserController) {
     Column(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 420.dp, max = 680.dp)
+            // Keep the profile manager a bottom popup, not a near-full-screen page.
+            // The tab grid owns the remaining height and scrolls vertically as needed.
+            .heightIn(max = 420.dp)
             .padding(horizontal = 14.dp)
             .padding(bottom = 16.dp)
     ) {
