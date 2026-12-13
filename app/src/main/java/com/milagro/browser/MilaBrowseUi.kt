@@ -109,6 +109,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,6 +119,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -245,7 +247,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     ) {
                         when (controller.screen) {
                             MilaScreen.BROWSER -> Unit
-                            MilaScreen.TABS -> TabsScreen(controller)
+                            MilaScreen.TABS -> Unit
                             MilaScreen.SETTINGS -> SettingsScreen(controller)
                             MilaScreen.SCRIPTS -> ScriptsScreen(controller)
                             MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
@@ -303,7 +305,9 @@ private fun BrowserScreen(controller: BrowserController) {
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (!isNewTab) {
-            AddressToolbar(controller)
+            key(tab?.id ?: "no-active-tab") {
+                AddressToolbar(controller)
+            }
             if (tab?.loading == true) {
                 LinearProgressIndicator(
                     progress = { (tab.progress / 100f).coerceIn(0f, 1f) },
@@ -436,20 +440,29 @@ private fun AddressToolbar(controller: BrowserController) {
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
     val queryState = rememberTextFieldState(initialText = tab.url)
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val addressFocusRequester = remember { FocusRequester() }
+    val submitAddress = {
+        controller.navigate(queryState.text.toString())
+        editingAddress = false
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+    }
     // Consume Back inside the address editor before the activity-level handler.
     // On Android 10, allowing the root handler to run here can finish the activity
     // while the URI keyboard is open instead of dismissing the editor.
     BackHandler(enabled = editingAddress) {
         editingAddress = false
+        focusManager.clearFocus(force = true)
         keyboard?.hide()
     }
-    LaunchedEffect(tab.id, tab.url, editingAddress) {
+    LaunchedEffect(tab.id, editingAddress) {
         if (editingAddress) {
-            if (queryState.text.toString() != tab.url) {
-                queryState.setTextAndPlaceCursorAtEnd(tab.url)
-            }
+            // Let Compose commit the editable field before requesting focus. Show the
+            // IME on the next frame so Android binds the InputConnection to that field.
+            withFrameNanos { }
             addressFocusRequester.requestFocus()
+            withFrameNanos { }
             keyboard?.show()
         }
     }
@@ -457,8 +470,9 @@ private fun AddressToolbar(controller: BrowserController) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(if (compactToolbar) 48.dp else 56.dp)
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 8.dp, vertical = if (compactToolbar) 3.dp else 7.dp),
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -468,12 +482,15 @@ private fun AddressToolbar(controller: BrowserController) {
             }
         }
         Surface(
-            modifier = Modifier.weight(1f).semantics { contentDescription = "Address bar" },
+            modifier = Modifier
+                .weight(1f)
+                .height(if (compactToolbar) 40.dp else 48.dp)
+                .semantics { contentDescription = "Address bar" },
             color = MaterialTheme.colorScheme.surfaceVariant,
             shape = RoundedCornerShape(22.dp)
         ) {
             Row(
-                Modifier.padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (controller.toolbarShowPageIcon) {
@@ -490,7 +507,7 @@ private fun AddressToolbar(controller: BrowserController) {
                         modifier = Modifier.weight(1f)
                             .focusRequester(addressFocusRequester)
                             .padding(horizontal = 8.dp)
-                            .heightIn(min = if (compactToolbar) 34.dp else 42.dp),
+                            .heightIn(min = if (compactToolbar) 32.dp else 40.dp),
                         lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                         keyboardOptions = KeyboardOptions(
@@ -498,11 +515,7 @@ private fun AddressToolbar(controller: BrowserController) {
                             keyboardType = KeyboardType.Uri,
                             imeAction = ImeAction.Go
                         ),
-                        onKeyboardAction = {
-                            controller.navigate(queryState.text.toString())
-                            editingAddress = false
-                            keyboard?.hide()
-                        },
+                        onKeyboardAction = { submitAddress() },
                         decorator = { innerTextField ->
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (queryState.text.isEmpty()) {
@@ -514,11 +527,7 @@ private fun AddressToolbar(controller: BrowserController) {
                     )
                     IconButton(
                         modifier = Modifier.size(34.dp),
-                        onClick = {
-                            controller.navigate(queryState.text.toString())
-                            editingAddress = false
-                            keyboard?.hide()
-                        }
+                        onClick = { submitAddress() }
                     ) {
                         Icon(Icons.Default.Search, "Go", modifier = Modifier.size(18.dp))
                     }
@@ -529,7 +538,7 @@ private fun AddressToolbar(controller: BrowserController) {
                     Text(
                         text = title,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-                            .heightIn(min = if (compactToolbar) 34.dp else 42.dp)
+                            .heightIn(min = if (compactToolbar) 32.dp else 40.dp)
                             .clickable {
                                 queryState.setTextAndPlaceCursorAtEnd(tab.url)
                                 editingAddress = true
@@ -580,17 +589,24 @@ private fun SearchField(
     modifier: Modifier = Modifier
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val textState = rememberTextFieldState()
+    val submitSearch = {
+        val query = textState.text.toString()
+        if (query.isNotBlank()) onSubmit(query)
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+    }
     LaunchedEffect(resetKey) { textState.clearText() }
     Surface(
-        modifier = modifier,
+        modifier = modifier.height(56.dp),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 2.dp,
         border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
     ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = 7.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -601,10 +617,7 @@ private fun SearchField(
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                onKeyboardAction = {
-                    onSubmit(textState.text.toString())
-                    keyboard?.hide()
-                },
+                onKeyboardAction = { submitSearch() },
                 decorator = { innerTextField ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (textState.text.isEmpty()) Text(placeholder, color = MilaMuted, fontSize = 14.sp)
@@ -613,10 +626,7 @@ private fun SearchField(
                 }
             )
             IconButton(
-                onClick = {
-                    onSubmit(textState.text.toString())
-                    keyboard?.hide()
-                }
+                onClick = { submitSearch() }
             ) {
                 Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary)
             }
@@ -640,65 +650,6 @@ private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
         }
         Spacer(Modifier.height(5.dp))
         Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground)
-    }
-}
-
-@Composable
-private fun TabsScreen(controller: BrowserController) {
-    val visibleTabs = controller.tabsForCurrentProfile()
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Tabs", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                Text("${visibleTabs.size} open", fontSize = 12.sp, color = MilaMuted)
-            }
-            IconButton(onClick = { controller.createTab() }) {
-                Icon(Icons.Default.Add, "New tab")
-            }
-            IconButton(onClick = { controller.navigateToScreen(MilaScreen.BROWSER) }) {
-                Icon(Icons.Default.Close, "Done")
-            }
-        }
-        if (controller.privateMode) {
-            Surface(
-                color = Color(0xFFEDE7FA),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-            ) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.VisibilityOff, null, tint = Color(0xFF6552A2))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Private tabs", color = Color(0xFF493B76), modifier = Modifier.weight(1f))
-                    TextButton(onClick = { controller.exitPrivateMode() }) { Text("Close private mode") }
-                }
-            }
-        }
-        if (visibleTabs.isEmpty()) {
-            EmptyState("No tabs", "Open a new tab to start browsing", Icons.Default.Tab) {
-                controller.createTab()
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 22.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                gridItems(visibleTabs, key = { it.id }) { tab ->
-                    TabPreviewCard(
-                        tab = tab,
-                        showPreview = controller.showTabPreviews,
-                        onClick = { controller.selectTab(tab.id) },
-                        onClose = { controller.requestCloseTab(tab.id) }
-                    )
-                }
-                item { AddTabCard(onClick = { controller.createTab() }) }
-            }
-        }
     }
 }
 

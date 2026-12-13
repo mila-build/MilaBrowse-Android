@@ -217,10 +217,11 @@ class BrowserController(
     fun downloadsForApp(): List<MilaDownload> = appWideDownloads(downloads)
 
     fun navigateToScreen(target: MilaScreen) {
-        if (!privateMode && target == MilaScreen.TABS && showTabPreviews) {
-            val tab = activeTab
-            val view = currentWebView
-            if (tab != null && view != null) capturePreview(view, tab)
+        if (target == MilaScreen.TABS) {
+            // Tabs belong to the Profiles popup; never open a separate full-screen grid.
+            screen = MilaScreen.BROWSER
+            sheet = MilaSheet.PROFILES
+            return
         }
         screen = target
         if (target == MilaScreen.DOWNLOADS) refreshDownloadsFromSystem()
@@ -370,13 +371,34 @@ class BrowserController(
 
     fun selectTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        // Chromium can change the address without a full navigation callback
+        // (for example history.replaceState(), hash routes and SPA routing).
+        // Capture the live URL/title for the toolbar, but never reload the document.
+        webViews[tabId]?.let { liveView ->
+            val liveUrl = liveView.url
+            // A just-created WebView is initially about:blank while its saved target
+            // URL waits for attachment. Do not overwrite that pending navigation.
+            if (!liveUrl.isNullOrBlank() && liveUrl != "about:blank") {
+                val liveTitle = liveView.title?.takeIf { it.isNotBlank() } ?: tab.title
+                if (liveUrl != tab.url || liveTitle != tab.title) {
+                    updateTab(tabId) {
+                        it.copy(
+                            url = liveUrl,
+                            title = liveTitle,
+                            canGoBack = liveView.canGoBack(),
+                            canGoForward = liveView.canGoForward()
+                        )
+                    }
+                }
+            }
+        }
         activeTabIdsByProfile[activeProfileId] = activeTabId
         activeTabId = tab.id
         activeProfileId = tab.profileId
         activeTabIdsByProfile[tab.profileId] = tab.id
         screen = MilaScreen.BROWSER
         if (sheet == MilaSheet.PROFILES) sheet = MilaSheet.NONE
-        addressText = tab.url.takeUnless { it == "about:blank" }.orEmpty()
+        addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
         if (!privateMode) persistTabs()
     }
 
@@ -778,6 +800,7 @@ class BrowserController(
             if (existing == null && tab.id != selectedTabId && tab.url == "about:blank" && !tab.isPopup) {
                 return@forEach
             }
+            val isNewWebView = existing == null
             val view = try {
                 existing ?: obtainWebView(tab.id)
             } catch (error: Throwable) {
@@ -817,7 +840,10 @@ class BrowserController(
             } else {
                 view.clearFocus()
             }
-            onWebViewAttached(tab.id, view)
+            // Only a newly constructed WebView needs its persisted URL delivered.
+            // Existing views may have a newer URL from history.replaceState(), fragments,
+            // client-side routing or redirects; reloading them here destroys live page state.
+            if (isNewWebView) onWebViewAttached(tab.id, view)
         }
     }
 
@@ -878,7 +904,9 @@ class BrowserController(
             // Both user-gesture and script-created windows follow the user's
             // Pop-up windows setting; the WebChromeClient routes each into a tab.
             javaScriptCanOpenWindowsAutomatically = this@BrowserController.popupsEnabled
-            setSupportMultipleWindows(this@BrowserController.popupsEnabled)
+            // Keep multiple-window callbacks enabled so user-clicked target=_blank links
+            // can be opened as tabs even when automatic/script popups are disabled.
+            setSupportMultipleWindows(true)
             builtInZoomControls = true
             displayZoomControls = false
             textZoom = this@BrowserController.pageTextSize
@@ -1014,7 +1042,7 @@ class BrowserController(
                 isUserGesture: Boolean,
                 resultMsg: Message
             ): Boolean {
-                if (!shouldAllowPopupWindows(popupsEnabled)) return false
+                if (!shouldOpenWindowInNewTab(popupsEnabled, isUserGesture)) return false
                 val opener = tabs.firstOrNull { webViews[it.id] === view } ?: return false
                 val popupTab = BrowserTab(
                     id = UUID.randomUUID().toString(),
@@ -1026,12 +1054,17 @@ class BrowserController(
                 tabs.add(0, popupTab)
                 activeTabId = popupTab.id
                 activeProfileId = popupTab.profileId
+                activeTabIdsByProfile[popupTab.profileId] = popupTab.id
+                addressText = ""
                 screen = MilaScreen.BROWSER
                 val popupView = try {
                     obtainWebView(popupTab.id)
                 } catch (error: Throwable) {
                     tabs.removeAll { it.id == popupTab.id }
                     activeTabId = opener.id
+                    activeProfileId = opener.profileId
+                    activeTabIdsByProfile[opener.profileId] = opener.id
+                    addressText = opener.url.takeUnless { it == "about:blank" }.orEmpty()
                     toastText = error.message ?: "Could not open the sign-in window"
                     return false
                 }
@@ -1913,130 +1946,6 @@ class BrowserController(
         sheet = MilaSheet.PROFILES
     }
 
-    /**
-     * Older Chromium WebView providers do not consistently resize the visual viewport
-     * when the IME opens. Reposition a focused editable element after the native window
-     * receives the keyboard inset so long pages keep their composer/input visible.
-     * This is scoped to the active tab and never navigates or reloads the document.
-     */
-    fun keepFocusedWebEditorVisible() {
-        val tabId = activeTabId
-        val view = webViews[tabId] ?: return
-        val density = view.resources.displayMetrics.density.coerceAtLeast(1f)
-        // Update the native viewport after both IME open and close. Older WebView
-        // providers may keep visualViewport at the full document height while the
-        // AndroidView itself is resized by adjustResize + Compose imePadding.
-        listOf(100L, 320L, 760L).forEach { delay ->
-            view.postDelayed({
-                if (webViews[tabId] !== view || activeTabId != tabId || !view.isAttachedToWindow) return@postDelayed
-                val nativeVisibleHeightCss = (view.height / density).toInt().coerceAtLeast(1)
-                val script = """
-                    (function () {
-                      window.__milaNativeImeHeight = $nativeVisibleHeightCss;
-                      if (!window.__milaEnsureEditorVisible) {
-                        window.__milaEnsureEditorVisible = function () {
-                          const editableSelector = 'textarea,input,[contenteditable="true"],[role="textbox"],[aria-multiline="true"]';
-                          const isEditable = (element) => {
-                            if (!element || !element.tagName) return false;
-                            const tag = element.tagName.toLowerCase();
-                            const type = (element.getAttribute('type') || 'text').toLowerCase();
-                            return element.isContentEditable ||
-                              element.getAttribute('role') === 'textbox' ||
-                              element.getAttribute('aria-multiline') === 'true' ||
-                              tag === 'textarea' ||
-                              (tag === 'input' && !['button','checkbox','color','file','hidden','image','radio','range','reset','submit'].includes(type));
-                          };
-                          const deepActiveElement = (root) => {
-                            let element = root && root.activeElement;
-                            let guard = 0;
-                            while (element && guard++ < 12) {
-                              if (element.shadowRoot && element.shadowRoot.activeElement) {
-                                element = element.shadowRoot.activeElement;
-                                continue;
-                              }
-                              if (element.tagName === 'IFRAME') {
-                                try {
-                                  const nested = element.contentDocument && element.contentDocument.activeElement;
-                                  if (nested) { element = nested; continue; }
-                                } catch (_) { }
-                              }
-                              break;
-                            }
-                            return element;
-                          };
-                          const findEditable = (root, depth) => {
-                            if (!root || depth > 8) return null;
-                            const active = deepActiveElement(root);
-                            if (isEditable(active)) return active;
-                            try {
-                              // Apply :focus to every selector branch. Appending it only
-                              // to the comma-separated group would also match any
-                              // unfocused textarea/input elsewhere on a long page.
-                              const focusedSelector = editableSelector
-                                .split(',')
-                                .map(selector => selector + ':focus')
-                                .join(',');
-                              const direct = root.querySelector(focusedSelector);
-                              if (isEditable(direct)) return direct;
-                            } catch (_) { }
-                            let nodes = [];
-                            try { nodes = root.querySelectorAll('*'); } catch (_) { }
-                            for (const node of nodes) {
-                              if (node.shadowRoot) {
-                                const found = findEditable(node.shadowRoot, depth + 1);
-                                if (found) return found;
-                              }
-                            }
-                            return null;
-                          };
-                          const element = findEditable(document, 0);
-                          if (!element) return false;
-                          const viewport = window.visualViewport;
-                          const top = viewport ? viewport.offsetTop : 0;
-                          const visualBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-                          const nativeBottom = Number(window.__milaNativeImeHeight) || window.innerHeight;
-                          const bottom = Math.min(visualBottom, nativeBottom);
-                          const margin = Math.max(18, Math.min(56, (bottom - top) * 0.08));
-                          let rect = element.getBoundingClientRect();
-                          if (rect.bottom > bottom - margin || rect.top < top + margin) {
-                            try {
-                              element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
-                            } catch (_) {
-                              element.scrollIntoView();
-                            }
-                          }
-                          rect = element.getBoundingClientRect();
-                          if (rect.bottom > bottom - margin) {
-                            window.scrollBy(0, rect.bottom - (bottom - margin));
-                          } else if (rect.top < top + margin) {
-                            window.scrollBy(0, rect.top - (top + margin));
-                          }
-                          return true;
-                        };
-                        const schedule = () => {
-                          window.requestAnimationFrame(() => {
-                            try { window.__milaEnsureEditorVisible(); } catch (_) { }
-                          });
-                        };
-                        // Install even when no editable has focus yet. Heavy pages may
-                        // hydrate or reveal their rich composer after the IME appears.
-                        document.addEventListener('focusin', schedule, true);
-                        document.addEventListener('input', schedule, true);
-                        window.addEventListener('resize', schedule, { passive: true });
-                        if (window.visualViewport) {
-                          window.visualViewport.addEventListener('resize', schedule, { passive: true });
-                          window.visualViewport.addEventListener('scroll', schedule, { passive: true });
-                        }
-                      }
-                      try { return window.__milaEnsureEditorVisible() ? 'editable-visibility-adjusted' : 'no-editable-focus'; }
-                      catch (_) { return 'editor-visibility-error'; }
-                    })();
-                """.trimIndent()
-                try { view.evaluateJavascript(script, null) } catch (_: Throwable) { }
-            }, delay)
-        }
-    }
-
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
         websiteJavaScriptEnabled = value
         webViews.values.forEach { it.settings.javaScriptEnabled = value }
@@ -2061,7 +1970,7 @@ class BrowserController(
         popupsEnabled = value
         webViews.values.forEach { view ->
             view.settings.javaScriptCanOpenWindowsAutomatically = value
-            view.settings.setSupportMultipleWindows(value)
+            view.settings.setSupportMultipleWindows(true)
         }
         persistSetting("popupsEnabled", value)
     }

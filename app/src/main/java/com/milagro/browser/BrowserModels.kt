@@ -107,6 +107,10 @@ enum class MilaSheet {
 
 internal fun shouldAllowPopupWindows(popupsEnabled: Boolean): Boolean = popupsEnabled
 
+/** User-clicked target=_blank links are tabs; only unsolicited windows obey the popup setting. */
+internal fun shouldOpenWindowInNewTab(popupsEnabled: Boolean, isUserGesture: Boolean): Boolean =
+    isUserGesture || popupsEnabled
+
 internal fun paletteColorAt(index: Int): Int =
     milaPalettes[index.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
 
