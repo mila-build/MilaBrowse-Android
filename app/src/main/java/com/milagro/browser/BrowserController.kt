@@ -24,6 +24,7 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.View
+import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
