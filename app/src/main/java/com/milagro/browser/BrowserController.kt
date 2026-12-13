@@ -59,6 +59,9 @@ class BrowserController(
         activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     }
     private val webViews = LinkedHashMap<String, WebView>()
+    // Remember the selected tab independently for every profile so switching away
+    // and back restores the same live WebView instead of choosing or reloading a tab.
+    private val activeTabIdsByProfile = mutableMapOf<String, String>()
     // One latest pending initial/navigation load per tab. Older attach callbacks
     // must not replay stale URLs or duplicate the same first navigation.
     private val pendingWebViewLoads = mutableMapOf<String, Pair<WebView, String>>()
@@ -111,6 +114,7 @@ class BrowserController(
     var scriptEditorId by mutableStateOf<String?>(null)
     var isScriptEditorOpen by mutableStateOf(false)
     var pendingCloseTabId by mutableStateOf<String?>(null)
+    private var closeTabReturnsToProfiles = false
     var scriptDraftName by mutableStateOf("")
     var scriptDraftMatch by mutableStateOf("*://*/*")
     var scriptDraftCode by mutableStateOf("")
@@ -190,11 +194,14 @@ class BrowserController(
                 }
             }
             addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
+            activeTab?.let { activeTabIdsByProfile[it.profileId] = it.id }
         }
     }
 
-    fun tabsForCurrentProfile(): List<BrowserTab> =
-        tabs.filter { it.profileId == activeProfileId && it.isPrivate == privateMode }
+    fun tabsForCurrentProfile(): List<BrowserTab> = tabsForProfile(activeProfileId)
+
+    fun tabsForProfile(profileId: String): List<BrowserTab> =
+        tabs.filter { it.profileId == profileId && it.isPrivate == privateMode }
 
     fun bookmarksForCurrentProfile(): List<MilaBookmark> =
         if (privateMode) emptyList() else bookmarksForProfile(bookmarks, activeProfileId)
@@ -354,18 +361,23 @@ class BrowserController(
         )
         tabs.add(0, tab)
         activeTabId = tab.id
+        activeTabIdsByProfile[profileId] = tab.id
     }
 
     fun selectTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        activeTabIdsByProfile[activeProfileId] = activeTabId
         activeTabId = tab.id
         activeProfileId = tab.profileId
+        activeTabIdsByProfile[tab.profileId] = tab.id
         screen = MilaScreen.BROWSER
+        if (sheet == MilaSheet.PROFILES) sheet = MilaSheet.NONE
         addressText = tab.url.takeUnless { it == "about:blank" }.orEmpty()
-        if (!privateMode) prefs.edit().putString("activeTabId", tab.id).putString("activeProfileId", activeProfileId).apply()
+        if (!privateMode) persistTabs()
     }
 
     fun requestCloseTab(tabId: String) {
+        closeTabReturnsToProfiles = sheet == MilaSheet.PROFILES
         if (confirmCloseTabs) {
             pendingCloseTabId = tabId
             sheet = MilaSheet.CLOSE_TAB
@@ -377,13 +389,15 @@ class BrowserController(
     fun confirmCloseTab() {
         val id = pendingCloseTabId
         pendingCloseTabId = null
-        sheet = MilaSheet.NONE
+        sheet = if (closeTabReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
+        closeTabReturnsToProfiles = false
         if (id != null) closeTab(id)
     }
 
     fun cancelCloseTab() {
         pendingCloseTabId = null
-        sheet = MilaSheet.NONE
+        sheet = if (closeTabReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
+        closeTabReturnsToProfiles = false
     }
 
     fun closeTab(tabId: String) {
@@ -391,6 +405,7 @@ class BrowserController(
         val previousPreview = tab.thumbnailPath?.let(::File)
         destroyWebView(tab.id, false)
         tabs.removeAll { it.id == tabId }
+        if (activeTabIdsByProfile[tab.profileId] == tabId) activeTabIdsByProfile.remove(tab.profileId)
         previousPreview?.delete()
         if (privateMode) {
             if (tabs.isEmpty()) {
@@ -401,6 +416,7 @@ class BrowserController(
             if (activeTabId == tabId) {
                 val next = tabs.first()
                 activeTabId = next.id
+                activeTabIdsByProfile[next.profileId] = next.id
                 addressText = next.url.takeUnless { it == "about:blank" }.orEmpty()
             }
             return
@@ -410,6 +426,7 @@ class BrowserController(
             val next = tabs.firstOrNull { it.profileId == activeProfileId } ?: tabs.first()
             activeTabId = next.id
             activeProfileId = next.profileId
+            activeTabIdsByProfile[next.profileId] = next.id
         }
         persistTabs()
         prefs.edit().putString("activeTabId", activeTabId).apply()
@@ -422,11 +439,22 @@ class BrowserController(
             toastText = "This Android System WebView cannot open isolated profiles. Update WebView and try again."
             return
         }
+        if (activeTabId.isNotBlank() && tabs.any { it.id == activeTabId && it.profileId == activeProfileId }) {
+            activeTabIdsByProfile[activeProfileId] = activeTabId
+        }
         activeProfileId = profileId
-        val existing = tabs.firstOrNull { it.profileId == profileId }
-        if (existing != null) activeTabId = existing.id
-        else createTabInternal(profileId, "about:blank", false, webNameFor(profileId))
-        // Preserve the current destination instead of forcing the user out of Profiles.
+        val rememberedId = activeTabIdsByProfile[profileId]
+        val existing = tabs.firstOrNull { it.id == rememberedId && it.profileId == profileId }
+            ?: tabs.firstOrNull { it.profileId == profileId }
+        if (existing != null) {
+            activeTabId = existing.id
+            activeTabIdsByProfile[profileId] = existing.id
+        } else {
+            createTabInternal(profileId, "about:blank", false, webNameFor(profileId))
+        }
+        addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
+        // The profile sheet stays open. The selected WebView changes in-place; its
+        // document, form state, scroll position and renderer are not recreated.
         persistTabs()
         prefs.edit().putString("activeProfileId", profileId).putString("activeTabId", activeTabId).apply()
     }
@@ -508,6 +536,7 @@ class BrowserController(
             preview?.delete()
         }
         tabs.removeAll { it.profileId == id }
+        activeTabIdsByProfile.remove(id)
         bookmarks.removeAll { it.profileId == id }
         history.removeAll { it.profileId == id }
         scripts.removeAll { it.profileId == id }
@@ -538,6 +567,7 @@ class BrowserController(
             createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
         }
         activeTabId = tabs.first { it.profileId == activeProfileId }.id
+        activeTabIdsByProfile[activeProfileId] = activeTabId
         persistProfiles()
         persistTabs()
     }
@@ -700,11 +730,66 @@ class BrowserController(
         }
     }
 
-    fun obtainWebView(tabId: String): WebView {
-        webViews[tabId]?.let {
-            (it.parent as? android.view.ViewGroup)?.removeView(it)
-            return it
+    /**
+     * Keep every opened page attached to one persistent FrameLayout. Inactive pages
+     * remain visible to Chromium as live background documents (alpha-hidden, never
+     * detached or paused); the selected page alone receives input and sits on top.
+     */
+    fun bindWebViewHost(
+        host: android.widget.FrameLayout,
+        selectedTabId: String,
+        openTabs: List<BrowserTab>
+    ) {
+        openTabs.filter { it.isPrivate == privateMode }.forEach { tab ->
+            val existing = webViews[tab.id]
+            if (existing == null && tab.id != selectedTabId && tab.url == "about:blank" && !tab.isPopup) {
+                return@forEach
+            }
+            val view = try {
+                existing ?: obtainWebView(tab.id)
+            } catch (error: Throwable) {
+                updateTab(tab.id) {
+                    it.copy(
+                        loading = false,
+                        progress = 0,
+                        errorMessage = error.message ?: "This tab's isolated storage could not be opened"
+                    )
+                }
+                return@forEach
+            }
+            if (view.parent !== host) {
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                host.addView(
+                    view,
+                    android.widget.FrameLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+            val selected = tab.id == selectedTabId
+            view.visibility = View.VISIBLE
+            view.alpha = if (selected) 1f else 0f
+            view.isFocusable = selected
+            view.isFocusableInTouchMode = selected
+            view.isClickable = selected
+            view.importantForAccessibility = if (selected) {
+                View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            } else {
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+            if (selected) {
+                view.bringToFront()
+                view.requestLayout()
+            } else {
+                view.clearFocus()
+            }
+            onWebViewAttached(tab.id, view)
         }
+    }
+
+    fun obtainWebView(tabId: String): WebView {
+        webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
         var view = WebView(activity)
         if (privateMode && !privateCacheClearedForSession) {
@@ -1508,7 +1593,17 @@ class BrowserController(
             array.put(JSONObject().put("id", t.id).put("profile", t.profileId).put("web", t.webProfileName)
                 .put("url", t.url).put("title", t.title).put("thumbnail", t.thumbnailPath ?: ""))
         }
-        prefs.edit().putString("tabs", array.toString()).apply()
+        val activeMap = JSONObject()
+        activeTabIdsByProfile.forEach { (profileId, tabId) ->
+            if (tabs.any { it.id == tabId && it.profileId == profileId }) {
+                activeMap.put(profileId, tabId)
+            }
+        }
+        activeTabIdsByProfile.keys.retainAll(activeMap.keys().asSequence().toList())
+        prefs.edit()
+            .putString("tabs", array.toString())
+            .putString("profileActiveTabIds", activeMap.toString())
+            .apply()
     }
 
     private fun persistBookmarks() {
@@ -1575,6 +1670,18 @@ class BrowserController(
         if (includeNavigationState) {
             activeProfileId = prefs.getString("activeProfileId", "personal") ?: "personal"
             activeTabId = prefs.getString("activeTabId", "") ?: ""
+            activeTabIdsByProfile.clear()
+            try {
+                val activeMap = JSONObject(prefs.getString("profileActiveTabIds", "{}"))
+                val keys = activeMap.keys()
+                while (keys.hasNext()) {
+                    val profileId = keys.next()
+                    val tabId = activeMap.optString(profileId)
+                    if (tabId.isNotBlank()) activeTabIdsByProfile[profileId] = tabId
+                }
+            } catch (_: Throwable) {
+                activeTabIdsByProfile.clear()
+            }
         }
         searchEngine = prefs.getString("searchEngine", "Google") ?: "Google"
         darkMode = prefs.getBoolean("darkMode", false)
@@ -1764,6 +1871,10 @@ class BrowserController(
     }
 
     fun openBrowserMenu() { sheet = MilaSheet.BROWSER_MENU }
+
+    fun openProfiles() {
+        sheet = if (privateMode) MilaSheet.BROWSER_MENU else MilaSheet.PROFILES
+    }
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
         websiteJavaScriptEnabled = value
