@@ -121,6 +121,7 @@ class BrowserController(
     var scriptDraftEnabled by mutableStateOf(true)
     var scriptDraftAllowPrivate by mutableStateOf(false)
     var profileEditorId by mutableStateOf<String?>(null)
+    private var profileEditorReturnsToProfiles = false
     var profileDraftName by mutableStateOf("")
     var profileDraftAccent by mutableStateOf(0)
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
@@ -502,6 +503,7 @@ class BrowserController(
 
     fun openProfileEditor(profile: BrowserProfile? = null) {
         if (privateMode || !profileIsolationAvailable) return
+        profileEditorReturnsToProfiles = sheet == MilaSheet.PROFILES
         profileEditorId = profile?.id
         profileDraftName = profile?.name.orEmpty()
         profileDraftAccent = if (profile == null) activePaletteIndex else {
@@ -516,7 +518,14 @@ class BrowserController(
         if (id == null) createProfile(profileDraftName, color)
         else updateProfile(id, profileDraftName, color)
         profileEditorId = null
-        sheet = MilaSheet.NONE
+        sheet = if (profileEditorReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
+        profileEditorReturnsToProfiles = false
+    }
+
+    fun cancelProfileEditor() {
+        profileEditorId = null
+        sheet = if (profileEditorReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
+        profileEditorReturnsToProfiles = false
     }
 
     fun updateProfile(id: String, name: String, accent: Int) {
