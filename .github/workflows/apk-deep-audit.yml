@@ -39,7 +39,7 @@ jobs:
           mkdir -p audit-input audit-output
           APK="audit-input/MilaBrowse-v0.46.0-release-signed.apk"
           curl --fail --location --retry 3 \
-            "https://github.com/\${GITHUB_REPOSITORY}/releases/download/v0.46.0/MilaBrowse-v0.46.0-release-signed.apk" \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/v0.46.0/MilaBrowse-v0.46.0-release-signed.apk" \
             --output "$APK"
           expected="a38beabc246831192f3cccef74854362e9ebf31533939ca67e1a6d75b35751c4"
           actual="$(sha256sum "$APK" | awk '{print $1}')"
