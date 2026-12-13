@@ -611,10 +611,32 @@ display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '
 display_width="${display_size%x*}"
 display_height="${display_size#*x}"
 
-# The Tools grid is a second state of the shared Profiles bottom sheet. A
-# downward swipe on the visible drag handle must return to Profiles. Starting
-# in the dimmed scrim above the sheet would dismiss the whole overlay instead.
-adb shell input swipe "$((display_width / 2))" "$((display_height * 50 / 100))" "$((display_width / 2))" "$((display_height * 84 / 100))" 500
+# The Tools grid is a second state of the shared Profiles bottom sheet.
+# Read the live Back-to-profiles row position from the accessibility tree and
+# calculate the actual drag-handle center. A fixed percentage can land above
+# this shorter sheet on API 35 and touch only the dimmed scrim.
+tools_handle_y="$(python3 - "$OUT/browser-tools-actions.xml" "$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\\r')" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+node=next((n for n in root.iter("node") if n.attrib.get("content-desc")=="Back to profiles"),None)
+if node is None:
+    raise SystemExit("The visible Tools sheet has no Back to profiles control.")
+bounds=list(map(int,re.findall(r"-?\\d+",node.attrib.get("bounds",""))))
+if len(bounds)!=4:
+    raise SystemExit("Could not read the Back to profiles control bounds.")
+density=float(sys.argv[2]) if len(sys.argv)>2 and sys.argv[2] else 160.0
+# BrowserMenuSheet's drag handle is centered 10dp above the first row.
+print(bounds[1] - round(10 * density / 160))
+PY
+)"
+if [[ -z "$tools_handle_y" ]]; then
+  echo "Could not determine the Tools sheet drag-handle position."
+  exit 1
+fi
+echo "Dragging Tools sheet from its measured handle at y=$tools_handle_y."
+adb shell screencap -p /sdcard/mila-tools-before-dismiss.png
+adb pull /sdcard/mila-tools-before-dismiss.png "$OUT/tools-before-dismiss.png" >/dev/null
+adb shell input swipe "$((display_width / 2))" "$tools_handle_y" "$((display_width / 2))" "$((display_height * 88 / 100))" 650
 wait_for_ui_text "Profiles" "tools-sheet-swipe-dismiss"
 dump_ui "/data/local/tmp/mila-tools-swipe-dismissed.xml" "$OUT/tools-swipe-dismissed.xml"
 grep -Fq 'Personal' "$OUT/tools-swipe-dismissed.xml"
