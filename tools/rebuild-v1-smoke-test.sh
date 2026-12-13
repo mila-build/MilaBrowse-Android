@@ -578,6 +578,11 @@ for menu_label in "New tab" "Tabs" "Bookmarks" "History" "Downloads" "Find in pa
     exit 1
   fi
 done
+# System Back from More Tools returns to Profiles; a second Back closes the hub.
+adb shell input keyevent 4
+sleep 0.5
+dump_ui "/data/local/tmp/mila-profiles-after-tools-back.xml" "$OUT/profiles-after-tools-back.xml"
+grep -q 'Profiles' "$OUT/profiles-after-tools-back.xml"
 adb shell input keyevent 4
 sleep 1
 dump_ui "/data/local/tmp/mila-home-after-browser-tools.xml" "$OUT/home-after-browser-tools.xml"
