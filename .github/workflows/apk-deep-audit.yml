@@ -32,16 +32,16 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Download and verify the current v0.46.0 release APK
+      - name: Download and verify the current v0.47.0 release APK
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p audit-input audit-output
-          APK="audit-input/MilaBrowse-v0.46.0-release-signed.apk"
+          APK="audit-input/MilaBrowse-v0.47.0-release-signed.apk"
           curl --fail --location --retry 3 \
-            "https://github.com/${GITHUB_REPOSITORY}/releases/download/v0.46.0/MilaBrowse-v0.46.0-release-signed.apk" \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/v0.47.0/MilaBrowse-v0.47.0-release-signed.apk" \
             --output "$APK"
-          expected="a38beabc246831192f3cccef74854362e9ebf31533939ca67e1a6d75b35751c4"
+          expected="dfcf2ac542cabfff0c743e936839b40f27b459fa29db47c28590c82f55f826fe"
           actual="$(sha256sum "$APK" | awk '{print $1}')"
           test "$actual" = "$expected"
           unzip -t "$APK" > audit-output/APK_ZIP_TEST.txt
@@ -67,7 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" d -f \
-            audit-input/MilaBrowse-v0.46.0-release-signed.apk \
+            audit-input/MilaBrowse-v0.47.0-release-signed.apk \
             -o audit-output/apktool \
             > audit-output/apktool.log 2>&1
           test -s audit-output/apktool/AndroidManifest.xml
@@ -81,7 +81,7 @@ jobs:
           JAVA_OPTS="-Xmx5g" "$RUNNER_TEMP/jadx-1.5.7/bin/jadx" \
             --show-bad-code --no-res \
             -d audit-output/jadx \
-            audit-input/MilaBrowse-v0.46.0-release-signed.apk \
+            audit-input/MilaBrowse-v0.47.0-release-signed.apk \
             > audit-output/jadx.log 2>&1
           jadx_exit=$?
           set -e
@@ -130,9 +130,9 @@ jobs:
         shell: bash
         run: |
           {
-            echo "# Mila Browse v0.46.0 APK forensic audit"
+            echo "# Mila Browse v0.47.0 APK forensic audit"
             echo
-            echo "- Package/version: com.milagro.browser / 0.46.0 (versionCode 48)"
+            echo "- Package/version: com.milagro.browser / 0.47.0 (versionCode 49)"
             echo "- Source APK SHA-256: $(cat audit-output/APK_SHA256.txt 2>/dev/null || echo unavailable)"
             echo "- APK ZIP integrity: $(test -s audit-output/APK_ZIP_TEST.txt && echo passed || echo unavailable)"
             echo "- Apktool decode: $(test -s audit-output/apktool/AndroidManifest.xml && echo passed || echo failed)"
@@ -147,7 +147,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.46.0-apk-decompilation-audit
+          name: MilaBrowse-v0.47.0-apk-decompilation-audit
           path: audit-output/
           if-no-files-found: warn
           compression-level: 6
