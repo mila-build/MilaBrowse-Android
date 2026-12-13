@@ -1420,11 +1420,6 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                     controller.createTab()
                 }
             }
-            item {
-                ToolIconAction(Icons.Default.Tab, "Tabs") {
-                    controller.sheet = MilaSheet.PROFILE_TABS
-                }
-            }
             if (!controller.privateMode) {
                 item {
                     ToolIconAction(Icons.Default.Bookmark, "Bookmarks") {
