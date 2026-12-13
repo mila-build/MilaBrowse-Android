@@ -1128,7 +1128,23 @@ if [[ "$toolbar_density_saved" != true ]]; then
   echo "Selecting Comfortable did not persist toolbarDensity."
   exit 1
 fi
-dump_ui "/data/local/tmp/mila-toolbar-density-active.xml" "$OUT/toolbar-density-active.xml"
+# Returning from the choice sheet preserves the scroll offset, which can
+# leave the controls below the fold. Scroll the Customizations viewport until
+# the Refresh switch is actually visible before interacting with it.
+refresh_control_visible=false
+for attempt in $(seq 1 8); do
+  dump_ui "/data/local/tmp/mila-toolbar-density-active.xml" "$OUT/toolbar-density-active.xml"
+  if grep -Fq 'Refresh button' "$OUT/toolbar-density-active.xml"; then
+    refresh_control_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+done
+if [[ "$refresh_control_visible" != true ]]; then
+  echo "Refresh button customization never became visible in Customizations."
+  exit 1
+fi
 tap_node "$OUT/toolbar-density-active.xml" text "Refresh button"
 reload_hidden=false
 for attempt in $(seq 1 15); do
@@ -1143,7 +1159,20 @@ if [[ "$reload_hidden" != true ]]; then
   echo "Refresh button customization did not update the toolbar setting."
   exit 1
 fi
-dump_ui "/data/local/tmp/mila-toolbar-restore.xml" "$OUT/toolbar-restore.xml"
+restore_action_visible=false
+for attempt in $(seq 1 8); do
+  dump_ui "/data/local/tmp/mila-toolbar-restore.xml" "$OUT/toolbar-restore.xml"
+  if grep -Fq 'Restore toolbar defaults' "$OUT/toolbar-restore.xml"; then
+    restore_action_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+done
+if [[ "$restore_action_visible" != true ]]; then
+  echo "Restore toolbar defaults action never became visible in Customizations."
+  exit 1
+fi
 tap_node "$OUT/toolbar-restore.xml" text "Restore toolbar defaults"
 toolbar_defaults_restored=false
 for attempt in $(seq 1 15); do
