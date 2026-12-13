@@ -726,6 +726,7 @@ done
 dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
 tap_node "$OUT/keyboard-editor.xml" desc "Message composer"
 wait_for_keyboard_visible 6500
+wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
 adb shell input keyevent 4
@@ -1334,6 +1335,7 @@ fi
   echo "- Debug APK install via Android PackageManager: passed"
   echo "- New Tab logo/header with search below brand: passed"
   echo "- Search and keyboard submission loaded visible local WebView HTML content: passed"
+  echo "- The focused WebView contenteditable composer remained in the visible viewport with the software keyboard open: passed"
   echo "- The WebView contenteditable composer accepted typed text with the software keyboard open: passed"
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
   COLD_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-init.txt" 2>/dev/null | tail -n 1)"
