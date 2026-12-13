@@ -28,10 +28,9 @@ private fun installWebEditorImeCompatibility(activity: ComponentActivity, contro
     var imeWasVisible = false
     ViewCompat.setOnApplyWindowInsetsListener(activity.window.decorView) { _, insets ->
         val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
-        if (imeVisible && !imeWasVisible) {
-            // Do not consume or rewrite insets: Compose still resizes its content and
-            // WebView still receives the system dispatch. This is an additional,
-            // old-provider fallback for editors that stay below the visual viewport.
+        if (imeVisible != imeWasVisible) {
+            // Refresh the native height on open and close. Do not consume or rewrite
+            // insets: Compose and WebView still receive the system dispatch.
             controller.keepFocusedWebEditorVisible()
         }
         imeWasVisible = imeVisible
