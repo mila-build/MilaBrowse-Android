@@ -59,6 +59,12 @@ class BrowserController(
         activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     }
     private val webViews = LinkedHashMap<String, WebView>()
+    // Remember the selected tab independently for every profile so switching away
+    // and back restores the same live WebView instead of choosing or reloading a tab.
+    private val activeTabIdsByProfile = mutableMapOf<String, String>()
+    private var boundWebViewHost: android.widget.FrameLayout? = null
+    private var lastBoundSelectedTabId = ""
+    private var lastBoundTabSignature: List<Pair<String, Int>> = emptyList()
     // One latest pending initial/navigation load per tab. Older attach callbacks
     // must not replay stale URLs or duplicate the same first navigation.
     private val pendingWebViewLoads = mutableMapOf<String, Pair<WebView, String>>()
@@ -111,12 +117,14 @@ class BrowserController(
     var scriptEditorId by mutableStateOf<String?>(null)
     var isScriptEditorOpen by mutableStateOf(false)
     var pendingCloseTabId by mutableStateOf<String?>(null)
+    private var closeTabReturnsToProfiles = false
     var scriptDraftName by mutableStateOf("")
     var scriptDraftMatch by mutableStateOf("*://*/*")
     var scriptDraftCode by mutableStateOf("")
     var scriptDraftEnabled by mutableStateOf(true)
     var scriptDraftAllowPrivate by mutableStateOf(false)
     var profileEditorId by mutableStateOf<String?>(null)
+    private var profileEditorReturnsToProfiles = false
     var profileDraftName by mutableStateOf("")
     var profileDraftAccent by mutableStateOf(0)
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
@@ -190,11 +198,14 @@ class BrowserController(
                 }
             }
             addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
+            activeTab?.let { activeTabIdsByProfile[it.profileId] = it.id }
         }
     }
 
-    fun tabsForCurrentProfile(): List<BrowserTab> =
-        tabs.filter { it.profileId == activeProfileId && it.isPrivate == privateMode }
+    fun tabsForCurrentProfile(): List<BrowserTab> = tabsForProfile(activeProfileId)
+
+    fun tabsForProfile(profileId: String): List<BrowserTab> =
+        tabs.filter { it.profileId == profileId && it.isPrivate == privateMode }
 
     fun bookmarksForCurrentProfile(): List<MilaBookmark> =
         if (privateMode) emptyList() else bookmarksForProfile(bookmarks, activeProfileId)
@@ -354,18 +365,23 @@ class BrowserController(
         )
         tabs.add(0, tab)
         activeTabId = tab.id
+        activeTabIdsByProfile[profileId] = tab.id
     }
 
     fun selectTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        activeTabIdsByProfile[activeProfileId] = activeTabId
         activeTabId = tab.id
         activeProfileId = tab.profileId
+        activeTabIdsByProfile[tab.profileId] = tab.id
         screen = MilaScreen.BROWSER
+        if (sheet == MilaSheet.PROFILES) sheet = MilaSheet.NONE
         addressText = tab.url.takeUnless { it == "about:blank" }.orEmpty()
-        if (!privateMode) prefs.edit().putString("activeTabId", tab.id).putString("activeProfileId", activeProfileId).apply()
+        if (!privateMode) persistTabs()
     }
 
     fun requestCloseTab(tabId: String) {
+        closeTabReturnsToProfiles = sheet == MilaSheet.PROFILES
         if (confirmCloseTabs) {
             pendingCloseTabId = tabId
             sheet = MilaSheet.CLOSE_TAB
@@ -377,13 +393,15 @@ class BrowserController(
     fun confirmCloseTab() {
         val id = pendingCloseTabId
         pendingCloseTabId = null
-        sheet = MilaSheet.NONE
+        sheet = if (closeTabReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
+        closeTabReturnsToProfiles = false
         if (id != null) closeTab(id)
     }
 
     fun cancelCloseTab() {
         pendingCloseTabId = null
-        sheet = MilaSheet.NONE
+        sheet = if (closeTabReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
+        closeTabReturnsToProfiles = false
     }
 
     fun closeTab(tabId: String) {
@@ -391,6 +409,7 @@ class BrowserController(
         val previousPreview = tab.thumbnailPath?.let(::File)
         destroyWebView(tab.id, false)
         tabs.removeAll { it.id == tabId }
+        if (activeTabIdsByProfile[tab.profileId] == tabId) activeTabIdsByProfile.remove(tab.profileId)
         previousPreview?.delete()
         if (privateMode) {
             if (tabs.isEmpty()) {
@@ -401,6 +420,7 @@ class BrowserController(
             if (activeTabId == tabId) {
                 val next = tabs.first()
                 activeTabId = next.id
+                activeTabIdsByProfile[next.profileId] = next.id
                 addressText = next.url.takeUnless { it == "about:blank" }.orEmpty()
             }
             return
@@ -410,6 +430,7 @@ class BrowserController(
             val next = tabs.firstOrNull { it.profileId == activeProfileId } ?: tabs.first()
             activeTabId = next.id
             activeProfileId = next.profileId
+            activeTabIdsByProfile[next.profileId] = next.id
         }
         persistTabs()
         prefs.edit().putString("activeTabId", activeTabId).apply()
@@ -422,11 +443,22 @@ class BrowserController(
             toastText = "This Android System WebView cannot open isolated profiles. Update WebView and try again."
             return
         }
+        if (activeTabId.isNotBlank() && tabs.any { it.id == activeTabId && it.profileId == activeProfileId }) {
+            activeTabIdsByProfile[activeProfileId] = activeTabId
+        }
         activeProfileId = profileId
-        val existing = tabs.firstOrNull { it.profileId == profileId }
-        if (existing != null) activeTabId = existing.id
-        else createTabInternal(profileId, "about:blank", false, webNameFor(profileId))
-        // Preserve the current destination instead of forcing the user out of Profiles.
+        val rememberedId = activeTabIdsByProfile[profileId]
+        val existing = tabs.firstOrNull { it.id == rememberedId && it.profileId == profileId }
+            ?: tabs.firstOrNull { it.profileId == profileId }
+        if (existing != null) {
+            activeTabId = existing.id
+            activeTabIdsByProfile[profileId] = existing.id
+        } else {
+            createTabInternal(profileId, "about:blank", false, webNameFor(profileId))
+        }
+        addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
+        // The profile sheet stays open. The selected WebView changes in-place; its
+        // document, form state, scroll position and renderer are not recreated.
         persistTabs()
         prefs.edit().putString("activeProfileId", profileId).putString("activeTabId", activeTabId).apply()
     }
@@ -474,6 +506,7 @@ class BrowserController(
 
     fun openProfileEditor(profile: BrowserProfile? = null) {
         if (privateMode || !profileIsolationAvailable) return
+        profileEditorReturnsToProfiles = sheet == MilaSheet.PROFILES
         profileEditorId = profile?.id
         profileDraftName = profile?.name.orEmpty()
         profileDraftAccent = if (profile == null) activePaletteIndex else {
@@ -488,7 +521,14 @@ class BrowserController(
         if (id == null) createProfile(profileDraftName, color)
         else updateProfile(id, profileDraftName, color)
         profileEditorId = null
-        sheet = MilaSheet.NONE
+        sheet = if (profileEditorReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
+        profileEditorReturnsToProfiles = false
+    }
+
+    fun cancelProfileEditor() {
+        profileEditorId = null
+        sheet = if (profileEditorReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
+        profileEditorReturnsToProfiles = false
     }
 
     fun updateProfile(id: String, name: String, accent: Int) {
@@ -508,6 +548,7 @@ class BrowserController(
             preview?.delete()
         }
         tabs.removeAll { it.profileId == id }
+        activeTabIdsByProfile.remove(id)
         bookmarks.removeAll { it.profileId == id }
         history.removeAll { it.profileId == id }
         scripts.removeAll { it.profileId == id }
@@ -538,6 +579,7 @@ class BrowserController(
             createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
         }
         activeTabId = tabs.first { it.profileId == activeProfileId }.id
+        activeTabIdsByProfile[activeProfileId] = activeTabId
         persistProfiles()
         persistTabs()
     }
@@ -578,9 +620,16 @@ class BrowserController(
         if (view != null) {
             view.reload()
         } else {
-            updateTab(tab.id) { it.copy(loading = true, progress = 0, errorMessage = null) }
-            // Recompose BrowserScreen. Its AndroidView factory will restore the current
-            // tab URL after the new WebView has been attached to the window.
+            updateTab(tab.id) {
+                it.copy(
+                    loading = true,
+                    progress = 0,
+                    errorMessage = null,
+                    webViewGeneration = it.webViewGeneration + 1
+                )
+            }
+            // The stable FrameLayout host observes the new generation and creates a
+            // replacement renderer without replacing the host or any other live tab.
             screen = MilaScreen.BROWSER
         }
     }
@@ -603,6 +652,8 @@ class BrowserController(
         when (sheet) {
             MilaSheet.SITE_PERMISSION -> { denySitePermission(); return true }
             MilaSheet.CLOSE_TAB -> { cancelCloseTab(); return true }
+            MilaSheet.PROFILE_TOOLS -> { sheet = MilaSheet.PROFILES; return true }
+            MilaSheet.PROFILE_EDITOR -> { cancelProfileEditor(); return true }
             MilaSheet.SETTING_CHOICE -> { dismissSettingChoice(); return true }
             MilaSheet.NONE -> Unit
             else -> { sheet = MilaSheet.NONE; return true }
@@ -700,11 +751,78 @@ class BrowserController(
         }
     }
 
-    fun obtainWebView(tabId: String): WebView {
-        webViews[tabId]?.let {
-            (it.parent as? android.view.ViewGroup)?.removeView(it)
-            return it
+    /**
+     * Keep every opened page attached to one persistent FrameLayout. Inactive pages
+     * remain visible to Chromium as live background documents (alpha-hidden, never
+     * detached or paused); the selected page alone receives input and sits on top.
+     */
+    fun bindWebViewHost(
+        host: android.widget.FrameLayout,
+        selectedTabId: String,
+        openTabs: List<BrowserTab>
+    ) {
+        val eligibleTabs = openTabs.filter { it.isPrivate == privateMode }
+        val tabSignature = eligibleTabs.map { it.id to it.webViewGeneration }
+        if (
+            boundWebViewHost === host &&
+            lastBoundSelectedTabId == selectedTabId &&
+            lastBoundTabSignature == tabSignature
+        ) return
+
+        boundWebViewHost = host
+        lastBoundSelectedTabId = selectedTabId
+        lastBoundTabSignature = tabSignature
+
+        eligibleTabs.forEach { tab ->
+            val existing = webViews[tab.id]
+            if (existing == null && tab.id != selectedTabId && tab.url == "about:blank" && !tab.isPopup) {
+                return@forEach
+            }
+            val view = try {
+                existing ?: obtainWebView(tab.id)
+            } catch (error: Throwable) {
+                updateTab(tab.id) {
+                    it.copy(
+                        loading = false,
+                        progress = 0,
+                        errorMessage = error.message ?: "This tab's isolated storage could not be opened"
+                    )
+                }
+                return@forEach
+            }
+            if (view.parent !== host) {
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                host.addView(
+                    view,
+                    android.widget.FrameLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+            val selected = tab.id == selectedTabId
+            view.visibility = View.VISIBLE
+            view.alpha = if (selected) 1f else 0f
+            view.isFocusable = selected
+            view.isFocusableInTouchMode = selected
+            view.isClickable = selected
+            view.importantForAccessibility = if (selected) {
+                View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            } else {
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+            if (selected) {
+                view.bringToFront()
+                view.requestLayout()
+            } else {
+                view.clearFocus()
+            }
+            onWebViewAttached(tab.id, view)
         }
+    }
+
+    fun obtainWebView(tabId: String): WebView {
+        webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
         var view = WebView(activity)
         if (privateMode && !privateCacheClearedForSession) {
@@ -750,6 +868,8 @@ class BrowserController(
         view.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
         view.clipToOutline = true
         view.setBackgroundColor(webSurfaceColor)
+        // Keep background tabs' Chromium renderers bound while their live WebViews remain attached.
+        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
         view.settings.apply {
             javaScriptEnabled = this@BrowserController.websiteJavaScriptEnabled
             domStorageEnabled = true
@@ -1508,7 +1628,17 @@ class BrowserController(
             array.put(JSONObject().put("id", t.id).put("profile", t.profileId).put("web", t.webProfileName)
                 .put("url", t.url).put("title", t.title).put("thumbnail", t.thumbnailPath ?: ""))
         }
-        prefs.edit().putString("tabs", array.toString()).apply()
+        val activeMap = JSONObject()
+        activeTabIdsByProfile.forEach { (profileId, tabId) ->
+            if (tabs.any { it.id == tabId && it.profileId == profileId }) {
+                activeMap.put(profileId, tabId)
+            }
+        }
+        activeTabIdsByProfile.keys.retainAll(activeMap.keys().asSequence().toList())
+        prefs.edit()
+            .putString("tabs", array.toString())
+            .putString("profileActiveTabIds", activeMap.toString())
+            .apply()
     }
 
     private fun persistBookmarks() {
@@ -1575,6 +1705,18 @@ class BrowserController(
         if (includeNavigationState) {
             activeProfileId = prefs.getString("activeProfileId", "personal") ?: "personal"
             activeTabId = prefs.getString("activeTabId", "") ?: ""
+            activeTabIdsByProfile.clear()
+            try {
+                val activeMap = JSONObject(prefs.getString("profileActiveTabIds", "{}"))
+                val keys = activeMap.keys()
+                while (keys.hasNext()) {
+                    val profileId = keys.next()
+                    val tabId = activeMap.optString(profileId)
+                    if (tabId.isNotBlank()) activeTabIdsByProfile[profileId] = tabId
+                }
+            } catch (_: Throwable) {
+                activeTabIdsByProfile.clear()
+            }
         }
         searchEngine = prefs.getString("searchEngine", "Google") ?: "Google"
         darkMode = prefs.getBoolean("darkMode", false)
@@ -1763,7 +1905,137 @@ class BrowserController(
         persistSetting("toolbarShowMenu", true)
     }
 
-    fun openBrowserMenu() { sheet = MilaSheet.BROWSER_MENU }
+    fun openBrowserMenu() {
+        sheet = if (sheet == MilaSheet.PROFILES) MilaSheet.PROFILE_TOOLS else MilaSheet.BROWSER_MENU
+    }
+
+    fun openProfiles() {
+        sheet = MilaSheet.PROFILES
+    }
+
+    /**
+     * Older Chromium WebView providers do not consistently resize the visual viewport
+     * when the IME opens. Reposition a focused editable element after the native window
+     * receives the keyboard inset so long pages keep their composer/input visible.
+     * This is scoped to the active tab and never navigates or reloads the document.
+     */
+    fun keepFocusedWebEditorVisible() {
+        val tabId = activeTabId
+        val view = webViews[tabId] ?: return
+        val density = view.resources.displayMetrics.density.coerceAtLeast(1f)
+        // Update the native viewport after both IME open and close. Older WebView
+        // providers may keep visualViewport at the full document height while the
+        // AndroidView itself is resized by adjustResize + Compose imePadding.
+        listOf(100L, 320L, 760L).forEach { delay ->
+            view.postDelayed({
+                if (webViews[tabId] !== view || activeTabId != tabId || !view.isAttachedToWindow) return@postDelayed
+                val nativeVisibleHeightCss = (view.height / density).toInt().coerceAtLeast(1)
+                val script = """
+                    (function () {
+                      window.__milaNativeImeHeight = $nativeVisibleHeightCss;
+                      if (!window.__milaEnsureEditorVisible) {
+                        window.__milaEnsureEditorVisible = function () {
+                          const editableSelector = 'textarea,input,[contenteditable="true"],[role="textbox"],[aria-multiline="true"]';
+                          const isEditable = (element) => {
+                            if (!element || !element.tagName) return false;
+                            const tag = element.tagName.toLowerCase();
+                            const type = (element.getAttribute('type') || 'text').toLowerCase();
+                            return element.isContentEditable ||
+                              element.getAttribute('role') === 'textbox' ||
+                              element.getAttribute('aria-multiline') === 'true' ||
+                              tag === 'textarea' ||
+                              (tag === 'input' && !['button','checkbox','color','file','hidden','image','radio','range','reset','submit'].includes(type));
+                          };
+                          const deepActiveElement = (root) => {
+                            let element = root && root.activeElement;
+                            let guard = 0;
+                            while (element && guard++ < 12) {
+                              if (element.shadowRoot && element.shadowRoot.activeElement) {
+                                element = element.shadowRoot.activeElement;
+                                continue;
+                              }
+                              if (element.tagName === 'IFRAME') {
+                                try {
+                                  const nested = element.contentDocument && element.contentDocument.activeElement;
+                                  if (nested) { element = nested; continue; }
+                                } catch (_) { }
+                              }
+                              break;
+                            }
+                            return element;
+                          };
+                          const findEditable = (root, depth) => {
+                            if (!root || depth > 8) return null;
+                            const active = deepActiveElement(root);
+                            if (isEditable(active)) return active;
+                            try {
+                              // Apply :focus to every selector branch. Appending it only
+                              // to the comma-separated group would also match any
+                              // unfocused textarea/input elsewhere on a long page.
+                              const focusedSelector = editableSelector
+                                .split(',')
+                                .map(selector => selector + ':focus')
+                                .join(',');
+                              const direct = root.querySelector(focusedSelector);
+                              if (isEditable(direct)) return direct;
+                            } catch (_) { }
+                            let nodes = [];
+                            try { nodes = root.querySelectorAll('*'); } catch (_) { }
+                            for (const node of nodes) {
+                              if (node.shadowRoot) {
+                                const found = findEditable(node.shadowRoot, depth + 1);
+                                if (found) return found;
+                              }
+                            }
+                            return null;
+                          };
+                          const element = findEditable(document, 0);
+                          if (!element) return false;
+                          const viewport = window.visualViewport;
+                          const top = viewport ? viewport.offsetTop : 0;
+                          const visualBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+                          const nativeBottom = Number(window.__milaNativeImeHeight) || window.innerHeight;
+                          const bottom = Math.min(visualBottom, nativeBottom);
+                          const margin = Math.max(18, Math.min(56, (bottom - top) * 0.08));
+                          let rect = element.getBoundingClientRect();
+                          if (rect.bottom > bottom - margin || rect.top < top + margin) {
+                            try {
+                              element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+                            } catch (_) {
+                              element.scrollIntoView();
+                            }
+                          }
+                          rect = element.getBoundingClientRect();
+                          if (rect.bottom > bottom - margin) {
+                            window.scrollBy(0, rect.bottom - (bottom - margin));
+                          } else if (rect.top < top + margin) {
+                            window.scrollBy(0, rect.top - (top + margin));
+                          }
+                          return true;
+                        };
+                        const schedule = () => {
+                          window.requestAnimationFrame(() => {
+                            try { window.__milaEnsureEditorVisible(); } catch (_) { }
+                          });
+                        };
+                        // Install even when no editable has focus yet. Heavy pages may
+                        // hydrate or reveal their rich composer after the IME appears.
+                        document.addEventListener('focusin', schedule, true);
+                        document.addEventListener('input', schedule, true);
+                        window.addEventListener('resize', schedule, { passive: true });
+                        if (window.visualViewport) {
+                          window.visualViewport.addEventListener('resize', schedule, { passive: true });
+                          window.visualViewport.addEventListener('scroll', schedule, { passive: true });
+                        }
+                      }
+                      try { return window.__milaEnsureEditorVisible() ? 'editable-visibility-adjusted' : 'no-editable-focus'; }
+                      catch (_) { return 'editor-visibility-error'; }
+                    })();
+                """.trimIndent()
+                try { view.evaluateJavascript(script, null) } catch (_: Throwable) { }
+            }, delay)
+        }
+    }
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
         websiteJavaScriptEnabled = value

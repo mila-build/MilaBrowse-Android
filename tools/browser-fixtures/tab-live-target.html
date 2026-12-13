@@ -8,13 +8,21 @@
 <body>
   <main>
     <h1 id="state">TAB_STATE_PENDING</h1>
-    <p>This page changes its title token only when its document is created.</p>
+    <p>This page increments its background activity marker without navigating.</p>
+    <p id="background-state">TAB_BACKGROUND_TICK_0</p>
   </main>
   <script>
     (function () {
       const token = "TAB_STATE_" + Date.now();
+      const state = document.getElementById("state");
+      const background = document.getElementById("background-state");
+      let ticks = 0;
+      state.textContent = token;
       document.title = token;
-      document.getElementById("state").textContent = token;
+      window.setInterval(() => {
+        ticks += 1;
+        background.textContent = "TAB_BACKGROUND_TICK_" + ticks;
+      }, 1000);
     })();
   </script>
 </body>
