@@ -205,6 +205,18 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         )
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var previousSheet by remember { mutableStateOf(controller.sheet) }
+    LaunchedEffect(controller.sheet) {
+        val wasToolsSheet = previousSheet == MilaSheet.PROFILE_TOOLS ||
+            previousSheet == MilaSheet.BROWSER_MENU
+        previousSheet = controller.sheet
+        // ModalBottomSheet keeps its state object after a swipe hides it. When
+        // the shared Tools surface returns to Profiles, explicitly show that
+        // same sheet again; otherwise the overlay stays invisibly dismissed.
+        if (wasToolsSheet && controller.sheet == MilaSheet.PROFILES && !sheetState.isVisible) {
+            sheetState.show()
+        }
+    }
     BackHandler(enabled = true) {
         if (!controller.handleBack()) activity.finish()
     }

@@ -612,8 +612,9 @@ display_width="${display_size%x*}"
 display_height="${display_size#*x}"
 
 # The Tools grid is a second state of the shared Profiles bottom sheet. A
-# downward dismissal must return to Profiles, not tear down the whole overlay.
-adb shell input swipe "$((display_width / 2))" "$((display_height * 32 / 100))" "$((display_width / 2))" "$((display_height * 84 / 100))" 500
+# downward swipe on the visible drag handle must return to Profiles. Starting
+# in the dimmed scrim above the sheet would dismiss the whole overlay instead.
+adb shell input swipe "$((display_width / 2))" "$((display_height * 50 / 100))" "$((display_width / 2))" "$((display_height * 84 / 100))" 500
 wait_for_ui_text "Profiles" "tools-sheet-swipe-dismiss"
 dump_ui "/data/local/tmp/mila-tools-swipe-dismissed.xml" "$OUT/tools-swipe-dismissed.xml"
 grep -Fq 'Personal' "$OUT/tools-swipe-dismissed.xml"
