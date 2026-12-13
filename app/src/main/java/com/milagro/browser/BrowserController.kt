@@ -823,6 +823,8 @@ class BrowserController(
         view.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
         view.clipToOutline = true
         view.setBackgroundColor(webSurfaceColor)
+        view.isFocusable = true
+        view.isFocusableInTouchMode = true
         view.settings.apply {
             javaScriptEnabled = this@BrowserController.websiteJavaScriptEnabled
             domStorageEnabled = true
