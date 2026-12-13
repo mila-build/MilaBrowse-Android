@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.runtime.Composable
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -33,6 +34,7 @@ internal object BrowserViewportInsets {
         return majorVersion >= WEBVIEW_IME_RESIZE_MILESTONE
     }
 
+    @Composable
     fun rootInsets(webViewOwnsImeViewport: Boolean): WindowInsets {
         return if (webViewOwnsImeViewport) {
             WindowInsets.systemBars.union(WindowInsets.displayCutout)
