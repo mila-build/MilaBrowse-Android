@@ -682,11 +682,6 @@ private fun ProfileDeleteSheet(controller: BrowserController) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Delete profile?", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
-        Text(
-            "This removes the profile and closes its open tabs.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp
-        )
         Button(
             onClick = controller::confirmDeleteProfile,
             enabled = profile != null,
@@ -1425,7 +1420,7 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                 onClick = { controller.sheet = MilaSheet.PROFILE_TABS },
                 modifier = Modifier.semantics { contentDescription = "Back to profiles" }
             ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
-            Text("More tools", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
         }
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
