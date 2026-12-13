@@ -298,6 +298,8 @@ for n in root.iter("node"):
         candidate=n.attrib.get("content-desc","")
     elif mode=="id":
         candidate=n.attrib.get("resource-id","")
+    elif mode=="class":
+        candidate=n.attrib.get("class","")
     else:
         candidate=n.attrib.get("text","")
     if candidate==value:
@@ -725,10 +727,11 @@ sleep 1
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/keyboard-editor.html' >/dev/null
 wait_for_ui_text "Keyboard editor fixture" "keyboard-editor-ready"
 # The local rich composer is already visible at the page's bottom on load.
-# Do not swipe past it: target its WebView DOM resource-id, which WebView exposes
-# as an EditText node (not as content-desc on all Android API levels).
+# WebView exposes this focused editable as android.widget.EditText on Android 9+
+# but newer providers may omit its HTML id from resource-id. Its class is unique
+# on this page, so use the native accessibility class across API levels.
 dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
-tap_node "$OUT/keyboard-editor.xml" id "composer"
+tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
 wait_for_keyboard_visible 6500
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
