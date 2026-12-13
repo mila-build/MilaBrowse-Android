@@ -1062,6 +1062,7 @@ class BrowserController(
                 } catch (error: Throwable) {
                     tabs.removeAll { it.id == popupTab.id }
                     activeTabId = opener.id
+                    activeProfileId = opener.profileId
                     activeTabIdsByProfile[opener.profileId] = opener.id
                     addressText = opener.url.takeUnless { it == "about:blank" }.orEmpty()
                     toastText = error.message ?: "Could not open the sign-in window"
