@@ -170,6 +170,14 @@ class BrowserController(
     val currentWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
 
+    /**
+     * Release a website editor before focus moves to a native Compose editor.
+     * The platform IME is dismissed by the normal focus/InputConnection lifecycle.
+     */
+    fun clearActiveWebViewFocus() {
+        currentWebView?.takeIf { it.hasFocus() }?.clearFocus()
+    }
+
     init {
         profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         if (privateMode) {
@@ -234,11 +242,13 @@ class BrowserController(
         if (privateMode) downloads.toList() else appWideDownloads(downloads)
 
     fun navigateToScreen(target: MilaScreen) {
+        if (target != MilaScreen.BROWSER) clearActiveWebViewFocus()
         screen = target
         if (target == MilaScreen.DOWNLOADS && !privateMode) refreshDownloadsFromSystem()
     }
 
     fun openSiteInformation() {
+        clearActiveWebViewFocus()
         sheet = MilaSheet.SITE_INFO
     }
 
@@ -533,6 +543,7 @@ class BrowserController(
 
     fun openProfileEditor(profile: BrowserProfile? = null) {
         if (privateMode || !profileIsolationAvailable) return
+        clearActiveWebViewFocus()
         profileEditorReturnsToProfiles = sheet == MilaSheet.PROFILES
         profileEditorId = profile?.id
         profileDraftName = profile?.name.orEmpty()
@@ -2216,6 +2227,7 @@ class BrowserController(
     }
 
     fun openBrowserMenu() {
+        clearActiveWebViewFocus()
         sheet = if (sheet == MilaSheet.PROFILES) MilaSheet.PROFILE_TOOLS else MilaSheet.BROWSER_MENU
     }
 
