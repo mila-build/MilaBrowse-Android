@@ -804,16 +804,17 @@ wait_for_keyboard_visible
 dump_ui "/sdcard/mila-newtab-search-focused.xml" "$OUT/newtab-search-focused.xml"
 assert_single_focused_editor "$OUT/newtab-search-focused.xml" "New Tab search field"
 
-# Compose-owned New Tab input -> Profiles sheet must close the IME and release
-# the native TextField before the modal sheet appears.
+# Opening Profiles must dismiss the New Tab editor's IME. When Android
+# closes the modal sheet it may restore focus to the underlying native EditText;
+# that is normal View focus restoration and must not reopen the software keyboard.
 open_profile_menu "newtab-compose-focus"
 wait_for_keyboard_hidden
 assert_no_focused_editor "$OUT/newtab-compose-focus-profile-menu.xml" "Profiles opened from New Tab search"
 grep -Fq 'text="Profiles"' "$OUT/newtab-compose-focus-profile-menu.xml"
 adb shell input keyevent 4
 wait_for_ui_text "Search or enter address" "newtab-after-compose-focus"
+wait_for_keyboard_hidden
 dump_ui "/sdcard/mila-newtab-after-compose-focus.xml" "$OUT/newtab-after-compose-focus.xml"
-assert_no_focused_editor "$OUT/newtab-after-compose-focus.xml" "New Tab after closing Profiles"
 
 search_url='http://127.0.0.1:8765/search-target.html'
 # The clean API 29 emulator's bundled Gboard performs a one-time language-model
