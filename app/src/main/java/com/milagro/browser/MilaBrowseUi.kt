@@ -460,6 +460,7 @@ private fun NativeTextEditor(
     textSizeSp: Float = 16f,
     monospace: Boolean = false,
     visible: Boolean = true,
+    contentDescription: String? = null,
     transparentBackground: Boolean = false,
     onClick: (() -> Unit)? = null,
     selectAllOnValueChange: Boolean = false,
@@ -474,6 +475,7 @@ private fun NativeTextEditor(
         factory = { context ->
             EditText(context).apply {
                 this.hint = hint
+                this.contentDescription = contentDescription
                 this.inputType = inputType
                 imeOptions = imeAction
                 setSingleLine(singleLine)
@@ -507,6 +509,7 @@ private fun NativeTextEditor(
         },
         update = { editor ->
             editor.hint = hint
+            editor.contentDescription = contentDescription
             // Android drops focus and the InputConnection when an underlying editor
             // becomes INVISIBLE beneath a sheet. No app-directed focus/IME command.
             editor.visibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE
@@ -587,6 +590,7 @@ private fun AddressToolbar(controller: BrowserController) {
                         .heightIn(min = if (compactToolbar) 32.dp else 40.dp)
                         .semantics { contentDescription = "Address bar" },
                     hint = "Search or enter address",
+                    contentDescription = "Address bar",
                     inputType = InputType.TYPE_CLASS_TEXT or
                         InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
                     imeAction = EditorInfo.IME_ACTION_GO,
