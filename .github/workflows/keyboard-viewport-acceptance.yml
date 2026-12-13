@@ -83,6 +83,7 @@ jobs:
           - api: 36
           - api: "37.1"
             system_image_api: "37.2"
+            system_image_target: google_apis_ps16k
     steps:
       - name: Check out test harness
         uses: actions/checkout@v7
@@ -108,7 +109,7 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           system-image-api-level: ${{ matrix.system_image_api || matrix.api }}
-          target: google_apis
+          target: ${{ matrix.system_image_target || 'google_apis' }}
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 4096 -cores 4
