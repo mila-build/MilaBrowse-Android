@@ -261,6 +261,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     when (controller.sheet) {
                         MilaSheet.SITE_PERMISSION -> controller.denySitePermission()
                         MilaSheet.CLOSE_TAB -> controller.cancelCloseTab()
+                        MilaSheet.PROFILE_EDITOR -> controller.cancelProfileEditor()
                         MilaSheet.SETTING_CHOICE -> controller.dismissSettingChoice()
                         else -> controller.sheet = MilaSheet.NONE
                     }
@@ -295,6 +296,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
 private fun BrowserScreen(controller: BrowserController) {
     val tab = controller.activeTab
     val isNewTab = tab == null || (tab.url == "about:blank" && !tab.isPopup)
+    val isBrowserScreen = controller.screen == MilaScreen.BROWSER
     val openTabs = controller.tabs.toList()
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -337,7 +339,7 @@ private fun BrowserScreen(controller: BrowserController) {
                     // Keep every child attached, but let Compose overlays/new-tab
                     // content draw above the WebView surface when the browser is not
                     // the active full-screen destination.
-                    host.alpha = if (!isNewTab && controller.screen == MilaScreen.BROWSER) 1f else 0f
+                    host.alpha = if (!isNewTab && isBrowserScreen) 1f else 0f
                     controller.bindWebViewHost(host, tab?.id.orEmpty(), openTabs)
                 }
             )
