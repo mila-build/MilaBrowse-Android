@@ -746,8 +746,9 @@ done
 adb shell screencap -p /sdcard/mila-tabs.png
 adb pull /sdcard/mila-tabs.png "$OUT/tabs.png" >/dev/null
 assert_not_black_screen "$OUT/tabs.png" "Tabs"
-if [[ "$(grep -o 'New tab' "$OUT/tabs-1.xml" | wc -l)" -lt 2 ]]; then
-  echo "Expected multiple tab cards in the tab overview."
+tab_card_count="$(grep -o 'content-desc="Close tab"' "$OUT/tabs-1.xml" | wc -l)"
+if [[ "$tab_card_count" -lt 2 ]]; then
+  echo "Expected at least two tab preview cards; found $tab_card_count."
   exit 1
 fi
 python3 - "$OUT/tabs-1.xml" <<'PY'
