@@ -376,7 +376,9 @@ class BrowserController(
         // Capture the live URL/title for the toolbar, but never reload the document.
         webViews[tabId]?.let { liveView ->
             val liveUrl = liveView.url
-            if (!liveUrl.isNullOrBlank()) {
+            // A just-created WebView is initially about:blank while its saved target
+            // URL waits for attachment. Do not overwrite that pending navigation.
+            if (!liveUrl.isNullOrBlank() && liveUrl != "about:blank") {
                 val liveTitle = liveView.title?.takeIf { it.isNotBlank() } ?: tab.title
                 if (liveUrl != tab.url || liveTitle != tab.title) {
                     updateTab(tabId) {
