@@ -27,6 +27,7 @@ import android.view.View
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.content.FileProvider
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
@@ -41,9 +42,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLConnection
+import java.util.concurrent.ConcurrentHashMap
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -72,6 +80,13 @@ class BrowserController(
     // must not replay stale URLs or duplicate the same first navigation.
     private val pendingWebViewLoads = mutableMapOf<String, Pair<WebView, String>>()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Private downloads never enter Android DownloadManager or the normal profile queue.
+    // They exist only in this :private process and in its app-private cache directory.
+    private val privateDownloadFiles = mutableMapOf<Long, File>()
+    private val privateDownloadMimeTypes = mutableMapOf<Long, String>()
+    private val privateDownloadJobs = mutableMapOf<Long, Job>()
+    private val privateDownloadConnections = ConcurrentHashMap<Long, HttpURLConnection>()
+    private var nextPrivateDownloadId = -1L
 
     val profiles = mutableStateListOf<BrowserProfile>()
     val tabs = mutableStateListOf<BrowserTab>()
@@ -163,6 +178,7 @@ class BrowserController(
             // PrivateBrowserActivity runs in :private with a distinct WebView data directory.
             // Load only scripts explicitly allowed in private mode; never import personal history.
             loadScripts(privateScriptsJson ?: "[]")
+            clearPrivateDownloadStorage()
             createTabInternal("private", "about:blank", true, "private")
         } else {
             loadPreferences()
@@ -211,11 +227,12 @@ class BrowserController(
         if (privateMode) emptyList() else historyForProfile(history, activeProfileId)
 
     /** One app-wide Downloads queue. Private entries are kept in-memory only. */
-    fun downloadsForApp(): List<MilaDownload> = appWideDownloads(downloads)
+    fun downloadsForApp(): List<MilaDownload> =
+        if (privateMode) downloads.toList() else appWideDownloads(downloads)
 
     fun navigateToScreen(target: MilaScreen) {
         screen = target
-        if (target == MilaScreen.DOWNLOADS) refreshDownloadsFromSystem()
+        if (target == MilaScreen.DOWNLOADS && !privateMode) refreshDownloadsFromSystem()
         if (target == MilaScreen.BROWSER) {
             }
     }
@@ -246,6 +263,8 @@ class BrowserController(
     fun exitPrivateMode() {
         if (!privateMode || privateExitStarted) return
         privateExitStarted = true
+        clearPrivateDownloadStorage()
+        downloads.clear()
         webViews.values.toList().forEach { view ->
             try {
                 view.stopLoading()
