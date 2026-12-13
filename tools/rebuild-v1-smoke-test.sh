@@ -994,7 +994,121 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   wait_for_ui_text "$live_tab_state" "personal-live-tab-restored-again"
 fi
 
-echo "[6/10] Verify consolidated Settings, functional palette and configurable toolbar"
+echo "[6/10] Verify Settings and Customizations are separate, functional destinations"
+open_more_menu "customizations-entry"
+customizations_menu_xml="$OUT/customizations-entry-more.xml"
+customizations_entry_visible=false
+for attempt in $(seq 1 8); do
+  if grep -Fq 'Customizations' "$customizations_menu_xml"; then
+    customizations_entry_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+  dump_ui "/data/local/tmp/mila-customizations-menu-visible.xml" "$OUT/customizations-menu-visible.xml"
+  customizations_menu_xml="$OUT/customizations-menu-visible.xml"
+done
+if [[ "$customizations_entry_visible" != true ]]; then
+  echo "Customizations entry is missing from the toolbar browser-tools sheet."
+  exit 1
+fi
+tap_node "$customizations_menu_xml" desc "Customizations"
+wait_for_ui_text "Toolbar size" "customizations-screen"
+dump_ui "/data/local/tmp/mila-customizations.xml" "$OUT/customizations.xml"
+grep -q 'Customizations' "$OUT/customizations.xml"
+for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Back button" "Page identity icon" "Refresh button" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
+  customizations_found=false
+  for attempt in 1 2 3 4 5 6 7; do
+    dump_ui "/data/local/tmp/mila-customizations-visible.xml" "$OUT/customizations-visible.xml"
+    if grep -Fq "$customizations_label" "$OUT/customizations-visible.xml"; then
+      customizations_found=true
+      break
+    fi
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+    sleep 1
+  done
+  if [[ "$customizations_found" != true ]]; then
+    echo "Customizations is missing a functional control: $customizations_label"
+    exit 1
+  fi
+done
+if grep -Eq 'Search engine|Safe Browsing|Third-party cookies|Pop-up windows|Page text size' "$OUT/customizations.xml" "$OUT/customizations-visible.xml"; then
+  echo "Search/privacy/website controls leaked into Customizations."
+  exit 1
+fi
+
+# The palette is a Customizations feature. Verify the swatch is fully visible,
+# select Sage, and assert that the active palette and stored settings both change.
+for attempt in 1 2 3 4 5 6; do
+  adb shell input swipe "$((display_width / 2))" "$((display_height / 4))" "$((display_width / 2))" "$((display_height * 4 / 5))" 450
+  sleep 0.2
+done
+palette_visible=false
+for attempt in $(seq 1 10); do
+  dump_ui "/data/local/tmp/mila-customizations-palette.xml" "$OUT/customizations-palette.xml"
+  if python3 - "$OUT/customizations-palette.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+nodes = list(root.iter("node"))
+def bounds(node):
+    values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
+    return values if len(values) == 4 else None
+root_bounds = bounds(nodes[0]) if nodes else None
+target = next((n for n in nodes if n.attrib.get("content-desc") == "Palette Sage" and n.attrib.get("clickable") == "true"), None)
+target_bounds = bounds(target) if target is not None else None
+if not root_bounds or not target_bounds:
+    raise SystemExit(1)
+window_bottom = root_bounds[3]
+top, bottom = target_bounds[1], target_bounds[3]
+print(f"Sage swatch bounds: {target_bounds}; app window bottom: {window_bottom}")
+raise SystemExit(0 if top >= 220 and bottom <= window_bottom - 160 else 1)
+PY
+  then
+    palette_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+done
+if [[ "$palette_visible" != true ]]; then
+  echo "Sage palette swatch never became fully visible inside the Customizations scroll viewport."
+  exit 1
+fi
+tap_node "$OUT/customizations-palette.xml" desc "Palette Sage"
+sleep 1
+dump_ui "/data/local/tmp/mila-customizations-palette-selected.xml" "$OUT/customizations-palette-selected.xml"
+if ! python3 - "$OUT/customizations-palette-selected.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+raise SystemExit(0 if any(n.attrib.get("text", "").strip() == "Sage" for n in root.iter("node")) else 1)
+PY
+then
+  echo "Tapping Sage did not update the visible active-palette label."
+  exit 1
+fi
+dynamic_palette_saved=false
+for attempt in $(seq 1 20); do
+  preferences_state="$(read_browser_prefs || true)"
+  printf '%s\n' "$preferences_state" > "$OUT/customizations-palette-preferences.xml"
+  if grep -Eq 'name="dynamicPalette" value="true"' <<< "$preferences_state" &&
+     grep -Eq 'name="paletteIndex" value="1"' <<< "$preferences_state"; then
+    dynamic_palette_saved=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$dynamic_palette_saved" != true ]]; then
+  echo "Selecting Sage did not persist both dynamicPalette=true and paletteIndex=1."
+  echo "Final palette preferences captured in customizations-palette-preferences.xml."
+  exit 1
+fi
+adb shell screencap -p /sdcard/mila-customizations.png
+adb pull /sdcard/mila-customizations.png "$OUT/customizations.png" >/dev/null
+assert_not_black_screen "$OUT/customizations.png" "Customizations"
+
+# Settings is deliberately limited to browser behavior, privacy and search.
+adb shell input keyevent 4
+sleep 1
 open_more_menu "settings-entry"
 settings_menu_xml="$OUT/settings-entry-more.xml"
 settings_entry_visible=false
@@ -1013,10 +1127,10 @@ if [[ "$settings_entry_visible" != true ]]; then
   exit 1
 fi
 tap_node "$settings_menu_xml" desc "Settings"
-sleep 2
+wait_for_ui_text "Search engine" "settings-screen"
 dump_ui "/data/local/tmp/mila-settings.xml" "$OUT/settings.xml"
 grep -q 'Settings' "$OUT/settings.xml"
-for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "JavaScript" "Pop-up windows" "Load images" "Page text size" "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Back button" "Page identity icon" "Refresh button"  "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
+for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "JavaScript" "Pop-up windows" "Load images" "Page text size"; do
   settings_found=false
   for attempt in 1 2 3 4 5 6 7; do
     dump_ui "/data/local/tmp/mila-settings-visible.xml" "$OUT/settings-visible.xml"
@@ -1028,81 +1142,12 @@ for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "Jav
     sleep 1
   done
   if [[ "$settings_found" != true ]]; then
-    echo "Settings is missing a functional control: $settings_label"
+    echo "Settings is missing a browser/privacy control: $settings_label"
     exit 1
   fi
 done
-if grep -Eq 'Profile settings|User scripts|Downloads|Customizations' "$OUT/settings.xml" "$OUT/settings-visible.xml"; then
-  echo "Tools or the obsolete Customizations destination remain in Settings."
-  exit 1
-fi
-# Scroll to the palette row. A partially clipped accessibility node at the
-# bottom edge is not tappable evidence: require the complete Sage swatch to sit
-# comfortably inside the app window before attempting the selection.
-for attempt in 1 2 3 4 5 6; do
-  adb shell input swipe "$((display_width / 2))" "$((display_height / 4))" "$((display_width / 2))" "$((display_height * 4 / 5))" 450
-  sleep 0.2
-done
-palette_visible=false
-for attempt in $(seq 1 10); do
-  dump_ui "/data/local/tmp/mila-settings-palette.xml" "$OUT/settings-palette.xml"
-  if python3 - "$OUT/settings-palette.xml" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-nodes = list(root.iter("node"))
-def bounds(node):
-    values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
-    return values if len(values) == 4 else None
-root_bounds = bounds(nodes[0]) if nodes else None
-target = next((n for n in nodes if n.attrib.get("content-desc") == "Palette Sage" and n.attrib.get("clickable") == "true"), None)
-target_bounds = bounds(target) if target is not None else None
-if not root_bounds or not target_bounds:
-    raise SystemExit(1)
-window_bottom = root_bounds[3]
-top, bottom = target_bounds[1], target_bounds[3]
-print(f"Sage swatch bounds: {target_bounds}; app window bottom: {window_bottom}")
-# Keep a 160 px safety margin so the tap is not clipped by the scroll viewport,
-# navigation bar, or gesture area.
-raise SystemExit(0 if top >= 220 and bottom <= window_bottom - 160 else 1)
-PY
-  then
-    palette_visible=true
-    break
-  fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 1
-done
-if [[ "$palette_visible" != true ]]; then
-  echo "Sage palette swatch never became fully visible inside the Settings scroll viewport."
-  exit 1
-fi
-tap_node "$OUT/settings-palette.xml" desc "Palette Sage"
-sleep 1
-dump_ui "/data/local/tmp/mila-settings-palette-selected.xml" "$OUT/settings-palette-selected.xml"
-if ! python3 - "$OUT/settings-palette-selected.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-# The selected palette name is a visible text label below the swatch row.
-raise SystemExit(0 if any(n.attrib.get("text", "").strip() == "Sage" for n in root.iter("node")) else 1)
-PY
-then
-  echo "Tapping Sage did not update the visible active-palette label."
-  exit 1
-fi
-dynamic_palette_saved=false
-for attempt in $(seq 1 20); do
-  preferences_state="$(read_browser_prefs || true)"
-  printf '%s\n' "$preferences_state" > "$OUT/settings-palette-preferences.xml"
-  if grep -Eq 'name="dynamicPalette" value="true"' <<< "$preferences_state" &&
-     grep -Eq 'name="paletteIndex" value="1"' <<< "$preferences_state"; then
-    dynamic_palette_saved=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$dynamic_palette_saved" != true ]]; then
-  echo "Selecting Sage did not persist both dynamicPalette=true and paletteIndex=1."
-  echo "Final palette preferences captured in settings-palette-preferences.xml."
+if grep -Eq 'Dark appearance|Dynamic palette|Accent strength|Toolbar size|Tab previews|Confirm closing tabs' "$OUT/settings.xml" "$OUT/settings-visible.xml"; then
+  echo "Appearance/toolbar/layout controls leaked into Settings."
   exit 1
 fi
 adb shell screencap -p /sdcard/mila-settings.png
@@ -1110,23 +1155,7 @@ adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
 assert_not_black_screen "$OUT/settings.png" "Settings"
 adb shell input keyevent 4
 sleep 1
-open_more_menu "scripts-from-menu"
-scripts_menu_xml="$OUT/scripts-from-menu-more.xml"
-scripts_menu_visible=false
-for attempt in $(seq 1 8); do
-  if grep -Fq 'User scripts' "$scripts_menu_xml"; then
-    scripts_menu_visible=true
-    break
-  fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 1
-  dump_ui "/data/local/tmp/mila-scripts-menu-visible.xml" "$OUT/scripts-menu-visible.xml"
-  scripts_menu_xml="$OUT/scripts-menu-visible.xml"
-done
-if [[ "$scripts_menu_visible" != true ]]; then
-  echo "User scripts action is missing from the toolbar browser-tools sheet."
-  exit 1
-fi
+
 echo "[7/10] Verify User Script write/editor screen"
 tap_node "$scripts_menu_xml" desc "User scripts"
 sleep 2
