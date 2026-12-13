@@ -1191,8 +1191,11 @@ if [[ "$toolbar_defaults_restored" != true ]]; then
   exit 1
 fi
 adb shell input keyevent 4
-wait_for_ui_text "Search or enter address" "toolbar-defaults-home"
+# The acceptance flow deliberately leaves a live web page selected here.
+# Verify its actual toolbar control, not the New Tab editor placeholder.
+wait_for_ui_text "Address bar" "toolbar-defaults-home"
 dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-defaults-home.xml"
 grep -Fq 'content-desc="Refresh"' "$OUT/toolbar-defaults-home.xml"
 
 adb shell screencap -p /sdcard/mila-customizations.png
