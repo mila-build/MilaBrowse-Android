@@ -589,7 +589,7 @@ display_width="${display_size%x*}"
 display_height="${display_size#*x}"
 MENU_XMLS=("$OUT/browser-tools-actions.xml")
 menu_scroll_capture=0
-for menu_label in "New tab" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Settings"; do
+for menu_label in "New tab" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Customizations" "Settings"; do
   found=false
   for visible_xml in "${MENU_XMLS[@]}"; do
     if grep -Fq "$menu_label" "$visible_xml"; then
@@ -612,13 +612,57 @@ for menu_label in "New tab" "Bookmarks" "History" "Downloads" "Find in page" "Si
     exit 1
   fi
 done
-# System Back from More Tools returns to Profiles; a second Back closes the hub.
+# Customizations and Settings are separate destinations, not one mixed list.
+# Open Customizations from the tools grid and verify that visual/toolbar controls
+# live there while browser/privacy controls do not.
+customizations_visible=false
+for attempt in $(seq 1 8); do
+  dump_ui "/data/local/tmp/mila-customizations-menu.xml" "$OUT/customizations-menu.xml"
+  if grep -Fq 'Customizations' "$OUT/customizations-menu.xml"; then
+    customizations_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+done
+if [[ "$customizations_visible" != true ]]; then
+  echo "Customizations action is not reachable from the shared tools sheet."
+  exit 1
+fi
+tap_node "$OUT/customizations-menu.xml" text "Customizations"
+wait_for_ui_text "Toolbar size" "customizations-screen"
+dump_ui "/data/local/tmp/mila-customizations-screen.xml" "$OUT/customizations-screen.xml"
+grep -Fq 'text="Customizations"' "$OUT/customizations-screen.xml"
+grep -Fq 'Toolbar size' "$OUT/customizations-screen.xml"
+grep -Fq 'Dynamic palette' "$OUT/customizations-screen.xml"
+if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/customizations-screen.xml"; then
+  echo "Search/privacy/website behavior settings leaked into Customizations."
+  exit 1
+fi
 adb shell input keyevent 4
-wait_for_ui_text "Profiles" "profiles-after-tools-back"
-cp "$OUT/wait-profiles-after-tools-back.xml" "$OUT/profiles-after-tools-back.xml"
+wait_for_ui_text "Search or enter address" "home-after-customizations"
+
+# Reopen the shared tools sheet and verify Settings contains only browser behavior,
+# privacy, search and information rather than palette/toolbar/layout controls.
+open_more_menu "settings-split"
+tap_node "$OUT/settings-split-more.xml" text "Settings"
+wait_for_ui_text "Search engine" "settings-screen"
+dump_ui "/data/local/tmp/mila-settings-screen.xml" "$OUT/settings-screen.xml"
+grep -Fq 'text="Settings"' "$OUT/settings-screen.xml"
+grep -Fq 'Search engine' "$OUT/settings-screen.xml"
+grep -Fq 'Safe Browsing' "$OUT/settings-screen.xml"
+grep -Fq 'Pop-up windows' "$OUT/settings-screen.xml"
+if grep -Eq 'Toolbar size|Dynamic palette|Accent strength|Tab previews' "$OUT/settings-screen.xml"; then
+  echo "Appearance/toolbar/layout controls leaked into Settings."
+  exit 1
+fi
+adb shell input keyevent 4
+wait_for_ui_text "Search or enter address" "home-after-settings"
+
+# System Back from More Tools returns to Profiles; a second Back closes the hub.
+open_tabs_from_toolbar "tools-back-navigation"
 adb shell input keyevent 4
 wait_for_ui_text "Search or enter address" "home-after-browser-tools"
-cp "$OUT/wait-home-after-browser-tools.xml" "$OUT/home-after-browser-tools.xml"
 
 echo "[4/10] Verify keyboard, search submission and persisted page navigation"
 center="$(find_center "$OUT/home.xml" text "Search or enter address")"
