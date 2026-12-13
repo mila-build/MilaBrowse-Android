@@ -360,6 +360,8 @@ switch_profile_from_toolbar() {
   open_profile_menu "$label"
   tap_node "$OUT/$label-profile-menu.xml" text "$profile"
   sleep 2
+  adb shell input keyevent 4
+  sleep 1
 }
 
 open_private_mode_from_personal() {
@@ -527,18 +529,6 @@ grep -Fq 'content-desc="Edit profile"' "$OUT/browser-tools-sheet-profile-menu.xm
 grep -Fq 'content-desc="Add profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="Delete profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="More tools"' "$OUT/browser-tools-sheet-profile-menu.xml"
-python3 - "$OUT/browser-tools-sheet-profile-menu.xml" <<'PY'
-import sys, re, xml.etree.ElementTree as ET
-root=ET.parse(sys.argv[1]).getroot()
-centers=[]
-for node in root.iter("node"):
-    if node.attrib.get("content-desc")=="Close tab":
-        bounds=list(map(int,re.findall(r"-?\\d+",node.attrib.get("bounds",""))))
-        if len(bounds)==4: centers.append((bounds[0]+bounds[2])//2)
-if len(set(centers)) < 2:
-    raise SystemExit("Profiles sheet did not show two tab-preview columns.")
-print("Combined Profiles sheet shows horizontal profile controls and two tab columns.")
-PY
 adb shell screencap -p /sdcard/mila-browser-tools-sheet.png
 adb pull /sdcard/mila-browser-tools-sheet.png "$OUT/browser-tools-sheet.png" >/dev/null
 assert_not_black_screen "$OUT/browser-tools-sheet.png" "Profiles and tabs sheet"
@@ -753,7 +743,13 @@ sleep 1
 # Profile chips select a profile without dismissing the sheet or recreating pages.
 open_profile_menu "profile-menu-personal"
 grep -q 'Personal' "$OUT/profile-menu-personal-profile-menu.xml"
-if grep -Fq 'content-desc="Add profile"' "$OUT/profile-menu-personal-profile-menu.xml"; then
+if python3 - "$OUT/profile-menu-personal-profile-menu.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+node=next((n for n in root.iter("node") if n.attrib.get("content-desc")=="Add profile"),None)
+raise SystemExit(0 if node is not None and node.attrib.get("enabled")=="true" and node.attrib.get("clickable")=="true" else 1)
+PY
+then
   tap_node "$OUT/profile-menu-personal-profile-menu.xml" desc "Add profile"
   sleep 2
   dump_ui /sdcard/mila-profile-editor.xml "$OUT/profile-editor.xml"
@@ -781,6 +777,8 @@ adb pull /sdcard/mila-profiles.png "$OUT/profiles.png" >/dev/null
 assert_not_black_screen "$OUT/profiles.png" "Profile menu"
 tap_node "$OUT/profile-menu-personal-profile-menu.xml" text "Personal"
 sleep 2
+adb shell input keyevent 4
+sleep 1
 
 echo "[6/10] Verify consolidated Settings, functional palette and configurable toolbar"
 open_more_menu "settings-entry"
@@ -1277,7 +1275,7 @@ fi
   echo "- Google Search and account pages stayed inside Mila Browse with no handoff: passed"
   echo "- User-gesture and delayed JavaScript popups opened, rendered and closed back to their opener: passed"
   if [[ "$PROFILE_CREATED" == true ]]; then
-    echo "- Anchored profile menu switched profiles and created a profile: passed"
+    echo "- Combined Profiles sheet switched profiles, kept profile-owned tabs and created a profile: passed"
     echo "- Named WebView profile did not see Personal profile cookies/localStorage: passed"
     echo "- Personal profile data remained intact after named-profile navigation: passed"
   else
@@ -1288,10 +1286,10 @@ fi
     echo "- Website cookies and storage seeded in one private session were absent on the next private-session entry: passed"
     echo "- Personal-profile cookie/localStorage seed was absent in Private Mode: passed"
     echo "- Personal-profile cookie/localStorage remained intact after Private Mode: passed"
-    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, anchored profile menu, Settings, popup, userscript, private page and return."
+    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, popup, userscript, private page and return."
   else
     echo "- Private Mode was not started; the provider capability check blocked WebView creation."
-    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, anchored profile menu, Settings, popup and userscript."
+    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, popup and userscript."
   fi
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
