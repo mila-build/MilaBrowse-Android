@@ -180,6 +180,39 @@ wait_for_keyboard_visible() {
   return 1
 }
 
+wait_for_keyboard_hidden() {
+  local state=""
+  for attempt in $(seq 1 80); do
+    state="$(adb shell dumpsys input_method 2>/dev/null || true)"
+    if ! grep -Eiq 'mInputShown=true|mShowRequested=true|mShowInputRequested=true|isInputViewShown=true' <<< "$state"; then
+      echo "Software keyboard is fully hidden."
+      return 0
+    fi
+    sleep 0.1
+  done
+  printf '%s\n' "$state" > "$OUT/input-method-state-after-hide.txt"
+  echo "The Android IME remained visible after the editor was dismissed."
+  return 1
+}
+
+assert_single_focused_editor() {
+  local xml="$1" label="$2"
+  python3 - "$xml" "$label" <<'PY'
+import sys, xml.etree.ElementTree as ET
+path, label = sys.argv[1], sys.argv[2]
+root = ET.parse(path).getroot()
+focused = [
+    node.attrib.get("class", "")
+    for node in root.iter("node")
+    if node.attrib.get("focused") == "true"
+    and node.attrib.get("class") == "android.widget.EditText"
+]
+if len(focused) != 1:
+    raise SystemExit(f"{label}: expected exactly one focused native editor, found {len(focused)}")
+print(f"{label}: exactly one focused editor.")
+PY
+}
+
 assert_not_black_screen() {
   local image="$1" label="$2"
   python3 - "$image" "$label" <<'PY'
@@ -839,19 +872,36 @@ fi
 dump_ui "/sdcard/mila-search-toolbar-ready.xml" "$OUT/search-toolbar-ready.xml"
 tap_node "$OUT/search-toolbar-ready.xml" desc "Address bar"
 {
-  echo "First address-editor keyboard activation (new editor/InputConnection):"
+  echo "First address-editor keyboard activation:"
   wait_for_keyboard_visible 6500
 } 2>&1 | tee "$OUT/keyboard-address-editor-init.txt"
+dump_ui "/sdcard/mila-search-toolbar-focused.xml" "$OUT/search-toolbar-focused.xml"
+assert_single_focused_editor "$OUT/search-toolbar-focused.xml" "Cold address editor"
 adb shell input keyevent 4
-sleep 1
+wait_for_keyboard_hidden
+sleep 0.5
 dump_ui "/sdcard/mila-search-toolbar-warm.xml" "$OUT/search-toolbar-warm.xml"
 tap_node "$OUT/search-toolbar-warm.xml" desc "Address bar"
 {
-  echo "Warm address-editor keyboard activation (same editor):"
+  echo "Warm address-editor keyboard activation:"
   wait_for_keyboard_visible 5000
 } 2>&1 | tee "$OUT/keyboard-address-editor-warm.txt"
+dump_ui "/sdcard/mila-search-toolbar-warm-focused.xml" "$OUT/search-toolbar-warm-focused.xml"
+assert_single_focused_editor "$OUT/search-toolbar-warm-focused.xml" "Warm address editor"
 adb shell input keyevent 4
-sleep 1
+wait_for_keyboard_hidden
+
+# Repeatedly open and close the same address editor. This catches stale input
+# connections and duplicate IME show/hide requests after Back.
+for cycle in 1 2; do
+  dump_ui "/sdcard/mila-address-cycle-${cycle}.xml" "$OUT/address-cycle-${cycle}.xml"
+  tap_node "$OUT/address-cycle-${cycle}.xml" desc "Address bar"
+  wait_for_keyboard_visible 5000
+  dump_ui "/sdcard/mila-address-cycle-focused-${cycle}.xml" "$OUT/address-cycle-focused-${cycle}.xml"
+  assert_single_focused_editor "$OUT/address-cycle-focused-${cycle}.xml" "Address editor cycle ${cycle}"
+  adb shell input keyevent 4
+  wait_for_keyboard_hidden
+done
 
 # Exercise an in-page rich composer (contenteditable), not just Mila's own
 # address editor. The long fixture reproduces the input/IME path used by ChatGPT.
@@ -876,9 +926,36 @@ dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
 tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
 wait_for_keyboard_visible 6500
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
+dump_ui /sdcard/mila-web-composer-visible.xml "$OUT/web-composer-visible.xml"
+assert_single_focused_editor "$OUT/web-composer-visible.xml" "WebView rich composer"
+python3 - "$OUT/web-composer-visible.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+probe = next((n.attrib.get("text", "") for n in root.iter("node")
+              if n.attrib.get("text", "").startswith("visual=")), "")
+match = re.search(r"visual=(\d+).*initialVisual=(\d+).*keyboardObserved=(true|false)", probe)
+if not match:
+    raise SystemExit("WebView viewport measurements were not exposed while the keyboard was open.")
+visual, initial, observed = int(match.group(1)), int(match.group(2)), match.group(3)
+if observed != "true" or initial - visual <= 80:
+    raise SystemExit(f"WebView viewport did not resize with the IME: initial={initial}, visual={visual}, keyboardObserved={observed}")
+print(f"WebView viewport resized with the IME: initial={initial}px, visual={visual}px.")
+PY
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
-adb shell input keyevent 4
+
+# Move to a different tab while the website editor still owns focus. The old
+# page must release its editor and the IME must close exactly once; returning
+# to the old tab must not resurrect the keyboard.
+open_profile_menu "keyboard-switch-away"
+tap_new_tab_from_profile_sheet "$OUT/keyboard-switch-away-profile-menu.xml" "keyboard-switch-away"
+wait_for_ui_text "Search or enter address" "keyboard-switch-new-tab"
+wait_for_keyboard_hidden
+open_profile_menu "keyboard-switch-back"
+wait_for_ui_text "COMPOSER_BLURRED" "keyboard-old-tab-blurred"
+tap_node "$OUT/keyboard-switch-back-profile-menu.xml" text "COMPOSER_BLURRED"
+wait_for_ui_text "COMPOSER_BLURRED" "keyboard-old-tab-restored"
+wait_for_keyboard_hidden
 wait_for_ui_text "COMPOSER_IME_CLOSED_STABLE" "web-composer-ime-dismissed"
 
 # Keep the same page foregrounded for five minutes after the native IME closes.
@@ -904,8 +981,8 @@ assert_toolbar_visible "$OUT/keyboard-after-idle.png"
 open_profile_menu "keyboard-after"
 keyboard_tabs_after="$(grep -o 'content-desc="Close tab"' "$OUT/keyboard-after-profile-menu.xml" | wc -l)"
 adb shell input keyevent 4
-if [[ "$keyboard_tabs_after" != "$keyboard_tabs_before" ]]; then
-  echo "Focusing the page composer changed the tab count: before=$keyboard_tabs_before after=$keyboard_tabs_after"
+if (( keyboard_tabs_after != keyboard_tabs_before + 1 )); then
+  echo "The focused-page tab-switch test should add exactly one tab: before=$keyboard_tabs_before after=$keyboard_tabs_after"
   exit 1
 fi
 # The fixture never requests a popup. Any popup callback during composer focus
