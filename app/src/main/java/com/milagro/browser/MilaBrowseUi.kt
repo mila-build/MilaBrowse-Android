@@ -535,11 +535,13 @@ private fun ProfileTabsSheet(controller: BrowserController) {
     val activeProfile = controller.activeProfile ?: controller.profiles.firstOrNull()
     val profileTabs = activeProfile?.let { controller.tabsForProfile(it.id) }.orEmpty()
     val canManageProfiles = !controller.privateMode && controller.profileIsolationAvailable
+    val previewRows = (profileTabs.size + 2) / 2
+    val previewGridHeight = (220.dp * previewRows + 10.dp * (previewRows - 1))
+        .coerceAtMost(450.dp)
 
     Column(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 360.dp, max = 620.dp)
             .padding(horizontal = 16.dp)
     ) {
         Row(
@@ -620,7 +622,7 @@ private fun ProfileTabsSheet(controller: BrowserController) {
         Spacer(Modifier.height(12.dp))
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = Modifier.fillMaxWidth().height(previewGridHeight),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
