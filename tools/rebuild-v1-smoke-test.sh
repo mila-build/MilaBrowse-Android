@@ -213,6 +213,23 @@ print(f"{label}: exactly one focused editor.")
 PY
 }
 
+assert_no_focused_editor() {
+  local xml="$1" label="$2"
+  python3 - "$xml" "$label" <<'PY'
+import sys, xml.etree.ElementTree as ET
+path, label = sys.argv[1], sys.argv[2]
+root = ET.parse(path).getroot()
+focused = [
+    node for node in root.iter("node")
+    if node.attrib.get("focused") == "true"
+    and node.attrib.get("class") == "android.widget.EditText"
+]
+if focused:
+    raise SystemExit(f"{label}: expected no focused editor, found {len(focused)}")
+print(f"{label}: no native editor retains focus.")
+PY
+}
+
 assert_not_black_screen() {
   local image="$1" label="$2"
   python3 - "$image" "$label" <<'PY'
@@ -784,6 +801,20 @@ center="$(find_center "$OUT/home.xml" text "Search or enter address")"
 read -r sx sy <<< "$center"
 adb shell input tap "$sx" "$sy"
 wait_for_keyboard_visible
+dump_ui "/sdcard/mila-newtab-search-focused.xml" "$OUT/newtab-search-focused.xml"
+assert_single_focused_editor "$OUT/newtab-search-focused.xml" "New Tab search field"
+
+# Compose-owned New Tab input -> Profiles sheet must close the IME and release
+# the native TextField before the modal sheet appears.
+open_profile_menu "newtab-compose-focus"
+wait_for_keyboard_hidden
+assert_no_focused_editor "$OUT/newtab-compose-focus-profile-menu.xml" "Profiles opened from New Tab search"
+grep -Fq 'text="Profiles"' "$OUT/newtab-compose-focus-profile-menu.xml"
+adb shell input keyevent 4
+wait_for_ui_text "Search or enter address" "newtab-after-compose-focus"
+dump_ui "/sdcard/mila-newtab-after-compose-focus.xml" "$OUT/newtab-after-compose-focus.xml"
+assert_no_focused_editor "$OUT/newtab-after-compose-focus.xml" "New Tab after closing Profiles"
+
 search_url='http://127.0.0.1:8765/search-target.html'
 # The clean API 29 emulator's bundled Gboard performs a one-time language-model
 # unpack on its first activation. Its log showed a 2.5s InputConnection event
