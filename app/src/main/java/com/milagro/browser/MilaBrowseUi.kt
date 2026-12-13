@@ -1274,6 +1274,11 @@ private fun DownloadsScreen(controller: BrowserController) {
 
 @Composable
 private fun BrowserMenuSheet(controller: BrowserController) {
+    // Register Back handling inside the active sheet content so it wins over
+    // the host-level handler on API 29's predictive/back dispatcher.
+    BackHandler(enabled = controller.sheet == MilaSheet.PROFILE_TOOLS) {
+        controller.sheet = MilaSheet.PROFILE_TABS
+    }
     val toolCount = if (controller.privateMode) 7 else 9
     val toolRows = (toolCount + 3) / 4
     val toolsGridHeight = (100.dp * toolRows + 4.dp * (toolRows - 1)).coerceAtMost(320.dp)
