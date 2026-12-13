@@ -612,14 +612,11 @@ display_width="${display_size%x*}"
 display_height="${display_size#*x}"
 
 # The Tools grid is a second state of the shared Profiles bottom sheet.
-# Read the live Back-to-profiles row position from the accessibility tree and
-# calculate the actual drag-handle center. A fixed percentage can land above
-# this shorter sheet on API 35 and touch only the dimmed scrim.
-tools_handle_y="$(python3 - "$OUT/browser-tools-actions.xml" "$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\r')" <<'PY'
+# The scrim's lower edge is the exact top edge of the visible sheet. Use it
+# to calculate the center of MilaBrowseUi.kt's padded 4dp drag handle.
+tools_handle_y="$(python3 - "$OUT/browser-tools-actions.xml" "$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\r')" "$display_height" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
-# Android exposes the dimmed scrim as the area above the bottom sheet.
-# Its lower edge is the exact top edge of the visible sheet.
 scrim=next((n for n in root.iter("node") if n.attrib.get("content-desc")=="Close sheet"),None)
 if scrim is None:
     raise SystemExit("The visible Tools sheet has no Close sheet scrim boundary.")
@@ -628,14 +625,14 @@ if len(bounds)!=4:
     raise SystemExit("Could not read the bottom-sheet top boundary.")
 sheet_top=bounds[3]
 density=float(sys.argv[2]) if len(sys.argv)>2 and sys.argv[2] else 160.0
-# MilaBrowseUi.kt places the 4dp handle after 10dp top padding;
-# its center is therefore 12dp below the sheet top.
+screen_height=int(sys.argv[3])
+# Drag handle uses 10dp top padding plus half of its 4dp height.
 handle_y=sheet_top + round(12 * density / 160)
-if not 0 < handle_y < 0.8 * 1920:
+if not 0 < handle_y < screen_height * 0.8:
     raise SystemExit(f"Calculated drag handle is outside the expected sheet region: {handle_y}")
 print(handle_y)
 PY
-)""
+)"
 if [[ -z "$tools_handle_y" ]]; then
   echo "Could not determine the Tools sheet drag-handle position."
   exit 1
