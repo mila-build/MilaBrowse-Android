@@ -580,9 +580,8 @@ for menu_label in "New tab" "Tabs" "Bookmarks" "History" "Downloads" "Find in pa
 done
 # System Back from More Tools returns to Profiles; a second Back closes the hub.
 adb shell input keyevent 4
-sleep 0.5
-dump_ui "/data/local/tmp/mila-profiles-after-tools-back.xml" "$OUT/profiles-after-tools-back.xml"
-grep -q 'Profiles' "$OUT/profiles-after-tools-back.xml"
+wait_for_ui_text "Profiles" "profiles-after-tools-back"
+cp "$OUT/wait-profiles-after-tools-back.xml" "$OUT/profiles-after-tools-back.xml"
 adb shell input keyevent 4
 sleep 1
 dump_ui "/data/local/tmp/mila-home-after-browser-tools.xml" "$OUT/home-after-browser-tools.xml"
@@ -766,6 +765,10 @@ grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
   echo "Switching back to a tab recreated its WebView or reloaded its document."
   exit 1
 }
+if ! grep -Eq 'TAB_BACKGROUND_TICK_[1-9][0-9]*' "$OUT/tab-live-restored.xml"; then
+  echo "The inactive tab did not continue running its background page timer."
+  exit 1
+fi
 open_tabs_from_toolbar "tabs-final"
 cp "$OUT/tabs-final-tabs.xml" "$OUT/tabs-1.xml"
 adb shell input keyevent 4
