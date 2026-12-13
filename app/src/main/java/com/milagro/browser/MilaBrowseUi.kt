@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -106,6 +105,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -238,10 +238,10 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
         ) {
-            // Native layout owns one safe viewport for all browser pages, including
-            // older WebView providers that predate IME visual-viewport support. Each
-            // WebView receives the already-handled insets zeroed in obtainWebView(),
-            // so Chromium cannot apply a second keyboard/system-bar offset.
+            // The root always handles system bars and cutouts. For WebView M139+
+            // the page handles IME visual-viewport resizing itself; older providers
+            // use the native safeDrawing fallback. The shared host forwards only
+            // insets that have not already been handled by this native layout.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -252,7 +252,17 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 BrowserScreen(controller)
                 if (controller.screen != MilaScreen.BROWSER) {
                     Surface(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            // These destinations contain native Compose editors, so
+                            // they need IME padding even when WebView owns page resizing.
+                            .then(
+                                if (controller.webViewUsesNativeImeViewport) {
+                                    Modifier.windowInsetsPadding(WindowInsets.ime)
+                                } else {
+                                    Modifier
+                                }
+                            ),
                         color = scheme.background
                     ) {
                         when (controller.screen) {
