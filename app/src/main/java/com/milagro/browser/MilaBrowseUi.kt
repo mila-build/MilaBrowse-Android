@@ -589,7 +589,14 @@ private fun SearchField(
     modifier: Modifier = Modifier
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val textState = rememberTextFieldState()
+    val submitSearch = {
+        val query = textState.text.toString()
+        if (query.isNotBlank()) onSubmit(query)
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+    }
     LaunchedEffect(resetKey) { textState.clearText() }
     Surface(
         modifier = modifier.height(56.dp),
@@ -610,10 +617,7 @@ private fun SearchField(
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                onKeyboardAction = {
-                    onSubmit(textState.text.toString())
-                    keyboard?.hide()
-                },
+                onKeyboardAction = { submitSearch() },
                 decorator = { innerTextField ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (textState.text.isEmpty()) Text(placeholder, color = MilaMuted, fontSize = 14.sp)
@@ -622,10 +626,7 @@ private fun SearchField(
                 }
             )
             IconButton(
-                onClick = {
-                    onSubmit(textState.text.toString())
-                    keyboard?.hide()
-                }
+                onClick = { submitSearch() }
             ) {
                 Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary)
             }
@@ -649,65 +650,6 @@ private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
         }
         Spacer(Modifier.height(5.dp))
         Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground)
-    }
-}
-
-@Composable
-private fun TabsScreen(controller: BrowserController) {
-    val visibleTabs = controller.tabsForCurrentProfile()
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Tabs", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                Text("${visibleTabs.size} open", fontSize = 12.sp, color = MilaMuted)
-            }
-            IconButton(onClick = { controller.createTab() }) {
-                Icon(Icons.Default.Add, "New tab")
-            }
-            IconButton(onClick = { controller.navigateToScreen(MilaScreen.BROWSER) }) {
-                Icon(Icons.Default.Close, "Done")
-            }
-        }
-        if (controller.privateMode) {
-            Surface(
-                color = Color(0xFFEDE7FA),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-            ) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.VisibilityOff, null, tint = Color(0xFF6552A2))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Private tabs", color = Color(0xFF493B76), modifier = Modifier.weight(1f))
-                    TextButton(onClick = { controller.exitPrivateMode() }) { Text("Close private mode") }
-                }
-            }
-        }
-        if (visibleTabs.isEmpty()) {
-            EmptyState("No tabs", "Open a new tab to start browsing", Icons.Default.Tab) {
-                controller.createTab()
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 22.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                gridItems(visibleTabs, key = { it.id }) { tab ->
-                    TabPreviewCard(
-                        tab = tab,
-                        showPreview = controller.showTabPreviews,
-                        onClick = { controller.selectTab(tab.id) },
-                        onClose = { controller.requestCloseTab(tab.id) }
-                    )
-                }
-                item { AddTabCard(onClick = { controller.createTab() }) }
-            }
-        }
     }
 }
 
