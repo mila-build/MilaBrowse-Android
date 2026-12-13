@@ -958,16 +958,28 @@ wait_for_ui_text "COMPOSER_BLURRED" "keyboard-old-tab-restored"
 wait_for_keyboard_hidden
 wait_for_ui_text "COMPOSER_IME_CLOSED_STABLE" "web-composer-ime-dismissed"
 
-# Confirm the shared host receives both IME transitions and forwards zero
-# keyboard insets to all WebViews. Individual tab listeners are forbidden.
+# Confirm the single shared host owns the inset bridge. Legacy providers use
+# native resize + zeroed IME insets; M139+ providers receive IME insets directly.
 adb logcat -d -s MilaBrowseInsets:D > "$OUT/ime-viewport-ownership.log" 2>&1 || true
-if ! grep -Fq "host imeVisible=true" "$OUT/ime-viewport-ownership.log"; then
-  echo "The shared WebView host did not record the IME show transition."
+if ! grep -Fq "host strategy=" "$OUT/ime-viewport-ownership.log"; then
+  echo "The shared WebView host did not record an inset ownership strategy."
   cat "$OUT/ime-viewport-ownership.log"
   exit 1
 fi
-if ! grep -Fq "imeDelivered=0px" "$OUT/ime-viewport-ownership.log"; then
-  echo "The shared WebView host did not clear parent-owned IME insets for its children."
+if grep -Fq "strategy=native-fallback" "$OUT/ime-viewport-ownership.log"; then
+  if ! grep -E "imeVisible=true .*imeReceived=[1-9][0-9]*px .*imeDelivered=0px" "$OUT/ime-viewport-ownership.log"; then
+    echo "The legacy native fallback did not receive and zero the live IME inset."
+    cat "$OUT/ime-viewport-ownership.log"
+    exit 1
+  fi
+elif grep -Fq "strategy=webview" "$OUT/ime-viewport-ownership.log"; then
+  if ! grep -E "imeVisible=true .*imeReceived=[1-9][0-9]*px .*imeDelivered=[1-9][0-9]*px" "$OUT/ime-viewport-ownership.log"; then
+    echo "The modern WebView path did not forward the live IME inset to Chromium."
+    cat "$OUT/ime-viewport-ownership.log"
+    exit 1
+  fi
+else
+  echo "The installed WebView version was not assigned a known IME strategy."
   cat "$OUT/ime-viewport-ownership.log"
   exit 1
 fi
