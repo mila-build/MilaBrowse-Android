@@ -1290,73 +1290,116 @@ private fun BrowserMenuSheet(controller: BrowserController) {
         controller.sheet = MilaSheet.PROFILES
     }
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp).padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+        Modifier
+            .fillMaxWidth()
+            .heightIn(max = 330.dp)
+            .padding(horizontal = 14.dp)
+            .padding(bottom = 18.dp)
     ) {
-        if (controller.sheet == MilaSheet.PROFILE_TOOLS) {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { controller.sheet = MilaSheet.PROFILES }) {
-                    Icon(Icons.Default.ArrowBack, "Back to profiles")
+        Row(
+            modifier = Modifier.fillMaxWidth().height(44.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { controller.sheet = MilaSheet.PROFILES }) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to profiles")
+            }
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(4),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 270.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 6.dp)
+        ) {
+            item(key = "tool-new-tab") {
+                ToolIconAction("New tab", Icons.Default.Add) {
+                    controller.sheet = MilaSheet.NONE
+                    controller.createTab()
                 }
-                Text(
-                    "Tools",
-                    modifier = Modifier.weight(1f),
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
             }
-        } else {
-            Text("Tools", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-        }
-        SettingAction("New tab", null, Icons.Default.Add) {
-            controller.sheet = MilaSheet.NONE
-            controller.createTab()
-        }
-        SettingAction("Tabs", null, Icons.Default.Tab) {
-            controller.sheet = MilaSheet.PROFILES
-        }
-        if (!controller.privateMode) {
-            SettingAction("Bookmarks", null, Icons.Default.Bookmark) {
-                controller.sheet = MilaSheet.NONE
-                controller.navigateToScreen(MilaScreen.BOOKMARKS)
+            if (!controller.privateMode) {
+                item(key = "tool-bookmarks") {
+                    ToolIconAction("Bookmarks", Icons.Default.Bookmark) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.navigateToScreen(MilaScreen.BOOKMARKS)
+                    }
+                }
+                item(key = "tool-history") {
+                    ToolIconAction("History", Icons.Default.History) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.navigateToScreen(MilaScreen.HISTORY)
+                    }
+                }
             }
-            SettingAction("History", null, Icons.Default.History) {
-                controller.sheet = MilaSheet.NONE
-                controller.navigateToScreen(MilaScreen.HISTORY)
+            item(key = "tool-downloads") {
+                ToolIconAction("Downloads", Icons.Default.Download) {
+                    controller.sheet = MilaSheet.NONE
+                    controller.navigateToScreen(MilaScreen.DOWNLOADS)
+                }
+            }
+            item(key = "tool-scripts") {
+                ToolIconAction("User scripts", Icons.Default.Code) {
+                    controller.sheet = MilaSheet.NONE
+                    controller.navigateToScreen(MilaScreen.SCRIPTS)
+                }
+            }
+            item(key = "tool-find") {
+                ToolIconAction("Find in page", Icons.Default.FindInPage) {
+                    controller.sheet = MilaSheet.FIND_IN_PAGE
+                }
+            }
+            item(key = "tool-site-info") {
+                ToolIconAction("Site information", Icons.Default.Security) {
+                    controller.openSiteInformation()
+                }
+            }
+            if (controller.privateMode) {
+                item(key = "tool-close-private") {
+                    ToolIconAction("Close private mode", Icons.Default.VisibilityOff) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.exitPrivateMode()
+                    }
+                }
+            } else {
+                item(key = "tool-private") {
+                    ToolIconAction("Private browsing", Icons.Default.VisibilityOff) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.openPrivateMode()
+                    }
+                }
+            }
+            item(key = "tool-settings") {
+                ToolIconAction("Settings", Icons.Default.Settings) {
+                    controller.sheet = MilaSheet.NONE
+                    controller.navigateToScreen(MilaScreen.SETTINGS)
+                }
             }
         }
-        SettingAction("Downloads", null, Icons.Default.Download) {
-            controller.sheet = MilaSheet.NONE
-            controller.navigateToScreen(MilaScreen.DOWNLOADS)
-        }
-        SettingAction("User scripts", null, Icons.Default.Code) {
-            controller.sheet = MilaSheet.NONE
-            controller.navigateToScreen(MilaScreen.SCRIPTS)
-        }
-        SettingAction("Find in page", null, Icons.Default.FindInPage) {
-            controller.sheet = MilaSheet.FIND_IN_PAGE
-        }
-        SettingAction("Site information", null, Icons.Default.Security) {
-            controller.openSiteInformation()
-        }
-        if (controller.privateMode) {
-            SettingAction("Close private mode", null, Icons.Default.VisibilityOff) {
-                controller.sheet = MilaSheet.NONE
-                controller.exitPrivateMode()
-            }
-        } else {
-            SettingAction("Private browsing", null, Icons.Default.VisibilityOff) {
-                controller.sheet = MilaSheet.NONE
-                controller.openPrivateMode()
-            }
-        }
-        SettingAction("Settings", null, Icons.Default.Settings) {
-            controller.sheet = MilaSheet.NONE
-            controller.navigateToScreen(MilaScreen.SETTINGS)
+    }
+}
+
+@Composable
+private fun ToolIconAction(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit
+) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .semantics { contentDescription = label },
+        shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(27.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
