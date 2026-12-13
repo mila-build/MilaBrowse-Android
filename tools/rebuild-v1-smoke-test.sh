@@ -385,6 +385,82 @@ tap_node() {
   adb shell input tap "$x" "$y"
 }
 
+tap_webview_editable() {
+  local xml="$1"
+  local center
+  # Scope the editable lookup to the WebView subtree. A global class lookup
+  # picks Mila's address EditText before it reaches the page's contenteditable.
+  center="$(python3 - "$xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+webviews = [node for node in root.iter("node")
+            if node.attrib.get("class") == "android.webkit.WebView"]
+for webview in webviews:
+    editors = [node for node in webview.iter("node")
+               if node.attrib.get("class") == "android.widget.EditText"]
+    if not editors:
+        continue
+    if len(editors) > 1:
+        named = [node for node in editors
+                 if node.attrib.get("resource-id", "").endswith("/composer")
+                 or node.attrib.get("resource-id") == "composer"
+                 or node.attrib.get("hint") == "Message composer"
+                 or node.attrib.get("content-desc") == "Message composer"]
+        if len(named) == 1:
+            editors = named
+        else:
+            raise SystemExit(
+                f"Expected one in-page editor, found {len(editors)} in the WebView"
+            )
+    editor = editors[0]
+    match = re.search(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",
+                      editor.attrib.get("bounds", ""))
+    if not match:
+        raise SystemExit("The WebView editor has no usable screen bounds")
+    left, top, right, bottom = map(int, match.groups())
+    if right <= left or bottom <= top:
+        raise SystemExit("The WebView editor has empty screen bounds")
+    print((left + right) // 2, (top + bottom) // 2)
+    raise SystemExit(0)
+raise SystemExit("No android.widget.EditText was found inside the WebView")
+PY
+)"
+  read -r x y <<< "$center"
+  echo "Tapping the in-page WebView editor at $x,$y."
+  adb shell input tap "$x" "$y"
+}
+
+wait_for_composer_in_viewport() {
+  local xml="$OUT/wait-web-composer-visible.xml"
+  for attempt in $(seq 1 30); do
+    dump_ui "/sdcard/mila-web-composer-visible.xml" "$xml"
+    if grep -Fq "COMPOSER_IN_VIEWPORT" "$xml"; then
+      echo "WebView composer is visible inside the visual viewport."
+      return 0
+    fi
+    sleep 1
+  done
+  echo "WebView composer did not become fully visible while focused."
+  python3 - "$xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+for node in root.iter("node"):
+    text = node.attrib.get("text", "")
+    if text.startswith("visual=") or "COMPOSER_" in text:
+        print("Viewport evidence:", text)
+    if node.attrib.get("class") == "android.webkit.WebView":
+        print("WebView bounds:", node.attrib.get("bounds", ""))
+    if node.attrib.get("class") == "android.widget.EditText":
+        print("Native editor:", {
+            "text": node.attrib.get("text", ""),
+            "resource_id": node.attrib.get("resource-id", ""),
+            "focused": node.attrib.get("focused", ""),
+            "bounds": node.attrib.get("bounds", ""),
+        })
+PY
+  return 1
+}
+
 # Do not use "am start -W" for cold launches: Android may report
 # "Status: timeout" while the activity is still starting. Launch immediately,
 # then verify the foreground activity and rendered UI with bounded polling.
@@ -968,9 +1044,9 @@ sleep 1
 # but newer providers may omit its HTML id from resource-id. Its class is unique
 # on this page, so use the native accessibility class across API levels.
 dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
-tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
+tap_webview_editable "$OUT/keyboard-editor.xml"
 wait_for_keyboard_visible 6500
-wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
+wait_for_composer_in_viewport
 dump_ui /sdcard/mila-web-composer-visible.xml "$OUT/web-composer-visible.xml"
 assert_single_focused_editor "$OUT/web-composer-visible.xml" "WebView rich composer"
 python3 - "$OUT/web-composer-visible.xml" <<'PY'
