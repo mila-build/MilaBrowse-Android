@@ -773,7 +773,6 @@ private fun AddTabCard(onClick: () -> Unit) {
 }
 
 @Composable
-@Composable
 private fun ProfileEditorSheet(controller: BrowserController) {
     BackHandler(enabled = controller.sheet == MilaSheet.PROFILE_EDITOR) {
         controller.cancelProfileEditor()
