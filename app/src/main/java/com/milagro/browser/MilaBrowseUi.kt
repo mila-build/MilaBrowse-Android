@@ -571,11 +571,12 @@ private fun AddressToolbar(controller: BrowserController) {
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
                             .heightIn(min = if (compactToolbar) 32.dp else 40.dp)
                             .clickable {
-                                // Prevent the website's focused input from remaining active beside
-                                // the Compose address editor.
-                                controller.clearActiveWebViewFocus()
-                                queryState.setTextAndPlaceCursorAtEnd(tab.url)
-                                editingAddress = true
+                                // Wait for the website editor's DOM blur before creating
+                                // the native address-field InputConnection.
+                                controller.clearActiveWebViewFocus {
+                                    queryState.setTextAndPlaceCursorAtEnd(tab.url)
+                                    editingAddress = true
+                                }
                             },
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 14.sp,
