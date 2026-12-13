@@ -76,9 +76,6 @@ class BrowserController(
     // One latest pending initial/navigation load per tab. Older attach callbacks
     // must not replay stale URLs or duplicate the same first navigation.
     private val pendingWebViewLoads = mutableMapOf<String, Pair<WebView, String>>()
-    // All native/UI focus changes share one serialized WebView handoff queue.
-    // This prevents overlapping evaluateJavascript blur callbacks from opening
-    // multiple editors or modal surfaces against the same InputConnection.
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // Private downloads never enter Android DownloadManager or the normal profile queue.
     // They exist only in this :private process and in its app-private cache directory.
@@ -815,8 +812,7 @@ class BrowserController(
             lastBoundTabSignature == tabSignature
         ) return
         if (boundWebViewHost !== host) {
-            // Every live tab shares one FrameLayout. Sanitize platform insets once
-            // at this boundary rather than installing competing listeners on each page.
+            // All live tabs share one stable host. Android owns window resizing.
             boundWebViewHost = host
         }
         lastBoundSelectedTabId = selectedTabId
@@ -2224,12 +2220,11 @@ class BrowserController(
 
     fun openBrowserMenu() {
         val target = if (sheet == MilaSheet.PROFILES) MilaSheet.PROFILE_TOOLS else MilaSheet.BROWSER_MENU
-                sheet = target
+        sheet = target
     }
 
     fun openProfiles() {
-        // Wait for the page editor's DOM blur before the modal sheet takes over.
-                sheet = MilaSheet.PROFILES
+        sheet = MilaSheet.PROFILES
     }
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
