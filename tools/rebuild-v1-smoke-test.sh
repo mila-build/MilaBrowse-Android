@@ -159,7 +159,7 @@ wait_for_keyboard_visible() {
   # from the next, warm activation, which retains the strict five-second threshold.
   for attempt in $(seq 1 80); do
     state="$(adb shell dumpsys input_method 2>/dev/null || true)"
-    if grep -Eiq 'mInputShown=true|mShowRequested=true|mShowInputRequested=true|isInputViewShown=true' <<< "$state"; then
+    if grep -Eiq 'mInputShown=true|mShowRequested=true|mShowInputRequested=true' <<< "$state"; then
       ended="$(monotonic_ms)"
       elapsed=$((ended - started))
       if (( elapsed < 0 )); then
@@ -184,7 +184,7 @@ wait_for_keyboard_hidden() {
   local state=""
   for attempt in $(seq 1 80); do
     state="$(adb shell dumpsys input_method 2>/dev/null || true)"
-    if ! grep -Eiq 'mInputShown=true|mShowRequested=true|mShowInputRequested=true|isInputViewShown=true' <<< "$state"; then
+    if ! grep -Eiq 'mInputShown=true|mShowRequested=true|mShowInputRequested=true' <<< "$state"; then
       echo "Software keyboard is fully hidden."
       return 0
     fi
