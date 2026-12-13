@@ -1467,7 +1467,10 @@ private fun ProfilesSheet(controller: BrowserController) {
                 )
             }
             item(key = "new-tab") {
-                AddTabCard(onClick = { controller.createTab(profileId = controller.activeProfileId) })
+                AddTabCard(onClick = {
+                    controller.sheet = MilaSheet.NONE
+                    controller.createTab(profileId = controller.activeProfileId)
+                })
             }
         }
     }
