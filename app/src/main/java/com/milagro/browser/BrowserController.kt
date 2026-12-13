@@ -199,8 +199,6 @@ class BrowserController(
         }
     }
 
-    fun tabsForCurrentProfile(): List<BrowserTab> = tabsForProfile(activeProfileId)
-
     fun tabsForProfile(profileId: String): List<BrowserTab> =
         tabs.filter { it.profileId == profileId && it.isPrivate == privateMode }
 
@@ -1851,8 +1849,6 @@ class BrowserController(
         persistSetting("toolbarShowProfile", true)
         persistSetting("toolbarShowMenu", true)
     }
-
-    fun openBrowserMenu() { openProfileTools() }
 
     /**
      * Older Chromium WebView providers do not consistently resize the visual viewport
