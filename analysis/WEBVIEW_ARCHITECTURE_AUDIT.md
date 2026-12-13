@@ -49,6 +49,9 @@ JADX completed with errors (exit code 3; 241 reported errors), so reconstructed 
 
 - Compose owns the browser shell, address toolbar, native New Tab page, profile sheet and settings/tool surfaces.
 - One stable AndroidView/FrameLayout hosts all current WebViews, avoiding a separate WebView host for popup tabs.
+- Profiles, Profile Tools, site info, permissions, find, close-tab confirmation and choice sheets use one `ModalBottomSheet` host and one `SharedSheetContent` dispatcher.
+- Back is owned by `BrowserController.handleBack()` for sheet and screen transitions. Address editing keeps one narrowly scoped local handler only to dismiss its active keyboard/editor; duplicate Profile Tools and Profile Editor handlers were removed.
+- Dismissing the Tools grid returns to Profiles, matching the central Back action. Dismissing Profiles closes the overlay. The emulator acceptance script opens Tools, swipes it down, verifies Profiles remains visible, and reopens Tools.
 - Activity window configuration owns edge-to-edge and `adjustResize`; the Compose root owns one native safe-area/IME resize; `obtainWebView()` removes those already-handled insets before they reach each Chromium surface.
 - The identified defect was allowing the IME to be applied both to the Compose host and independently by WebView. The new inset boundary makes the parent the single owner and applies the same listener to normal tabs and popup tabs through the common WebView factory.
 
@@ -65,8 +68,8 @@ The audit did not replace functioning tabs, profile stores, permission flows or 
 
 ## 9. APK decompilation evidence
 
-The v0.46.0 release APK is checked by SHA-256 before analysis. The accompanying CI forensic workflow uses Apktool to decode the manifest/resources/smali and JADX to reconstruct Java-like source from every DEX file, then searches for IME, viewport, delayed callbacks, JavaScript injection, WebView and popup hooks. Decompiled Java is not original Kotlin source; conclusions are checked against the maintained Gradle/Kotlin source tree.
+The v0.46.0 signed release APK is checked by SHA-256 before analysis. CI uses Apktool to decode its manifest/resources/smali and JADX to reconstruct Java-like source from every DEX file, then searches for IME, viewport, delayed callbacks, JavaScript injection, WebView and popup hooks. A second CI job independently assembles the PR's v0.47.0 unsigned release candidate, validates package/version and ZIP integrity, then decodes its manifest/resources/all DEX files and uploads the complete smali/JADX evidence with a candidate-specific symbol report. Decompiled Java is not original Kotlin source; conclusions are checked against the maintained Gradle/Kotlin source tree.
 
 ## 10. Regression acceptance
 
-The Android emulator test opens a real in-page contenteditable composer, verifies it is visible while the Android keyboard is open, types into it, dismisses the IME, verifies the viewport returns to its original size, then keeps the same page foregrounded for five minutes. A later viewport jump or failure to reach the five-minute stable marker fails the test. The same test suite continues checking page rendering, tabs, profiles, user scripts, pop-ups and navigation on API 29 and API 35.
+The Android emulator test opens a real in-page contenteditable composer, verifies it is visible while the Android keyboard is open, types into it, dismisses the IME, verifies the viewport returns to its original size, then keeps the same page foregrounded for five minutes. A later viewport jump or failure to reach the five-minute stable marker fails the test. The suite also verifies live tab documents remain alive while inactive, two-column profile tabs, separate Settings/Customizations, palette and toolbar preference persistence including full reset, bookmarking, user scripts, popup-to-tab routing, and the Profiles → Tools → swipe-dismiss → Profiles transition on API 29 and API 35.
