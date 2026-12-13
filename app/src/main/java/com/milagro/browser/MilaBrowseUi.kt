@@ -584,10 +584,10 @@ private fun ProfileTabsSheet(controller: BrowserController) {
                         .clip(RoundedCornerShape(22.dp))
                         .clickable(enabled = enabled) { controller.switchProfile(profile.id) },
                     shape = RoundedCornerShape(22.dp),
-                    color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                    color = accent.copy(alpha = if (selected) 0.18f else 0.075f),
                     border = androidx.compose.foundation.BorderStroke(
                         if (selected) 1.5.dp else 1.dp,
-                        if (selected) accent else MilaStroke
+                        accent.copy(alpha = if (selected) 0.95f else 0.34f)
                     )
                 ) {
                     Row(
