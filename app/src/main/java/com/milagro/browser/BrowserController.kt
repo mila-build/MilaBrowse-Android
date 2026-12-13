@@ -220,12 +220,6 @@ class BrowserController(
     fun downloadsForApp(): List<MilaDownload> = appWideDownloads(downloads)
 
     fun navigateToScreen(target: MilaScreen) {
-        if (target == MilaScreen.TABS) {
-            // Tabs belong to the Profiles popup; never open a separate full-screen grid.
-            screen = MilaScreen.BROWSER
-            sheet = MilaSheet.PROFILES
-            return
-        }
         screen = target
         if (target == MilaScreen.DOWNLOADS) refreshDownloadsFromSystem()
         if (target == MilaScreen.BROWSER) {
