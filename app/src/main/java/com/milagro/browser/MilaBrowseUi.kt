@@ -307,6 +307,7 @@ private fun BrowserScreen(controller: BrowserController) {
     val tab = controller.activeTab
     val isNewTab = tab == null || (tab.url == "about:blank" && !tab.isPopup)
     val isBrowserScreen = controller.screen == MilaScreen.BROWSER
+    val isSheetOpen = controller.sheet != MilaSheet.NONE
     val openTabs = controller.tabs.toList()
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -348,10 +349,14 @@ private fun BrowserScreen(controller: BrowserController) {
                     }
                 },
                 update = { host ->
-                    // Keep every child attached, but let Compose overlays/new-tab
-                    // content draw above the WebView surface when the browser is not
-                    // the active full-screen destination.
-                    host.alpha = if (!isNewTab && isBrowserScreen) 1f else 0f
+                    // Only the foreground browser page is VISIBLE. Android clears
+                    // focus and its InputConnection automatically when this native view
+                    // becomes INVISIBLE; all WebViews stay attached and retain page state.
+                    host.visibility = if (!isNewTab && isBrowserScreen && !isSheetOpen) {
+                        android.view.View.VISIBLE
+                    } else {
+                        android.view.View.INVISIBLE
+                    }
                     controller.bindWebViewHost(host, tab?.id.orEmpty(), openTabs)
                 }
             )
