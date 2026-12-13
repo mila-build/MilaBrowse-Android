@@ -386,7 +386,6 @@ class BrowserController(
         activeTabIdsByProfile[tab.profileId] = tab.id
         screen = MilaScreen.BROWSER
         if (sheet == MilaSheet.PROFILES) sheet = MilaSheet.NONE
-        addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
         if (!privateMode) persistTabs()
     }
 
@@ -465,7 +464,6 @@ class BrowserController(
         } else {
             createTabInternal(profileId, "about:blank", false, webNameFor(profileId))
         }
-        addressText = activeTab?.url?.takeUnless { it == "about:blank" }.orEmpty()
         // The profile sheet stays open. The selected WebView changes in-place; its
         // document, form state, scroll position and renderer are not recreated.
         persistTabs()
