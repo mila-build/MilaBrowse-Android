@@ -1509,18 +1509,22 @@ class BrowserController(
         cancelFileChooserForTab()
         fileChooserCallback = callback
         fileChooserTabId = tabId
-        return try {
-            openFilePicker(params.createIntent())
-            true
-        } catch (_: Throwable) {
-            if (fileChooserCallback === callback) {
-                fileChooserCallback = null
-                fileChooserTabId = null
+        // The system picker takes ownership of the activity window. Release the
+        // website's editor/InputConnection first, then launch it from that callback.
+        clearActiveWebViewFocus {
+            try {
+                openFilePicker(params.createIntent())
+            } catch (_: Throwable) {
+                if (fileChooserCallback === callback) {
+                    fileChooserCallback = null
+                    fileChooserTabId = null
+                }
+                runCatching { callback.onReceiveValue(null) }
+                toastText = "Android couldn't open the file picker"
             }
-            runCatching { callback.onReceiveValue(null) }
-            toastText = "Android couldn't open the file picker"
-            false
         }
+        // The callback remains pending until Android returns a picker result.
+        return true
     }
 
     fun onFilePickerResult(resultCode: Int, data: Intent?) {
