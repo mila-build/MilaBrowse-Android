@@ -245,6 +245,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.systemBars)
+                    // Apply the Android-provided IME inset once at the browser viewport
+                    // boundary. No keyboard controller, custom IME, or WebView inset hook.
+                    .windowInsetsPadding(WindowInsets.ime)
             ) {
                 BrowserScreen(controller)
                 if (controller.screen != MilaScreen.BROWSER) {
