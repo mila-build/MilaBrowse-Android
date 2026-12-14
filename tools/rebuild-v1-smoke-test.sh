@@ -1686,12 +1686,12 @@ grep -q 'PrivateBrowserActivity' <<< "$private_top"
 
 # Seed persistent web storage inside this Private session. Reuse the same
 # non-exported activity and navigate via the Private Tabs/New Tab UI.
-open_private_new_tab_url 'http://127.0.0.1:8765/storage-set.html' "private-session-seed" "PERSONAL_STORAGE_READY"
-open_private_new_tab_url 'http://127.0.0.1:8765/private-service-worker-register.html' "private-service-worker-register" "PRIVATE_SW_READY"
+open_private_new_tab_url 'http://127.0.0.1:8765/privatestorage.html' "private-session-seed" "PERSONAL_STORAGE_READY"
+open_private_new_tab_url 'http://127.0.0.1:8765/privateswregister.html' "private-service-worker-register" "PRIVATE_SW_READY"
 # A private download must be visible only in the private process queue and
 # stored only in the private cache directory. It must not alter DownloadManager.
 echo "Verify Private Mode downloads remain ephemeral and session-local"
-open_private_new_tab_url 'http://127.0.0.1:8765/download-target.html' "private-download-fixture" "DOWNLOAD_FIXTURE_READY"
+open_private_new_tab_url 'http://127.0.0.1:8765/privatedownload.html' "private-download-fixture" "DOWNLOAD_FIXTURE_READY"
 dump_ui /sdcard/mila-private-download-target.xml "$OUT/private-download-target.xml"
 tap_node "$OUT/private-download-target.xml" text "DOWNLOAD_FIXTURE"
 wait_for_ui_text "mila-download-test.txt" "private-download-created"
