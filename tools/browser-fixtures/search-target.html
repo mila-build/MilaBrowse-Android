@@ -23,6 +23,7 @@
   <h1>WEBSITE_CONTENT_RENDERED</h1>
   <p>Mila Browse local browser rendering acceptance page.</p>
   <button id="push-spa-route" type="button">Push SPA route</button>
+  <button id="replace-spa-route" type="button">Replace SPA route</button>
   <p id="spa-route-state" aria-live="polite">SPA_HISTORY_READY</p>
 </header>
 <section class="cards">
@@ -32,9 +33,14 @@
   <article class="card purple">No blank or black frame</article>
 </section>
 <script>
+  const routeState = document.getElementById("spa-route-state");
   document.getElementById("push-spa-route").addEventListener("click", () => {
     history.pushState({ route: "spa" }, document.title, "/spa-route-from-pushstate");
-    document.getElementById("spa-route-state").textContent = "SPA_ROUTE_UPDATED";
+    routeState.textContent = "SPA_PUSH_STATE_UPDATED";
+  });
+  document.getElementById("replace-spa-route").addEventListener("click", () => {
+    history.replaceState({ route: "spa-replaced" }, document.title, "/spa-route-from-replacestate");
+    routeState.textContent = "SPA_REPLACE_STATE_UPDATED";
   });
 </script>
 </body>
