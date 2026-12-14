@@ -121,6 +121,46 @@ internal fun shouldAllowPopupWindows(popupsEnabled: Boolean): Boolean = popupsEn
 internal fun shouldOpenWindowInNewTab(popupsEnabled: Boolean, isUserGesture: Boolean): Boolean =
     isUserGesture || popupsEnabled
 
+/**
+ * Resolve omnibox input as an explicit supported URI, a host address, or a search query.
+ * Single-word searches stay searches, while localhost/IP targets and host:port URLs remain
+ * directly reachable without forcing users to type a scheme.
+ */
+internal fun normalizeBrowserInput(input: String, searchEngine: String): String {
+    val value = input.trim()
+    if (value.isEmpty()) return ""
+
+    val schemeMatch = Regex("^([A-Za-z][A-Za-z0-9+.-]*):").find(value)
+    val scheme = schemeMatch?.groupValues?.get(1)?.lowercase()
+    if (scheme in setOf("http", "https", "about", "mailto", "tel", "sms", "geo", "market", "intent")) {
+        return value
+    }
+
+    val hasWhitespace = value.any(Char::isWhitespace)
+    if (!hasWhitespace) {
+        val candidate = runCatching { java.net.URI("https://$value") }.getOrNull()
+        val host = candidate?.host?.lowercase()
+        val hasPort = candidate?.port?.let { it in 1..65535 } == true
+        val isLocalHost = host == "localhost" || host?.endsWith(".localhost") == true
+        val isIpv4 = host?.matches(Regex("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$")) == true &&
+            host.split('.').all { it.toIntOrNull() in 0..255 }
+        val isDomain = !host.isNullOrBlank() && host.contains('.')
+        if (!host.isNullOrBlank() && (isDomain || hasPort || isLocalHost)) {
+            val schemePrefix = if (isLocalHost || isIpv4) "http://" else "https://"
+            return schemePrefix + value
+        }
+    }
+
+    val encodedQuery = java.net.URLEncoder.encode(value, "UTF-8")
+    val searchBase = when (searchEngine) {
+        "Bing" -> "https://www.bing.com/search?q="
+        "DuckDuckGo" -> "https://duckduckgo.com/?q="
+        "Brave" -> "https://search.brave.com/search?q="
+        else -> "https://www.google.com/search?q="
+    }
+    return searchBase + encodedQuery
+}
+
 internal fun paletteColorAt(index: Int): Int =
     milaPalettes[index.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
 
