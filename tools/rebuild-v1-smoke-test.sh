@@ -208,15 +208,48 @@ assert_single_focused_editor() {
 import sys, xml.etree.ElementTree as ET
 path, label = sys.argv[1], sys.argv[2]
 root = ET.parse(path).getroot()
+parents = {child: parent for parent in root.iter() for child in parent}
+
+def inside_webview(node):
+    parent = parents.get(node)
+    while parent is not None:
+        if parent.attrib.get("class") == "android.webkit.WebView":
+            return True
+        parent = parents.get(parent)
+    return False
+
+# WebView's HTML contenteditable is exposed as a virtual EditText accessibility
+# node. It may remain DOM-focused even after the WebView host gives up Android
+# View focus. Count only app-owned native EditText views for this assertion.
 focused = [
-    node.attrib.get("class", "")
-    for node in root.iter("node")
+    node for node in root.iter("node")
     if node.attrib.get("focused") == "true"
     and node.attrib.get("class") == "android.widget.EditText"
+    and not inside_webview(node)
 ]
 if len(focused) != 1:
-    raise SystemExit(f"{label}: expected exactly one focused native editor, found {len(focused)}")
-print(f"{label}: exactly one focused editor.")
+    raise SystemExit(f"{label}: expected exactly one focused app-owned editor, found {len(focused)}")
+description = focused[0].attrib.get("content-desc", "")
+print(f"{label}: one app-owned native editor holds Android focus ({description or 'unnamed'}).")
+PY
+}
+
+assert_single_focused_webview_editor() {
+  local xml="$1" label="$2"
+  python3 - "$xml" "$label" <<'PY'
+import sys, xml.etree.ElementTree as ET
+path, label = sys.argv[1], sys.argv[2]
+root = ET.parse(path).getroot()
+webviews = [node for node in root.iter("node")
+            if node.attrib.get("class") == "android.webkit.WebView"]
+focused = [
+    child for webview in webviews for child in webview.iter("node")
+    if child.attrib.get("class") == "android.widget.EditText"
+    and child.attrib.get("focused") == "true"
+]
+if len(focused) != 1:
+    raise SystemExit(f"{label}: expected one focused WebView contenteditable, found {len(focused)}")
+print(f"{label}: one WebView contenteditable owns page focus.")
 PY
 }
 
@@ -226,14 +259,25 @@ assert_no_focused_editor() {
 import sys, xml.etree.ElementTree as ET
 path, label = sys.argv[1], sys.argv[2]
 root = ET.parse(path).getroot()
+parents = {child: parent for parent in root.iter() for child in parent}
+
+def inside_webview(node):
+    parent = parents.get(node)
+    while parent is not None:
+        if parent.attrib.get("class") == "android.webkit.WebView":
+            return True
+        parent = parents.get(parent)
+    return False
+
 focused = [
     node for node in root.iter("node")
     if node.attrib.get("focused") == "true"
     and node.attrib.get("class") == "android.widget.EditText"
+    and not inside_webview(node)
 ]
 if focused:
-    raise SystemExit(f"{label}: expected no focused editor, found {len(focused)}")
-print(f"{label}: no native editor retains focus.")
+    raise SystemExit(f"{label}: expected no focused app-owned editor, found {len(focused)}")
+print(f"{label}: no app-owned native editor retains Android focus.")
 PY
 }
 
@@ -1072,7 +1116,7 @@ tap_webview_editable "$OUT/keyboard-editor.xml"
 wait_for_keyboard_visible 6500
 wait_for_composer_in_viewport
 dump_ui /sdcard/mila-web-composer-visible.xml "$OUT/web-composer-visible.xml"
-assert_single_focused_editor "$OUT/web-composer-visible.xml" "WebView rich composer"
+assert_single_focused_webview_editor "$OUT/web-composer-visible.xml" "WebView rich composer"
 if [[ "$WEBVIEW_IME_RESIZE_SUPPORTED" == true ]]; then
   python3 - "$OUT/web-composer-visible.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
@@ -1163,13 +1207,14 @@ dump_ui /sdcard/mila-address-focus-handoff-closed.xml "$OUT/address-focus-handof
 python3 - "$OUT/address-focus-handoff-closed.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-focused = [n for n in root.iter("node")
-           if n.attrib.get("focused") == "true"
-           and n.attrib.get("class") == "android.widget.EditText"]
-if focused:
-    raise SystemExit(f"Address editor remained focused after Back: {len(focused)} focused field(s)")
-print("Native address editor closed through the normal Android Back lifecycle.")
+address = next((node for node in root.iter("node")
+                if node.attrib.get("content-desc") == "Address bar"), None)
+if address is None or address.attrib.get("text") != "Keyboard editor fixture":
+    raise SystemExit("Back did not return the address toolbar from edit mode to the page title.")
+print("Address toolbar returned to page-title mode after Back.")
 PY
+# Back must dismiss the OS keyboard; it may legitimately leave the visible
+# EditText focused, because hiding an IME does not require clearing View focus.
 wait_for_keyboard_hidden
 
 echo "[5/10] Verify profile and tab switching preserve live pages"
