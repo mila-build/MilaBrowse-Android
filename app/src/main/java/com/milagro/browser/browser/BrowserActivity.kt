@@ -58,6 +58,16 @@ class BrowserActivity : ComponentActivity() {
         setContent { MilaBrowseApp(controller = browser, activity = this) }
     }
 
+    override fun onResume() {
+        super.onResume()
+        controller?.onActivityResumed()
+    }
+
+    override fun onPause() {
+        controller?.onActivityPaused()
+        super.onPause()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -258,6 +268,16 @@ class PrivateBrowserActivity : ComponentActivity() {
                 })
             }
         )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        controller?.onActivityResumed()
+    }
+
+    override fun onPause() {
+        controller?.onActivityPaused()
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
