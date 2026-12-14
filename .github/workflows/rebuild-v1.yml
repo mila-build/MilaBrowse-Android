@@ -74,7 +74,7 @@ jobs:
             echo "App-owned keyboard controllers, input-method calls, or custom inset handlers remain."
             exit 1
           fi
-          ime_inset_count="$(grep -Roh --include='*.kt' 'windowInsetsPadding(WindowInsets.ime)' app/src/main/java | wc -l | tr -d ' ')"
+          ime_inset_count="$(grep -RhoF --include='*.kt' 'windowInsetsPadding(WindowInsets.ime)' app/src/main/java | wc -l | tr -d ' ')"
           if [[ "$ime_inset_count" != "1" ]]; then
             echo "Expected exactly one Android-provided IME inset at the browser root, found ${ime_inset_count}."
             exit 1
