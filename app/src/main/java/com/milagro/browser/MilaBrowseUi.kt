@@ -24,8 +24,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -108,7 +108,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,8 +117,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -241,14 +238,13 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
         ) {
-            // Native layout owns one safe viewport for all browser pages, including
-            // older WebView providers that predate IME visual-viewport support. Each
-            // WebView receives the already-handled insets zeroed in obtainWebView(),
-            // so Chromium cannot apply a second keyboard/system-bar offset.
+            // Keep browser chrome clear of Android's system bars only. The IME is
+            // intentionally not handled or resized by Compose; the OS and WebView
+            // receive the normal keyboard lifecycle through the Activity window.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .windowInsetsPadding(WindowInsets.systemBars)
             ) {
                 BrowserScreen(controller)
                 if (controller.screen != MilaScreen.BROWSER) {
@@ -453,31 +449,21 @@ private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
     val queryState = rememberTextFieldState(initialText = tab.url)
-    val keyboard = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
     val addressFocusRequester = remember { FocusRequester() }
     val submitAddress = {
         controller.navigate(queryState.text.toString())
         editingAddress = false
-        focusManager.clearFocus(force = true)
-        keyboard?.hide()
     }
     // Consume Back inside the address editor before the activity-level handler.
     // On Android 10, allowing the root handler to run here can finish the activity
     // while the URI keyboard is open instead of dismissing the editor.
     BackHandler(enabled = editingAddress) {
         editingAddress = false
-        focusManager.clearFocus(force = true)
-        keyboard?.hide()
     }
     LaunchedEffect(tab.id, editingAddress) {
         if (editingAddress) {
-            // Let Compose commit the editable field before requesting focus. Show the
-            // IME on the next frame so Android binds the InputConnection to that field.
-            withFrameNanos { }
+            // Focusing the normal address field lets Android open its configured IME.
             addressFocusRequester.requestFocus()
-            withFrameNanos { }
-            keyboard?.show()
         }
     }
     val compactToolbar = controller.toolbarDensity == "Compact"
@@ -602,14 +588,10 @@ private fun SearchField(
     placeholder: String,
     modifier: Modifier = Modifier
 ) {
-    val keyboard = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
     val textState = rememberTextFieldState()
     val submitSearch = {
         val query = textState.text.toString()
         if (query.isNotBlank()) onSubmit(query)
-        focusManager.clearFocus(force = true)
-        keyboard?.hide()
     }
     LaunchedEffect(resetKey) { textState.clearText() }
     Surface(

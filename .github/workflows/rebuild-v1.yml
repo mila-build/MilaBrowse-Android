@@ -19,7 +19,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: mila-v046-clean-build-${{ github.ref }}
+  group: mila-v048-clean-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -70,13 +70,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if grep -RInE --include='*.kt' 'LocalSoftwareKeyboardController|WindowInsetsCompat\\.Type\\.ime\\(\\)|setOnApplyWindowInsetsListener|InputMethodManager|showSoftInput|hideSoftInput|imePadding|safeDrawing|setSoftInputMode|SOFT_INPUT_ADJUST_RESIZE|blur\\(' app/src/main/java; then
+            echo "App-owned keyboard, blur, or IME viewport overrides remain."
+            exit 1
+          fi
+          grep -q 'android:windowSoftInputMode="adjustResize"' app/src/main/AndroidManifest.xml
           mkdir -p rebuild-output
           gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest 2>&1 | tee rebuild-output/gradle-build.log
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           unzip -t "$APK" > rebuild-output/APK_ZIP_TEST.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > rebuild-output/APK_BADGING.txt
-          grep -q "package: name='com.milagro.browser' versionCode='49' versionName='0.47.0'" rebuild-output/APK_BADGING.txt
+          grep -q "package: name='com.milagro.browser' versionCode='50' versionName='0.48.0'" rebuild-output/APK_BADGING.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > rebuild-output/APK_SIGNATURE.txt
           sha256sum "$APK" > rebuild-output/APK_SHA256.txt
           RELEASE_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
@@ -89,13 +94,13 @@ jobs:
           unzip -t "$RELEASE_APK" > rebuild-output/release-apk-zip-test.txt
           sha256sum "$RELEASE_APK" > rebuild-output/release-apk-sha256.txt
           {
-            echo "# Mila Browse v0.47.0 build result"
+            echo "# Mila Browse v0.48.0 build result"
             echo
             echo "- Gradle assembleDebug: passed"
             echo "- Android Lint: passed"
             echo "- Unit test task: passed"
             echo "- Package: com.milagro.browser"
-            echo "- Version: 0.47.0 (versionCode 49)"
+            echo "- Version: 0.48.0 (versionCode 50)"
             echo "- Debug APK bytes: $(stat -c '%s' "$APK")"
             echo "- Unsigned release APK bytes: $RELEASE_SIZE_BYTES"
             echo "- Release APK size limit: 15,000,000 bytes"
@@ -107,7 +112,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.47.0-debug-build
+          name: MilaBrowse-v0.48.0-debug-build
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/app-release-unsigned.apk
@@ -127,7 +132,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        api: [29, 35]
+        api: [29, 32, 35, 36]
     steps:
       - name: Check out smoke-test source
         uses: actions/checkout@v7
@@ -135,7 +140,7 @@ jobs:
       - name: Download debug APK
         uses: actions/download-artifact@v7
         with:
-          name: MilaBrowse-v0.47.0-debug-build
+          name: MilaBrowse-v0.48.0-debug-build
           path: emulator-input
 
       - name: Enable KVM access
@@ -166,7 +171,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.47.0-API${{ matrix.api }}-emulator-evidence
+          name: MilaBrowse-v0.48.0-API${{ matrix.api }}-emulator-evidence
           path: rebuild-evidence/
           if-no-files-found: warn
           compression-level: 6

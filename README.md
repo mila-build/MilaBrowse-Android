@@ -2,7 +2,7 @@
 
 **Package:** `com.milagro.browser`  
 **Reference baseline:** signed v0.42.0 APK (version code 44)  
-**Current reconstructed source line:** v0.46.0 (version code 48)  
+**Current release candidate:** v0.48.0 (version code 50)  
 **Default branch:** `main`  
 **Current implementation:** Settings and website controls update for v0.46.0
 
@@ -36,9 +36,9 @@ Key source files:
 
 ## Build and verification
 
-The clean-source workflow is `.github/workflows/rebuild-v1.yml`. It runs Gradle compilation, Android lint, JVM unit tests, then Android API 29 and API 35 emulator smoke tests. It checks rendered screenshots, address/search navigation, keyboard input, the More bottom sheet and Settings entry, tab-grid/document-retention behavior, the anchored profile dropdown, user-gesture and timer-created popups, script execution, profile storage separation when supported, private-session cleanup and crash logs.
+The clean-source workflow is `.github/workflows/rebuild-v1.yml`. It runs Gradle compilation, Android lint, JVM unit tests, then emulator smoke tests on Android API 29, 32, 35 and 36. It checks rendered screenshots, address/search navigation, keyboard input, the More bottom sheet and Settings entry, tab-grid/document-retention behavior, the anchored profile dropdown, user-gesture and timer-created popups, script execution, profile storage separation when supported, private-session cleanup and crash logs.
 
-**Latest validation status (December 12, 2026):** The earlier PR run [49022742559](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49022742559) completed the Gradle compile, Android lint and JVM unit-test job successfully. Its API 29 and API 35 emulator jobs ran but failed in the smoke-test harness; the address-bar accessibility target and timing/launch checks were revised afterward. Since then, the latest source commit has repeatedly failed before GitHub assigned a hosted runner: for example, [run 49031054738](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49031054738) shows `runner_id=0`, an empty runner name and zero executed steps, while the emulator job was skipped. The current source therefore has **not** received a fresh Gradle build or emulator validation. This is not evidence that the source passed or failed compilation; it is an infrastructure blocker. Do not treat v0.46.0 as release-verified until the latest source completes Gradle, lint, unit tests, API 29/API 35 emulator checks and signing verification.
+**Release validation status (December 14, 2026):** v0.48.0 is a release candidate, not a verified release. Its release gate requires Gradle compilation, Android lint, JVM unit tests, four independent emulator smoke-test jobs (API 29, 32, 35 and 36), and signature verification against the established Mila release certificate. The signing workflow publishes only after every build and emulator job succeeds. Do not install it as a release until the GitHub Actions run and signed APK evidence are complete.
 
 ## Release and signing
 

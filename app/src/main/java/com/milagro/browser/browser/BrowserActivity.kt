@@ -5,7 +5,6 @@ import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -31,7 +30,6 @@ private fun configureMilaWindow(activity: ComponentActivity) {
     WindowCompat.setDecorFitsSystemWindows(window, false)
     window.statusBarColor = AndroidColor.TRANSPARENT
     window.navigationBarColor = AndroidColor.TRANSPARENT
-    window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     WindowInsetsControllerCompat(window, window.decorView).apply {
         isAppearanceLightStatusBars = !darkMode
         isAppearanceLightNavigationBars = !darkMode
