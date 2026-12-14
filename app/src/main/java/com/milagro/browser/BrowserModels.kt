@@ -142,7 +142,8 @@ internal fun normalizeBrowserInput(input: String, searchEngine: String): String 
         val host = candidate?.host?.lowercase()
         val hasPort = candidate?.port?.let { it in 1..65535 } == true
         val isLocalHost = host == "localhost" || host?.endsWith(".localhost") == true
-        val isIpv4 = host?.matches(Regex("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$")) == true &&
+        val isIpv4 = !host.isNullOrBlank() &&
+            host.matches(Regex("^(?:[0-9]{1,3}\\\\.){3}[0-9]{1,3}$")) &&
             host.split('.').all { segment -> segment.toIntOrNull()?.let { it in 0..255 } == true }
         val isDomain = !host.isNullOrBlank() && host.contains('.')
         if (!host.isNullOrBlank() && (isDomain || hasPort || isLocalHost)) {
