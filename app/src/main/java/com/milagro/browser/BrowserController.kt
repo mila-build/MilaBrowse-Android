@@ -47,6 +47,7 @@ import java.net.URLConnection
 import java.util.concurrent.ConcurrentHashMap
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -78,6 +79,11 @@ class BrowserController(
     // must not replay stale URLs or duplicate the same first navigation.
     private val pendingWebViewLoads = mutableMapOf<String, Pair<WebView, String>>()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Serialize tab-preview persistence per tab. A newer visual-state callback replaces
+    // the older pending capture instead of leaving orphaned files behind.
+    private val previewCaptureJobs = mutableMapOf<String, Job>()
+    private val previewCaptureVersions = mutableMapOf<String, Long>()
+    private var activityResumed = true
     // Private downloads never enter Android DownloadManager or the normal profile queue.
     // They exist only in this :private process and in its app-private cache directory.
     private val privateDownloadFiles = mutableMapOf<Long, File>()
@@ -187,6 +193,7 @@ class BrowserController(
             deletePendingProfileStores()
             loadProfiles()
             loadTabs()
+            cleanupOrphanedTabPreviews()
             loadCollections()
             if (profiles.none { it.id == "personal" || it.isDefault }) {
                 profiles.add(0, BrowserProfile("personal", "Personal", 0xFF4285F4.toInt(), "mila_profile_personal", true))
@@ -214,6 +221,36 @@ class BrowserController(
                 }
             }
             activeTab?.let { activeTabIdsByProfile[it.profileId] = it.id }
+        }
+    }
+
+    fun onActivityResumed() {
+        activityResumed = true
+    }
+
+    fun onActivityPaused() {
+        activityResumed = false
+        previewCaptureJobs.values.toList().forEach { it.cancel() }
+        previewCaptureJobs.clear()
+        previewCaptureVersions.keys.toList().forEach { tabId ->
+            previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
+        }
+    }
+
+    private fun cleanupOrphanedTabPreviews() {
+        if (privateMode) return
+        val folder = File(activity.filesDir, "tab-previews")
+        val referenced = tabs.mapNotNull { it.thumbnailPath }.toSet()
+        val orphaned = folder.listFiles()
+            ?.filter { it.isFile && it.absolutePath !in referenced }
+            .orEmpty()
+        if (orphaned.isEmpty()) return
+        // Take the candidate snapshot before WebViews are created, then delete only
+        // files that were already orphaned at startup.
+        ioScope.launch {
+            orphaned.forEach { file ->
+                runCatching { file.delete() }
+            }
         }
     }
 
@@ -434,6 +471,8 @@ class BrowserController(
 
     fun closeTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
+        previewCaptureJobs.remove(tabId)?.cancel()
         val previousPreview = tab.thumbnailPath?.let(::File)
         destroyWebView(tab.id, false)
         tabs.removeAll { it.id == tabId }
@@ -569,6 +608,8 @@ class BrowserController(
         val profile = profiles.firstOrNull { it.id == id } ?: return
         if (!canDeleteProfile(profile, profiles.size)) return
         tabs.filter { it.profileId == id }.forEach { tab ->
+            previewCaptureVersions[tab.id] = (previewCaptureVersions[tab.id] ?: 0L) + 1L
+            previewCaptureJobs.remove(tab.id)?.cancel()
             val preview = tab.thumbnailPath?.let(::File)
             destroyWebView(tab.id, false)
             preview?.delete()
@@ -982,7 +1023,7 @@ class BrowserController(
                                     "VISUAL_STATE_READY api=${android.os.Build.VERSION.SDK_INT} provider=${provider?.packageName}/${provider?.versionName} profile=${tab.webProfileName} attached=${view.isAttachedToWindow} shown=${view.isShown} hardware=${view.isHardwareAccelerated} size=${view.width}x${view.height}"
                                 )
                             }
-                            if (showTabPreviews && !privateMode) {
+                            if (showTabPreviews && !privateMode && activityResumed) {
                                 val latest = tabs.firstOrNull { it.id == tabId }
                                 if (latest != null) capturePreview(view, latest)
                             }
@@ -1145,7 +1186,9 @@ class BrowserController(
         pendingWebViewLoads.remove(tabId)
         val view = webViews.remove(tabId) ?: return
         val tab = tabs.firstOrNull { it.id == tabId }
-        if (capturePreview && tab != null && showTabPreviews && !privateMode) capturePreview(view, tab)
+        if (capturePreview && tab != null && showTabPreviews && !privateMode && activityResumed) {
+            capturePreview(view, tab)
+        }
         try {
             view.stopLoading()
             view.onPause()
@@ -1155,18 +1198,14 @@ class BrowserController(
     }
 
     private fun capturePreview(view: WebView, tab: BrowserTab) {
-        // Private pages must never write thumbnails into the shared app files directory.
-        if (privateMode) return
-        // Draw the visible WebView viewport into a landscape preview without squeezing
-        // the whole portrait page. Drawing stays on UI; JPEG/file work runs off-thread.
+        // Private pages and background activities must never persist thumbnails into
+        // the shared app files directory.
+        if (privateMode || !activityResumed || !showTabPreviews) return
         if (view.width <= 0 || view.height <= 0) return
 
         val previewWidth = 360
         val previewHeight = (previewWidth / 1.35f).toInt()
         val scale = previewWidth.toFloat() / view.width.toFloat()
-        val sourceHeight = (previewHeight / scale).toInt()
-        if (sourceHeight <= 0) return
-
         val bitmap = try {
             Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.RGB_565).also { preview ->
                 val canvas = Canvas(preview)
@@ -1177,33 +1216,65 @@ class BrowserController(
             return
         }
 
+        val token = (previewCaptureVersions[tab.id] ?: 0L) + 1L
+        previewCaptureVersions[tab.id] = token
+        previewCaptureJobs.remove(tab.id)?.cancel()
+
         val folder = File(activity.filesDir, "tab-previews")
-        val previousPreview = tab.thumbnailPath?.let(::File)
-        val file = File(folder, "${tab.id}-${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}.jpg")
-        ioScope.launch {
-            val saved = try {
-                if (!folder.exists()) folder.mkdirs()
-                FileOutputStream(file).use { output ->
+        val filename = "${tab.id}-${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}.jpg"
+        val temporaryFile = File(folder, "$filename.tmp")
+        val previewFile = File(folder, filename)
+        val job = ioScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                if (!folder.exists() && !folder.mkdirs()) {
+                    throw IOException("Could not create tab preview directory")
+                }
+                val encoded = FileOutputStream(temporaryFile).use { output ->
                     bitmap.compress(Bitmap.CompressFormat.JPEG, 74, output)
                 }
-            } catch (_: Throwable) {
-                false
-            } finally {
-                bitmap.recycle()
-            }
-            if (saved) {
+                if (!encoded) {
+                    temporaryFile.delete()
+                    return@launch
+                }
+
                 withContext(Dispatchers.Main) {
-                    if (tabs.any { it.id == tab.id }) {
-                        updateTab(tab.id) { it.copy(thumbnailPath = file.absolutePath) }
-                        if (previousPreview != null && previousPreview != file) previousPreview.delete()
-                    } else {
-                        file.delete()
+                    val currentTab = tabs.firstOrNull { it.id == tab.id }
+                    if (
+                        currentTab == null ||
+                        privateMode ||
+                        !activityResumed ||
+                        !showTabPreviews ||
+                        previewCaptureVersions[tab.id] != token
+                    ) {
+                        temporaryFile.delete()
+                        return@withContext
+                    }
+                    if (!temporaryFile.renameTo(previewFile)) {
+                        temporaryFile.delete()
+                        return@withContext
+                    }
+
+                    // Read the old path at commit time. Capturing it before the IO
+                    // write races with other visual-state callbacks and leaves orphaned
+                    // files when two captures finish out of order.
+                    val previousPreview = currentTab.thumbnailPath?.let(::File)
+                    updateTab(tab.id) { it.copy(thumbnailPath = previewFile.absolutePath) }
+                    if (previousPreview != null && previousPreview != previewFile) {
+                        previousPreview.delete()
                     }
                 }
-            } else {
-                file.delete()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                temporaryFile.delete()
+                previewFile.delete()
+            } finally {
+                temporaryFile.delete()
+                bitmap.recycle()
             }
         }
+        previewCaptureJobs[tab.id] = job
+        job.start()
     }
 
     fun updateTab(tabId: String, transform: (BrowserTab) -> BrowserTab) {
@@ -2243,6 +2314,10 @@ class BrowserController(
     }
 
     fun dispose() {
+        activityResumed = false
+        previewCaptureJobs.values.toList().forEach { it.cancel() }
+        previewCaptureJobs.clear()
+        previewCaptureVersions.clear()
         if (privateMode) {
             clearPrivateDownloadStorage()
             downloads.clear()
