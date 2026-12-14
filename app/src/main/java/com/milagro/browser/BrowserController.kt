@@ -84,6 +84,7 @@ class BrowserController(
     private val previewCaptureJobs = mutableMapOf<String, Job>()
     private val previewCaptureVersions = mutableMapOf<String, Long>()
     private var activityResumed = true
+    private var activityHasWindowFocus = false
     // Private downloads never enter Android DownloadManager or the normal profile queue.
     // They exist only in this :private process and in its app-private cache directory.
     private val privateDownloadFiles = mutableMapOf<Long, File>()
@@ -230,11 +231,30 @@ class BrowserController(
 
     fun onActivityPaused() {
         activityResumed = false
+        cancelPendingPreviewCaptures()
+        logPreviewLifecycle("ACTIVITY_PAUSED")
+    }
+
+    fun onActivityWindowFocusChanged(hasFocus: Boolean) {
+        activityHasWindowFocus = hasFocus
+        if (!hasFocus) cancelPendingPreviewCaptures()
+        logPreviewLifecycle(if (hasFocus) "WINDOW_FOCUSED" else "WINDOW_FOCUS_LOST")
+    }
+
+    private fun cancelPendingPreviewCaptures() {
         previewCaptureJobs.values.toList().forEach { it.cancel() }
         previewCaptureJobs.clear()
         previewCaptureVersions.keys.toList().forEach { tabId ->
             previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
         }
+    }
+
+    private fun logPreviewLifecycle(event: String) {
+        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) return
+        Log.d(
+            "MilaBrowsePreview",
+            "$event private=$privateMode resumed=$activityResumed trackedFocus=$activityHasWindowFocus actualFocus=${activity.hasWindowFocus()} pid=${android.os.Process.myPid()}"
+        )
     }
 
     private fun cleanupOrphanedTabPreviews() {
@@ -1198,10 +1218,31 @@ class BrowserController(
     }
 
     private fun capturePreview(view: WebView, tab: BrowserTab) {
-        // Private pages and background activities must never persist thumbnails into
-        // the shared app files directory.
-        if (privateMode || !activityResumed || !showTabPreviews) return
+        // Private pages and browser windows without actual system window focus must
+        // never persist thumbnails into the shared app files directory. onPause alone
+        // is not a sufficient boundary when Android keeps multiple activities resumed.
+        if (
+            privateMode ||
+            !activityResumed ||
+            !activityHasWindowFocus ||
+            !activity.hasWindowFocus() ||
+            !showTabPreviews
+        ) {
+            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                Log.d(
+                    "MilaBrowsePreview",
+                    "CAPTURE_BLOCKED tab=${tab.id} private=$privateMode resumed=$activityResumed trackedFocus=$activityHasWindowFocus actualFocus=${activity.hasWindowFocus()} pid=${android.os.Process.myPid()}"
+                )
+            }
+            return
+        }
         if (view.width <= 0 || view.height <= 0) return
+        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            Log.d(
+                "MilaBrowsePreview",
+                "CAPTURE_START tab=${tab.id} private=$privateMode resumed=$activityResumed trackedFocus=$activityHasWindowFocus actualFocus=${activity.hasWindowFocus()} pid=${android.os.Process.myPid()}"
+            )
+        }
 
         val previewWidth = 360
         val previewHeight = (previewWidth / 1.35f).toInt()
@@ -1243,6 +1284,8 @@ class BrowserController(
                         currentTab == null ||
                         privateMode ||
                         !activityResumed ||
+                        !activityHasWindowFocus ||
+                        !activity.hasWindowFocus() ||
                         !showTabPreviews ||
                         previewCaptureVersions[tab.id] != token
                     ) {
@@ -2315,6 +2358,7 @@ class BrowserController(
 
     fun dispose() {
         activityResumed = false
+        activityHasWindowFocus = false
         previewCaptureJobs.values.toList().forEach { it.cancel() }
         previewCaptureJobs.clear()
         previewCaptureVersions.clear()
