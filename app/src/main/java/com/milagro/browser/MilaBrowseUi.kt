@@ -116,7 +116,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -449,19 +448,16 @@ private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
     val queryState = rememberTextFieldState(initialText = tab.url)
-    val focusManager = LocalFocusManager.current
     val addressFocusRequester = remember { FocusRequester() }
     val submitAddress = {
         controller.navigate(queryState.text.toString())
         editingAddress = false
-        focusManager.clearFocus(force = true)
     }
     // Consume Back inside the address editor before the activity-level handler.
     // On Android 10, allowing the root handler to run here can finish the activity
     // while the URI keyboard is open instead of dismissing the editor.
     BackHandler(enabled = editingAddress) {
         editingAddress = false
-        focusManager.clearFocus(force = true)
     }
     LaunchedEffect(tab.id, editingAddress) {
         if (editingAddress) {
@@ -591,12 +587,10 @@ private fun SearchField(
     placeholder: String,
     modifier: Modifier = Modifier
 ) {
-    val focusManager = LocalFocusManager.current
     val textState = rememberTextFieldState()
     val submitSearch = {
         val query = textState.text.toString()
         if (query.isNotBlank()) onSubmit(query)
-        focusManager.clearFocus(force = true)
     }
     LaunchedEffect(resetKey) { textState.clearText() }
     Surface(
