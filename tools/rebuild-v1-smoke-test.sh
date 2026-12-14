@@ -600,8 +600,11 @@ adb shell screencap -p /sdcard/mila-browser-tools-sheet.png
 adb pull /sdcard/mila-browser-tools-sheet.png "$OUT/browser-tools-sheet.png" >/dev/null
 assert_not_black_screen "$OUT/browser-tools-sheet.png" "Profiles and tabs sheet"
 tap_node "$OUT/browser-tools-sheet-profile-menu.xml" desc "More tools"
-# Wait for the sheet's content transition instead of assuming one second is
-# enough on slower API 35 WebView/emulator startup.
+# A hosted Pixel emulator can raise a transient Pixel Launcher ANR dialog
+# between the hierarchy capture and the tap. dump_ui dismisses that system
+# overlay and returns a fresh app hierarchy. If the Tools transition did not
+# happen, re-tap the still-visible More tools control instead of waiting for
+# a transition whose original touch may have been consumed by the overlay.
 tools_opened=false
 for attempt in $(seq 1 12); do
   sleep 1
@@ -609,6 +612,9 @@ for attempt in $(seq 1 12); do
   if grep -Fq 'content-desc="Back to profiles"' "$OUT/browser-tools-actions.xml"; then
     tools_opened=true
     break
+  fi
+  if grep -Fq 'content-desc="More tools"' "$OUT/browser-tools-actions.xml"; then
+    tap_node "$OUT/browser-tools-actions.xml" desc "More tools"
   fi
 done
 if [[ "$tools_opened" != true ]]; then
@@ -1620,9 +1626,18 @@ if (( private_download_count != 1 )); then
   echo "Expected exactly one private-only download record; found $private_download_count."
   exit 1
 fi
-private_cache_count="$(adb shell run-as com.milagro.browser sh -c 'find cache/mila-private-downloads -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+# Keep run-as/find as a direct remote command. Wrapping a piped command in
+# sh -c here loses the nested quoting through adb shell and can count the app
+# data-root listing instead of files in the private-download directory.
+if ! adb shell run-as com.milagro.browser test -d cache/mila-private-downloads; then
+  echo "Private download cache directory was not created."
+  exit 1
+fi
+private_cache_files="$(adb shell 'run-as com.milagro.browser find cache/mila-private-downloads -type f 2>/dev/null' | tr -d '\r')"
+private_cache_count="$(printf '%s\n' "$private_cache_files" | awk 'NF { count++ } END { print count+0 }')"
 if (( private_cache_count != 1 )); then
   echo "Expected one file in the private cache; found $private_cache_count."
+  printf '%s\n' "$private_cache_files"
   exit 1
 fi
 tap_node "$OUT/private-downloads-created.xml" desc "Back"
@@ -1633,9 +1648,16 @@ sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'After explicit private close: %s\n' "$owner_top"
 grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
-private_cache_after_close="$(adb shell run-as com.milagro.browser sh -c 'find cache/mila-private-downloads -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+if adb shell run-as com.milagro.browser test -d cache/mila-private-downloads; then
+  private_cache_after_close_files="$(adb shell 'run-as com.milagro.browser find cache/mila-private-downloads -type f 2>/dev/null' | tr -d '\r')"
+else
+  # Deleting the whole directory is the expected clean state.
+  private_cache_after_close_files=""
+fi
+private_cache_after_close="$(printf '%s\n' "$private_cache_after_close_files" | awk 'NF { count++ } END { print count+0 }')"
 if (( private_cache_after_close != 0 )); then
   echo "Private download files remained after the session closed: $private_cache_after_close"
+  printf '%s\n' "$private_cache_after_close_files"
   exit 1
 fi
 
