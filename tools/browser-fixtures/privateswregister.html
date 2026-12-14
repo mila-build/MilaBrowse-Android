@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private service worker registration</title>
+</head>
+<body>
+<main id="status">REGISTERING_PRIVATE_SERVICE_WORKER</main>
+<script>
+(async () => {
+  const status = document.getElementById("status");
+  if (!("serviceWorker" in navigator) || !("caches" in window)) {
+    status.textContent = "PRIVATE_SW_API_UNAVAILABLE";
+    return;
+  }
+  try {
+    await navigator.serviceWorker.register("/mila-private-sw.js", { scope: "/" });
+    await navigator.serviceWorker.ready;
+    const cache = await caches.open("mila-private-probe");
+    await cache.put("/mila-private-marker", new Response("private-session-data"));
+    status.textContent = "PRIVATE_SW_READY";
+  } catch (error) {
+    status.textContent = "PRIVATE_SW_REGISTER_FAILED";
+  }
+})();
+</script>
+</body>
+</html>
