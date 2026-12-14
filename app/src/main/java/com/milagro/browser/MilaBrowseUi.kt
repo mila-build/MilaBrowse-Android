@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,6 +115,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -123,7 +125,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -137,6 +142,23 @@ private val MilaSurface = Color(0xFFFFFFFF)
 private val MilaText = Color(0xFF202124)
 private val MilaMuted = Color(0xFF687078)
 private val MilaStroke = Color(0xFFE4E9E7)
+
+/**
+ * A swatch exposes its label and accessibility click action on one semantics node.
+ * Pointer handling remains a normal in-app tap; Android accessibility uses the same
+ * onClick action without a second, unlabeled clickable semantics node.
+ */
+private fun Modifier.accessibleSwatch(label: String, onSelect: () -> Unit): Modifier =
+    pointerInput(label) {
+        detectTapGestures(onTap = { onSelect() })
+    }.semantics {
+        contentDescription = label
+        role = Role.Button
+        onClick(label = "Select $label") {
+            onSelect()
+            true
+        }
+    }
 
 private fun softenAccent(color: Color, amount: Float): Color {
     val blend = amount.coerceIn(0f, 0.35f)
@@ -811,8 +833,9 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .semantics(mergeDescendants = true) { contentDescription = "Profile color ${palette.name}" }
-                            .clickable { controller.profileDraftAccent = index },
+                            .accessibleSwatch("Profile color ${palette.name}") {
+                                controller.profileDraftAccent = index
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
@@ -917,8 +940,9 @@ private fun CustomizationsScreen(controller: BrowserController) {
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .semantics(mergeDescendants = true) { contentDescription = "Palette ${palette.name}" }
-                            .clickable { controller.setPalette(index) },
+                            .accessibleSwatch("Palette ${palette.name}") {
+                                controller.setPalette(index)
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
