@@ -1626,9 +1626,14 @@ if (( private_download_count != 1 )); then
   echo "Expected exactly one private-only download record; found $private_download_count."
   exit 1
 fi
-private_cache_count="$(adb shell run-as com.milagro.browser sh -c 'find cache/mila-private-downloads -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+# Keep run-as/find as a direct remote command. Wrapping a piped command in
+# sh -c here loses the nested quoting through adb shell and can count the app
+# data-root listing instead of files in the private-download directory.
+private_cache_files="$(adb shell run-as com.milagro.browser find cache/mila-private-downloads -type f 2>/dev/null | tr -d '\r')"
+private_cache_count="$(printf '%s\n' "$private_cache_files" | awk 'NF { count++ } END { print count+0 }')"
 if (( private_cache_count != 1 )); then
   echo "Expected one file in the private cache; found $private_cache_count."
+  printf '%s\n' "$private_cache_files"
   exit 1
 fi
 tap_node "$OUT/private-downloads-created.xml" desc "Back"
@@ -1639,9 +1644,11 @@ sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'After explicit private close: %s\n' "$owner_top"
 grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
-private_cache_after_close="$(adb shell run-as com.milagro.browser sh -c 'find cache/mila-private-downloads -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+private_cache_after_close_files="$(adb shell run-as com.milagro.browser find cache/mila-private-downloads -type f 2>/dev/null | tr -d '\r')"
+private_cache_after_close="$(printf '%s\n' "$private_cache_after_close_files" | awk 'NF { count++ } END { print count+0 }')"
 if (( private_cache_after_close != 0 )); then
   echo "Private download files remained after the session closed: $private_cache_after_close"
+  printf '%s\n' "$private_cache_after_close_files"
   exit 1
 fi
 
