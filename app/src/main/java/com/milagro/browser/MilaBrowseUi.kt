@@ -811,8 +811,8 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .clickable { controller.profileDraftAccent = index }
-                            .semantics { contentDescription = "Profile color ${palette.name}" },
+                            .semantics(mergeDescendants = true) { contentDescription = "Profile color ${palette.name}" }
+                            .clickable { controller.profileDraftAccent = index },
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
@@ -917,8 +917,8 @@ private fun CustomizationsScreen(controller: BrowserController) {
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .clickable { controller.setPalette(index) }
-                            .semantics { contentDescription = "Palette ${palette.name}" },
+                            .semantics(mergeDescendants = true) { contentDescription = "Palette ${palette.name}" }
+                            .clickable { controller.setPalette(index) },
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
