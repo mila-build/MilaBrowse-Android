@@ -379,12 +379,30 @@ start_activity() {
 
 # ADB input text can lose trailing characters on Android 15 while the IME
 # is processing a long injection. Send short ASCII chunks with small gaps.
+# API 36's Uri editor can turn a typed hyphen into whitespace in this path;
+# inject Android's explicit KEYCODE_MINUS (69) instead of sending '-' through
+# the text batch. The acceptance helper below verifies the exact EditText value.
 type_text_in_chunks() {
-  local value="$1" chunk_size=6 offset chunk
-  for ((offset = 0; offset < ${#value}; offset += chunk_size)); do
-    chunk="${value:offset:chunk_size}"
-    adb shell input text "$chunk"
-    sleep 0.35
+  local value="$1" chunk_size=6 offset=0 chunk char
+  while (( offset < ${#value} )); do
+    char="${value:offset:1}"
+    if [[ "$char" == "-" ]]; then
+      adb shell input keyevent 69
+      offset=$((offset + 1))
+      sleep 0.15
+      continue
+    fi
+    chunk=""
+    while (( offset < ${#value} && ${#chunk} < chunk_size )); do
+      char="${value:offset:1}"
+      [[ "$char" == "-" ]] && break
+      chunk+="$char"
+      offset=$((offset + 1))
+    done
+    if [[ -n "$chunk" ]]; then
+      adb shell input text "$chunk"
+      sleep 0.35
+    fi
   done
 }
 
@@ -462,7 +480,7 @@ open_private_new_tab_url() {
   adb shell input tap "$x" "$y"
   wait_for_keyboard_visible
   type_text_in_chunks "$url"
-  wait_for_ui_text "$url" "$label-address-entered"
+  wait_for_focused_edit_text_exact "$url" "$label-address-entered"
   adb shell input keyevent 66
   wait_for_ui_text "$marker" "$label"
 }
