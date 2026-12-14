@@ -1677,6 +1677,12 @@ if (( private_cache_count != 1 )); then
 fi
 tap_node "$OUT/private-downloads-created.xml" desc "Back"
 sleep 2
+private_preview_during_first="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+if [[ "$private_preview_during_first" != "$private_preview_before" ]]; then
+  echo "Private Mode wrote thumbnails into the shared app files directory during the first session."
+  echo "Before Private Mode: $private_preview_before; during first private session: $private_preview_during_first"
+  exit 1
+fi
 dump_ui /sdcard/mila-private-close-toolbar.xml "$OUT/private-close-toolbar.xml"
 tap_node "$OUT/private-close-toolbar.xml" desc "Close private mode"
 sleep 4
@@ -1713,18 +1719,18 @@ sleep 2
 open_private_mode_from_personal
 open_private_new_tab_url 'http://127.0.0.1:8765/private-service-worker-check.html' "private-service-worker-after-reentry" "PRIVATE_SW_CLEAN"
 open_private_new_tab_url 'http://127.0.0.1:8765/storage-check.html' "private-session-after-reentry" "PRIVATE_STORAGE_EMPTY"
+private_preview_during_second="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+if [[ "$private_preview_during_second" != "$private_preview_before" ]]; then
+  echo "Private Mode wrote thumbnails into the shared app files directory during the second session."
+  echo "Before Private Mode: $private_preview_before; during second private session: $private_preview_during_second"
+  exit 1
+fi
 dump_ui /sdcard/mila-private-second-close.xml "$OUT/private-second-close.xml"
 tap_node "$OUT/private-second-close.xml" desc "Close private mode"
 sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'After second private close: %s\n' "$owner_top"
 grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
-private_preview_after="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
-if [[ "$private_preview_after" != "$private_preview_before" ]]; then
-  echo "Private browsing wrote page thumbnails into the shared app files directory."
-  echo "Before Private Mode: $private_preview_before; after Private Mode: $private_preview_after"
-  exit 1
-fi
 adb shell screencap -p /sdcard/mila-owner-after-private.png
 adb pull /sdcard/mila-owner-after-private.png "$OUT/owner-after-private.png" >/dev/null
 assert_not_black_screen "$OUT/owner-after-private.png" "Personal browser after Private Mode"
