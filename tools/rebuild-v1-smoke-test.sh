@@ -240,12 +240,21 @@ assert_single_focused_webview_editor() {
 import sys, xml.etree.ElementTree as ET
 path, label = sys.argv[1], sys.argv[2]
 root = ET.parse(path).getroot()
-webviews = [node for node in root.iter("node")
-            if node.attrib.get("class") == "android.webkit.WebView"]
+parents = {child: parent for parent in root.iter() for child in parent}
+
+def inside_webview(node):
+    parent = parents.get(node)
+    while parent is not None:
+        if parent.attrib.get("class") == "android.webkit.WebView":
+            return True
+        parent = parents.get(parent)
+    return False
+
 focused = [
-    child for webview in webviews for child in webview.iter("node")
-    if child.attrib.get("class") == "android.widget.EditText"
-    and child.attrib.get("focused") == "true"
+    node for node in root.iter("node")
+    if node.attrib.get("class") == "android.widget.EditText"
+    and node.attrib.get("focused") == "true"
+    and inside_webview(node)
 ]
 if len(focused) != 1:
     raise SystemExit(f"{label}: expected one focused WebView contenteditable, found {len(focused)}")
