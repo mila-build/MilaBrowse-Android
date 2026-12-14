@@ -147,8 +147,11 @@
       });
 
       const refreshViewport = () => {
-        checkViewportStability();
+        // Keep the stable keyboard/viewport measurement as the final probe text.
+        // checkVisibility updates the on-screen composer status, while
+        // checkViewportStability publishes keyboardObserved and baseline heights.
         checkVisibility();
+        checkViewportStability();
       };
 
       if (window.visualViewport) {
