@@ -1015,6 +1015,22 @@ class BrowserController(
                 updateTab(tabId) { it.copy(url = current, loading = true, progress = 5, errorMessage = null) }
             }
 
+            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                if (url.isBlank()) return
+                val currentTitle = view.title?.takeIf { it.isNotBlank() }
+                // Single-page apps can change the current URL without loading a new
+                // document. Keep the active tab, Back/Forward state and persisted URL
+                // synchronized without calling loadUrl() or recreating the WebView.
+                updateTab(tabId) {
+                    it.copy(
+                        url = url,
+                        title = currentTitle ?: it.title,
+                        canGoBack = view.canGoBack(),
+                        canGoForward = view.canGoForward()
+                    )
+                }
+            }
+
             override fun onPageFinished(view: WebView, url: String?) {
                 val current = url ?: view.url ?: return
                 val title = view.title?.takeIf { it.isNotBlank() } ?: current
