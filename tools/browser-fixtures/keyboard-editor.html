@@ -44,6 +44,7 @@
       let inputAccepted = false;
       let keyboardObserved = false;
       let returnedToBaselineAt = null;
+      let closeSettleTimer = null;
       let closedViewportHeight = null;
       let closedLayoutViewportHeight = null;
       let closedDocumentViewportHeight = null;
@@ -84,8 +85,20 @@
 
         if (keyboardObserved && closedViewportHeight === null) {
           if (currentHeight >= initialViewportHeight - closeTolerance) {
-            if (returnedToBaselineAt === null) returnedToBaselineAt = Date.now();
+            if (returnedToBaselineAt === null) {
+              returnedToBaselineAt = Date.now();
+              // Recheck once after the viewport has settled; do not poll continuously.
+              closeSettleTimer = window.setTimeout(() => {
+                closeSettleTimer = null;
+                checkVisibility();
+                checkViewportStability();
+              }, 950);
+            }
             if (Date.now() - returnedToBaselineAt >= 900) {
+              if (closeSettleTimer !== null) {
+                window.clearTimeout(closeSettleTimer);
+                closeSettleTimer = null;
+              }
               closedViewportHeight = currentHeight;
               closedLayoutViewportHeight = layoutViewportHeight();
               closedDocumentViewportHeight = documentViewportHeight();
@@ -110,6 +123,10 @@
             }
           } else {
             returnedToBaselineAt = null;
+            if (closeSettleTimer !== null) {
+              window.clearTimeout(closeSettleTimer);
+              closeSettleTimer = null;
+            }
           }
         } else if (closedViewportHeight !== null && !viewportChangedAfterClose) {
           const visualChanged = Math.abs(currentHeight - closedViewportHeight) > closeTolerance;
@@ -159,7 +176,8 @@
         window.visualViewport.addEventListener("scroll", checkVisibility);
       }
       window.addEventListener("resize", refreshViewport);
-      window.setInterval(refreshViewport, 500);
+      // Event-driven only: do not keep the page busy with a repeating timer.
+      refreshViewport();
 
     })();
   </script>
