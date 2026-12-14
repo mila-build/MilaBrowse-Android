@@ -829,6 +829,12 @@ open_more_menu "bookmark-current-page"
 tap_node "$OUT/bookmark-current-page-more.xml" desc "Bookmark page"
 wait_for_bookmark "http://127.0.0.1:8765/search-target.html" "current-page-bookmark"
 
+echo "Verify SPA URL changes update and persist the active tab without a reload"
+dump_ui "/sdcard/mila-spa-history-ready.xml" "$OUT/spa-history-ready.xml"
+tap_node "$OUT/spa-history-ready.xml" text "Push SPA route"
+wait_for_ui_text "SPA_ROUTE_UPDATED" "spa-route-updated"
+wait_for_saved_url "spa-route-from-pushstate" "spa-route-persisted"
+
 # DOM accessibility may become visible before Chromium has committed a frame
 # to the Android surface. Wait for the app visual-state callback before taking
 # passive screenshots. This must run before keyboard timing so an IME delay
