@@ -1652,7 +1652,7 @@ dump_ui /sdcard/mila-script-editor.xml "$OUT/script-editor.xml"
 grep -q 'JavaScript' "$OUT/script-editor.xml"
 adb shell screencap -p /sdcard/mila-script-editor.png
 adb pull /sdcard/mila-script-editor.png "$OUT/script-editor.png" >/dev/null
-center="$(find_center "$OUT/script-editor.xml" text "Match pattern")"
+center="$(find_center "$OUT/script-editor.xml" text "Match pattern · https://example.com/*")"
 read -r mx my <<< "$center"
 adb shell input tap "$mx" "$my"
 type_text_in_chunks 'http://127.0.0.1/userscript-target.html'
