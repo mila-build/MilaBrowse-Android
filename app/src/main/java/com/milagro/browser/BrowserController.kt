@@ -2013,21 +2013,8 @@ class BrowserController(
     fun notifyToast(message: String) { toastText = message }
     fun consumeToast() { toastText = "" }
 
-    private fun normalizeAddress(input: String): String {
-        if (input.startsWith("http://") || input.startsWith("https://") || input.startsWith("about:")) return input
-        val hasSpace = input.any { it.isWhitespace() }
-        val hasDot = input.contains('.') && !input.startsWith(".")
-        if (!hasSpace && hasDot) return "https://" + input
-        val query = Uri.encode(input)
-        val base = when (searchEngine) {
-            "Bing" -> "https://www.bing.com/search?q="
-            "DuckDuckGo" -> "https://duckduckgo.com/?q="
-            "Brave" -> "https://search.brave.com/search?q="
-            else -> "https://www.google.com/search?q="
-        }
-        return base + query
-    }
-
+    private fun normalizeAddress(input: String): String =
+        normalizeBrowserInput(input, searchEngine)
     private fun webNameFor(profileId: String): String =
         profiles.firstOrNull { it.id == profileId }?.webProfileName ?: "mila_profile_" + profileId
 
