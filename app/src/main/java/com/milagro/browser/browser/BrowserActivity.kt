@@ -68,6 +68,11 @@ class BrowserActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        controller?.onActivityWindowFocusChanged(hasFocus)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -278,6 +283,11 @@ class PrivateBrowserActivity : ComponentActivity() {
     override fun onPause() {
         controller?.onActivityPaused()
         super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        controller?.onActivityWindowFocusChanged(hasFocus)
     }
 
     override fun onNewIntent(intent: Intent) {
