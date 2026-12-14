@@ -8,15 +8,21 @@ mkdir -p "$OUT"
 
 finish() {
   rc=$?
+  trap - EXIT
   if [[ -n "${FIXTURE_SERVER_PID:-}" ]]; then kill "$FIXTURE_SERVER_PID" 2>/dev/null || true; fi
-  adb reverse --remove tcp:8765 >/dev/null 2>&1 || true
-  adb logcat -d -t 12000 > "$OUT/logcat.txt" 2>&1 || true
+  # Device transport can disappear during a hosted emulator run. Cleanup must
+  # remain bounded so the original smoke-test failure is reported, not timed out.
+  timeout -k 2 5 adb devices -l > "$OUT/adb-devices.txt" 2>&1 || true
+  timeout -k 2 5 adb reverse --remove tcp:8765 >/dev/null 2>&1 || true
+  if ! timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat.txt" 2>&1; then
+    printf '\nADB logcat collection timed out; emulator transport may be disconnected.\n' >> "$OUT/logcat.txt"
+  fi
   if [[ "$rc" -ne 0 ]]; then
     {
       echo "# Mila Browse v0.48.0 emulator test failed"
       echo
       echo "- Exit code: $rc"
-      echo "- Review the Actions step output and logcat.txt."
+      echo "- Review the Actions step output, adb-devices.txt and logcat.txt."
     } > "$OUT/EMULATOR_TEST_REPORT.md"
   fi
   exit "$rc"
@@ -526,6 +532,16 @@ assert_browser_activity() {
 }
 
 
+list_shared_preview_files() {
+  # Keep the entire run-as command in one remote shell string. A nested local
+  # sh -c plus a pipe is re-parsed by adb shell and can count unrelated app files.
+  adb shell 'run-as com.milagro.browser find files/tab-previews -type f 2>/dev/null || true' |
+    tr -d '\r' |
+    sed '/^$/d' |
+    LC_ALL=C sort
+}
+
+
 adb wait-for-device
 ensure_gesture_navigation
 timeout 45 adb shell pm list packages >/dev/null
@@ -653,7 +669,7 @@ for attempt in $(seq 1 12); do
   fi
 done
 if [[ "$tools_opened" != true ]]; then
-  adb logcat -d -t 12000 > "$OUT/logcat-more-tools-open-failed.txt" 2>&1 || true
+  timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat-more-tools-open-failed.txt" 2>&1 || true
   echo "More tools icon did not open the tools grid."
   exit 1
 fi
@@ -845,7 +861,7 @@ wait_for_saved_url "spa-route-from-replacestate" "spa-replacestate-persisted"
 # cannot prevent the WebView/Compose surface from being visually verified.
 visual_state_ready=false
 for attempt in $(seq 1 20); do
-  adb logcat -d -s MilaBrowseWebView:D > "$OUT/webview-render.log" 2>&1 || true
+  timeout -k 2 10 adb logcat -d -s MilaBrowseWebView:D > "$OUT/webview-render.log" 2>&1 || true
   if grep -Fq "VISUAL_STATE_READY" "$OUT/webview-render.log"; then
     visual_state_ready=true
     echo "WebView visual-state callback confirmed after ${attempt}s."
@@ -858,7 +874,7 @@ adb shell dumpsys webviewupdate > "$OUT/webview-provider.txt" 2>&1 || true
 adb shell dumpsys gfxinfo com.milagro.browser framestats > "$OUT/search-page-framestats.txt" 2>&1 || true
 if [[ "$visual_state_ready" != true ]]; then
   echo "WebView visual-state callback was not received after 20 seconds."
-  adb logcat -d -t 12000 > "$OUT/logcat-before-render-timeout.txt" 2>&1 || true
+  timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat-before-render-timeout.txt" 2>&1 || true
   exit 1
 fi
 
@@ -878,7 +894,7 @@ for attempt in $(seq 1 10); do
 done
 if [[ "$search_page_rendered" != true ]]; then
   echo "Search page DOM loaded and visual-state callback fired, but the WebView surface remained blank in 10 passive captures."
-  adb logcat -d -t 12000 > "$OUT/logcat-before-render-failure.txt" 2>&1 || true
+  timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat-before-render-failure.txt" 2>&1 || true
   exit 1
 fi
 
@@ -961,7 +977,7 @@ if [[ "$keyboard_tabs_after" != "$keyboard_tabs_before" ]]; then
 fi
 # The fixture never requests a popup. Any popup callback during composer focus
 # indicates an unexpected blank browser window and fails this regression.
-if adb logcat -d -t 20000 | grep -F 'MilaBrowseWindows' | grep -E 'CREATE|CLOSE' | grep -F 'keyboard-editor.html' >/dev/null; then
+if timeout -k 2 10 adb logcat -d -t 20000 | grep -F 'MilaBrowseWindows' | grep -E 'CREATE|CLOSE' | grep -F 'keyboard-editor.html' >/dev/null; then
   echo "Unexpected WebView popup activity occurred while the composer fixture was foregrounded."
   exit 1
 fi
@@ -1546,9 +1562,9 @@ fi
 # Snapshot Personal's existing thumbnails before opening Private Mode.
 private_preview_before=""
 for attempt in 1 2 3 4; do
-  private_preview_before="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+  private_preview_before="$(list_shared_preview_files)"
   sleep 1
-  private_preview_stable="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+  private_preview_stable="$(list_shared_preview_files)"
   if [[ "$private_preview_before" == "$private_preview_stable" ]]; then
     private_preview_before="$private_preview_stable"
     break
@@ -1687,10 +1703,12 @@ if (( private_cache_count != 1 )); then
 fi
 tap_node "$OUT/private-downloads-created.xml" desc "Back"
 sleep 2
-private_preview_during_first="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+private_preview_during_first="$(list_shared_preview_files)"
 if [[ "$private_preview_during_first" != "$private_preview_before" ]]; then
-  echo "Private Mode wrote thumbnails into the shared app files directory during the first session."
-  echo "Before Private Mode: $private_preview_before; during first private session: $private_preview_during_first"
+  echo "Private Mode wrote or changed files in the shared tab-preview directory during the first session."
+  echo "Shared preview file count before: $(printf '%s\n' "$private_preview_before" | awk 'NF { n++ } END { print n+0 }')"
+  echo "Shared preview file count during: $(printf '%s\n' "$private_preview_during_first" | awk 'NF { n++ } END { print n+0 }')"
+  diff -u <(printf '%s\n' "$private_preview_before") <(printf '%s\n' "$private_preview_during_first") || true
   exit 1
 fi
 dump_ui /sdcard/mila-private-close-toolbar.xml "$OUT/private-close-toolbar.xml"
@@ -1726,13 +1744,28 @@ if (( personal_download_count != 1 )); then
 fi
 tap_node "$OUT/personal-downloads-after-private.xml" desc "Back"
 sleep 2
+# Personal resumes after the first Private session and may legitimately capture
+# its visible page again. Take a fresh, stable manifest before testing re-entry.
+private_preview_before_second=""
+for attempt in 1 2 3 4; do
+  private_preview_before_second="$(list_shared_preview_files)"
+  sleep 1
+  private_preview_stable="$(list_shared_preview_files)"
+  if [[ "$private_preview_before_second" == "$private_preview_stable" ]]; then
+    private_preview_before_second="$private_preview_stable"
+    break
+  fi
+  private_preview_before_second="$private_preview_stable"
+done
 open_private_mode_from_personal
 open_private_new_tab_url 'http://127.0.0.1:8765/private-service-worker-check.html' "private-service-worker-after-reentry" "PRIVATE_SW_CLEAN"
 open_private_new_tab_url 'http://127.0.0.1:8765/storage-check.html' "private-session-after-reentry" "PRIVATE_STORAGE_EMPTY"
-private_preview_during_second="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
-if [[ "$private_preview_during_second" != "$private_preview_before" ]]; then
-  echo "Private Mode wrote thumbnails into the shared app files directory during the second session."
-  echo "Before Private Mode: $private_preview_before; during second private session: $private_preview_during_second"
+private_preview_during_second="$(list_shared_preview_files)"
+if [[ "$private_preview_during_second" != "$private_preview_before_second" ]]; then
+  echo "Private Mode wrote or changed files in the shared tab-preview directory during the second session."
+  echo "Shared preview file count before: $(printf '%s\n' "$private_preview_before_second" | awk 'NF { n++ } END { print n+0 }')"
+  echo "Shared preview file count during: $(printf '%s\n' "$private_preview_during_second" | awk 'NF { n++ } END { print n+0 }')"
+  diff -u <(printf '%s\n' "$private_preview_before_second") <(printf '%s\n' "$private_preview_during_second") || true
   exit 1
 fi
 dump_ui /sdcard/mila-private-second-close.xml "$OUT/private-second-close.xml"
@@ -1750,7 +1783,7 @@ wait_for_ui_text "PERSONAL_STORAGE_INTACT" "owner-storage-after-private"
 fi
 
 echo "[10/10] Check crash log and save report"
-adb logcat -d -t 12000 > "$OUT/logcat.txt"
+timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat.txt"
 if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser'; then
   echo "Mila Browse fatal exception detected"
   exit 1
