@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -238,13 +239,14 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
         ) {
-            // Reserve only the Android system bars. The Activity's adjustResize
-            // window mode leaves keyboard and viewport sizing to the operating system;
-            // Compose does not apply a second keyboard-inset layout path.
+            // Android owns the keyboard and delivers the IME inset. Apply that
+            // platform inset once at the browser root so edge-to-edge WebView content
+            // follows the resized viewport; no app-owned keyboard control is used.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.systemBars)
+                    .windowInsetsPadding(WindowInsets.ime)
             ) {
                 BrowserScreen(controller)
                 if (controller.screen != MilaScreen.BROWSER) {
