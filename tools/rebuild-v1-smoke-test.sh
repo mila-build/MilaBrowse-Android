@@ -479,6 +479,7 @@ open_private_new_tab_url() {
   read -r x y <<< "$center"
   adb shell input tap "$x" "$y"
   wait_for_keyboard_visible
+  echo "$label: entering exact address; hyphens use Android KEYCODE_MINUS."
   type_text_in_chunks "$url"
   wait_for_focused_edit_text_exact "$url" "$label-address-entered"
   adb shell input keyevent 66
