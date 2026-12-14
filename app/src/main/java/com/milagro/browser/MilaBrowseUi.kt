@@ -488,7 +488,7 @@ private fun AddressToolbar(controller: BrowserController) {
         Surface(
             modifier = Modifier
                 .weight(1f)
-                .height(if (compactToolbar) 40.dp else 48.dp)
+                .height(48.dp)
                 .semantics { contentDescription = "Address bar" },
             color = MaterialTheme.colorScheme.surfaceVariant,
             shape = RoundedCornerShape(22.dp)
@@ -529,10 +529,7 @@ private fun AddressToolbar(controller: BrowserController) {
                             }
                         }
                     )
-                    IconButton(
-                        modifier = Modifier.size(34.dp),
-                        onClick = { submitAddress() }
-                    ) {
+                    IconButton(onClick = { submitAddress() }) {
                         Icon(Icons.Default.Search, "Go", modifier = Modifier.size(18.dp))
                     }
                 } else {
@@ -575,7 +572,7 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
         ?: MaterialTheme.colorScheme.primary
     IconButton(
         onClick = controller::openProfiles,
-        modifier = Modifier.size(40.dp)
+        modifier = Modifier.size(48.dp)
     ) {
         Icon(
             if (controller.privateMode) Icons.Default.VisibilityOff else Icons.Default.Person,
@@ -616,7 +613,11 @@ private fun SearchField(
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                keyboardOptions = KeyboardOptions(
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Search
+                ),
                 onKeyboardAction = { submitSearch() },
                 decorator = { innerTextField ->
                     Box(contentAlignment = Alignment.CenterStart) {
@@ -628,7 +629,11 @@ private fun SearchField(
             IconButton(
                 onClick = { submitSearch() }
             ) {
-                Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary)
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "Go",
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }
@@ -874,8 +879,8 @@ private fun SettingsScreen(controller: BrowserController) {
             }
 
             SectionTitle("About")
-            SettingAction("Mila Browse", "Version 0.47.0", Icons.Default.Info) {
-                controller.notifyToast("Mila Browse 0.47.0")
+            SettingAction("Mila Browse", "Version ${BuildConfig.VERSION_NAME}", Icons.Default.Info) {
+                controller.notifyToast("Mila Browse ${BuildConfig.VERSION_NAME}")
             }
         }
     }
