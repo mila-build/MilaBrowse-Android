@@ -489,6 +489,10 @@ private fun AddressToolbar(controller: BrowserController) {
             modifier = Modifier
                 .weight(1f)
                 .height(48.dp)
+                .clickable(enabled = !editingAddress) {
+                    queryState.setTextAndPlaceCursorAtEnd(tab.url)
+                    editingAddress = true
+                }
                 .semantics { contentDescription = "Address bar" },
             color = MaterialTheme.colorScheme.surfaceVariant,
             shape = RoundedCornerShape(22.dp)
@@ -539,11 +543,7 @@ private fun AddressToolbar(controller: BrowserController) {
                     Text(
                         text = title,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-                            .heightIn(min = if (compactToolbar) 32.dp else 40.dp)
-                            .clickable {
-                                queryState.setTextAndPlaceCursorAtEnd(tab.url)
-                                editingAddress = true
-                            },
+                            .heightIn(min = if (compactToolbar) 32.dp else 40.dp),
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 14.sp,
                         maxLines = 1,
