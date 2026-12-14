@@ -8,20 +8,60 @@ mkdir -p "$OUT"
 
 finish() {
   rc=$?
+  trap - EXIT
   if [[ -n "${FIXTURE_SERVER_PID:-}" ]]; then kill "$FIXTURE_SERVER_PID" 2>/dev/null || true; fi
-  adb reverse --remove tcp:8765 >/dev/null 2>&1 || true
-  adb logcat -d -t 12000 > "$OUT/logcat.txt" 2>&1 || true
+  # Device transport can disappear during a hosted emulator run. Cleanup must
+  # remain bounded so the original smoke-test failure is reported, not timed out.
+  timeout -k 2 5 adb devices -l > "$OUT/adb-devices.txt" 2>&1 || true
+  timeout -k 2 5 adb reverse --remove tcp:8765 >/dev/null 2>&1 || true
+  if ! timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat.txt" 2>&1; then
+    printf '\nADB logcat collection timed out; emulator transport may be disconnected.\n' >> "$OUT/logcat.txt"
+  fi
   if [[ "$rc" -ne 0 ]]; then
     {
       echo "# Mila Browse v0.48.0 emulator test failed"
       echo
       echo "- Exit code: $rc"
-      echo "- Review the Actions step output and logcat.txt."
+      echo "- Review the Actions step output, adb-devices.txt and logcat.txt."
     } > "$OUT/EMULATOR_TEST_REPORT.md"
   fi
   exit "$rc"
 }
 trap finish EXIT
+
+press_system_back() {
+  local display_size width height
+  display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
+  width="${display_size%x*}"
+  height="${display_size#*x}"
+  if [[ ! "$width" =~ ^[0-9]+$ || ! "$height" =~ ^[0-9]+$ ]]; then
+    echo "Could not read emulator display dimensions for the system Back gesture: $display_size"
+    return 1
+  fi
+  # Android 16+ no longer dispatches KEYCODE_BACK to apps targeting API 36+.
+  # Send the same left-edge gesture a user performs with Android gesture navigation.
+  adb shell input swipe 1 "$((height / 2))" "$((width / 4))" "$((height / 2))" 300
+  sleep 1
+}
+
+ensure_gesture_navigation() {
+  local overlay_state nav_mode
+  overlay_state="$(adb shell cmd overlay list 2>&1)"
+  if ! grep -Fq 'com.android.internal.systemui.navbar.gestural' <<< "$overlay_state"; then
+    echo "The emulator does not expose Android's gestural navigation overlay."
+    printf '%s\n' "$overlay_state"
+    return 1
+  fi
+  adb shell cmd overlay enable-exclusive com.android.internal.systemui.navbar.gestural
+  adb shell settings put secure navigation_mode 2
+  nav_mode="$(adb shell settings get secure navigation_mode | tr -d '\r')"
+  if [[ "$nav_mode" != "2" ]]; then
+    echo "Could not enable fully gestural navigation; navigation_mode=$nav_mode"
+    adb shell cmd overlay list
+    return 1
+  fi
+  echo "Android system navigation configured for real edge-back gestures."
+}
 
 dump_ui() {
   local requested_remote="$1" local_file="$2"
@@ -391,7 +431,7 @@ switch_profile_from_toolbar() {
   open_profile_menu "$label"
   tap_node "$OUT/$label-profile-menu.xml" text "$profile"
   sleep 2
-  adb shell input keyevent 4
+  press_system_back
   sleep 1
 }
 
@@ -492,7 +532,18 @@ assert_browser_activity() {
 }
 
 
+list_shared_preview_files() {
+  # Keep the entire run-as command in one remote shell string. A nested local
+  # sh -c plus a pipe is re-parsed by adb shell and can count unrelated app files.
+  adb shell 'run-as com.milagro.browser find files/tab-previews -type f 2>/dev/null || true' |
+    tr -d '\r' |
+    sed '/^$/d' |
+    LC_ALL=C sort
+}
+
+
 adb wait-for-device
+ensure_gesture_navigation
 timeout 45 adb shell pm list packages >/dev/null
 python3 -m http.server 8765 --directory tools/browser-fixtures > /tmp/mila-browser-fixtures.log 2>&1 &
 FIXTURE_SERVER_PID=$!
@@ -618,7 +669,7 @@ for attempt in $(seq 1 12); do
   fi
 done
 if [[ "$tools_opened" != true ]]; then
-  adb logcat -d -t 12000 > "$OUT/logcat-more-tools-open-failed.txt" 2>&1 || true
+  timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat-more-tools-open-failed.txt" 2>&1 || true
   echo "More tools icon did not open the tools grid."
   exit 1
 fi
@@ -727,7 +778,7 @@ if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/customizations-sc
   echo "Search/privacy/website behavior settings leaked into Customizations."
   exit 1
 fi
-adb shell input keyevent 4
+press_system_back
 wait_for_ui_text "Search or enter address" "home-after-customizations"
 
 # Reopen the shared tools sheet and verify Settings contains only browser behavior,
@@ -744,12 +795,12 @@ if grep -Eq 'Toolbar size|Dynamic palette|Accent strength|Tab previews' "$OUT/se
   echo "Appearance/toolbar/layout controls leaked into Settings."
   exit 1
 fi
-adb shell input keyevent 4
+press_system_back
 wait_for_ui_text "Search or enter address" "home-after-settings"
 
 # System Back from More Tools returns to Profiles; a second Back closes the hub.
 open_tabs_from_toolbar "tools-back-navigation"
-adb shell input keyevent 4
+press_system_back
 wait_for_ui_text "Search or enter address" "home-after-browser-tools"
 
 echo "[4/10] Verify keyboard, search submission and persisted page navigation"
@@ -794,13 +845,23 @@ open_more_menu "bookmark-current-page"
 tap_node "$OUT/bookmark-current-page-more.xml" desc "Bookmark page"
 wait_for_bookmark "http://127.0.0.1:8765/search-target.html" "current-page-bookmark"
 
+echo "Verify SPA pushState and replaceState URLs persist without reloading the page"
+dump_ui "/sdcard/mila-spa-history-ready.xml" "$OUT/spa-history-ready.xml"
+tap_node "$OUT/spa-history-ready.xml" text "Push SPA route"
+wait_for_ui_text "SPA_PUSH_STATE_UPDATED" "spa-pushstate-updated"
+wait_for_saved_url "spa-route-from-pushstate" "spa-pushstate-persisted"
+dump_ui "/sdcard/mila-spa-replace-ready.xml" "$OUT/spa-replace-ready.xml"
+tap_node "$OUT/spa-replace-ready.xml" text "Replace SPA route"
+wait_for_ui_text "SPA_REPLACE_STATE_UPDATED" "spa-replacestate-updated"
+wait_for_saved_url "spa-route-from-replacestate" "spa-replacestate-persisted"
+
 # DOM accessibility may become visible before Chromium has committed a frame
 # to the Android surface. Wait for the app visual-state callback before taking
 # passive screenshots. This must run before keyboard timing so an IME delay
 # cannot prevent the WebView/Compose surface from being visually verified.
 visual_state_ready=false
 for attempt in $(seq 1 20); do
-  adb logcat -d -s MilaBrowseWebView:D > "$OUT/webview-render.log" 2>&1 || true
+  timeout -k 2 10 adb logcat -d -s MilaBrowseWebView:D > "$OUT/webview-render.log" 2>&1 || true
   if grep -Fq "VISUAL_STATE_READY" "$OUT/webview-render.log"; then
     visual_state_ready=true
     echo "WebView visual-state callback confirmed after ${attempt}s."
@@ -813,7 +874,7 @@ adb shell dumpsys webviewupdate > "$OUT/webview-provider.txt" 2>&1 || true
 adb shell dumpsys gfxinfo com.milagro.browser framestats > "$OUT/search-page-framestats.txt" 2>&1 || true
 if [[ "$visual_state_ready" != true ]]; then
   echo "WebView visual-state callback was not received after 20 seconds."
-  adb logcat -d -t 12000 > "$OUT/logcat-before-render-timeout.txt" 2>&1 || true
+  timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat-before-render-timeout.txt" 2>&1 || true
   exit 1
 fi
 
@@ -833,7 +894,7 @@ for attempt in $(seq 1 10); do
 done
 if [[ "$search_page_rendered" != true ]]; then
   echo "Search page DOM loaded and visual-state callback fired, but the WebView surface remained blank in 10 passive captures."
-  adb logcat -d -t 12000 > "$OUT/logcat-before-render-failure.txt" 2>&1 || true
+  timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat-before-render-failure.txt" 2>&1 || true
   exit 1
 fi
 
@@ -848,7 +909,7 @@ tap_node "$OUT/search-toolbar-ready.xml" desc "Address bar"
   echo "First address-editor keyboard activation (new editor/InputConnection):"
   wait_for_keyboard_visible 6500
 } 2>&1 | tee "$OUT/keyboard-address-editor-init.txt"
-adb shell input keyevent 4
+press_system_back
 sleep 1
 dump_ui "/sdcard/mila-search-toolbar-warm.xml" "$OUT/search-toolbar-warm.xml"
 tap_node "$OUT/search-toolbar-warm.xml" desc "Address bar"
@@ -856,7 +917,7 @@ tap_node "$OUT/search-toolbar-warm.xml" desc "Address bar"
   echo "Warm address-editor keyboard activation (same editor):"
   wait_for_keyboard_visible 5000
 } 2>&1 | tee "$OUT/keyboard-address-editor-warm.txt"
-adb shell input keyevent 4
+press_system_back
 sleep 1
 
 # Exercise an in-page rich composer (contenteditable), not just Mila's own
@@ -872,7 +933,7 @@ if (( keyboard_tabs_before < 1 )); then
   echo "The keyboard fixture did not have its expected profile tab."
   exit 1
 fi
-adb shell input keyevent 4
+press_system_back
 sleep 1
 # The local rich composer is already visible at the page's bottom on load.
 # WebView exposes this focused editable as android.widget.EditText on Android 9+
@@ -884,7 +945,7 @@ wait_for_keyboard_visible 6500
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
-adb shell input keyevent 4
+press_system_back
 wait_for_ui_text "COMPOSER_IME_CLOSED_STABLE" "web-composer-ime-dismissed"
 
 # Keep the same page foregrounded for five minutes after the native IME closes.
@@ -909,14 +970,14 @@ assert_toolbar_visible "$OUT/keyboard-after-idle.png"
 
 open_profile_menu "keyboard-after"
 keyboard_tabs_after="$(grep -o 'content-desc="Close tab"' "$OUT/keyboard-after-profile-menu.xml" | wc -l)"
-adb shell input keyevent 4
+press_system_back
 if [[ "$keyboard_tabs_after" != "$keyboard_tabs_before" ]]; then
   echo "Focusing the page composer changed the tab count: before=$keyboard_tabs_before after=$keyboard_tabs_after"
   exit 1
 fi
 # The fixture never requests a popup. Any popup callback during composer focus
 # indicates an unexpected blank browser window and fails this regression.
-if adb logcat -d -t 20000 | grep -F 'MilaBrowseWindows' | grep -E 'CREATE|CLOSE' | grep -F 'keyboard-editor.html' >/dev/null; then
+if timeout -k 2 10 adb logcat -d -t 20000 | grep -F 'MilaBrowseWindows' | grep -E 'CREATE|CLOSE' | grep -F 'keyboard-editor.html' >/dev/null; then
   echo "Unexpected WebView popup activity occurred while the composer fixture was foregrounded."
   exit 1
 fi
@@ -997,7 +1058,7 @@ if [[ -z "$live_tab_restored_tick" ]] || (( live_tab_restored_tick <= live_tab_i
 fi
 open_tabs_from_toolbar "tabs-final"
 cp "$OUT/tabs-final-tabs.xml" "$OUT/tabs-1.xml"
-adb shell input keyevent 4
+press_system_back
 sleep 1
 # Profile chips select a profile without dismissing the sheet or recreating pages.
 open_profile_menu "profile-menu-personal"
@@ -1017,7 +1078,7 @@ then
   read -r nx ny <<< "$center"
   adb shell input tap "$nx" "$ny"
   adb shell input text 'QAProfile'
-  adb shell input keyevent 4
+  press_system_back
   sleep 1
   dump_ui /sdcard/mila-profile-editor-ready.xml "$OUT/profile-editor-ready.xml"
   save_center="$(find_center "$OUT/profile-editor-ready.xml" text "Save")"
@@ -1036,7 +1097,7 @@ adb pull /sdcard/mila-profiles.png "$OUT/profiles.png" >/dev/null
 assert_not_black_screen "$OUT/profiles.png" "Profile menu"
 tap_node "$OUT/profile-menu-personal-profile-menu.xml" text "Personal"
 sleep 2
-adb shell input keyevent 4
+press_system_back
 sleep 1
 
 if [[ "$PROFILE_CREATED" == true ]]; then
@@ -1262,7 +1323,7 @@ assert_not_black_screen "$OUT/customizations.png" "Customizations"
 
 # One Back returns from Customizations to the still-live browser tab.
 # Verify the real page toolbar and keep the Activity open for the next tools check.
-adb shell input keyevent 4
+press_system_back
 wait_for_ui_text "Address bar" "toolbar-defaults-home"
 dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
 grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-defaults-home.xml"
@@ -1316,7 +1377,7 @@ fi
 adb shell screencap -p /sdcard/mila-settings.png
 adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
 assert_not_black_screen "$OUT/settings.png" "Settings"
-adb shell input keyevent 4
+press_system_back
 sleep 1
 
 open_more_menu "scripts-from-menu"
@@ -1351,14 +1412,14 @@ center="$(find_center "$OUT/script-editor.xml" text "Match pattern")"
 read -r mx my <<< "$center"
 adb shell input tap "$mx" "$my"
 type_text_in_chunks 'http://127.0.0.1/userscript-target.html'
-adb shell input keyevent 4
+press_system_back
 sleep 1
 dump_ui "/data/local/tmp/mila-script-editor-pattern.xml" "$OUT/script-editor-pattern.xml"
 center="$(find_center "$OUT/script-editor-pattern.xml" text "JavaScript")"
 read -r jx jy <<< "$center"
 adb shell input tap "$jx" "$jy"
 type_text_in_chunks 'document.body.innerHTML=12345'
-adb shell input keyevent 4
+press_system_back
 sleep 1
 display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
 display_width="${display_size%x*}"
@@ -1501,9 +1562,9 @@ fi
 # Snapshot Personal's existing thumbnails before opening Private Mode.
 private_preview_before=""
 for attempt in 1 2 3 4; do
-  private_preview_before="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+  private_preview_before="$(list_shared_preview_files)"
   sleep 1
-  private_preview_stable="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
+  private_preview_stable="$(list_shared_preview_files)"
   if [[ "$private_preview_before" == "$private_preview_stable" ]]; then
     private_preview_before="$private_preview_stable"
     break
@@ -1596,7 +1657,7 @@ if [[ "$(grep -o 'content-desc="Close tab"' "$OUT/private-tabs-remaining.xml" | 
   echo "Closing a private tab did not leave exactly one tab in the profile sheet."
   exit 1
 fi
-adb shell input keyevent 4
+press_system_back
 sleep 4
 adb shell screencap -p /sdcard/mila-private-after-close.png
 adb pull /sdcard/mila-private-after-close.png "$OUT/private-after-close.png" >/dev/null
@@ -1642,6 +1703,14 @@ if (( private_cache_count != 1 )); then
 fi
 tap_node "$OUT/private-downloads-created.xml" desc "Back"
 sleep 2
+private_preview_during_first="$(list_shared_preview_files)"
+if [[ "$private_preview_during_first" != "$private_preview_before" ]]; then
+  echo "Private Mode wrote or changed files in the shared tab-preview directory during the first session."
+  echo "Shared preview file count before: $(printf '%s\n' "$private_preview_before" | awk 'NF { n++ } END { print n+0 }')"
+  echo "Shared preview file count during: $(printf '%s\n' "$private_preview_during_first" | awk 'NF { n++ } END { print n+0 }')"
+  diff -u <(printf '%s\n' "$private_preview_before") <(printf '%s\n' "$private_preview_during_first") || true
+  exit 1
+fi
 dump_ui /sdcard/mila-private-close-toolbar.xml "$OUT/private-close-toolbar.xml"
 tap_node "$OUT/private-close-toolbar.xml" desc "Close private mode"
 sleep 4
@@ -1675,21 +1744,36 @@ if (( personal_download_count != 1 )); then
 fi
 tap_node "$OUT/personal-downloads-after-private.xml" desc "Back"
 sleep 2
+# Personal resumes after the first Private session and may legitimately capture
+# its visible page again. Take a fresh, stable manifest before testing re-entry.
+private_preview_before_second=""
+for attempt in 1 2 3 4; do
+  private_preview_before_second="$(list_shared_preview_files)"
+  sleep 1
+  private_preview_stable="$(list_shared_preview_files)"
+  if [[ "$private_preview_before_second" == "$private_preview_stable" ]]; then
+    private_preview_before_second="$private_preview_stable"
+    break
+  fi
+  private_preview_before_second="$private_preview_stable"
+done
 open_private_mode_from_personal
 open_private_new_tab_url 'http://127.0.0.1:8765/private-service-worker-check.html' "private-service-worker-after-reentry" "PRIVATE_SW_CLEAN"
 open_private_new_tab_url 'http://127.0.0.1:8765/storage-check.html' "private-session-after-reentry" "PRIVATE_STORAGE_EMPTY"
+private_preview_during_second="$(list_shared_preview_files)"
+if [[ "$private_preview_during_second" != "$private_preview_before_second" ]]; then
+  echo "Private Mode wrote or changed files in the shared tab-preview directory during the second session."
+  echo "Shared preview file count before: $(printf '%s\n' "$private_preview_before_second" | awk 'NF { n++ } END { print n+0 }')"
+  echo "Shared preview file count during: $(printf '%s\n' "$private_preview_during_second" | awk 'NF { n++ } END { print n+0 }')"
+  diff -u <(printf '%s\n' "$private_preview_before_second") <(printf '%s\n' "$private_preview_during_second") || true
+  exit 1
+fi
 dump_ui /sdcard/mila-private-second-close.xml "$OUT/private-second-close.xml"
 tap_node "$OUT/private-second-close.xml" desc "Close private mode"
 sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'After second private close: %s\n' "$owner_top"
 grep -q 'com.milagro.browser/.browser.BrowserActivity' <<< "$owner_top"
-private_preview_after="$(adb shell run-as com.milagro.browser sh -c 'find files/tab-previews -type f 2>/dev/null | wc -l' | tr -d ' \r')"
-if [[ "$private_preview_after" != "$private_preview_before" ]]; then
-  echo "Private browsing wrote page thumbnails into the shared app files directory."
-  echo "Before Private Mode: $private_preview_before; after Private Mode: $private_preview_after"
-  exit 1
-fi
 adb shell screencap -p /sdcard/mila-owner-after-private.png
 adb pull /sdcard/mila-owner-after-private.png "$OUT/owner-after-private.png" >/dev/null
 assert_not_black_screen "$OUT/owner-after-private.png" "Personal browser after Private Mode"
@@ -1699,7 +1783,7 @@ wait_for_ui_text "PERSONAL_STORAGE_INTACT" "owner-storage-after-private"
 fi
 
 echo "[10/10] Check crash log and save report"
-adb logcat -d -t 12000 > "$OUT/logcat.txt"
+timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat.txt"
 if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser'; then
   echo "Mila Browse fatal exception detected"
   exit 1

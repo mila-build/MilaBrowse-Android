@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +24,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -114,6 +115,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -123,7 +125,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -137,6 +142,23 @@ private val MilaSurface = Color(0xFFFFFFFF)
 private val MilaText = Color(0xFF202124)
 private val MilaMuted = Color(0xFF687078)
 private val MilaStroke = Color(0xFFE4E9E7)
+
+/**
+ * A swatch exposes its label and accessibility click action on one semantics node.
+ * Pointer handling remains a normal in-app tap; Android accessibility uses the same
+ * onClick action without a second, unlabeled clickable semantics node.
+ */
+private fun Modifier.accessibleSwatch(label: String, onSelect: () -> Unit): Modifier =
+    pointerInput(label) {
+        detectTapGestures(onTap = { onSelect() })
+    }.semantics {
+        contentDescription = label
+        role = Role.Button
+        onClick(label = "Select $label") {
+            onSelect()
+            true
+        }
+    }
 
 private fun softenAccent(color: Color, amount: Float): Color {
     val blend = amount.coerceIn(0f, 0.35f)
@@ -239,15 +261,13 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
         ) {
-            // Keep browser chrome clear of Android's system bars only. The IME is
-            // intentionally not handled or resized by Compose; the OS and WebView
-            // receive the normal keyboard lifecycle through the Activity window.
+            // Android owns the keyboard and delivers the IME inset. Apply that
+            // platform inset once at the browser root so edge-to-edge WebView content
+            // follows the resized viewport; no app-owned keyboard control is used.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.systemBars)
-                    // Apply the Android-provided IME inset once at the browser viewport
-                    // boundary. No keyboard controller, custom IME, or WebView inset hook.
                     .windowInsetsPadding(WindowInsets.ime)
             ) {
                 BrowserScreen(controller)
@@ -488,7 +508,11 @@ private fun AddressToolbar(controller: BrowserController) {
         Surface(
             modifier = Modifier
                 .weight(1f)
-                .height(if (compactToolbar) 40.dp else 48.dp)
+                .height(48.dp)
+                .clickable(enabled = !editingAddress) {
+                    queryState.setTextAndPlaceCursorAtEnd(tab.url)
+                    editingAddress = true
+                }
                 .semantics { contentDescription = "Address bar" },
             color = MaterialTheme.colorScheme.surfaceVariant,
             shape = RoundedCornerShape(22.dp)
@@ -529,11 +553,8 @@ private fun AddressToolbar(controller: BrowserController) {
                             }
                         }
                     )
-                    IconButton(
-                        modifier = Modifier.size(34.dp),
-                        onClick = { submitAddress() }
-                    ) {
-                        Icon(Icons.Default.Search, "Go", modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { submitAddress() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, "Go", modifier = Modifier.size(18.dp))
                     }
                 } else {
                     val title = tab.title.takeIf { it.isNotBlank() && it != tab.url }
@@ -542,11 +563,7 @@ private fun AddressToolbar(controller: BrowserController) {
                     Text(
                         text = title,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-                            .heightIn(min = if (compactToolbar) 32.dp else 40.dp)
-                            .clickable {
-                                queryState.setTextAndPlaceCursorAtEnd(tab.url)
-                                editingAddress = true
-                            },
+                            .heightIn(min = if (compactToolbar) 32.dp else 40.dp),
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 14.sp,
                         maxLines = 1,
@@ -575,7 +592,7 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
         ?: MaterialTheme.colorScheme.primary
     IconButton(
         onClick = controller::openProfiles,
-        modifier = Modifier.size(40.dp)
+        modifier = Modifier.size(48.dp)
     ) {
         Icon(
             if (controller.privateMode) Icons.Default.VisibilityOff else Icons.Default.Person,
@@ -616,7 +633,10 @@ private fun SearchField(
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Search
+                ),
                 onKeyboardAction = { submitSearch() },
                 decorator = { innerTextField ->
                     Box(contentAlignment = Alignment.CenterStart) {
@@ -628,7 +648,11 @@ private fun SearchField(
             IconButton(
                 onClick = { submitSearch() }
             ) {
-                Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary)
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "Go",
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }
@@ -742,10 +766,17 @@ private fun TabPreviewCard(
             }
             IconButton(
                 onClick = onClose,
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(32.dp)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f), CircleShape)
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
             ) {
-                Icon(Icons.Default.Close, "Close tab", modifier = Modifier.size(16.dp))
+                Box(
+                    Modifier.size(32.dp).background(
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                        CircleShape
+                    ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Close, "Close tab", modifier = Modifier.size(16.dp))
+                }
             }
         }
     }
@@ -801,21 +832,27 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     val index = rowIndex * 5 + indexInRow
                     Box(
                         modifier = Modifier
-                            .padding(4.dp)
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(Color(palette.color.toInt()))
-                            .then(
-                                if (controller.profileDraftAccent == index) {
-                                    Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                } else Modifier
-                            )
-                            .clickable { controller.profileDraftAccent = index }
-                            .semantics { contentDescription = "Profile color ${palette.name}" },
+                            .size(48.dp)
+                            .accessibleSwatch("Profile color ${palette.name}") {
+                                controller.profileDraftAccent = index
+                            },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (controller.profileDraftAccent == index) {
-                            Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                        Box(
+                            Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color(palette.color.toInt()))
+                                .then(
+                                    if (controller.profileDraftAccent == index) {
+                                        Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                    } else Modifier
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (controller.profileDraftAccent == index) {
+                                Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                            }
                         }
                     }
                 }
@@ -874,8 +911,8 @@ private fun SettingsScreen(controller: BrowserController) {
             }
 
             SectionTitle("About")
-            SettingAction("Mila Browse", "Version 0.47.0", Icons.Default.Info) {
-                controller.notifyToast("Mila Browse 0.47.0")
+            SettingAction("Mila Browse", "Version ${BuildConfig.VERSION_NAME}", Icons.Default.Info) {
+                controller.notifyToast("Mila Browse ${BuildConfig.VERSION_NAME}")
             }
         }
     }
@@ -902,20 +939,27 @@ private fun CustomizationsScreen(controller: BrowserController) {
                 milaPalettes.forEachIndexed { index, palette ->
                     Box(
                         modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(Color(palette.color.toInt()))
-                            .then(
-                                if (controller.activePaletteIndex == index) {
-                                    Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                } else Modifier
-                            )
-                            .clickable { controller.setPalette(index) }
-                            .semantics { contentDescription = "Palette ${palette.name}" },
+                            .size(48.dp)
+                            .accessibleSwatch("Palette ${palette.name}") {
+                                controller.setPalette(index)
+                            },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (controller.activePaletteIndex == index) {
-                            Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                        Box(
+                            Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color(palette.color.toInt()))
+                                .then(
+                                    if (controller.activePaletteIndex == index) {
+                                        Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                    } else Modifier
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (controller.activePaletteIndex == index) {
+                                Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                            }
                         }
                     }
                 }
