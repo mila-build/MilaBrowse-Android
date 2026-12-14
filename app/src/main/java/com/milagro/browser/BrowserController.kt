@@ -24,9 +24,7 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.View
-import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.content.FileProvider
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -891,34 +889,6 @@ class BrowserController(
                 throw IllegalStateException("This Android System WebView does not support isolated profiles")
             }
         }
-        // The Compose root applies safeDrawing once to resize the shared browser
-        // viewport. That is also the compatibility path for WebView providers older
-        // than M139, which do not resize their visual viewport from IME insets.
-        // Zero the exact inset types already handled by the native parent before
-        // dispatching them into WebView. Newer providers then cannot apply a second
-        // IME/system-bar offset to the page; unrelated gesture insets still pass through.
-        val nativeHandledInsets = WindowInsetsCompat.Type.systemBars() or
-            WindowInsetsCompat.Type.displayCutout() or
-            WindowInsetsCompat.Type.ime()
-        ViewCompat.setOnApplyWindowInsetsListener(view) { _, windowInsets ->
-            // Always return a fresh, non-consumed object. WebView must receive the
-            // zero-height update when the IME closes or it can retain ghost padding.
-            val deliveredInsets = WindowInsetsCompat.Builder(windowInsets)
-                .setInsets(nativeHandledInsets, Insets.NONE)
-                .build()
-            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-                val imeType = WindowInsetsCompat.Type.ime()
-                Log.d(
-                    "MilaBrowseInsets",
-                    "tab=$tabId imeVisible=${windowInsets.isVisible(imeType)} " +
-                        "imeReceived=${windowInsets.getInsets(imeType).bottom}px " +
-                        "imeDelivered=${deliveredInsets.getInsets(imeType).bottom}px " +
-                        "webView=${view.width}x${view.height} attached=${view.isAttachedToWindow}"
-                )
-            }
-            deliveredInsets
-        }
-
         // Chromium's WebView compositor can otherwise paint over sibling
         // Compose content in the same window while its surface is attached.
         // Give the WebView an explicit bounds outline so its surface stays clipped
