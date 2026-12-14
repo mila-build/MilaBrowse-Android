@@ -23,6 +23,40 @@ finish() {
 }
 trap finish EXIT
 
+press_system_back() {
+  local display_size width height
+  display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
+  width="${display_size%x*}"
+  height="${display_size#*x}"
+  if [[ ! "$width" =~ ^[0-9]+$ || ! "$height" =~ ^[0-9]+$ ]]; then
+    echo "Could not read emulator display dimensions for the system Back gesture: $display_size"
+    return 1
+  fi
+  # Android 16+ no longer dispatches KEYCODE_BACK to apps targeting API 36+.
+  # Send the same left-edge gesture a user performs with Android gesture navigation.
+  adb shell input swipe 1 "$((height / 2))" "$((width / 4))" "$((height / 2))" 300
+  sleep 1
+}
+
+ensure_gesture_navigation() {
+  local overlay_state nav_mode
+  overlay_state="$(adb shell cmd overlay list 2>&1)"
+  if ! grep -Fq 'com.android.internal.systemui.navbar.gestural' <<< "$overlay_state"; then
+    echo "The emulator does not expose Android's gestural navigation overlay."
+    printf '%s\n' "$overlay_state"
+    return 1
+  fi
+  adb shell cmd overlay enable-exclusive com.android.internal.systemui.navbar.gestural
+  adb shell settings put secure navigation_mode 2
+  nav_mode="$(adb shell settings get secure navigation_mode | tr -d '\r')"
+  if [[ "$nav_mode" != "2" ]]; then
+    echo "Could not enable fully gestural navigation; navigation_mode=$nav_mode"
+    adb shell cmd overlay list
+    return 1
+  fi
+  echo "Android system navigation configured for real edge-back gestures."
+}
+
 dump_ui() {
   local requested_remote="$1" local_file="$2"
   local remote="/data/local/tmp/$(basename "$requested_remote")"
@@ -391,7 +425,7 @@ switch_profile_from_toolbar() {
   open_profile_menu "$label"
   tap_node "$OUT/$label-profile-menu.xml" text "$profile"
   sleep 2
-  adb shell input keyevent 4
+  press_system_back
   sleep 1
 }
 
@@ -493,6 +527,7 @@ assert_browser_activity() {
 
 
 adb wait-for-device
+ensure_gesture_navigation
 timeout 45 adb shell pm list packages >/dev/null
 python3 -m http.server 8765 --directory tools/browser-fixtures > /tmp/mila-browser-fixtures.log 2>&1 &
 FIXTURE_SERVER_PID=$!
@@ -727,7 +762,7 @@ if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/customizations-sc
   echo "Search/privacy/website behavior settings leaked into Customizations."
   exit 1
 fi
-adb shell input keyevent 4
+press_system_back
 wait_for_ui_text "Search or enter address" "home-after-customizations"
 
 # Reopen the shared tools sheet and verify Settings contains only browser behavior,
@@ -744,12 +779,12 @@ if grep -Eq 'Toolbar size|Dynamic palette|Accent strength|Tab previews' "$OUT/se
   echo "Appearance/toolbar/layout controls leaked into Settings."
   exit 1
 fi
-adb shell input keyevent 4
+press_system_back
 wait_for_ui_text "Search or enter address" "home-after-settings"
 
 # System Back from More Tools returns to Profiles; a second Back closes the hub.
 open_tabs_from_toolbar "tools-back-navigation"
-adb shell input keyevent 4
+press_system_back
 wait_for_ui_text "Search or enter address" "home-after-browser-tools"
 
 echo "[4/10] Verify keyboard, search submission and persisted page navigation"
@@ -848,7 +883,7 @@ tap_node "$OUT/search-toolbar-ready.xml" desc "Address bar"
   echo "First address-editor keyboard activation (new editor/InputConnection):"
   wait_for_keyboard_visible 6500
 } 2>&1 | tee "$OUT/keyboard-address-editor-init.txt"
-adb shell input keyevent 4
+press_system_back
 sleep 1
 dump_ui "/sdcard/mila-search-toolbar-warm.xml" "$OUT/search-toolbar-warm.xml"
 tap_node "$OUT/search-toolbar-warm.xml" desc "Address bar"
@@ -856,7 +891,7 @@ tap_node "$OUT/search-toolbar-warm.xml" desc "Address bar"
   echo "Warm address-editor keyboard activation (same editor):"
   wait_for_keyboard_visible 5000
 } 2>&1 | tee "$OUT/keyboard-address-editor-warm.txt"
-adb shell input keyevent 4
+press_system_back
 sleep 1
 
 # Exercise an in-page rich composer (contenteditable), not just Mila's own
@@ -872,7 +907,7 @@ if (( keyboard_tabs_before < 1 )); then
   echo "The keyboard fixture did not have its expected profile tab."
   exit 1
 fi
-adb shell input keyevent 4
+press_system_back
 sleep 1
 # The local rich composer is already visible at the page's bottom on load.
 # WebView exposes this focused editable as android.widget.EditText on Android 9+
@@ -884,7 +919,7 @@ wait_for_keyboard_visible 6500
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
-adb shell input keyevent 4
+press_system_back
 wait_for_ui_text "COMPOSER_IME_CLOSED_STABLE" "web-composer-ime-dismissed"
 
 # Keep the same page foregrounded for five minutes after the native IME closes.
@@ -909,7 +944,7 @@ assert_toolbar_visible "$OUT/keyboard-after-idle.png"
 
 open_profile_menu "keyboard-after"
 keyboard_tabs_after="$(grep -o 'content-desc="Close tab"' "$OUT/keyboard-after-profile-menu.xml" | wc -l)"
-adb shell input keyevent 4
+press_system_back
 if [[ "$keyboard_tabs_after" != "$keyboard_tabs_before" ]]; then
   echo "Focusing the page composer changed the tab count: before=$keyboard_tabs_before after=$keyboard_tabs_after"
   exit 1
@@ -997,7 +1032,7 @@ if [[ -z "$live_tab_restored_tick" ]] || (( live_tab_restored_tick <= live_tab_i
 fi
 open_tabs_from_toolbar "tabs-final"
 cp "$OUT/tabs-final-tabs.xml" "$OUT/tabs-1.xml"
-adb shell input keyevent 4
+press_system_back
 sleep 1
 # Profile chips select a profile without dismissing the sheet or recreating pages.
 open_profile_menu "profile-menu-personal"
@@ -1017,7 +1052,7 @@ then
   read -r nx ny <<< "$center"
   adb shell input tap "$nx" "$ny"
   adb shell input text 'QAProfile'
-  adb shell input keyevent 4
+  press_system_back
   sleep 1
   dump_ui /sdcard/mila-profile-editor-ready.xml "$OUT/profile-editor-ready.xml"
   save_center="$(find_center "$OUT/profile-editor-ready.xml" text "Save")"
@@ -1036,7 +1071,7 @@ adb pull /sdcard/mila-profiles.png "$OUT/profiles.png" >/dev/null
 assert_not_black_screen "$OUT/profiles.png" "Profile menu"
 tap_node "$OUT/profile-menu-personal-profile-menu.xml" text "Personal"
 sleep 2
-adb shell input keyevent 4
+press_system_back
 sleep 1
 
 if [[ "$PROFILE_CREATED" == true ]]; then
@@ -1262,7 +1297,7 @@ assert_not_black_screen "$OUT/customizations.png" "Customizations"
 
 # One Back returns from Customizations to the still-live browser tab.
 # Verify the real page toolbar and keep the Activity open for the next tools check.
-adb shell input keyevent 4
+press_system_back
 wait_for_ui_text "Address bar" "toolbar-defaults-home"
 dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
 grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-defaults-home.xml"
@@ -1316,7 +1351,7 @@ fi
 adb shell screencap -p /sdcard/mila-settings.png
 adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
 assert_not_black_screen "$OUT/settings.png" "Settings"
-adb shell input keyevent 4
+press_system_back
 sleep 1
 
 open_more_menu "scripts-from-menu"
@@ -1351,14 +1386,14 @@ center="$(find_center "$OUT/script-editor.xml" text "Match pattern")"
 read -r mx my <<< "$center"
 adb shell input tap "$mx" "$my"
 type_text_in_chunks 'http://127.0.0.1/userscript-target.html'
-adb shell input keyevent 4
+press_system_back
 sleep 1
 dump_ui "/data/local/tmp/mila-script-editor-pattern.xml" "$OUT/script-editor-pattern.xml"
 center="$(find_center "$OUT/script-editor-pattern.xml" text "JavaScript")"
 read -r jx jy <<< "$center"
 adb shell input tap "$jx" "$jy"
 type_text_in_chunks 'document.body.innerHTML=12345'
-adb shell input keyevent 4
+press_system_back
 sleep 1
 display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
 display_width="${display_size%x*}"
@@ -1596,7 +1631,7 @@ if [[ "$(grep -o 'content-desc="Close tab"' "$OUT/private-tabs-remaining.xml" | 
   echo "Closing a private tab did not leave exactly one tab in the profile sheet."
   exit 1
 fi
-adb shell input keyevent 4
+press_system_back
 sleep 4
 adb shell screencap -p /sdcard/mila-private-after-close.png
 adb pull /sdcard/mila-private-after-close.png "$OUT/private-after-close.png" >/dev/null
