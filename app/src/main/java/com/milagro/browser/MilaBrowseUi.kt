@@ -746,10 +746,17 @@ private fun TabPreviewCard(
             }
             IconButton(
                 onClick = onClose,
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(32.dp)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f), CircleShape)
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
             ) {
-                Icon(Icons.Default.Close, "Close tab", modifier = Modifier.size(16.dp))
+                Box(
+                    Modifier.size(32.dp).background(
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                        CircleShape
+                    ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Close, "Close tab", modifier = Modifier.size(16.dp))
+                }
             }
         }
     }
@@ -805,21 +812,26 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     val index = rowIndex * 5 + indexInRow
                     Box(
                         modifier = Modifier
-                            .padding(4.dp)
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(Color(palette.color.toInt()))
-                            .then(
-                                if (controller.profileDraftAccent == index) {
-                                    Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                } else Modifier
-                            )
+                            .size(48.dp)
                             .clickable { controller.profileDraftAccent = index }
                             .semantics { contentDescription = "Profile color ${palette.name}" },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (controller.profileDraftAccent == index) {
-                            Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                        Box(
+                            Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color(palette.color.toInt()))
+                                .then(
+                                    if (controller.profileDraftAccent == index) {
+                                        Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                    } else Modifier
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (controller.profileDraftAccent == index) {
+                                Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                            }
                         }
                     }
                 }
@@ -906,20 +918,26 @@ private fun CustomizationsScreen(controller: BrowserController) {
                 milaPalettes.forEachIndexed { index, palette ->
                     Box(
                         modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(Color(palette.color.toInt()))
-                            .then(
-                                if (controller.activePaletteIndex == index) {
-                                    Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                } else Modifier
-                            )
+                            .size(48.dp)
                             .clickable { controller.setPalette(index) }
                             .semantics { contentDescription = "Palette ${palette.name}" },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (controller.activePaletteIndex == index) {
-                            Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                        Box(
+                            Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color(palette.color.toInt()))
+                                .then(
+                                    if (controller.activePaletteIndex == index) {
+                                        Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                    } else Modifier
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (controller.activePaletteIndex == index) {
+                                Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                            }
                         }
                     }
                 }
