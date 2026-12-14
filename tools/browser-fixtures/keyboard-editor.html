@@ -49,6 +49,7 @@
       let closedLayoutViewportHeight = null;
       let closedDocumentViewportHeight = null;
       let viewportChangedAfterClose = false;
+      let postCloseSettleTimer = null;
       let fiveMinuteCheckScheduled = false;
 
       const mark = (value) => {
@@ -135,8 +136,23 @@
           const documentChanged = closedDocumentViewportHeight !== null &&
             Math.abs(documentViewportHeight() - closedDocumentViewportHeight) > closeTolerance;
           if (visualChanged || layoutChanged || documentChanged) {
-            viewportChangedAfterClose = true;
-            mark("COMPOSER_VIEWPORT_CHANGED_AFTER_CLOSE");
+            // Window/WebView reattachment can produce a brief viewport transition.
+            // Fail only when the displaced size survives a bounded settle window.
+            if (postCloseSettleTimer === null) {
+              postCloseSettleTimer = window.setTimeout(() => {
+                postCloseSettleTimer = null;
+                const stillChanged =
+                  Math.abs(viewportHeight() - closedViewportHeight) > closeTolerance ||
+                  (closedLayoutViewportHeight !== null &&
+                    Math.abs(layoutViewportHeight() - closedLayoutViewportHeight) > closeTolerance) ||
+                  (closedDocumentViewportHeight !== null &&
+                    Math.abs(documentViewportHeight() - closedDocumentViewportHeight) > closeTolerance);
+                if (stillChanged) {
+                  viewportChangedAfterClose = true;
+                  mark("COMPOSER_VIEWPORT_CHANGED_AFTER_CLOSE");
+                }
+              }, 1500);
+            }
           }
         }
 
