@@ -1777,8 +1777,8 @@ for attempt in 1 2 3 4; do
   private_preview_before_second="$private_preview_stable"
 done
 open_private_mode_from_personal
-open_private_new_tab_url 'http://127.0.0.1:8765/private-service-worker-check.html' "private-service-worker-after-reentry" "PRIVATE_SW_CLEAN"
-open_private_new_tab_url 'http://127.0.0.1:8765/storage-check.html' "private-session-after-reentry" "PRIVATE_STORAGE_EMPTY"
+open_private_new_tab_url 'http://127.0.0.1:8765/privateswclean.html' "private-service-worker-after-reentry" "PRIVATE_SW_CLEAN"
+open_private_new_tab_url 'http://127.0.0.1:8765/privatestoragecheck.html' "private-session-after-reentry" "PRIVATE_STORAGE_EMPTY"
 private_preview_during_second="$(list_shared_preview_files)"
 if [[ "$private_preview_during_second" != "$private_preview_before_second" ]]; then
   echo "Private Mode wrote or changed files in the shared tab-preview directory during the second session."
