@@ -600,8 +600,11 @@ adb shell screencap -p /sdcard/mila-browser-tools-sheet.png
 adb pull /sdcard/mila-browser-tools-sheet.png "$OUT/browser-tools-sheet.png" >/dev/null
 assert_not_black_screen "$OUT/browser-tools-sheet.png" "Profiles and tabs sheet"
 tap_node "$OUT/browser-tools-sheet-profile-menu.xml" desc "More tools"
-# Wait for the sheet's content transition instead of assuming one second is
-# enough on slower API 35 WebView/emulator startup.
+# A hosted Pixel emulator can raise a transient Pixel Launcher ANR dialog
+# between the hierarchy capture and the tap. dump_ui dismisses that system
+# overlay and returns a fresh app hierarchy. If the Tools transition did not
+# happen, re-tap the still-visible More tools control instead of waiting for
+# a transition whose original touch may have been consumed by the overlay.
 tools_opened=false
 for attempt in $(seq 1 12); do
   sleep 1
@@ -609,6 +612,9 @@ for attempt in $(seq 1 12); do
   if grep -Fq 'content-desc="Back to profiles"' "$OUT/browser-tools-actions.xml"; then
     tools_opened=true
     break
+  fi
+  if grep -Fq 'content-desc="More tools"' "$OUT/browser-tools-actions.xml"; then
+    tap_node "$OUT/browser-tools-actions.xml" desc "More tools"
   fi
 done
 if [[ "$tools_opened" != true ]]; then
