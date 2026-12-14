@@ -534,7 +534,7 @@ private fun AddressToolbar(controller: BrowserController) {
                         }
                     )
                     IconButton(onClick = { submitAddress() }) {
-                        Icon(Icons.Default.Search, "Go", modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, "Go", modifier = Modifier.size(18.dp))
                     }
                 } else {
                     val title = tab.title.takeIf { it.isNotBlank() && it != tab.url }
