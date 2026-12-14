@@ -1,0 +1,8 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Personal storage setup</title></head>
+<body><main id="status">SETTING_PERSONAL_STORAGE</main>
+<script>
+document.cookie = "mila_personal_probe=owner; path=/; SameSite=Lax";
+localStorage.setItem("mila_personal_probe", "owner");
+document.getElementById("status").textContent = "PERSONAL_STORAGE_READY";
+</script></body></html>
