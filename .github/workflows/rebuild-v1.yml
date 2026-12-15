@@ -80,7 +80,7 @@ jobs:
               exit 1
             fi
           }
-          if grep -RInE --include='*.kt' --include='*.java' 'LocalSoftwareKeyboardController|WindowInsetsCompat[.]Type[.]ime|setOnApplyWindowInsetsListener|InputMethodManager|showSoftInput|hideSoftInput|imePadding|imeNestedScroll|safeDrawing|SOFT_INPUT_ADJUST_RESIZE|blur[[:space:]]*[(]' app/src/main/java; then
+          if grep -RInE --include='*.kt' --include='*.java' 'LocalSoftwareKeyboardController|InputMethodManager|showSoftInput|hideSoftInput|imePadding|imeNestedScroll|safeDrawing|SOFT_INPUT_ADJUST_RESIZE|blur[[:space:]]*[(]' app/src/main/java; then
             echo "App-owned keyboard controllers, input-method calls, or custom inset handlers remain."
             exit 1
           fi
@@ -90,8 +90,11 @@ jobs:
             exit 1
           fi
           require_fixed app/src/main/AndroidManifest.xml 'android:windowSoftInputMode="adjustPan"' "legacy Activity default must be adjustPan"
-          require_fixed app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt 'SOFT_INPUT_ADJUST_PAN' "legacy window-panning mode is missing"
-          require_fixed app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt 'SOFT_INPUT_ADJUST_NOTHING' "native visual-viewport mode is missing"
+          require_fixed app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt 'SOFT_INPUT_ADJUST_NOTHING' "non-resizing keyboard mode is missing"
+          require_fixed app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt 'WindowInsetsCompat.Type.ime()' "native IME overlap is not observed"
+          require_fixed app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt 'setOnApplyWindowInsetsListener' "legacy IME overlap listener is missing"
+          require_fixed app/src/main/java/com/milagro/browser/BrowserActivity.kt 'updateLegacyImeOcclusion' "legacy page focus-scroll callback is missing"
+          require_fixed app/src/main/java/com/milagro/browser/BrowserController.kt 'WebViewImeFocusScroll.scriptFor(imeOcclusionPx)' "legacy focus-scroll script is not applied"
           require_fixed app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt 'window.setSoftInputMode(softInputAdjustment)' "provider-aware window policy is not applied"
           mkdir -p rebuild-output
           echo "Starting Gradle debug/release, lint and JVM tests."
