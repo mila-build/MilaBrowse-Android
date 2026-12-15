@@ -104,7 +104,14 @@ internal class TabNavigationStateStore(
     }
 
     fun delete(tabId: String) {
-        fileFor(tabId)?.delete()
+        val source = fileFor(tabId) ?: return
+        // Remove every artifact for this tab. Leaving a .backup file behind can
+        // resurrect a tab after an explicit close or after a corrupt restore.
+        source.delete()
+        File(directory, "${source.name}.backup").delete()
+        directory.listFiles()
+            ?.filter { it.name.startsWith("${source.name}.") && it.name.endsWith(".tmp") }
+            ?.forEach(File::delete)
     }
 
     fun deleteExcept(validTabIds: Set<String>) {
