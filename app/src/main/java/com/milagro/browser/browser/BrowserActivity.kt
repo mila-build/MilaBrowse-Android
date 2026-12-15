@@ -72,6 +72,7 @@ private fun ComponentActivity.installLegacyWebViewImeFocusScroll(browser: Browse
         val webViewOcclusionPx = (imeBottomPx - navigationBottomPx).coerceAtLeast(0)
         if (webViewOcclusionPx != lastOcclusionPx) {
             lastOcclusionPx = webViewOcclusionPx
+            android.util.Log.d("MilaBrowseIme", "IME_FOCUS_SCROLL occlusionPx=$webViewOcclusionPx")
             browser.updateLegacyImeOcclusion(webViewOcclusionPx)
         }
     }
