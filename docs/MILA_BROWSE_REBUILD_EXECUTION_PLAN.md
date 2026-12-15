@@ -86,7 +86,7 @@ Automatic PR acceptance runs exactly two OS/API targets: Android 12 / API 31 and
 
 `BrowserController.kt` and `MilaBrowseUi.kt` remain large coordinator/UI files. The current pass stabilizes shared lifecycle, tab and settings paths; it does not pretend that the entire modular extraction is complete. Follow-up extraction should split cohesive units (tab/session repository, profile store, navigation/back coordinator, preview pipeline, download/permission services, and settings state) behind interfaces, with the existing dual-emulator suite run after each move. Avoid a wholesale file split without intermediate tests.
 
-Cold restore is now lazy, but once a tab's WebView is created it remains live while inactive during ordinary use; the app does not yet apply an LRU or renderer-eviction policy under runtime memory pressure. This intentionally favors document/form-state preservation over reclaiming every hidden renderer. Any future pressure-driven eviction needs its own state-save, renderer-recreation and tab-switch regression coverage.
+Cold restore remains lazy: only the selected persisted tab creates a WebView at startup. A previously created inactive WebView stays attached during ordinary tab switching to preserve its DOM/form state, but it is now marked `INVISIBLE` and uses `RENDERER_PRIORITY_WAIVED` while not visible. The outgoing tab's current URL/title and bounded WebView history are saved before tab/profile handoff. If Android reclaims an inactive renderer, the saved navigation state is retained and restored on next selection. This is an OS-cooperative reclamation policy, not a strict in-app LRU or guaranteed memory cap; active renderer loss still requires explicit recovery.
 
 ## Acceptance gates
 
