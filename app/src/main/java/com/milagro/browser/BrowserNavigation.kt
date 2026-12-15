@@ -1,5 +1,7 @@
 package com.milagro.browser
 
+import android.webkit.WebView
+
 /**
  * A single decision point for app-owned Back behavior. Returning SYSTEM_BACK means
  * Compose must not consume the gesture, allowing Android's predictive animation
@@ -43,4 +45,77 @@ internal fun resolveBrowserBackAction(
     if (pageCanGoBack) return BrowserBackAction.NAVIGATE_WEB_BACK
     if (privateMode) return BrowserBackAction.EXIT_PRIVATE_MODE
     return BrowserBackAction.SYSTEM_BACK
+}
+
+
+/** The navigation list currently exposed by a live WebView. */
+internal data class NavigationHistoryCapabilities(
+    val canGoBack: Boolean,
+    val canGoForward: Boolean
+)
+
+/**
+ * Resolve controls from the current back/forward list, not a previously cached URL
+ * or callback. Invalid/empty history indexes expose neither direction.
+ */
+internal fun navigationHistoryCapabilities(
+    entryCount: Int,
+    currentIndex: Int
+): NavigationHistoryCapabilities {
+    val validIndex = entryCount > 0 && currentIndex in 0 until entryCount
+    if (!validIndex) return NavigationHistoryCapabilities(false, false)
+    return NavigationHistoryCapabilities(
+        canGoBack = currentIndex > 0,
+        canGoForward = currentIndex < entryCount - 1
+    )
+}
+
+internal data class BrowserNavigationSnapshot(
+    val url: String?,
+    val title: String?,
+    val capabilities: NavigationHistoryCapabilities
+) {
+    val canGoBack: Boolean get() = capabilities.canGoBack
+    val canGoForward: Boolean get() = capabilities.canGoForward
+}
+
+/**
+ * Owns WebView Back/Forward operations and publishes a post-dispatch history
+ * snapshot. WebView callbacks can arrive while Chromium is still updating its
+ * back/forward list, so the snapshot is read on the view queue after the callback.
+ */
+internal class BrowserNavigationController(
+    private val onSnapshot: (tabId: String, snapshot: BrowserNavigationSnapshot) -> Unit
+) {
+    fun refresh(tabId: String, view: WebView) {
+        view.post {
+            val history = view.copyBackForwardList()
+            val capabilities = navigationHistoryCapabilities(
+                entryCount = history.size,
+                currentIndex = history.currentIndex
+            )
+            onSnapshot(
+                tabId,
+                BrowserNavigationSnapshot(
+                    url = view.url,
+                    title = view.title,
+                    capabilities = capabilities
+                )
+            )
+        }
+    }
+
+    fun goBack(tabId: String, view: WebView): Boolean {
+        if (!view.canGoBack()) return false
+        view.goBack()
+        refresh(tabId, view)
+        return true
+    }
+
+    fun goForward(tabId: String, view: WebView): Boolean {
+        if (!view.canGoForward()) return false
+        view.goForward()
+        refresh(tabId, view)
+        return true
+    }
 }

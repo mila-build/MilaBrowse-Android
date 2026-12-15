@@ -549,6 +549,7 @@ open_private_new_tab_url() {
   read -r x y <<< "$center"
   adb shell input tap "$x" "$y"
   wait_for_keyboard_visible
+  sleep 0.6
   echo "$label: entering exact address; hyphens use Android KEYCODE_MINUS."
   type_text_in_chunks "$url"
   wait_for_focused_edit_text_exact "$url" "$label-address-entered"
@@ -911,6 +912,9 @@ center="$(find_center "$OUT/home.xml" text "Search or type URL")"
 read -r sx sy <<< "$center"
 adb shell input tap "$sx" "$sy"
 wait_for_keyboard_visible
+# mShowRequested can become true before the first InputConnection is ready.
+# Keep the measured keyboard-open duration above separate from typing readiness.
+sleep 0.6
 search_url='http://127.0.0.1:8765/search-target.html'
 # The clean API 29 emulator's bundled Gboard performs a one-time language-model
 # unpack on its first activation. Its log showed a 2.5s InputConnection event

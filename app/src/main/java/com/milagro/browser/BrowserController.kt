@@ -191,13 +191,26 @@ class BrowserController(
     val currentWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
 
+    private val navigationController by lazy {
+        BrowserNavigationController { tabId, snapshot ->
+            updateTab(tabId) { tab ->
+                tab.copy(
+                    url = snapshot.url?.takeIf { it.isNotBlank() } ?: tab.url,
+                    title = snapshot.title?.takeIf { it.isNotBlank() } ?: tab.title,
+                    canGoBack = snapshot.canGoBack,
+                    canGoForward = snapshot.canGoForward
+                )
+            }
+        }
+    }
+
     val shouldInterceptSystemBack: Boolean
         get() = shouldInterceptBrowserBack(
             sheet = sheet,
             screen = screen,
             scriptEditorOpen = isScriptEditorOpen,
             privateMode = privateMode,
-            pageCanGoBack = currentWebView?.canGoBack() ?: (activeTab?.canGoBack == true)
+            pageCanGoBack = currentWebView?.canGoBack() == true
         )
 
     init {
@@ -855,17 +868,15 @@ class BrowserController(
     }
 
     fun goBack(): Boolean {
-        val view = currentWebView ?: return false
-        if (!view.canGoBack()) return false
-        view.goBack()
-        return true
+        val tabId = activeTab?.id ?: return false
+        val view = webViews[tabId] ?: return false
+        return navigationController.goBack(tabId, view)
     }
 
     fun goForward(): Boolean {
-        val view = currentWebView ?: return false
-        if (!view.canGoForward()) return false
-        view.goForward()
-        return true
+        val tabId = activeTab?.id ?: return false
+        val view = webViews[tabId] ?: return false
+        return navigationController.goForward(tabId, view)
     }
 
     fun handleBack(): Boolean {
@@ -950,6 +961,7 @@ class BrowserController(
                                 progress = 100
                             )
                         }
+                        navigationController.refresh(tabId, view)
                     }
                 } else {
                     val target = currentTab?.url?.takeUnless { it == "about:blank" }
@@ -1209,11 +1221,10 @@ class BrowserController(
                 updateTab(tabId) {
                     it.copy(
                         url = url,
-                        title = currentTitle ?: it.title,
-                        canGoBack = view.canGoBack(),
-                        canGoForward = view.canGoForward()
+                        title = currentTitle ?: it.title
                     )
                 }
+                navigationController.refresh(tabId, view)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
@@ -1221,8 +1232,9 @@ class BrowserController(
                 val title = view.title?.takeIf { it.isNotBlank() }
                     ?: if (current == "about:blank") "New tab" else current
                 updateTab(tabId) {
-                    it.copy(url = current, title = title, loading = false, progress = 100, canGoBack = view.canGoBack(), canGoForward = view.canGoForward())
+                    it.copy(url = current, title = title, loading = false, progress = 100)
                 }
+                navigationController.refresh(tabId, view)
                 if (!privateMode) recordHistory(current, title, tab.profileId)
                 applyScripts(view, current, tab.profileId)
 
@@ -1281,6 +1293,8 @@ class BrowserController(
                     it.copy(
                         loading = false,
                         progress = 0,
+                        canGoBack = false,
+                        canGoForward = false,
                         webViewGeneration = it.webViewGeneration + 1,
                         errorMessage = "The page renderer stopped. Reload this tab to restore it."
                     )

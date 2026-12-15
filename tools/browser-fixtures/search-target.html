@@ -68,9 +68,16 @@
     }, 2500);
   }
 
-  if (autoRun) {
+  // WebView restoreState() may reload the current document while retaining its
+  // navigation list. Do not replay the synthetic SPA changes: a second pushState
+  // would create a new branch and destroy the Forward entry under test.
+  const sequenceKey = "mila-spa-history-sequence-applied";
+  const sequenceAlreadyApplied = sessionStorage.getItem(sequenceKey) === "1";
+
+  if (autoRun && !sequenceAlreadyApplied) {
+    sessionStorage.setItem(sequenceKey, "1");
     window.setTimeout(runSpaHistorySequence, 800);
-  } else {
+  } else if (!autoRun) {
     document.getElementById("push-spa-route").addEventListener("click", runSpaHistorySequence);
   }
 </script>
