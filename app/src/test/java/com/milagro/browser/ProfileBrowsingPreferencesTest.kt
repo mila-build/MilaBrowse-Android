@@ -35,7 +35,7 @@ class ProfileBrowsingPreferencesTest {
     }
 
     @Test
-    fun newProfilesStartWithIndependentBrowserDefaults()
+    fun newProfilesStartWithIndependentBrowserDefaults() {
         assertEquals(
             ProfileBrowsingPreferences(),
             ProfileBrowsingPreferences(
