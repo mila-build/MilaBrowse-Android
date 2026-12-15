@@ -198,10 +198,16 @@ fun MilaBrowseApp(
     backCallback: androidx.activity.OnBackPressedCallback
 ) {
     val context = LocalContext.current
+    // The WebView's BackForwardList is not a Compose snapshot. Keying this
+    // derived value to navigationStateRevision makes restored history changes
+    // observable even when the persisted BrowserTab fields are unchanged.
+    val navigationStateRevision = controller.navigationStateRevision
+    val shouldInterceptBack = remember(controller, navigationStateRevision) {
+        controller.shouldInterceptBack
+    }
     SideEffect {
         // Keep the Activity dispatcher disabled at the browser root so Android
         // can provide predictive back-to-home; enable it only for app-owned routes.
-        val shouldInterceptBack = controller.shouldInterceptBack
         if (backCallback.isEnabled != shouldInterceptBack) {
             backCallback.isEnabled = shouldInterceptBack
             if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
