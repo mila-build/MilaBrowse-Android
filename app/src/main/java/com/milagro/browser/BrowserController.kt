@@ -324,9 +324,9 @@ class BrowserController(
             val saved = tabNavigationStateStore.save(tabId, state)
             val history = runCatching { view.copyBackForwardList() }.getOrNull()
             logNavigationState(
-                "SAVE_STATE tab=$tabId saved=$saved bytes=${android.os.Parcel.obtain().let { parcel -> "n/a".also { parcel.recycle() } }} " +
-                    "entries=${history?.size ?: -1} current=${history?.currentIndex ?: -1} " +
-                    "back=${view.canGoBack()} forward=${view.canGoForward()}"
+                "SAVE_STATE tab=$tabId saved=$saved entries=${history?.size ?: -1} " +
+                    "current=${history?.currentIndex ?: -1} back=${view.canGoBack()} " +
+                    "forward=${view.canGoForward()}"
             )
             if (!saved) {
                 if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
