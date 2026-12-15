@@ -1295,20 +1295,20 @@ if len(columns)<2:
 PY
 live_tab_visible=false
 for attempt in $(seq 1 7); do
-  if grep -Fq "$live_tab_state" "$OUT/tabs-1.xml"; then
+  # The title must be visible as the card caption, not merely embedded in the
+  # preview image's accessible description. Keep scrolling until that Text node
+  # itself enters the viewport on both compact and tall emulator layouts.
+  if grep -Fq "text=\"$live_tab_state\"" "$OUT/tabs-1.xml"; then
     live_tab_visible=true
     break
   fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 1
+  adb_swipe_with_retry "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))"
+  sleep 0.5
   dump_ui /sdcard/mila-tabs-scroll.xml "$OUT/tabs-1.xml"
 done
 if [[ "$live_tab_visible" != true ]]; then
-  echo "Vertical scrolling through the Profiles tab grid did not reveal the original live tab."
-  exit 1
-fi
-if ! grep -Fq "text=\"$live_tab_state\"" "$OUT/tabs-1.xml"; then
-  echo "The live tab preview does not display the page title; it may be showing only a URL or thumbnail."
+  echo "Vertical scrolling did not bring the live tab's page-title caption into view."
+  grep -E 'text=|content-desc=' "$OUT/tabs-1.xml" | grep -F "$live_tab_state" || true
   exit 1
 fi
 # The same title is available on the preview image for accessible tab selection.
