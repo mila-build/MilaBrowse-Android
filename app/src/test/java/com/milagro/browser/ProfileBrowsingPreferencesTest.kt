@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
+// Profile preferences and Customizations entry points must remain profile-scoped.
 class ProfileBrowsingPreferencesTest {
     @Test
     fun browsingPreferenceKeysAreNamespacedByProfile() {
