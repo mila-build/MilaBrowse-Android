@@ -2,12 +2,9 @@ package com.milagro.browser
 
 /**
  * Legacy WebView providers do not adjust their visual viewport for the Android
- * IME. Keep the WebView's layout size unchanged and scroll only the focused HTML
- * control into the unobscured part of the existing viewport.
- *
- * [imeOcclusionPx] is the overlap between the bottom of the WebView and the
- * keyboard top, in physical Android pixels (IME inset minus any already-excluded
- * navigation-bar inset). The JS converts it to CSS pixels using devicePixelRatio.
+ * IME. Keep the WebView's Android bounds and CSS layout size unchanged, while
+ * scrolling the focused HTML control or lifting only its sticky/fixed container
+ * into the portion of the existing viewport above the floating keyboard.
  */
 internal object WebViewImeFocusScroll {
     fun scriptFor(imeOcclusionPx: Int): String {
@@ -18,15 +15,29 @@ internal object WebViewImeFocusScroll {
               const ratio = window.devicePixelRatio || 1;
               const occlusionCss = occlusionPx / ratio;
               window.__milaImeOcclusionBottomCss = occlusionCss;
-              window.__milaImeFocusScrollApplied = false;
-              if (occlusionCss <= 0) return;
 
               const active = document.activeElement;
-              if (!active || active === document.body || active === document.documentElement) return;
-              const editable = active.matches(
-                'input:not([type=hidden]), textarea, select, [contenteditable="true"], [role="textbox"]'
-              ) || active.isContentEditable;
-              if (!editable) return;
+              const editable = active && (
+                active.matches('input:not([type=hidden]), textarea, select, [contenteditable="true"], [role="textbox"]') ||
+                active.isContentEditable
+              );
+
+              // Restore any temporary lift as the IME closes. It is a transform,
+              // not a height/padding change, so the page's layout viewport is intact.
+              const previousLift = window.__milaImeFocusLiftElement;
+              if (occlusionCss <= 0) {
+                if (previousLift) {
+                  previousLift.style.transform = previousLift.__milaImeOriginalTransform || "";
+                  previousLift.style.transition = previousLift.__milaImeOriginalTransition || "";
+                  delete previousLift.__milaImeOriginalTransform;
+                  delete previousLift.__milaImeOriginalTransition;
+                  window.__milaImeFocusLiftElement = null;
+                }
+                window.__milaImeFocusLiftCss = 0;
+                window.__milaImeFocusScrollApplied = false;
+                return;
+              }
+              if (!editable || active === document.body || active === document.documentElement) return;
 
               const visual = window.visualViewport;
               const visibleTop = visual ? visual.offsetTop : 0;
@@ -36,6 +47,41 @@ internal object WebViewImeFocusScroll {
               const visibleBottom = Math.max(visibleTop + 48, viewportBottom - occlusionCss - 12);
 
               let rect = active.getBoundingClientRect();
+              let stickyContainer = active;
+              while (stickyContainer &&
+                     stickyContainer !== document.body &&
+                     stickyContainer !== document.documentElement) {
+                const position = window.getComputedStyle(stickyContainer).position;
+                if (position === "fixed" || position === "sticky") break;
+                stickyContainer = stickyContainer.parentElement;
+              }
+
+              if (stickyContainer && stickyContainer !== document.body &&
+                  stickyContainer !== document.documentElement) {
+                if (!stickyContainer.hasOwnProperty("__milaImeOriginalTransform")) {
+                  stickyContainer.__milaImeOriginalTransform = stickyContainer.style.transform;
+                  stickyContainer.__milaImeOriginalTransition = stickyContainer.style.transition;
+                }
+                const currentLift = window.__milaImeFocusLiftCss || 0;
+                const originalBottom = rect.bottom + currentLift;
+                const desiredLift = Math.max(0, originalBottom - visibleBottom + 12);
+                stickyContainer.style.transition =
+                  (stickyContainer.__milaImeOriginalTransition || "") + ", transform 90ms ease-out";
+                const originalTransform = stickyContainer.__milaImeOriginalTransform || "";
+                const baseTransform = originalTransform && originalTransform !== "none"
+                  ? originalTransform + " "
+                  : "";
+                stickyContainer.style.transform =
+                  "translate3d(0, -" + desiredLift + "px, 0) " + baseTransform;
+                window.__milaImeFocusLiftElement = stickyContainer;
+                window.__milaImeFocusLiftCss = desiredLift;
+                window.__milaImeFocusScrollApplied = true;
+                return;
+              }
+
+              // For ordinary in-flow editors, scroll the nearest scrollable
+              // ancestor first, then the document. This moves page content only;
+              // it never changes innerHeight, CSS height or the viewport itself.
               let scrollContainer = active.parentElement;
               let scrolledContainer = false;
               while (scrollContainer &&
