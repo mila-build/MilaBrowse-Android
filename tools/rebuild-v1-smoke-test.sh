@@ -2057,7 +2057,7 @@ fi
   fi
   echo "- First address-editor keyboard activation: ${COLD_ADDRESS_KEYBOARD_MS}ms (limit 6500ms)"
   echo "- Warm keyboard re-open on the same address editor: ${WARM_ADDRESS_KEYBOARD_MS}ms (limit 5000ms)"
-  COMPOSER_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \\([0-9][0-9]*\\)ms.*/\\1/p' "$OUT/keyboard-composer-focus.txt" 2>/dev/null | tail -n 1)"
+  COMPOSER_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-composer-focus.txt" 2>/dev/null | tail -n 1)"
   if [[ "$COMPOSER_KEYBOARD_MS" =~ ^[0-9]+$ ]]; then
     echo "- Webpage composer native-keyboard activation: ${COMPOSER_KEYBOARD_MS}ms (target 1-100ms)"
     if (( COMPOSER_KEYBOARD_MS <= 100 )); then
