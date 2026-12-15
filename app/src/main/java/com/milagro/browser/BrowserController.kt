@@ -582,6 +582,7 @@ class BrowserController(
         // A tab selection may cross profiles. Apply that profile's appearance
         // before the screen recomposes so no frame displays the previous accent,
         // toolbar dimensions or tab-preview sizing.
+        loadProfileBrowsingPreferences(tab.profileId)
         if (!privateMode) loadProfileVisualSettings(tab.profileId)
         screen = MilaScreen.BROWSER
         if (sheet == MilaSheet.PROFILES) sheet = MilaSheet.NONE
@@ -658,6 +659,7 @@ class BrowserController(
             activeTabIdsByProfile[activeProfileId] = activeTabId
         }
         activeProfileId = profileId
+        loadProfileBrowsingPreferences(profileId)
         loadProfileVisualSettings(profileId)
         val rememberedId = activeTabIdsByProfile[profileId]
         val existing = tabs.firstOrNull { it.id == rememberedId && it.profileId == profileId }
@@ -1113,6 +1115,7 @@ class BrowserController(
     fun obtainWebView(tabId: String): WebView {
         webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
+        val browserPreferences = profileBrowsingPreferencesFor(tab.profileId)
         var view = WebView(activity)
         if (privateMode && !privateCacheClearedForSession) {
             // The private process has its own data directory. Clear any cached
@@ -1160,19 +1163,19 @@ class BrowserController(
         // Keep background tabs' Chromium renderers bound while their live WebViews remain attached.
         view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
         view.settings.apply {
-            javaScriptEnabled = this@BrowserController.websiteJavaScriptEnabled
+            javaScriptEnabled = browserPreferences.javaScriptEnabled
             domStorageEnabled = true
             databaseEnabled = true
-            loadsImagesAutomatically = this@BrowserController.imagesEnabled
-            // Both user-gesture and script-created windows follow the user's
-            // Pop-up windows setting; the WebChromeClient routes each into a tab.
-            javaScriptCanOpenWindowsAutomatically = this@BrowserController.popupsEnabled
+            loadsImagesAutomatically = browserPreferences.imagesEnabled
+            // User-gesture and script-created windows obey the owning profile's
+            // popup policy; user-clicked target=_blank links remain browser tabs.
+            javaScriptCanOpenWindowsAutomatically = browserPreferences.popupsEnabled
             // Keep multiple-window callbacks enabled so user-clicked target=_blank links
             // can be opened as tabs even when automatic/script popups are disabled.
             setSupportMultipleWindows(true)
             builtInZoomControls = true
             displayZoomControls = false
-            textZoom = this@BrowserController.pageTextSize
+            textZoom = browserPreferences.pageTextSize
             allowFileAccess = false
             allowContentAccess = true
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -1187,7 +1190,10 @@ class BrowserController(
         } else {
             CookieManager.getInstance()
         }
-        profileCookieManager.setAcceptThirdPartyCookies(view, thirdPartyCookiesEnabled)
+        profileCookieManager.setAcceptThirdPartyCookies(
+            view,
+            browserPreferences.thirdPartyCookiesEnabled
+        )
 
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -1350,8 +1356,9 @@ class BrowserController(
                 isUserGesture: Boolean,
                 resultMsg: Message
             ): Boolean {
-                if (!shouldOpenWindowInNewTab(popupsEnabled, isUserGesture)) return false
                 val opener = tabs.firstOrNull { webViews[it.id] === view } ?: return false
+                val openerPopupPolicy = profileBrowsingPreferencesFor(opener.profileId).popupsEnabled
+                if (!shouldOpenWindowInNewTab(openerPopupPolicy, isUserGesture)) return false
                 if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                     Log.d(
                         "MilaBrowseWindows",
@@ -2409,7 +2416,6 @@ class BrowserController(
                 activeTabIdsByProfile.clear()
             }
         }
-        searchEngine = prefs.getString("searchEngine", "Google") ?: "Google"
         darkMode = prefs.getBoolean("darkMode", false)
         webSurfaceColor = if (darkMode) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
         dynamicPalette = prefs.getBoolean("dynamicPalette", false)
@@ -2418,12 +2424,9 @@ class BrowserController(
         legacyVisualSettingsProfileId = activeProfileId
         accentStrength = prefs.getString("accentStrength", "Strong") ?: "Strong"
         paletteIndex = prefs.getInt("paletteIndex", 0).coerceIn(0, milaPalettes.lastIndex)
-        websiteJavaScriptEnabled = prefs.getBoolean("websiteJavaScriptEnabled", true)
         safeBrowsingEnabled = prefs.getBoolean("safeBrowsingEnabled", true)
-        thirdPartyCookiesEnabled = prefs.getBoolean("thirdPartyCookiesEnabled", true)
-        popupsEnabled = prefs.getBoolean("popupsEnabled", true)
-        imagesEnabled = prefs.getBoolean("imagesEnabled", true)
-        pageTextSize = normalizePageTextSize(prefs.getInt("pageTextSize", 100))
+        migrateLegacyProfileBrowsingPreferences()
+        loadProfileBrowsingPreferences(if (privateMode) "private" else activeProfileId)
         // Remove legacy controls that no longer map to real toolbar or animation behavior.
         prefs.edit()
             .remove("animationsEnabled")
@@ -2433,6 +2436,78 @@ class BrowserController(
             .remove("toolbarShowPageIcon")
             .remove("toolbarShowReload")
             .apply()
+    }
+
+    private fun profileBrowsingPreferencesFor(profileId: String): ProfileBrowsingPreferences {
+        val key: (String) -> String = { name -> profileScopedPreferenceKey(name, profileId) }
+        return ProfileBrowsingPreferences(
+            searchEngine = normalizeBrowserSearchEngine(
+                prefs.getString(key("searchEngine"), "Google") ?: "Google"
+            ),
+            javaScriptEnabled = prefs.getBoolean(key("websiteJavaScriptEnabled"), true),
+            thirdPartyCookiesEnabled = prefs.getBoolean(key("thirdPartyCookiesEnabled"), true),
+            popupsEnabled = prefs.getBoolean(key("popupsEnabled"), true),
+            imagesEnabled = prefs.getBoolean(key("imagesEnabled"), true),
+            pageTextSize = normalizePageTextSize(prefs.getInt(key("pageTextSize"), 100))
+        )
+    }
+
+    private fun loadProfileBrowsingPreferences(profileId: String) {
+        val settings = profileBrowsingPreferencesFor(profileId)
+        searchEngine = settings.searchEngine
+        websiteJavaScriptEnabled = settings.javaScriptEnabled
+        thirdPartyCookiesEnabled = settings.thirdPartyCookiesEnabled
+        popupsEnabled = settings.popupsEnabled
+        imagesEnabled = settings.imagesEnabled
+        pageTextSize = settings.pageTextSize
+    }
+
+    /**
+     * Move legacy app-wide website preferences to the profile that was active
+     * when the new profile-scoped model is first installed. New profiles receive
+     * defaults and never inherit another profile's privacy or content choices.
+     */
+    private fun migrateLegacyProfileBrowsingPreferences() {
+        if (privateMode || prefs.getBoolean("profileBrowsingPreferencesMigrated_v1", false)) return
+        val ownerProfileId = activeProfileId.ifBlank { "personal" }
+        val editor = prefs.edit()
+
+        fun migrateString(name: String, fallback: String) {
+            val scopedKey = profileScopedPreferenceKey(name, ownerProfileId)
+            if (prefs.contains(name) && !prefs.contains(scopedKey)) {
+                editor.putString(scopedKey, prefs.getString(name, fallback) ?: fallback)
+            }
+        }
+
+        fun migrateBoolean(name: String, fallback: Boolean) {
+            val scopedKey = profileScopedPreferenceKey(name, ownerProfileId)
+            if (prefs.contains(name) && !prefs.contains(scopedKey)) {
+                editor.putBoolean(scopedKey, prefs.getBoolean(name, fallback))
+            }
+        }
+
+        fun migrateInt(name: String, fallback: Int) {
+            val scopedKey = profileScopedPreferenceKey(name, ownerProfileId)
+            if (prefs.contains(name) && !prefs.contains(scopedKey)) {
+                editor.putInt(scopedKey, prefs.getInt(name, fallback))
+            }
+        }
+
+        migrateString("searchEngine", "Google")
+        migrateBoolean("websiteJavaScriptEnabled", true)
+        migrateBoolean("thirdPartyCookiesEnabled", true)
+        migrateBoolean("popupsEnabled", true)
+        migrateBoolean("imagesEnabled", true)
+        migrateInt("pageTextSize", 100)
+        editor.putBoolean("profileBrowsingPreferencesMigrated_v1", true).apply()
+    }
+
+    private fun forEachWebViewInProfile(profileId: String, action: (WebView) -> Unit) {
+        webViews.toList().forEach { (tabId, view) ->
+            if (tabs.firstOrNull { it.id == tabId }?.profileId == profileId) {
+                action(view)
+            }
+        }
     }
 
     private fun queueProfileStoreDeletion(name: String) {
@@ -2611,7 +2686,10 @@ class BrowserController(
         if (!privateMode) persistSetting("toolbarGradientIndex:$activeProfileId", toolbarGradientIndex)
     }
 
-    fun updateSearchEngine(value: String) { searchEngine = value; persistSetting("searchEngine", value) }
+    fun updateSearchEngine(value: String) {
+        searchEngine = normalizeBrowserSearchEngine(value)
+        persistSetting(profileScopedPreferenceKey("searchEngine", activeProfileId), searchEngine)
+    }
 
     fun updateToolbarDensity(value: String) {
         val normalized = if (value == "Comfortable") "Comfortable" else "Compact"
@@ -2644,43 +2722,46 @@ class BrowserController(
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
         websiteJavaScriptEnabled = value
-        webViews.values.forEach { it.settings.javaScriptEnabled = value }
-        persistSetting("websiteJavaScriptEnabled", value)
+        forEachWebViewInProfile(activeProfileId) { it.settings.javaScriptEnabled = value }
+        persistSetting(profileScopedPreferenceKey("websiteJavaScriptEnabled", activeProfileId), value)
     }
 
     fun updateSafeBrowsingEnabled(value: Boolean) {
         safeBrowsingEnabled = value
+        // Safe Browsing is intentionally app-wide: a profile must not weaken the
+        // browser's baseline protection for other profiles.
         webViews.values.forEach { it.settings.safeBrowsingEnabled = value }
         persistSetting("safeBrowsingEnabled", value)
     }
 
     fun updateThirdPartyCookiesEnabled(value: Boolean) {
         thirdPartyCookiesEnabled = value
-        webViews.forEach { (tabId, view) ->
-            cookieManagerForTab(tabId)?.setAcceptThirdPartyCookies(view, value)
+        forEachWebViewInProfile(activeProfileId) { view ->
+            val tabId = tabs.firstOrNull { webViews[it.id] === view }?.id
+            if (tabId != null) cookieManagerForTab(tabId)?.setAcceptThirdPartyCookies(view, value)
         }
-        persistSetting("thirdPartyCookiesEnabled", value)
+        persistSetting(profileScopedPreferenceKey("thirdPartyCookiesEnabled", activeProfileId), value)
     }
 
     fun updatePopupsEnabled(value: Boolean) {
         popupsEnabled = value
-        webViews.values.forEach { view ->
+        forEachWebViewInProfile(activeProfileId) { view ->
             view.settings.javaScriptCanOpenWindowsAutomatically = value
             view.settings.setSupportMultipleWindows(true)
         }
-        persistSetting("popupsEnabled", value)
+        persistSetting(profileScopedPreferenceKey("popupsEnabled", activeProfileId), value)
     }
 
     fun updateImagesEnabled(value: Boolean) {
         imagesEnabled = value
-        webViews.values.forEach { it.settings.loadsImagesAutomatically = value }
-        persistSetting("imagesEnabled", value)
+        forEachWebViewInProfile(activeProfileId) { it.settings.loadsImagesAutomatically = value }
+        persistSetting(profileScopedPreferenceKey("imagesEnabled", activeProfileId), value)
     }
 
     fun updatePageTextSize(value: Int) {
         pageTextSize = normalizePageTextSize(value)
-        webViews.values.forEach { it.settings.textZoom = pageTextSize }
-        persistSetting("pageTextSize", pageTextSize)
+        forEachWebViewInProfile(activeProfileId) { it.settings.textZoom = pageTextSize }
+        persistSetting(profileScopedPreferenceKey("pageTextSize", activeProfileId), pageTextSize)
     }
 
     fun dispose() {

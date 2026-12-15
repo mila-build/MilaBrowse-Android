@@ -1,0 +1,45 @@
+package com.milagro.browser
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Test
+
+class ProfileBrowsingPreferencesTest {
+    @Test
+    fun browsingPreferenceKeysAreNamespacedByProfile() {
+        assertEquals("searchEngine:personal", profileScopedPreferenceKey("searchEngine", "personal"))
+        assertEquals("searchEngine:work", profileScopedPreferenceKey("searchEngine", "work"))
+        assertNotEquals(
+            profileScopedPreferenceKey("imagesEnabled", "personal"),
+            profileScopedPreferenceKey("imagesEnabled", "work")
+        )
+    }
+
+    @Test
+    fun newProfilesStartWithIndependentBrowserDefaults() {
+        assertEquals(
+            ProfileBrowsingPreferences(),
+            ProfileBrowsingPreferences(
+                searchEngine = "Google",
+                javaScriptEnabled = true,
+                thirdPartyCookiesEnabled = true,
+                popupsEnabled = true,
+                imagesEnabled = true,
+                pageTextSize = 100
+            )
+        )
+    }
+
+    @Test
+    fun unsupportedSearchEngineValuesFallBackSafely() {
+        assertEquals("Google", normalizeBrowserSearchEngine("unknown"))
+        assertEquals("DuckDuckGo", normalizeBrowserSearchEngine("DuckDuckGo"))
+    }
+
+    @Test
+    fun pageTextZoomIsBoundedForProfilePreferences() {
+        assertEquals(80, normalizePageTextSize(0))
+        assertEquals(100, normalizePageTextSize(100))
+        assertEquals(150, normalizePageTextSize(250))
+    }
+}

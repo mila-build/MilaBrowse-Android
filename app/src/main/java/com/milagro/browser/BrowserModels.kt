@@ -8,6 +8,24 @@ data class BrowserProfile(
     val isDefault: Boolean = false
 )
 
+/** Website-behaviour preferences owned by one Mila profile, not the whole app. */
+internal data class ProfileBrowsingPreferences(
+    val searchEngine: String = "Google",
+    val javaScriptEnabled: Boolean = true,
+    val thirdPartyCookiesEnabled: Boolean = true,
+    val popupsEnabled: Boolean = true,
+    val imagesEnabled: Boolean = true,
+    val pageTextSize: Int = 100
+)
+
+internal fun profileScopedPreferenceKey(key: String, profileId: String): String =
+    "$key:$profileId"
+
+internal fun normalizeBrowserSearchEngine(value: String): String = when (value) {
+    "Google", "Bing", "DuckDuckGo", "Brave", "Yahoo" -> value
+    else -> "Google"
+}
+
 /**
  * The Personal profile can use WebView's default store as a single-profile fallback.
  * Every secondary profile requires the provider's multi-profile feature.
