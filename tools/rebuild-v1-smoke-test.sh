@@ -810,14 +810,19 @@ if ! grep -Fq 'WINDOW_IME_POLICY' "$OUT/webview-ime-policy.log"; then
   cat "$OUT/webview-ime-policy.log"
   exit 1
 fi
-if grep -Fq 'mode=LEGACY_WINDOW_PAN' "$OUT/webview-ime-policy.log"; then
-  grep -Fq 'adjustment=ADJUST_PAN' "$OUT/webview-ime-policy.log" || {
-    echo "Legacy WebView must pan the window, never resize the page."
+if grep -Fq 'mode=LEGACY_IME_FOCUS_SCROLL' "$OUT/webview-ime-policy.log"; then
+  grep -Fq 'adjustment=ADJUST_NOTHING_WITH_FOCUS_SCROLL' "$OUT/webview-ime-policy.log" || {
+    echo "Legacy WebView on API 30+ must use non-resizing window mode plus focused-page scrolling."
     cat "$OUT/webview-ime-policy.log"
     exit 1
   }
+  grep -Fq 'IME_FOCUS_SCROLL' "$OUT/legacy-ime-focus-scroll.log" || {
+    echo "Legacy WebView did not receive native IME overlap updates."
+    cat "$OUT/legacy-ime-focus-scroll.log" 2>/dev/null || true
+    exit 1
+  }
 elif grep -Fq 'mode=NATIVE_VISUAL_VIEWPORT' "$OUT/webview-ime-policy.log"; then
-  grep -Fq 'adjustment=ADJUST_NOTHING' "$OUT/webview-ime-policy.log" || {
+  grep -Fq 'adjustment=ADJUST_NOTHING_NATIVE_VISUAL_VIEWPORT' "$OUT/webview-ime-policy.log" || {
     echo "M139+ WebView must receive IME insets without Activity window resizing."
     cat "$OUT/webview-ime-policy.log"
     exit 1
@@ -1431,6 +1436,20 @@ type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED_LAYOUT_STABLE" "web-composer-input"
 if grep -Fq 'COMPOSER_LAYOUT_VIEWPORT_SHRANK' "$OUT/wait-web-composer-input.xml"; then
   echo "The webpage layout viewport shrank while the Android keyboard was visible."
+  exit 1
+fi
+if ! grep -Fq 'imeOcclusion=' "$OUT/wait-web-composer-input.xml"; then
+  echo "The webpage did not receive the native keyboard occlusion boundary."
+  exit 1
+fi
+if ! grep -Fq 'pageContextVisible=true' "$OUT/wait-web-composer-input.xml"; then
+  echo "The page context is not visible above the floating keyboard."
+  cat "$OUT/wait-web-composer-input.xml"
+  exit 1
+fi
+if ! grep -Fq 'editorVisible=true' "$OUT/wait-web-composer-input.xml"; then
+  echo "The focused webpage editor is not visible above the floating keyboard."
+  cat "$OUT/wait-web-composer-input.xml"
   exit 1
 fi
 assert_focused_editor_above_keyboard "$OUT/wait-web-composer-input.xml"
