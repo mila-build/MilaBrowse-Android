@@ -941,11 +941,11 @@ class BrowserController(
                             )
                         }
                     }
-                    return@runWhenWebViewAttached
-                }
-                val target = currentTab?.url?.takeUnless { it == "about:blank" }
-                if (!target.isNullOrBlank() && view.url != target) {
-                    loadUrlWhenAttached(tabId, view, target)
+                } else {
+                    val target = currentTab?.url?.takeUnless { it == "about:blank" }
+                    if (!target.isNullOrBlank() && view.url != target) {
+                        loadUrlWhenAttached(tabId, view, target)
+                    }
                 }
             }
         }
