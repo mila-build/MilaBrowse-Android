@@ -34,13 +34,29 @@
 </section>
 <script>
   const routeState = document.getElementById("spa-route-state");
+  const route = new URL(window.location.href).searchParams.get("route");
+  if (route === "spa-route-from-pushstate") {
+    routeState.textContent = "SPA_PUSH_STATE_UPDATED";
+    document.title = "SPA_PUSH_STATE_UPDATED";
+  } else if (route === "spa-route-from-replacestate") {
+    routeState.textContent = "SPA_REPLACE_STATE_UPDATED";
+    document.title = "SPA_REPLACE_STATE_UPDATED";
+  }
   document.getElementById("push-spa-route").addEventListener("click", () => {
-    history.pushState({ route: "spa" }, document.title, "/spa-route-from-pushstate");
+    history.pushState(
+      { route: "spa" },
+      document.title,
+      "/search-target.html?route=spa-route-from-pushstate"
+    );
     routeState.textContent = "SPA_PUSH_STATE_UPDATED";
     document.title = "SPA_PUSH_STATE_UPDATED";
   });
   document.getElementById("replace-spa-route").addEventListener("click", () => {
-    history.replaceState({ route: "spa-replaced" }, document.title, "/spa-route-from-replacestate");
+    history.replaceState(
+      { route: "spa-replaced" },
+      document.title,
+      "/search-target.html?route=spa-route-from-replacestate"
+    );
     routeState.textContent = "SPA_REPLACE_STATE_UPDATED";
     document.title = "SPA_REPLACE_STATE_UPDATED";
   });
