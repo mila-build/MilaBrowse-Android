@@ -120,12 +120,30 @@
           }
         }
 
+        const rect = composer.getBoundingClientRect();
+        const contextRect = document.getElementById("page-context").getBoundingClientRect();
+        const viewport = window.visualViewport;
+        const visibleTop = viewport ? viewport.offsetTop : 0;
+        const viewportBottom = viewport
+          ? viewport.offsetTop + viewport.height
+          : window.innerHeight;
+        const imeOcclusion = Math.max(0, Number(window.__milaImeOcclusionBottomCss || 0));
+        const visibleBottom = Math.max(visibleTop, viewportBottom - imeOcclusion);
+        const editorVisible = rect.bottom > visibleTop && rect.top < visibleBottom &&
+          rect.bottom <= visibleBottom + 4 && rect.top >= visibleTop - 4;
+        const pageContextVisible = contextRect.bottom > visibleTop && contextRect.top < visibleBottom &&
+          contextRect.bottom <= visibleBottom + 4 && contextRect.top >= visibleTop - 4;
         probe.textContent = "visual=" + viewportHeight() +
           " layout=" + layoutViewportHeight() +
           " document=" + documentViewportHeight() +
           " initialVisual=" + initialViewportHeight +
           " initialLayout=" + initialLayoutViewportHeight +
           " initialDocument=" + initialDocumentViewportHeight +
+          " imeOcclusion=" + imeOcclusion +
+          " editorVisible=" + editorVisible +
+          " pageContextVisible=" + pageContextVisible +
+          " editor=" + Math.round(rect.top) + ":" + Math.round(rect.bottom) +
+          " context=" + Math.round(contextRect.top) + ":" + Math.round(contextRect.bottom) +
           " closedVisual=" + (closedViewportHeight === null ? "pending" : closedViewportHeight) +
           " layoutStableWithFocus=" + !layoutViewportShrankWithFocus +
           " closed=" + (closedViewportHeight !== null);
