@@ -48,6 +48,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -191,8 +192,17 @@ private fun blendColor(base: Color, accent: Color, amount: Float): Color {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
+fun MilaBrowseApp(
+    controller: BrowserController,
+    activity: ComponentActivity,
+    backCallback: androidx.activity.OnBackPressedCallback
+) {
     val context = LocalContext.current
+    SideEffect {
+        // Keep the Activity dispatcher disabled at the browser root so Android
+        // can provide predictive back-to-home; enable it only for app-owned routes.
+        backCallback.isEnabled = controller.shouldInterceptBack
+    }
     val globalPaletteAccent = milaPalettes[controller.paletteIndex.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
     val baseAccent = Color(
         if (controller.privateMode) globalPaletteAccent
