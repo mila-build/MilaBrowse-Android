@@ -627,6 +627,9 @@ class BrowserController(
     }
 
     private fun createTabInternal(profileId: String, url: String, isPrivate: Boolean, webName: String) {
+        // Creating a second tab makes the current WebView a background renderer.
+        // Save its live history first so OS renderer reclamation is recoverable.
+        if (activeTabId.isNotBlank()) snapshotTabBeforeLeaving(activeTabId)
         val tab = BrowserTab(
             id = UUID.randomUUID().toString(),
             profileId = profileId,
@@ -1557,6 +1560,7 @@ class BrowserController(
                 val opener = tabs.firstOrNull { webViews[it.id] === view } ?: return false
                 val openerPopupPolicy = profileBrowsingPreferencesFor(opener.profileId).popupsEnabled
                 if (!shouldOpenWindowInNewTab(openerPopupPolicy, isUserGesture)) return false
+                snapshotTabBeforeLeaving(opener.id)
                 if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                     Log.d(
                         "MilaBrowseWindows",
