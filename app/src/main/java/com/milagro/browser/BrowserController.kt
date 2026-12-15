@@ -117,15 +117,19 @@ class BrowserController(
     var showTabPreviews by mutableStateOf(true)
     var confirmCloseTabs by mutableStateOf(true)
     var accentStrength by mutableStateOf("Strong")
+        private set
     var paletteIndex by mutableStateOf(0)
     var toolbarDensity by mutableStateOf("Compact")
+        private set
+    var toolbarHeightDp by mutableStateOf(64)
+        private set
+    var toolbarCornerRadiusDp by mutableStateOf(36)
+        private set
     var tabPreviewHeightDp by mutableStateOf(160)
         private set
     var toolbarGradientIndex by mutableStateOf(-1)
         private set
-    var toolbarShowBack by mutableStateOf(true)
-    var toolbarShowPageIcon by mutableStateOf(true)
-    var toolbarShowReload by mutableStateOf(true)
+    private var legacyVisualSettingsProfileId = "personal"
     var websiteJavaScriptEnabled by mutableStateOf(true)
     var safeBrowsingEnabled by mutableStateOf(true)
     var thirdPartyCookiesEnabled by mutableStateOf(true)
@@ -681,6 +685,10 @@ class BrowserController(
         prefs.edit()
             .remove("tabPreviewHeightDp:$id")
             .remove("toolbarGradientIndex:$id")
+            .remove("toolbarDensity:$id")
+            .remove("toolbarHeightDp:$id")
+            .remove("toolbarCornerRadiusDp:$id")
+            .remove("accentStrength:$id")
             .apply()
         if (activeProfileId == id) {
             activeProfileId = if (profileIsolationAvailable) {
@@ -2182,15 +2190,54 @@ class BrowserController(
 
     private fun loadProfileVisualSettings(profileId: String) {
         if (privateMode) {
+            accentStrength = "Strong"
+            toolbarDensity = "Compact"
+            toolbarHeightDp = 64
+            toolbarCornerRadiusDp = 36
             tabPreviewHeightDp = 160
             toolbarGradientIndex = -1
             return
         }
+
+        val densityKey = "toolbarDensity:$profileId"
+        val heightKey = "toolbarHeightDp:$profileId"
+        val radiusKey = "toolbarCornerRadiusDp:$profileId"
+        val strengthKey = "accentStrength:$profileId"
+
+        // Migrate the old global values only to the profile that was active
+        // when those preferences were created. New profiles get clean defaults.
+        val legacyDensity = if (profileId == legacyVisualSettingsProfileId) {
+            prefs.getString("toolbarDensity", "Compact") ?: "Compact"
+        } else "Compact"
+        val migratedDensity = prefs.getString(densityKey, null) ?: legacyDensity
+        val presetHeight = if (migratedDensity == "Comfortable") 72 else 64
+
+        toolbarDensity = migratedDensity
+        toolbarHeightDp = normalizeToolbarHeightDp(prefs.getInt(heightKey, presetHeight))
+        toolbarCornerRadiusDp = normalizeToolbarCornerRadiusDp(prefs.getInt(radiusKey, 36))
+        accentStrength = prefs.getString(
+            strengthKey,
+            if (profileId == legacyVisualSettingsProfileId) {
+                prefs.getString("accentStrength", "Strong") ?: "Strong"
+            } else "Strong"
+        ) ?: "Strong"
+
+        if (!prefs.contains(densityKey)) prefs.edit().putString(densityKey, toolbarDensity).apply()
+        if (!prefs.contains(heightKey)) prefs.edit().putInt(heightKey, toolbarHeightDp).apply()
+        if (!prefs.contains(radiusKey)) prefs.edit().putInt(radiusKey, toolbarCornerRadiusDp).apply()
+        if (!prefs.contains(strengthKey)) prefs.edit().putString(strengthKey, accentStrength).apply()
+
         tabPreviewHeightDp = normalizeTabPreviewHeightDp(
             prefs.getInt("tabPreviewHeightDp:$profileId", 160)
         )
         toolbarGradientIndex = prefs.getInt("toolbarGradientIndex:$profileId", -1)
             .takeIf { it in -1 until milaGradients.size } ?: -1
+
+        // The old globals are retained only until the initial profile has been
+        // migrated; no new profile ever inherits them.
+        if (profileId == legacyVisualSettingsProfileId) {
+            prefs.edit().remove("toolbarDensity").remove("accentStrength").apply()
+        }
     }
 
     private fun loadPreferences(includeNavigationState: Boolean = true) {
@@ -2216,12 +2263,9 @@ class BrowserController(
         dynamicPalette = prefs.getBoolean("dynamicPalette", false)
         showTabPreviews = prefs.getBoolean("showTabPreviews", true)
         confirmCloseTabs = prefs.getBoolean("confirmCloseTabs", true)
+        legacyVisualSettingsProfileId = activeProfileId
         accentStrength = prefs.getString("accentStrength", "Strong") ?: "Strong"
         paletteIndex = prefs.getInt("paletteIndex", 0).coerceIn(0, milaPalettes.lastIndex)
-        toolbarDensity = prefs.getString("toolbarDensity", "Compact") ?: "Compact"
-        toolbarShowBack = prefs.getBoolean("toolbarShowBack", true)
-        toolbarShowPageIcon = prefs.getBoolean("toolbarShowPageIcon", true)
-        toolbarShowReload = prefs.getBoolean("toolbarShowReload", true)
         websiteJavaScriptEnabled = prefs.getBoolean("websiteJavaScriptEnabled", true)
         safeBrowsingEnabled = prefs.getBoolean("safeBrowsingEnabled", true)
         thirdPartyCookiesEnabled = prefs.getBoolean("thirdPartyCookiesEnabled", true)
@@ -2364,7 +2408,10 @@ class BrowserController(
     fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
     fun setPreviews(value: Boolean) { showTabPreviews = value; persistSetting("showTabPreviews", value) }
     fun setConfirmClose(value: Boolean) { confirmCloseTabs = value; persistSetting("confirmCloseTabs", value) }
-    fun updateAccentStrength(value: String) { accentStrength = value; persistSetting("accentStrength", value) }
+    fun updateAccentStrength(value: String) {
+        accentStrength = value
+        if (!privateMode) persistSetting("accentStrength:$activeProfileId", value)
+    }
     fun setPalette(value: Int) {
         paletteIndex = value.coerceIn(0, milaPalettes.lastIndex)
         // Choosing a palette should immediately apply it to the app surfaces,
@@ -2383,28 +2430,52 @@ class BrowserController(
         if (!privateMode) persistSetting("tabPreviewHeightDp:$activeProfileId", tabPreviewHeightDp)
     }
 
+    fun updateToolbarHeightDp(value: Int) {
+        toolbarHeightDp = normalizeToolbarHeightDp(value)
+        toolbarDensity = when {
+            toolbarHeightDp <= 64 -> "Compact"
+            toolbarHeightDp >= 72 -> "Comfortable"
+            else -> "Custom"
+        }
+        if (!privateMode) {
+            persistSetting("toolbarHeightDp:$activeProfileId", toolbarHeightDp)
+            persistSetting("toolbarDensity:$activeProfileId", toolbarDensity)
+        }
+    }
+
+    fun updateToolbarCornerRadiusDp(value: Int) {
+        toolbarCornerRadiusDp = normalizeToolbarCornerRadiusDp(value)
+        if (!privateMode) {
+            persistSetting("toolbarCornerRadiusDp:$activeProfileId", toolbarCornerRadiusDp)
+        }
+    }
+
     fun updateToolbarGradient(index: Int) {
         toolbarGradientIndex = index.coerceIn(-1, milaGradients.lastIndex)
         if (!privateMode) persistSetting("toolbarGradientIndex:$activeProfileId", toolbarGradientIndex)
     }
 
     fun updateSearchEngine(value: String) { searchEngine = value; persistSetting("searchEngine", value) }
-    fun updateToolbarDensity(value: String) { toolbarDensity = value; persistSetting("toolbarDensity", value) }
-    fun updateToolbarShowBack(value: Boolean) { toolbarShowBack = value; persistSetting("toolbarShowBack", value) }
-    fun updateToolbarShowPageIcon(value: Boolean) { toolbarShowPageIcon = value; persistSetting("toolbarShowPageIcon", value) }
-    fun updateToolbarShowReload(value: Boolean) { toolbarShowReload = value; persistSetting("toolbarShowReload", value) }
+
+    fun updateToolbarDensity(value: String) {
+        val normalized = if (value == "Comfortable") "Comfortable" else "Compact"
+        toolbarDensity = normalized
+        val presetHeight = if (normalized == "Comfortable") 72 else 64
+        updateToolbarHeightDp(presetHeight)
+        if (!privateMode) persistSetting("toolbarDensity:$activeProfileId", normalized)
+    }
 
     fun restoreToolbarDefaults() {
         toolbarDensity = "Compact"
-        toolbarShowBack = true
-        toolbarShowPageIcon = true
-        toolbarShowReload = true
+        toolbarHeightDp = 64
+        toolbarCornerRadiusDp = 36
         toolbarGradientIndex = -1
-        persistSetting("toolbarDensity", "Compact")
-        persistSetting("toolbarShowBack", true)
-        persistSetting("toolbarShowPageIcon", true)
-        persistSetting("toolbarShowReload", true)
-        if (!privateMode) persistSetting("toolbarGradientIndex:$activeProfileId", -1)
+        if (!privateMode) {
+            persistSetting("toolbarDensity:$activeProfileId", "Compact")
+            persistSetting("toolbarHeightDp:$activeProfileId", 64)
+            persistSetting("toolbarCornerRadiusDp:$activeProfileId", 36)
+            persistSetting("toolbarGradientIndex:$activeProfileId", -1)
+        }
     }
 
     fun openBrowserMenu() {
