@@ -63,6 +63,21 @@ ensure_gesture_navigation() {
   echo "Android system navigation configured for real edge-back gestures."
 }
 
+adb_swipe_with_retry() {
+  local x1="$1" y1="$2" x2="$3" y2="$4"
+  for attempt in 1 2 3; do
+    if timeout -k 2 10 adb shell input swipe "$x1" "$y1" "$x2" "$y2" 450; then
+      return 0
+    fi
+    echo "ADB swipe failed (attempt $attempt/3); waiting for emulator transport."
+    timeout -k 2 10 adb wait-for-device >/dev/null 2>&1 || true
+    sleep 0.5
+  done
+  echo "ADB swipe failed after three attempts."
+  adb devices -l || true
+  return 1
+}
+
 dump_ui() {
   local requested_remote="$1" local_file="$2"
   local remote="/data/local/tmp/$(basename "$requested_remote")"
@@ -1686,11 +1701,12 @@ grep -q 'Customizations' "$OUT/settings.xml"
 settings_snapshot="$OUT/settings.xml"
 for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "JavaScript" "Pop-up windows" "Load images" "Page text size"; do
   settings_found=false
+  echo "Checking General Settings control: $settings_label"
   if grep -Fq "$settings_label" "$settings_snapshot"; then
     settings_found=true
   else
     for attempt in 1 2 3 4 5 6 7; do
-      adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+      adb_swipe_with_retry "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))"
       sleep 0.5
       dump_ui "/data/local/tmp/mila-settings-visible.xml" "$OUT/settings-visible.xml"
       settings_snapshot="$OUT/settings-visible.xml"
