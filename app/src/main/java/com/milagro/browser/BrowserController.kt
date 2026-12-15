@@ -2432,11 +2432,7 @@ class BrowserController(
 
     fun updateToolbarHeightDp(value: Int) {
         toolbarHeightDp = normalizeToolbarHeightDp(value)
-        toolbarDensity = when {
-            toolbarHeightDp <= 64 -> "Compact"
-            toolbarHeightDp >= 72 -> "Comfortable"
-            else -> "Custom"
-        }
+        toolbarDensity = if (toolbarHeightDp < 68) "Compact" else "Comfortable"
         if (!privateMode) {
             persistSetting("toolbarHeightDp:$activeProfileId", toolbarHeightDp)
             persistSetting("toolbarDensity:$activeProfileId", toolbarDensity)
