@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -399,17 +398,10 @@ private fun BrowserScreen(controller: BrowserController) {
             Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                // WebView M139+ consumes the native IME inset and resizes only
-                // the page's visual viewport. Do not also resize its Android View.
-                // Older providers lack that behavior, so apply the IME inset once
-                // to this container as the compatible legacy viewport strategy.
-                .then(
-                    if (controller.webViewImeInsetsMode == WebViewImeInsetsMode.LEGACY_LAYOUT_RESIZE) {
-                        Modifier.windowInsetsPadding(WindowInsets.ime)
-                    } else {
-                        Modifier
-                    }
-                )
+                // Keep the WebView's native bounds stable while the IME overlays
+                // the lower part of the page. M139+ receives native IME insets and
+                // shrinks only the visual viewport; older providers cannot report
+                // that occlusion, so never resize their layout viewport here.
                 .background(MaterialTheme.colorScheme.background)
         ) {
             AndroidView(
