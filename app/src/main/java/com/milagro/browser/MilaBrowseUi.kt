@@ -481,11 +481,13 @@ private fun AddressToolbar(controller: BrowserController) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            IconButton(
-                onClick = { editingAddress = false; controller.goHome() },
-                modifier = Modifier.size(44.dp)
-            ) {
-                Icon(Icons.Outlined.Home, contentDescription = "Home", modifier = Modifier.size(23.dp))
+            if (controller.showToolbarHomeButton) {
+                IconButton(
+                    onClick = { editingAddress = false; controller.goHome() },
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(Icons.Outlined.Home, contentDescription = "Home", modifier = Modifier.size(23.dp))
+                }
             }
 
             Row(
@@ -504,6 +506,7 @@ private fun AddressToolbar(controller: BrowserController) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
+                if (controller.showToolbarSearchEngineControl) {
                 Canvas(Modifier.size(21.dp)) {
                     val strokeWidth = size.minDimension * 0.22f
                     val inset = strokeWidth / 2f
@@ -527,6 +530,7 @@ private fun AddressToolbar(controller: BrowserController) {
                         strokeWidth = strokeWidth,
                         cap = androidx.compose.ui.graphics.StrokeCap.Butt
                     )
+                }
                 }
                 if (editingAddress) {
                     BasicTextField(
@@ -577,22 +581,25 @@ private fun AddressToolbar(controller: BrowserController) {
                     )
                 }
 
-                IconButton(
-                    onClick = {
-                        controller.openSettingChoice(
-                            "Search engine",
-                            controller.searchEngine,
-                            listOf("Google", "Bing", "DuckDuckGo", "Brave", "Yahoo"),
-                            controller::updateSearchEngine
-                        )
-                    },
-                    modifier = Modifier.size(28.dp)
-                        .semantics { contentDescription = "Choose search engine" }
-                ) {
-                    Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp))
+                if (controller.showToolbarSearchEngineControl) {
+                    IconButton(
+                        onClick = {
+                            controller.openSettingChoice(
+                                "Search engine",
+                                controller.searchEngine,
+                                listOf("Google", "Bing", "DuckDuckGo", "Brave", "Yahoo"),
+                                controller::updateSearchEngine
+                            )
+                        },
+                        modifier = Modifier.size(28.dp)
+                            .semantics { contentDescription = "Choose search engine" }
+                    ) {
+                        Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
 
+            if (controller.showToolbarTabCounter) {
             Box(
                 modifier = Modifier
                     .size(42.dp)
@@ -619,11 +626,14 @@ private fun AddressToolbar(controller: BrowserController) {
                 }
             }
 
-            IconButton(
-                onClick = controller::openBrowserMenu,
-                modifier = Modifier.size(40.dp)
-            ) {
-                Icon(Icons.Default.MoreVert, contentDescription = "More tools", modifier = Modifier.size(21.dp))
+            }
+            if (controller.showToolbarMoreTools) {
+                IconButton(
+                    onClick = controller::openBrowserMenu,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "More tools", modifier = Modifier.size(21.dp))
+                }
             }
         }
     }
@@ -1020,6 +1030,12 @@ private fun CustomizationsScreen(controller: BrowserController) {
                 }
             }
             SettingAction("Restore toolbar defaults", null, Icons.Default.Refresh, onClick = controller::restoreToolbarDefaults)
+
+            SectionTitle("Toolbar items")
+            SettingSwitch("Home button", null, controller.showToolbarHomeButton, onChange = controller::updateToolbarHomeButtonVisible)
+            SettingSwitch("Search engine control", null, controller.showToolbarSearchEngineControl, onChange = controller::updateToolbarSearchEngineControlVisible)
+            SettingSwitch("Tab counter", null, controller.showToolbarTabCounter, onChange = controller::updateToolbarTabCounterVisible)
+            SettingSwitch("More tools", null, controller.showToolbarMoreTools, onChange = controller::updateToolbarMoreToolsVisible)
 
             SectionTitle("Profile tab layout")
             Text(

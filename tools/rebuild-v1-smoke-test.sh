@@ -1361,7 +1361,7 @@ print("QAProfile Accent Strength remains Strong and independent from Personal.")
 PY
 fi
 
-for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Toolbar height" "Toolbar corner radius" "Toolbar gradient" "Tab preview height" "Tab preview width" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
+for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Toolbar height" "Toolbar corner radius" "Toolbar gradient" "Home button" "Search engine control" "Tab counter" "More tools" "Tab preview height" "Tab preview width" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
   customizations_found=false
   for attempt in 1 2 3 4 5 6 7; do
     dump_ui "/data/local/tmp/mila-customizations-visible.xml" "$OUT/customizations-visible.xml"

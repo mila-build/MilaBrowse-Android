@@ -13,6 +13,17 @@ class ProfileBrowsingPreferencesTest {
             profileScopedPreferenceKey("imagesEnabled", "personal"),
             profileScopedPreferenceKey("imagesEnabled", "work")
         )
+        listOf(
+            "toolbarHomeButtonVisible",
+            "toolbarSearchEngineControlVisible",
+            "toolbarTabCounterVisible",
+            "toolbarMoreToolsVisible"
+        ).forEach { preference ->
+            assertNotEquals(
+                profileScopedPreferenceKey(preference, "personal"),
+                profileScopedPreferenceKey(preference, "work")
+            )
+        }
     }
 
     @Test
