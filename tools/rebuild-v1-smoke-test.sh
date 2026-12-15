@@ -1079,16 +1079,40 @@ wait_for_navigation_log_marker "spa-route-from-replacestate" "spa-replacestate"
 wait_for_saved_url "spa-route-from-replacestate" "spa-replacestate-persisted"
 spa_replace_preview="$(wait_for_active_tab_thumbnail_change "$spa_push_preview" "spa-replacestate-preview")"
 
-# Background the Activity until Android delivers onStop(); this is the
-# persistence boundary for its live WebView navigation Bundles. Then kill only
-# the stopped process and relaunch it; force-stop before the lifecycle callback
-# would invalidate this persistence test.
+# Background the Activity and prove that onStop() completed its per-tab
+# WebView navigation save before terminating the process. "am kill" only kills
+# processes Android currently considers safe to kill; a foreground-service or
+# transient process state can make it a no-op. Once the stopped-state and its
+# durable SAVE_STATE write are observed, force-stop is safe for this restart test.
 echo "Verify per-tab Back/Forward history survives process restart"
+adb logcat -c
 adb shell input keyevent 3
-sleep 2
-adb shell am kill com.milagro.browser || true
+activity_stopped=false
+preview_lifecycle_log="$OUT/history-activity-stopped-before-kill.log"
+for attempt in $(seq 1 20); do
+  timeout -k 2 6 adb logcat -d -s MilaBrowsePreview:D > "$preview_lifecycle_log" 2>&1 || true
+  if grep -Fq "ACTIVITY_STOPPED" "$preview_lifecycle_log"; then
+    activity_stopped=true
+    echo "BrowserActivity onStop() completed before process termination."
+    break
+  fi
+  sleep 0.5
+done
+if [[ "$activity_stopped" != true ]]; then
+  echo "BrowserActivity did not report ACTIVITY_STOPPED before process termination."
+  cat "$preview_lifecycle_log"
+  exit 1
+fi
+navigation_save_log="$OUT/history-save-before-process-stop.log"
+timeout -k 2 6 adb logcat -d -s MilaBrowseNavigation:D > "$navigation_save_log" 2>&1 || true
+if ! grep -F "SAVE_STATE" "$navigation_save_log" | grep -Fq "saved=true"; then
+  echo "Activity stopped, but no per-tab navigation Bundle was durably saved."
+  cat "$navigation_save_log"
+  exit 1
+fi
+adb shell am force-stop com.milagro.browser
 process_stopped=false
-for attempt in $(seq 1 10); do
+for attempt in $(seq 1 20); do
   app_pid="$(adb shell pidof com.milagro.browser | tr -d '\\r' || true)"
   if [[ -z "$app_pid" ]]; then
     process_stopped=true
@@ -1097,7 +1121,8 @@ for attempt in $(seq 1 10); do
   sleep 0.5
 done
 if [[ "$process_stopped" != true ]]; then
-  echo "Could not stop the backgrounded Mila Browse process before testing restore."
+  echo "The already-stopped Mila Browse process survived am force-stop."
+  adb shell pidof com.milagro.browser || true
   exit 1
 fi
 # Clear all previous-process callbacks before the new Activity starts. Without
