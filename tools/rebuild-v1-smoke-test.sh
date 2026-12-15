@@ -278,12 +278,28 @@ wait_for_keyboard_visible() {
 
 wait_for_keyboard_hidden() {
   local state=""
+  local hidden_samples=0
   for attempt in $(seq 1 80); do
     state="$(adb shell dumpsys input_method 2>/dev/null || true)"
-    if grep -Eq '(^|[[:space:]])mInputShown=false([[:space:]]|$)' <<< "$state" &&
-       grep -Eq '(^|[[:space:]])mImeWindowVis=0([[:space:]]|$)' <<< "$state"; then
-      echo "Native Android IME is hidden."
-      return 0
+    local input_manager_hidden=false
+    if grep -Eq '(^|[[:space:]])mInputShown=false([[:space:]]|$)' <<< "$state"; then
+      if grep -Eq '(^|[[:space:]])mImeWindowVis=' <<< "$state"; then
+        # Newer Android releases expose the IME window visibility bit directly.
+        grep -Eq '(^|[[:space:]])mImeWindowVis=0([[:space:]]|$)' <<< "$state" && input_manager_hidden=true
+      else
+        # Android 12 omits mImeWindowVis from dumpsys; use the manager's show-request
+        # state instead of treating the absent field as a keyboard that is still shown.
+        grep -Eq '(^|[[:space:]])mShowRequested=false([[:space:]]|$)' <<< "$state" && input_manager_hidden=true
+      fi
+    fi
+    if [[ "$input_manager_hidden" == true ]]; then
+      hidden_samples="$((hidden_samples + 1))"
+      if (( hidden_samples >= 2 )); then
+        echo "Native Android IME is hidden (input-method manager state confirmed twice)."
+        return 0
+      fi
+    else
+      hidden_samples=0
     fi
     sleep 0.1
   done

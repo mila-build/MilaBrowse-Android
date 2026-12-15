@@ -48,4 +48,15 @@ class WebViewImeFocusScrollTest {
         assertTrue(script.contains("mila:ime-occlusion-change"))
     }
 
+    @Test
+    fun stickyFocusHandoffCanMoveTheContainerDownWhenTheNewFieldIsAboveViewport() {
+        val script = WebViewImeFocusScroll.scriptFor(600)
+
+        assertTrue(script.contains("const originalTop = rect.top + currentLift"))
+        assertTrue(script.contains("const originalBottom = rect.bottom + currentLift"))
+        assertTrue(script.contains("else if (originalTop < visibleTop + 8)"))
+        assertTrue(script.contains("desiredLift = -(visibleTop + 12 - originalTop)"))
+        assertTrue(script.contains("window.__milaImeFocusLiftCss = desiredLift"))
+    }
+
 }

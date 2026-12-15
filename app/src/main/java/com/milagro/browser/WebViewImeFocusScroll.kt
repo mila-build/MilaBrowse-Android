@@ -68,7 +68,18 @@ internal object WebViewImeFocusScroll {
                   }
                   const currentLift = window.__milaImeFocusLiftElement === stickyContainer
                     ? (window.__milaImeFocusLiftCss || 0) : 0;
-                  const desiredLift = Math.max(0, rect.bottom + currentLift - visibleBottom + 12);
+                  // The browser may auto-scroll a newly focused field above the visible
+                  // viewport. A sticky parent therefore needs a signed translation:
+                  // positive lifts content above the keyboard; negative brings an
+                  // overscrolled field back down into the visible part of the page.
+                  const originalTop = rect.top + currentLift;
+                  const originalBottom = rect.bottom + currentLift;
+                  let desiredLift = 0;
+                  if (originalBottom > visibleBottom - 8) {
+                    desiredLift = originalBottom - visibleBottom + 12;
+                  } else if (originalTop < visibleTop + 8) {
+                    desiredLift = -(visibleTop + 12 - originalTop);
+                  }
                   const originalTransition = stickyContainer.__milaImeOriginalTransition || "";
                   stickyContainer.style.transition = originalTransition
                     ? originalTransition + ", transform 90ms ease-out"

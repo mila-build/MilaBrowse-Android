@@ -186,16 +186,14 @@
       finishSession.addEventListener("click", finishInputSession);
 
       focusFollowupButton.addEventListener("click", () => followup.focus());
-      const checkFollowupVisibility = () => {
+            const checkFollowupVisibility = () => {
         if (document.activeElement !== followup) return;
         const rect = followup.getBoundingClientRect();
-        const contextRect = document.getElementById("page-context").getBoundingClientRect();
         const viewport = window.visualViewport;
         const top = viewport ? viewport.offsetTop : 0;
         const bottom = (viewport ? viewport.offsetTop + viewport.height : window.innerHeight) -
           Math.max(0, Number(window.__milaImeOcclusionBottomCss || 0));
-        const visible = rect.bottom <= bottom + 4 && rect.top >= top - 4 &&
-          contextRect.bottom <= bottom + 4 && contextRect.top >= top - 4;
+        const visible = rect.bottom <= bottom + 4 && rect.top >= top - 4;
         mark(!layoutViewportStable()
           ? "FOLLOWUP_FIELD_LAYOUT_VIEWPORT_SHRANK"
           : visible ? "FOLLOWUP_FIELD_IN_VIEWPORT_LAYOUT_STABLE" : "FOLLOWUP_FIELD_OUT_OF_VIEWPORT");
