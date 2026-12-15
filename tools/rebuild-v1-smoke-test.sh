@@ -1273,7 +1273,7 @@ else
   echo "Tapping contenteditable composer at screen coordinates ($composer_x,$composer_y)."
   adb shell input tap "$composer_x" "$composer_y"
 fi
-wait_for_keyboard_visible 6500 2>&1 | tee "$OUT/keyboard-composer-focus.txt"
+wait_for_keyboard_visible 2>&1 | tee "$OUT/keyboard-composer-focus.txt"
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
