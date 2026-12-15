@@ -3,6 +3,7 @@ package com.milagro.browser
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+// Final validation snapshot for the Activity-owned browser Back dispatcher.
 class BrowserNavigationTest {
     @Test
     fun settingsAndCustomizationScreensResolveBackToTheBrowser() {
