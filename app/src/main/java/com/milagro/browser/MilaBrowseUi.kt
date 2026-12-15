@@ -307,19 +307,14 @@ fun MilaBrowseApp(
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
         ) {
-            // Android owns the keyboard and delivers the IME inset. Apply that
-            // platform inset once at the browser root so edge-to-edge WebView content
-            // follows the resized viewport; no app-owned keyboard control is used.
+            // Keep native browser chrome clear of the status/navigation bars in
+            // both keyboard modes. Never apply the IME inset as Compose bottom padding:
+            // M139+ WebView adjusts its visual viewport; legacy providers scroll only
+            // the focused page control within the unchanged layout viewport.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(
-                        if (controller.webViewImeInsetsMode == WebViewImeInsetsMode.NATIVE_VISUAL_VIEWPORT) {
-                            Modifier.windowInsetsPadding(WindowInsets.systemBars)
-                        } else {
-                            Modifier
-                        }
-                    )
+                    .windowInsetsPadding(WindowInsets.systemBars)
             ) {
                 BrowserScreen(controller)
                 if (controller.screen != MilaScreen.BROWSER) {
