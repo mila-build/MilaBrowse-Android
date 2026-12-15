@@ -1186,6 +1186,12 @@ class BrowserController(
 
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                 if (url.isBlank()) return
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    Log.d(
+                        "MilaBrowseNavigation",
+                        "VISITED_HISTORY tab=$tabId url=$url reload=$isReload back=${view.canGoBack()} forward=${view.canGoForward()}"
+                    )
+                }
                 val currentTitle = view.title?.takeIf { it.isNotBlank() }
                 // Single-page apps can change the current URL without loading a new
                 // document. Keep the active tab, Back/Forward state and persisted URL
@@ -1273,6 +1279,16 @@ class BrowserController(
             }
         }
         view.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    Log.d(
+                        "MilaBrowseConsole",
+                        "tab=$tabId level=${message.messageLevel()} line=${message.lineNumber()} source=${message.sourceId()} message=${message.message().take(500)}"
+                    )
+                }
+                return true
+            }
+
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 updateTab(tabId) { it.copy(progress = newProgress.coerceIn(0, 100), loading = newProgress < 100) }
             }
