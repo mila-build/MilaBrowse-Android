@@ -64,7 +64,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -RInE --include='*.kt' 'LocalSoftwareKeyboardController|WindowInsetsCompat[.]Type[.]ime|setOnApplyWindowInsetsListener|InputMethodManager|showSoftInput|hideSoftInput|imePadding|safeDrawing|SOFT_INPUT_ADJUST_RESIZE|blur[[:space:]]*[(]' app/src/main/java; then
+          if grep -RInE --include='*.kt' 'LocalSoftwareKeyboardController|InputMethodManager|showSoftInput|hideSoftInput|imePadding|safeDrawing|SOFT_INPUT_ADJUST_RESIZE|blur[[:space:]]*[(]' app/src/main/java; then
             echo "App-owned keyboard, blur or IME viewport overrides remain."
             exit 1
           fi
@@ -74,13 +74,18 @@ jobs:
           # use Android window pan (never resize) to keep the focused field visible.
           grep -Fq 'WebView.getCurrentWebViewPackage()?.versionName' app/src/main/java/com/milagro/browser/BrowserController.kt
           grep -Fq 'resolveWebViewImeInsetsMode(webViewProviderVersionName)' app/src/main/java/com/milagro/browser/BrowserController.kt
-          grep -Fq 'LEGACY_WINDOW_PAN' app/src/main/java/com/milagro/browser/WebViewImeInsets.kt
-          grep -Fq 'SOFT_INPUT_ADJUST_PAN' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'LEGACY_IME_FOCUS_SCROLL' app/src/main/java/com/milagro/browser/WebViewImeInsets.kt
           grep -Fq 'SOFT_INPUT_ADJUST_NOTHING' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'WindowInsetsCompat.Type.ime()' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'setOnApplyWindowInsetsListener' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'updateLegacyImeOcclusion' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'WebViewImeFocusScroll.scriptFor(imeOcclusionPx)' app/src/main/java/com/milagro/browser/BrowserController.kt
           grep -Fq 'window.setSoftInputMode(softInputAdjustment)' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'WINDOW_IME_POLICY' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
-          grep -Fq 'imeMode == WebViewImeInsetsMode.LEGACY_WINDOW_PAN' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'controller.webViewImeInsetsMode == WebViewImeInsetsMode.NATIVE_VISUAL_VIEWPORT' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          grep -Fq 'imeMode == WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          test -s app/src/main/java/com/milagro/browser/WebViewImeFocusScroll.kt
+          test -s app/src/test/java/com/milagro/browser/WebViewImeFocusScrollTest.kt
           grep -Fq 'WEBVIEW_IME_POLICY' app/src/main/java/com/milagro/browser/BrowserController.kt
           # The focused webpage editor and a real page-context node must be above
           # the actual Android IME window, not merely inside the unoccluded layout viewport.
