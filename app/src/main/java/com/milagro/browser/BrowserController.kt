@@ -1153,6 +1153,9 @@ class BrowserController(
         }
     }
 
+    private fun isCurrentWebView(tabId: String, view: WebView): Boolean =
+        webViews[tabId] === view && tabs.any { it.id == tabId }
+
     fun obtainWebView(tabId: String): WebView {
         webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
@@ -1238,6 +1241,7 @@ class BrowserController(
 
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (!isCurrentWebView(tabId, view)) return true
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
                 if (!request.isForMainFrame) return false
@@ -1258,12 +1262,13 @@ class BrowserController(
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                if (!isCurrentWebView(tabId, view)) return
                 val current = url ?: return
                 updateTab(tabId) { it.copy(url = current, loading = true, progress = 5, errorMessage = null) }
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                if (url.isBlank()) return
+                if (!isCurrentWebView(tabId, view) || url.isBlank()) return
                 if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                     Log.d(
                         "MilaBrowseNavigation",
@@ -1284,6 +1289,7 @@ class BrowserController(
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                if (!isCurrentWebView(tabId, view)) return
                 val current = url ?: view.url ?: return
                 val title = view.title?.takeIf { it.isNotBlank() }
                     ?: if (current == "about:blank") "New tab" else current
@@ -1330,12 +1336,18 @@ class BrowserController(
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (!isCurrentWebView(tabId, view)) return
                 if (request.isForMainFrame) {
                     updateTab(tabId) { it.copy(loading = false, progress = 0, errorMessage = error.description?.toString() ?: "Page couldn't load") }
                 }
             }
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                if (!isCurrentWebView(tabId, view)) {
+                    runCatching { (view.parent as? android.view.ViewGroup)?.removeView(view) }
+                    runCatching { view.destroy() }
+                    return true
+                }
                 cancelPendingCallbacksForTab(tabId)
                 pendingWebViewLoads.remove(tabId)
                 if (webViews[tabId] === view) webViews.remove(tabId)
@@ -1370,17 +1382,21 @@ class BrowserController(
             }
 
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                if (view == null || !isCurrentWebView(tabId, view)) return
                 updateTab(tabId) { it.copy(progress = newProgress.coerceIn(0, 100), loading = newProgress < 100) }
             }
             override fun onReceivedTitle(view: WebView?, title: String?) {
-                if (!title.isNullOrBlank()) updateTab(tabId) { it.copy(title = title) }
+                if (view != null && isCurrentWebView(tabId, view) && !title.isNullOrBlank()) {
+                    updateTab(tabId) { it.copy(title = title) }
+                }
             }
             override fun onPermissionRequest(request: PermissionRequest) {
-                handleWebPermissionRequest(tabId, request)
+                if (!isCurrentWebView(tabId, view)) request.deny()
+                else handleWebPermissionRequest(tabId, request)
             }
 
             override fun onPermissionRequestCanceled(request: PermissionRequest) {
-                if (pendingPermissionTabId == tabId && pendingPermissionRequest === request) {
+                if (isCurrentWebView(tabId, view) && pendingPermissionTabId == tabId && pendingPermissionRequest === request) {
                     // Chromium has already cancelled this request. Clear the matching
                     // sheet without trying to grant/deny an expired WebView request.
                     clearPendingSitePermission()
@@ -1388,7 +1404,8 @@ class BrowserController(
             }
 
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
-                handleGeolocationPermissionRequest(tabId, origin, callback)
+                if (!isCurrentWebView(tabId, view)) callback.invoke(origin, false, false)
+                else handleGeolocationPermissionRequest(tabId, origin, callback)
             }
 
             override fun onCreateWindow(
@@ -1467,14 +1484,20 @@ class BrowserController(
                 filePathCallback: ValueCallback<Array<Uri>>,
                 fileChooserParams: WebChromeClient.FileChooserParams
             ): Boolean {
+                if (!isCurrentWebView(tabId, webView)) {
+                    filePathCallback.onReceiveValue(null)
+                    return false
+                }
                 return showAndroidFilePicker(tabId, filePathCallback, fileChooserParams)
             }
         }
         view.setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
-            startDownload(tabId, url, userAgent, disposition, mimeType)
+            if (isCurrentWebView(tabId, view)) {
+                startDownload(tabId, url, userAgent, disposition, mimeType)
+            }
         })
         view.setFindListener { _, numberOfMatches, done ->
-            if (done) toastText = "$numberOfMatches matches"
+            if (isCurrentWebView(tabId, view) && done) toastText = "$numberOfMatches matches"
         }
         // Initial URL delivery is owned exclusively by onWebViewAttached().
         // Keeping navigation out of construction prevents duplicate loads and keeps
