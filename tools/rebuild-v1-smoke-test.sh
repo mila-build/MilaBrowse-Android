@@ -888,12 +888,27 @@ tap_node "$OUT/spa-replace-ready.xml" text "Replace SPA route"
 wait_for_ui_text "SPA_REPLACE_STATE_UPDATED" "spa-replacestate-updated"
 wait_for_saved_url "spa-route-from-replacestate" "spa-replacestate-persisted"
 
-# Force-stop/relaunch the Activity to prove that this tab restores its actual
-# WebView history, including the Forward entry, instead of only reloading the
-# last visible URL from SharedPreferences.
+# Background the Activity first so Android delivers onPause() and the
+# browser can persist each live WebView's navigation Bundle. Then kill only
+# the background process and relaunch it; force-stop would bypass lifecycle
+# callbacks and invalidate this persistence test.
 echo "Verify per-tab Back/Forward history survives process restart"
-adb shell am force-stop com.milagro.browser
+adb shell input keyevent 3
 sleep 2
+adb shell am kill com.milagro.browser || true
+process_stopped=false
+for attempt in $(seq 1 10); do
+  app_pid="$(adb shell pidof com.milagro.browser | tr -d '\\r' || true)"
+  if [[ -z "$app_pid" ]]; then
+    process_stopped=true
+    break
+  fi
+  sleep 0.5
+done
+if [[ "$process_stopped" != true ]]; then
+  echo "Could not stop the backgrounded Mila Browse process before testing restore."
+  exit 1
+fi
 start_activity com.milagro.browser/.browser.BrowserActivity
 wait_for_ui_text "SPA_REPLACE_STATE_UPDATED" "history-restored-after-relaunch"
 wait_for_saved_url "spa-route-from-replacestate" "history-url-after-relaunch"
