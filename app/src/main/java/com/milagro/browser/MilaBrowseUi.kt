@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,7 +98,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -106,7 +106,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -188,6 +187,17 @@ private fun blendColor(base: Color, accent: Color, amount: Float): Color {
     )
 }
 
+private fun dismissBrowserSheet(controller: BrowserController) {
+    when (controller.sheet) {
+        MilaSheet.SITE_PERMISSION -> controller.denySitePermission()
+        MilaSheet.CLOSE_TAB -> controller.cancelCloseTab()
+        MilaSheet.PROFILE_EDITOR -> controller.cancelProfileEditor()
+        MilaSheet.SETTING_CHOICE -> controller.dismissSettingChoice()
+        MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU -> controller.sheet = MilaSheet.PROFILES
+        else -> controller.sheet = MilaSheet.NONE
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
@@ -231,19 +241,6 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             onSurface = MilaText,
             onBackground = MilaText
         )
-    }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var previousSheet by remember { mutableStateOf(controller.sheet) }
-    LaunchedEffect(controller.sheet) {
-        val wasToolsSheet = previousSheet == MilaSheet.PROFILE_TOOLS ||
-            previousSheet == MilaSheet.BROWSER_MENU
-        previousSheet = controller.sheet
-        // ModalBottomSheet keeps its state object after a swipe hides it. When
-        // the shared Tools surface returns to Profiles, explicitly show that
-        // same sheet again; otherwise the overlay stays invisibly dismissed.
-        if (wasToolsSheet && controller.sheet == MilaSheet.PROFILES && !sheetState.isVisible) {
-            sheetState.show()
-        }
     }
     BackHandler(enabled = controller.shouldInterceptSystemBack) {
         controller.handleBack()
@@ -298,38 +295,69 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         }
 
         if (controller.sheet != MilaSheet.NONE) {
-            ModalBottomSheet(
-                onDismissRequest = {
-                    when (controller.sheet) {
-                        MilaSheet.SITE_PERMISSION -> controller.denySitePermission()
-                        MilaSheet.CLOSE_TAB -> controller.cancelCloseTab()
-                        MilaSheet.PROFILE_EDITOR -> controller.cancelProfileEditor()
-                        MilaSheet.SETTING_CHOICE -> controller.dismissSettingChoice()
-                        // Dismissing the Tools grid backs out to Profiles, matching
-                        // handleBack(); dismissing Profiles itself closes the sheet.
-                        MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU -> controller.sheet = MilaSheet.PROFILES
-                        else -> controller.sheet = MilaSheet.NONE
-                    }
-                },
-                sheetState = sheetState,
-                containerColor = scheme.surface,
-                contentColor = scheme.onSurface,
-                dragHandle = {
-                    Box(
-                        Modifier
-                            .padding(top = 10.dp, bottom = 8.dp)
-                            .size(width = 38.dp, height = 4.dp)
-                            .clip(CircleShape)
-                            .background(scheme.onSurface.copy(alpha = 0.22f))
-                    )
-                }
-            ) {
+            // Keep browser sheets in the Activity's Compose window. Material's
+            // dialog-backed ModalBottomSheet steals window focus from the WebView;
+            // that focus hand-off can reset page focus/viewport state on older
+            // Android WebView providers. An in-window scrim and Surface preserve
+            // the live WebView window while keeping the same shared sheet content.
+            Box(Modifier.fillMaxSize()) {
                 Box(
                     Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.24f))
+                        .clickable { dismissBrowserSheet(controller) }
+                )
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .heightIn(max = 720.dp)
+                        .heightIn(max = 720.dp),
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    color = scheme.surface,
+                    contentColor = scheme.onSurface,
+                    shadowElevation = 12.dp
                 ) {
-                    SharedSheetContent(controller)
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 720.dp)
+                    ) {
+                        var dragDistancePx = 0f
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(34.dp)
+                                .pointerInput(controller.sheet) {
+                                    detectVerticalDragGestures(
+                                        onVerticalDrag = { _, dragAmount ->
+                                            dragDistancePx += dragAmount
+                                        },
+                                        onDragEnd = {
+                                            if (dragDistancePx >= 64.dp.toPx()) {
+                                                dismissBrowserSheet(controller)
+                                            }
+                                            dragDistancePx = 0f
+                                        },
+                                        onDragCancel = { dragDistancePx = 0f }
+                                    )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(width = 38.dp, height = 4.dp)
+                                    .clip(CircleShape)
+                                    .background(scheme.onSurface.copy(alpha = 0.22f))
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 686.dp)
+                        ) {
+                            SharedSheetContent(controller)
+                        }
+                    }
                 }
             }
         }
