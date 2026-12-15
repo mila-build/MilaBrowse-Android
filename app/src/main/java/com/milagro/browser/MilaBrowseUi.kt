@@ -116,6 +116,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -237,8 +238,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             sheetState.show()
         }
     }
-    BackHandler(enabled = true) {
-        if (!controller.handleBack()) activity.finish()
+    BackHandler(enabled = controller.shouldInterceptSystemBack) {
+        controller.handleBack()
     }
 
     LaunchedEffect(controller.toastText) {
@@ -338,19 +339,15 @@ private fun BrowserScreen(controller: BrowserController) {
     val openTabs = controller.tabs.toList()
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (!isNewTab) {
-            key(tab?.id ?: "no-active-tab") {
-                AddressToolbar(controller)
-            }
-            if (tab?.loading == true) {
+        if (tab != null) {
+            key(tab.id) { AddressToolbar(controller) }
+            if (tab.loading && !isNewTab) {
                 LinearProgressIndicator(
                     progress = { (tab.progress / 100f).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().height(2.dp),
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = Color.Transparent
                 )
-            } else {
-                Spacer(Modifier.height(2.dp))
             }
         }
 
@@ -360,9 +357,6 @@ private fun BrowserScreen(controller: BrowserController) {
                 .weight(1f)
                 .background(MaterialTheme.colorScheme.background)
         ) {
-            // This AndroidView is deliberately stable: it is never keyed to a tab.
-            // Each open WebView remains attached to this one host while selection
-            // changes only which existing view is brought to the front.
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
@@ -376,9 +370,6 @@ private fun BrowserScreen(controller: BrowserController) {
                     }
                 },
                 update = { host ->
-                    // Keep every child attached, but let Compose overlays/new-tab
-                    // content draw above the WebView surface when the browser is not
-                    // the active full-screen destination.
                     host.alpha = if (!isNewTab && isBrowserScreen) 1f else 0f
                     controller.bindWebViewHost(host, tab?.id.orEmpty(), openTabs)
                 }
@@ -412,26 +403,20 @@ private fun BrowserScreen(controller: BrowserController) {
 }
 
 @Composable
+private fun NewTabPage@Composable
 private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ProfileSwitcherButton(controller)
-            Spacer(Modifier.weight(1f))
-        }
-        Spacer(Modifier.weight(0.6f))
         Image(
             painter = painterResource(id = R.drawable.mila_logo),
             contentDescription = "Mila Browse",
-            modifier = Modifier.size(136.dp)
+            modifier = Modifier.size(132.dp)
         )
         Spacer(Modifier.height(12.dp))
         Text(
@@ -440,104 +425,93 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground
         )
-        Spacer(Modifier.height(26.dp))
-        SearchField(
-            resetKey = controller.activeTabId,
-            onSubmit = { controller.navigate(it) },
-            placeholder = "Search or enter address",
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(20.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (!controller.privateMode) {
-                QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") {
-                    controller.navigateToScreen(MilaScreen.BOOKMARKS)
-                }
-            }
-            if (controller.privateMode) {
-                QuickAction(Icons.Default.VisibilityOff, "Close private") {
-                    controller.exitPrivateMode()
-                }
-            }
-        }
-        Spacer(Modifier.weight(1f))
     }
 }
 
 @Composable
+private fun AddressToolbar@Composable
 private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
-    val queryState = rememberTextFieldState(initialText = tab.url)
+    val queryState = rememberTextFieldState(initialText = tab.url.takeUnless { it == "about:blank" }.orEmpty())
     val addressFocusRequester = remember { FocusRequester() }
+    val toolbarShape = RoundedCornerShape(36.dp)
+    val selectedGradient = milaGradients.getOrNull(controller.toolbarGradientIndex)
+    val toolbarBrush = selectedGradient?.let {
+        Brush.horizontalGradient(listOf(Color(it.startColor.toInt()), Color(it.endColor.toInt())))
+    }
     val submitAddress = {
-        controller.navigate(queryState.text.toString())
+        val value = queryState.text.toString()
+        if (value.isNotBlank()) controller.navigate(value)
         editingAddress = false
     }
-    // Consume Back inside the address editor before the activity-level handler.
-    // On Android 10, allowing the root handler to run here can finish the activity
-    // while the URI keyboard is open instead of dismissing the editor.
+
     BackHandler(enabled = editingAddress) {
         editingAddress = false
     }
     LaunchedEffect(tab.id, editingAddress) {
-        if (editingAddress) {
-            // Focusing the normal address field lets Android open its configured IME.
-            addressFocusRequester.requestFocus()
-        }
+        if (editingAddress) addressFocusRequester.requestFocus()
     }
-    val compactToolbar = controller.toolbarDensity == "Compact"
-    Row(
+
+    val toolbarHeight = if (controller.toolbarDensity == "Compact") 64.dp else 72.dp
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (compactToolbar) 48.dp else 56.dp)
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .height(toolbarHeight),
+        color = MaterialTheme.colorScheme.surface,
+        shape = toolbarShape,
+        shadowElevation = 4.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
     ) {
-        if (controller.toolbarShowBack) {
-            IconButton(onClick = { controller.goBack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
-            }
-        }
-        Surface(
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .clickable(enabled = !editingAddress) {
-                    queryState.setTextAndPlaceCursorAtEnd(tab.url)
-                    editingAddress = true
-                }
-                .semantics { contentDescription = "Address bar" },
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(22.dp)
+                .fillMaxSize()
+                .then(if (toolbarBrush != null) Modifier.background(toolbarBrush, toolbarShape) else Modifier)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+            IconButton(
+                onClick = { editingAddress = false; controller.goHome() },
+                modifier = Modifier.size(44.dp)
             ) {
-                if (controller.toolbarShowPageIcon) {
-                    Icon(
-                        if (tab.url.startsWith("https://")) Icons.Default.Lock else Icons.Default.Web,
-                        null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                Icon(Icons.Default.Home, contentDescription = "Home", modifier = Modifier.size(27.dp))
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(22.dp))
+                    .clickable(enabled = !editingAddress) {
+                        queryState.setTextAndPlaceCursorAtEnd(
+                            tab.url.takeUnless { it == "about:blank" }.orEmpty()
+                        )
+                        editingAddress = true
+                    }
+                    .semantics { contentDescription = "Address bar" }
+                    .padding(horizontal = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "G",
+                    color = Color(0xFF4285F4),
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold
+                )
                 if (editingAddress) {
                     BasicTextField(
                         state = queryState,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
                             .focusRequester(addressFocusRequester)
-                            .padding(horizontal = 8.dp)
-                            .heightIn(min = if (compactToolbar) 32.dp else 40.dp),
+                            .heightIn(min = 38.dp),
                         lineLimits = TextFieldLineLimits.SingleLine,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
                         keyboardOptions = KeyboardOptions(
                             autoCorrectEnabled = false,
                             keyboardType = KeyboardType.Uri,
@@ -547,46 +521,61 @@ private fun AddressToolbar(controller: BrowserController) {
                         decorator = { innerTextField ->
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (queryState.text.isEmpty()) {
-                                    Text("Search or enter address", color = MilaMuted, fontSize = 13.sp)
+                                    Text("Search or type URL", color = MilaMuted, fontSize = 16.sp)
                                 }
                                 innerTextField()
                             }
                         }
                     )
-                    IconButton(onClick = { submitAddress() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, "Go", modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { submitAddress() }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, "Go", modifier = Modifier.size(19.dp))
                     }
                 } else {
-                    val title = tab.title.takeIf { it.isNotBlank() && it != tab.url }
-                        ?: Uri.parse(tab.url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
-                        ?: "New tab"
+                    val display = if (tab.url == "about:blank") "Search or type URL" else tabDisplayTitle(tab)
                     Text(
-                        text = title,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-                            .heightIn(min = if (compactToolbar) 32.dp else 40.dp),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 14.sp,
+                        text = display,
+                        modifier = Modifier.weight(1f),
+                        color = if (tab.url == "about:blank") MilaMuted else MaterialTheme.colorScheme.onSurface,
+                        fontSize = 17.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-        }
-        if (controller.toolbarShowReload) {
-            IconButton(onClick = { controller.reload() }) {
-                Icon(Icons.Default.Refresh, "Refresh")
+
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .border(
+                        2.dp,
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                        RoundedCornerShape(13.dp)
+                    )
+                    .clickable { controller.openProfiles() }
+                    .semantics { contentDescription = "Profiles" },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    controller.tabsForCurrentProfile().size.toString(),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
-        }
-        ProfileSwitcherButton(controller)
-        if (controller.privateMode) {
-            IconButton(onClick = { controller.exitPrivateMode() }) {
-                Icon(Icons.Default.VisibilityOff, "Close private mode")
+
+            IconButton(
+                onClick = controller::openBrowserMenu,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(Icons.Default.MoreVert, contentDescription = "More tools", modifier = Modifier.size(25.dp))
             }
         }
     }
 }
 
 @Composable
+private fun ProfileSwitcherButton@Composable
 private fun ProfileSwitcherButton(controller: BrowserController) {
     val accent = controller.activeProfile?.accent?.let { Color(it) }
         ?: MaterialTheme.colorScheme.primary
@@ -685,6 +674,7 @@ private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
 private fun TabPreviewCard(
     tab: BrowserTab,
     showPreview: Boolean,
+    previewHeightDp: Int,
     onClick: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -708,7 +698,7 @@ private fun TabPreviewCard(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .aspectRatio(1.35f)
+                        .height(previewHeightDp.dp)
                         .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
@@ -760,7 +750,7 @@ private fun TabPreviewCard(
                 }
                 Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 13.dp)) {
                     Text(
-                        tab.title.ifBlank { "New tab" },
+                        tabDisplayTitle(tab),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontWeight = FontWeight.SemiBold,
@@ -914,6 +904,11 @@ private fun SettingsScreen(controller: BrowserController) {
                 controller.updatePageTextSize(value.removeSuffix("%").toIntOrNull() ?: 100)
             }
 
+            SectionTitle("Personalization")
+            SettingAction("Customizations", "Toolbar, tabs, palettes and gradients", Icons.Default.Tune) {
+                controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS)
+            }
+
             SectionTitle("About")
             SettingAction("Mila Browse", "Version ${BuildConfig.VERSION_NAME}", Icons.Default.Info) {
                 controller.notifyToast("Mila Browse ${BuildConfig.VERSION_NAME}")
@@ -987,10 +982,56 @@ private fun CustomizationsScreen(controller: BrowserController) {
                 controller.toolbarDensity,
                 listOf("Compact", "Comfortable")
             ) { controller.updateToolbarDensity(it) }
-            SettingSwitch("Back button", null, controller.toolbarShowBack, onChange = controller::updateToolbarShowBack)
-            SettingSwitch("Page identity icon", null, controller.toolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon)
-            SettingSwitch("Refresh button", null, controller.toolbarShowReload, onChange = controller::updateToolbarShowReload)
+            Text("Toolbar gradient", fontSize = 12.sp, color = MilaMuted)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .then(
+                            if (controller.toolbarGradientIndex == -1) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                            else Modifier
+                        )
+                        .accessibleSwatch("Default toolbar") { controller.updateToolbarGradient(-1) }
+                )
+                milaGradients.forEachIndexed { index, gradient ->
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()))
+                                )
+                            )
+                            .then(
+                                if (controller.toolbarGradientIndex == index) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                else Modifier
+                            )
+                            .accessibleSwatch("Toolbar gradient ${gradient.name}") {
+                                controller.updateToolbarGradient(index)
+                            }
+                    )
+                }
+            }
             SettingAction("Restore toolbar defaults", null, Icons.Default.Refresh, onClick = controller::restoreToolbarDefaults)
+
+            SectionTitle("Profile tab layout")
+            Text(
+                "Tab preview height · ${controller.tabPreviewHeightDp} dp",
+                fontSize = 12.sp,
+                color = MilaMuted
+            )
+            androidx.compose.material3.Slider(
+                value = controller.tabPreviewHeightDp.toFloat(),
+                onValueChange = { controller.updateTabPreviewHeightDp(it.toInt()) },
+                valueRange = 112f..240f
+            )
 
             SectionTitle("Browser layout")
             SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
@@ -1464,6 +1505,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                 TabPreviewCard(
                     tab = tab,
                     showPreview = controller.showTabPreviews,
+                    previewHeightDp = controller.tabPreviewHeightDp,
                     onClick = { controller.selectTab(tab.id) },
                     onClose = { controller.requestCloseTab(tab.id) }
                 )
