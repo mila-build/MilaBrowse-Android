@@ -44,7 +44,7 @@ The tab-height test now accepts a changed profile value anywhere in the supporte
 ## Final run tracking
 
 - Pull request: [#26](https://github.com/mila-build/MilaBrowse-Android/pull/26) (draft)
-- Final-source independent device run: https://github.com/mila-build/MilaBrowse-Android/actions/runs/49540036151
+- Final-source independent device run: https://github.com/mila-build/MilaBrowse-Android/actions/runs/49542693313
 - PR validation run: https://github.com/mila-build/MilaBrowse-Android/actions/runs/49535224718
 
 **Current result:** pending at time of this document update. Do not mark the rebuild accepted until both API 31 and API 36 jobs have completed successfully for the latest candidate.
