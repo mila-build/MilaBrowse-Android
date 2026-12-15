@@ -5,6 +5,78 @@ import org.junit.Test
 
 class BrowserNavigationTest {
     @Test
+    fun settingsAndCustomizationScreensResolveBackToTheBrowser() {
+        assertEquals(
+            BrowserBackAction.RETURN_TO_BROWSER,
+            resolveBrowserBackAction(
+                sheet = MilaSheet.NONE,
+                screen = MilaScreen.SETTINGS,
+                scriptEditorOpen = false,
+                privateMode = false,
+                pageCanGoBack = false
+            )
+        )
+        assertEquals(
+            BrowserBackAction.RETURN_TO_BROWSER,
+            resolveBrowserBackAction(
+                sheet = MilaSheet.NONE,
+                screen = MilaScreen.CUSTOMIZATIONS,
+                scriptEditorOpen = false,
+                privateMode = false,
+                pageCanGoBack = false
+            )
+        )
+    }
+
+    @Test
+    fun profileToolsBackReturnsToProfilesBeforeTheBrowserRoot() {
+        assertEquals(
+            BrowserBackAction.RETURN_TO_PROFILES,
+            resolveBrowserBackAction(
+                sheet = MilaSheet.PROFILE_TOOLS,
+                screen = MilaScreen.BROWSER,
+                scriptEditorOpen = false,
+                privateMode = false,
+                pageCanGoBack = false
+            )
+        )
+        assertEquals(
+            BrowserBackAction.DISMISS_SHEET,
+            resolveBrowserBackAction(
+                sheet = MilaSheet.PROFILES,
+                screen = MilaScreen.BROWSER,
+                scriptEditorOpen = false,
+                privateMode = false,
+                pageCanGoBack = false
+            )
+        )
+    }
+
+    @Test
+    fun browserRootAllowsThePlatformBackAction() {
+        assertEquals(
+            BrowserBackAction.SYSTEM_BACK,
+            resolveBrowserBackAction(
+                sheet = MilaSheet.NONE,
+                screen = MilaScreen.BROWSER,
+                scriptEditorOpen = false,
+                privateMode = false,
+                pageCanGoBack = false
+            )
+        )
+        assertEquals(
+            BrowserBackAction.EXIT_PRIVATE_MODE,
+            resolveBrowserBackAction(
+                sheet = MilaSheet.NONE,
+                screen = MilaScreen.BROWSER,
+                scriptEditorOpen = false,
+                privateMode = true,
+                pageCanGoBack = false
+            )
+        )
+    }
+
+    @Test
     fun emptyHistoryDoesNotExposeEitherDirection() {
         assertEquals(
             NavigationHistoryCapabilities(canGoBack = false, canGoForward = false),
