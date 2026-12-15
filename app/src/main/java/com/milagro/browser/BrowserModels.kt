@@ -154,16 +154,6 @@ enum class MilaSheet {
     NONE, PROFILES, PROFILE_TOOLS, BROWSER_MENU, SITE_INFO, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB, SETTING_CHOICE
 }
 
-internal fun shouldInterceptBrowserBack(
-    sheet: MilaSheet,
-    screen: MilaScreen,
-    scriptEditorOpen: Boolean,
-    privateMode: Boolean,
-    pageCanGoBack: Boolean
-): Boolean = resolveBrowserBackAction(
-    sheet, screen, scriptEditorOpen, privateMode, pageCanGoBack
-) != BrowserBackAction.SYSTEM_BACK
-
 internal fun shouldAllowPopupWindows(popupsEnabled: Boolean): Boolean = popupsEnabled
 
 /** User-clicked target=_blank links are tabs; only unsolicited windows obey the popup setting. */
