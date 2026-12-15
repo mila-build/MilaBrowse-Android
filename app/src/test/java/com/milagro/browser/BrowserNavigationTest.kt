@@ -3,6 +3,7 @@ package com.milagro.browser
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+// Final Android 12/16 verification snapshot: root predictive Back, Activity fallback, per-tab history and app-owned routes.
 class BrowserNavigationTest {
     @Test
     fun backCallbackIsDisabledAtTheNormalBrowserRootForSystemPredictiveBack() {
