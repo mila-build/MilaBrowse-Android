@@ -1268,7 +1268,7 @@ class BrowserController(
                         title = currentTitle ?: it.title
                     )
                 }
-                navigationController.refresh(tabId, view)
+                navigationController.refreshImmediately(tabId, view)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {

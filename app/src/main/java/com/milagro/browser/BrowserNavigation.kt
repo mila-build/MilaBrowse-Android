@@ -87,22 +87,34 @@ internal data class BrowserNavigationSnapshot(
 internal class BrowserNavigationController(
     private val onSnapshot: (tabId: String, sourceView: WebView, snapshot: BrowserNavigationSnapshot) -> Unit
 ) {
+    private fun readSnapshot(view: WebView): BrowserNavigationSnapshot? = runCatching {
+        val history = view.copyBackForwardList()
+        BrowserNavigationSnapshot(
+            url = view.url,
+            title = view.title,
+            capabilities = navigationHistoryCapabilities(
+                entryCount = history.size,
+                currentIndex = history.currentIndex
+            )
+        )
+    }.getOrNull()
+
+    /** Defer reads when called from non-WebView lifecycle paths. */
     fun refresh(tabId: String, view: WebView) {
         view.post {
-            val snapshot = runCatching {
-                val history = view.copyBackForwardList()
-                BrowserNavigationSnapshot(
-                    url = view.url,
-                    title = view.title,
-                    capabilities = navigationHistoryCapabilities(
-                        entryCount = history.size,
-                        currentIndex = history.currentIndex
-                    )
-                )
-            }.getOrNull() ?: return@post
-
+            val snapshot = readSnapshot(view) ?: return@post
             onSnapshot(tabId, view, snapshot)
         }
+    }
+
+    /**
+     * WebViewClient history callbacks are delivered on the WebView thread after the
+     * history list changes. Publish the current list immediately so menu controls
+     * never lag the underlying BackForwardList.
+     */
+    fun refreshImmediately(tabId: String, view: WebView) {
+        val snapshot = readSnapshot(view) ?: return
+        onSnapshot(tabId, view, snapshot)
     }
 
     fun goBack(tabId: String, view: WebView): Boolean {

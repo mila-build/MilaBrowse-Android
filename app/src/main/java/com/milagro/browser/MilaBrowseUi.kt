@@ -1317,7 +1317,7 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                     controller.goHome()
                 }
             }
-            if (controller.activeTab?.canGoBack == true) {
+            if (controller.currentWebView?.canGoBack() == true) {
                 item(key = "tool-back") {
                     ToolIconAction("Back", Icons.AutoMirrored.Filled.ArrowBack) {
                         controller.sheet = MilaSheet.NONE
@@ -1325,7 +1325,7 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                     }
                 }
             }
-            if (controller.activeTab?.canGoForward == true) {
+            if (controller.currentWebView?.canGoForward() == true) {
                 item(key = "tool-forward") {
                     ToolIconAction("Forward", Icons.AutoMirrored.Filled.ArrowForward) {
                         controller.sheet = MilaSheet.NONE
