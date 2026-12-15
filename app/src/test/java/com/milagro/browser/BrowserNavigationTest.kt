@@ -3,6 +3,7 @@ package com.milagro.browser
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+// Final API 31/API 36 acceptance snapshot for browser navigation and WebView state.
 class BrowserNavigationTest {
     @Test
     fun emptyHistoryDoesNotExposeEitherDirection() {
