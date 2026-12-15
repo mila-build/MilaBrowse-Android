@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
@@ -938,7 +939,7 @@ private fun SettingsScreen(controller: BrowserController) {
 @Composable
 private fun CustomizationsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Customizations", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
+        ScreenHeader("Customizations", "") { controller.returnFromCustomizations() }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(7.dp)
@@ -1307,6 +1308,15 @@ private fun BrowserMenuSheet(controller: BrowserController) {
             verticalArrangement = Arrangement.spacedBy(9.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 6.dp)
         ) {
+            item(key = "section-current-tab", span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    "This tab",
+                    modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 2.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
             item(key = "tool-home") {
                 ToolIconAction("Home", Icons.Default.Home) {
                     controller.sheet = MilaSheet.NONE
@@ -1337,6 +1347,25 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                     }
                 }
             }
+            item(key = "tool-find") {
+                ToolIconAction("Find in page", Icons.Default.FindInPage) {
+                    controller.sheet = MilaSheet.FIND_IN_PAGE
+                }
+            }
+            item(key = "tool-site-info") {
+                ToolIconAction("Site information", Icons.Default.Security) {
+                    controller.openSiteInformation()
+                }
+            }
+            item(key = "section-profile", span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    "This profile",
+                    modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 2.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
             item(key = "tool-new-tab") {
                 ToolIconAction("New tab", Icons.Default.Add) {
                     controller.sheet = MilaSheet.NONE
@@ -1363,6 +1392,15 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                     }
                 }
             }
+            item(key = "section-application", span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    "Application",
+                    modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 2.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
             item(key = "tool-downloads") {
                 ToolIconAction("Downloads", Icons.Default.Download) {
                     controller.sheet = MilaSheet.NONE
@@ -1373,16 +1411,6 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                 ToolIconAction("User scripts", Icons.Default.Code) {
                     controller.sheet = MilaSheet.NONE
                     controller.navigateToScreen(MilaScreen.SCRIPTS)
-                }
-            }
-            item(key = "tool-find") {
-                ToolIconAction("Find in page", Icons.Default.FindInPage) {
-                    controller.sheet = MilaSheet.FIND_IN_PAGE
-                }
-            }
-            item(key = "tool-site-info") {
-                ToolIconAction("Site information", Icons.Default.Security) {
-                    controller.openSiteInformation()
                 }
             }
             if (controller.privateMode) {
