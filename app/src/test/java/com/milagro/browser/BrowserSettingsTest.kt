@@ -33,6 +33,30 @@ class BrowserSettingsTest {
     }
 
     @Test
+    fun settingsAndCustomizationsRemainDistinctAppOwnedDestinations() {
+        assertEquals(
+            BrowserBackAction.RETURN_TO_BROWSER,
+            resolveBrowserBackAction(
+                sheet = MilaSheet.NONE,
+                screen = MilaScreen.CUSTOMIZATIONS,
+                scriptEditorOpen = false,
+                privateMode = false,
+                pageCanGoBack = false
+            )
+        )
+        assertEquals(
+            BrowserBackAction.SYSTEM_BACK,
+            resolveBrowserBackAction(
+                sheet = MilaSheet.NONE,
+                screen = MilaScreen.BROWSER,
+                scriptEditorOpen = false,
+                privateMode = false,
+                pageCanGoBack = false
+            )
+        )
+    }
+
+    @Test
     fun systemBackIsInterceptedOnlyWhenTheBrowserHasAnAppOwnedDestination() {
         assertFalse(
             shouldInterceptBrowserBack(
