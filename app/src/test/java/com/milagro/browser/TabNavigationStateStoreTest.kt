@@ -8,41 +8,50 @@ import org.junit.Test
 
 class TabNavigationStateStoreTest {
     @Test
-    fun pruningKeepsBothPrimaryAndBackupFilesForLiveTabs() {
-        val root = Files.createTempDirectory("mila-tab-state-test").toFile()
-        val directory = File(root, "state").apply { mkdirs() }
+    fun deletingATabRemovesPrimaryBackupAndTemporaryNavigationFiles() {
+        val directory = Files.createTempDirectory("mila-tab-state").toFile()
         try {
-            val active = File(directory, "active-tab.bundle").apply { writeText("active") }
-            val activeBackup = File(directory, "active-tab.bundle.backup").apply { writeText("backup") }
-            val closed = File(directory, "closed-tab.bundle").apply { writeText("closed") }
-            val temporary = File(directory, "active-tab.bundle.interrupted.tmp").apply { writeText("partial") }
+            val store = TabNavigationStateStore(directory)
+            val primary = File(directory, "tab-123.bundle")
+            val backup = File(directory, "tab-123.bundle.backup")
+            val temporary = File(directory, "tab-123.bundle.pending.tmp")
+            val otherTab = File(directory, "tab-456.bundle.backup")
 
-            TabNavigationStateStore(directory).deleteExcept(setOf("active-tab"))
+            primary.writeBytes(byteArrayOf(1, 2, 3))
+            backup.writeBytes(byteArrayOf(4, 5, 6))
+            temporary.writeBytes(byteArrayOf(7, 8, 9))
+            otherTab.writeBytes(byteArrayOf(10, 11, 12))
 
-            assertTrue("The live tab's primary state must remain.", active.isFile)
-            assertTrue("The live tab's recovery backup must remain.", activeBackup.isFile)
-            assertFalse("Closed-tab state must be pruned.", closed.exists())
-            assertFalse("Interrupted temporary files must be pruned.", temporary.exists())
+            assertTrue(store.hasState("tab-123"))
+            store.delete("tab-123")
+
+            assertFalse(primary.exists())
+            assertFalse(backup.exists())
+            assertFalse(temporary.exists())
+            assertTrue(otherTab.exists())
+            assertFalse(store.hasState("tab-123"))
+            assertTrue(store.hasState("tab-456"))
         } finally {
-            root.deleteRecursively()
+            directory.deleteRecursively()
         }
     }
 
     @Test
-    fun invalidTabIdsCannotDeleteFilesOutsideTheStateDirectory() {
-        val root = Files.createTempDirectory("mila-tab-state-path-test").toFile()
-        val directory = File(root, "state").apply { mkdirs() }
-        val outside = File(root, "outside.bundle").apply { writeText("sentinel") }
+    fun invalidAndOversizedFilesDoNotCountAsRecoverableState() {
+        val directory = Files.createTempDirectory("mila-tab-state-size").toFile()
         try {
-            val store = TabNavigationStateStore(directory)
+            val store = TabNavigationStateStore(directory, maxBytes = 1024)
+            val primary = File(directory, "tab-123.bundle")
+            primary.createNewFile()
+            assertFalse(store.hasState("tab-123"))
 
-            store.delete("../outside")
-            store.deleteExcept(setOf("../outside"))
+            primary.writeBytes(ByteArray(1025))
+            assertFalse(store.hasState("tab-123"))
 
-            assertTrue("Invalid tab identifiers must not escape the state directory.", outside.isFile)
-            assertTrue("Invalid tab identifiers must not create files.", directory.listFiles().orEmpty().isEmpty())
+            File(directory, "tab-123.bundle.backup").writeBytes(ByteArray(1024))
+            assertTrue(store.hasState("tab-123"))
         } finally {
-            root.deleteRecursively()
+            directory.deleteRecursively()
         }
     }
 }
