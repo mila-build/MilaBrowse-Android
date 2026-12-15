@@ -68,13 +68,13 @@ jobs:
             echo "App-owned keyboard, blur or IME viewport overrides remain."
             exit 1
           fi
-          grep -q 'android:windowSoftInputMode="adjustResize"' app/src/main/AndroidManifest.xml
-          test "$(grep -F 'windowInsetsPadding(WindowInsets.ime)' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt | wc -l)" -eq 1
-          # WebView M139+ owns IME visual-viewport resizing; older providers use
-          # the single Compose container inset. Unknown versions fail back safely.
+          grep -q 'android:windowSoftInputMode="adjustNothing"' app/src/main/AndroidManifest.xml
+          test "$(grep -F 'windowInsetsPadding(WindowInsets.ime)' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt | wc -l)" -eq 0
+          # M139+ WebView resizes only the visual viewport. Older/unknown providers
+          # keep the AndroidView full-size and let the keyboard overlay page content.
           grep -Fq 'WebView.getCurrentWebViewPackage()?.versionName' app/src/main/java/com/milagro/browser/BrowserController.kt
           grep -Fq 'resolveWebViewImeInsetsMode(webViewProviderVersionName)' app/src/main/java/com/milagro/browser/BrowserController.kt
-          grep -Fq 'controller.webViewImeInsetsMode == WebViewImeInsetsMode.LEGACY_LAYOUT_RESIZE' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          grep -Fq 'LEGACY_OVERLAY' app/src/main/java/com/milagro/browser/WebViewImeInsets.kt
           grep -Fq 'WEBVIEW_IME_POLICY' app/src/main/java/com/milagro/browser/BrowserController.kt
           test -s app/src/test/java/com/milagro/browser/WebViewImeInsetsTest.kt
           # The Activity dispatcher owns fallback routing; it must delegate to the
