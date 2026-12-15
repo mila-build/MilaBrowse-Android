@@ -187,6 +187,7 @@ internal fun normalizeToolbarHeightDp(value: Int): Int = value.coerceIn(56, 84)
 internal fun normalizeToolbarCornerRadiusDp(value: Int): Int = value.coerceIn(20, 48)
 
 internal fun normalizeTabPreviewHeightDp(value: Int): Int = value.coerceIn(112, 240)
+internal fun normalizeTabPreviewWidthDp(value: Int): Int = value.coerceIn(136, 280)
 
 internal fun tabDisplayTitle(tab: BrowserTab): String {
     if (tab.url == "about:blank") return "New tab"
