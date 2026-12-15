@@ -12,6 +12,10 @@ The matrix is intentionally conservative: each platform must be recorded indepen
 
 WebView feature availability is provider-version dependent, not guaranteed solely by the Android OS version.
 
+## Product profile-cap contract
+
+Mila Browse allows exactly **50 total profiles**: the permanent Personal profile plus 49 additional profiles. The app checks that capacity in its controller and UI; the AndroidX WebView ProfileStore API itself documents named profile creation/deletion and per-profile data, but no numeric maximum. The application-level limit must therefore remain explicit and covered by unit tests.
+
 ## Required test cases
 
 | Area | Required observable assertion |
@@ -24,7 +28,7 @@ WebView feature availability is provider-version dependent, not guaranteed solel
 | Navigation | Activity-owned Back fallback; callback disabled at browser root for Android predictive Back; address-editor and sheet handlers take precedence; Back from Settings returns to browser; Tools → Profiles → Browser; live WebView Back/Forward; SPA sync; process restart restores history |
 | Settings | General Settings and Customizations are separate, usable destinations; Back returns to the prior browser state without reconstructing the WebView |
 | Customizations | Accent strength, palette, gradient, toolbar density/height/radius/actions, tab preview dimensions and reset control change visible state and persist |
-| Profiles | Per-profile browser/appearance keys do not leak; provider without MULTI_PROFILE explicitly disables isolated profiles |
+| Profiles | Exactly 50 total slots (Personal + 49 additional) with Add disabled at 50; duplicate IDs removed on restore; per-profile keys do not leak; provider without MULTI_PROFILE explicitly blocks isolated WebView storage |
 | Keyboard | Native Android IME opens for address and webpage inputs; exact URL and contenteditable text entry; no keyboard injection/manual show call; M139+ WebView visual-viewport path vs older-provider single-resize fallback; viewport and scroll remain stable after IME closes |
 | Browser tools | Bookmark/current page, history, downloads, find, site info, scripts and Private Mode paths obey their proper profile/app-wide scope |
 | Lifecycle | WebView state saved on stop, restored on process restart, renderer failure handled without reusing a dead WebView |
