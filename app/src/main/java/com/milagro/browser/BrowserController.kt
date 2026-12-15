@@ -737,17 +737,22 @@ class BrowserController(
         prefs.edit().putString("activeProfileId", profileId).putString("activeTabId", activeTabId).apply()
     }
 
-    fun createProfile(name: String, accent: Int) {
-        if (privateMode) return
+    fun createProfile(name: String, accent: Int): Boolean {
+        if (privateMode) return false
+        if (!canCreateProfile(profiles.size)) {
+            toastText = "Mila Browse supports 50 profiles total: Personal + 49 additional profiles"
+            return false
+        }
         if (!profileIsolationAvailable || !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             profileIsolationAvailable = false
-            toastText = "This Android System WebView does not support isolated profiles"
-            return
+            toastText = "Update Android System WebView to enable isolated profiles"
+            return false
         }
         val id = UUID.randomUUID().toString()
-        profiles.add(BrowserProfile(id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, "mila_profile_" + id))
+        profiles.add(BrowserProfile(id, name.ifBlank { "Profile " + (profiles.size) }, accent, "mila_profile_" + id))
         persistProfiles()
         switchProfile(id)
+        return true
     }
 
     fun openSettingChoice(
@@ -780,6 +785,10 @@ class BrowserController(
 
     fun openProfileEditor(profile: BrowserProfile? = null) {
         if (privateMode || !profileIsolationAvailable) return
+        if (profile == null && !canCreateProfile(profiles.size)) {
+            toastText = "Mila Browse supports 50 profiles total: Personal + 49 additional profiles"
+            return
+        }
         profileEditorReturnsToProfiles = sheet == MilaSheet.PROFILES
         profileEditorId = profile?.id
         profileDraftName = profile?.name.orEmpty()
@@ -792,8 +801,13 @@ class BrowserController(
     fun saveProfileDraft() {
         val color = milaPalettes[profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
         val id = profileEditorId
-        if (id == null) createProfile(profileDraftName, color)
-        else updateProfile(id, profileDraftName, color)
+        if (id == null) {
+            // Keep the editor open if the final slot was consumed elsewhere or
+            // provider capability changed while the editor was visible.
+            if (!createProfile(profileDraftName, color)) return
+        } else {
+            updateProfile(id, profileDraftName, color)
+        }
         profileEditorId = null
         sheet = if (profileEditorReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
         profileEditorReturnsToProfiles = false
@@ -2744,15 +2758,30 @@ class BrowserController(
     }
 
     private fun loadProfiles() {
+        val stored = mutableListOf<BrowserProfile>()
         try {
             val array = JSONArray(prefs.getString("profiles", "[]"))
             for (i in 0 until array.length()) {
                 val o = array.getJSONObject(i)
                 val id = o.getString("id")
-                profiles.add(BrowserProfile(id, o.getString("name"), o.optInt("accent", 0xFF4285F4.toInt()),
-                    o.optString("web", "mila_profile_" + id), o.optBoolean("default", false)))
+                stored.add(
+                    BrowserProfile(
+                        id,
+                        o.getString("name"),
+                        o.optInt("accent", 0xFF4285F4.toInt()),
+                        o.optString("web", "mila_profile_" + id),
+                        o.optBoolean("default", false)
+                    )
+                )
             }
-        } catch (_: Throwable) { profiles.clear() }
+        } catch (_: Throwable) {
+            stored.clear()
+        }
+        profiles.clear()
+        profiles.addAll(normalizeBrowserProfiles(stored))
+        // Persist the canonical list so the permanent Personal slot is first,
+        // IDs are unique and no app-managed list exceeds 50 total profiles.
+        persistProfiles()
     }
 
     private fun loadTabs() {
