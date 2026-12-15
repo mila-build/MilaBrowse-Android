@@ -247,7 +247,7 @@ wait_for_keyboard_visible() {
   # This is an input-readiness barrier, not a keyboard latency target.
   for attempt in $(seq 1 80); do
     state="$(adb shell dumpsys input_method 2>/dev/null || true)"
-    if grep -Eq '^[[:space:]]*mInputShown=true([[:space:]]|$)' <<< "$state"; then
+    if grep -Eq '(^|[[:space:]])mInputShown=true([[:space:]]|$)' <<< "$state"; then
       echo "Native Android IME is visible and ready for input."
       return 0
     fi
@@ -262,8 +262,8 @@ wait_for_keyboard_hidden() {
   local state=""
   for attempt in $(seq 1 80); do
     state="$(adb shell dumpsys input_method 2>/dev/null || true)"
-    if grep -Eq '^[[:space:]]*mInputShown=false([[:space:]]|$)' <<< "$state" &&
-       grep -Eq '^[[:space:]]*mImeWindowVis=0([[:space:]]|$)' <<< "$state"; then
+    if grep -Eq '(^|[[:space:]])mInputShown=false([[:space:]]|$)' <<< "$state" &&
+       grep -Eq '(^|[[:space:]])mImeWindowVis=0([[:space:]]|$)' <<< "$state"; then
       echo "Native Android IME is hidden."
       return 0
     fi
@@ -311,26 +311,57 @@ for index, line in enumerate(lines):
 
 if not ime_block:
     raise SystemExit("Could not identify the visible Android IME window in dumpsys window.")
+# Gboard often reports a full-display window frame even when only the
+# lower portion is touchable. The touchable region is the keyboard's real top.
+ime_top_source = None
 for line in ime_block:
-    patterns = [
-        r"frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]",
-        r"mFrame=Rect\((-?\d+),\s*(-?\d+)\s*-\s*(-?\d+),\s*(-?\d+)\)",
-        r"mFrame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]",
-    ]
-    for pattern in patterns:
-        match = re.search(pattern, line)
-        if match:
-            ime_top = int(match.group(2))
-            break
-    if ime_top is not None:
+    match = re.search(
+        r"touchable region=SkRegion\(\((-?\d+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+)\)\)",
+        line,
+        re.I,
+    )
+    if match:
+        ime_top = int(match.group(2))
+        ime_top_source = "touchable region"
         break
+
+# Older Android window dumps may omit SkRegion. In that case the IME frame
+# is full-screen, but mGivenContentInsets/mGivenVisibleInsets identify the
+# keyboard surface within it. Prefer the content insets, then visible insets.
+if ime_top is None:
+    frame_top = None
+    content_top = None
+    visible_top = None
+    for line in ime_block:
+        frame_match = re.search(
+            r"\bframe=\[(-?\d+),\s*(-?\d+)\]\[(-?\d+),\s*(-?\d+)\]",
+            line,
+        )
+        if frame_match and frame_top is None:
+            frame_top = int(frame_match.group(2))
+        content_match = re.search(
+            r"mGivenContentInsets=\[(-?\d+),\s*(-?\d+)\]\[(-?\d+),\s*(-?\d+)\]",
+            line,
+        )
+        if content_match:
+            content_top = int(content_match.group(2))
+        visible_match = re.search(
+            r"mGivenVisibleInsets=\[(-?\d+),\s*(-?\d+)\]\[(-?\d+),\s*(-?\d+)\]",
+            line,
+        )
+        if visible_match:
+            visible_top = int(visible_match.group(2))
+    inset_top = content_top if content_top is not None else visible_top
+    if frame_top is not None and inset_top is not None:
+        ime_top = frame_top + inset_top
+        ime_top_source = "window frame + IME insets"
 
 if ime_top is None:
     raise SystemExit("Could not parse the IME window's top edge from dumpsys window.")
 
 editor_top, editor_left, editor_bottom, editor_right = focused[1], focused[0], focused[3], focused[2]
 context_top, context_left, context_bottom, context_right = context[1], context[0], context[3], context[2]
-print(f"IME top={ime_top}px; focused editor bounds={focused}; page-context bounds={context}")
+print(f"IME top={ime_top}px ({ime_top_source}); focused editor bounds={focused}; page-context bounds={context}")
 if editor_bottom > ime_top - 8:
     raise SystemExit("The focused webpage editor is obscured by the keyboard; it must be fully above the floating IME.")
 if context_bottom > ime_top - 8:
