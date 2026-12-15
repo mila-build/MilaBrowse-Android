@@ -131,6 +131,8 @@ class BrowserController(
         private set
     var tabPreviewHeightDp by mutableStateOf(160)
         private set
+    var tabPreviewWidthDp by mutableStateOf(176)
+        private set
     var toolbarGradientIndex by mutableStateOf(-1)
         private set
     private var legacyVisualSettingsProfileId = "personal"
@@ -761,6 +763,7 @@ class BrowserController(
         }
         prefs.edit()
             .remove("tabPreviewHeightDp:$id")
+            .remove("tabPreviewWidthDp:$id")
             .remove("toolbarGradientIndex:$id")
             .remove("toolbarDensity:$id")
             .remove("toolbarHeightDp:$id")
@@ -2312,6 +2315,7 @@ class BrowserController(
             toolbarHeightDp = 64
             toolbarCornerRadiusDp = 36
             tabPreviewHeightDp = 160
+            tabPreviewWidthDp = 176
             toolbarGradientIndex = -1
             return
         }
@@ -2347,6 +2351,12 @@ class BrowserController(
         tabPreviewHeightDp = normalizeTabPreviewHeightDp(
             prefs.getInt("tabPreviewHeightDp:$profileId", 160)
         )
+        tabPreviewWidthDp = normalizeTabPreviewWidthDp(
+            prefs.getInt("tabPreviewWidthDp:$profileId", 176)
+        )
+        if (!prefs.contains("tabPreviewWidthDp:$profileId")) {
+            persistSetting("tabPreviewWidthDp:$profileId", tabPreviewWidthDp)
+        }
         toolbarGradientIndex = prefs.getInt("toolbarGradientIndex:$profileId", -1)
             .takeIf { it in -1 until milaGradients.size } ?: -1
 
@@ -2548,6 +2558,11 @@ class BrowserController(
     fun updateTabPreviewHeightDp(value: Int) {
         tabPreviewHeightDp = normalizeTabPreviewHeightDp(value)
         if (!privateMode) persistSetting("tabPreviewHeightDp:$activeProfileId", tabPreviewHeightDp)
+    }
+
+    fun updateTabPreviewWidthDp(value: Int) {
+        tabPreviewWidthDp = normalizeTabPreviewWidthDp(value)
+        if (!privateMode) persistSetting("tabPreviewWidthDp:$activeProfileId", tabPreviewWidthDp)
     }
 
     fun updateToolbarHeightDp(value: Int) {
