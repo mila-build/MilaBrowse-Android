@@ -3,6 +3,7 @@ package com.milagro.browser
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+// Final-candidate regression: blank tabs retain native preview branding and page titles remain captions.
 class BrowserTabDisplayTitleTest {
     private fun tab(url: String, title: String) = BrowserTab(
         id = "tab",
