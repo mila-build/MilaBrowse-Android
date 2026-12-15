@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// Final candidate validation: profile settings, back routing and tab sizing persistence.
 class BrowserSettingsTest {
     @Test
     fun pageTextSizeIsClampedToSupportedBounds() {
