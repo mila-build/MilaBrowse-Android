@@ -20,7 +20,7 @@ The current working branch is `wip/mila-browser-final-qa`. Do not merge until th
 
 ### Navigation
 - The navigation controller reads capabilities from the live WebView history, not cached tab flags.
-- Back resolution is centralized across modal sheets, app screens, address editing, browser history and Android system Back.
+- Back resolution is centralized in the Activity's OnBackPressedDispatcher fallback across app screens and live WebView history. More-specific Compose address-editor and ModalBottomSheet handlers are registered after it and retain priority.
 - `doUpdateVisitedHistory` keeps SPA/history URLs and direction state synchronized without calling `loadUrl`.
 - Process restoration tests cover a real page, SPA push/replace, WebView restore, then Back and Forward.
 
