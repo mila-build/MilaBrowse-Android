@@ -9,7 +9,7 @@ LAST_ERROR=""
 
 # Preserve the exact failing shell line in the uploaded artifact. This has
 # shell error tracing but does not change the acceptance assertions or app.
-trap 'rc=$?; LAST_ERROR="line ${BASH_LINENO[0]:-$LINENO}: ${BASH_COMMAND} (exit $rc)"; echo "SMOKE TEST ERROR: $LAST_ERROR" >&2' ERR
+trap 'rc=$?; LAST_ERROR="line $LINENO: $BASH_COMMAND (exit $rc)"; echo "SMOKE TEST ERROR: $LAST_ERROR" >&2' ERR
 set -E
 
 finish() {
@@ -1753,8 +1753,8 @@ for settings_header in "Settings" "General" "Customizations"; do
     grep -E 'text=|content-desc=' "$OUT/settings.xml" | head -n 60 || true
     exit 1
   fi
-set +x
 done
+set +x
 
 # Verify every General setting, scrolling only when a control is outside the
 # captured viewport. Keep the latest snapshot for subsequent checks.
@@ -1801,9 +1801,28 @@ if grep -Eq 'Search engine|Safe Browsing|Pop-up windows|Page text size' "$OUT/se
   exit 1
 fi
 tap_node "$OUT/settings-hub-customizations.xml" text "General"
-wait_for_ui_text "Search engine" "settings-hub-general-restored"
+# General's scroll position is intentionally retained across the in-place tab
+# switch. Wait for the General tab itself, then verify a General control is visible
+# either at the remembered position or after a bounded scroll to an available control.
+wait_for_ui_text "General" "settings-hub-general-restored"
 cp "$OUT/wait-settings-hub-general-restored.xml" "$OUT/settings-hub-general-restored.xml"
-grep -q 'Search engine' "$OUT/settings-hub-general-restored.xml"
+grep -q 'Settings' "$OUT/settings-hub-general-restored.xml"
+grep -q 'Customizations' "$OUT/settings-hub-general-restored.xml"
+general_control_visible=false
+for attempt in $(seq 1 7); do
+  if grep -Eq 'Search engine|Page text size|JavaScript|Pop-up windows' "$OUT/settings-hub-general-restored.xml"; then
+    general_control_visible=true
+    break
+  fi
+  adb_swipe_with_retry "$((display_width / 2))" "$((display_height / 4))" "$((display_width / 2))" "$((display_height * 4 / 5))"
+  sleep 0.5
+  dump_ui "/data/local/tmp/mila-settings-hub-general-visible.xml" "$OUT/settings-hub-general-restored.xml"
+done
+if [[ "$general_control_visible" != true ]]; then
+  echo "Returning to General did not restore its browsing settings content."
+  grep -E 'text=|content-desc=' "$OUT/settings-hub-general-restored.xml" | head -n 80 || true
+  exit 1
+fi
 adb shell screencap -p /sdcard/mila-settings.png
 adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
 assert_not_black_screen "$OUT/settings.png" "Settings"
