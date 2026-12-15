@@ -895,7 +895,7 @@ class BrowserController(
                 screen = screen,
                 scriptEditorOpen = isScriptEditorOpen,
                 privateMode = privateMode,
-                pageCanGoBack = currentWebView?.canGoBack() ?: (activeTab?.canGoBack == true)
+                pageCanGoBack = currentWebView?.canGoBack() == true
             )
         ) {
             BrowserBackAction.DENY_SITE_PERMISSION -> {
