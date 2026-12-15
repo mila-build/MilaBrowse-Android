@@ -1,6 +1,10 @@
 package com.milagro.browser
 
 
+import androidx.compose.material.icons.filled.Web
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.Canvas
+import android.net.Uri
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.graphics.asImageBitmap
