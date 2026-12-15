@@ -1048,7 +1048,10 @@ private fun CustomizationsScreen(controller: BrowserController) {
             androidx.compose.material3.Slider(
                 value = controller.tabPreviewHeightDp.toFloat(),
                 onValueChange = { controller.updateTabPreviewHeightDp(it.toInt()) },
-                valueRange = 112f..240f
+                valueRange = 112f..240f,
+                modifier = Modifier.semantics {
+                    contentDescription = "Tab preview height"
+                }
             )
 
             SectionTitle("Browser layout")
