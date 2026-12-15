@@ -5,17 +5,17 @@ import org.junit.Test
 
 class WebViewImeInsetsTest {
     @Test
-    fun providersBeforeM139UseWindowPanRatherThanPageResize() {
+    fun providersBeforeM139UseNativeFocusScrollRatherThanPageResize() {
         assertEquals(
-            WebViewImeInsetsMode.LEGACY_WINDOW_PAN,
+            WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL,
             resolveWebViewImeInsetsMode("91.0.4472.114")
         )
         assertEquals(
-            WebViewImeInsetsMode.LEGACY_WINDOW_PAN,
+            WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL,
             resolveWebViewImeInsetsMode("133.0.6943.137")
         )
         assertEquals(
-            WebViewImeInsetsMode.LEGACY_WINDOW_PAN,
+            WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL,
             resolveWebViewImeInsetsMode("138.0.7204.0")
         )
     }
@@ -37,21 +37,21 @@ class WebViewImeInsetsTest {
     }
 
     @Test
-    fun unknownProviderVersionsUseWindowPanToKeepFocusedInputsReachable() {
+    fun unknownProviderVersionsUseNativeFocusScrollToKeepFocusedInputsReachable() {
         assertEquals(
-            WebViewImeInsetsMode.LEGACY_WINDOW_PAN,
+            WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL,
             resolveWebViewImeInsetsMode(null)
         )
         assertEquals(
-            WebViewImeInsetsMode.LEGACY_WINDOW_PAN,
+            WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL,
             resolveWebViewImeInsetsMode("")
         )
         assertEquals(
-            WebViewImeInsetsMode.LEGACY_WINDOW_PAN,
+            WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL,
             resolveWebViewImeInsetsMode("unknown")
         )
         assertEquals(
-            WebViewImeInsetsMode.LEGACY_WINDOW_PAN,
+            WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL,
             resolveWebViewImeInsetsMode("WebView/140.0")
         )
     }
