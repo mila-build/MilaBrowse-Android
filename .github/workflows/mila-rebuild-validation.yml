@@ -32,7 +32,9 @@ permissions:
 
 concurrency:
   group: mila-rebuild-validation-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep the Android 12 and Android 16 matrix alive as one candidate test.
+  # Queue later pushes instead of silently cancelling device acceptance midway.
+  cancel-in-progress: false
 
 jobs:
   validate:
