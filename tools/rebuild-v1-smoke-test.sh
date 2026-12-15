@@ -795,10 +795,29 @@ fi
 press_system_back
 wait_for_ui_text "Search or type URL" "home-after-customizations"
 
-# Reopen the shared tools sheet and verify Settings contains only browser behavior,
-# privacy, search and information rather than palette/toolbar/layout controls.
+# Reopen the shared tools sheet and scroll its grid until the exact
+# clickable Settings item is exposed. The first visible viewport may contain
+# only the profile tools; tapping before scrolling is a false test failure.
 open_more_menu "settings-split"
-tap_node "$OUT/settings-split-more.xml" desc "Settings"
+settings_split_xml="$OUT/settings-split-more.xml"
+settings_split_visible=false
+for attempt in $(seq 1 10); do
+  if grep -Fq 'content-desc="Settings"' "$settings_split_xml"; then
+    settings_split_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+  dump_ui "/data/local/tmp/mila-settings-split-visible.xml" "$OUT/settings-split-visible.xml"
+  settings_split_xml="$OUT/settings-split-visible.xml"
+done
+if [[ "$settings_split_visible" != true ]]; then
+  echo "Settings clickable item did not become visible in the shared tools sheet."
+  echo "Visible tool nodes:"
+  grep -E 'content-desc="(Home|Find in page|Site information|New tab|Bookmark page|Bookmarks|History|Downloads|User scripts|Private browsing|Customizations|Settings)"' "$settings_split_xml" || true
+  exit 1
+fi
+tap_node "$settings_split_xml" desc "Settings"
 wait_for_ui_text "Search engine" "settings-screen"
 dump_ui "/data/local/tmp/mila-settings-screen.xml" "$OUT/settings-screen.xml"
 grep -Fq 'text="Settings"' "$OUT/settings-screen.xml"
