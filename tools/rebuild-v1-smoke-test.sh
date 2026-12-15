@@ -405,7 +405,7 @@ tap_node() {
 node_inside_safe_tap_area() {
   local xml="$1" mode="$2" value="$3"
   local density_px margin_px safe_bottom
-  density_px="$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\\r')"
+  density_px="$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\r')"
   margin_px="$(python3 - "$density_px" <<'PY'
 import sys
 density=float(sys.argv[1]) if len(sys.argv)>1 and sys.argv[1] else 160.0
@@ -428,7 +428,7 @@ for target in root.iter("node"):
     while node is not None:
         actionable = node.attrib.get("clickable")=="true" or node.attrib.get("focusable")=="true"
         if actionable:
-            bounds=list(map(int,re.findall(r"-?\\d+",node.attrib.get("bounds",""))))
+            bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
             if len(bounds)==4 and bounds[1]>=0 and bounds[3]<=safe_bottom:
                 print(f"Safe actionable target: {value} bounds={bounds} safeBottom={safe_bottom}")
                 raise SystemExit(0)
@@ -959,9 +959,9 @@ center="$(find_center "$OUT/spa-history-home.xml" text "Search or type URL")"
 read -r spa_x spa_y <<< "$center"
 adb shell input tap "$spa_x" "$spa_y"
 type_text_in_chunks 'http://127.0.0.1:8765/search-target.html?spa-test=1'
+adb logcat -c
 adb shell input keyevent 66
 wait_for_saved_url "spa-test=1" "spa-test-fixture-loaded"
-adb logcat -c
 wait_for_web_console_marker "MILA_SPA_PUSH_STATE_UPDATED" "spa-pushstate"
 wait_for_navigation_log_marker "spa-route-from-pushstate" "spa-pushstate"
 wait_for_saved_url "spa-route-from-pushstate" "spa-pushstate-persisted"
