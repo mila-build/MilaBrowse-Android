@@ -816,11 +816,6 @@ if grep -Fq 'mode=LEGACY_IME_FOCUS_SCROLL' "$OUT/webview-ime-policy.log"; then
     cat "$OUT/webview-ime-policy.log"
     exit 1
   }
-  grep -Fq 'IME_FOCUS_SCROLL' "$OUT/legacy-ime-focus-scroll.log" || {
-    echo "Legacy WebView did not receive native IME overlap updates."
-    cat "$OUT/legacy-ime-focus-scroll.log" 2>/dev/null || true
-    exit 1
-  }
 elif grep -Fq 'mode=NATIVE_VISUAL_VIEWPORT' "$OUT/webview-ime-policy.log"; then
   grep -Fq 'adjustment=ADJUST_NOTHING_NATIVE_VISUAL_VIEWPORT' "$OUT/webview-ime-policy.log" || {
     echo "M139+ WebView must receive IME insets without Activity window resizing."
@@ -1434,6 +1429,14 @@ wait_for_keyboard_visible 2>&1 | tee "$OUT/keyboard-composer-focus.txt"
 wait_for_ui_text "COMPOSER_IN_VIEWPORT_LAYOUT_STABLE" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED_LAYOUT_STABLE" "web-composer-input"
+if grep -Fq 'mode=LEGACY_IME_FOCUS_SCROLL' "$OUT/webview-ime-policy.log"; then
+  timeout -k 2 6 adb logcat -d -s MilaBrowseIme:D > "$OUT/legacy-ime-focus-scroll.log" 2>&1 || true
+  if ! grep -Fq 'IME_FOCUS_SCROLL occlusionPx=' "$OUT/legacy-ime-focus-scroll.log"; then
+    echo "Legacy WebView did not receive measured keyboard overlap for the focused-input scroll."
+    cat "$OUT/legacy-ime-focus-scroll.log"
+    exit 1
+  fi
+fi
 if grep -Fq 'COMPOSER_LAYOUT_VIEWPORT_SHRANK' "$OUT/wait-web-composer-input.xml"; then
   echo "The webpage layout viewport shrank while the Android keyboard was visible."
   exit 1
