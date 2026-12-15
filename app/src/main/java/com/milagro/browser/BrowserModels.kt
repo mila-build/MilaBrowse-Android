@@ -35,6 +35,18 @@ internal fun isDuplicateNewTabAction(
     nowMs >= lastRequestAtMs &&
     nowMs - lastRequestAtMs < debounceWindowMs
 
+/** A quick tab action in one profile must not suppress an intentional action in another. */
+internal fun shouldAcceptNewTabAction(
+    lastRequestAtMsByProfile: Map<String, Long>,
+    profileId: String,
+    nowMs: Long,
+    debounceWindowMs: Long = 450L
+): Boolean = !isDuplicateNewTabAction(
+    lastRequestAtMs = lastRequestAtMsByProfile[profileId] ?: 0L,
+    nowMs = nowMs,
+    debounceWindowMs = debounceWindowMs
+)
+
 /**
  * The Personal profile can use WebView's default store as a single-profile fallback.
  * Every secondary profile requires the provider's multi-profile feature.
