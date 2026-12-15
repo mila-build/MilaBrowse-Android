@@ -64,6 +64,10 @@ The current working branch is `wip/mila-browser-final-qa`. Do not merge until th
 | 6 | Customizations, palettes, accent, toolbar and tab dimensions | UI interaction and persisted-value assertions on both API levels |
 | 7 | Regression and release audit | Clean source build, lint, JVM tests, both emulator jobs, APK manifest/DEX audit |
 
+## Acceptance-script correction
+
+The tab-height test now accepts a changed profile value anywhere in the supported 96–208dp range. The previous check wrongly required 200–208dp even though its swipe ended at about 80% of screen width (~188dp).
+
 ## Remaining architecture debt
 
 `BrowserController.kt` and `MilaBrowseUi.kt` remain large coordinator/UI files. The current pass stabilizes shared lifecycle, tab and settings paths; it does not pretend that the entire modular extraction is complete. Follow-up extraction should split cohesive units (tab/session repository, profile store, navigation/back coordinator, preview pipeline, download/permission services, and settings state) behind interfaces, with the existing dual-emulator suite run after each move. Avoid a wholesale file split without intermediate tests.
