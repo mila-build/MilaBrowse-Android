@@ -21,7 +21,7 @@ WebView feature availability is provider-version dependent, not guaranteed solel
 | Tabs | One tap creates one tab; same-profile rapid double tap is deduplicated but a different profile is not blocked; blank tab has Mila preview even with stale saved thumbnail paths; card caption shows page title; width/height values are persisted in dp |
 | Tab lifetime | Switching away/back preserves unique document token; do not require inactive-page timers to run |
 | Tab previews | Fresh page thumbnail after load; SPA push/replace and title changes refresh the preview; `about:blank` clears old page thumbnail |
-| Navigation | Activity-owned Back fallback; address-editor and sheet handlers take precedence; Back from Settings returns to browser; Tools → Profiles → Browser; live WebView Back/Forward; SPA sync; process restart restores history |
+| Navigation | Activity-owned Back fallback; callback disabled at browser root for Android predictive Back; address-editor and sheet handlers take precedence; Back from Settings returns to browser; Tools → Profiles → Browser; live WebView Back/Forward; SPA sync; process restart restores history |
 | Settings | General Settings and Customizations are separate, usable destinations; Back returns to the prior browser state without reconstructing the WebView |
 | Customizations | Accent strength, palette, gradient, toolbar density/height/radius/actions, tab preview dimensions and reset control change visible state and persist |
 | Profiles | Per-profile browser/appearance keys do not leak; provider without MULTI_PROFILE explicitly disables isolated profiles |
