@@ -33,7 +33,9 @@ class WebViewImeFocusScrollTest {
         val script = WebViewImeFocusScroll.scriptFor(0)
 
         assertTrue(script.contains("const occlusionPx = 0"))
-        assertTrue(script.contains("if (occlusionCss <= 0) return"))
+        assertTrue(script.contains("if (occlusionCss <= 0) {"))
+        assertTrue(script.contains("restorePreviousLift()"))
+        assertTrue(script.contains("window.__milaImeFocusScrollApplied = false"))
         assertTrue(!script.contains(".blur("))
     }
 }
