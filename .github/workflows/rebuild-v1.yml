@@ -70,6 +70,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          require_fixed() {
+            local file="$1" needle="$2" description="$3"
+            if ! grep -Fq "$needle" "$file"; then
+              echo "Keyboard/source contract failed: ${description}"
+              echo "Missing literal: ${needle}"
+              echo "--- ${file} ---"
+              cat "$file"
+              exit 1
+            fi
+          }
           if grep -RInE --include='*.kt' --include='*.java' 'LocalSoftwareKeyboardController|WindowInsetsCompat[.]Type[.]ime|setOnApplyWindowInsetsListener|InputMethodManager|showSoftInput|hideSoftInput|imePadding|imeNestedScroll|safeDrawing|SOFT_INPUT_ADJUST_RESIZE|blur[[:space:]]*[(]' app/src/main/java; then
             echo "App-owned keyboard controllers, input-method calls, or custom inset handlers remain."
             exit 1
@@ -79,17 +89,32 @@ jobs:
             echo "The browser must not shrink its page with a Compose IME bottom inset (found ${ime_inset_count})."
             exit 1
           fi
-          grep -q 'android:windowSoftInputMode="adjustPan"' app/src/main/AndroidManifest.xml
-          grep -Fq 'SOFT_INPUT_ADJUST_PAN' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
-          grep -Fq 'SOFT_INPUT_ADJUST_NOTHING' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
-          grep -Fq 'window.setSoftInputMode(softInputAdjustment)' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          require_fixed app/src/main/AndroidManifest.xml 'android:windowSoftInputMode="adjustPan"' "legacy Activity default must be adjustPan"
+          require_fixed app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt 'SOFT_INPUT_ADJUST_PAN' "legacy window-panning mode is missing"
+          require_fixed app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt 'SOFT_INPUT_ADJUST_NOTHING' "native visual-viewport mode is missing"
+          require_fixed app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt 'window.setSoftInputMode(softInputAdjustment)' "provider-aware window policy is not applied"
           mkdir -p rebuild-output
+          echo "Starting Gradle debug/release, lint and JVM tests."
           gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest 2>&1 | tee rebuild-output/gradle-build.log
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
+          if [[ ! -s "$APK" ]]; then
+            echo "Gradle completed but the expected debug APK was not created: $APK"
+            test -f rebuild-output/gradle-build.log && tail -n 120 rebuild-output/gradle-build.log || true
+            exit 1
+          fi
           unzip -t "$APK" > rebuild-output/APK_ZIP_TEST.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > rebuild-output/APK_BADGING.txt
-          grep -q "package: name='com.milagro.browser' versionCode='50' versionName='0.48.0'" rebuild-output/APK_BADGING.txt
+          head -n 1 rebuild-output/APK_BADGING.txt | tee rebuild-output/APK_BADGING_PACKAGE_LINE.txt
+          if ! grep -Fq "package: name='com.milagro.browser'" rebuild-output/APK_BADGING.txt; then
+            echo "Debug APK package name is not com.milagro.browser."
+            cat rebuild-output/APK_BADGING.txt
+            exit 1
+          fi
+          if ! grep -Fq "versionCode='50'" rebuild-output/APK_BADGING.txt || ! grep -Fq "versionName='0.48.0'" rebuild-output/APK_BADGING.txt; then
+            echo "Debug APK version does not match source versionCode 50 / 0.48.0."
+            cat rebuild-output/APK_BADGING.txt
+            exit 1
+          fi
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > rebuild-output/APK_SIGNATURE.txt
           sha256sum "$APK" > rebuild-output/APK_SHA256.txt
           RELEASE_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
