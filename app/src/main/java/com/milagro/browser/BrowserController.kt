@@ -1265,6 +1265,7 @@ class BrowserController(
                 if (!isCurrentWebView(tabId, view)) return
                 val current = url ?: return
                 updateTab(tabId) { it.copy(url = current, loading = true, progress = 5, errorMessage = null) }
+                if (current == "about:blank") clearTabPreview(tabId)
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
@@ -1286,10 +1287,14 @@ class BrowserController(
                     )
                 }
                 navigationController.refreshImmediately(tabId, view)
-                // pushState/replaceState and fragment navigation do not finish a
-                // document load. Capture the rendered page frame after Chromium has
-                // presented the new route so this tab's thumbnail does not go stale.
-                requestPreviewCaptureAfterVisualState(tabId, view)
+                if (url == "about:blank") {
+                    clearTabPreview(tabId)
+                } else {
+                    // pushState/replaceState and fragment navigation do not finish a
+                    // document load. Capture the rendered page frame after Chromium has
+                    // presented the new route so this tab's thumbnail does not go stale.
+                    requestPreviewCaptureAfterVisualState(tabId, view)
+                }
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
@@ -1310,26 +1315,30 @@ class BrowserController(
                 // request a fresh frame. This avoids storing/carrying a stale blank frame on
                 // newer WebView providers where DOM accessibility can lead surface paint.
                 val visualStateRequestId = android.os.SystemClock.uptimeMillis()
-                view.postVisualStateCallback(
-                    visualStateRequestId,
-                    object : WebView.VisualStateCallback() {
-                        override fun onComplete(requestId: Long) {
-                            if (webViews[tabId] !== view) return
-                            view.invalidate()
-                            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-                                val provider = WebView.getCurrentWebViewPackage()
-                                Log.d(
-                                    "MilaBrowseWebView",
-                                    "VISUAL_STATE_READY api=${android.os.Build.VERSION.SDK_INT} provider=${provider?.packageName}/${provider?.versionName} profile=${tab.webProfileName} attached=${view.isAttachedToWindow} shown=${view.isShown} hardware=${view.isHardwareAccelerated} size=${view.width}x${view.height}"
-                                )
-                            }
-                            if (showTabPreviews && !privateMode && activityResumed) {
-                                val latest = tabs.firstOrNull { it.id == tabId }
-                                if (latest != null) capturePreview(view, latest)
+                if (current == "about:blank") {
+                    clearTabPreview(tabId)
+                } else {
+                    view.postVisualStateCallback(
+                        visualStateRequestId,
+                        object : WebView.VisualStateCallback() {
+                            override fun onComplete(requestId: Long) {
+                                if (webViews[tabId] !== view) return
+                                view.invalidate()
+                                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                                    val provider = WebView.getCurrentWebViewPackage()
+                                    Log.d(
+                                        "MilaBrowseWebView",
+                                        "VISUAL_STATE_READY api=${android.os.Build.VERSION.SDK_INT} provider=${provider?.packageName}/${provider?.versionName} profile=${tab.webProfileName} attached=${view.isAttachedToWindow} shown=${view.isShown} hardware=${view.isHardwareAccelerated} size=${view.width}x${view.height}"
+                                    )
+                                }
+                                if (showTabPreviews && !privateMode && activityResumed) {
+                                    val latest = tabs.firstOrNull { it.id == tabId }
+                                    if (latest != null) capturePreview(view, latest)
+                                }
                             }
                         }
-                    }
-                )
+                    )
+                }
                 if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                     val provider = WebView.getCurrentWebViewPackage()
                     Log.d(
@@ -1543,6 +1552,21 @@ class BrowserController(
     }
 
     /**
+     * A new tab is represented by the native Mila Browse start page, not a saved
+     * blank WebView frame. Invalidate any in-flight capture and remove the old
+     * page thumbnail as soon as its navigation becomes about:blank.
+     */
+    private fun clearTabPreview(tabId: String) {
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
+        previewCaptureJobs.remove(tabId)?.cancel()
+        val previousPath = tab.thumbnailPath ?: return
+        updateTab(tabId) { it.copy(thumbnailPath = null) }
+        val previousFile = File(previousPath)
+        ioScope.launch(Dispatchers.IO) { previousFile.delete() }
+    }
+
+    /**
      * Coalesces tab-preview requests and waits for Chromium's submitted visual
      * state before drawing. This also covers SPA history/title changes that do
      * not produce a new onPageFinished callback.
@@ -1552,8 +1576,12 @@ class BrowserController(
             privateMode ||
             !showTabPreviews ||
             !activityResumed ||
+            view.url == "about:blank" ||
             !isCurrentWebView(tabId, view)
-        ) return
+        ) {
+            if (view.url == "about:blank") clearTabPreview(tabId)
+            return
+        }
 
         val requestVersion = (previewCaptureVersions[tabId] ?: 0L) + 1L
         previewCaptureVersions[tabId] = requestVersion
