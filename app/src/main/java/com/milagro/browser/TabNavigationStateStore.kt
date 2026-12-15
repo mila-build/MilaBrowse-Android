@@ -28,8 +28,9 @@ internal class TabNavigationStateStore(
             parcel.writeBundle(state)
             val bytes = parcel.marshall()
             if (bytes.isEmpty() || bytes.size > maxBytes) {
+                // Preserve the previous valid state when the new navigation list
+                // exceeds the configured bound; URL restore remains available.
                 temporary.delete()
-                destination.delete()
                 return false
             }
             if (!directory.exists() && !directory.mkdirs()) return false
@@ -62,6 +63,12 @@ internal class TabNavigationStateStore(
 
     fun load(tabId: String): Bundle? {
         val source = fileFor(tabId) ?: return null
+        val backup = File(directory, "${source.name}.backup")
+        // Recover the previous file if the process died after moving it aside
+        // but before the new temporary file could be promoted.
+        if (!source.exists() && backup.isFile && backup.length() in 1..maxBytes.toLong()) {
+            runCatching { backup.renameTo(source) }
+        }
         if (!source.isFile || source.length() !in 1..maxBytes.toLong()) return null
         val bytes = runCatching { source.readBytes() }.getOrNull() ?: return null
         val parcel = Parcel.obtain()
@@ -83,8 +90,9 @@ internal class TabNavigationStateStore(
 
     fun deleteExcept(validTabIds: Set<String>) {
         directory.listFiles()?.forEach { file ->
-            val tabId = file.name.removeSuffix(".bundle")
-            if (file.name.endsWith(".bundle") && tabId !in validTabIds) file.delete()
+            val tabId = file.name.removeSuffix(".bundle").removeSuffix(".backup")
+            val navigationFile = file.name.endsWith(".bundle") || file.name.endsWith(".bundle.backup")
+            if (navigationFile && tabId !in validTabIds) file.delete()
             if (file.name.endsWith(".tmp")) file.delete()
         }
     }
