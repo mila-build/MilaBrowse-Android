@@ -100,8 +100,10 @@ jobs:
         include:
           - api: 31
             android_name: 12
+            target: ${{ matrix.target }}_playstore
           - api: 36
             android_name: 16
+            target: google_apis
     steps:
       - name: Check out smoke-test source
         uses: actions/checkout@v7
