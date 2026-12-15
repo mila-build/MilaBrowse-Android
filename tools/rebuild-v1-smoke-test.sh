@@ -716,6 +716,29 @@ if [[ "$ime_policy_seen" != true ]]; then
   cat "$OUT/webview-ime-policy.log"
   exit 1
 fi
+
+if ! grep -Fq 'WINDOW_IME_POLICY' "$OUT/webview-ime-policy.log"; then
+  echo "Mila did not report its Android window keyboard adjustment."
+  cat "$OUT/webview-ime-policy.log"
+  exit 1
+fi
+if grep -Fq 'mode=LEGACY_WINDOW_PAN' "$OUT/webview-ime-policy.log"; then
+  grep -Fq 'adjustment=ADJUST_PAN' "$OUT/webview-ime-policy.log" || {
+    echo "Legacy WebView must pan the window, never resize the page."
+    cat "$OUT/webview-ime-policy.log"
+    exit 1
+  }
+elif grep -Fq 'mode=NATIVE_VISUAL_VIEWPORT' "$OUT/webview-ime-policy.log"; then
+  grep -Fq 'adjustment=ADJUST_NOTHING' "$OUT/webview-ime-policy.log" || {
+    echo "M139+ WebView must receive IME insets without Activity window resizing."
+    cat "$OUT/webview-ime-policy.log"
+    exit 1
+  }
+else
+  echo "Unknown WebView keyboard policy."
+  cat "$OUT/webview-ime-policy.log"
+  exit 1
+fi
 # On cold emulator startup, Android 15's Pixel Launcher can show repeated
 # system ANR dialogs even after the first Mila home marker was observed. Do not
 # take one unguarded follow-up dump: wait until both browser labels are in the
@@ -2450,7 +2473,7 @@ fi
   echo "- The WebView visual/layout viewports remained stable for five minutes after IME dismissal: passed"
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
   echo "- Native Android IME opened for the browser address editor and reopened after dismissal: passed"
-  echo "- Native Android IME opened for the webpage contenteditable composer and accepted typed input: passed"
+  echo "- Native Android IME opened for the webpage contenteditable composer and accepted typed input with the page layout stable: passed"
   IME_POLICY_LINE="$(grep -F 'WEBVIEW_IME_POLICY' "$OUT/webview-ime-policy.log" | tail -n 1)"
   if [[ -z "$IME_POLICY_LINE" ]]; then
     echo "The WebView IME viewport policy was not recorded in the emulator evidence."
