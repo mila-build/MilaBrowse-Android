@@ -284,7 +284,7 @@ ui_path, window_path = sys.argv[1:3]
 root = ET.parse(ui_path).getroot()
 
 def bounds(node):
-    values = [int(v) for v in re.findall(r"-?\\d+", node.attrib.get("bounds", ""))]
+    values = [int(v) for v in re.findall(r"-?\d+", node.attrib.get("bounds", ""))]
     return tuple(values) if len(values) == 4 else None
 
 focused = None
@@ -305,7 +305,7 @@ lines = open(window_path, encoding="utf-8", errors="replace").read().splitlines(
 ime_top = None
 ime_block = []
 for index, line in enumerate(lines):
-    if re.search(r"Window #\\d+ Window\\{.*(?:InputMethod|LatinIME|Gboard|inputmethod)", line, re.I):
+    if re.search(r"Window #\d+ Window\{.*(?:InputMethod|LatinIME|Gboard|inputmethod)", line, re.I):
         ime_block = lines[index:index + 100]
         break
 
@@ -313,9 +313,9 @@ if not ime_block:
     raise SystemExit("Could not identify the visible Android IME window in dumpsys window.")
 for line in ime_block:
     patterns = [
-        r"frame=\\[(-?\\d+),(-?\\d+)\\]\\[(-?\\d+),(-?\\d+)\\]",
-        r"mFrame=Rect\\((-?\\d+),\\s*(-?\\d+)\\s*-\\s*(-?\\d+),\\s*(-?\\d+)\\)",
-        r"mFrame=\\[(-?\\d+),(-?\\d+)\\]\\[(-?\\d+),(-?\\d+)\\]",
+        r"frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]",
+        r"mFrame=Rect\((-?\d+),\s*(-?\d+)\s*-\s*(-?\d+),\s*(-?\d+)\)",
+        r"mFrame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]",
     ]
     for pattern in patterns:
         match = re.search(pattern, line)
