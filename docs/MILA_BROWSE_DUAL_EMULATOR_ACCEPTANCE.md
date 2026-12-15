@@ -55,7 +55,7 @@ The app's product limit is exactly **50 total profiles**: Personal + 49 addition
 
 ## Final run tracking
 
-- Pull request: [#26](https://github.com/mila-build/MilaBrowse-Android/pull/26) (draft; current head `75cba06fdd3c8a06c989f4986ffdaa6aeec81b4e`).
+- Pull request: [#26](https://github.com/mila-build/MilaBrowse-Android/pull/26) (draft; latest branch head `9470da594a1b22cf910a9406438386ec193f103a`; app/test source snapshot under validation `75cba06fdd3c8a06c989f4986ffdaa6aeec81b4e`; later commits are documentation-only).
 - Clean source rebuild and API 29/32/35/36 matrix: [run 49597235012](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49597235012).
 - Dedicated Android 12 / Android 16 acceptance: [run 49597234715](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49597234715).
 - Candidate/released APK decompilation audit: [run 49597234584](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49597234584).
