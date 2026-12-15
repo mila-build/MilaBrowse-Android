@@ -18,7 +18,7 @@ WebView feature availability is provider-version dependent, not guaranteed solel
 |---|---|
 | Launch / start page | Toolbar appears; native Mila Browse start page appears; Bookmarks is not rendered on the default start page |
 | Toolbar | Pill layout; Home, address/search, tab count and overflow actions usable; no clipped controls |
-| Tabs | One tap creates one tab; blank tab has Mila preview even with stale saved thumbnail paths; card caption shows page title; width/height values are persisted in dp |
+| Tabs | One tap creates one tab; same-profile rapid double tap is deduplicated but a different profile is not blocked; blank tab has Mila preview even with stale saved thumbnail paths; card caption shows page title; width/height values are persisted in dp |
 | Tab lifetime | Switching away/back preserves unique document token; do not require inactive-page timers to run |
 | Tab previews | Fresh page thumbnail after load; SPA push/replace and title changes refresh the preview; `about:blank` clears old page thumbnail |
 | Navigation | Back/Forward capabilities from live WebView; SPA history sync; process restart restores history; no spurious reload |
