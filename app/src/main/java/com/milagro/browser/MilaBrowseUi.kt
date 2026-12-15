@@ -1484,6 +1484,12 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                     controller.navigateToScreen(MilaScreen.SCRIPTS)
                 }
             }
+            item(key = "tool-customizations") {
+                ToolIconAction("Customizations", Icons.Default.Tune) {
+                    controller.sheet = MilaSheet.NONE
+                    controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS)
+                }
+            }
             item(key = "section-application", span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     "Application",
@@ -1512,12 +1518,6 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                         controller.sheet = MilaSheet.NONE
                         controller.openPrivateMode()
                     }
-                }
-            }
-            item(key = "tool-customizations") {
-                ToolIconAction("Customizations", Icons.Default.Tune) {
-                    controller.sheet = MilaSheet.NONE
-                    controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS)
                 }
             }
             item(key = "tool-settings") {
