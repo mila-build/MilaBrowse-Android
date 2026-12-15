@@ -109,6 +109,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -258,6 +259,12 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     }
 
     LaunchedEffect(controller.darkMode) {
+        // Keep transparent edge-to-edge system bars readable when the user
+        // toggles appearance without recreating BrowserActivity.
+        WindowInsetsControllerCompat(activity.window, activity.window.decorView).apply {
+            isAppearanceLightStatusBars = !controller.darkMode
+            isAppearanceLightNavigationBars = !controller.darkMode
+        }
         controller.setWebSurfaceColor(
             if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18)
             else android.graphics.Color.rgb(248, 250, 248)
