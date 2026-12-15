@@ -9,6 +9,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,6 +21,33 @@ import android.webkit.WebStorage
 import android.webkit.WebViewDatabase
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
+
+/**
+ * Activity-owned fallback for browser navigation. Compose editors and the
+ * Material bottom sheet register their more-specific Back handlers after this
+ * callback, so they retain priority. When they do not consume Back, the single
+ * browser controller resolves sheet, app-screen, WebView-history and root exits.
+ */
+private fun ComponentActivity.installBrowserBackHandling(browser: BrowserController) {
+    onBackPressedDispatcher.addCallback(
+        this,
+        object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (browser.handleBack()) return
+
+                // No browser-owned destination remains. Delegate to Android's
+                // default Activity/task behavior without recursively re-entering
+                // this callback.
+                isEnabled = false
+                try {
+                    onBackPressedDispatcher.onBackPressed()
+                } finally {
+                    isEnabled = true
+                }
+            }
+        }
+    )
+}
 
 private fun configureMilaWindow(activity: ComponentActivity) {
     val darkMode = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
@@ -54,6 +82,7 @@ class BrowserActivity : ComponentActivity() {
             filePicker.launch(intent)
         }
         controller = browser
+        installBrowserBackHandling(browser)
         intent?.let { applyIncomingIntent(it, browser) }
         setContent { MilaBrowseApp(controller = browser, activity = this) }
     }
@@ -206,6 +235,7 @@ class PrivateBrowserActivity : ComponentActivity() {
             filePicker.launch(pickerIntent)
         }
         controller = browser
+        installBrowserBackHandling(browser)
         val startUrl = intent?.getStringExtra("start_url") ?: intent?.dataString
         if (!startUrl.isNullOrBlank() && startUrl != "about:blank") browser.navigate(startUrl)
         setContent { MilaBrowseApp(controller = browser, activity = this) }
