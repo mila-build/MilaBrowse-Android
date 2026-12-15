@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - "rebuild/**"
+      - "wip/**"
     paths:
       - "app/**"
       - "tools/rebuild-v1-smoke-test.sh"
