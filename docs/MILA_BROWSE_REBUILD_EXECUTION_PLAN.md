@@ -27,7 +27,7 @@ The current working branch is `wip/mila-browser-final-qa`. Do not merge until th
 ### Tabs and start page
 - The native new-tab page is Mila-branded and no longer includes a Bookmarks panel.
 - One tab record and one retained WebView per tab ID own URL, title, profile, history, preview and error state.
-- Tab actions debounce accidental rapid duplicate taps; programmatic popup/new-tab operations are not throttled.
+- Tab actions debounce accidental rapid duplicate taps per profile; an intentional immediate tab action in another profile remains valid. Programmatic popup/new-tab operations are not throttled.
 - Preview captions prefer document titles and fall back to a host label. A blank tab uses the native Mila Browse card; an `about:blank` WebView must never replace it with a white screenshot.
 - Page thumbnails are captured after WebView visual-state completion. SPA route and title updates request a new visual-state snapshot; capture versions prevent stale callbacks overwriting newer images.
 - Default card dimensions are 112dp high × 128dp wide. Height and width remain profile-scoped, persisted, clamped to the supported UI range, and migrated without replacing explicit saved height choices.
