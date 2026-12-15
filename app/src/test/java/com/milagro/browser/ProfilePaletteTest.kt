@@ -41,6 +41,13 @@ class ProfilePaletteTest {
     }
 
     @Test
+    fun tabPreviewWidthIsClampedToUsableDpRange() {
+        assertEquals(136, normalizeTabPreviewWidthDp(0))
+        assertEquals(176, normalizeTabPreviewWidthDp(176))
+        assertEquals(280, normalizeTabPreviewWidthDp(999))
+    }
+
+    @Test
     fun tabPreviewHeightIsClampedToUsableDpRange() {
         assertEquals(112, normalizeTabPreviewHeightDp(0))
         assertEquals(160, normalizeTabPreviewHeightDp(160))
