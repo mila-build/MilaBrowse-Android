@@ -123,12 +123,34 @@ jobs:
           grep -Fq 'inactivePersistedTabDoesNotCreateAWebViewBeforeSelection' app/src/test/java/com/milagro/browser/BrowserTabLifecycleTest.kt
           grep -Fq 'alreadyLiveInactiveTabKeepsItsWebViewAcrossTabSwitches' app/src/test/java/com/milagro/browser/BrowserTabLifecycleTest.kt
 
+      - name: Diagnose Kotlin Compose plugin artifact resolution
+        shell: bash
+        run: |
+          set -u
+          probe() {
+            local label="$1" url="$2" code
+            code="$(curl --silent --show-error --location --retry 2 --connect-timeout 10 --max-time 30 \
+              --output "$RUNNER_TEMP/${label}.pom" --write-out '%{http_code}' "$url" 2>"$RUNNER_TEMP/${label}.curl.log" || true)"
+            echo "${label} HTTP status: ${code:-curl-error}"
+            if [[ "$code" == "200" ]]; then
+              sed -n '1,28p' "$RUNNER_TEMP/${label}.pom"
+            else
+              cat "$RUNNER_TEMP/${label}.curl.log" || true
+            fi
+          }
+          probe compose-plugin-marker-portal \
+            "https://plugins.gradle.org/m2/org/jetbrains/kotlin/plugin/compose/org.jetbrains.kotlin.plugin.compose.gradle.plugin/2.5.0/org.jetbrains.kotlin.plugin.compose.gradle.plugin-2.5.0.pom"
+          probe compose-plugin-implementation-central \
+            "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/compose-compiler-gradle-plugin/2.5.0/compose-compiler-gradle-plugin-2.5.0.pom"
+          probe compose-plugin-implementation-portal \
+            "https://plugins.gradle.org/m2/org/jetbrains/kotlin/compose-compiler-gradle-plugin/2.5.0/compose-compiler-gradle-plugin-2.5.0.pom"
+
       - name: Build, lint and run JVM tests
         timeout-minutes: 25
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
+          ./gradlew --no-daemon --info --stacktrace :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           mkdir -p validation-output
