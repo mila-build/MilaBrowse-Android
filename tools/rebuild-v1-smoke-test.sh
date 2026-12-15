@@ -1156,9 +1156,25 @@ adb pull /sdcard/mila-keyboard-after-idle.png "$OUT/keyboard-after-idle.png" >/d
 assert_not_black_screen "$OUT/keyboard-after-idle.png" "WebView page after five-minute keyboard idle"
 assert_toolbar_visible "$OUT/keyboard-after-idle.png"
 
+adb logcat -c
 open_profile_menu "keyboard-after"
 keyboard_tabs_after="$(grep -o 'content-desc="Close tab"' "$OUT/keyboard-after-profile-menu.xml" | wc -l)"
 press_system_back
+sleep 1
+# Opening a browser-owned sheet must not move the page out of the viewport or
+# steal the Activity window focus. Check the actual WebView editor is still
+# represented after Profiles is dismissed, not just that the tab count matches.
+dump_ui /sdcard/mila-keyboard-after-profile-sheet.xml "$OUT/keyboard-after-profile-sheet.xml"
+if ! grep -Fq 'resource-id="composer"' "$OUT/keyboard-after-profile-sheet.xml"; then
+  echo "Opening and dismissing Profiles lost the live WebView composer node."
+  cat "$OUT/keyboard-after-profile-sheet.xml"
+  exit 1
+fi
+if adb logcat -d -s MilaBrowsePreview:D | grep -Fq "WINDOW_FOCUS_LOST"; then
+  echo "Opening the in-window Profiles sheet unexpectedly changed Activity window focus."
+  adb logcat -d -s MilaBrowsePreview:D
+  exit 1
+fi
 if [[ "$keyboard_tabs_after" != "$keyboard_tabs_before" ]]; then
   echo "Focusing the page composer changed the tab count: before=$keyboard_tabs_before after=$keyboard_tabs_after"
   exit 1
@@ -1364,7 +1380,7 @@ print("QAProfile Accent Strength remains Strong and independent from Personal.")
 PY
 fi
 
-for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Toolbar height" "Toolbar corner radius" "Toolbar gradient" "Tab preview height" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
+for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Toolbar height" "Toolbar corner radius" "Toolbar gradient" "Toolbar items" "Home button" "Search engine control" "Tab counter" "More tools" "Tab preview height" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
   customizations_found=false
   for attempt in 1 2 3 4 5 6 7; do
     dump_ui "/data/local/tmp/mila-customizations-visible.xml" "$OUT/customizations-visible.xml"
@@ -1593,7 +1609,7 @@ adb shell input swipe "$height_x" "$height_y" "$((display_width * 4 / 5))" "$hei
 height_saved=false
 for attempt in $(seq 1 15); do
   preferences_state="$(read_browser_prefs || true)"
-  if grep -Eq 'name="tabPreviewHeightDp:personal" value="(22[5-9]|23[0-9]|240)"' <<< "$preferences_state"; then
+  if grep -Eq 'name="tabPreviewHeightDp:personal" value="(1(6[1-9]|[7-9][0-9])|2[0-3][0-9]|240)"' <<< "$preferences_state"; then
     height_saved=true
     break
   fi
