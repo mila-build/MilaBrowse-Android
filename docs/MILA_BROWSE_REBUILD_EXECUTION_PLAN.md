@@ -84,9 +84,13 @@ Automatic PR acceptance runs exactly two OS/API targets: Android 12 / API 31 and
 
 ## Remaining architecture debt
 
-`BrowserController.kt` and `MilaBrowseUi.kt` remain large coordinator/UI files. The current pass stabilizes shared lifecycle, tab and settings paths; it does not pretend that the entire modular extraction is complete. Follow-up extraction should split cohesive units (tab/session repository, profile store, navigation/back coordinator, preview pipeline, download/permission services, and settings state) behind interfaces, with the existing dual-emulator suite run after each move. Avoid a wholesale file split without intermediate tests.
+`MilaBrowseUi.kt` is now the composition root and the browser feature UI is split by responsibility: `BrowserChromeUi.kt` owns the active browser surface, address toolbar and tab previews; `ProfileToolsUi.kt` owns profile editing, tab overview and tool sheets; `SettingsScreen.kt` owns General and Customizations. Shared Material/setting rows remain small internal UI helpers. `BrowserController.kt` is still a large stateful coordinator (roughly 3,100 lines) and is the largest remaining architectural debt. The next extraction should move durable profile/tab preference storage, permission/download coordination and lifecycle ownership behind testable interfaces, with API 31/API 36 tests after each move. Do not pretend that this controller extraction or a clean ViewModel/repository architecture is complete.
 
 Cold restore remains lazy: only the selected persisted tab creates a WebView at startup. A previously created inactive WebView stays attached during ordinary tab switching to preserve its DOM/form state, but it is now marked `INVISIBLE` and uses `RENDERER_PRIORITY_WAIVED` while not visible. The outgoing tab's current URL/title and bounded WebView history are saved before tab/profile handoff. If Android reclaims an inactive renderer, the saved navigation state is retained and restored on next selection. This is an OS-cooperative reclamation policy, not a strict in-app LRU or guaranteed memory cap; active renderer loss still requires explicit recovery.
+
+## Latest source organization
+
+The browser UI extraction is a structural refactor, not a product-completion claim. It preserves the same `BrowserController` callbacks and shared Compose state while separating composable ownership into feature files. The Gradle/Android build and dual emulator tests are the integration gate for this change; no UI screenshot comparison or device acceptance is inferred from the file split itself.
 
 ## Acceptance gates
 
