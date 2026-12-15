@@ -405,7 +405,7 @@ tap_node() {
 node_inside_safe_tap_area() {
   local xml="$1" mode="$2" value="$3"
   local density_px margin_px safe_bottom
-  density_px="$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\r')"
+  density_px="$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\\r')"
   margin_px="$(python3 - "$density_px" <<'PY'
 import sys
 density=float(sys.argv[1]) if len(sys.argv)>1 and sys.argv[1] else 160.0
@@ -418,12 +418,22 @@ import re, sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
 mode,value,safe_bottom=sys.argv[2],sys.argv[3],int(sys.argv[4])
 key={"desc":"content-desc","text":"text","id":"resource-id"}[mode]
-for node in root.iter("node"):
-    if node.attrib.get(key)==value and node.attrib.get("clickable")=="true":
-        bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
-        if len(bounds)==4 and bounds[1]>=0 and bounds[3]<=safe_bottom:
-            print(f"Safe tap target: {value} bounds={bounds} safeBottom={safe_bottom}")
-            raise SystemExit(0)
+parent={child: node for node in root.iter("node") for child in node}
+for target in root.iter("node"):
+    if target.attrib.get(key)!=value:
+        continue
+    # Compose Slider exposes contentDescription on a child, while its parent
+    # SeekBar owns focus/touch semantics and the effective bounds.
+    node=target
+    while node is not None:
+        actionable = node.attrib.get("clickable")=="true" or node.attrib.get("focusable")=="true"
+        if actionable:
+            bounds=list(map(int,re.findall(r"-?\\d+",node.attrib.get("bounds",""))))
+            if len(bounds)==4 and bounds[1]>=0 and bounds[3]<=safe_bottom:
+                print(f"Safe actionable target: {value} bounds={bounds} safeBottom={safe_bottom}")
+                raise SystemExit(0)
+        node=parent.get(node)
+    raise SystemExit(1)
 raise SystemExit(1)
 PY
 }
@@ -939,9 +949,19 @@ tap_node "$OUT/bookmark-current-page-more.xml" desc "Bookmark page"
 wait_for_bookmark "http://127.0.0.1:8765/search-target.html" "current-page-bookmark"
 
 echo "Verify SPA pushState and replaceState via WebView callbacks and persisted URLs"
+# Navigate the same tab through the real address field. Do not rely on
+# WebView HTML child accessibility, which differs across provider releases.
+dump_ui "/sdcard/mila-spa-source-toolbar.xml" "$OUT/spa-source-toolbar.xml"
+tap_node "$OUT/spa-source-toolbar.xml" desc "Home"
+wait_for_ui_text "Search or type URL" "spa-history-home"
+dump_ui "/sdcard/mila-spa-home.xml" "$OUT/spa-history-home.xml"
+center="$(find_center "$OUT/spa-history-home.xml" text "Search or type URL")"
+read -r spa_x spa_y <<< "$center"
+adb shell input tap "$spa_x" "$spa_y"
+type_text_in_chunks 'http://127.0.0.1:8765/search-target.html?spa-test=1'
+adb shell input keyevent 66
+wait_for_saved_url "spa-test=1" "spa-test-fixture-loaded"
 adb logcat -c
-dump_ui "/sdcard/mila-spa-history-ready.xml" "$OUT/spa-history-ready.xml"
-tap_node "$OUT/spa-history-ready.xml" text "Push SPA route"
 wait_for_web_console_marker "MILA_SPA_PUSH_STATE_UPDATED" "spa-pushstate"
 wait_for_navigation_log_marker "spa-route-from-pushstate" "spa-pushstate"
 wait_for_saved_url "spa-route-from-pushstate" "spa-pushstate-persisted"
@@ -974,8 +994,8 @@ start_activity com.milagro.browser/.browser.BrowserActivity
 wait_for_ui_text "Mila Browser Render Check" "history-restored-after-relaunch"
 wait_for_saved_url "spa-route-from-replacestate" "history-url-after-relaunch"
 press_system_back
-wait_for_navigation_log_marker "search-target.html" "history-back-after-relaunch"
-wait_for_saved_url "search-target.html" "history-back-url-after-relaunch"
+wait_for_navigation_log_marker "spa-test=1" "history-back-after-relaunch"
+wait_for_saved_url "spa-test=1" "history-back-url-after-relaunch"
 
 open_more_menu "history-forward-after-relaunch"
 forward_menu_xml="$OUT/history-forward-after-relaunch-more.xml"
@@ -1285,6 +1305,40 @@ tap_node "$customizations_menu_xml" desc "Customizations"
 wait_for_ui_text "Toolbar size" "customizations-screen"
 dump_ui "/data/local/tmp/mila-customizations.xml" "$OUT/customizations.xml"
 grep -q 'Customizations' "$OUT/customizations.xml"
+
+echo "Verify Accent Strength changes and persists per profile"
+tap_node "$OUT/customizations.xml" text "Accent strength"
+wait_for_ui_text "Soft" "accent-strength-options"
+dump_ui "/sdcard/mila-accent-strength-options.xml" "$OUT/accent-strength-options.xml"
+tap_node "$OUT/accent-strength-options.xml" text "Soft"
+sleep 1
+dump_ui "/sdcard/mila-accent-strength-soft.xml" "$OUT/accent-strength-soft.xml"
+grep -q 'text="Soft"' "$OUT/accent-strength-soft.xml" || {
+  echo "Selecting Soft did not update the visible Accent Strength selection."
+  exit 1
+}
+preferences_state="$(read_browser_prefs || true)"
+printf '%s\\n' "$preferences_state" > "$OUT/accent-strength-personal-preferences.xml"
+grep -Fq '<string name="accentStrength:personal">Soft</string>' <<< "$preferences_state" || {
+  echo "Soft Accent Strength was not persisted under the Personal profile key."
+  exit 1
+}
+if [[ "$PROFILE_CREATED" == true ]]; then
+  python3 - "$preferences_state" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root=ET.fromstring(sys.argv[1])
+entry=next((node for node in root.findall("string") if node.attrib.get("name")=="profiles"),None)
+profiles=json.loads(entry.text or "[]") if entry is not None else []
+qa=next((p for p in profiles if p.get("name")=="QAProfile"),None)
+if qa is None: raise SystemExit("QAProfile missing from persisted profile state.")
+key="accentStrength:"+qa["id"]
+saved=next((node.text for node in root.findall("string") if node.attrib.get("name")==key),None)
+if saved!="Strong":
+    raise SystemExit(f"QAProfile Accent Strength should remain Strong, got {saved!r}")
+print("QAProfile Accent Strength remains Strong and independent from Personal.")
+PY
+fi
+
 for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Toolbar height" "Toolbar corner radius" "Toolbar gradient" "Tab preview height" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
   customizations_found=false
   for attempt in 1 2 3 4 5 6 7; do
