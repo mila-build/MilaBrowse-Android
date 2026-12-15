@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -81,6 +82,7 @@ import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Web
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -129,6 +131,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -482,7 +485,7 @@ private fun AddressToolbar(controller: BrowserController) {
                 onClick = { editingAddress = false; controller.goHome() },
                 modifier = Modifier.size(44.dp)
             ) {
-                Icon(Icons.Default.Home, contentDescription = "Home", modifier = Modifier.size(27.dp))
+                Icon(Icons.Outlined.Home, contentDescription = "Home", modifier = Modifier.size(23.dp))
             }
 
             Row(
@@ -499,9 +502,9 @@ private fun AddressToolbar(controller: BrowserController) {
                     .semantics { contentDescription = "Address bar" }
                     .padding(horizontal = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Canvas(Modifier.size(27.dp)) {
+                Canvas(Modifier.size(21.dp)) {
                     val strokeWidth = size.minDimension * 0.22f
                     val inset = strokeWidth / 2f
                     val arcSize = androidx.compose.ui.geometry.Size(
@@ -534,7 +537,8 @@ private fun AddressToolbar(controller: BrowserController) {
                             .heightIn(min = 38.dp),
                         lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
                         ),
                         keyboardOptions = KeyboardOptions(
                             autoCorrectEnabled = false,
@@ -543,9 +547,15 @@ private fun AddressToolbar(controller: BrowserController) {
                         ),
                         onKeyboardAction = { submitAddress() },
                         decorator = { innerTextField ->
-                            Box(contentAlignment = Alignment.CenterStart) {
+                            Box(contentAlignment = Alignment.Center) {
                                 if (queryState.text.isEmpty()) {
-                                    Text("Search or type URL", color = MilaMuted, fontSize = 16.sp)
+                                    Text(
+                                        "Search or type URL",
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = MilaMuted,
+                                        fontSize = 16.sp,
+                                        textAlign = TextAlign.Center
+                                    )
                                 }
                                 innerTextField()
                             }
@@ -558,41 +568,62 @@ private fun AddressToolbar(controller: BrowserController) {
                     val display = if (tab.url == "about:blank") "Search or type URL" else tabDisplayTitle(tab)
                     Text(
                         text = display,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                         color = if (tab.url == "about:blank") MilaMuted else MaterialTheme.colorScheme.onSurface,
-                        fontSize = 17.sp,
+                        fontSize = 16.sp,
+                        textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+
+                IconButton(
+                    onClick = {
+                        controller.openSettingChoice(
+                            "Search engine",
+                            controller.searchEngine,
+                            listOf("Google", "Bing", "DuckDuckGo", "Brave", "Yahoo"),
+                            controller::updateSearchEngine
+                        )
+                    },
+                    modifier = Modifier.size(28.dp)
+                        .semantics { contentDescription = "Choose search engine" }
+                ) {
+                    Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             }
 
             Box(
                 modifier = Modifier
                     .size(42.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .border(
-                        2.dp,
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
-                        RoundedCornerShape(13.dp)
-                    )
                     .clickable { controller.openProfiles() }
                     .semantics { contentDescription = "Profiles" },
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    controller.tabsForCurrentProfile().size.toString(),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .border(
+                            1.5.dp,
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                            RoundedCornerShape(7.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        controller.tabsForCurrentProfile().size.toString(),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
 
             IconButton(
                 onClick = controller::openBrowserMenu,
                 modifier = Modifier.size(40.dp)
             ) {
-                Icon(Icons.Default.MoreVert, contentDescription = "More tools", modifier = Modifier.size(25.dp))
+                Icon(Icons.Default.MoreVert, contentDescription = "More tools", modifier = Modifier.size(21.dp))
             }
         }
     }
@@ -604,7 +635,8 @@ private fun TabPreviewCard(
     showPreview: Boolean,
     previewHeightDp: Int,
     onClick: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, tab.thumbnailPath, showPreview) {
         value = if (showPreview && !tab.thumbnailPath.isNullOrBlank()) {
@@ -616,7 +648,7 @@ private fun TabPreviewCard(
 
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
@@ -637,6 +669,26 @@ private fun TabPreviewCard(
                             modifier = Modifier.fillMaxSize(),
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop
                         )
+                    } else if (tab.url == "about:blank") {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.mila_logo),
+                                contentDescription = "Mila Browse preview",
+                                modifier = Modifier.size(46.dp)
+                            )
+                            Spacer(Modifier.height(7.dp))
+                            Text(
+                                "Mila Browse",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
                     } else {
                         Column(
                             modifier = Modifier.fillMaxSize().padding(18.dp),
@@ -650,23 +702,21 @@ private fun TabPreviewCard(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        if (tab.url == "about:blank") Icons.Default.Add else Icons.Default.Web,
+                                        Icons.Default.Web,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(26.dp)
                                     )
                                 }
                             }
-                            if (tab.url != "about:blank") {
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    Uri.parse(tab.url).host.orEmpty(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                Uri.parse(tab.url).host.orEmpty(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                     if (tab.loading) {
