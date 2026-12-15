@@ -92,6 +92,12 @@ jobs:
           grep -Fq 'WebViewCompat.setProfile(view, tab.webProfileName)' app/src/main/java/com/milagro/browser/BrowserController.kt
           grep -Fq 'WebViewCompat.getProfile(view).getCookieManager()' app/src/main/java/com/milagro/browser/BrowserController.kt
           grep -Fq 'canOpenIsolatedProfile(targetProfile, profileIsolationAvailable)' app/src/main/java/com/milagro/browser/BrowserController.kt
+          grep -Fq 'internal const val MAX_BROWSER_PROFILES = 50' app/src/main/java/com/milagro/browser/BrowserModels.kt
+          grep -Fq 'MAX_ADDITIONAL_BROWSER_PROFILES = MAX_BROWSER_PROFILES - 1' app/src/main/java/com/milagro/browser/BrowserModels.kt
+          grep -Fq 'if (!canCreateProfile(profiles.size))' app/src/main/java/com/milagro/browser/BrowserController.kt
+          grep -Fq 'canCreateProfile(controller.profiles.size)' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          grep -Fq 'profileLimitIsPersonalPlusFortyNineAdditionalProfiles' app/src/test/java/com/milagro/browser/ProfileBrowsingPreferencesTest.kt
+          grep -Fq 'restoredProfileListAlwaysKeepsPersonalAndNeverExceedsFifty' app/src/test/java/com/milagro/browser/ProfileBrowsingPreferencesTest.kt
           grep -Fq 'secondaryProfilesAreBlockedWhenTheProviderCannotIsolateWebViewStorage' app/src/test/java/com/milagro/browser/ProfileBrowsingPreferencesTest.kt
 
       - name: Build, lint and run JVM tests
