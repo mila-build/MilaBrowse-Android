@@ -274,6 +274,71 @@ wait_for_keyboard_hidden() {
   return 1
 }
 
+assert_focused_editor_above_keyboard() {
+  local ui_xml="$1"
+  adb shell dumpsys window windows > "$OUT/window-ime-visible.txt"
+  python3 - "$ui_xml" "$OUT/window-ime-visible.txt" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+
+ui_path, window_path = sys.argv[1:3]
+root = ET.parse(ui_path).getroot()
+
+def bounds(node):
+    values = [int(v) for v in re.findall(r"-?\\d+", node.attrib.get("bounds", ""))]
+    return tuple(values) if len(values) == 4 else None
+
+focused = None
+context = None
+for node in root.iter("node"):
+    resource_id = node.attrib.get("resource-id", "")
+    if resource_id == "composer" and node.attrib.get("focused") == "true":
+        focused = bounds(node)
+    if resource_id == "page-context" or node.attrib.get("text") == "This page stays visible while you type.":
+        context = bounds(node)
+
+if focused is None:
+    raise SystemExit("Focused webpage composer was not present in the accessibility hierarchy.")
+if context is None:
+    raise SystemExit("The page-context line was not present in the accessibility hierarchy.")
+
+lines = open(window_path, encoding="utf-8", errors="replace").read().splitlines()
+ime_top = None
+ime_block = []
+for index, line in enumerate(lines):
+    if re.search(r"Window #\\d+ Window\\{.*(?:InputMethod|LatinIME|Gboard|inputmethod)", line, re.I):
+        ime_block = lines[index:index + 100]
+        break
+
+if not ime_block:
+    raise SystemExit("Could not identify the visible Android IME window in dumpsys window.")
+for line in ime_block:
+    patterns = [
+        r"frame=\\[(-?\\d+),(-?\\d+)\\]\\[(-?\\d+),(-?\\d+)\\]",
+        r"mFrame=Rect\\((-?\\d+),\\s*(-?\\d+)\\s*-\\s*(-?\\d+),\\s*(-?\\d+)\\)",
+        r"mFrame=\\[(-?\\d+),(-?\\d+)\\]\\[(-?\\d+),(-?\\d+)\\]",
+    ]
+    for pattern in patterns:
+        match = re.search(pattern, line)
+        if match:
+            ime_top = int(match.group(2))
+            break
+    if ime_top is not None:
+        break
+
+if ime_top is None:
+    raise SystemExit("Could not parse the IME window's top edge from dumpsys window.")
+
+editor_top, editor_left, editor_bottom, editor_right = focused[1], focused[0], focused[3], focused[2]
+context_top, context_left, context_bottom, context_right = context[1], context[0], context[3], context[2]
+print(f"IME top={ime_top}px; focused editor bounds={focused}; page-context bounds={context}")
+if editor_bottom > ime_top - 8:
+    raise SystemExit("The focused webpage editor is obscured by the keyboard; it must be fully above the floating IME.")
+if context_bottom > ime_top - 8:
+    raise SystemExit("The page-context line is obscured by the keyboard; the page must remain visible above the floating IME.")
+print("Focused webpage editor and page context are both visible above the keyboard.")
+PY
+}
+
 assert_not_black_screen() {
   local image="$1" label="$2"
   python3 - "$image" "$label" <<'PY'
@@ -1366,6 +1431,7 @@ if grep -Fq 'COMPOSER_LAYOUT_VIEWPORT_SHRANK' "$OUT/wait-web-composer-input.xml"
   echo "The webpage layout viewport shrank while the Android keyboard was visible."
   exit 1
 fi
+assert_focused_editor_above_keyboard "$OUT/wait-web-composer-input.xml"
 adb shell screencap -p /sdcard/mila-keyboard-ime-overlay.png
 adb pull /sdcard/mila-keyboard-ime-overlay.png "$OUT/keyboard-ime-overlay.png" >/dev/null
 assert_not_black_screen "$OUT/keyboard-ime-overlay.png" "WebView page with the keyboard overlaying it"
