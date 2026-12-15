@@ -73,8 +73,10 @@ jobs:
           # The Activity dispatcher owns fallback routing; it must delegate to the
           # controller's single live-WebView history decision, never cached tab flags.
           grep -Fq 'installBrowserBackHandling(browser)' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'object : OnBackPressedCallback(false)' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'if (browser.handleBack()) return' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
-          test "$(grep -Fc 'pageCanGoBack = currentWebView?.canGoBack() == true' app/src/main/java/com/milagro/browser/BrowserController.kt)" -eq 1
+          grep -Fq 'backCallback.isEnabled = controller.shouldInterceptBack' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          test "$(grep -Fc 'pageCanGoBack = currentWebView?.canGoBack() == true' app/src/main/java/com/milagro/browser/BrowserController.kt)" -eq 2
           ! grep -Fq 'shouldInterceptSystemBack' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
           ! grep -Fq 'activeTab?.canGoBack == true' app/src/main/java/com/milagro/browser/BrowserController.kt
 
