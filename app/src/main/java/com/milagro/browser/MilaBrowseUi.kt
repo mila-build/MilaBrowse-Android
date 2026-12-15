@@ -755,10 +755,10 @@ private fun TabPreviewCard(
 }
 
 @Composable
-private fun AddTabCard(onClick: () -> Unit) {
+private fun AddTabCard(onClick: () -> Unit, modifier: Modifier = Modifier.fillMaxWidth()) {
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().aspectRatio(0.92f),
+        modifier = modifier.aspectRatio(0.92f),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
@@ -1033,6 +1033,19 @@ private fun CustomizationsScreen(controller: BrowserController) {
                 valueRange = 112f..240f,
                 modifier = Modifier.semantics {
                     contentDescription = "Tab preview height"
+                }
+            )
+            Text(
+                "Tab preview width · ${controller.tabPreviewWidthDp} dp",
+                fontSize = 12.sp,
+                color = MilaMuted
+            )
+            androidx.compose.material3.Slider(
+                value = controller.tabPreviewWidthDp.toFloat(),
+                onValueChange = { controller.updateTabPreviewWidthDp(it.toInt()) },
+                valueRange = 136f..280f,
+                modifier = Modifier.semantics {
+                    contentDescription = "Tab preview width"
                 }
             )
 
@@ -1562,19 +1575,27 @@ private fun ProfilesSheet(controller: BrowserController) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             gridItems(profileTabs, key = { it.id }) { tab ->
-                TabPreviewCard(
-                    tab = tab,
-                    showPreview = controller.showTabPreviews,
-                    previewHeightDp = controller.tabPreviewHeightDp,
-                    onClick = { controller.selectTab(tab.id) },
-                    onClose = { controller.requestCloseTab(tab.id) }
-                )
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    TabPreviewCard(
+                        tab = tab,
+                        showPreview = controller.showTabPreviews,
+                        previewHeightDp = controller.tabPreviewHeightDp,
+                        onClick = { controller.selectTab(tab.id) },
+                        onClose = { controller.requestCloseTab(tab.id) },
+                        modifier = Modifier.widthIn(max = controller.tabPreviewWidthDp.dp).fillMaxWidth()
+                    )
+                }
             }
             item(key = "new-tab") {
-                AddTabCard(onClick = {
-                    controller.sheet = MilaSheet.NONE
-                    controller.createTab(profileId = controller.activeProfileId)
-                })
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    AddTabCard(
+                        onClick = {
+                            controller.sheet = MilaSheet.NONE
+                            controller.createTab(profileId = controller.activeProfileId)
+                        },
+                        modifier = Modifier.widthIn(max = controller.tabPreviewWidthDp.dp).fillMaxWidth()
+                    )
+                }
             }
         }
     }
