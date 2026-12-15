@@ -633,8 +633,12 @@ private fun SearchField(
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                // This field is the browser omnibox: keep URL-like input literal.
+                // URI input prevents the system IME from autocorrecting host/path text
+                // (for example, splitting "privatestorage" into separate words).
                 keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Text,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Search
                 ),
                 onKeyboardAction = { submitSearch() },
