@@ -466,7 +466,7 @@ open_private_mode_from_personal() {
 open_private_new_tab_url() {
   local url="$1" label="$2" marker="$3" center x y
   dump_ui "/data/local/tmp/mila-$label-current.xml" "$OUT/$label-current.xml"
-  if grep -Fq 'text="Search or enter address"' "$OUT/$label-current.xml"; then
+  if grep -Fq 'text="Search or type URL"' "$OUT/$label-current.xml"; then
     cp "$OUT/$label-current.xml" "$OUT/$label-home.xml"
   else
     open_tabs_from_toolbar "$label"
@@ -475,7 +475,7 @@ open_private_new_tab_url() {
     sleep 2
     dump_ui "/data/local/tmp/mila-$label-home.xml" "$OUT/$label-home.xml"
   fi
-  center="$(find_center "$OUT/$label-home.xml" text "Search or enter address")"
+  center="$(find_center "$OUT/$label-home.xml" text "Search or type URL")"
   read -r x y <<< "$center"
   adb shell input tap "$x" "$y"
   wait_for_keyboard_visible
@@ -574,7 +574,7 @@ install_out="$(adb shell pm install -t -r /data/local/tmp/mila-browse-debug.apk 
 printf '%s\n' "$install_out"
 grep -q '^Success' <<< "$install_out"
 
-echo "[2/9] Verify the Mila logo and New Tab search placement"
+echo "[2/9] Verify the Mila logo and single pill address toolbar"
 adb shell am force-stop com.milagro.browser
 start_out="$(start_activity com.milagro.browser/.browser.BrowserActivity 2>&1)"
 printf '%s\n' "$start_out"
@@ -595,18 +595,15 @@ for attempt in $(seq 1 12); do
     continue
   fi
   if python3 - "$OUT/home.xml" >/dev/null 2>&1 <<'PY'
-import sys, xml.etree.ElementTree as ET, re
+import sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
-positions={}
-for node in root.iter("node"):
-    label=node.attrib.get("text","")
-    if label in ("Mila Browse","Search or enter address"):
-        bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
-        if len(bounds)==4:
-            positions[label]=(bounds[1]+bounds[3])//2
-brand=positions.get("Mila Browse")
-search=positions.get("Search or enter address")
-raise SystemExit(0 if brand is not None and search is not None and search > brand else 1)
+texts={n.attrib.get("text","") for n in root.iter("node")}
+descriptions={n.attrib.get("content-desc","") for n in root.iter("node")}
+raise SystemExit(
+    0 if "Mila Browse" in texts
+    and "Search or type URL" in texts
+    and "Address bar" in descriptions else 1
+)
 PY
   then
     home_layout_ready=true
@@ -616,17 +613,14 @@ PY
 done
 if [[ "$home_layout_ready" != true ]]; then
   python3 - "$OUT/home.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET, re
+import sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
-nodes=[]
-for node in root.iter("node"):
-    label=node.attrib.get("text","")
-    if label in ("Mila Browse","Search or enter address"):
-        bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
-        if len(bounds)==4:
-            nodes.append((label,(bounds[1]+bounds[3])//2))
-print("Brand/search positions after retry:",nodes)
-raise SystemExit("New Tab search field is not below the Mila Browse header.")
+texts={n.attrib.get("text","") for n in root.iter("node")}
+descriptions={n.attrib.get("content-desc","") for n in root.iter("node")}
+print("Brand visible:", "Mila Browse" in texts)
+print("Address placeholder visible:", "Search or type URL" in texts)
+print("Address bar control visible:", "Address bar" in descriptions)
+raise SystemExit("Pill toolbar address field or New Tab brand is missing.")
 PY
 fi
 python3 - "$OUT/home.xml" <<'PY'
@@ -635,7 +629,7 @@ root=ET.parse(sys.argv[1]).getroot()
 nodes=[]
 for node in root.iter("node"):
     label=node.attrib.get("text","")
-    if label in ("Mila Browse","Search or enter address"):
+    if label in ("Mila Browse","Search or type URL"):
         bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
         if len(bounds)==4:
             nodes.append((label,(bounds[1]+bounds[3])//2))
@@ -798,7 +792,7 @@ if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/customizations-sc
   exit 1
 fi
 press_system_back
-wait_for_ui_text "Search or enter address" "home-after-customizations"
+wait_for_ui_text "Search or type URL" "home-after-customizations"
 
 # Reopen the shared tools sheet and verify Settings contains only browser behavior,
 # privacy, search and information rather than palette/toolbar/layout controls.
@@ -815,15 +809,15 @@ if grep -Eq 'Toolbar size|Dynamic palette|Accent strength|Tab previews' "$OUT/se
   exit 1
 fi
 press_system_back
-wait_for_ui_text "Search or enter address" "home-after-settings"
+wait_for_ui_text "Search or type URL" "home-after-settings"
 
 # System Back from More Tools returns to Profiles; a second Back closes the hub.
 open_tabs_from_toolbar "tools-back-navigation"
 press_system_back
-wait_for_ui_text "Search or enter address" "home-after-browser-tools"
+wait_for_ui_text "Search or type URL" "home-after-browser-tools"
 
 echo "[4/10] Verify keyboard, search submission and persisted page navigation"
-center="$(find_center "$OUT/home.xml" text "Search or enter address")"
+center="$(find_center "$OUT/home.xml" text "Search or type URL")"
 read -r sx sy <<< "$center"
 adb shell input tap "$sx" "$sy"
 wait_for_keyboard_visible
@@ -1346,8 +1340,9 @@ press_system_back
 wait_for_ui_text "Address bar" "toolbar-defaults-home"
 dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
 grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-defaults-home.xml"
-grep -Fq 'content-desc="Refresh"' "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="Home"' "$OUT/toolbar-defaults-home.xml"
 grep -Fq 'content-desc="Profiles"' "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="More tools"' "$OUT/toolbar-defaults-home.xml"
 
 # Do not send a second Back here: with no page history it correctly exits the
 # browser Activity. Open the tools sheet directly from the still-active page.
@@ -1513,7 +1508,7 @@ open_tabs_from_toolbar "tabs-personal-seed"
 tap_new_tab_from_profile_sheet "$OUT/tabs-personal-seed-tabs.xml" "personal-seed"
 sleep 2
 dump_ui "/data/local/tmp/mila-personal-seed-home.xml" "$OUT/personal-seed-home.xml"
-center="$(find_center "$OUT/personal-seed-home.xml" text "Search or enter address")"
+center="$(find_center "$OUT/personal-seed-home.xml" text "Search or type URL")"
 read -r seed_x seed_y <<< "$center"
 adb shell input tap "$seed_x" "$seed_y"
 type_text_in_chunks 'http://127.0.0.1:8765/storage-set.html'
@@ -1527,7 +1522,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   tap_new_tab_from_profile_sheet "$OUT/tabs-qa-profile-tabs.xml" "qa-profile"
   sleep 2
   dump_ui "/data/local/tmp/mila-qa-profile-home.xml" "$OUT/qa-profile-home.xml"
-  center="$(find_center "$OUT/qa-profile-home.xml" text "Search or enter address")"
+  center="$(find_center "$OUT/qa-profile-home.xml" text "Search or type URL")"
   read -r qa_x qa_y <<< "$center"
   adb shell input tap "$qa_x" "$qa_y"
   type_text_in_chunks 'http://127.0.0.1:8765/storage-check.html'
@@ -1539,7 +1534,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   tap_new_tab_from_profile_sheet "$OUT/tabs-personal-check-tabs.xml" "personal-check"
   sleep 2
   dump_ui "/data/local/tmp/mila-personal-check-home.xml" "$OUT/personal-check-home.xml"
-  center="$(find_center "$OUT/personal-check-home.xml" text "Search or enter address")"
+  center="$(find_center "$OUT/personal-check-home.xml" text "Search or type URL")"
   read -r owner_x owner_y <<< "$center"
   adb shell input tap "$owner_x" "$owner_y"
   type_text_in_chunks 'http://127.0.0.1:8765/storage-check.html'
@@ -1603,7 +1598,7 @@ if grep -Fq 'complete website-data clearing support' "$OUT/private-home.xml"; th
   PRIVATE_MODE_SUPPORTED=false
 fi
 if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
-center="$(find_center "$OUT/private-home.xml" text "Search or enter address")"
+center="$(find_center "$OUT/private-home.xml" text "Search or type URL")"
 read -r private_sx private_sy <<< "$center"
 adb shell input tap "$private_sx" "$private_sy"
 sleep 1
@@ -1811,7 +1806,7 @@ fi
   echo "# Mila Browse v0.48.0 Android emulator smoke tests"
   echo
   echo "- Debug APK install via Android PackageManager: passed"
-  echo "- New Tab logo/header with search below brand: passed"
+  echo "- New Tab brand and single rounded pill toolbar with Home, address, tab count and overflow: passed"
   echo "- Search and keyboard submission loaded visible local WebView HTML content: passed"
   echo "- The focused WebView contenteditable composer remained in the visible viewport with the software keyboard open: passed"
   echo "- The WebView contenteditable composer accepted typed text with the software keyboard open: passed"
