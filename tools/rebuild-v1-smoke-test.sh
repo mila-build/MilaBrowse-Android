@@ -1702,10 +1702,27 @@ if [[ "$settings_entry_visible" != true ]]; then
 fi
 tap_node "$settings_menu_xml" desc "Settings"
 wait_for_ui_text "Search engine" "settings-screen"
-cp "$OUT/wait-settings-screen.xml" "$OUT/settings.xml"
-grep -q 'Settings' "$OUT/settings.xml"
-grep -q 'General' "$OUT/settings.xml"
-grep -q 'Customizations' "$OUT/settings.xml"
+settings_source="$OUT/wait-settings-screen.xml"
+echo "Settings hub snapshot: source=$settings_source output=$OUT/settings.xml"
+if [[ ! -s "$settings_source" ]]; then
+  echo "Settings hierarchy snapshot is missing after the Search engine marker."
+  ls -la "$OUT" || true
+  exit 1
+fi
+cp "$settings_source" "$OUT/settings.xml" || {
+  echo "Could not copy the captured Settings hierarchy."
+  ls -la "$OUT" || true
+  exit 1
+}
+for settings_header in "Settings" "General" "Customizations"; do
+  if grep -Fq "$settings_header" "$OUT/settings.xml"; then
+    echo "Settings hub header confirmed: $settings_header"
+  else
+    echo "Settings hub header missing: $settings_header"
+    grep -E 'text=|content-desc=' "$OUT/settings.xml" | head -n 60 || true
+    exit 1
+  fi
+done
 
 # Verify every General setting, scrolling only when a control is outside the
 # captured viewport. Keep the latest snapshot for subsequent checks.
