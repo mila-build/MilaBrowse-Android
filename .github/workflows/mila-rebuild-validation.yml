@@ -76,13 +76,14 @@ jobs:
           grep -Fq 'resolveWebViewImeInsetsMode(webViewProviderVersionName)' app/src/main/java/com/milagro/browser/BrowserController.kt
           grep -Fq 'LEGACY_IME_FOCUS_SCROLL' app/src/main/java/com/milagro/browser/WebViewImeInsets.kt
           grep -Fq 'SOFT_INPUT_ADJUST_NOTHING' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'SOFT_INPUT_ADJUST_PAN' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'WindowInsetsCompat.Type.ime()' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'setOnApplyWindowInsetsListener' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'updateLegacyImeOcclusion' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'WebViewImeFocusScroll.scriptFor(imeOcclusionPx)' app/src/main/java/com/milagro/browser/BrowserController.kt
           grep -Fq 'window.setSoftInputMode(softInputAdjustment)' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'WINDOW_IME_POLICY' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
-          grep -Fq 'controller.webViewImeInsetsMode == WebViewImeInsetsMode.NATIVE_VISUAL_VIEWPORT' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          grep -Fq '.windowInsetsPadding(WindowInsets.systemBars)' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
           grep -Fq 'imeMode == WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           test -s app/src/main/java/com/milagro/browser/WebViewImeFocusScroll.kt
           test -s app/src/test/java/com/milagro/browser/WebViewImeFocusScrollTest.kt
