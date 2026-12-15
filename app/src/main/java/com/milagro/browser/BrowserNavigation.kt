@@ -31,7 +31,8 @@ internal fun resolveBrowserBackAction(
     when (sheet) {
         MilaSheet.SITE_PERMISSION -> return BrowserBackAction.DENY_SITE_PERMISSION
         MilaSheet.CLOSE_TAB -> return BrowserBackAction.CANCEL_CLOSE_TAB
-        MilaSheet.PROFILE_TOOLS -> return BrowserBackAction.RETURN_TO_PROFILES
+        MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU ->
+            return BrowserBackAction.RETURN_TO_PROFILES
         MilaSheet.PROFILE_EDITOR -> return BrowserBackAction.CANCEL_PROFILE_EDITOR
         MilaSheet.SETTING_CHOICE -> return BrowserBackAction.DISMISS_SETTING_CHOICE
         MilaSheet.NONE -> Unit

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -162,6 +163,7 @@ internal fun BrowserMenuSheet(controller: BrowserController) {
     Column(
         Modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
             .heightIn(max = 330.dp)
             .padding(horizontal = 14.dp)
             .padding(bottom = 18.dp)
@@ -179,7 +181,7 @@ internal fun BrowserMenuSheet(controller: BrowserController) {
             modifier = Modifier.fillMaxWidth().heightIn(max = 270.dp),
             horizontalArrangement = Arrangement.spacedBy(9.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 6.dp)
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
         ) {
             item(key = "section-current-tab", span = { GridItemSpan(maxLineSpan) }) {
                 Text(

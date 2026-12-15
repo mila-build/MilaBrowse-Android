@@ -241,6 +241,10 @@ wait_for_google_signin_content() {
   return 1
 }
 
+function host_monotonic_ms() {
+  python3 -c 'import time; print(time.monotonic_ns() // 1000000)'
+}
+
 wait_for_keyboard_visible() {
   local input_started_ms="${1:-}"
   local state=""
@@ -253,7 +257,7 @@ wait_for_keyboard_visible() {
     if grep -Eq '(^|[[:space:]])mInputShown=true([[:space:]]|$)' <<< "$state"; then
       if [[ "$input_started_ms" =~ ^[0-9]+$ ]]; then
         local visible_at_ms elapsed_ms
-        visible_at_ms="$(date +%s%3N)"
+        visible_at_ms="$(host_monotonic_ms)"
         elapsed_ms="$((visible_at_ms - input_started_ms))"
         printf '%s\n' "$elapsed_ms" >> "$OUT/keyboard-latency-ms.txt"
         echo "Native Android IME visible after ${elapsed_ms} ms (host-measured tap-to-visible, including ADB/polling overhead)."
@@ -1420,17 +1424,19 @@ fi
 # initial activation and after the keyboard is dismissed and reopened. No
 # artificial response-time threshold is imposed.
 dump_ui "/sdcard/mila-search-toolbar-ready.xml" "$OUT/search-toolbar-ready.xml"
-keyboard_address_init_started_ms="$(date +%s%3N)"
+keyboard_address_init_started_ms="$(host_monotonic_ms)"
 tap_node "$OUT/search-toolbar-ready.xml" desc "Address bar"
 wait_for_keyboard_visible "$keyboard_address_init_started_ms" 2>&1 | tee "$OUT/keyboard-address-editor-init.txt"
 press_system_back
-sleep 1
+wait_for_keyboard_hidden
+sleep 0.25
 dump_ui "/sdcard/mila-search-toolbar-warm.xml" "$OUT/search-toolbar-warm.xml"
-keyboard_address_warm_started_ms="$(date +%s%3N)"
+keyboard_address_warm_started_ms="$(host_monotonic_ms)"
 tap_node "$OUT/search-toolbar-warm.xml" desc "Address bar"
 wait_for_keyboard_visible "$keyboard_address_warm_started_ms" 2>&1 | tee "$OUT/keyboard-address-editor-warm.txt"
 press_system_back
-sleep 1
+wait_for_keyboard_hidden
+sleep 0.25
 
 # Exercise an in-page rich composer (contenteditable), not just Mila's own
 # address editor. The long fixture reproduces the input/IME path used by ChatGPT.
@@ -1482,7 +1488,7 @@ if [[ -z "$keyboard_composer_selector" ]]; then
   adb pull /sdcard/mila-keyboard-editor-before-coordinate-tap.png "$OUT/keyboard-editor-before-coordinate-tap.png" >/dev/null
   keyboard_composer_selector="coordinate"
 fi
-keyboard_composer_started_ms="$(date +%s%3N)"
+keyboard_composer_started_ms="$(host_monotonic_ms)"
 if [[ "$keyboard_composer_selector" == "class" ]]; then
   tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
 elif [[ "$keyboard_composer_selector" == "desc" ]]; then
@@ -1497,6 +1503,14 @@ wait_for_keyboard_visible "$keyboard_composer_started_ms" 2>&1 | tee "$OUT/keybo
 wait_for_ui_text "COMPOSER_IN_VIEWPORT_LAYOUT_STABLE" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED_LAYOUT_STABLE" "web-composer-input"
+
+# Transfer focus to a second webpage field without dismissing the native IME.
+dump_ui "/data/local/tmp/mila-keyboard-followup-picker.xml" "$OUT/keyboard-followup-picker.xml"
+tap_node "$OUT/keyboard-followup-picker.xml" text "Focus follow-up field"
+wait_for_keyboard_visible
+wait_for_ui_text "FOLLOWUP_FIELD_IN_VIEWPORT_LAYOUT_STABLE" "web-followup-visible"
+type_text_in_chunks 'mila-followup-accepted'
+wait_for_ui_text "FOLLOWUP_TEXT_ACCEPTED_LAYOUT_STABLE" "web-followup-input"
 if grep -Fq 'mode=LEGACY_IME_FOCUS_SCROLL' "$OUT/webview-ime-policy.log"; then
   timeout -k 2 6 adb logcat -d -s MilaBrowseIme:D > "$OUT/legacy-ime-focus-scroll.log" 2>&1 || true
   if ! grep -Fq 'IME_FOCUS_SCROLL occlusionPx=' "$OUT/legacy-ime-focus-scroll.log"; then
@@ -2116,16 +2130,30 @@ grep -Fq 'content-desc="More tools"' "$OUT/toolbar-defaults-home.xml"
 open_more_menu "settings-entry"
 settings_menu_xml="$OUT/settings-entry-more.xml"
 settings_entry_visible=false
-for attempt in $(seq 1 10); do
-  # Match the exact clickable accessibility node. A generic "Settings" text
-  # match can find the screen title or a non-clickable parent and then fail
-  # when tap_node looks for content-desc="Settings".
-  if grep -Fq 'content-desc="Settings"' "$settings_menu_xml"; then
+for attempt in $(seq 1 12); do
+  # Require a clickable Settings node whose center is inside the safe content area.
+  # A node clipped by the gesture-navigation region is visible to UiAutomator but
+  # the center tap is intercepted by the system bar and never reaches Compose.
+  settings_center_y="$(python3 - "$settings_menu_xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    raise SystemExit(0)
+for node in root.iter("node"):
+    if node.attrib.get("content-desc") == "Settings" and node.attrib.get("clickable") == "true":
+        bounds = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
+        if len(bounds) == 4:
+            print((bounds[1] + bounds[3]) // 2)
+            raise SystemExit(0)
+raise SystemExit(0)
+PY
+)"
+  safe_tap_y="$((display_height * 88 / 100))"
+  if [[ "$settings_center_y" =~ ^[0-9]+$ ]] && (( settings_center_y <= safe_tap_y )); then
     settings_entry_visible=true
     break
   fi
-  # Keep the gesture inside the Tools sheet's scrollable region. Ending
-  # above the sheet boundary turned the previous swipe into a sheet dismissal.
   adb shell input swipe "$((display_width / 2))" "$((display_height * 86 / 100))" "$((display_width / 2))" "$((display_height * 64 / 100))" 450
   sleep 0.5
   dump_ui "/data/local/tmp/mila-settings-menu-visible.xml" "$OUT/settings-menu-visible.xml"

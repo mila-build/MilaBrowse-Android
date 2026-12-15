@@ -38,4 +38,14 @@ class WebViewImeFocusScrollTest {
         assertTrue(script.contains("window.__milaImeFocusScrollApplied = false"))
         assertTrue(!script.contains(".blur("))
     }
+    @Test
+    fun scriptReappliesFocusAdjustmentWhenFocusChangesWhileImeRemainsVisible() {
+        val script = WebViewImeFocusScroll.scriptFor(600)
+        assertTrue(script.contains("document.addEventListener(\"focusin\", scheduleFocusScroll, true)"))
+        assertTrue(script.contains("document.addEventListener(\"focusout\", scheduleFocusScroll, true)"))
+        assertTrue(script.contains("window.__milaApplyImeFocusScroll = applyFocusedControl"))
+        assertTrue(script.contains("window.requestAnimationFrame(run)"))
+        assertTrue(script.contains("mila:ime-occlusion-change"))
+    }
+
 }

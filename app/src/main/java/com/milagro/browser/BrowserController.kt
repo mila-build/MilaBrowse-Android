@@ -1185,9 +1185,10 @@ class BrowserController(
     }
 
     /**
-     * Keep every opened page attached to one persistent FrameLayout. Inactive pages
-     * remain visible to Chromium as live background documents (alpha-hidden, never
-     * detached or paused); the selected page alone receives input and sits on top.
+     * Keep previously opened WebViews attached during normal tab switching so live
+     * DOM/form state can survive while Chromium retains the renderer. Inactive views
+     * are INVISIBLE and waive renderer priority; navigation history is snapshotted
+     * before handoff so an OS-reclaimed renderer can be restored when selected.
      */
     fun bindWebViewHost(
         host: android.widget.FrameLayout,

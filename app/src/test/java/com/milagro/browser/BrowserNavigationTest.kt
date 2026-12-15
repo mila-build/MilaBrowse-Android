@@ -91,6 +91,20 @@ class BrowserNavigationTest {
     }
 
     @Test
+    fun browserMenuBackReturnsToProfilesBeforeClosingTheSheet() {
+        assertEquals(
+            BrowserBackAction.RETURN_TO_PROFILES,
+            resolveBrowserBackAction(
+                sheet = MilaSheet.BROWSER_MENU,
+                screen = MilaScreen.BROWSER,
+                scriptEditorOpen = false,
+                privateMode = false,
+                pageCanGoBack = false
+            )
+        )
+    }
+
+    @Test
     fun browserRootAllowsThePlatformBackAction() {
         assertEquals(
             BrowserBackAction.SYSTEM_BACK,
