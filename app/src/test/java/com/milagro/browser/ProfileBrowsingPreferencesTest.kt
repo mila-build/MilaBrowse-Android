@@ -27,7 +27,15 @@ class ProfileBrowsingPreferencesTest {
     }
 
     @Test
-    fun newProfilesStartWithIndependentBrowserDefaults() {
+    fun atLeastOneToolbarEntryPointRemainsAvailableForProfilesAndSettings() {
+        assertEquals(true, toolbarSettingsAccessAvailable(tabCounterVisible = true, moreToolsVisible = false))
+        assertEquals(true, toolbarSettingsAccessAvailable(tabCounterVisible = false, moreToolsVisible = true))
+        assertEquals(true, toolbarSettingsAccessAvailable(tabCounterVisible = true, moreToolsVisible = true))
+        assertEquals(false, toolbarSettingsAccessAvailable(tabCounterVisible = false, moreToolsVisible = false))
+    }
+
+    @Test
+    fun newProfilesStartWithIndependentBrowserDefaults()
         assertEquals(
             ProfileBrowsingPreferences(),
             ProfileBrowsingPreferences(

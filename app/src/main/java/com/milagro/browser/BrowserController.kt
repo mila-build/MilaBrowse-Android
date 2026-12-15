@@ -2444,6 +2444,13 @@ class BrowserController(
         showToolbarSearchEngineControl = prefs.getBoolean(profileScopedPreferenceKey("toolbarSearchEngineControlVisible", profileId), true)
         showToolbarTabCounter = prefs.getBoolean(profileScopedPreferenceKey("toolbarTabCounterVisible", profileId), true)
         showToolbarMoreTools = prefs.getBoolean(profileScopedPreferenceKey("toolbarMoreToolsVisible", profileId), true)
+        if (!toolbarSettingsAccessAvailable(showToolbarTabCounter, showToolbarMoreTools)) {
+            // Existing settings must never hide both routes into Profiles, Tools and Settings.
+            showToolbarMoreTools = true
+            prefs.edit()
+                .putBoolean(profileScopedPreferenceKey("toolbarMoreToolsVisible", profileId), true)
+                .apply()
+        }
 
         // The old globals are retained only until the initial profile has been
         // migrated; no new profile ever inherits them.
@@ -2750,11 +2757,19 @@ class BrowserController(
     }
 
     fun updateToolbarTabCounterVisible(value: Boolean) {
+        if (!value && !showToolbarMoreTools) {
+            toastText = "Keep More tools visible so you can still reach Profiles and Settings."
+            return
+        }
         showToolbarTabCounter = value
         if (!privateMode) persistSetting(profileScopedPreferenceKey("toolbarTabCounterVisible", activeProfileId), value)
     }
 
     fun updateToolbarMoreToolsVisible(value: Boolean) {
+        if (!value && !showToolbarTabCounter) {
+            toastText = "Keep the tab counter visible so you can still reach Tools and Settings."
+            return
+        }
         showToolbarMoreTools = value
         if (!privateMode) persistSetting(profileScopedPreferenceKey("toolbarMoreToolsVisible", activeProfileId), value)
     }

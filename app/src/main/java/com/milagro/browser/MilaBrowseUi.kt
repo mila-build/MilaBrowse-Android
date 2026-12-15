@@ -1094,8 +1094,18 @@ private fun CustomizationsContent(
             SectionTitle("Toolbar items")
             SettingSwitch("Home button", null, controller.showToolbarHomeButton, onChange = controller::updateToolbarHomeButtonVisible)
             SettingSwitch("Search engine control", null, controller.showToolbarSearchEngineControl, onChange = controller::updateToolbarSearchEngineControlVisible)
-            SettingSwitch("Tab counter", null, controller.showToolbarTabCounter, onChange = controller::updateToolbarTabCounterVisible)
-            SettingSwitch("More tools", null, controller.showToolbarMoreTools, onChange = controller::updateToolbarMoreToolsVisible)
+            SettingSwitch(
+                "Tab counter",
+                "Keep More tools visible if you hide the tab counter.",
+                controller.showToolbarTabCounter,
+                onChange = controller::updateToolbarTabCounterVisible
+            )
+            SettingSwitch(
+                "More tools",
+                "Keep the tab counter visible if you hide the More tools button.",
+                controller.showToolbarMoreTools,
+                onChange = controller::updateToolbarMoreToolsVisible
+            )
 
             SectionTitle("Profile tab layout")
             Text(

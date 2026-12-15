@@ -213,6 +213,9 @@ internal fun normalizeToolbarHeightDp(value: Int): Int = value.coerceIn(56, 84)
 
 internal fun normalizeToolbarCornerRadiusDp(value: Int): Int = value.coerceIn(20, 48)
 
+internal fun toolbarSettingsAccessAvailable(tabCounterVisible: Boolean, moreToolsVisible: Boolean): Boolean =
+    tabCounterVisible || moreToolsVisible
+
 internal fun normalizeTabPreviewHeightDp(value: Int): Int = value.coerceIn(96, 208)
 internal fun normalizeTabPreviewWidthDp(value: Int): Int = value.coerceIn(112, 240)
 
