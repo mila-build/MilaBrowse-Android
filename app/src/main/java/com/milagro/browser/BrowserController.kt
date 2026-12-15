@@ -523,8 +523,13 @@ class BrowserController(
                 return
             }
         }
+        val selectedProfileId = if (privateMode) "private" else profileId
+        if (!privateMode && activeProfileId != selectedProfileId) {
+            activeProfileId = selectedProfileId
+            loadProfileVisualSettings(selectedProfileId)
+        }
         createTabInternal(
-            if (privateMode) "private" else profileId,
+            selectedProfileId,
             url,
             privateMode,
             if (privateMode) "private" else webNameFor(profileId)
@@ -574,6 +579,10 @@ class BrowserController(
         activeTabId = tab.id
         activeProfileId = tab.profileId
         activeTabIdsByProfile[tab.profileId] = tab.id
+        // A tab selection may cross profiles. Apply that profile's appearance
+        // before the screen recomposes so no frame displays the previous accent,
+        // toolbar dimensions or tab-preview sizing.
+        if (!privateMode) loadProfileVisualSettings(tab.profileId)
         screen = MilaScreen.BROWSER
         if (sheet == MilaSheet.PROFILES) sheet = MilaSheet.NONE
         if (!privateMode) persistTabs()
@@ -2258,6 +2267,8 @@ class BrowserController(
         prefs.edit()
             .putString("tabs", array.toString())
             .putString("profileActiveTabIds", activeMap.toString())
+            .putString("activeProfileId", activeProfileId)
+            .putString("activeTabId", activeTabId)
             .apply()
     }
 
