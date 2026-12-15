@@ -3,6 +3,7 @@ package com.milagro.browser
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+// Final navigation validation includes Activity-dispatcher Back routing and sheet precedence.
 class BrowserNavigationTest {
     @Test
     fun settingsAndCustomizationScreensResolveBackToTheBrowser() {
