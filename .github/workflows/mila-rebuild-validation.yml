@@ -64,7 +64,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -RInE --include='*.kt' 'LocalSoftwareKeyboardController|WindowInsetsCompat[.]Type[.]ime|setOnApplyWindowInsetsListener|InputMethodManager|showSoftInput|hideSoftInput|imePadding|safeDrawing|setSoftInputMode|SOFT_INPUT_ADJUST_RESIZE|blur[[:space:]]*[(]' app/src/main/java; then
+          if grep -RInE --include='*.kt' 'LocalSoftwareKeyboardController|WindowInsetsCompat[.]Type[.]ime|setOnApplyWindowInsetsListener|InputMethodManager|showSoftInput|hideSoftInput|imePadding|safeDrawing|SOFT_INPUT_ADJUST_RESIZE|blur[[:space:]]*[(]' app/src/main/java; then
             echo "App-owned keyboard, blur or IME viewport overrides remain."
             exit 1
           fi
@@ -78,6 +78,7 @@ jobs:
           grep -Fq 'SOFT_INPUT_ADJUST_PAN' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'SOFT_INPUT_ADJUST_NOTHING' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'window.setSoftInputMode(softInputAdjustment)' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'WINDOW_IME_POLICY' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'WEBVIEW_IME_POLICY' app/src/main/java/com/milagro/browser/BrowserController.kt
           test -s app/src/test/java/com/milagro/browser/WebViewImeInsetsTest.kt
           # The Activity dispatcher owns fallback routing; it must delegate to the
