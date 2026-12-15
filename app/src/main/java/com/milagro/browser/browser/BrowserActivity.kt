@@ -15,7 +15,10 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsAnimationCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.milagro.browser.BrowserController
 import com.milagro.browser.MilaBrowseApp
@@ -48,35 +51,85 @@ private fun ComponentActivity.installBrowserBackHandling(browser: BrowserControl
     return callback
 }
 
+private fun ComponentActivity.installLegacyWebViewImeFocusScroll(browser: BrowserController) {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R ||
+        browser.webViewImeInsetsMode != WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL
+    ) return
+
+    val decor = window.decorView
+    var lastOcclusionPx = -1
+
+    fun applyImeInsets(insets: WindowInsetsCompat) {
+        val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+        val imeBottomPx = if (imeVisible) {
+            insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+        } else {
+            0
+        }
+        // The browser root already sits above the navigation bar. Only the
+        // additional WebView/IME overlap must be removed from page-visible space.
+        val navigationBottomPx = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+        val webViewOcclusionPx = (imeBottomPx - navigationBottomPx).coerceAtLeast(0)
+        if (webViewOcclusionPx != lastOcclusionPx) {
+            lastOcclusionPx = webViewOcclusionPx
+            browser.updateLegacyImeOcclusion(webViewOcclusionPx)
+        }
+    }
+
+    ViewCompat.setOnApplyWindowInsetsListener(decor) { _, insets ->
+        applyImeInsets(insets)
+        // Pass the original insets down so WebView can continue receiving system
+        // notifications. Pre-M139 providers ignore ime(); the native focus-scroll
+        // fallback above uses its measured overlap instead.
+        insets
+    }
+    ViewCompat.setWindowInsetsAnimationCallback(
+        decor,
+        object : WindowInsetsAnimationCompat.Callback(
+            WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE
+        ) {
+            override fun onProgress(
+                insets: WindowInsetsCompat,
+                runningAnimations: MutableList<WindowInsetsAnimationCompat>
+            ): WindowInsetsCompat {
+                applyImeInsets(insets)
+                return insets
+            }
+        }
+    )
+    ViewCompat.requestApplyInsets(decor)
+}
+
 private fun configureMilaWindow(activity: ComponentActivity) {
     val darkMode = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
         .getBoolean("darkMode", false)
     val window = activity.window
     val providerVersionName = WebView.getCurrentWebViewPackage()?.versionName
     val imeMode = resolveWebViewImeInsetsMode(providerVersionName)
-    // Keep the WebView/layout viewport full-size on legacy providers and let
-    // Android pan the window only enough to reveal the focused HTML editor.
-    // M139+ WebView handles IME insets internally by resizing its visual viewport
-    // only, so do not ask Android to resize or pan the Activity window.
-    val (softInputAdjustment, adjustmentLabel) = when (imeMode) {
-        WebViewImeInsetsMode.LEGACY_WINDOW_PAN ->
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN to "ADJUST_PAN"
-        WebViewImeInsetsMode.NATIVE_VISUAL_VIEWPORT ->
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING to "ADJUST_NOTHING"
+    // Never resize the Activity/WebView for the keyboard. M139+ WebView handles
+    // the native IME inset by reducing only its visual viewport. On older providers,
+    // the Activity reads the IME overlap and asks WebView to scroll the focused HTML
+    // field into the remaining visible area without changing the layout viewport.
+    // Android before API 30 has no reliable IME inset animation dispatch, so it uses
+    // the platform pan fallback rather than shrinking the page.
+    val legacyProvider = imeMode == WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL
+    val hasNativeImeInsets = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+    val (softInputAdjustment, adjustmentLabel) = when {
+        legacyProvider && !hasNativeImeInsets ->
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN to "ADJUST_PAN_PRE_API_30"
+        else ->
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING to
+                if (legacyProvider) "ADJUST_NOTHING_WITH_FOCUS_SCROLL" else "ADJUST_NOTHING_NATIVE_VISUAL_VIEWPORT"
     }
     window.setSoftInputMode(softInputAdjustment)
     android.util.Log.d(
         "MilaBrowseIme",
         "WINDOW_IME_POLICY provider=${providerVersionName ?: "unknown"} mode=$imeMode adjustment=$adjustmentLabel"
     )
-    // Older WebView cannot report keyboard occlusion to its visual viewport.
-    // Let Android own system-bar fitting as well as adjustPan in that legacy mode;
-    // otherwise an edge-to-edge root may defeat the platform's focus-window pan.
-    // M139+ handles IME visibility in WebView itself and keeps edge-to-edge layout.
-    WindowCompat.setDecorFitsSystemWindows(
-        window,
-        imeMode == WebViewImeInsetsMode.LEGACY_WINDOW_PAN
-    )
+    // Keep one consistent edge-to-edge window policy. Compose applies system-bar
+    // insets once; the legacy keyboard path handles only the IME overlap and never
+    // adds keyboard padding to the WebView container.
+    WindowCompat.setDecorFitsSystemWindows(window, false)
     // Preserve the recovered launcher splash/window background until Compose paints
     // the app's opaque surface; replacing it here would hide the centred Mila mark.
     window.statusBarColor = AndroidColor.TRANSPARENT
@@ -108,6 +161,7 @@ class BrowserActivity : ComponentActivity() {
         val backCallback = installBrowserBackHandling(browser)
         intent?.let { applyIncomingIntent(it, browser) }
         setContent { MilaBrowseApp(controller = browser, activity = this, backCallback = backCallback) }
+        installLegacyWebViewImeFocusScroll(browser)
     }
 
     override fun onResume() {
@@ -262,6 +316,7 @@ class PrivateBrowserActivity : ComponentActivity() {
         val startUrl = intent?.getStringExtra("start_url") ?: intent?.dataString
         if (!startUrl.isNullOrBlank() && startUrl != "about:blank") browser.navigate(startUrl)
         setContent { MilaBrowseApp(controller = browser, activity = this, backCallback = backCallback) }
+        installLegacyWebViewImeFocusScroll(browser)
     }
 
     private fun showPrivateSessionStartup() {
