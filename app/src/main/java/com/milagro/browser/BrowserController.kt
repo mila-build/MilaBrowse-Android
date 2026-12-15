@@ -129,9 +129,9 @@ class BrowserController(
         private set
     var toolbarCornerRadiusDp by mutableStateOf(36)
         private set
-    var tabPreviewHeightDp by mutableStateOf(160)
+    var tabPreviewHeightDp by mutableStateOf(128)
         private set
-    var tabPreviewWidthDp by mutableStateOf(176)
+    var tabPreviewWidthDp by mutableStateOf(148)
         private set
     var toolbarGradientIndex by mutableStateOf(-1)
         private set
@@ -192,7 +192,10 @@ class BrowserController(
         get() = activeTab?.let { webViews[it.id] }
 
     private val navigationController by lazy {
-        BrowserNavigationController { tabId, snapshot ->
+        BrowserNavigationController { tabId, sourceView, snapshot ->
+            if (webViews[tabId] !== sourceView || tabs.none { it.id == tabId }) {
+                return@BrowserNavigationController
+            }
             updateTab(tabId) { tab ->
                 tab.copy(
                     url = snapshot.url?.takeIf { it.isNotBlank() } ?: tab.url,
@@ -2376,8 +2379,8 @@ class BrowserController(
             toolbarDensity = "Compact"
             toolbarHeightDp = 64
             toolbarCornerRadiusDp = 36
-            tabPreviewHeightDp = 160
-            tabPreviewWidthDp = 176
+            tabPreviewHeightDp = 128
+            tabPreviewWidthDp = 148
             toolbarGradientIndex = -1
             return
         }
@@ -2411,10 +2414,10 @@ class BrowserController(
         if (!prefs.contains(strengthKey)) prefs.edit().putString(strengthKey, accentStrength).apply()
 
         tabPreviewHeightDp = normalizeTabPreviewHeightDp(
-            prefs.getInt("tabPreviewHeightDp:$profileId", 160)
+            prefs.getInt("tabPreviewHeightDp:$profileId", 128)
         )
         tabPreviewWidthDp = normalizeTabPreviewWidthDp(
-            prefs.getInt("tabPreviewWidthDp:$profileId", 176)
+            prefs.getInt("tabPreviewWidthDp:$profileId", 148)
         )
         if (!prefs.contains("tabPreviewWidthDp:$profileId")) {
             persistSetting("tabPreviewWidthDp:$profileId", tabPreviewWidthDp)

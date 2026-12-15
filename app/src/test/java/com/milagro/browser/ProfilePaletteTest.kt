@@ -25,8 +25,8 @@ class ProfilePaletteTest {
 
     @Test
     fun expandedMilaPalettesAndGradientPresetsAreAvailable() {
-        assertTrue(milaPalettes.size >= 38)
-        assertTrue(milaGradients.size >= 16)
+        assertTrue(milaPalettes.size >= 43)
+        assertTrue(milaGradients.size >= 24)
         assertTrue(milaGradients.all { it.startColor != it.endColor })
         assertEquals(milaPalettes.size, milaPalettes.map { it.name }.distinct().size)
         assertEquals(milaPalettes.size, milaPalettes.map { it.color }.distinct().size)
@@ -45,16 +45,16 @@ class ProfilePaletteTest {
 
     @Test
     fun tabPreviewWidthIsClampedToUsableDpRange() {
-        assertEquals(136, normalizeTabPreviewWidthDp(0))
-        assertEquals(176, normalizeTabPreviewWidthDp(176))
-        assertEquals(280, normalizeTabPreviewWidthDp(999))
+        assertEquals(112, normalizeTabPreviewWidthDp(0))
+        assertEquals(148, normalizeTabPreviewWidthDp(148))
+        assertEquals(240, normalizeTabPreviewWidthDp(999))
     }
 
     @Test
     fun tabPreviewHeightIsClampedToUsableDpRange() {
-        assertEquals(112, normalizeTabPreviewHeightDp(0))
-        assertEquals(160, normalizeTabPreviewHeightDp(160))
-        assertEquals(240, normalizeTabPreviewHeightDp(999))
+        assertEquals(96, normalizeTabPreviewHeightDp(0))
+        assertEquals(128, normalizeTabPreviewHeightDp(128))
+        assertEquals(208, normalizeTabPreviewHeightDp(999))
     }
 
     @Test

@@ -709,6 +709,12 @@ print("Brand/search positions:",nodes)
 PY
 adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
+for toolbar_control in 'content-desc="Home"' 'content-desc="Choose search engine"' 'content-desc="Profiles"' 'content-desc="More tools"'; do
+  if ! grep -Fq "$toolbar_control" "$OUT/home.xml"; then
+    echo "Required toolbar control is missing from the initial browser hierarchy: $toolbar_control"
+    exit 1
+  fi
+done
 assert_not_black_screen "$OUT/home.png" "New Tab"
 
 echo "[3/10] Verify Profiles opens the combined profile-and-tabs bottom sheet"
@@ -859,6 +865,9 @@ dump_ui "/data/local/tmp/mila-customizations-screen.xml" "$OUT/customizations-sc
 grep -Fq 'text="Customizations"' "$OUT/customizations-screen.xml"
 grep -Fq 'Toolbar size' "$OUT/customizations-screen.xml"
 grep -Fq 'Dynamic palette' "$OUT/customizations-screen.xml"
+grep -Fq 'Tab preview height' "$OUT/customizations-screen.xml"
+grep -Fq 'Tab preview width' "$OUT/customizations-screen.xml"
+grep -Fq 'Accent strength' "$OUT/customizations-screen.xml"
 if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/customizations-screen.xml"; then
   echo "Search/privacy/website behavior settings leaked into Customizations."
   exit 1

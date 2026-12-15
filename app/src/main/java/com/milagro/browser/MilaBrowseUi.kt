@@ -1030,7 +1030,7 @@ private fun CustomizationsScreen(controller: BrowserController) {
             androidx.compose.material3.Slider(
                 value = controller.tabPreviewHeightDp.toFloat(),
                 onValueChange = { controller.updateTabPreviewHeightDp(it.toInt()) },
-                valueRange = 112f..240f,
+                valueRange = 96f..208f,
                 modifier = Modifier.semantics {
                     contentDescription = "Tab preview height"
                 }
@@ -1043,7 +1043,7 @@ private fun CustomizationsScreen(controller: BrowserController) {
             androidx.compose.material3.Slider(
                 value = controller.tabPreviewWidthDp.toFloat(),
                 onValueChange = { controller.updateTabPreviewWidthDp(it.toInt()) },
-                valueRange = 136f..280f,
+                valueRange = 112f..240f,
                 modifier = Modifier.semantics {
                     contentDescription = "Tab preview width"
                 }

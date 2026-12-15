@@ -85,23 +85,23 @@ internal data class BrowserNavigationSnapshot(
  * back/forward list, so the snapshot is read on the view queue after the callback.
  */
 internal class BrowserNavigationController(
-    private val onSnapshot: (tabId: String, snapshot: BrowserNavigationSnapshot) -> Unit
+    private val onSnapshot: (tabId: String, sourceView: WebView, snapshot: BrowserNavigationSnapshot) -> Unit
 ) {
     fun refresh(tabId: String, view: WebView) {
         view.post {
-            val history = view.copyBackForwardList()
-            val capabilities = navigationHistoryCapabilities(
-                entryCount = history.size,
-                currentIndex = history.currentIndex
-            )
-            onSnapshot(
-                tabId,
+            val snapshot = runCatching {
+                val history = view.copyBackForwardList()
                 BrowserNavigationSnapshot(
                     url = view.url,
                     title = view.title,
-                    capabilities = capabilities
+                    capabilities = navigationHistoryCapabilities(
+                        entryCount = history.size,
+                        currentIndex = history.currentIndex
+                    )
                 )
-            )
+            }.getOrNull() ?: return@post
+
+            onSnapshot(tabId, view, snapshot)
         }
     }
 

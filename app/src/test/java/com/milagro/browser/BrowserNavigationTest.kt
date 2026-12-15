@@ -37,6 +37,14 @@ class BrowserNavigationTest {
     }
 
     @Test
+    fun singleEntryHistoryExposesNeitherDirection() {
+        assertEquals(
+            NavigationHistoryCapabilities(canGoBack = false, canGoForward = false),
+            navigationHistoryCapabilities(entryCount = 1, currentIndex = 0)
+        )
+    }
+
+    @Test
     fun invalidIndexDoesNotExposeNavigationControls() {
         assertEquals(
             NavigationHistoryCapabilities(canGoBack = false, canGoForward = false),

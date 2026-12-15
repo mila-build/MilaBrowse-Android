@@ -213,8 +213,8 @@ internal fun normalizeToolbarHeightDp(value: Int): Int = value.coerceIn(56, 84)
 
 internal fun normalizeToolbarCornerRadiusDp(value: Int): Int = value.coerceIn(20, 48)
 
-internal fun normalizeTabPreviewHeightDp(value: Int): Int = value.coerceIn(112, 240)
-internal fun normalizeTabPreviewWidthDp(value: Int): Int = value.coerceIn(136, 280)
+internal fun normalizeTabPreviewHeightDp(value: Int): Int = value.coerceIn(96, 208)
+internal fun normalizeTabPreviewWidthDp(value: Int): Int = value.coerceIn(112, 240)
 
 internal fun tabDisplayTitle(tab: BrowserTab): String {
     if (tab.url == "about:blank") return "New tab"
@@ -247,7 +247,15 @@ val milaGradients = listOf(
     MilaGradient("Rosewater", 0xFFF43F5EL, 0xFFFDA4AEL),
     MilaGradient("Royal", 0xFF4338CAL, 0xFF9333EAL),
     MilaGradient("Citrus", 0xFF84CC16L, 0xFFFACC15L),
-    MilaGradient("Twilight", 0xFF312E81L, 0xFFBE185DL)
+    MilaGradient("Twilight", 0xFF312E81L, 0xFFBE185DL),
+    MilaGradient("Cove", 0xFF0F766EL, 0xFF67E8F9L),
+    MilaGradient("Cotton Candy", 0xFFC026D3L, 0xFFF9A8D4L),
+    MilaGradient("Mojito", 0xFF15803DL, 0xFFBEF264L),
+    MilaGradient("Autumn", 0xFF9A3412L, 0xFFF59E0BL),
+    MilaGradient("Arctic Dawn", 0xFF1D4ED8L, 0xFFC4B5FDL),
+    MilaGradient("Mauve Sky", 0xFF7E22CEL, 0xFFFDA4AEL),
+    MilaGradient("Midnight Coast", 0xFF0F172AL, 0xFF0EA5E9L),
+    MilaGradient("Golden Hour", 0xFFB45309L, 0xFFFDE68AL)
 )
 
 val milaPalettes = listOf(
@@ -288,7 +296,12 @@ val milaPalettes = listOf(
     MilaPalette("Saffron", 0xFFD97706L),
     MilaPalette("Frost", 0xFF38BDF8L),
     MilaPalette("Magenta", 0xFFD946EFL),
-    MilaPalette("Mauve", 0xFF9D174DL)
+    MilaPalette("Mauve", 0xFF9D174DL),
+    MilaPalette("Olive", 0xFF808000L),
+    MilaPalette("Periwinkle", 0xFF818CF8L),
+    MilaPalette("Terracotta", 0xFFB45309L),
+    MilaPalette("Vermilion", 0xFFE11D48L),
+    MilaPalette("Aqua", 0xFF06B6D4L)
 )
 
 
