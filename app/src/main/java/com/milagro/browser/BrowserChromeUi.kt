@@ -1,6 +1,9 @@
 package com.milagro.browser
 
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.Info
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.filled.Web
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.Canvas
