@@ -16,6 +16,10 @@ WebView feature availability is provider-version dependent, not guaranteed solel
 
 Mila Browse allows exactly **50 total profiles**: the permanent Personal profile plus 49 additional profiles. The app checks that capacity in its controller and UI; the AndroidX WebView ProfileStore API itself documents named profile creation/deletion and per-profile data, but no numeric maximum. The application-level limit must therefore remain explicit and covered by unit tests.
 
+## 50 total profile capacity
+
+The app's product limit is exactly **50 total profiles**: Personal + 49 additional profiles. The WebView ProfileStore API describes named profiles and per-profile data but does not publish a numeric 50-profile limit; Mila enforces the 50-slot cap itself. Unit tests cover 49, 50 and 51, plus restore normalization.
+
 ## Required test cases
 
 | Area | Required observable assertion |
