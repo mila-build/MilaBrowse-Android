@@ -1687,7 +1687,7 @@ adb shell input swipe "$height_x" "$height_y" "$((display_width * 4 / 5))" "$hei
 height_saved=false
 for attempt in $(seq 1 15); do
   preferences_state="$(read_browser_prefs || true)"
-  if grep -Eq 'name="tabPreviewHeightDp:personal" value="(22[5-9]|23[0-9]|240)"' <<< "$preferences_state"; then
+  if grep -Eq 'name="tabPreviewHeightDp:personal" value="20[0-8]"' <<< "$preferences_state"; then
     height_saved=true
     break
   fi
