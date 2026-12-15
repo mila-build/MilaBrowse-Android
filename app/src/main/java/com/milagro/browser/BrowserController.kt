@@ -29,6 +29,7 @@ import androidx.core.content.FileProvider
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -102,6 +103,18 @@ class BrowserController(
 
     val profiles = mutableStateListOf<BrowserProfile>()
     val tabs = mutableStateListOf<BrowserTab>()
+
+    /**
+     * Compose-observable signal for WebView history, which lives outside the
+     * snapshot system. A restored tab can have identical persisted metadata,
+     * so updateTab() may correctly skip a write even though canGoBack changed.
+     */
+    var navigationStateRevision by mutableIntStateOf(0)
+        private set
+
+    private fun publishNavigationStateChange() {
+        navigationStateRevision++
+    }
     val bookmarks = mutableStateListOf<MilaBookmark>()
     val history = mutableStateListOf<MilaHistoryItem>()
     val scripts = mutableStateListOf<MilaUserScript>()
@@ -217,6 +230,10 @@ class BrowserController(
             if (webViews[tabId] !== sourceView || tabs.none { it.id == tabId }) {
                 return@BrowserNavigationController
             }
+            // WebView.BackForwardList is not Compose state. Publish even when
+            // the BrowserTab data is unchanged so Back/Forward controls and the
+            // Activity dispatcher observe history transitions after restoration.
+            publishNavigationStateChange()
             updateTab(tabId) { tab ->
                 tab.copy(
                     url = snapshot.url?.takeIf { it.isNotBlank() } ?: tab.url,
@@ -1048,6 +1065,7 @@ class BrowserController(
                     val restoredUrl = view.url?.takeIf { it.isNotBlank() }
                     if (!restoredUrl.isNullOrBlank() && currentTab != null) {
                         val restoredTitle = view.title?.takeIf { it.isNotBlank() } ?: currentTab.title
+                        publishNavigationStateChange()
                         updateTab(tabId) {
                             it.copy(
                                 url = restoredUrl,
@@ -1571,6 +1589,10 @@ class BrowserController(
         // reloads the document and loses in-page state, scroll position and form state.
         webViews[tabId] = view
         if (!privateMode) restoreTabNavigationState(tabId, view)
+        // The WebView instance and its BackForwardList are outside Compose state.
+        // Invalidate even for an empty/new tab so the selected tab's navigation
+        // affordances are always derived from the current WebView instance.
+        publishNavigationStateChange()
         return view
     }
 
@@ -1584,6 +1606,7 @@ class BrowserController(
         pendingWebViewLoads.remove(tabId)
         restoredNavigationStateTabIds.remove(tabId)
         val view = webViews.remove(tabId) ?: return
+        publishNavigationStateChange()
         val tab = tabs.firstOrNull { it.id == tabId }
         if (capturePreview && tab != null && showTabPreviews && !privateMode && activityResumed) {
             capturePreview(view, tab)
