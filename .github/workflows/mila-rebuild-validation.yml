@@ -106,6 +106,12 @@ jobs:
           grep -Fq 'profileLimitIsPersonalPlusFortyNineAdditionalProfiles' app/src/test/java/com/milagro/browser/ProfileBrowsingPreferencesTest.kt
           grep -Fq 'restoredProfileListAlwaysKeepsPersonalAndNeverExceedsFifty' app/src/test/java/com/milagro/browser/ProfileBrowsingPreferencesTest.kt
           grep -Fq 'secondaryProfilesAreBlockedWhenTheProviderCannotIsolateWebViewStorage' app/src/test/java/com/milagro/browser/ProfileBrowsingPreferencesTest.kt
+          # Cold restore must create only the selected WebView while retaining
+          # already-live inactive WebViews for ordinary state-preserving tab switches.
+          grep -Fq 'shouldCreateWebViewForTab(hasExistingView = existing != null, isSelected = selected)' app/src/main/java/com/milagro/browser/BrowserController.kt
+          grep -Fq 'fun shouldCreateWebViewForTab(' app/src/main/java/com/milagro/browser/BrowserTabLifecycle.kt
+          grep -Fq 'inactivePersistedTabDoesNotCreateAWebViewBeforeSelection' app/src/test/java/com/milagro/browser/BrowserTabLifecycleTest.kt
+          grep -Fq 'alreadyLiveInactiveTabKeepsItsWebViewAcrossTabSwitches' app/src/test/java/com/milagro/browser/BrowserTabLifecycleTest.kt
 
       - name: Build, lint and run JVM tests
         timeout-minutes: 25
