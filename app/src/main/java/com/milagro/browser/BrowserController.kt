@@ -660,6 +660,8 @@ class BrowserController(
             activeTabId = next.id
             activeProfileId = next.profileId
             activeTabIdsByProfile[next.profileId] = next.id
+            loadProfileBrowsingPreferences(next.profileId)
+            if (!privateMode) loadProfileVisualSettings(next.profileId)
         }
         persistTabs()
         prefs.edit().putString("activeTabId", activeTabId).apply()
@@ -1400,6 +1402,8 @@ class BrowserController(
                 activeTabId = popupTab.id
                 activeProfileId = popupTab.profileId
                 activeTabIdsByProfile[popupTab.profileId] = popupTab.id
+                loadProfileBrowsingPreferences(popupTab.profileId)
+                if (!privateMode) loadProfileVisualSettings(popupTab.profileId)
                 screen = MilaScreen.BROWSER
                 val popupView = try {
                     obtainWebView(popupTab.id)
@@ -1408,6 +1412,8 @@ class BrowserController(
                     activeTabId = opener.id
                     activeProfileId = opener.profileId
                     activeTabIdsByProfile[opener.profileId] = opener.id
+                    loadProfileBrowsingPreferences(opener.profileId)
+                    if (!privateMode) loadProfileVisualSettings(opener.profileId)
                     toastText = error.message ?: "Could not open the sign-in window"
                     return false
                 }
