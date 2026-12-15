@@ -115,6 +115,19 @@ enum class MilaSheet {
     NONE, PROFILES, PROFILE_TOOLS, BROWSER_MENU, SITE_INFO, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB, SETTING_CHOICE
 }
 
+internal fun shouldInterceptBrowserBack(
+    sheet: MilaSheet,
+    screen: MilaScreen,
+    scriptEditorOpen: Boolean,
+    privateMode: Boolean,
+    pageCanGoBack: Boolean
+): Boolean =
+    sheet != MilaSheet.NONE ||
+        scriptEditorOpen ||
+        screen != MilaScreen.BROWSER ||
+        privateMode ||
+        pageCanGoBack
+
 internal fun shouldAllowPopupWindows(popupsEnabled: Boolean): Boolean = popupsEnabled
 
 /** User-clicked target=_blank links are tabs; only unsolicited windows obey the popup setting. */
@@ -172,6 +185,36 @@ data class MilaPalette(
 
 internal fun normalizePageTextSize(value: Int): Int = value.coerceIn(80, 150)
 
+internal fun normalizeTabPreviewHeightDp(value: Int): Int = value.coerceIn(112, 240)
+
+internal fun tabDisplayTitle(tab: BrowserTab): String {
+    if (tab.url == "about:blank") return "New tab"
+    val pageTitle = tab.title.trim()
+    if (pageTitle.isNotEmpty() && pageTitle != tab.url) return pageTitle
+    return runCatching {
+        java.net.URI(tab.url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+    }.getOrNull() ?: tab.url
+}
+
+data class MilaGradient(
+    val name: String,
+    val startColor: Long,
+    val endColor: Long
+)
+
+val milaGradients = listOf(
+    MilaGradient("Aurora", 0xFF4285F4L, 0xFF34A853L),
+    MilaGradient("Sunset", 0xFFEA4335L, 0xFFFBBC05L),
+    MilaGradient("Berry", 0xFF7C4DFFL, 0xFFEC407AL),
+    MilaGradient("Ocean", 0xFF0891B2L, 0xFF2563EBL),
+    MilaGradient("Mint", 0xFF10B981L, 0xFF84CC16L),
+    MilaGradient("Peach", 0xFFF97316L, 0xFFF472B6L),
+    MilaGradient("Lavender", 0xFF6366F1L, 0xFFA855F7L),
+    MilaGradient("Ember", 0xFFB45309L, 0xFFEF4444L),
+    MilaGradient("Glacier", 0xFF0EA5E9L, 0xFF67E8F9L),
+    MilaGradient("Forest", 0xFF166534L, 0xFF65A30DL)
+)
+
 val milaPalettes = listOf(
     MilaPalette("Ocean", 0xFF4285F4L),
     MilaPalette("Sage", 0xFF34A853L),
@@ -192,7 +235,15 @@ val milaPalettes = listOf(
     MilaPalette("Copper", 0xFFB86A3CL),
     MilaPalette("Ice", 0xFF4AA6BCL),
     MilaPalette("Midnight", 0xFF334155L),
-    MilaPalette("Peach", 0xFFE58C72L)
+    MilaPalette("Peach", 0xFFE58C72L),
+    MilaPalette("Azure", 0xFF2563EBL),
+    MilaPalette("Ember", 0xFFDC5B35L),
+    MilaPalette("Lagoon", 0xFF0F9D8AL),
+    MilaPalette("Lilac", 0xFF9B8AFBL),
+    MilaPalette("Graphite", 0xFF475569L),
+    MilaPalette("Spring", 0xFF65A30DL),
+    MilaPalette("Ruby", 0xFFBE123CL),
+    MilaPalette("Pearl", 0xFF78909CL)
 )
 
 
