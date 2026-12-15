@@ -2387,10 +2387,12 @@ class BrowserController(
         toolbarShowBack = true
         toolbarShowPageIcon = true
         toolbarShowReload = true
+        toolbarGradientIndex = -1
         persistSetting("toolbarDensity", "Compact")
         persistSetting("toolbarShowBack", true)
         persistSetting("toolbarShowPageIcon", true)
         persistSetting("toolbarShowReload", true)
+        if (!privateMode) persistSetting("toolbarGradientIndex:$activeProfileId", -1)
     }
 
     fun openBrowserMenu() {
