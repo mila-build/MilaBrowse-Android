@@ -121,12 +121,9 @@ internal fun shouldInterceptBrowserBack(
     scriptEditorOpen: Boolean,
     privateMode: Boolean,
     pageCanGoBack: Boolean
-): Boolean =
-    sheet != MilaSheet.NONE ||
-        scriptEditorOpen ||
-        screen != MilaScreen.BROWSER ||
-        privateMode ||
-        pageCanGoBack
+): Boolean = resolveBrowserBackAction(
+    sheet, screen, scriptEditorOpen, privateMode, pageCanGoBack
+) != BrowserBackAction.SYSTEM_BACK
 
 internal fun shouldAllowPopupWindows(popupsEnabled: Boolean): Boolean = popupsEnabled
 
