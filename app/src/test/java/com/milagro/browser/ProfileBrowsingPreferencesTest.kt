@@ -64,6 +64,14 @@ class ProfileBrowsingPreferencesTest {
     }
 
     @Test
+    fun newTabDebounceIsScopedToTheOwningProfile() {
+        val lastActions = mapOf("personal" to 1_000L)
+        assertEquals(false, shouldAcceptNewTabAction(lastActions, "personal", 1_200L))
+        assertEquals(true, shouldAcceptNewTabAction(lastActions, "work", 1_200L))
+        assertEquals(true, shouldAcceptNewTabAction(lastActions, "personal", 1_500L))
+    }
+
+    @Test
     fun pageTextZoomIsBoundedForProfilePreferences() {
         assertEquals(80, normalizePageTextSize(0))
         assertEquals(100, normalizePageTextSize(100))
