@@ -12,6 +12,7 @@
     .panel { position: sticky; bottom: 0; padding: 14px; border: 1px solid #d6dbe3; border-radius: 18px; background: #fff; box-shadow: 0 4px 18px #0001; }
     #composer { min-height: 92px; padding: 13px; border: 1px solid #8b98a8; border-radius: 12px; outline: none; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; }
     #composer:focus { border: 2px solid #4285f4; }
+    #page-context { margin: 0 0 10px; color: #384252; font-size: 14px; font-weight: 600; }
     #status { min-height: 24px; margin-top: 9px; color: #176b38; font-size: 13px; }
     #probe { color: #64748b; font-size: 12px; }
   </style>
@@ -20,6 +21,7 @@
   <main>
     <div class="spacer">Scroll to the bottom composer.</div>
     <section class="panel">
+      <p id="page-context">This page stays visible while you type.</p>
       <div id="composer" contenteditable="true" role="textbox" aria-label="Message composer"
            aria-multiline="true" tabindex="0" data-placeholder="Type a message"></div>
       <div id="status" aria-live="polite"></div>
