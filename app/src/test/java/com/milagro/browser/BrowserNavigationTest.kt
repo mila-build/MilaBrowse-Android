@@ -3,6 +3,7 @@ package com.milagro.browser
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+// Independent API 31/API 36 validation snapshot for the final browser rebuild.
 class BrowserNavigationTest {
     @Test
     fun emptyHistoryDoesNotExposeEitherDirection() {
