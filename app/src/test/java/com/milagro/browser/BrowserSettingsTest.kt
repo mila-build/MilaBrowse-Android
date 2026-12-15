@@ -71,6 +71,23 @@ class BrowserSettingsTest {
     }
 
     @Test
+    fun tabPreviewDimensionsRespectSupportedRangesAndProfileDefaults() {
+        assertEquals(96, normalizeTabPreviewHeightDp(0))
+        assertEquals(96, normalizeTabPreviewHeightDp(96))
+        assertEquals(208, normalizeTabPreviewHeightDp(208))
+        assertEquals(208, normalizeTabPreviewHeightDp(500))
+        assertEquals(DEFAULT_TAB_PREVIEW_HEIGHT_DP, resolveTabPreviewHeightDp(null))
+
+        assertEquals(112, normalizeTabPreviewWidthDp(0))
+        assertEquals(112, normalizeTabPreviewWidthDp(112))
+        assertEquals(240, normalizeTabPreviewWidthDp(240))
+        assertEquals(240, normalizeTabPreviewWidthDp(500))
+        assertEquals(DEFAULT_TAB_PREVIEW_WIDTH_DP, resolveTabPreviewWidthDp(null))
+        // 148dp was the old width default; migrate it to the current 128dp default.
+        assertEquals(DEFAULT_TAB_PREVIEW_WIDTH_DP, resolveTabPreviewWidthDp(148))
+    }
+
+    @Test
     fun paletteColorSelectionIsClampedAndMatchesTheDisplayedSwatch() {
         assertEquals(milaPalettes.first().color.toInt(), paletteColorAt(-1))
         assertEquals(milaPalettes[4].color.toInt(), paletteColorAt(4))
