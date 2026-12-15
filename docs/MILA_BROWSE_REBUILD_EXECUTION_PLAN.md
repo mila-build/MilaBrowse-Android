@@ -33,6 +33,7 @@ The current working branch is `wip/mila-browser-final-qa`. Do not merge until th
 - Default card dimensions are 112dp high × 128dp wide. Height and width remain profile-scoped, persisted, clamped to the supported UI range, and migrated without replacing explicit saved height choices.
 
 ### Profiles and tools
+- The product limit is exactly **50 total profiles: Personal + 49 additional profiles**. The controller enforces this before creation, the Add control disables at 50, and restore normalization keeps one permanent Personal/default profile, removes duplicate IDs and caps the active list at 50.
 - Website behavior preferences (search provider, JavaScript, third-party cookies, popups, images and text zoom) use profile-qualified storage keys.
 - Profile-specific toolbar/tab appearance is applied when switching profiles.
 - Safe Browsing remains app-wide as a baseline security control.
