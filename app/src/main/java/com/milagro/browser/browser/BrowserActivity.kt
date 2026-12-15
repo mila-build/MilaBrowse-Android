@@ -57,9 +57,11 @@ private fun ComponentActivity.installLegacyWebViewImeFocusScroll(browser: Browse
     ) return
 
     val decor = window.decorView
-    var lastOcclusionPx = -1
+    var lastAppliedOcclusionPx = 0
+    var pendingOcclusionPx = 0
+    var imeAnimationRunning = false
 
-    fun applyImeInsets(insets: WindowInsetsCompat) {
+    fun measureImeInsets(insets: WindowInsetsCompat) {
         val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
         val imeBottomPx = if (imeVisible) {
             insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
@@ -69,19 +71,25 @@ private fun ComponentActivity.installLegacyWebViewImeFocusScroll(browser: Browse
         // The browser root already sits above the navigation bar. Only the
         // additional WebView/IME overlap must be removed from page-visible space.
         val navigationBottomPx = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-        val webViewOcclusionPx = (imeBottomPx - navigationBottomPx).coerceAtLeast(0)
-        if (webViewOcclusionPx != lastOcclusionPx) {
-            lastOcclusionPx = webViewOcclusionPx
-            android.util.Log.d("MilaBrowseIme", "IME_FOCUS_SCROLL occlusionPx=$webViewOcclusionPx")
-            browser.updateLegacyImeOcclusion(webViewOcclusionPx)
-        }
+        pendingOcclusionPx = (imeBottomPx - navigationBottomPx).coerceAtLeast(0)
+    }
+
+    fun applyPendingImeOcclusion() {
+        if (pendingOcclusionPx == lastAppliedOcclusionPx) return
+        lastAppliedOcclusionPx = pendingOcclusionPx
+        android.util.Log.d("MilaBrowseIme", "IME_FOCUS_SCROLL occlusionPx=$pendingOcclusionPx")
+        browser.updateLegacyImeOcclusion(pendingOcclusionPx)
     }
 
     ViewCompat.setOnApplyWindowInsetsListener(decor) { _, insets ->
-        applyImeInsets(insets)
+        measureImeInsets(insets)
+        // With animated keyboards, wait until the final geometry so one focused
+        // control scroll is applied per open/close transition. Non-animated IMEs
+        // apply directly from the inset listener.
+        if (!imeAnimationRunning) applyPendingImeOcclusion()
         // Pass the original insets down so WebView can continue receiving system
-        // notifications. Pre-M139 providers ignore ime(); the native focus-scroll
-        // fallback above uses its measured overlap instead.
+        // notifications. Pre-M139 providers ignore ime(); our focus-scroll fallback
+        // uses its measured overlap instead.
         insets
     }
     ViewCompat.setWindowInsetsAnimationCallback(
@@ -89,12 +97,27 @@ private fun ComponentActivity.installLegacyWebViewImeFocusScroll(browser: Browse
         object : WindowInsetsAnimationCompat.Callback(
             WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE
         ) {
+            override fun onPrepare(animation: WindowInsetsAnimationCompat) {
+                if (animation.typeMask and WindowInsetsCompat.Type.ime() != 0) {
+                    imeAnimationRunning = true
+                }
+            }
+
             override fun onProgress(
                 insets: WindowInsetsCompat,
                 runningAnimations: MutableList<WindowInsetsAnimationCompat>
             ): WindowInsetsCompat {
-                applyImeInsets(insets)
+                // Track changing keyboard bounds without executing page JavaScript
+                // on every animation frame.
+                measureImeInsets(insets)
                 return insets
+            }
+
+            override fun onEnd(animation: WindowInsetsAnimationCompat) {
+                if (animation.typeMask and WindowInsetsCompat.Type.ime() != 0) {
+                    imeAnimationRunning = false
+                    applyPendingImeOcclusion()
+                }
             }
         }
     )
