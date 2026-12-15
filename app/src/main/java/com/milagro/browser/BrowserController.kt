@@ -64,7 +64,7 @@ class BrowserController(
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
     private val webViewProviderVersionName = WebView.getCurrentWebViewPackage()?.versionName
-    val webViewImeInsetsMode: WebViewImeInsetsMode =
+    internal val webViewImeInsetsMode: WebViewImeInsetsMode =
         resolveWebViewImeInsetsMode(webViewProviderVersionName)
     // Regular profiles share Android DownloadManager. Private Mode never enqueues
     // into this system queue; it has an in-memory session queue and private cache.
