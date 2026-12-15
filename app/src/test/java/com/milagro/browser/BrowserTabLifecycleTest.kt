@@ -19,7 +19,6 @@ class BrowserTabLifecycleTest {
     fun alreadyLiveInactiveTabKeepsItsWebViewAcrossTabSwitches() {
         assertTrue(shouldCreateWebViewForTab(hasExistingView = true, isSelected = false))
     }
-}
 
     @Test
     fun onlyInactiveRegularTabsWithSavedStateRestoreAfterRendererLoss() {
