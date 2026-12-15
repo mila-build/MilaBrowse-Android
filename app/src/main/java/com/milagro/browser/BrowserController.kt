@@ -63,6 +63,9 @@ class BrowserController(
     private val openFilePicker: (Intent) -> Unit = {}
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
+    private val webViewProviderVersionName = WebView.getCurrentWebViewPackage()?.versionName
+    val webViewImeInsetsMode: WebViewImeInsetsMode =
+        resolveWebViewImeInsetsMode(webViewProviderVersionName)
     // Regular profiles share Android DownloadManager. Private Mode never enqueues
     // into this system queue; it has an in-memory session queue and private cache.
     private val downloadManager: DownloadManager by lazy {
@@ -227,6 +230,12 @@ class BrowserController(
 
     init {
         profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            Log.d(
+                "MilaBrowseIme",
+                "WEBVIEW_IME_POLICY provider=${webViewProviderVersionName ?: "unknown"} mode=$webViewImeInsetsMode"
+            )
+        }
         if (privateMode) {
             // Presentation preferences are shared with regular browsing; only website
             // data, history, tabs and scripts remain isolated in the private process.
@@ -312,10 +321,17 @@ class BrowserController(
                     return
                 }
             }
-            if (!tabNavigationStateStore.save(tabId, state) &&
-                (activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-            ) {
-                Log.w("MilaBrowseNavigation", "State not persisted for tab=$tabId; URL restore remains available.")
+            val saved = tabNavigationStateStore.save(tabId, state)
+            val history = runCatching { view.copyBackForwardList() }.getOrNull()
+            logNavigationState(
+                "SAVE_STATE tab=$tabId saved=$saved bytes=${android.os.Parcel.obtain().let { parcel -> "n/a".also { parcel.recycle() } }} " +
+                    "entries=${history?.size ?: -1} current=${history?.currentIndex ?: -1} " +
+                    "back=${view.canGoBack()} forward=${view.canGoForward()}"
+            )
+            if (!saved) {
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    Log.w("MilaBrowseNavigation", "State not persisted for tab=$tabId; URL restore remains available.")
+                }
             }
         } catch (error: Throwable) {
             tabNavigationStateStore.delete(tabId)
@@ -327,22 +343,36 @@ class BrowserController(
 
     private fun restoreTabNavigationState(tabId: String, view: WebView): Boolean {
         if (privateMode) return false
-        val state = tabNavigationStateStore.load(tabId) ?: return false
+        val state = tabNavigationStateStore.load(tabId) ?: run {
+            logNavigationState("RESTORE_STATE tab=$tabId restored=false reason=no_saved_state")
+            return false
+        }
         return try {
             val restoredList = view.restoreState(state)
-            if (restoredList == null || restoredList.currentItem == null) {
+            val restored = restoredList != null && restoredList.currentItem != null
+            if (!restored) {
                 tabNavigationStateStore.delete(tabId)
-                false
             } else {
                 restoredNavigationStateTabIds.add(tabId)
-                true
             }
+            val history = restoredList ?: view.copyBackForwardList()
+            logNavigationState(
+                "RESTORE_STATE tab=$tabId restored=$restored entries=${history.size} " +
+                    "current=${history.currentIndex} back=${view.canGoBack()} forward=${view.canGoForward()}"
+            )
+            restored
         } catch (error: Throwable) {
             tabNavigationStateStore.delete(tabId)
             if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                 Log.w("MilaBrowseNavigation", "State restore failed for tab=$tabId; URL restore remains available.", error)
             }
             false
+        }
+    }
+
+    private fun logNavigationState(message: String) {
+        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            Log.d("MilaBrowseNavigation", message)
         }
     }
 
