@@ -21,6 +21,9 @@ class WebViewImeFocusScrollTest {
         assertTrue(script.contains("input:not([type=hidden]), textarea, select"))
         assertTrue(script.contains("window.scrollBy(0, delta)"))
         assertTrue(script.contains("scrollContainer.scrollTop += delta"))
+        assertTrue(script.contains("position === \"fixed\" || position === \"sticky\""))
+        assertTrue(script.contains("translate3d(0, -"))
+        assertTrue(script.contains("window.__milaImeFocusLiftElement"))
         assertTrue(!script.contains("window.innerHeight ="))
         assertTrue(!script.contains("document.documentElement.style.height"))
     }
