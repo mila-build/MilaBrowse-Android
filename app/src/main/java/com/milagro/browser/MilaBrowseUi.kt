@@ -798,7 +798,7 @@ private fun SettingsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader("Settings", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             SectionTitle("Search")
@@ -844,7 +844,7 @@ private fun CustomizationsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader("Customizations", "") { controller.returnFromCustomizations() }
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             SectionTitle("Appearance")
