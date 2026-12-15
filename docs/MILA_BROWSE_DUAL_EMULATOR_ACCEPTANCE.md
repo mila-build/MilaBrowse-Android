@@ -30,6 +30,10 @@ WebView feature availability is provider-version dependent, not guaranteed solel
 | Lifecycle | WebView state saved on stop, restored on process restart, renderer failure handled without reusing a dead WebView |
 | Visual regression | Screenshots are captured at start page, tab grid, profile sheet, Customizations, settings, page with keyboard and page after keyboard dismissal |
 
+## Latest test correction
+
+The tab-height test now accepts a changed profile value anywhere in the supported 96–208dp range. The previous check wrongly required 200–208dp even though its swipe ended at about 80% of screen width (~188dp).
+
 ## Observed evidence to date
 
 - The source Gradle build, lint and JVM tests have passed on multiple earlier candidates.
@@ -40,7 +44,7 @@ WebView feature availability is provider-version dependent, not guaranteed solel
 ## Final run tracking
 
 - Pull request: [#26](https://github.com/mila-build/MilaBrowse-Android/pull/26) (draft)
-- Final-source independent device run: https://github.com/mila-build/MilaBrowse-Android/actions/runs/49539035405
+- Final-source independent device run: https://github.com/mila-build/MilaBrowse-Android/actions/runs/49540036151
 - PR validation run: https://github.com/mila-build/MilaBrowse-Android/actions/runs/49535224718
 
 **Current result:** pending at time of this document update. Do not mark the rebuild accepted until both API 31 and API 36 jobs have completed successfully for the latest candidate.
