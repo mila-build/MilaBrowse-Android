@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
+// Final acceptance snapshot includes independent duplicate-tab debounce state for each profile.
 class ProfileBrowsingPreferencesTest {
     @Test
     fun browsingPreferenceKeysAreNamespacedByProfile() {
