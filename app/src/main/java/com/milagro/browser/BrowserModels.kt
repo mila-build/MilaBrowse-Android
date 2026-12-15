@@ -216,6 +216,7 @@ internal fun normalizeToolbarCornerRadiusDp(value: Int): Int = value.coerceIn(20
 internal fun toolbarSettingsAccessAvailable(tabCounterVisible: Boolean, moreToolsVisible: Boolean): Boolean =
     tabCounterVisible || moreToolsVisible
 
+// Smaller first-run tab cards; each regular profile persists its own selected dimensions.
 internal const val DEFAULT_TAB_PREVIEW_HEIGHT_DP = 112
 internal const val DEFAULT_TAB_PREVIEW_WIDTH_DP = 128
 
