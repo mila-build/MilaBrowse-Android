@@ -1174,7 +1174,34 @@ sleep 1
 # but newer providers may omit its HTML id from resource-id. Its class is unique
 # on this page, so use the native accessibility class across API levels.
 dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
-tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
+
+# This fixture intentionally places its rich composer below a tall spacer.
+# Scroll the actual WebView content until Chromium exposes the focused editable
+# as a native accessibility node; never tap a nonexistent/off-screen field.
+keyboard_composer_selector=""
+for attempt in $(seq 1 6); do
+  if grep -Fq 'class="android.widget.EditText"' "$OUT/keyboard-editor.xml"; then
+    keyboard_composer_selector="class"
+    break
+  fi
+  if grep -Fq 'content-desc="Message composer"' "$OUT/keyboard-editor.xml"; then
+    keyboard_composer_selector="desc"
+    break
+  fi
+  adb_swipe_with_retry "$((display_width / 2))" "$((display_height * 9 / 10))" "$((display_width / 2))" "$((display_height * 3 / 10))"
+  sleep 0.5
+  dump_ui /sdcard/mila-keyboard-editor-scroll.xml "$OUT/keyboard-editor.xml"
+done
+if [[ -z "$keyboard_composer_selector" ]]; then
+  echo "The WebView did not expose the Message composer after scrolling to the bottom of the keyboard fixture."
+  grep -E 'text=|content-desc=|class=' "$OUT/keyboard-editor.xml" | tail -n 80 || true
+  exit 1
+fi
+if [[ "$keyboard_composer_selector" == "class" ]]; then
+  tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
+else
+  tap_node "$OUT/keyboard-editor.xml" desc "Message composer"
+fi
 wait_for_keyboard_visible 6500 2>&1 | tee "$OUT/keyboard-composer-focus.txt"
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
