@@ -82,6 +82,11 @@ jobs:
           grep -Fq 'imeMode == WebViewImeInsetsMode.LEGACY_WINDOW_PAN' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'controller.webViewImeInsetsMode == WebViewImeInsetsMode.NATIVE_VISUAL_VIEWPORT' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
           grep -Fq 'WEBVIEW_IME_POLICY' app/src/main/java/com/milagro/browser/BrowserController.kt
+          # The focused webpage editor and a real page-context node must be above
+          # the actual Android IME window, not merely inside the unoccluded layout viewport.
+          grep -Fq 'assert_focused_editor_above_keyboard' tools/rebuild-v1-smoke-test.sh
+          grep -Fq 'dumpsys window windows' tools/rebuild-v1-smoke-test.sh
+          grep -Fq 'The focused webpage editor is obscured by the keyboard' tools/rebuild-v1-smoke-test.sh
           test -s app/src/test/java/com/milagro/browser/WebViewImeInsetsTest.kt
           # The Activity dispatcher owns fallback routing; it must delegate to the
           # controller's single live-WebView history decision, never cached tab flags.
