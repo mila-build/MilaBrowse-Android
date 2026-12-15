@@ -1095,13 +1095,10 @@ tap_node "$OUT/search-toolbar-warm.xml" desc "Address bar"
 press_system_back
 sleep 1
 
-# Exercise an in-page rich composer (contenteditable), not just Mila's own
-# address editor. The long fixture reproduces the input/IME path used by ChatGPT.
-start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/keyboard-editor.html' >/dev/null
-wait_for_ui_text "Keyboard editor fixture" "keyboard-editor-ready"
-# Record the existing tab count before touching the composer. Some pages create
-# unexpected blank popup windows during focus changes; that must not create a
-# second empty tab or replace the page containing the editor.
+# Record the existing tab count before loading the in-page rich composer.
+# Opening and dismissing a modal sheet after a page loads can make some WebView
+# providers temporarily collapse off-screen HTML accessibility nodes. Count first
+# so the composer test itself does not depend on that provider-specific tree reset.
 open_profile_menu "keyboard-before"
 keyboard_tabs_before="$(grep -o 'content-desc="Close tab"' "$OUT/keyboard-before-profile-menu.xml" | wc -l)"
 if (( keyboard_tabs_before < 1 )); then
@@ -1110,12 +1107,28 @@ if (( keyboard_tabs_before < 1 )); then
 fi
 press_system_back
 sleep 1
-# The local rich composer is already visible at the page's bottom on load.
-# WebView exposes this focused editable as android.widget.EditText on Android 9+
-# but newer providers may omit its HTML id from resource-id. Its class is unique
-# on this page, so use the native accessibility class across API levels.
-dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
-tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
+
+# Exercise an in-page rich composer (contenteditable), not just Mila's own
+# address editor. The long fixture reproduces the input/IME path used by ChatGPT.
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/keyboard-editor.html' >/dev/null
+wait_for_ui_text "Keyboard editor fixture" "keyboard-editor-ready"
+# HTML id is the stable WebView accessibility identity. Do not assume Chromium
+# maps a contenteditable element to android.widget.EditText on every provider.
+composer_node_ready=false
+for attempt in $(seq 1 20); do
+  dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
+  if grep -Fq 'resource-id="composer"' "$OUT/keyboard-editor.xml"; then
+    composer_node_ready=true
+    break
+  fi
+  sleep 0.5
+done
+if [[ "$composer_node_ready" != true ]]; then
+  echo "WebView did not expose the rich composer by its stable HTML id."
+  cat "$OUT/keyboard-editor.xml"
+  exit 1
+fi
+tap_node "$OUT/keyboard-editor.xml" id "composer"
 wait_for_keyboard_visible 6500 2>&1 | tee "$OUT/keyboard-composer-focus.txt"
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
