@@ -182,6 +182,10 @@ data class MilaPalette(
 
 internal fun normalizePageTextSize(value: Int): Int = value.coerceIn(80, 150)
 
+internal fun normalizeToolbarHeightDp(value: Int): Int = value.coerceIn(56, 84)
+
+internal fun normalizeToolbarCornerRadiusDp(value: Int): Int = value.coerceIn(20, 48)
+
 internal fun normalizeTabPreviewHeightDp(value: Int): Int = value.coerceIn(112, 240)
 
 internal fun tabDisplayTitle(tab: BrowserTab): String {
