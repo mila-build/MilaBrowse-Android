@@ -41,11 +41,13 @@ The current working branch is `wip/mila-browser-final-qa`. Do not merge until th
 - Secondary profile WebView data is only enabled when the installed provider reports Jetpack WebKit `MULTI_PROFILE`. Unsupported providers must fail closed; never silently reuse Personal cookies/storage.
 - Private Mode uses a separate process and requires complete browsing-data deletion support before creating its first WebView.
 
-### Keyboard and webpage input
-- Android owns the software keyboard and InputConnection. Mila does not render a custom keyboard, inject keyboard JavaScript, call `showSoftInput()` manually or clear webpage focus in response to viewport changes.
-- WebView M139+ consumes native IME insets and resizes the page visual viewport while keeping the page layout viewport independent. Mila therefore does not apply a second Compose IME resize for those providers.
-- Older or unknown WebView providers do not expose that visual-viewport behavior. For those providers Mila applies the IME inset once to the WebView container as a compatibility resize. The provider milestone is read from `WebView.getCurrentWebViewPackage()`; unknown versions fail back to the conservative legacy path.
-- Acceptance verifies the platform IME is visible and accepts input in both Mila's address editor and a real webpage `contenteditable` field. It checks the page viewport and scroll after keyboard dismissal. It does not impose a 1–100ms keyboard-startup target or substitute a browser-owned keyboard.
+### Keyboard overlay and webpage input
+- Android owns the software keyboard and InputConnection. Mila does not render a custom keyboard, inject keyboard JavaScript, call `showSoftInput()` manually, clear webpage focus on viewport changes, or apply a Compose IME bottom inset to the page.
+- The soft-input strategy is selected from the installed WebView provider version before the browser UI is created:
+  - **M139+:** the Activity uses `adjustNothing`; the WebView receives native `ime()` insets and adjusts only the visual viewport. The page's CSS layout viewport remains unchanged, so responsive layout and fixed elements do not reflow as though the whole page were made shorter.
+  - **Pre-M139 or unknown provider:** the Activity uses `adjustPan`. Android pans the window just enough to keep the focused webpage editor visible, without resizing the WebView or its page layout viewport. This avoids the legacy full-page shrink; using `adjustNothing` alone is insufficient because old WebViews cannot interpret keyboard occlusion and can leave the focused field hidden.
+- The manifest defaults to `adjustPan`; the Activity selects `adjustNothing` only for providers with native visual-viewport IME support. The selected WebView and Android window policies are logged and asserted in emulator acceptance.
+- Acceptance opens the native IME in both the address editor and a real webpage `contenteditable` field, enters text, captures the page with the keyboard visible, asserts that the layout viewport did not shrink while the field was focused, and checks a five-minute stability window after dismissal. It does not claim a 1–100ms physical keyboard-startup target without device timing evidence.
 
 ### Settings, Customizations and toolbar
 - General Settings owns app behavior and security controls.
