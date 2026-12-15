@@ -862,11 +862,12 @@ fi
 tap_node "$OUT/customizations-menu.xml" desc "Customizations"
 wait_for_ui_text "Toolbar size" "customizations-screen"
 dump_ui "/data/local/tmp/mila-customizations-screen.xml" "$OUT/customizations-screen.xml"
+# This initial snapshot captures the first viewport only. Tab preview sizing
+# controls live lower in the same scrollable screen and are asserted below after
+# deliberately scrolling them into view.
 grep -Fq 'text="Customizations"' "$OUT/customizations-screen.xml"
 grep -Fq 'Toolbar size' "$OUT/customizations-screen.xml"
 grep -Fq 'Dynamic palette' "$OUT/customizations-screen.xml"
-grep -Fq 'Tab preview height' "$OUT/customizations-screen.xml"
-grep -Fq 'Tab preview width' "$OUT/customizations-screen.xml"
 grep -Fq 'Accent strength' "$OUT/customizations-screen.xml"
 if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/customizations-screen.xml"; then
   echo "Search/privacy/website behavior settings leaked into Customizations."
@@ -1360,7 +1361,7 @@ print("QAProfile Accent Strength remains Strong and independent from Personal.")
 PY
 fi
 
-for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Toolbar height" "Toolbar corner radius" "Toolbar gradient" "Tab preview height" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
+for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Toolbar height" "Toolbar corner radius" "Toolbar gradient" "Tab preview height" "Tab preview width" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
   customizations_found=false
   for attempt in 1 2 3 4 5 6 7; do
     dump_ui "/data/local/tmp/mila-customizations-visible.xml" "$OUT/customizations-visible.xml"
