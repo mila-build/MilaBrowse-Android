@@ -105,6 +105,7 @@ class BrowserController(
     var activeProfileId by mutableStateOf("personal")
         private set
     var screen by mutableStateOf(MilaScreen.BROWSER)
+    private var customizationsReturnScreen = MilaScreen.BROWSER
     var sheet by mutableStateOf(MilaSheet.NONE)
     var settingChoiceTitle by mutableStateOf("")
     var settingChoiceCurrent by mutableStateOf("")
@@ -304,8 +305,15 @@ class BrowserController(
         if (privateMode) downloads.toList() else appWideDownloads(downloads)
 
     fun navigateToScreen(target: MilaScreen) {
+        if (target == MilaScreen.CUSTOMIZATIONS) {
+            customizationsReturnScreen = screen
+        }
         screen = target
         if (target == MilaScreen.DOWNLOADS && !privateMode) refreshDownloadsFromSystem()
+    }
+
+    fun returnFromCustomizations() {
+        screen = customizationsReturnScreen
     }
 
     fun openSiteInformation() {
@@ -812,7 +820,11 @@ class BrowserController(
                 true
             }
             BrowserBackAction.RETURN_TO_BROWSER -> {
-                screen = MilaScreen.BROWSER
+                screen = if (screen == MilaScreen.CUSTOMIZATIONS) {
+                    customizationsReturnScreen
+                } else {
+                    MilaScreen.BROWSER
+                }
                 true
             }
             BrowserBackAction.NAVIGATE_WEB_BACK -> goBack()
