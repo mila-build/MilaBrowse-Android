@@ -76,6 +76,12 @@ class ProfilePaletteTest {
     }
 
     @Test
+    fun firstRunTabPreviewCardsAreSmallerThanLegacyDefaults() {
+        assertTrue(DEFAULT_TAB_PREVIEW_HEIGHT_DP < 128)
+        assertTrue(DEFAULT_TAB_PREVIEW_WIDTH_DP < 148)
+    }
+
+    @Test
     fun tabCardsUsePageTitlesAndFallBackToHostNames() {
         val blank = BrowserTab("blank", "personal", "personal", "about:blank", "old title")
         val titled = BrowserTab("title", "personal", "personal", "https://example.com/", "Example Domain")
