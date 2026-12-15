@@ -357,6 +357,11 @@ private fun BrowserScreen(controller: BrowserController) {
             Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                // Android 15+ enforces edge-to-edge. Apply the system's IME
+                // inset only to the WebView viewport so the page shrinks above
+                // the native keyboard; this is layout geometry, not a keyboard
+                // overlay or an app-owned input controller.
+                .windowInsetsPadding(WindowInsets.ime)
                 .background(MaterialTheme.colorScheme.background)
         ) {
             AndroidView(
