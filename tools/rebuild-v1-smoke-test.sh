@@ -258,6 +258,21 @@ wait_for_keyboard_visible() {
   return 1
 }
 
+wait_for_keyboard_hidden() {
+  local state=""
+  for attempt in $(seq 1 80); do
+    state="$(adb shell dumpsys input_method 2>/dev/null || true)"
+    if ! grep -Eiq 'mInputShown=true|mInputViewShown=true|isInputViewShown=true' <<< "$state"; then
+      echo "Native Android IME is hidden."
+      return 0
+    fi
+    sleep 0.1
+  done
+  printf '%s\n' "$state" > "$OUT/input-method-state-after-hide.txt"
+  echo "The Android system IME remained visible after the dismissal gesture."
+  return 1
+}
+
 assert_not_black_screen() {
   local image="$1" label="$2"
   python3 - "$image" "$label" <<'PY'
@@ -1298,10 +1313,20 @@ else
   adb shell input tap "$composer_x" "$composer_y"
 fi
 wait_for_keyboard_visible 2>&1 | tee "$OUT/keyboard-composer-focus.txt"
-wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
+wait_for_ui_text "COMPOSER_IN_VIEWPORT_LAYOUT_STABLE" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
-wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
+wait_for_ui_text "COMPOSER_TEXT_ACCEPTED_LAYOUT_STABLE" "web-composer-input"
+if grep -Fq 'COMPOSER_LAYOUT_VIEWPORT_SHRANK' "$OUT/web-composer-input.xml"; then
+  echo "The webpage layout viewport shrank while the Android keyboard was visible."
+  exit 1
+fi
+adb shell screencap -p /sdcard/mila-keyboard-ime-overlay.png
+adb pull /sdcard/mila-keyboard-ime-overlay.png "$OUT/keyboard-ime-overlay.png" >/dev/null
+assert_not_black_screen "$OUT/keyboard-ime-overlay.png" "WebView page with the keyboard overlaying it"
 press_system_back
+wait_for_keyboard_hidden
+dump_ui /sdcard/mila-keyboard-after-back.xml "$OUT/keyboard-after-back.xml"
+tap_node "$OUT/keyboard-after-back.xml" text "Finish input session"
 wait_for_ui_text "COMPOSER_IME_CLOSED_STABLE" "web-composer-ime-dismissed"
 
 # Keep the same page foregrounded for five minutes after the native IME closes.
@@ -2421,8 +2446,8 @@ fi
   echo "- Search and keyboard submission loaded visible local WebView HTML content: passed"
   echo "- The focused WebView contenteditable composer remained in the visible viewport with the software keyboard open: passed"
   echo "- The WebView contenteditable composer accepted typed text with the software keyboard open: passed"
-  echo "- Closing the IME restored the WebView visual viewport to its original height: passed"
-  echo "- The WebView visual viewport and page surface remained stable for five minutes after IME dismissal; no delayed stale keyboard-sized layout: passed"
+  echo "- The keyboard overlay did not shrink the webpage layout viewport while editing: passed"
+  echo "- The WebView visual/layout viewports remained stable for five minutes after IME dismissal: passed"
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
   echo "- Native Android IME opened for the browser address editor and reopened after dismissal: passed"
   echo "- Native Android IME opened for the webpage contenteditable composer and accepted typed input: passed"
