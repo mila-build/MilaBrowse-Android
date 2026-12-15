@@ -257,7 +257,6 @@ wait_for_keyboard_visible() {
   echo "The Android system IME did not become visible for the focused input."
   return 1
 }
-}
 
 assert_not_black_screen() {
   local image="$1" label="$2"
