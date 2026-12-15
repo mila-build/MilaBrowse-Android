@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -273,7 +272,6 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.systemBars)
-                    .windowInsetsPadding(WindowInsets.ime)
             ) {
                 BrowserScreen(controller)
                 if (controller.screen != MilaScreen.BROWSER) {
@@ -437,7 +435,7 @@ private fun AddressToolbar(controller: BrowserController) {
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
     val queryState = rememberTextFieldState(initialText = tab.url.takeUnless { it == "about:blank" }.orEmpty())
     val addressFocusRequester = remember { FocusRequester() }
-    val toolbarShape = RoundedCornerShape(36.dp)
+    val toolbarShape = RoundedCornerShape(controller.toolbarCornerRadiusDp.dp)
     val selectedGradient = milaGradients.getOrNull(controller.toolbarGradientIndex)
     val toolbarBrush = selectedGradient?.let {
         Brush.horizontalGradient(listOf(Color(it.startColor.toInt()), Color(it.endColor.toInt())))
@@ -455,7 +453,7 @@ private fun AddressToolbar(controller: BrowserController) {
         if (editingAddress) addressFocusRequester.requestFocus()
     }
 
-    val toolbarHeight = if (controller.toolbarDensity == "Compact") 64.dp else 72.dp
+    val toolbarHeight = controller.toolbarHeightDp.dp
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -591,101 +589,6 @@ private fun AddressToolbar(controller: BrowserController) {
                 Icon(Icons.Default.MoreVert, contentDescription = "More tools", modifier = Modifier.size(25.dp))
             }
         }
-    }
-}
-
-@Composable
-private fun ProfileSwitcherButton(controller: BrowserController) {
-    val accent = controller.activeProfile?.accent?.let { Color(it) }
-        ?: MaterialTheme.colorScheme.primary
-    IconButton(
-        onClick = controller::openProfiles,
-        modifier = Modifier.size(48.dp)
-    ) {
-        Icon(
-            if (controller.privateMode) Icons.Default.VisibilityOff else Icons.Default.Person,
-            contentDescription = "Profiles",
-            tint = if (controller.privateMode) MaterialTheme.colorScheme.primary else accent
-        )
-    }
-}
-
-@Composable
-private fun SearchField(
-    resetKey: String,
-    onSubmit: (String) -> Unit,
-    placeholder: String,
-    modifier: Modifier = Modifier
-) {
-    val textState = rememberTextFieldState()
-    val submitSearch = {
-        val query = textState.text.toString()
-        if (query.isNotBlank()) onSubmit(query)
-    }
-    LaunchedEffect(resetKey) { textState.clearText() }
-    Surface(
-        modifier = modifier.height(56.dp),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 2.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary)
-            BasicTextField(
-                state = textState,
-                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                // This field is the browser omnibox: keep URL-like input literal.
-                // URI input prevents the system IME from autocorrecting host/path text
-                // (for example, splitting "privatestorage" into separate words).
-                keyboardOptions = KeyboardOptions(
-                    autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Search
-                ),
-                onKeyboardAction = { submitSearch() },
-                decorator = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (textState.text.isEmpty()) Text(placeholder, color = MilaMuted, fontSize = 14.sp)
-                        innerTextField()
-                    }
-                }
-            )
-            IconButton(
-                onClick = { submitSearch() }
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = "Go",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape, modifier = Modifier.size(46.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            }
-        }
-        Spacer(Modifier.height(5.dp))
-        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground)
     }
 }
 
@@ -1001,6 +904,28 @@ private fun CustomizationsScreen(controller: BrowserController) {
                 controller.toolbarDensity,
                 listOf("Compact", "Comfortable")
             ) { controller.updateToolbarDensity(it) }
+            Text(
+                "Toolbar height · ${controller.toolbarHeightDp} dp",
+                fontSize = 12.sp,
+                color = MilaMuted
+            )
+            androidx.compose.material3.Slider(
+                value = controller.toolbarHeightDp.toFloat(),
+                onValueChange = { controller.updateToolbarHeightDp(it.toInt()) },
+                valueRange = 56f..84f,
+                modifier = Modifier.semantics { contentDescription = "Toolbar height" }
+            )
+            Text(
+                "Toolbar corner radius · ${controller.toolbarCornerRadiusDp} dp",
+                fontSize = 12.sp,
+                color = MilaMuted
+            )
+            androidx.compose.material3.Slider(
+                value = controller.toolbarCornerRadiusDp.toFloat(),
+                onValueChange = { controller.updateToolbarCornerRadiusDp(it.toInt()) },
+                valueRange = 20f..48f,
+                modifier = Modifier.semantics { contentDescription = "Toolbar corner radius" }
+            )
             Text("Toolbar gradient", fontSize = 12.sp, color = MilaMuted)
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
@@ -1392,6 +1317,12 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                     }
                 }
             }
+            item(key = "tool-scripts") {
+                ToolIconAction("User scripts", Icons.Default.Code) {
+                    controller.sheet = MilaSheet.NONE
+                    controller.navigateToScreen(MilaScreen.SCRIPTS)
+                }
+            }
             item(key = "section-application", span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     "Application",
@@ -1405,12 +1336,6 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                 ToolIconAction("Downloads", Icons.Default.Download) {
                     controller.sheet = MilaSheet.NONE
                     controller.navigateToScreen(MilaScreen.DOWNLOADS)
-                }
-            }
-            item(key = "tool-scripts") {
-                ToolIconAction("User scripts", Icons.Default.Code) {
-                    controller.sheet = MilaSheet.NONE
-                    controller.navigateToScreen(MilaScreen.SCRIPTS)
                 }
             }
             if (controller.privateMode) {
