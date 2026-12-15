@@ -64,20 +64,32 @@ internal class TabNavigationStateStore(
     fun load(tabId: String): Bundle? {
         val source = fileFor(tabId) ?: return null
         val backup = File(directory, "${source.name}.backup")
-        // Recover the previous file if the process died after moving it aside
-        // but before the new temporary file could be promoted.
-        if (!source.exists() && backup.isFile && backup.length() in 1..maxBytes.toLong()) {
-            runCatching { backup.renameTo(source) }
+
+        readBundle(source)?.let { return it }
+
+        // Recover the previous valid file if the process died during replacement
+        // or if a partially written primary cannot be unmarshalled.
+        val recovered = readBundle(backup)
+        if (recovered != null) {
+            source.delete()
+            backup.renameTo(source)
+            return recovered
         }
-        if (!source.isFile || source.length() !in 1..maxBytes.toLong()) return null
-        val bytes = runCatching { source.readBytes() }.getOrNull() ?: return null
+
+        source.delete()
+        backup.delete()
+        return null
+    }
+
+    private fun readBundle(file: File): Bundle? {
+        if (!file.isFile || file.length() !in 1..maxBytes.toLong()) return null
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
         val parcel = Parcel.obtain()
         return try {
             parcel.unmarshall(bytes, 0, bytes.size)
             parcel.setDataPosition(0)
             parcel.readBundle(TabNavigationStateStore::class.java.classLoader)
         } catch (_: Throwable) {
-            source.delete()
             null
         } finally {
             parcel.recycle()
@@ -90,8 +102,12 @@ internal class TabNavigationStateStore(
 
     fun deleteExcept(validTabIds: Set<String>) {
         directory.listFiles()?.forEach { file ->
-            val tabId = file.name.removeSuffix(".bundle").removeSuffix(".backup")
-            val navigationFile = file.name.endsWith(".bundle") || file.name.endsWith(".bundle.backup")
+            val tabId = when {
+                file.name.endsWith(".bundle.backup") -> file.name.removeSuffix(".bundle.backup")
+                file.name.endsWith(".bundle") -> file.name.removeSuffix(".bundle")
+                else -> ""
+            }
+            val navigationFile = tabId.isNotEmpty()
             if (navigationFile && tabId !in validTabIds) file.delete()
             if (file.name.endsWith(".tmp")) file.delete()
         }
