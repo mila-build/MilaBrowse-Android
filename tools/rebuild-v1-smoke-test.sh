@@ -935,6 +935,7 @@ if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/customizations-sc
   exit 1
 fi
 press_system_back
+assert_browser_activity "Back from Customizations"
 wait_for_ui_text "Search or type URL" "home-after-customizations"
 
 # Reopen the shared tools sheet and scroll its grid until the exact
@@ -994,11 +995,18 @@ if grep -Eq 'Toolbar size|Dynamic palette|Accent strength|Tab previews' "$OUT/se
   exit 1
 fi
 press_system_back
+assert_browser_activity "Back from Settings"
 wait_for_ui_text "Search or type URL" "home-after-settings"
 
 # System Back from More Tools returns to Profiles; a second Back closes the hub.
-open_tabs_from_toolbar "tools-back-navigation"
+open_more_menu "tools-back-navigation"
+wait_for_ui_text "Back to profiles" "tools-back-navigation-open"
+assert_browser_activity "More tools sheet"
 press_system_back
+wait_for_ui_text "Back to profiles" "profiles-after-tools-back"
+assert_browser_activity "Back from More tools to Profiles"
+press_system_back
+assert_browser_activity "Back from Profiles to Browser"
 wait_for_ui_text "Search or type URL" "home-after-browser-tools"
 
 echo "[4/10] Verify keyboard, search submission and persisted page navigation"
