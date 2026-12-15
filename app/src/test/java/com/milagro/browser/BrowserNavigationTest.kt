@@ -3,6 +3,7 @@ package com.milagro.browser
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+// The same source snapshot is used by the API 31 and API 36 IME-ready acceptance run.
 class BrowserNavigationTest {
     @Test
     fun emptyHistoryDoesNotExposeEitherDirection() {
