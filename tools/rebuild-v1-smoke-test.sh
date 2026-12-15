@@ -247,7 +247,7 @@ wait_for_keyboard_visible() {
   # This is an input-readiness barrier, not a keyboard latency target.
   for attempt in $(seq 1 80); do
     state="$(adb shell dumpsys input_method 2>/dev/null || true)"
-    if grep -Eiq 'mInputShown=true|mInputViewShown=true|isInputViewShown=true' <<< "$state"; then
+    if grep -Eq '^[[:space:]]*mInputShown=true([[:space:]]|$)' <<< "$state"; then
       echo "Native Android IME is visible and ready for input."
       return 0
     fi
@@ -262,7 +262,8 @@ wait_for_keyboard_hidden() {
   local state=""
   for attempt in $(seq 1 80); do
     state="$(adb shell dumpsys input_method 2>/dev/null || true)"
-    if ! grep -Eiq 'mInputShown=true|mInputViewShown=true|isInputViewShown=true' <<< "$state"; then
+    if grep -Eq '^[[:space:]]*mInputShown=false([[:space:]]|$)' <<< "$state" &&
+       grep -Eq '^[[:space:]]*mImeWindowVis=0([[:space:]]|$)' <<< "$state"; then
       echo "Native Android IME is hidden."
       return 0
     fi
@@ -1361,7 +1362,7 @@ wait_for_keyboard_visible 2>&1 | tee "$OUT/keyboard-composer-focus.txt"
 wait_for_ui_text "COMPOSER_IN_VIEWPORT_LAYOUT_STABLE" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED_LAYOUT_STABLE" "web-composer-input"
-if grep -Fq 'COMPOSER_LAYOUT_VIEWPORT_SHRANK' "$OUT/web-composer-input.xml"; then
+if grep -Fq 'COMPOSER_LAYOUT_VIEWPORT_SHRANK' "$OUT/wait-web-composer-input.xml"; then
   echo "The webpage layout viewport shrank while the Android keyboard was visible."
   exit 1
 fi
