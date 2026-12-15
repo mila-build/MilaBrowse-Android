@@ -508,10 +508,10 @@ private fun AddressToolbar(controller: BrowserController) {
                         width = strokeWidth,
                         cap = androidx.compose.ui.graphics.StrokeCap.Butt
                     )
-                    drawArc(Color(0xFFEA4335), 220f, 90f, false, topLeft, arcSize, ring)
-                    drawArc(Color(0xFFFBBC05), 130f, 90f, false, topLeft, arcSize, ring)
-                    drawArc(Color(0xFF34A853), 40f, 90f, false, topLeft, arcSize, ring)
-                    drawArc(Color(0xFF4285F4), -50f, 90f, false, topLeft, arcSize, ring)
+                    drawArc(Color(0xFFEA4335), 220f, 90f, false, topLeft, arcSize, style = ring)
+                    drawArc(Color(0xFFFBBC05), 130f, 90f, false, topLeft, arcSize, style = ring)
+                    drawArc(Color(0xFF34A853), 40f, 90f, false, topLeft, arcSize, style = ring)
+                    drawArc(Color(0xFF4285F4), -50f, 90f, false, topLeft, arcSize, style = ring)
                     drawLine(
                         Color(0xFF4285F4),
                         start = androidx.compose.ui.geometry.Offset(size.width * 0.50f, size.height * 0.50f),
