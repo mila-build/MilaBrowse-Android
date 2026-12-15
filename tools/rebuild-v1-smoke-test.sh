@@ -371,7 +371,7 @@ tap_node() {
 node_inside_safe_tap_area() {
   local xml="$1" mode="$2" value="$3"
   local density_px margin_px safe_bottom
-  density_px="$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\\r')"
+  density_px="$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\r')"
   margin_px="$(python3 - "$density_px" <<'PY'
 import sys
 density=float(sys.argv[1]) if len(sys.argv)>1 and sys.argv[1] else 160.0
@@ -386,7 +386,7 @@ mode,value,safe_bottom=sys.argv[2],sys.argv[3],int(sys.argv[4])
 key={"desc":"content-desc","text":"text","id":"resource-id"}[mode]
 for node in root.iter("node"):
     if node.attrib.get(key)==value and node.attrib.get("clickable")=="true":
-        bounds=list(map(int,re.findall(r"-?\\d+",node.attrib.get("bounds",""))))
+        bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
         if len(bounds)==4 and bounds[1]>=0 and bounds[3]<=safe_bottom:
             print(f"Safe tap target: {value} bounds={bounds} safeBottom={safe_bottom}")
             raise SystemExit(0)
