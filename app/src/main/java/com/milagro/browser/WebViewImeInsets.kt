@@ -9,8 +9,8 @@ package com.milagro.browser
  * focused HTML editor visible above the floating keyboard.
  */
 internal enum class WebViewImeInsetsMode {
-    /** Legacy providers: pan the window to reveal focus; never resize the page. */
-    LEGACY_WINDOW_PAN,
+    /** Legacy providers: use native IME occlusion to scroll focused page content; never resize. */
+    LEGACY_IME_FOCUS_SCROLL,
 
     /** M139+: WebView consumes IME insets and adjusts its visual viewport only. */
     NATIVE_VISUAL_VIEWPORT
@@ -20,18 +20,18 @@ internal const val WEBVIEW_IME_VISUAL_VIEWPORT_MILESTONE = 139
 
 /**
  * Select the installed provider's viewport capability. Unknown versions use
- * window pan rather than resize or an unhelpful no-adjustment fallback.
+ * native focused-control scrolling rather than resize or an unhelpful no-adjustment fallback.
  */
 internal fun resolveWebViewImeInsetsMode(versionName: String?): WebViewImeInsetsMode {
     val majorVersion = versionName
         ?.trim()
         ?.substringBefore('.')
         ?.toIntOrNull()
-        ?: return WebViewImeInsetsMode.LEGACY_WINDOW_PAN
+        ?: return WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL
 
     return if (majorVersion >= WEBVIEW_IME_VISUAL_VIEWPORT_MILESTONE) {
         WebViewImeInsetsMode.NATIVE_VISUAL_VIEWPORT
     } else {
-        WebViewImeInsetsMode.LEGACY_WINDOW_PAN
+        WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL
     }
 }
