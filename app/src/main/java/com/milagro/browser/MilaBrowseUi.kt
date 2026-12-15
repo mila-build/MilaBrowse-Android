@@ -1606,7 +1606,7 @@ private fun ProfilesSheet(controller: BrowserController) {
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                if (controller.privateMode) "Private" else "Profiles",
+                if (controller.privateMode) "Private" else "Profiles ${controller.profiles.size}/${MAX_BROWSER_PROFILES}",
                 modifier = Modifier.weight(1f),
                 fontSize = 21.sp,
                 fontWeight = FontWeight.SemiBold
@@ -1617,9 +1617,18 @@ private fun ProfilesSheet(controller: BrowserController) {
                     onClick = { activeProfile?.let(controller::openProfileEditor) }
                 ) { Icon(Icons.Default.Edit, "Edit profile") }
                 IconButton(
-                    enabled = controller.profileIsolationAvailable,
+                    enabled = controller.profileIsolationAvailable && canCreateProfile(controller.profiles.size),
                     onClick = { controller.openProfileEditor() }
-                ) { Icon(Icons.Default.Add, "Add profile") }
+                ) {
+                    Icon(
+                        Icons.Default.Add,
+                        if (canCreateProfile(controller.profiles.size)) {
+                            "Add profile (${controller.profiles.size} of ${MAX_BROWSER_PROFILES})"
+                        } else {
+                            "Profile limit reached (${MAX_BROWSER_PROFILES} total)"
+                        }
+                    )
+                }
                 IconButton(
                     enabled = activeProfile != null && activeProfile.let {
                         canDeleteProfile(it, controller.profiles.size)
