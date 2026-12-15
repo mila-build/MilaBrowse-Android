@@ -68,13 +68,16 @@ jobs:
             echo "App-owned keyboard, blur or IME viewport overrides remain."
             exit 1
           fi
-          grep -q 'android:windowSoftInputMode="adjustNothing"' app/src/main/AndroidManifest.xml
+          grep -q 'android:windowSoftInputMode="adjustPan"' app/src/main/AndroidManifest.xml
           test "$(grep -F 'windowInsetsPadding(WindowInsets.ime)' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt | wc -l)" -eq 0
           # M139+ WebView resizes only the visual viewport. Older/unknown providers
-          # keep the AndroidView full-size and let the keyboard overlay page content.
+          # use Android window pan (never resize) to keep the focused field visible.
           grep -Fq 'WebView.getCurrentWebViewPackage()?.versionName' app/src/main/java/com/milagro/browser/BrowserController.kt
           grep -Fq 'resolveWebViewImeInsetsMode(webViewProviderVersionName)' app/src/main/java/com/milagro/browser/BrowserController.kt
-          grep -Fq 'LEGACY_OVERLAY' app/src/main/java/com/milagro/browser/WebViewImeInsets.kt
+          grep -Fq 'LEGACY_WINDOW_PAN' app/src/main/java/com/milagro/browser/WebViewImeInsets.kt
+          grep -Fq 'SOFT_INPUT_ADJUST_PAN' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'SOFT_INPUT_ADJUST_NOTHING' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'window.setSoftInputMode(softInputAdjustment)' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'WEBVIEW_IME_POLICY' app/src/main/java/com/milagro/browser/BrowserController.kt
           test -s app/src/test/java/com/milagro/browser/WebViewImeInsetsTest.kt
           # The Activity dispatcher owns fallback routing; it must delegate to the
