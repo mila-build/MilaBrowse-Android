@@ -555,7 +555,9 @@ open_private_mode_from_personal() {
       private_action_visible=true
       break
     fi
-    adb_swipe_with_retry "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))"
+    # Keep both ends of the gesture inside the open bottom sheet so that
+    # the swipe scrolls the LazyVerticalGrid instead of dismissing the sheet.
+    adb_swipe_with_retry "$((display_width / 2))" "$((display_height * 86 / 100))" "$((display_width / 2))" "$((display_height * 56 / 100))"
     sleep 0.5
     dump_ui "/data/local/tmp/mila-personal-tools-private-scroll.xml" "$tools_xml"
   done
