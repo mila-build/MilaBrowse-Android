@@ -79,6 +79,8 @@ jobs:
           grep -Fq 'SOFT_INPUT_ADJUST_NOTHING' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'window.setSoftInputMode(softInputAdjustment)' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'WINDOW_IME_POLICY' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'imeMode == WebViewImeInsetsMode.LEGACY_WINDOW_PAN' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'controller.webViewImeInsetsMode == WebViewImeInsetsMode.NATIVE_VISUAL_VIEWPORT' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
           grep -Fq 'WEBVIEW_IME_POLICY' app/src/main/java/com/milagro/browser/BrowserController.kt
           test -s app/src/test/java/com/milagro/browser/WebViewImeInsetsTest.kt
           # The Activity dispatcher owns fallback routing; it must delegate to the
