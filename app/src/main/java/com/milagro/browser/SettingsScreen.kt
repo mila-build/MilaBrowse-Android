@@ -112,7 +112,7 @@ private fun SettingsGeneralContent(
             controller,
             "Search engine",
             controller.searchEngine,
-            listOf("Google", "Bing", "DuckDuckGo", "Brave")
+            listOf("Google", "Bing", "DuckDuckGo", "Brave", "Yahoo")
         ) { controller.updateSearchEngine(it) }
 
         SectionTitle("Application-wide protection")

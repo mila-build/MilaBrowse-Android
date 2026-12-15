@@ -54,6 +54,7 @@ class ProfileBrowsingPreferencesTest {
     fun unsupportedSearchEngineValuesFallBackSafely() {
         assertEquals("Google", normalizeBrowserSearchEngine("unknown"))
         assertEquals("DuckDuckGo", normalizeBrowserSearchEngine("DuckDuckGo"))
+        assertEquals("Yahoo", normalizeBrowserSearchEngine("Yahoo"))
     }
 
     @Test

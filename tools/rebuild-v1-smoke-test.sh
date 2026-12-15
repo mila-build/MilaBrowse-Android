@@ -242,16 +242,30 @@ wait_for_google_signin_content() {
 }
 
 wait_for_keyboard_visible() {
+  local input_started_ms="${1:-}"
   local state=""
   # Wait for the system IME window itself, not only Android's show-request flag.
-  # This is an input-readiness barrier, not a keyboard latency target.
+  # When a tap timestamp is supplied, record host-observed tap-to-visible time.
+  # This includes ADB dispatch/round-trip and polling overhead; it is diagnostic,
+  # not a device-only latency measurement or a hard acceptance threshold.
   for attempt in $(seq 1 80); do
     state="$(adb shell dumpsys input_method 2>/dev/null || true)"
     if grep -Eq '(^|[[:space:]])mInputShown=true([[:space:]]|$)' <<< "$state"; then
-      echo "Native Android IME is visible and ready for input."
+      if [[ "$input_started_ms" =~ ^[0-9]+$ ]]; then
+        local visible_at_ms elapsed_ms
+        visible_at_ms="$(date +%s%3N)"
+        elapsed_ms="$((visible_at_ms - input_started_ms))"
+        printf '%s\n' "$elapsed_ms" >> "$OUT/keyboard-latency-ms.txt"
+        echo "Native Android IME visible after ${elapsed_ms} ms (host-measured tap-to-visible, including ADB/polling overhead)."
+        if (( elapsed_ms > 100 )); then
+          echo "Observed host-measured IME visibility exceeded the 100 ms target; inspect timing evidence before attributing delay to the app."
+        fi
+      else
+        echo "Native Android IME is visible and ready for input."
+      fi
       return 0
     fi
-    sleep 0.1
+    sleep 0.05
   done
   printf '%s\n' "$state" > "$OUT/input-method-state.txt"
   echo "The Android system IME did not become visible for the focused input."
@@ -1406,13 +1420,15 @@ fi
 # initial activation and after the keyboard is dismissed and reopened. No
 # artificial response-time threshold is imposed.
 dump_ui "/sdcard/mila-search-toolbar-ready.xml" "$OUT/search-toolbar-ready.xml"
+keyboard_address_init_started_ms="$(date +%s%3N)"
 tap_node "$OUT/search-toolbar-ready.xml" desc "Address bar"
-wait_for_keyboard_visible 2>&1 | tee "$OUT/keyboard-address-editor-init.txt"
+wait_for_keyboard_visible "$keyboard_address_init_started_ms" 2>&1 | tee "$OUT/keyboard-address-editor-init.txt"
 press_system_back
 sleep 1
 dump_ui "/sdcard/mila-search-toolbar-warm.xml" "$OUT/search-toolbar-warm.xml"
+keyboard_address_warm_started_ms="$(date +%s%3N)"
 tap_node "$OUT/search-toolbar-warm.xml" desc "Address bar"
-wait_for_keyboard_visible 2>&1 | tee "$OUT/keyboard-address-editor-warm.txt"
+wait_for_keyboard_visible "$keyboard_address_warm_started_ms" 2>&1 | tee "$OUT/keyboard-address-editor-warm.txt"
 press_system_back
 sleep 1
 
@@ -1466,6 +1482,7 @@ if [[ -z "$keyboard_composer_selector" ]]; then
   adb pull /sdcard/mila-keyboard-editor-before-coordinate-tap.png "$OUT/keyboard-editor-before-coordinate-tap.png" >/dev/null
   keyboard_composer_selector="coordinate"
 fi
+keyboard_composer_started_ms="$(date +%s%3N)"
 if [[ "$keyboard_composer_selector" == "class" ]]; then
   tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
 elif [[ "$keyboard_composer_selector" == "desc" ]]; then
@@ -1476,7 +1493,7 @@ else
   echo "Tapping contenteditable composer at screen coordinates ($composer_x,$composer_y)."
   adb shell input tap "$composer_x" "$composer_y"
 fi
-wait_for_keyboard_visible 2>&1 | tee "$OUT/keyboard-composer-focus.txt"
+wait_for_keyboard_visible "$keyboard_composer_started_ms" 2>&1 | tee "$OUT/keyboard-composer-focus.txt"
 wait_for_ui_text "COMPOSER_IN_VIEWPORT_LAYOUT_STABLE" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED_LAYOUT_STABLE" "web-composer-input"
