@@ -135,6 +135,14 @@ class BrowserController(
         private set
     var toolbarGradientIndex by mutableStateOf(-1)
         private set
+    var showToolbarHomeButton by mutableStateOf(true)
+        private set
+    var showToolbarSearchEngineControl by mutableStateOf(true)
+        private set
+    var showToolbarTabCounter by mutableStateOf(true)
+        private set
+    var showToolbarMoreTools by mutableStateOf(true)
+        private set
     private var legacyVisualSettingsProfileId = "personal"
     var websiteJavaScriptEnabled by mutableStateOf(true)
     var safeBrowsingEnabled by mutableStateOf(true)
@@ -812,6 +820,10 @@ class BrowserController(
             .remove("toolbarHeightDp:$id")
             .remove("toolbarCornerRadiusDp:$id")
             .remove("accentStrength:$id")
+            .remove("toolbarHomeButtonVisible:$id")
+            .remove("toolbarSearchEngineControlVisible:$id")
+            .remove("toolbarTabCounterVisible:$id")
+            .remove("toolbarMoreToolsVisible:$id")
             .remove(profileScopedPreferenceKey("searchEngine", id))
             .remove(profileScopedPreferenceKey("websiteJavaScriptEnabled", id))
             .remove(profileScopedPreferenceKey("thirdPartyCookiesEnabled", id))
@@ -2430,6 +2442,10 @@ class BrowserController(
         }
         toolbarGradientIndex = prefs.getInt("toolbarGradientIndex:$profileId", -1)
             .takeIf { it in -1 until milaGradients.size } ?: -1
+        showToolbarHomeButton = prefs.getBoolean("toolbarHomeButtonVisible:$profileId", true)
+        showToolbarSearchEngineControl = prefs.getBoolean("toolbarSearchEngineControlVisible:$profileId", true)
+        showToolbarTabCounter = prefs.getBoolean("toolbarTabCounterVisible:$profileId", true)
+        showToolbarMoreTools = prefs.getBoolean("toolbarMoreToolsVisible:$profileId", true)
 
         // The old globals are retained only until the initial profile has been
         // migrated; no new profile ever inherits them.
@@ -2725,6 +2741,26 @@ class BrowserController(
         if (!privateMode) persistSetting("toolbarGradientIndex:$activeProfileId", toolbarGradientIndex)
     }
 
+    fun updateToolbarHomeButtonVisible(value: Boolean) {
+        showToolbarHomeButton = value
+        if (!privateMode) persistSetting("toolbarHomeButtonVisible:$activeProfileId", value)
+    }
+
+    fun updateToolbarSearchEngineControlVisible(value: Boolean) {
+        showToolbarSearchEngineControl = value
+        if (!privateMode) persistSetting("toolbarSearchEngineControlVisible:$activeProfileId", value)
+    }
+
+    fun updateToolbarTabCounterVisible(value: Boolean) {
+        showToolbarTabCounter = value
+        if (!privateMode) persistSetting("toolbarTabCounterVisible:$activeProfileId", value)
+    }
+
+    fun updateToolbarMoreToolsVisible(value: Boolean) {
+        showToolbarMoreTools = value
+        if (!privateMode) persistSetting("toolbarMoreToolsVisible:$activeProfileId", value)
+    }
+
     fun updateSearchEngine(value: String) {
         searchEngine = normalizeBrowserSearchEngine(value)
         persistSetting(profileScopedPreferenceKey("searchEngine", activeProfileId), searchEngine)
@@ -2743,11 +2779,19 @@ class BrowserController(
         toolbarHeightDp = 64
         toolbarCornerRadiusDp = 36
         toolbarGradientIndex = -1
+        showToolbarHomeButton = true
+        showToolbarSearchEngineControl = true
+        showToolbarTabCounter = true
+        showToolbarMoreTools = true
         if (!privateMode) {
             persistSetting("toolbarDensity:$activeProfileId", "Compact")
             persistSetting("toolbarHeightDp:$activeProfileId", 64)
             persistSetting("toolbarCornerRadiusDp:$activeProfileId", 36)
             persistSetting("toolbarGradientIndex:$activeProfileId", -1)
+            persistSetting("toolbarHomeButtonVisible:$activeProfileId", true)
+            persistSetting("toolbarSearchEngineControlVisible:$activeProfileId", true)
+            persistSetting("toolbarTabCounterVisible:$activeProfileId", true)
+            persistSetting("toolbarMoreToolsVisible:$activeProfileId", true)
         }
     }
 

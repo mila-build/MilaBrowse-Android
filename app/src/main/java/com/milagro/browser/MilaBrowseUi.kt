@@ -509,11 +509,13 @@ private fun AddressToolbar(controller: BrowserController) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            IconButton(
-                onClick = { editingAddress = false; controller.goHome() },
-                modifier = Modifier.size(44.dp)
-            ) {
-                Icon(Icons.Outlined.Home, contentDescription = "Home", modifier = Modifier.size(23.dp))
+            if (controller.showToolbarHomeButton) {
+                IconButton(
+                    onClick = { editingAddress = false; controller.goHome() },
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(Icons.Outlined.Home, contentDescription = "Home", modifier = Modifier.size(23.dp))
+                }
             }
 
             Row(
@@ -532,29 +534,32 @@ private fun AddressToolbar(controller: BrowserController) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Canvas(Modifier.size(21.dp)) {
-                    val strokeWidth = size.minDimension * 0.22f
-                    val inset = strokeWidth / 2f
-                    val arcSize = androidx.compose.ui.geometry.Size(
-                        size.width - strokeWidth,
-                        size.height - strokeWidth
-                    )
-                    val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
-                    val ring = androidx.compose.ui.graphics.drawscope.Stroke(
-                        width = strokeWidth,
-                        cap = androidx.compose.ui.graphics.StrokeCap.Butt
-                    )
-                    drawArc(Color(0xFFEA4335), 220f, 90f, false, topLeft, arcSize, style = ring)
-                    drawArc(Color(0xFFFBBC05), 130f, 90f, false, topLeft, arcSize, style = ring)
-                    drawArc(Color(0xFF34A853), 40f, 90f, false, topLeft, arcSize, style = ring)
-                    drawArc(Color(0xFF4285F4), -50f, 90f, false, topLeft, arcSize, style = ring)
-                    drawLine(
-                        Color(0xFF4285F4),
-                        start = androidx.compose.ui.geometry.Offset(size.width * 0.50f, size.height * 0.50f),
-                        end = androidx.compose.ui.geometry.Offset(size.width - inset * 0.15f, size.height * 0.50f),
-                        strokeWidth = strokeWidth,
-                        cap = androidx.compose.ui.graphics.StrokeCap.Butt
-                    )
+                if (controller.showToolbarSearchEngineControl) {
+                    Canvas(Modifier.size(21.dp)) {
+                        val strokeWidth = size.minDimension * 0.22f
+                        val inset = strokeWidth / 2f
+                        val arcSize = androidx.compose.ui.geometry.Size(
+                            size.width - strokeWidth,
+                            size.height - strokeWidth
+                        )
+                        val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                        val ring = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = strokeWidth,
+                            cap = androidx.compose.ui.graphics.StrokeCap.Butt
+                        )
+                        drawArc(Color(0xFFEA4335), 220f, 90f, false, topLeft, arcSize, style = ring)
+                        drawArc(Color(0xFFFBBC05), 130f, 90f, false, topLeft, arcSize, style = ring)
+                        drawArc(Color(0xFF34A853), 40f, 90f, false, topLeft, arcSize, style = ring)
+                        drawArc(Color(0xFF4285F4), -50f, 90f, false, topLeft, arcSize, style = ring)
+                        drawLine(
+                            Color(0xFF4285F4),
+                            start = androidx.compose.ui.geometry.Offset(size.width * 0.50f, size.height * 0.50f),
+                            end = androidx.compose.ui.geometry.Offset(size.width - inset * 0.15f, size.height * 0.50f),
+                            strokeWidth = strokeWidth,
+                            cap = androidx.compose.ui.graphics.StrokeCap.Butt
+                        )
+                    }
+    
                 }
                 if (editingAddress) {
                     BasicTextField(
@@ -605,53 +610,59 @@ private fun AddressToolbar(controller: BrowserController) {
                     )
                 }
 
-                IconButton(
-                    onClick = {
-                        controller.openSettingChoice(
-                            "Search engine",
-                            controller.searchEngine,
-                            listOf("Google", "Bing", "DuckDuckGo", "Brave", "Yahoo"),
-                            controller::updateSearchEngine
-                        )
-                    },
-                    modifier = Modifier.size(28.dp)
-                        .semantics { contentDescription = "Choose search engine" }
-                ) {
-                    Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp))
+                if (controller.showToolbarSearchEngineControl) {
+                    IconButton(
+                        onClick = {
+                            controller.openSettingChoice(
+                                "Search engine",
+                                controller.searchEngine,
+                                listOf("Google", "Bing", "DuckDuckGo", "Brave", "Yahoo"),
+                                controller::updateSearchEngine
+                            )
+                        },
+                        modifier = Modifier.size(28.dp)
+                            .semantics { contentDescription = "Choose search engine" }
+                    ) {
+                        Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clickable { controller.openProfiles() }
-                    .semantics { contentDescription = "Profiles" },
-                contentAlignment = Alignment.Center
-            ) {
+            if (controller.showToolbarTabCounter) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
-                        .border(
-                            1.5.dp,
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
-                            RoundedCornerShape(7.dp)
-                        ),
+                        .size(42.dp)
+                        .clickable { controller.openProfiles() }
+                        .semantics { contentDescription = "Profiles" },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        controller.tabsForCurrentProfile().size.toString(),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .border(
+                                1.5.dp,
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                                RoundedCornerShape(7.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            controller.tabsForCurrentProfile().size.toString(),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
 
-            IconButton(
-                onClick = controller::openBrowserMenu,
-                modifier = Modifier.size(40.dp)
-            ) {
-                Icon(Icons.Default.MoreVert, contentDescription = "More tools", modifier = Modifier.size(21.dp))
+            if (controller.showToolbarMoreTools) {
+                IconButton(
+                    onClick = controller::openBrowserMenu,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "More tools", modifier = Modifier.size(21.dp))
+                }
             }
         }
     }
@@ -1048,6 +1059,12 @@ private fun CustomizationsScreen(controller: BrowserController) {
                 }
             }
             SettingAction("Restore toolbar defaults", null, Icons.Default.Refresh, onClick = controller::restoreToolbarDefaults)
+
+            SectionTitle("Toolbar items")
+            SettingSwitch("Home button", null, controller.showToolbarHomeButton, controller::updateToolbarHomeButtonVisible)
+            SettingSwitch("Search engine control", null, controller.showToolbarSearchEngineControl, controller::updateToolbarSearchEngineControlVisible)
+            SettingSwitch("Tab counter", null, controller.showToolbarTabCounter, controller::updateToolbarTabCounterVisible)
+            SettingSwitch("More tools", null, controller.showToolbarMoreTools, controller::updateToolbarMoreToolsVisible)
 
             SectionTitle("Profile tab layout")
             Text(
