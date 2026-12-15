@@ -1,4 +1,5 @@
 name: Mila Browse rebuild validation (Android 12 and 16)
+# Acceptance runs are tied to a single coherent branch snapshot across both OS versions.
 
 on:
   push:
