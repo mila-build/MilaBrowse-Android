@@ -29,6 +29,7 @@ import androidx.core.content.FileProvider
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -63,12 +64,19 @@ class BrowserController(
     private val openFilePicker: (Intent) -> Unit = {}
 ) {
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
+    private val webViewProviderVersionName = WebView.getCurrentWebViewPackage()?.versionName
+    internal val webViewImeInsetsMode: WebViewImeInsetsMode =
+        resolveWebViewImeInsetsMode(webViewProviderVersionName)
     // Regular profiles share Android DownloadManager. Private Mode never enqueues
     // into this system queue; it has an in-memory session queue and private cache.
     private val downloadManager: DownloadManager by lazy {
         activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     }
     private val webViews = LinkedHashMap<String, WebView>()
+    private val tabNavigationStateStore = TabNavigationStateStore(
+        File(activity.filesDir, "tab-navigation-state")
+    )
+    private val restoredNavigationStateTabIds = mutableSetOf<String>()
     // Remember the selected tab independently for every profile so switching away
     // and back restores the same live WebView instead of choosing or reloading a tab.
     private val activeTabIdsByProfile = mutableMapOf<String, String>()
@@ -95,6 +103,18 @@ class BrowserController(
 
     val profiles = mutableStateListOf<BrowserProfile>()
     val tabs = mutableStateListOf<BrowserTab>()
+
+    /**
+     * Compose-observable signal for WebView history, which lives outside the
+     * snapshot system. A restored tab can have identical persisted metadata,
+     * so updateTab() may correctly skip a write even though canGoBack changed.
+     */
+    var navigationStateRevision by mutableIntStateOf(0)
+        private set
+
+    private fun publishNavigationStateChange() {
+        navigationStateRevision++
+    }
     val bookmarks = mutableStateListOf<MilaBookmark>()
     val history = mutableStateListOf<MilaHistoryItem>()
     val scripts = mutableStateListOf<MilaUserScript>()
@@ -105,6 +125,7 @@ class BrowserController(
     var activeProfileId by mutableStateOf("personal")
         private set
     var screen by mutableStateOf(MilaScreen.BROWSER)
+    private var customizationsReturnScreen = MilaScreen.BROWSER
     var sheet by mutableStateOf(MilaSheet.NONE)
     var settingChoiceTitle by mutableStateOf("")
     var settingChoiceCurrent by mutableStateOf("")
@@ -116,11 +137,29 @@ class BrowserController(
     var showTabPreviews by mutableStateOf(true)
     var confirmCloseTabs by mutableStateOf(true)
     var accentStrength by mutableStateOf("Strong")
+        private set
     var paletteIndex by mutableStateOf(0)
     var toolbarDensity by mutableStateOf("Compact")
-    var toolbarShowBack by mutableStateOf(true)
-    var toolbarShowPageIcon by mutableStateOf(true)
-    var toolbarShowReload by mutableStateOf(true)
+        private set
+    var toolbarHeightDp by mutableStateOf(64)
+        private set
+    var toolbarCornerRadiusDp by mutableStateOf(36)
+        private set
+    var tabPreviewHeightDp by mutableStateOf(DEFAULT_TAB_PREVIEW_HEIGHT_DP)
+        private set
+    var tabPreviewWidthDp by mutableStateOf(DEFAULT_TAB_PREVIEW_WIDTH_DP)
+        private set
+    var toolbarGradientIndex by mutableStateOf(-1)
+        private set
+    var showToolbarHomeButton by mutableStateOf(true)
+        private set
+    var showToolbarSearchEngineControl by mutableStateOf(true)
+        private set
+    var showToolbarTabCounter by mutableStateOf(true)
+        private set
+    var showToolbarMoreTools by mutableStateOf(true)
+        private set
+    private var legacyVisualSettingsProfileId = "personal"
     var websiteJavaScriptEnabled by mutableStateOf(true)
     var safeBrowsingEnabled by mutableStateOf(true)
     var thirdPartyCookiesEnabled by mutableStateOf(true)
@@ -176,8 +215,56 @@ class BrowserController(
     val currentWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
 
+    /**
+     * Legacy WebView providers do not shrink their visual viewport for the IME.
+     * Feed the measured keyboard overlap into a focus-only scroll assist. The
+     * WebView's Android bounds and CSS layout viewport remain unchanged.
+     */
+    internal fun updateLegacyImeOcclusion(imeOcclusionPx: Int) {
+        if (webViewImeInsetsMode != WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL) return
+        val view = currentWebView ?: return
+        val script = WebViewImeFocusScroll.scriptFor(imeOcclusionPx)
+        view.evaluateJavascript(script, null)
+    }
+
+    /** True only while the browser has an app-owned Back destination. */
+    val shouldInterceptBack: Boolean
+        get() = resolveBrowserBackAction(
+            sheet = sheet,
+            screen = screen,
+            scriptEditorOpen = isScriptEditorOpen,
+            privateMode = privateMode,
+            pageCanGoBack = currentWebView?.canGoBack() == true
+        ) != BrowserBackAction.SYSTEM_BACK
+
+    private val navigationController by lazy {
+        BrowserNavigationController { tabId, sourceView, snapshot ->
+            if (webViews[tabId] !== sourceView || tabs.none { it.id == tabId }) {
+                return@BrowserNavigationController
+            }
+            // WebView.BackForwardList is not Compose state. Publish even when
+            // the BrowserTab data is unchanged so Back/Forward controls and the
+            // Activity dispatcher observe history transitions after restoration.
+            publishNavigationStateChange()
+            updateTab(tabId) { tab ->
+                tab.copy(
+                    url = snapshot.url?.takeIf { it.isNotBlank() } ?: tab.url,
+                    title = snapshot.title?.takeIf { it.isNotBlank() } ?: tab.title,
+                    canGoBack = snapshot.canGoBack,
+                    canGoForward = snapshot.canGoForward
+                )
+            }
+        }
+    }
+
     init {
         profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            Log.d(
+                "MilaBrowseIme",
+                "WEBVIEW_IME_POLICY provider=${webViewProviderVersionName ?: "unknown"} mode=$webViewImeInsetsMode"
+            )
+        }
         if (privateMode) {
             // Presentation preferences are shared with regular browsing; only website
             // data, history, tabs and scripts remain isolated in the private process.
@@ -194,6 +281,14 @@ class BrowserController(
             deletePendingProfileStores()
             loadProfiles()
             loadTabs()
+            // Private BrowserActivity has a session-only WebView set. It must
+            // never sweep the persistent navigation snapshots owned by the
+            // regular BrowserActivity when its own controller is constructed.
+            if (!privateMode) {
+                tabNavigationStateStore.deleteExcept(
+                    tabs.filterNot { it.isPrivate }.map { it.id }.toSet()
+                )
+            }
             cleanupOrphanedTabPreviews()
             loadCollections()
             if (profiles.none { it.id == "personal" || it.isDefault }) {
@@ -223,16 +318,106 @@ class BrowserController(
             }
             activeTab?.let { activeTabIdsByProfile[it.profileId] = it.id }
         }
+        loadProfileBrowsingPreferences(activeProfileId)
+        loadProfileVisualSettings(activeProfileId)
     }
 
     fun onActivityResumed() {
         activityResumed = true
     }
 
+    private fun saveAllTabNavigationStates() {
+        if (privateMode) return
+        webViews.toList().forEach { (tabId, view) ->
+            saveTabNavigationState(tabId, view)
+        }
+    }
+
+    private fun saveTabNavigationState(tabId: String, view: WebView) {
+        if (privateMode || tabs.none { it.id == tabId && !it.isPrivate }) return
+        val state = android.os.Bundle()
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.SAVE_STATE)) {
+                WebViewCompat.saveState(
+                    view,
+                    state,
+                    TabNavigationStateStore.DEFAULT_MAX_BYTES,
+                    true
+                )
+            } else {
+                if (view.saveState(state) == null) {
+                    tabNavigationStateStore.delete(tabId)
+                    return
+                }
+            }
+            val saved = tabNavigationStateStore.save(tabId, state)
+            val history = runCatching { view.copyBackForwardList() }.getOrNull()
+            logNavigationState(
+                "SAVE_STATE tab=$tabId saved=$saved entries=${history?.size ?: -1} " +
+                    "current=${history?.currentIndex ?: -1} back=${view.canGoBack()} " +
+                    "forward=${view.canGoForward()}"
+            )
+            if (!saved) {
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    Log.w("MilaBrowseNavigation", "State not persisted for tab=$tabId; URL restore remains available.")
+                }
+            }
+        } catch (error: Throwable) {
+            tabNavigationStateStore.delete(tabId)
+            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                Log.w("MilaBrowseNavigation", "State save failed for tab=$tabId; URL restore remains available.", error)
+            }
+        }
+    }
+
+    private fun restoreTabNavigationState(tabId: String, view: WebView): Boolean {
+        if (privateMode) return false
+        val state = tabNavigationStateStore.load(tabId) ?: run {
+            logNavigationState("RESTORE_STATE tab=$tabId restored=false reason=no_saved_state")
+            return false
+        }
+        return try {
+            val restoredList = view.restoreState(state)
+            val restored = restoredList != null && restoredList.currentItem != null
+            if (!restored) {
+                tabNavigationStateStore.delete(tabId)
+            } else {
+                restoredNavigationStateTabIds.add(tabId)
+            }
+            val history = restoredList ?: view.copyBackForwardList()
+            logNavigationState(
+                "RESTORE_STATE tab=$tabId restored=$restored entries=${history.size} " +
+                    "current=${history.currentIndex} back=${view.canGoBack()} forward=${view.canGoForward()}"
+            )
+            restored
+        } catch (error: Throwable) {
+            tabNavigationStateStore.delete(tabId)
+            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                Log.w("MilaBrowseNavigation", "State restore failed for tab=$tabId; URL restore remains available.", error)
+            }
+            false
+        }
+    }
+
+    private fun logNavigationState(message: String) {
+        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            Log.d("MilaBrowseNavigation", message)
+        }
+    }
+
     fun onActivityPaused() {
         activityResumed = false
+        // Pause can be temporary (dialogs, permission prompts or multi-window).
+        // Keep it lightweight; persist WebView history once the Activity stops.
         cancelPendingPreviewCaptures()
         logPreviewLifecycle("ACTIVITY_PAUSED")
+    }
+
+    fun onActivityStopped() {
+        // onStop runs after the Activity is no longer visible. Keep the bounded
+        // per-tab WebView state out of Activity savedInstanceState/Binder.
+        saveAllTabNavigationStates()
+        logPreviewLifecycle("ACTIVITY_STOPPED")
     }
 
     fun onActivityWindowFocusChanged(hasFocus: Boolean) {
@@ -290,8 +475,15 @@ class BrowserController(
         if (privateMode) downloads.toList() else appWideDownloads(downloads)
 
     fun navigateToScreen(target: MilaScreen) {
+        if (target == MilaScreen.CUSTOMIZATIONS) {
+            customizationsReturnScreen = screen
+        }
         screen = target
         if (target == MilaScreen.DOWNLOADS && !privateMode) refreshDownloadsFromSystem()
+    }
+
+    fun returnFromCustomizations() {
+        screen = customizationsReturnScreen
     }
 
     fun openSiteInformation() {
@@ -401,6 +593,15 @@ class BrowserController(
         GeolocationPermissions.getInstance().clearAll()
     }
 
+    private val lastUserNewTabActionAtMsByProfile = mutableMapOf<String, Long>()
+
+    fun createTabFromUserAction(profileId: String = activeProfileId) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!shouldAcceptNewTabAction(lastUserNewTabActionAtMsByProfile, profileId, now)) return
+        lastUserNewTabActionAtMsByProfile[profileId] = now
+        createTab(profileId = profileId)
+    }
+
     fun createTab(url: String = "about:blank", profileId: String = activeProfileId) {
         if (!privateMode) {
             val targetProfile = profiles.firstOrNull { it.id == profileId } ?: return
@@ -409,8 +610,14 @@ class BrowserController(
                 return
             }
         }
+        val selectedProfileId = if (privateMode) "private" else profileId
+        if (!privateMode && activeProfileId != selectedProfileId) {
+            activeProfileId = selectedProfileId
+            loadProfileBrowsingPreferences(selectedProfileId)
+            loadProfileVisualSettings(selectedProfileId)
+        }
         createTabInternal(
-            if (privateMode) "private" else profileId,
+            selectedProfileId,
             url,
             privateMode,
             if (privateMode) "private" else webNameFor(profileId)
@@ -420,6 +627,9 @@ class BrowserController(
     }
 
     private fun createTabInternal(profileId: String, url: String, isPrivate: Boolean, webName: String) {
+        // Creating a second tab makes the current WebView a background renderer.
+        // Save its live history first so OS renderer reclamation is recoverable.
+        if (activeTabId.isNotBlank()) snapshotTabBeforeLeaving(activeTabId)
         val tab = BrowserTab(
             id = UUID.randomUUID().toString(),
             profileId = profileId,
@@ -433,8 +643,34 @@ class BrowserController(
         activeTabIdsByProfile[profileId] = tab.id
     }
 
+    /**
+     * Flush the outgoing tab's current history before it becomes a background tab.
+     * This gives the browser a recoverable navigation snapshot if Android later
+     * reclaims that tab's Chromium renderer while the tab is invisible.
+     */
+    private fun snapshotTabBeforeLeaving(tabId: String) {
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        val view = webViews[tabId] ?: return
+        val liveUrl = view.url?.takeIf { it.isNotBlank() }
+        val liveTitle = view.title?.takeIf { it.isNotBlank() }
+        if (liveUrl != null || liveTitle != null) {
+            updateTab(tabId) {
+                it.copy(
+                    url = liveUrl ?: it.url,
+                    title = liveTitle ?: it.title,
+                    canGoBack = view.canGoBack(),
+                    canGoForward = view.canGoForward()
+                )
+            }
+        }
+        saveTabNavigationState(tabId, view)
+    }
+
     fun selectTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (activeTabId.isNotBlank() && activeTabId != tabId) {
+            snapshotTabBeforeLeaving(activeTabId)
+        }
         // Chromium can change the address without a full navigation callback
         // (for example history.replaceState(), hash routes and SPA routing).
         // Capture the live URL/title for the toolbar, but never reload the document.
@@ -460,6 +696,11 @@ class BrowserController(
         activeTabId = tab.id
         activeProfileId = tab.profileId
         activeTabIdsByProfile[tab.profileId] = tab.id
+        // A tab selection may cross profiles. Apply that profile's appearance
+        // before the screen recomposes so no frame displays the previous accent,
+        // toolbar dimensions or tab-preview sizing.
+        loadProfileBrowsingPreferences(tab.profileId)
+        if (!privateMode) loadProfileVisualSettings(tab.profileId)
         screen = MilaScreen.BROWSER
         if (sheet == MilaSheet.PROFILES) sheet = MilaSheet.NONE
         if (!privateMode) persistTabs()
@@ -494,6 +735,8 @@ class BrowserController(
         previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
         previewCaptureJobs.remove(tabId)?.cancel()
         val previousPreview = tab.thumbnailPath?.let(::File)
+        tabNavigationStateStore.delete(tab.id)
+        restoredNavigationStateTabIds.remove(tab.id)
         destroyWebView(tab.id, false)
         tabs.removeAll { it.id == tabId }
         if (activeTabIdsByProfile[tab.profileId] == tabId) activeTabIdsByProfile.remove(tab.profileId)
@@ -517,6 +760,8 @@ class BrowserController(
             activeTabId = next.id
             activeProfileId = next.profileId
             activeTabIdsByProfile[next.profileId] = next.id
+            loadProfileBrowsingPreferences(next.profileId)
+            if (!privateMode) loadProfileVisualSettings(next.profileId)
         }
         persistTabs()
         prefs.edit().putString("activeTabId", activeTabId).apply()
@@ -529,10 +774,13 @@ class BrowserController(
             toastText = "This Android System WebView cannot open isolated profiles. Update WebView and try again."
             return
         }
+        if (activeTabId.isNotBlank()) snapshotTabBeforeLeaving(activeTabId)
         if (activeTabId.isNotBlank() && tabs.any { it.id == activeTabId && it.profileId == activeProfileId }) {
             activeTabIdsByProfile[activeProfileId] = activeTabId
         }
         activeProfileId = profileId
+        loadProfileBrowsingPreferences(profileId)
+        loadProfileVisualSettings(profileId)
         val rememberedId = activeTabIdsByProfile[profileId]
         val existing = tabs.firstOrNull { it.id == rememberedId && it.profileId == profileId }
             ?: tabs.firstOrNull { it.profileId == profileId }
@@ -548,17 +796,22 @@ class BrowserController(
         prefs.edit().putString("activeProfileId", profileId).putString("activeTabId", activeTabId).apply()
     }
 
-    fun createProfile(name: String, accent: Int) {
-        if (privateMode) return
+    fun createProfile(name: String, accent: Int): Boolean {
+        if (privateMode) return false
+        if (!canCreateProfile(profiles.size)) {
+            toastText = "Mila Browse supports 50 profiles total: Personal + 49 additional profiles"
+            return false
+        }
         if (!profileIsolationAvailable || !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             profileIsolationAvailable = false
-            toastText = "This Android System WebView does not support isolated profiles"
-            return
+            toastText = "Update Android System WebView to enable isolated profiles"
+            return false
         }
         val id = UUID.randomUUID().toString()
-        profiles.add(BrowserProfile(id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, "mila_profile_" + id))
+        profiles.add(BrowserProfile(id, name.ifBlank { "Profile " + (profiles.size) }, accent, "mila_profile_" + id))
         persistProfiles()
         switchProfile(id)
+        return true
     }
 
     fun openSettingChoice(
@@ -591,6 +844,10 @@ class BrowserController(
 
     fun openProfileEditor(profile: BrowserProfile? = null) {
         if (privateMode || !profileIsolationAvailable) return
+        if (profile == null && !canCreateProfile(profiles.size)) {
+            toastText = "Mila Browse supports 50 profiles total: Personal + 49 additional profiles"
+            return
+        }
         profileEditorReturnsToProfiles = sheet == MilaSheet.PROFILES
         profileEditorId = profile?.id
         profileDraftName = profile?.name.orEmpty()
@@ -603,8 +860,13 @@ class BrowserController(
     fun saveProfileDraft() {
         val color = milaPalettes[profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
         val id = profileEditorId
-        if (id == null) createProfile(profileDraftName, color)
-        else updateProfile(id, profileDraftName, color)
+        if (id == null) {
+            // Keep the editor open if the final slot was consumed elsewhere or
+            // provider capability changed while the editor was visible.
+            if (!createProfile(profileDraftName, color)) return
+        } else {
+            updateProfile(id, profileDraftName, color)
+        }
         profileEditorId = null
         sheet = if (profileEditorReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
         profileEditorReturnsToProfiles = false
@@ -631,6 +893,8 @@ class BrowserController(
             previewCaptureVersions[tab.id] = (previewCaptureVersions[tab.id] ?: 0L) + 1L
             previewCaptureJobs.remove(tab.id)?.cancel()
             val preview = tab.thumbnailPath?.let(::File)
+            tabNavigationStateStore.delete(tab.id)
+            restoredNavigationStateTabIds.remove(tab.id)
             destroyWebView(tab.id, false)
             preview?.delete()
         }
@@ -655,6 +919,25 @@ class BrowserController(
             // ProfileStore API. The data is not reused by Personal in the meantime.
             queueProfileStoreDeletion(profile.webProfileName)
         }
+        prefs.edit()
+            .remove("tabPreviewHeightDp:$id")
+            .remove("tabPreviewWidthDp:$id")
+            .remove("toolbarGradientIndex:$id")
+            .remove("toolbarDensity:$id")
+            .remove("toolbarHeightDp:$id")
+            .remove("toolbarCornerRadiusDp:$id")
+            .remove("accentStrength:$id")
+            .remove(profileScopedPreferenceKey("toolbarHomeButtonVisible", id))
+            .remove(profileScopedPreferenceKey("toolbarSearchEngineControlVisible", id))
+            .remove(profileScopedPreferenceKey("toolbarTabCounterVisible", id))
+            .remove(profileScopedPreferenceKey("toolbarMoreToolsVisible", id))
+            .remove(profileScopedPreferenceKey("searchEngine", id))
+            .remove(profileScopedPreferenceKey("websiteJavaScriptEnabled", id))
+            .remove(profileScopedPreferenceKey("thirdPartyCookiesEnabled", id))
+            .remove(profileScopedPreferenceKey("popupsEnabled", id))
+            .remove(profileScopedPreferenceKey("imagesEnabled", id))
+            .remove(profileScopedPreferenceKey("pageTextSize", id))
+            .apply()
         if (activeProfileId == id) {
             activeProfileId = if (profileIsolationAvailable) {
                 profiles.first().id
@@ -667,6 +950,8 @@ class BrowserController(
         }
         activeTabId = tabs.first { it.profileId == activeProfileId }.id
         activeTabIdsByProfile[activeProfileId] = activeTabId
+        loadProfileBrowsingPreferences(activeProfileId)
+        loadProfileVisualSettings(activeProfileId)
         persistProfiles()
         persistTabs()
     }
@@ -691,13 +976,31 @@ class BrowserController(
             createTab()
             activeTab ?: return
         }
-        updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
+        updateTab(tab.id) {
+            it.copy(
+                url = target,
+                title = if (target == "about:blank") "New tab" else target,
+                loading = target != "about:blank",
+                progress = 0,
+                errorMessage = null
+            )
+        }
         screen = MilaScreen.BROWSER
         // Do not construct a WebView from the keyboard callback. If this tab already
         // owns a WebView, schedule the load against its attached UI surface. Otherwise
         // BrowserScreen's AndroidView factory will create it and onWebViewAttached()
         // will dispatch the URL stored on the tab.
         webViews[tab.id]?.let { view -> loadUrlWhenAttached(tab.id, view, target) }
+    }
+
+    fun goHome() {
+        val tab = activeTab
+        if (tab == null) {
+            createTab("about:blank")
+            return
+        }
+        if (tab.url != "about:blank") navigate("about:blank")
+        else screen = MilaScreen.BROWSER
     }
 
     fun reload() {
@@ -721,48 +1024,71 @@ class BrowserController(
     }
 
     fun goBack(): Boolean {
-        val view = currentWebView ?: return false
-        if (!view.canGoBack()) return false
-        view.goBack()
-        return true
+        val tabId = activeTab?.id ?: return false
+        val view = webViews[tabId] ?: return false
+        return navigationController.goBack(tabId, view)
     }
 
     fun goForward(): Boolean {
-        val view = currentWebView ?: return false
-        if (!view.canGoForward()) return false
-        view.goForward()
-        return true
+        val tabId = activeTab?.id ?: return false
+        val view = webViews[tabId] ?: return false
+        return navigationController.goForward(tabId, view)
     }
 
     fun handleBack(): Boolean {
-        when (sheet) {
-            MilaSheet.SITE_PERMISSION -> { denySitePermission(); return true }
-            MilaSheet.CLOSE_TAB -> { cancelCloseTab(); return true }
-            MilaSheet.PROFILE_TOOLS -> { sheet = MilaSheet.PROFILES; return true }
-            MilaSheet.PROFILE_EDITOR -> { cancelProfileEditor(); return true }
-            MilaSheet.SETTING_CHOICE -> { dismissSettingChoice(); return true }
-            MilaSheet.NONE -> Unit
-            else -> { sheet = MilaSheet.NONE; return true }
-        }
-        if (screen == MilaScreen.SCRIPTS && isScriptEditorOpen) {
-            isScriptEditorOpen = false
-            scriptEditorId = null
-            return true
-        }
-        when (screen) {
-            MilaScreen.SCRIPTS, MilaScreen.SETTINGS, MilaScreen.CUSTOMIZATIONS,
-            MilaScreen.BOOKMARKS, MilaScreen.HISTORY, MilaScreen.DOWNLOADS -> {
-                screen = MilaScreen.BROWSER
-                return true
+        return when (
+            resolveBrowserBackAction(
+                sheet = sheet,
+                screen = screen,
+                scriptEditorOpen = isScriptEditorOpen,
+                privateMode = privateMode,
+                pageCanGoBack = currentWebView?.canGoBack() == true
+            )
+        ) {
+            BrowserBackAction.DENY_SITE_PERMISSION -> {
+                denySitePermission()
+                true
             }
-            MilaScreen.BROWSER -> Unit
+            BrowserBackAction.CANCEL_CLOSE_TAB -> {
+                cancelCloseTab()
+                true
+            }
+            BrowserBackAction.RETURN_TO_PROFILES -> {
+                sheet = MilaSheet.PROFILES
+                true
+            }
+            BrowserBackAction.CANCEL_PROFILE_EDITOR -> {
+                cancelProfileEditor()
+                true
+            }
+            BrowserBackAction.DISMISS_SETTING_CHOICE -> {
+                dismissSettingChoice()
+                true
+            }
+            BrowserBackAction.DISMISS_SHEET -> {
+                sheet = MilaSheet.NONE
+                true
+            }
+            BrowserBackAction.CLOSE_SCRIPT_EDITOR -> {
+                isScriptEditorOpen = false
+                scriptEditorId = null
+                true
+            }
+            BrowserBackAction.RETURN_TO_BROWSER -> {
+                screen = if (screen == MilaScreen.CUSTOMIZATIONS) {
+                    customizationsReturnScreen
+                } else {
+                    MilaScreen.BROWSER
+                }
+                true
+            }
+            BrowserBackAction.NAVIGATE_WEB_BACK -> goBack()
+            BrowserBackAction.EXIT_PRIVATE_MODE -> {
+                exitPrivateMode()
+                true
+            }
+            BrowserBackAction.SYSTEM_BACK -> false
         }
-        if (privateMode) {
-            if (goBack()) return true
-            exitPrivateMode()
-            return true
-        }
-        return goBack()
     }
 
     /**
@@ -774,9 +1100,31 @@ class BrowserController(
         val loadCurrentTab = {
             if (webViews[tabId] === view) {
                 val currentTab = tabs.firstOrNull { it.id == tabId }
-                val target = currentTab?.url?.takeUnless { it == "about:blank" }
-                if (!target.isNullOrBlank() && view.url != target) {
-                    loadUrlWhenAttached(tabId, view, target)
+                if (restoredNavigationStateTabIds.remove(tabId)) {
+                    // A successful restore already owns its complete history stack.
+                    // Do not issue loadUrl() here: that would replace the restored
+                    // navigation list and discard Back/Forward entries.
+                    val restoredUrl = view.url?.takeIf { it.isNotBlank() }
+                    if (!restoredUrl.isNullOrBlank() && currentTab != null) {
+                        val restoredTitle = view.title?.takeIf { it.isNotBlank() } ?: currentTab.title
+                        publishNavigationStateChange()
+                        updateTab(tabId) {
+                            it.copy(
+                                url = restoredUrl,
+                                title = restoredTitle,
+                                canGoBack = view.canGoBack(),
+                                canGoForward = view.canGoForward(),
+                                loading = false,
+                                progress = 100
+                            )
+                        }
+                        navigationController.refresh(tabId, view)
+                    }
+                } else {
+                    val target = currentTab?.url?.takeUnless { it == "about:blank" }
+                    if (!target.isNullOrBlank() && view.url != target) {
+                        loadUrlWhenAttached(tabId, view, target)
+                    }
                 }
             }
         }
@@ -837,9 +1185,10 @@ class BrowserController(
     }
 
     /**
-     * Keep every opened page attached to one persistent FrameLayout. Inactive pages
-     * remain visible to Chromium as live background documents (alpha-hidden, never
-     * detached or paused); the selected page alone receives input and sits on top.
+     * Keep previously opened WebViews attached during normal tab switching so live
+     * DOM/form state can survive while Chromium retains the renderer. Inactive views
+     * are INVISIBLE and waive renderer priority; navigation history is snapshotted
+     * before handoff so an OS-reclaimed renderer can be restored when selected.
      */
     fun bindWebViewHost(
         host: android.widget.FrameLayout,
@@ -860,9 +1209,17 @@ class BrowserController(
 
         eligibleTabs.forEach { tab ->
             val existing = webViews[tab.id]
-            if (existing == null && tab.id != selectedTabId && tab.url == "about:blank" && !tab.isPopup) {
+            val selected = tab.id == selectedTabId
+
+            // Cold restore is deliberately lazy: create only the selected tab's
+            // WebView. Other persisted tabs keep their light BrowserTab metadata
+            // and saved previews until first selection. Once a WebView exists,
+            // retain it while inactive so normal tab switching preserves DOM,
+            // scroll position, form contents and page JavaScript state.
+            if (!shouldCreateWebViewForTab(hasExistingView = existing != null, isSelected = selected)) {
                 return@forEach
             }
+
             val isNewWebView = existing == null
             val view = try {
                 existing ?: obtainWebView(tab.id)
@@ -886,9 +1243,11 @@ class BrowserController(
                     )
                 )
             }
-            val selected = tab.id == selectedTabId
-            view.visibility = View.VISIBLE
-            view.alpha = if (selected) 1f else 0f
+            // Invisible (rather than merely alpha=0) lets Android treat inactive
+            // WebViews as background renderers. The view stays attached so its DOM
+            // remains live while the renderer is available.
+            view.visibility = if (selected) View.VISIBLE else View.INVISIBLE
+            view.alpha = 1f
             view.isFocusable = selected
             view.isFocusableInTouchMode = selected
             view.isClickable = selected
@@ -910,9 +1269,13 @@ class BrowserController(
         }
     }
 
+    private fun isCurrentWebView(tabId: String, view: WebView): Boolean =
+        webViews[tabId] === view && tabs.any { it.id == tabId }
+
     fun obtainWebView(tabId: String): WebView {
         webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
+        val browserPreferences = profileBrowsingPreferencesFor(tab.profileId)
         var view = WebView(activity)
         if (privateMode && !privateCacheClearedForSession) {
             // The private process has its own data directory. Clear any cached
@@ -957,22 +1320,24 @@ class BrowserController(
         view.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
         view.clipToOutline = true
         view.setBackgroundColor(webSurfaceColor)
-        // Keep background tabs' Chromium renderers bound while their live WebViews remain attached.
-        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
+        // Waive renderer priority only while this WebView is actually invisible.
+        // A selected tab returns to normal bound priority; onRenderProcessGone
+        // restores a background tab from its last saved navigation Bundle.
+        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
         view.settings.apply {
-            javaScriptEnabled = this@BrowserController.websiteJavaScriptEnabled
+            javaScriptEnabled = browserPreferences.javaScriptEnabled
             domStorageEnabled = true
             databaseEnabled = true
-            loadsImagesAutomatically = this@BrowserController.imagesEnabled
-            // Both user-gesture and script-created windows follow the user's
-            // Pop-up windows setting; the WebChromeClient routes each into a tab.
-            javaScriptCanOpenWindowsAutomatically = this@BrowserController.popupsEnabled
+            loadsImagesAutomatically = browserPreferences.imagesEnabled
+            // User-gesture and script-created windows obey the owning profile's
+            // popup policy; user-clicked target=_blank links remain browser tabs.
+            javaScriptCanOpenWindowsAutomatically = browserPreferences.popupsEnabled
             // Keep multiple-window callbacks enabled so user-clicked target=_blank links
             // can be opened as tabs even when automatic/script popups are disabled.
             setSupportMultipleWindows(true)
             builtInZoomControls = true
             displayZoomControls = false
-            textZoom = this@BrowserController.pageTextSize
+            textZoom = browserPreferences.pageTextSize
             allowFileAccess = false
             allowContentAccess = true
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -987,10 +1352,14 @@ class BrowserController(
         } else {
             CookieManager.getInstance()
         }
-        profileCookieManager.setAcceptThirdPartyCookies(view, thirdPartyCookiesEnabled)
+        profileCookieManager.setAcceptThirdPartyCookies(
+            view,
+            browserPreferences.thirdPartyCookiesEnabled
+        )
 
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (!isCurrentWebView(tabId, view)) return true
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
                 if (!request.isForMainFrame) return false
@@ -1011,12 +1380,20 @@ class BrowserController(
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                if (!isCurrentWebView(tabId, view)) return
                 val current = url ?: return
                 updateTab(tabId) { it.copy(url = current, loading = true, progress = 5, errorMessage = null) }
+                if (current == "about:blank") clearTabPreview(tabId)
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                if (url.isBlank()) return
+                if (!isCurrentWebView(tabId, view) || url.isBlank()) return
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    Log.d(
+                        "MilaBrowseNavigation",
+                        "VISITED_HISTORY tab=$tabId url=$url reload=$isReload back=${view.canGoBack()} forward=${view.canGoForward()}"
+                    )
+                }
                 val currentTitle = view.title?.takeIf { it.isNotBlank() }
                 // Single-page apps can change the current URL without loading a new
                 // document. Keep the active tab, Back/Forward state and persisted URL
@@ -1024,19 +1401,29 @@ class BrowserController(
                 updateTab(tabId) {
                     it.copy(
                         url = url,
-                        title = currentTitle ?: it.title,
-                        canGoBack = view.canGoBack(),
-                        canGoForward = view.canGoForward()
+                        title = currentTitle ?: it.title
                     )
+                }
+                navigationController.refreshImmediately(tabId, view)
+                if (url == "about:blank") {
+                    clearTabPreview(tabId)
+                } else {
+                    // pushState/replaceState and fragment navigation do not finish a
+                    // document load. Capture the rendered page frame after Chromium has
+                    // presented the new route so this tab's thumbnail does not go stale.
+                    requestPreviewCaptureAfterVisualState(tabId, view)
                 }
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                if (!isCurrentWebView(tabId, view)) return
                 val current = url ?: view.url ?: return
-                val title = view.title?.takeIf { it.isNotBlank() } ?: current
+                val title = view.title?.takeIf { it.isNotBlank() }
+                    ?: if (current == "about:blank") "New tab" else current
                 updateTab(tabId) {
-                    it.copy(url = current, title = title, loading = false, progress = 100, canGoBack = view.canGoBack(), canGoForward = view.canGoForward())
+                    it.copy(url = current, title = title, loading = false, progress = 100)
                 }
+                navigationController.refresh(tabId, view)
                 if (!privateMode) recordHistory(current, title, tab.profileId)
                 applyScripts(view, current, tab.profileId)
 
@@ -1046,26 +1433,30 @@ class BrowserController(
                 // request a fresh frame. This avoids storing/carrying a stale blank frame on
                 // newer WebView providers where DOM accessibility can lead surface paint.
                 val visualStateRequestId = android.os.SystemClock.uptimeMillis()
-                view.postVisualStateCallback(
-                    visualStateRequestId,
-                    object : WebView.VisualStateCallback() {
-                        override fun onComplete(requestId: Long) {
-                            if (webViews[tabId] !== view) return
-                            view.invalidate()
-                            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-                                val provider = WebView.getCurrentWebViewPackage()
-                                Log.d(
-                                    "MilaBrowseWebView",
-                                    "VISUAL_STATE_READY api=${android.os.Build.VERSION.SDK_INT} provider=${provider?.packageName}/${provider?.versionName} profile=${tab.webProfileName} attached=${view.isAttachedToWindow} shown=${view.isShown} hardware=${view.isHardwareAccelerated} size=${view.width}x${view.height}"
-                                )
-                            }
-                            if (showTabPreviews && !privateMode && activityResumed) {
-                                val latest = tabs.firstOrNull { it.id == tabId }
-                                if (latest != null) capturePreview(view, latest)
+                if (current == "about:blank") {
+                    clearTabPreview(tabId)
+                } else {
+                    view.postVisualStateCallback(
+                        visualStateRequestId,
+                        object : WebView.VisualStateCallback() {
+                            override fun onComplete(requestId: Long) {
+                                if (webViews[tabId] !== view) return
+                                view.invalidate()
+                                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                                    val provider = WebView.getCurrentWebViewPackage()
+                                    Log.d(
+                                        "MilaBrowseWebView",
+                                        "VISUAL_STATE_READY api=${android.os.Build.VERSION.SDK_INT} provider=${provider?.packageName}/${provider?.versionName} profile=${tab.webProfileName} attached=${view.isAttachedToWindow} shown=${view.isShown} hardware=${view.isHardwareAccelerated} size=${view.width}x${view.height}"
+                                    )
+                                }
+                                if (showTabPreviews && !privateMode && activityResumed) {
+                                    val latest = tabs.firstOrNull { it.id == tabId }
+                                    if (latest != null) capturePreview(view, latest)
+                                }
                             }
                         }
-                    }
-                )
+                    )
+                }
                 if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                     val provider = WebView.getCurrentWebViewPackage()
                     Log.d(
@@ -1076,15 +1467,28 @@ class BrowserController(
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (!isCurrentWebView(tabId, view)) return
                 if (request.isForMainFrame) {
                     updateTab(tabId) { it.copy(loading = false, progress = 0, errorMessage = error.description?.toString() ?: "Page couldn't load") }
                 }
             }
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                if (!isCurrentWebView(tabId, view)) {
+                    runCatching { (view.parent as? android.view.ViewGroup)?.removeView(view) }
+                    runCatching { view.destroy() }
+                    return true
+                }
+                val restoreBackgroundTab = shouldRestoreTabAfterBackgroundRendererLoss(
+                    isSelectedTab = activeTabId == tabId,
+                    hasSavedNavigationState = tabNavigationStateStore.hasState(tabId),
+                    privateMode = privateMode
+                )
                 cancelPendingCallbacksForTab(tabId)
                 pendingWebViewLoads.remove(tabId)
                 if (webViews[tabId] === view) webViews.remove(tabId)
+                if (!restoreBackgroundTab) tabNavigationStateStore.delete(tabId)
+                restoredNavigationStateTabIds.remove(tabId)
                 try {
                     (view.parent as? android.view.ViewGroup)?.removeView(view)
                     view.destroy()
@@ -1093,25 +1497,49 @@ class BrowserController(
                     it.copy(
                         loading = false,
                         progress = 0,
+                        canGoBack = if (restoreBackgroundTab) it.canGoBack else false,
+                        canGoForward = if (restoreBackgroundTab) it.canGoForward else false,
                         webViewGeneration = it.webViewGeneration + 1,
-                        errorMessage = "The page renderer stopped. Reload this tab to restore it."
+                        errorMessage = if (restoreBackgroundTab) null else
+                            "The active page renderer stopped. Reload this tab to restore it."
                     )
                 }
                 return true
             }
         }
         view.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    Log.d(
+                        "MilaBrowseConsole",
+                        "tab=$tabId level=${message.messageLevel()} line=${message.lineNumber()} source=${message.sourceId()} message=${message.message().take(500)}"
+                    )
+                }
+                return true
+            }
+
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                if (view == null || !isCurrentWebView(tabId, view)) return
                 updateTab(tabId) { it.copy(progress = newProgress.coerceIn(0, 100), loading = newProgress < 100) }
             }
             override fun onReceivedTitle(view: WebView?, title: String?) {
-                if (!title.isNullOrBlank()) updateTab(tabId) { it.copy(title = title) }
+                if (view != null && isCurrentWebView(tabId, view) && !title.isNullOrBlank()) {
+                    val previousTitle = tabs.firstOrNull { it.id == tabId }?.title
+                    if (previousTitle != title) {
+                        updateTab(tabId) { it.copy(title = title) }
+                        requestPreviewCaptureAfterVisualState(tabId, view)
+                    }
+                }
             }
             override fun onPermissionRequest(request: PermissionRequest) {
-                handleWebPermissionRequest(tabId, request)
+                if (!isCurrentWebView(tabId, view)) request.deny()
+                else handleWebPermissionRequest(tabId, request)
             }
 
             override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                // A cancelled request may belong to a renderer that has just been
+                // replaced. Clear only the exact request object that owns the sheet;
+                // do not require the old WebView to remain the current tab renderer.
                 if (pendingPermissionTabId == tabId && pendingPermissionRequest === request) {
                     // Chromium has already cancelled this request. Clear the matching
                     // sheet without trying to grant/deny an expired WebView request.
@@ -1120,7 +1548,8 @@ class BrowserController(
             }
 
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
-                handleGeolocationPermissionRequest(tabId, origin, callback)
+                if (!isCurrentWebView(tabId, view)) callback.invoke(origin, false, false)
+                else handleGeolocationPermissionRequest(tabId, origin, callback)
             }
 
             override fun onCreateWindow(
@@ -1129,8 +1558,10 @@ class BrowserController(
                 isUserGesture: Boolean,
                 resultMsg: Message
             ): Boolean {
-                if (!shouldOpenWindowInNewTab(popupsEnabled, isUserGesture)) return false
                 val opener = tabs.firstOrNull { webViews[it.id] === view } ?: return false
+                val openerPopupPolicy = profileBrowsingPreferencesFor(opener.profileId).popupsEnabled
+                if (!shouldOpenWindowInNewTab(openerPopupPolicy, isUserGesture)) return false
+                snapshotTabBeforeLeaving(opener.id)
                 if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                     Log.d(
                         "MilaBrowseWindows",
@@ -1148,6 +1579,8 @@ class BrowserController(
                 activeTabId = popupTab.id
                 activeProfileId = popupTab.profileId
                 activeTabIdsByProfile[popupTab.profileId] = popupTab.id
+                loadProfileBrowsingPreferences(popupTab.profileId)
+                if (!privateMode) loadProfileVisualSettings(popupTab.profileId)
                 screen = MilaScreen.BROWSER
                 val popupView = try {
                     obtainWebView(popupTab.id)
@@ -1156,6 +1589,8 @@ class BrowserController(
                     activeTabId = opener.id
                     activeProfileId = opener.profileId
                     activeTabIdsByProfile[opener.profileId] = opener.id
+                    loadProfileBrowsingPreferences(opener.profileId)
+                    if (!privateMode) loadProfileVisualSettings(opener.profileId)
                     toastText = error.message ?: "Could not open the sign-in window"
                     return false
                 }
@@ -1194,14 +1629,20 @@ class BrowserController(
                 filePathCallback: ValueCallback<Array<Uri>>,
                 fileChooserParams: WebChromeClient.FileChooserParams
             ): Boolean {
+                if (!isCurrentWebView(tabId, webView)) {
+                    filePathCallback.onReceiveValue(null)
+                    return false
+                }
                 return showAndroidFilePicker(tabId, filePathCallback, fileChooserParams)
             }
         }
         view.setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
-            startDownload(tabId, url, userAgent, disposition, mimeType)
+            if (isCurrentWebView(tabId, view)) {
+                startDownload(tabId, url, userAgent, disposition, mimeType)
+            }
         })
         view.setFindListener { _, numberOfMatches, done ->
-            if (done) toastText = "$numberOfMatches matches"
+            if (isCurrentWebView(tabId, view) && done) toastText = "$numberOfMatches matches"
         }
         // Initial URL delivery is owned exclusively by onWebViewAttached().
         // Keeping navigation out of construction prevents duplicate loads and keeps
@@ -1209,6 +1650,11 @@ class BrowserController(
         // Keep each live tab's WebView instance. Recreating it on tab switches
         // reloads the document and loses in-page state, scroll position and form state.
         webViews[tabId] = view
+        if (!privateMode) restoreTabNavigationState(tabId, view)
+        // The WebView instance and its BackForwardList are outside Compose state.
+        // Invalidate even for an empty/new tab so the selected tab's navigation
+        // affordances are always derived from the current WebView instance.
+        publishNavigationStateChange()
         return view
     }
 
@@ -1220,7 +1666,9 @@ class BrowserController(
     fun destroyWebView(tabId: String, capturePreview: Boolean) {
         cancelPendingCallbacksForTab(tabId)
         pendingWebViewLoads.remove(tabId)
+        restoredNavigationStateTabIds.remove(tabId)
         val view = webViews.remove(tabId) ?: return
+        publishNavigationStateChange()
         val tab = tabs.firstOrNull { it.id == tabId }
         if (capturePreview && tab != null && showTabPreviews && !privateMode && activityResumed) {
             capturePreview(view, tab)
@@ -1233,7 +1681,76 @@ class BrowserController(
         } catch (_: Throwable) { }
     }
 
+    /**
+     * A new tab is represented by the native Mila Browse start page, not a saved
+     * blank WebView frame. Invalidate any in-flight capture and remove the old
+     * page thumbnail as soon as its navigation becomes about:blank.
+     */
+    private fun clearTabPreview(tabId: String) {
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
+        previewCaptureJobs.remove(tabId)?.cancel()
+        val previousPath = tab.thumbnailPath ?: return
+        updateTab(tabId) { it.copy(thumbnailPath = null) }
+        val previousFile = File(previousPath)
+        ioScope.launch(Dispatchers.IO) { previousFile.delete() }
+    }
+
+    /**
+     * Coalesces tab-preview requests and waits for Chromium's submitted visual
+     * state before drawing. This also covers SPA history/title changes that do
+     * not produce a new onPageFinished callback.
+     */
+    private fun requestPreviewCaptureAfterVisualState(tabId: String, view: WebView) {
+        if (
+            privateMode ||
+            !showTabPreviews ||
+            !activityResumed ||
+            view.url == "about:blank" ||
+            !isCurrentWebView(tabId, view)
+        ) {
+            if (view.url == "about:blank") clearTabPreview(tabId)
+            return
+        }
+
+        val requestVersion = (previewCaptureVersions[tabId] ?: 0L) + 1L
+        previewCaptureVersions[tabId] = requestVersion
+        val requestId = (android.os.SystemClock.uptimeMillis() shl 16) xor requestVersion
+
+        try {
+            view.postVisualStateCallback(
+                requestId,
+                object : WebView.VisualStateCallback() {
+                    override fun onComplete(requestId: Long) {
+                        if (
+                            !isCurrentWebView(tabId, view) ||
+                            previewCaptureVersions[tabId] != requestVersion ||
+                            privateMode ||
+                            !showTabPreviews ||
+                            !activityResumed
+                        ) return
+
+                        view.invalidate()
+                        val latest = tabs.firstOrNull { it.id == tabId } ?: return
+                        capturePreview(view, latest)
+                    }
+                }
+            )
+        } catch (error: Throwable) {
+            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                Log.w("MilaBrowsePreview", "Visual-state preview request failed for tab=$tabId", error)
+            }
+        }
+    }
+
     private fun capturePreview(view: WebView, tab: BrowserTab) {
+        // A new tab uses the native Mila Browse card. Guard here as well as in
+        // WebView callbacks because teardown/profile-switch callers can request a
+        // thumbnail directly while the underlying view is already about:blank.
+        if (tab.url == "about:blank" || view.url == "about:blank") {
+            clearTabPreview(tab.id)
+            return
+        }
         // Private pages and browser windows without actual system window focus must
         // never persist thumbnails into the shared app files directory. onPause alone
         // is not a sufficient boundary when Android keeps multiple activities resumed.
@@ -2044,6 +2561,8 @@ class BrowserController(
         prefs.edit()
             .putString("tabs", array.toString())
             .putString("profileActiveTabIds", activeMap.toString())
+            .putString("activeProfileId", activeProfileId)
+            .putString("activeTabId", activeTabId)
             .apply()
     }
 
@@ -2108,6 +2627,90 @@ class BrowserController(
         prefs.edit().putString("scripts", array.toString()).apply()
     }
 
+    private fun loadProfileVisualSettings(profileId: String) {
+        if (privateMode) {
+            accentStrength = "Strong"
+            toolbarDensity = "Compact"
+            toolbarHeightDp = 64
+            toolbarCornerRadiusDp = 36
+            tabPreviewHeightDp = DEFAULT_TAB_PREVIEW_HEIGHT_DP
+            tabPreviewWidthDp = DEFAULT_TAB_PREVIEW_WIDTH_DP
+            toolbarGradientIndex = -1
+            showToolbarHomeButton = true
+            showToolbarSearchEngineControl = true
+            showToolbarTabCounter = true
+            showToolbarMoreTools = true
+            return
+        }
+
+        val densityKey = "toolbarDensity:$profileId"
+        val heightKey = "toolbarHeightDp:$profileId"
+        val radiusKey = "toolbarCornerRadiusDp:$profileId"
+        val strengthKey = "accentStrength:$profileId"
+
+        // Migrate the old global values only to the profile that was active
+        // when those preferences were created. New profiles get clean defaults.
+        val legacyDensity = if (profileId == legacyVisualSettingsProfileId) {
+            prefs.getString("toolbarDensity", "Compact") ?: "Compact"
+        } else "Compact"
+        val migratedDensity = prefs.getString(densityKey, null) ?: legacyDensity
+        val presetHeight = if (migratedDensity == "Comfortable") 72 else 64
+
+        toolbarDensity = migratedDensity
+        toolbarHeightDp = normalizeToolbarHeightDp(prefs.getInt(heightKey, presetHeight))
+        toolbarCornerRadiusDp = normalizeToolbarCornerRadiusDp(prefs.getInt(radiusKey, 36))
+        accentStrength = prefs.getString(
+            strengthKey,
+            if (profileId == legacyVisualSettingsProfileId) {
+                prefs.getString("accentStrength", "Strong") ?: "Strong"
+            } else "Strong"
+        ) ?: "Strong"
+
+        if (!prefs.contains(densityKey)) prefs.edit().putString(densityKey, toolbarDensity).apply()
+        if (!prefs.contains(heightKey)) prefs.edit().putInt(heightKey, toolbarHeightDp).apply()
+        if (!prefs.contains(radiusKey)) prefs.edit().putInt(radiusKey, toolbarCornerRadiusDp).apply()
+        if (!prefs.contains(strengthKey)) prefs.edit().putString(strengthKey, accentStrength).apply()
+
+        val previewHeightKey = "tabPreviewHeightDp:$profileId"
+        val previewWidthKey = "tabPreviewWidthDp:$profileId"
+        val savedPreviewHeight = if (prefs.contains(previewHeightKey)) {
+            prefs.getInt(previewHeightKey, DEFAULT_TAB_PREVIEW_HEIGHT_DP)
+        } else null
+        val savedPreviewWidth = if (prefs.contains(previewWidthKey)) {
+            prefs.getInt(previewWidthKey, DEFAULT_TAB_PREVIEW_WIDTH_DP)
+        } else null
+
+        tabPreviewHeightDp = resolveTabPreviewHeightDp(savedPreviewHeight)
+        tabPreviewWidthDp = resolveTabPreviewWidthDp(savedPreviewWidth)
+        // Migrate old defaults and initialize new profiles without overwriting
+        // intentional dimensions chosen by the user.
+        if (savedPreviewHeight != tabPreviewHeightDp) {
+            persistSetting(previewHeightKey, tabPreviewHeightDp)
+        }
+        if (savedPreviewWidth != tabPreviewWidthDp) {
+            persistSetting(previewWidthKey, tabPreviewWidthDp)
+        }
+        toolbarGradientIndex = prefs.getInt("toolbarGradientIndex:$profileId", -1)
+            .takeIf { it in -1 until milaGradients.size } ?: -1
+        showToolbarHomeButton = prefs.getBoolean(profileScopedPreferenceKey("toolbarHomeButtonVisible", profileId), true)
+        showToolbarSearchEngineControl = prefs.getBoolean(profileScopedPreferenceKey("toolbarSearchEngineControlVisible", profileId), true)
+        showToolbarTabCounter = prefs.getBoolean(profileScopedPreferenceKey("toolbarTabCounterVisible", profileId), true)
+        showToolbarMoreTools = prefs.getBoolean(profileScopedPreferenceKey("toolbarMoreToolsVisible", profileId), true)
+        if (!toolbarSettingsAccessAvailable(showToolbarTabCounter, showToolbarMoreTools)) {
+            // Existing settings must never hide both routes into Profiles, Tools and Settings.
+            showToolbarMoreTools = true
+            prefs.edit()
+                .putBoolean(profileScopedPreferenceKey("toolbarMoreToolsVisible", profileId), true)
+                .apply()
+        }
+
+        // The old globals are retained only until the initial profile has been
+        // migrated; no new profile ever inherits them.
+        if (profileId == legacyVisualSettingsProfileId) {
+            prefs.edit().remove("toolbarDensity").remove("accentStrength").apply()
+        }
+    }
+
     private fun loadPreferences(includeNavigationState: Boolean = true) {
         if (includeNavigationState) {
             activeProfileId = prefs.getString("activeProfileId", "personal") ?: "personal"
@@ -2125,30 +2728,98 @@ class BrowserController(
                 activeTabIdsByProfile.clear()
             }
         }
-        searchEngine = prefs.getString("searchEngine", "Google") ?: "Google"
         darkMode = prefs.getBoolean("darkMode", false)
         webSurfaceColor = if (darkMode) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
         dynamicPalette = prefs.getBoolean("dynamicPalette", false)
         showTabPreviews = prefs.getBoolean("showTabPreviews", true)
         confirmCloseTabs = prefs.getBoolean("confirmCloseTabs", true)
+        legacyVisualSettingsProfileId = activeProfileId
         accentStrength = prefs.getString("accentStrength", "Strong") ?: "Strong"
         paletteIndex = prefs.getInt("paletteIndex", 0).coerceIn(0, milaPalettes.lastIndex)
-        toolbarDensity = prefs.getString("toolbarDensity", "Compact") ?: "Compact"
-        toolbarShowBack = prefs.getBoolean("toolbarShowBack", true)
-        toolbarShowPageIcon = prefs.getBoolean("toolbarShowPageIcon", true)
-        toolbarShowReload = prefs.getBoolean("toolbarShowReload", true)
-        websiteJavaScriptEnabled = prefs.getBoolean("websiteJavaScriptEnabled", true)
         safeBrowsingEnabled = prefs.getBoolean("safeBrowsingEnabled", true)
-        thirdPartyCookiesEnabled = prefs.getBoolean("thirdPartyCookiesEnabled", true)
-        popupsEnabled = prefs.getBoolean("popupsEnabled", true)
-        imagesEnabled = prefs.getBoolean("imagesEnabled", true)
-        pageTextSize = normalizePageTextSize(prefs.getInt("pageTextSize", 100))
+        migrateLegacyProfileBrowsingPreferences()
+        loadProfileBrowsingPreferences(if (privateMode) "private" else activeProfileId)
         // Remove legacy controls that no longer map to real toolbar or animation behavior.
         prefs.edit()
             .remove("animationsEnabled")
             .remove("toolbarShowProfile")
             .remove("toolbarShowMenu")
+            .remove("toolbarShowBack")
+            .remove("toolbarShowPageIcon")
+            .remove("toolbarShowReload")
             .apply()
+    }
+
+    private fun profileBrowsingPreferencesFor(profileId: String): ProfileBrowsingPreferences {
+        val key: (String) -> String = { name -> profileScopedPreferenceKey(name, profileId) }
+        return ProfileBrowsingPreferences(
+            searchEngine = normalizeBrowserSearchEngine(
+                prefs.getString(key("searchEngine"), "Google") ?: "Google"
+            ),
+            javaScriptEnabled = prefs.getBoolean(key("websiteJavaScriptEnabled"), true),
+            thirdPartyCookiesEnabled = prefs.getBoolean(key("thirdPartyCookiesEnabled"), true),
+            popupsEnabled = prefs.getBoolean(key("popupsEnabled"), true),
+            imagesEnabled = prefs.getBoolean(key("imagesEnabled"), true),
+            pageTextSize = normalizePageTextSize(prefs.getInt(key("pageTextSize"), 100))
+        )
+    }
+
+    private fun loadProfileBrowsingPreferences(profileId: String) {
+        val settings = profileBrowsingPreferencesFor(profileId)
+        searchEngine = settings.searchEngine
+        websiteJavaScriptEnabled = settings.javaScriptEnabled
+        thirdPartyCookiesEnabled = settings.thirdPartyCookiesEnabled
+        popupsEnabled = settings.popupsEnabled
+        imagesEnabled = settings.imagesEnabled
+        pageTextSize = settings.pageTextSize
+    }
+
+    /**
+     * Move legacy app-wide website preferences to the profile that was active
+     * when the new profile-scoped model is first installed. New profiles receive
+     * defaults and never inherit another profile's privacy or content choices.
+     */
+    private fun migrateLegacyProfileBrowsingPreferences() {
+        if (privateMode || prefs.getBoolean("profileBrowsingPreferencesMigrated_v1", false)) return
+        val ownerProfileId = activeProfileId.ifBlank { "personal" }
+        val editor = prefs.edit()
+
+        fun migrateString(name: String, fallback: String) {
+            val scopedKey = profileScopedPreferenceKey(name, ownerProfileId)
+            if (prefs.contains(name) && !prefs.contains(scopedKey)) {
+                editor.putString(scopedKey, prefs.getString(name, fallback) ?: fallback)
+            }
+        }
+
+        fun migrateBoolean(name: String, fallback: Boolean) {
+            val scopedKey = profileScopedPreferenceKey(name, ownerProfileId)
+            if (prefs.contains(name) && !prefs.contains(scopedKey)) {
+                editor.putBoolean(scopedKey, prefs.getBoolean(name, fallback))
+            }
+        }
+
+        fun migrateInt(name: String, fallback: Int) {
+            val scopedKey = profileScopedPreferenceKey(name, ownerProfileId)
+            if (prefs.contains(name) && !prefs.contains(scopedKey)) {
+                editor.putInt(scopedKey, prefs.getInt(name, fallback))
+            }
+        }
+
+        migrateString("searchEngine", "Google")
+        migrateBoolean("websiteJavaScriptEnabled", true)
+        migrateBoolean("thirdPartyCookiesEnabled", true)
+        migrateBoolean("popupsEnabled", true)
+        migrateBoolean("imagesEnabled", true)
+        migrateInt("pageTextSize", 100)
+        editor.putBoolean("profileBrowsingPreferencesMigrated_v1", true).apply()
+    }
+
+    private fun forEachWebViewInProfile(profileId: String, action: (WebView) -> Unit) {
+        webViews.toList().forEach { (tabId, view) ->
+            if (tabs.firstOrNull { it.id == tabId }?.profileId == profileId) {
+                action(view)
+            }
+        }
     }
 
     private fun queueProfileStoreDeletion(name: String) {
@@ -2172,15 +2843,30 @@ class BrowserController(
     }
 
     private fun loadProfiles() {
+        val stored = mutableListOf<BrowserProfile>()
         try {
             val array = JSONArray(prefs.getString("profiles", "[]"))
             for (i in 0 until array.length()) {
                 val o = array.getJSONObject(i)
                 val id = o.getString("id")
-                profiles.add(BrowserProfile(id, o.getString("name"), o.optInt("accent", 0xFF4285F4.toInt()),
-                    o.optString("web", "mila_profile_" + id), o.optBoolean("default", false)))
+                stored.add(
+                    BrowserProfile(
+                        id,
+                        o.getString("name"),
+                        o.optInt("accent", 0xFF4285F4.toInt()),
+                        o.optString("web", "mila_profile_" + id),
+                        o.optBoolean("default", false)
+                    )
+                )
             }
-        } catch (_: Throwable) { profiles.clear() }
+        } catch (_: Throwable) {
+            stored.clear()
+        }
+        profiles.clear()
+        profiles.addAll(normalizeBrowserProfiles(stored))
+        // Persist the canonical list so the permanent Personal slot is first,
+        // IDs are unique and no app-managed list exceeds 50 total profiles.
+        persistProfiles()
     }
 
     private fun loadTabs() {
@@ -2279,7 +2965,10 @@ class BrowserController(
     fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
     fun setPreviews(value: Boolean) { showTabPreviews = value; persistSetting("showTabPreviews", value) }
     fun setConfirmClose(value: Boolean) { confirmCloseTabs = value; persistSetting("confirmCloseTabs", value) }
-    fun updateAccentStrength(value: String) { accentStrength = value; persistSetting("accentStrength", value) }
+    fun updateAccentStrength(value: String) {
+        accentStrength = value
+        if (!privateMode) persistSetting("accentStrength:$activeProfileId", value)
+    }
     fun setPalette(value: Int) {
         paletteIndex = value.coerceIn(0, milaPalettes.lastIndex)
         // Choosing a palette should immediately apply it to the app surfaces,
@@ -2293,21 +2982,97 @@ class BrowserController(
         }
         persistSetting("paletteIndex", paletteIndex)
     }
-    fun updateSearchEngine(value: String) { searchEngine = value; persistSetting("searchEngine", value) }
-    fun updateToolbarDensity(value: String) { toolbarDensity = value; persistSetting("toolbarDensity", value) }
-    fun updateToolbarShowBack(value: Boolean) { toolbarShowBack = value; persistSetting("toolbarShowBack", value) }
-    fun updateToolbarShowPageIcon(value: Boolean) { toolbarShowPageIcon = value; persistSetting("toolbarShowPageIcon", value) }
-    fun updateToolbarShowReload(value: Boolean) { toolbarShowReload = value; persistSetting("toolbarShowReload", value) }
+    fun updateTabPreviewHeightDp(value: Int) {
+        tabPreviewHeightDp = normalizeTabPreviewHeightDp(value)
+        if (!privateMode) persistSetting("tabPreviewHeightDp:$activeProfileId", tabPreviewHeightDp)
+    }
+
+    fun updateTabPreviewWidthDp(value: Int) {
+        tabPreviewWidthDp = normalizeTabPreviewWidthDp(value)
+        if (!privateMode) persistSetting("tabPreviewWidthDp:$activeProfileId", tabPreviewWidthDp)
+    }
+
+    fun updateToolbarHeightDp(value: Int) {
+        toolbarHeightDp = normalizeToolbarHeightDp(value)
+        toolbarDensity = if (toolbarHeightDp < 68) "Compact" else "Comfortable"
+        if (!privateMode) {
+            persistSetting("toolbarHeightDp:$activeProfileId", toolbarHeightDp)
+            persistSetting("toolbarDensity:$activeProfileId", toolbarDensity)
+        }
+    }
+
+    fun updateToolbarCornerRadiusDp(value: Int) {
+        toolbarCornerRadiusDp = normalizeToolbarCornerRadiusDp(value)
+        if (!privateMode) {
+            persistSetting("toolbarCornerRadiusDp:$activeProfileId", toolbarCornerRadiusDp)
+        }
+    }
+
+    fun updateToolbarGradient(index: Int) {
+        toolbarGradientIndex = index.coerceIn(-1, milaGradients.lastIndex)
+        if (!privateMode) persistSetting("toolbarGradientIndex:$activeProfileId", toolbarGradientIndex)
+    }
+
+    fun updateToolbarHomeButtonVisible(value: Boolean) {
+        showToolbarHomeButton = value
+        if (!privateMode) persistSetting(profileScopedPreferenceKey("toolbarHomeButtonVisible", activeProfileId), value)
+    }
+
+    fun updateToolbarSearchEngineControlVisible(value: Boolean) {
+        showToolbarSearchEngineControl = value
+        if (!privateMode) persistSetting(profileScopedPreferenceKey("toolbarSearchEngineControlVisible", activeProfileId), value)
+    }
+
+    fun updateToolbarTabCounterVisible(value: Boolean) {
+        if (!value && !showToolbarMoreTools) {
+            toastText = "Keep More tools visible so you can still reach Profiles and Settings."
+            return
+        }
+        showToolbarTabCounter = value
+        if (!privateMode) persistSetting(profileScopedPreferenceKey("toolbarTabCounterVisible", activeProfileId), value)
+    }
+
+    fun updateToolbarMoreToolsVisible(value: Boolean) {
+        if (!value && !showToolbarTabCounter) {
+            toastText = "Keep the tab counter visible so you can still reach Tools and Settings."
+            return
+        }
+        showToolbarMoreTools = value
+        if (!privateMode) persistSetting(profileScopedPreferenceKey("toolbarMoreToolsVisible", activeProfileId), value)
+    }
+
+    fun updateSearchEngine(value: String) {
+        searchEngine = normalizeBrowserSearchEngine(value)
+        persistSetting(profileScopedPreferenceKey("searchEngine", activeProfileId), searchEngine)
+    }
+
+    fun updateToolbarDensity(value: String) {
+        val normalized = if (value == "Comfortable") "Comfortable" else "Compact"
+        toolbarDensity = normalized
+        val presetHeight = if (normalized == "Comfortable") 72 else 64
+        updateToolbarHeightDp(presetHeight)
+        if (!privateMode) persistSetting("toolbarDensity:$activeProfileId", normalized)
+    }
 
     fun restoreToolbarDefaults() {
         toolbarDensity = "Compact"
-        toolbarShowBack = true
-        toolbarShowPageIcon = true
-        toolbarShowReload = true
-        persistSetting("toolbarDensity", "Compact")
-        persistSetting("toolbarShowBack", true)
-        persistSetting("toolbarShowPageIcon", true)
-        persistSetting("toolbarShowReload", true)
+        toolbarHeightDp = 64
+        toolbarCornerRadiusDp = 36
+        toolbarGradientIndex = -1
+        showToolbarHomeButton = true
+        showToolbarSearchEngineControl = true
+        showToolbarTabCounter = true
+        showToolbarMoreTools = true
+        if (!privateMode) {
+            persistSetting("toolbarDensity:$activeProfileId", "Compact")
+            persistSetting("toolbarHeightDp:$activeProfileId", 64)
+            persistSetting("toolbarCornerRadiusDp:$activeProfileId", 36)
+            persistSetting("toolbarGradientIndex:$activeProfileId", -1)
+            persistSetting(profileScopedPreferenceKey("toolbarHomeButtonVisible", activeProfileId), true)
+            persistSetting(profileScopedPreferenceKey("toolbarSearchEngineControlVisible", activeProfileId), true)
+            persistSetting(profileScopedPreferenceKey("toolbarTabCounterVisible", activeProfileId), true)
+            persistSetting(profileScopedPreferenceKey("toolbarMoreToolsVisible", activeProfileId), true)
+        }
     }
 
     fun openBrowserMenu() {
@@ -2320,48 +3085,52 @@ class BrowserController(
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
         websiteJavaScriptEnabled = value
-        webViews.values.forEach { it.settings.javaScriptEnabled = value }
-        persistSetting("websiteJavaScriptEnabled", value)
+        forEachWebViewInProfile(activeProfileId) { it.settings.javaScriptEnabled = value }
+        persistSetting(profileScopedPreferenceKey("websiteJavaScriptEnabled", activeProfileId), value)
     }
 
     fun updateSafeBrowsingEnabled(value: Boolean) {
         safeBrowsingEnabled = value
+        // Safe Browsing is intentionally app-wide: a profile must not weaken the
+        // browser's baseline protection for other profiles.
         webViews.values.forEach { it.settings.safeBrowsingEnabled = value }
         persistSetting("safeBrowsingEnabled", value)
     }
 
     fun updateThirdPartyCookiesEnabled(value: Boolean) {
         thirdPartyCookiesEnabled = value
-        webViews.forEach { (tabId, view) ->
-            cookieManagerForTab(tabId)?.setAcceptThirdPartyCookies(view, value)
+        forEachWebViewInProfile(activeProfileId) { view ->
+            val tabId = tabs.firstOrNull { webViews[it.id] === view }?.id
+            if (tabId != null) cookieManagerForTab(tabId)?.setAcceptThirdPartyCookies(view, value)
         }
-        persistSetting("thirdPartyCookiesEnabled", value)
+        persistSetting(profileScopedPreferenceKey("thirdPartyCookiesEnabled", activeProfileId), value)
     }
 
     fun updatePopupsEnabled(value: Boolean) {
         popupsEnabled = value
-        webViews.values.forEach { view ->
+        forEachWebViewInProfile(activeProfileId) { view ->
             view.settings.javaScriptCanOpenWindowsAutomatically = value
             view.settings.setSupportMultipleWindows(true)
         }
-        persistSetting("popupsEnabled", value)
+        persistSetting(profileScopedPreferenceKey("popupsEnabled", activeProfileId), value)
     }
 
     fun updateImagesEnabled(value: Boolean) {
         imagesEnabled = value
-        webViews.values.forEach { it.settings.loadsImagesAutomatically = value }
-        persistSetting("imagesEnabled", value)
+        forEachWebViewInProfile(activeProfileId) { it.settings.loadsImagesAutomatically = value }
+        persistSetting(profileScopedPreferenceKey("imagesEnabled", activeProfileId), value)
     }
 
     fun updatePageTextSize(value: Int) {
         pageTextSize = normalizePageTextSize(value)
-        webViews.values.forEach { it.settings.textZoom = pageTextSize }
-        persistSetting("pageTextSize", pageTextSize)
+        forEachWebViewInProfile(activeProfileId) { it.settings.textZoom = pageTextSize }
+        persistSetting(profileScopedPreferenceKey("pageTextSize", activeProfileId), pageTextSize)
     }
 
     fun dispose() {
         activityResumed = false
         activityHasWindowFocus = false
+        saveAllTabNavigationStates()
         previewCaptureJobs.values.toList().forEach { it.cancel() }
         previewCaptureJobs.clear()
         previewCaptureVersions.clear()

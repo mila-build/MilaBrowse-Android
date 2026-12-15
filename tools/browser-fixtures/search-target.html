@@ -34,14 +34,58 @@
 </section>
 <script>
   const routeState = document.getElementById("spa-route-state");
-  document.getElementById("push-spa-route").addEventListener("click", () => {
-    history.pushState({ route: "spa" }, document.title, "/spa-route-from-pushstate");
+  const params = new URL(window.location.href).searchParams;
+  const route = params.get("route");
+  const autoRun = params.get("spa-test") === "1";
+  const sequenceAlreadyApplied = params.get("mila-spa-sequence") === "applied";
+  const documentTitle = "Mila Browser Render Check";
+  document.title = documentTitle;
+
+  if (route === "spa-route-from-pushstate") {
     routeState.textContent = "SPA_PUSH_STATE_UPDATED";
-  });
-  document.getElementById("replace-spa-route").addEventListener("click", () => {
-    history.replaceState({ route: "spa-replaced" }, document.title, "/spa-route-from-replacestate");
+  } else if (route === "spa-route-from-replacestate") {
     routeState.textContent = "SPA_REPLACE_STATE_UPDATED";
-  });
+  }
+
+  function runSpaHistorySequence() {
+    history.pushState(
+      { route: "spa" },
+      documentTitle,
+      "/search-target.html?route=spa-route-from-pushstate"
+    );
+    routeState.textContent = "SPA_PUSH_STATE_UPDATED";
+    console.info("MILA_SPA_PUSH_STATE_UPDATED");
+
+    // Replace the current SPA entry after a short interval. Back must return
+    // to the original test URL; Forward must restore this replaced URL.
+    window.setTimeout(() => {
+      history.replaceState(
+        { route: "spa-replaced" },
+        documentTitle,
+        "/search-target.html?route=spa-route-from-replacestate"
+      );
+      routeState.textContent = "SPA_REPLACE_STATE_UPDATED";
+      console.info("MILA_SPA_REPLACE_STATE_UPDATED");
+    }, 2500);
+  }
+
+  // WebView restoreState() may reload individual history entries. sessionStorage
+  // is not a reliable once-only marker across that restore. Mark the original
+  // entry in its URL before creating the SPA entries; when Back later reloads
+  // this original entry, the marker prevents replaying pushState and destroying
+  // the Forward branch that the browser restore test is checking.
+  if (autoRun && !sequenceAlreadyApplied) {
+    const markedUrl = new URL(window.location.href);
+    markedUrl.searchParams.set("mila-spa-sequence", "applied");
+    history.replaceState(
+      { milaSpaSequenceApplied: true },
+      documentTitle,
+      markedUrl.pathname + markedUrl.search + markedUrl.hash
+    );
+    window.setTimeout(runSpaHistorySequence, 2200);
+  } else if (!autoRun) {
+    document.getElementById("push-spa-route").addEventListener("click", runSpaHistorySequence);
+  }
 </script>
 </body>
 </html>

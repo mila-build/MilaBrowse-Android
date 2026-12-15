@@ -8,26 +8,154 @@ import android.os.Looper
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.view.WindowManager
+import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsAnimationCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.milagro.browser.BrowserController
 import com.milagro.browser.MilaBrowseApp
+import com.milagro.browser.WebViewImeInsetsMode
+import com.milagro.browser.resolveWebViewImeInsetsMode
 import android.webkit.WebStorage
 import android.webkit.WebViewDatabase
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
 
+/**
+ * Activity-owned fallback for browser navigation. Compose editors and the
+ * Material bottom sheet register their more-specific Back handlers after this
+ * callback, so they retain priority. When they do not consume Back, the single
+ * browser controller resolves sheet, app-screen, WebView-history and root exits.
+ */
+private fun ComponentActivity.installBrowserBackHandling(browser: BrowserController): OnBackPressedCallback {
+    val callback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            if (browser.handleBack()) return
+
+            // State can change between Compose frames. If the browser has no
+            // internal destination, disable this callback and let Android run
+            // its normal root-task / predictive Back behavior.
+            isEnabled = false
+            this@installBrowserBackHandling.onBackPressedDispatcher.onBackPressed()
+        }
+    }
+    onBackPressedDispatcher.addCallback(this, callback)
+    return callback
+}
+
+private fun ComponentActivity.installLegacyWebViewImeFocusScroll(browser: BrowserController) {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R ||
+        browser.webViewImeInsetsMode != WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL
+    ) return
+
+    val decor = window.decorView
+    var lastAppliedOcclusionPx = 0
+    var pendingOcclusionPx = 0
+    var imeAnimationRunning = false
+
+    fun measureImeInsets(insets: WindowInsetsCompat) {
+        val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+        val imeBottomPx = if (imeVisible) {
+            insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+        } else {
+            0
+        }
+        // The browser root already sits above the navigation bar. Only the
+        // additional WebView/IME overlap must be removed from page-visible space.
+        val navigationBottomPx = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+        pendingOcclusionPx = (imeBottomPx - navigationBottomPx).coerceAtLeast(0)
+    }
+
+    fun applyPendingImeOcclusion() {
+        if (pendingOcclusionPx == lastAppliedOcclusionPx) return
+        lastAppliedOcclusionPx = pendingOcclusionPx
+        android.util.Log.d("MilaBrowseIme", "IME_FOCUS_SCROLL occlusionPx=$pendingOcclusionPx")
+        browser.updateLegacyImeOcclusion(pendingOcclusionPx)
+    }
+
+    ViewCompat.setOnApplyWindowInsetsListener(decor) { _, insets ->
+        measureImeInsets(insets)
+        // With animated keyboards, wait until the final geometry so one focused
+        // control scroll is applied per open/close transition. Non-animated IMEs
+        // apply directly from the inset listener.
+        if (!imeAnimationRunning) applyPendingImeOcclusion()
+        // Pass the original insets down so WebView can continue receiving system
+        // notifications. Pre-M139 providers ignore ime(); our focus-scroll fallback
+        // uses its measured overlap instead.
+        insets
+    }
+    ViewCompat.setWindowInsetsAnimationCallback(
+        decor,
+        object : WindowInsetsAnimationCompat.Callback(
+            WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE
+        ) {
+            override fun onPrepare(animation: WindowInsetsAnimationCompat) {
+                if (animation.typeMask and WindowInsetsCompat.Type.ime() != 0) {
+                    imeAnimationRunning = true
+                }
+            }
+
+            override fun onProgress(
+                insets: WindowInsetsCompat,
+                runningAnimations: MutableList<WindowInsetsAnimationCompat>
+            ): WindowInsetsCompat {
+                // Track changing keyboard bounds without executing page JavaScript
+                // on every animation frame.
+                measureImeInsets(insets)
+                return insets
+            }
+
+            override fun onEnd(animation: WindowInsetsAnimationCompat) {
+                if (animation.typeMask and WindowInsetsCompat.Type.ime() != 0) {
+                    imeAnimationRunning = false
+                    applyPendingImeOcclusion()
+                }
+            }
+        }
+    )
+    ViewCompat.requestApplyInsets(decor)
+}
+
 private fun configureMilaWindow(activity: ComponentActivity) {
     val darkMode = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
         .getBoolean("darkMode", false)
     val window = activity.window
+    val providerVersionName = WebView.getCurrentWebViewPackage()?.versionName
+    val imeMode = resolveWebViewImeInsetsMode(providerVersionName)
+    // Never resize the Activity/WebView for the keyboard. M139+ WebView handles
+    // the native IME inset by reducing only its visual viewport. On older providers,
+    // the Activity reads the IME overlap and asks WebView to scroll the focused HTML
+    // field into the remaining visible area without changing the layout viewport.
+    // Android before API 30 has no reliable IME inset animation dispatch, so it uses
+    // the platform pan fallback rather than shrinking the page.
+    val legacyProvider = imeMode == WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL
+    val hasNativeImeInsets = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+    val (softInputAdjustment, adjustmentLabel) = when {
+        legacyProvider && !hasNativeImeInsets ->
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN to "ADJUST_PAN_PRE_API_30"
+        else ->
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING to
+                if (legacyProvider) "ADJUST_NOTHING_WITH_FOCUS_SCROLL" else "ADJUST_NOTHING_NATIVE_VISUAL_VIEWPORT"
+    }
+    window.setSoftInputMode(softInputAdjustment)
+    android.util.Log.d(
+        "MilaBrowseIme",
+        "WINDOW_IME_POLICY provider=${providerVersionName ?: "unknown"} mode=$imeMode adjustment=$adjustmentLabel"
+    )
+    // Keep one consistent edge-to-edge window policy. Compose applies system-bar
+    // insets once; the legacy keyboard path handles only the IME overlap and never
+    // adds keyboard padding to the WebView container.
+    WindowCompat.setDecorFitsSystemWindows(window, false)
     // Preserve the recovered launcher splash/window background until Compose paints
     // the app's opaque surface; replacing it here would hide the centred Mila mark.
-    WindowCompat.setDecorFitsSystemWindows(window, false)
     window.statusBarColor = AndroidColor.TRANSPARENT
     window.navigationBarColor = AndroidColor.TRANSPARENT
     WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -54,8 +182,10 @@ class BrowserActivity : ComponentActivity() {
             filePicker.launch(intent)
         }
         controller = browser
+        val backCallback = installBrowserBackHandling(browser)
         intent?.let { applyIncomingIntent(it, browser) }
-        setContent { MilaBrowseApp(controller = browser, activity = this) }
+        setContent { MilaBrowseApp(controller = browser, activity = this, backCallback = backCallback) }
+        installLegacyWebViewImeFocusScroll(browser)
     }
 
     override fun onResume() {
@@ -66,6 +196,11 @@ class BrowserActivity : ComponentActivity() {
     override fun onPause() {
         controller?.onActivityPaused()
         super.onPause()
+    }
+
+    override fun onStop() {
+        controller?.onActivityStopped()
+        super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -99,7 +234,10 @@ class BrowserActivity : ComponentActivity() {
 
 
     override fun onDestroy() {
-        if (isFinishing) controller?.dispose()
+        // The controller owns Activity-scoped WebViews. Always release them
+        // when this Activity instance is destroyed; onStop() saves the bounded
+        // per-tab navigation Bundle before a possible process reclamation.
+        controller?.dispose()
         controller = null
         super.onDestroy()
     }
@@ -198,9 +336,11 @@ class PrivateBrowserActivity : ComponentActivity() {
             filePicker.launch(pickerIntent)
         }
         controller = browser
+        val backCallback = installBrowserBackHandling(browser)
         val startUrl = intent?.getStringExtra("start_url") ?: intent?.dataString
         if (!startUrl.isNullOrBlank() && startUrl != "about:blank") browser.navigate(startUrl)
-        setContent { MilaBrowseApp(controller = browser, activity = this) }
+        setContent { MilaBrowseApp(controller = browser, activity = this, backCallback = backCallback) }
+        installLegacyWebViewImeFocusScroll(browser)
     }
 
     private fun showPrivateSessionStartup() {
@@ -285,6 +425,11 @@ class PrivateBrowserActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        controller?.onActivityStopped()
+        super.onStop()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         controller?.onActivityWindowFocusChanged(hasFocus)
@@ -310,7 +455,10 @@ class PrivateBrowserActivity : ComponentActivity() {
 
     override fun onDestroy() {
         privateStartupHandler.removeCallbacks(privateStartupTimeout)
-        if (isFinishing) controller?.dispose()
+        // The controller owns Activity-scoped WebViews. Always release them
+        // when this Activity instance is destroyed; onStop() saves the bounded
+        // per-tab navigation Bundle before a possible process reclamation.
+        controller?.dispose()
         controller = null
         super.onDestroy()
     }

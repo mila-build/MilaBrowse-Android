@@ -1,3 +1,5 @@
+> **Historical record.** This APK-only plan describes the early reconstruction stage before the maintained Gradle/Kotlin project and dual-emulator workflows were established. It is retained for provenance; follow [the current rebuild execution plan](MILA_BROWSE_REBUILD_EXECUTION_PLAN.md) and [dual-emulator acceptance matrix](MILA_BROWSE_DUAL_EMULATOR_ACCEPTANCE.md) for the active implementation and status.
+
 # APK-only reconstruction plan
 
 ## Input

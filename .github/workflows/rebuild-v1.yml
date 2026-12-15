@@ -1,19 +1,7 @@
 name: Mila Browse clean source rebuild and emulator tests
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "settings.gradle.kts"
-      - "build.gradle.kts"
-      - "gradle.properties"
-      - "tools/rebuild-v1-smoke-test.sh"
-      - "tools/browser-fixtures/**"
-      - ".github/workflows/rebuild-v1.yml"
-      - ".github/workflows/release-generated-key.yml"
   workflow_dispatch:
-
 permissions:
   contents: read
   actions: read
@@ -70,23 +58,60 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -RInE --include='*.kt' --include='*.java' 'LocalSoftwareKeyboardController|WindowInsetsCompat[.]Type[.]ime|setOnApplyWindowInsetsListener|InputMethodManager|showSoftInput|hideSoftInput|imePadding|imeNestedScroll|safeDrawing|setSoftInputMode|SOFT_INPUT_ADJUST_RESIZE|blur[[:space:]]*[(]' app/src/main/java; then
+          require_fixed() {
+            local file="$1" needle="$2" description="$3"
+            if ! grep -Fq "$needle" "$file"; then
+              echo "Keyboard/source contract failed: ${description}"
+              echo "Missing literal: ${needle}"
+              echo "--- ${file} ---"
+              cat "$file"
+              exit 1
+            fi
+          }
+          if grep -RInE --include='*.kt' --include='*.java' 'LocalSoftwareKeyboardController|InputMethodManager|showSoftInput|hideSoftInput|imePadding|imeNestedScroll|safeDrawing|SOFT_INPUT_ADJUST_RESIZE|blur[[:space:]]*[(]' app/src/main/java; then
             echo "App-owned keyboard controllers, input-method calls, or custom inset handlers remain."
             exit 1
           fi
-          ime_inset_count="$(grep -RhoF --include='*.kt' 'windowInsetsPadding(WindowInsets.ime)' app/src/main/java | wc -l | tr -d ' ')"
-          if [[ "$ime_inset_count" != "1" ]]; then
-            echo "Expected exactly one Android-provided IME inset at the browser root, found ${ime_inset_count}."
+          ime_inset_count="$(
+            (grep -RhoF --include='*.kt' 'windowInsetsPadding(WindowInsets.ime)' app/src/main/java || true) |
+              wc -l | tr -d ' '
+          )"
+          if [[ "$ime_inset_count" != "0" ]]; then
+            echo "The browser must not shrink its page with a Compose IME bottom inset (found ${ime_inset_count})."
             exit 1
           fi
-          grep -q 'android:windowSoftInputMode="adjustResize"' app/src/main/AndroidManifest.xml
+          require_fixed app/src/main/AndroidManifest.xml 'android:windowSoftInputMode="adjustPan"' "legacy Activity default must be adjustPan"
+          require_fixed app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt 'SOFT_INPUT_ADJUST_NOTHING' "non-resizing keyboard mode is missing"
+          require_fixed app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt 'WindowInsetsCompat.Type.ime()' "native IME overlap is not observed"
+          require_fixed app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt 'setOnApplyWindowInsetsListener' "legacy IME overlap listener is missing"
+          if ! grep -RqsF --include='*.kt' 'browser.updateLegacyImeOcclusion(pendingOcclusionPx)' app/src/main/java; then
+            echo "Legacy page focus-scroll callback is missing from the Activity."
+            exit 1
+          fi
+          require_fixed app/src/main/java/com/milagro/browser/BrowserController.kt 'WebViewImeFocusScroll.scriptFor(imeOcclusionPx)' "legacy focus-scroll script is not applied"
+          require_fixed app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt 'window.setSoftInputMode(softInputAdjustment)' "provider-aware window policy is not applied"
           mkdir -p rebuild-output
+          echo "Starting Gradle debug/release, lint and JVM tests."
           gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest 2>&1 | tee rebuild-output/gradle-build.log
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
+          if [[ ! -s "$APK" ]]; then
+            echo "Gradle completed but the expected debug APK was not created: $APK"
+            test -f rebuild-output/gradle-build.log && tail -n 120 rebuild-output/gradle-build.log || true
+            exit 1
+          fi
           unzip -t "$APK" > rebuild-output/APK_ZIP_TEST.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > rebuild-output/APK_BADGING.txt
-          grep -q "package: name='com.milagro.browser' versionCode='50' versionName='0.48.0'" rebuild-output/APK_BADGING.txt
+          head -n 1 rebuild-output/APK_BADGING.txt | tee rebuild-output/APK_BADGING_PACKAGE_LINE.txt
+          if ! grep -Fq "package: name='com.milagro.browser'" rebuild-output/APK_BADGING.txt; then
+            echo "Debug APK package name is not com.milagro.browser."
+            cat rebuild-output/APK_BADGING.txt
+            exit 1
+          fi
+          if ! grep -Fq "versionCode='50'" rebuild-output/APK_BADGING.txt || ! grep -Fq "versionName='0.48.0'" rebuild-output/APK_BADGING.txt; then
+            echo "Debug APK version does not match source versionCode 50 / 0.48.0."
+            cat rebuild-output/APK_BADGING.txt
+            exit 1
+          fi
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > rebuild-output/APK_SIGNATURE.txt
           sha256sum "$APK" > rebuild-output/APK_SHA256.txt
           RELEASE_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
@@ -137,7 +162,13 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        api: [29, 32, 35, 36]
+        include:
+          - api: 31
+            android_name: 12
+            target: google_apis_playstore
+          - api: 36
+            android_name: 16
+            target: google_apis
     steps:
       - name: Check out smoke-test source
         uses: actions/checkout@v7
@@ -163,7 +194,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
+          target: ${{ matrix.target }}
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 4096 -cores 4

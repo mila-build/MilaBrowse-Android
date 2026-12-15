@@ -45,6 +45,10 @@ class BrowserAddressTest {
             "https://search.brave.com/search?q=privacy",
             normalizeBrowserInput("privacy", "Brave")
         )
+        assertEquals(
+            "https://search.yahoo.com/search?p=mila+browser",
+            normalizeBrowserInput("mila browser", "Yahoo")
+        )
     }
 
     @Test

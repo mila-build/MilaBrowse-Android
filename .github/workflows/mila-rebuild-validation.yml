@@ -1,0 +1,227 @@
+name: Mila Browse rebuild validation (Android 12 and 16)
+# Acceptance runs are tied to a single coherent branch snapshot across both OS versions.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "app/**"
+      - "app/src/test/**"
+      - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/browser-fixtures/**"
+      - ".github/workflows/mila-rebuild-validation.yml"
+      - "gradlew"
+      - "gradle/wrapper/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mila-rebuild-validation-${{ github.ref }}
+  # Keep the Android 12 and Android 16 matrix alive as one candidate test.
+  # Queue later pushes instead of silently cancelling device acceptance midway.
+  # A newer PR commit supersedes older acceptance runs for this same PR.
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Build, lint and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out rebuild branch
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
+          test -s "$ANDROID_HOME/platforms/android-37.1/android.jar"
+
+      - name: Verify native Android keyboard ownership
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -RInE --include='*.kt' 'LocalSoftwareKeyboardController|InputMethodManager|showSoftInput|hideSoftInput|imePadding|safeDrawing|SOFT_INPUT_ADJUST_RESIZE|blur[[:space:]]*[(]' app/src/main/java; then
+            echo "App-owned keyboard, blur or IME viewport overrides remain."
+            exit 1
+          fi
+          grep -q 'android:windowSoftInputMode="adjustPan"' app/src/main/AndroidManifest.xml
+          test "$(grep -F 'windowInsetsPadding(WindowInsets.ime)' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt | wc -l)" -eq 0
+          # M139+ WebView resizes only the visual viewport. Older/unknown providers
+          # use Android window pan (never resize) to keep the focused field visible.
+          grep -Fq 'WebView.getCurrentWebViewPackage()?.versionName' app/src/main/java/com/milagro/browser/BrowserController.kt
+          grep -Fq 'resolveWebViewImeInsetsMode(webViewProviderVersionName)' app/src/main/java/com/milagro/browser/BrowserController.kt
+          grep -Fq 'LEGACY_IME_FOCUS_SCROLL' app/src/main/java/com/milagro/browser/WebViewImeInsets.kt
+          grep -Fq 'SOFT_INPUT_ADJUST_NOTHING' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'SOFT_INPUT_ADJUST_PAN' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'WindowInsetsCompat.Type.ime()' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'setOnApplyWindowInsetsListener' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'updateLegacyImeOcclusion' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'WebViewImeFocusScroll.scriptFor(imeOcclusionPx)' app/src/main/java/com/milagro/browser/BrowserController.kt
+          grep -Fq 'window.setSoftInputMode(softInputAdjustment)' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'WINDOW_IME_POLICY' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -RqsF --include='*.kt' '.windowInsetsPadding(WindowInsets.systemBars)' app/src/main/java/com/milagro/browser
+          # Feature UI is intentionally split from the composition root.
+          grep -Fq 'internal fun BrowserScreen(' app/src/main/java/com/milagro/browser/BrowserChromeUi.kt
+          grep -Fq 'internal fun SettingsScreen(' app/src/main/java/com/milagro/browser/SettingsScreen.kt
+          grep -Fq 'internal fun ProfilesSheet(' app/src/main/java/com/milagro/browser/ProfileToolsUi.kt
+          grep -Fq 'imeMode == WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          test -s app/src/main/java/com/milagro/browser/WebViewImeFocusScroll.kt
+          test -s app/src/test/java/com/milagro/browser/WebViewImeFocusScrollTest.kt
+          grep -Fq 'WEBVIEW_IME_POLICY' app/src/main/java/com/milagro/browser/BrowserController.kt
+          # The focused webpage editor and a real page-context node must be above
+          # the actual Android IME window, not merely inside the unoccluded layout viewport.
+          grep -Fq 'assert_focused_editor_above_keyboard' tools/rebuild-v1-smoke-test.sh
+          grep -Fq 'dumpsys window windows' tools/rebuild-v1-smoke-test.sh
+          grep -Fq 'The focused webpage editor is obscured by the keyboard' tools/rebuild-v1-smoke-test.sh
+          test -s app/src/test/java/com/milagro/browser/WebViewImeInsetsTest.kt
+          # The Activity dispatcher owns fallback routing; it must delegate to the
+          # controller's single live-WebView history decision, never cached tab flags.
+          grep -Fq 'installBrowserBackHandling(browser)' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'object : OnBackPressedCallback(false)' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'if (browser.handleBack()) return' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'val shouldInterceptBack = remember(' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          grep -Fq 'controller.screen,' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          grep -Fq 'controller.sheet,' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          grep -Fq 'controller.isScriptEditorOpen,' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          grep -Fq 'controller.activeTabId' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          grep -Fq 'controller.shouldInterceptBack' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          grep -Fq 'var navigationStateRevision by mutableIntStateOf(0)' app/src/main/java/com/milagro/browser/BrowserController.kt
+          grep -Fq 'publishNavigationStateChange()' app/src/main/java/com/milagro/browser/BrowserController.kt
+          grep -Fq 'backCallback.isEnabled = shouldInterceptBack' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          test "$(grep -Fc 'pageCanGoBack = currentWebView?.canGoBack() == true' app/src/main/java/com/milagro/browser/BrowserController.kt)" -eq 2
+          ! grep -Fq 'shouldInterceptSystemBack' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          ! grep -Fq 'activeTab?.canGoBack == true' app/src/main/java/com/milagro/browser/BrowserController.kt
+          # Profile storage must be selected before other WebView use, and each
+          # named profile must receive its own cookie manager.
+          grep -Fq 'WebViewCompat.setProfile(view, tab.webProfileName)' app/src/main/java/com/milagro/browser/BrowserController.kt
+          grep -Fq 'WebViewCompat.getProfile(view).getCookieManager()' app/src/main/java/com/milagro/browser/BrowserController.kt
+          grep -Fq 'canOpenIsolatedProfile(targetProfile, profileIsolationAvailable)' app/src/main/java/com/milagro/browser/BrowserController.kt
+          grep -Fq 'internal const val MAX_BROWSER_PROFILES = 50' app/src/main/java/com/milagro/browser/BrowserModels.kt
+          grep -Fq 'MAX_ADDITIONAL_BROWSER_PROFILES = MAX_BROWSER_PROFILES - 1' app/src/main/java/com/milagro/browser/BrowserModels.kt
+          grep -Fq 'if (!canCreateProfile(profiles.size))' app/src/main/java/com/milagro/browser/BrowserController.kt
+          grep -Fq 'canCreateProfile(controller.profiles.size)' app/src/main/java/com/milagro/browser/ProfileToolsUi.kt
+          grep -Fq 'profileLimitIsPersonalPlusFortyNineAdditionalProfiles' app/src/test/java/com/milagro/browser/ProfileBrowsingPreferencesTest.kt
+          grep -Fq 'restoredProfileListAlwaysKeepsPersonalAndNeverExceedsFifty' app/src/test/java/com/milagro/browser/ProfileBrowsingPreferencesTest.kt
+          grep -Fq 'secondaryProfilesAreBlockedWhenTheProviderCannotIsolateWebViewStorage' app/src/test/java/com/milagro/browser/ProfileBrowsingPreferencesTest.kt
+          # Cold restore must create only the selected WebView while retaining
+          # already-live inactive WebViews for ordinary state-preserving tab switches.
+          grep -Fq 'shouldCreateWebViewForTab(hasExistingView = existing != null, isSelected = selected)' app/src/main/java/com/milagro/browser/BrowserController.kt
+          grep -Fq 'fun shouldCreateWebViewForTab(' app/src/main/java/com/milagro/browser/BrowserTabLifecycle.kt
+          grep -Fq 'inactivePersistedTabDoesNotCreateAWebViewBeforeSelection' app/src/test/java/com/milagro/browser/BrowserTabLifecycleTest.kt
+          grep -Fq 'alreadyLiveInactiveTabKeepsItsWebViewAcrossTabSwitches' app/src/test/java/com/milagro/browser/BrowserTabLifecycleTest.kt
+
+      - name: Diagnose Kotlin Compose plugin artifact resolution
+        shell: bash
+        run: |
+          set -u
+          probe() {
+            local label="$1" url="$2" code
+            code="$(curl --silent --show-error --location --retry 2 --connect-timeout 10 --max-time 30 \
+              --output "$RUNNER_TEMP/${label}.pom" --write-out '%{http_code}' "$url" 2>"$RUNNER_TEMP/${label}.curl.log" || true)"
+            echo "${label} HTTP status: ${code:-curl-error}"
+            if [[ "$code" == "200" ]]; then
+              sed -n '1,28p' "$RUNNER_TEMP/${label}.pom"
+            else
+              cat "$RUNNER_TEMP/${label}.curl.log" || true
+            fi
+          }
+          probe compose-plugin-marker-portal \
+            "https://plugins.gradle.org/m2/org/jetbrains/kotlin/plugin/compose/org.jetbrains.kotlin.plugin.compose.gradle.plugin/2.5.0/org.jetbrains.kotlin.plugin.compose.gradle.plugin-2.5.0.pom"
+          probe compose-plugin-implementation-central \
+            "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/compose-compiler-gradle-plugin/2.5.0/compose-compiler-gradle-plugin-2.5.0.pom"
+          probe compose-plugin-implementation-portal \
+            "https://plugins.gradle.org/m2/org/jetbrains/kotlin/compose-compiler-gradle-plugin/2.5.0/compose-compiler-gradle-plugin-2.5.0.pom"
+
+      - name: Build, lint and run JVM tests
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --info --stacktrace :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          mkdir -p validation-output
+          unzip -t "$APK" > validation-output/APK_ZIP_TEST.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > validation-output/APK_BADGING.txt
+          grep -q "package: name='com.milagro.browser'" validation-output/APK_BADGING.txt
+          sha256sum "$APK" > validation-output/APK_SHA256.txt
+
+      - name: Upload rebuild candidate
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-rebuild-debug
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            validation-output/
+          if-no-files-found: error
+          retention-days: 14
+
+  emulator:
+    name: Android ${{ matrix.android_name }} (API ${{ matrix.api }}) acceptance
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 31
+            android_name: 12
+            target: google_apis_playstore
+          - api: 36
+            android_name: 16
+            target: google_apis
+    steps:
+      - name: Check out smoke-test source
+        uses: actions/checkout@v7
+
+      - name: Download validated debug APK
+        uses: actions/download-artifact@v7
+        with:
+          name: MilaBrowse-rebuild-debug
+          path: emulator-input
+
+      - name: Enable KVM access
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+
+      - name: Run full Mila Browse emulator acceptance
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 4096 -cores 4
+          disable-linux-hw-accel: false
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash tools/rebuild-v1-smoke-test.sh "$GITHUB_WORKSPACE/emulator-input/app/build/outputs/apk/debug/app-debug.apk"
+
+      - name: Upload Android ${{ matrix.android_name }} evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-rebuild-Android-${{ matrix.android_name }}-evidence
+          path: rebuild-evidence/
+          if-no-files-found: warn
+          retention-days: 30

@@ -36,7 +36,7 @@ Key source files:
 
 ## Build and verification
 
-The clean-source workflow is `.github/workflows/rebuild-v1.yml`. It runs Gradle compilation, Android lint, JVM unit tests, then emulator smoke tests on Android API 29, 32, 35 and 36. It checks rendered screenshots, address/search navigation, keyboard input, the More bottom sheet and Settings entry, tab-grid/document-retention behavior, the anchored profile dropdown, user-gesture and timer-created popups, script execution, profile storage separation when supported, private-session cleanup and crash logs.
+The canonical acceptance workflow is `.github/workflows/mila-rebuild-validation.yml`. It runs Gradle compilation, Android lint, JVM unit tests, then the two requested emulator suites only: Android 12 (API 31) and Android 16 (API 36). The legacy rebuild workflow is manual-only and, when explicitly dispatched, uses the same two targets. It checks rendered screenshots, address/search navigation, keyboard input, the More bottom sheet and Settings entry, tab-grid/document-retention behavior, the anchored profile dropdown, user-gesture and timer-created popups, script execution, profile storage separation when supported, private-session cleanup and crash logs.
 
 **Release validation status (December 14, 2026):** v0.48.0 is a release candidate, not a verified release. Its release gate requires Gradle compilation, Android lint, JVM unit tests, four independent emulator smoke-test jobs (API 29, 32, 35 and 36), and signature verification against the established Mila release certificate. The signing workflow publishes only after every build and emulator job succeeds. Do not install it as a release until the GitHub Actions run and signed APK evidence are complete.
 

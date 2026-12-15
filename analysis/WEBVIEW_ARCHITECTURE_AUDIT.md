@@ -1,3 +1,5 @@
+> **Historical audit snapshot.** This document records an earlier source/APK state (2026-12-13, PR 17 / v0.46.0). The live implementation has since changed; do not treat its IME-inset prescription or line-level description as the current code contract. Use [the current rebuild execution plan](../docs/MILA_BROWSE_REBUILD_EXECUTION_PLAN.md) and [dual-emulator acceptance matrix](../docs/MILA_BROWSE_DUAL_EMULATOR_ACCEPTANCE.md) for the current design, verification and known limitations.
+
 # Mila Browse architecture and WebView keyboard audit
 
 Date: 2026-12-13  

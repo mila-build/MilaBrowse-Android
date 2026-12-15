@@ -11,7 +11,10 @@
     .spacer { height: 1100px; display: flex; align-items: flex-end; color: #64748b; }
     .panel { position: sticky; bottom: 0; padding: 14px; border: 1px solid #d6dbe3; border-radius: 18px; background: #fff; box-shadow: 0 4px 18px #0001; }
     #composer { min-height: 92px; padding: 13px; border: 1px solid #8b98a8; border-radius: 12px; outline: none; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; }
-    #composer:focus { border: 2px solid #4285f4; }
+    #composer:focus, #followup:focus { border: 2px solid #4285f4; }
+    #followup { width: 100%; min-height: 46px; margin-top: 8px; padding: 10px; border: 1px solid #8b98a8; border-radius: 10px; font: inherit; }
+    #focus-followup { min-height: 34px; margin: 0 0 8px; padding: 6px 10px; }
+    #page-context { margin: 0 0 10px; color: #384252; font-size: 14px; font-weight: 600; }
     #status { min-height: 24px; margin-top: 9px; color: #176b38; font-size: 13px; }
     #probe { color: #64748b; font-size: 12px; }
   </style>
@@ -20,17 +23,24 @@
   <main>
     <div class="spacer">Scroll to the bottom composer.</div>
     <section class="panel">
+      <p id="page-context">This page stays visible while you type.</p>
       <div id="composer" contenteditable="true" role="textbox" aria-label="Message composer"
            aria-multiline="true" tabindex="0" data-placeholder="Type a message"></div>
+      <button id="focus-followup" type="button">Focus follow-up field</button>
+      <input id="followup" type="text" aria-label="Follow-up field" autocomplete="off" placeholder="Follow-up field">
       <div id="status" aria-live="polite"></div>
       <div id="probe">Visual viewport and input-focus test</div>
+      <button id="finish-session" type="button">Finish input session</button>
     </section>
   </main>
   <script>
     (() => {
       const composer = document.getElementById("composer");
+      const followup = document.getElementById("followup");
+      const focusFollowupButton = document.getElementById("focus-followup");
       const status = document.getElementById("status");
       const probe = document.getElementById("probe");
+      const finishSession = document.getElementById("finish-session");
 
       const viewportHeight = () => Math.round(
         window.visualViewport ? window.visualViewport.height : window.innerHeight
@@ -42,8 +52,7 @@
       const initialDocumentViewportHeight = documentViewportHeight();
       const closeTolerance = 48;
       let inputAccepted = false;
-      let keyboardObserved = false;
-      let returnedToBaselineAt = null;
+      let layoutViewportShrankWithFocus = false;
       let closedViewportHeight = null;
       let closedLayoutViewportHeight = null;
       let closedDocumentViewportHeight = null;
@@ -51,67 +60,67 @@
       let fiveMinuteCheckScheduled = false;
 
       const mark = (value) => {
-        status.textContent = value;
-        document.title = value;
+        if (status.textContent !== value) status.textContent = value;
+        if (document.title !== value) document.title = value;
       };
+      const publishProbe = (value) => {
+        // UiAutomator waits for the window to become idle before dumping its tree.
+        // Do not emit accessibility text-change events for identical telemetry.
+        if (probe.textContent !== value) probe.textContent = value;
+      };
+
+      const layoutViewportStable = () =>
+        Math.abs(layoutViewportHeight() - initialLayoutViewportHeight) <= closeTolerance &&
+        Math.abs(documentViewportHeight() - initialDocumentViewportHeight) <= closeTolerance;
 
       const checkVisibility = () => {
         const rect = composer.getBoundingClientRect();
+        const contextRect = document.getElementById("page-context").getBoundingClientRect();
         const viewport = window.visualViewport;
         const top = viewport ? viewport.offsetTop : 0;
-        const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-        const visible = rect.bottom > top && rect.top < bottom &&
-          rect.bottom <= bottom + 4 && rect.top >= top - 4;
-        probe.textContent = "visual=" + viewportHeight() +
+        const viewportBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+        // M139+ supplies the visible viewport natively. Older providers receive the
+        // measured Android IME overlap from Mila's native focus-scroll controller.
+        const imeOcclusion = Math.max(0, Number(window.__milaImeOcclusionBottomCss || 0));
+        const visibleBottom = Math.max(top, viewportBottom - imeOcclusion);
+        const editorVisible = rect.bottom > top && rect.top < visibleBottom &&
+          rect.bottom <= visibleBottom + 4 && rect.top >= top - 4;
+        const pageContextVisible = contextRect.bottom > top && contextRect.top < visibleBottom &&
+          contextRect.bottom <= visibleBottom + 4 && contextRect.top >= top - 4;
+        const visible = editorVisible && pageContextVisible;
+        if (document.activeElement === composer && !layoutViewportStable()) {
+          layoutViewportShrankWithFocus = true;
+        }
+        publishProbe("visual=" + viewportHeight() +
           " layout=" + layoutViewportHeight() +
           " document=" + documentViewportHeight() +
           " initialVisual=" + initialViewportHeight +
           " initialLayout=" + initialLayoutViewportHeight +
           " initialDocument=" + initialDocumentViewportHeight +
+          " imeOcclusion=" + imeOcclusion +
+          " editorVisible=" + editorVisible +
+          " pageContextVisible=" + pageContextVisible +
+          " layoutStableWithFocus=" + !layoutViewportShrankWithFocus +
           " editor=" + Math.round(rect.top) + ":" + Math.round(rect.bottom) +
-          " focus=" + (document.activeElement === composer);
+          " context=" + Math.round(contextRect.top) + ":" + Math.round(contextRect.bottom) +
+          " focus=" + (document.activeElement === composer));
         if (document.activeElement === composer && !inputAccepted) {
-          mark(visible ? "COMPOSER_IN_VIEWPORT" : "COMPOSER_OUT_OF_VIEWPORT");
+          if (layoutViewportShrankWithFocus) {
+            mark("COMPOSER_LAYOUT_VIEWPORT_SHRANK");
+          } else {
+            mark(visible ? "COMPOSER_IN_VIEWPORT_LAYOUT_STABLE" : "COMPOSER_OUT_OF_VIEWPORT");
+          }
         }
       };
 
       const checkViewportStability = () => {
-        const currentHeight = viewportHeight();
-        if (!keyboardObserved && initialViewportHeight - currentHeight > 80) {
-          keyboardObserved = true;
+        if (document.activeElement === composer && !layoutViewportStable()) {
+          layoutViewportShrankWithFocus = true;
+          mark("COMPOSER_LAYOUT_VIEWPORT_SHRANK");
         }
 
-        if (keyboardObserved && closedViewportHeight === null) {
-          if (currentHeight >= initialViewportHeight - closeTolerance) {
-            if (returnedToBaselineAt === null) returnedToBaselineAt = Date.now();
-            if (Date.now() - returnedToBaselineAt >= 900) {
-              closedViewportHeight = currentHeight;
-              closedLayoutViewportHeight = layoutViewportHeight();
-              closedDocumentViewportHeight = documentViewportHeight();
-              mark("COMPOSER_IME_CLOSED_STABLE");
-              if (!fiveMinuteCheckScheduled) {
-                fiveMinuteCheckScheduled = true;
-                // Start the five-minute regression window only after the native
-                // keyboard has closed and the WebView viewport has settled.
-                window.setTimeout(() => {
-                  const stable = closedViewportHeight !== null &&
-                    closedLayoutViewportHeight !== null &&
-                    closedDocumentViewportHeight !== null &&
-                    !viewportChangedAfterClose &&
-                    Math.abs(viewportHeight() - closedViewportHeight) <= closeTolerance &&
-                    Math.abs(layoutViewportHeight() - closedLayoutViewportHeight) <= closeTolerance &&
-                    Math.abs(documentViewportHeight() - closedDocumentViewportHeight) <= closeTolerance;
-                  mark(stable
-                    ? "COMPOSER_VIEWPORT_STABLE_AFTER_FIVE_MINUTES"
-                    : "COMPOSER_VIEWPORT_CHANGED_AFTER_CLOSE");
-                }, 310000);
-              }
-            }
-          } else {
-            returnedToBaselineAt = null;
-          }
-        } else if (closedViewportHeight !== null && !viewportChangedAfterClose) {
-          const visualChanged = Math.abs(currentHeight - closedViewportHeight) > closeTolerance;
+        if (closedViewportHeight !== null && !viewportChangedAfterClose) {
+          const visualChanged = Math.abs(viewportHeight() - closedViewportHeight) > closeTolerance;
           const layoutChanged = closedLayoutViewportHeight !== null &&
             Math.abs(layoutViewportHeight() - closedLayoutViewportHeight) > closeTolerance;
           const documentChanged = closedDocumentViewportHeight !== null &&
@@ -122,20 +131,115 @@
           }
         }
 
-        probe.textContent = "visual=" + currentHeight +
+        const rect = composer.getBoundingClientRect();
+        const contextRect = document.getElementById("page-context").getBoundingClientRect();
+        const viewport = window.visualViewport;
+        const visibleTop = viewport ? viewport.offsetTop : 0;
+        const viewportBottom = viewport
+          ? viewport.offsetTop + viewport.height
+          : window.innerHeight;
+        const imeOcclusion = Math.max(0, Number(window.__milaImeOcclusionBottomCss || 0));
+        const visibleBottom = Math.max(visibleTop, viewportBottom - imeOcclusion);
+        const editorVisible = rect.bottom > visibleTop && rect.top < visibleBottom &&
+          rect.bottom <= visibleBottom + 4 && rect.top >= visibleTop - 4;
+        const pageContextVisible = contextRect.bottom > visibleTop && contextRect.top < visibleBottom &&
+          contextRect.bottom <= visibleBottom + 4 && contextRect.top >= visibleTop - 4;
+        publishProbe("visual=" + viewportHeight() +
           " layout=" + layoutViewportHeight() +
           " document=" + documentViewportHeight() +
           " initialVisual=" + initialViewportHeight +
+          " initialLayout=" + initialLayoutViewportHeight +
+          " initialDocument=" + initialDocumentViewportHeight +
+          " imeOcclusion=" + imeOcclusion +
+          " editorVisible=" + editorVisible +
+          " pageContextVisible=" + pageContextVisible +
+          " editor=" + Math.round(rect.top) + ":" + Math.round(rect.bottom) +
+          " context=" + Math.round(contextRect.top) + ":" + Math.round(contextRect.bottom) +
           " closedVisual=" + (closedViewportHeight === null ? "pending" : closedViewportHeight) +
-          " keyboardObserved=" + keyboardObserved +
-          " closed=" + (closedViewportHeight !== null);
+          " layoutStableWithFocus=" + !layoutViewportShrankWithFocus +
+          " closed=" + (closedViewportHeight !== null));
       };
+
+      const finishInputSession = () => {
+        if (document.activeElement === composer) composer.blur();
+        closedViewportHeight = viewportHeight();
+        closedLayoutViewportHeight = layoutViewportHeight();
+        closedDocumentViewportHeight = documentViewportHeight();
+        mark("COMPOSER_IME_CLOSED_STABLE");
+        if (!fiveMinuteCheckScheduled) {
+          fiveMinuteCheckScheduled = true;
+          window.setTimeout(() => {
+            const stable = closedViewportHeight !== null &&
+              closedLayoutViewportHeight !== null &&
+              closedDocumentViewportHeight !== null &&
+              !viewportChangedAfterClose &&
+              Math.abs(viewportHeight() - closedViewportHeight) <= closeTolerance &&
+              Math.abs(layoutViewportHeight() - closedLayoutViewportHeight) <= closeTolerance &&
+              Math.abs(documentViewportHeight() - closedDocumentViewportHeight) <= closeTolerance;
+            mark(stable
+              ? "COMPOSER_VIEWPORT_STABLE_AFTER_FIVE_MINUTES"
+              : "COMPOSER_VIEWPORT_CHANGED_AFTER_CLOSE");
+          }, 310000);
+        }
+      };
+
+      finishSession.addEventListener("click", finishInputSession);
+
+      focusFollowupButton.addEventListener("click", () => followup.focus());
+            const checkFollowupVisibility = () => {
+        if (document.activeElement !== followup) return;
+        const rect = followup.getBoundingClientRect();
+        const viewport = window.visualViewport;
+        const top = viewport ? viewport.offsetTop : 0;
+        const bottom = (viewport ? viewport.offsetTop + viewport.height : window.innerHeight) -
+          Math.max(0, Number(window.__milaImeOcclusionBottomCss || 0));
+        const visible = rect.bottom <= bottom + 4 && rect.top >= top - 4;
+        mark(!layoutViewportStable()
+          ? "FOLLOWUP_FIELD_LAYOUT_VIEWPORT_SHRANK"
+          : visible ? "FOLLOWUP_FIELD_IN_VIEWPORT_LAYOUT_STABLE" : "FOLLOWUP_FIELD_OUT_OF_VIEWPORT");
+      };
+      followup.addEventListener("focus", () => {
+        window.setTimeout(checkFollowupVisibility, 120);
+        window.setTimeout(checkFollowupVisibility, 450);
+        window.setTimeout(checkFollowupVisibility, 900);
+      });
+      followup.addEventListener("input", () => {
+        const value = followup.value || "";
+        if (value.includes("mila-followup-accepted")) {
+          const rect = followup.getBoundingClientRect();
+          const contextRect = document.getElementById("page-context").getBoundingClientRect();
+          const viewport = window.visualViewport;
+          const top = viewport ? viewport.offsetTop : 0;
+          const bottom = (viewport ? viewport.offsetTop + viewport.height : window.innerHeight) -
+            Math.max(0, Number(window.__milaImeOcclusionBottomCss || 0));
+          const visible = rect.bottom <= bottom + 4 && rect.top >= top - 4 &&
+            contextRect.bottom <= bottom + 4 && contextRect.top >= top - 4;
+          mark(!layoutViewportStable()
+            ? "FOLLOWUP_FIELD_LAYOUT_VIEWPORT_SHRANK"
+            : visible ? "FOLLOWUP_TEXT_ACCEPTED_LAYOUT_STABLE" : "FOLLOWUP_FIELD_OUT_OF_VIEWPORT");
+        }
+      });
 
       composer.addEventListener("input", () => {
         const value = composer.textContent || "";
         if (value.includes("mila-composer-accepted")) {
           inputAccepted = true;
-          mark("COMPOSER_TEXT_ACCEPTED");
+          const rect = composer.getBoundingClientRect();
+          const contextRect = document.getElementById("page-context").getBoundingClientRect();
+          const viewport = window.visualViewport;
+          const top = viewport ? viewport.offsetTop : 0;
+          const viewportBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+          const imeOcclusion = Math.max(0, Number(window.__milaImeOcclusionBottomCss || 0));
+          const visibleBottom = Math.max(top, viewportBottom - imeOcclusion);
+          const editorVisible = rect.bottom > top && rect.top < visibleBottom &&
+            rect.bottom <= visibleBottom + 4 && rect.top >= top - 4;
+          const contextVisible = contextRect.bottom > top && contextRect.top < visibleBottom &&
+            contextRect.bottom <= visibleBottom + 4 && contextRect.top >= top - 4;
+          mark(layoutViewportShrankWithFocus || !layoutViewportStable()
+            ? "COMPOSER_LAYOUT_VIEWPORT_SHRANK"
+            : editorVisible && contextVisible
+              ? "COMPOSER_TEXT_ACCEPTED_LAYOUT_STABLE"
+              : "COMPOSER_OUT_OF_VIEWPORT");
         }
       });
 
@@ -145,12 +249,16 @@
         window.setTimeout(checkVisibility, 900);
       });
 
+      document.addEventListener("focusin", () => window.requestAnimationFrame(checkVisibility), true);
+      document.addEventListener("focusout", () => window.requestAnimationFrame(checkVisibility), true);
+      window.addEventListener("mila:ime-occlusion-change", checkVisibility);
+
       if (window.visualViewport) {
         window.visualViewport.addEventListener("resize", checkViewportStability);
         window.visualViewport.addEventListener("scroll", checkVisibility);
       }
       window.addEventListener("resize", checkViewportStability);
-      window.setInterval(checkViewportStability, 500);
+      window.setInterval(() => { checkVisibility(); checkViewportStability(); }, 500);
 
     })();
   </script>

@@ -8,26 +8,20 @@
 <body>
   <main>
     <h1 id="state">TAB_STATE_PENDING</h1>
-    <p>This page increments its background activity marker without navigating.</p>
-    <p id="background-state">TAB_BACKGROUND_TICK_0</p>
+    <p>This page keeps a unique in-memory document token and an SPA route.</p>
+    <p id="document-state">TAB_DOCUMENT_STATE_RETAINED</p>
   </main>
   <script>
     (function () {
       const token = "TAB_STATE_" + Date.now();
       const state = document.getElementById("state");
-      const background = document.getElementById("background-state");
-      let ticks = 0;
       state.textContent = token;
       document.title = token;
-      // Exercise an SPA-style address change without a document reload. Tab restoration
-      // must preserve this exact document and its running timer when the toolbar is rebound.
+      // Exercise an SPA-style address change without a document reload. Switching
+      // away and back must preserve this exact document token and page state.
       window.setTimeout(() => {
         history.replaceState({ milaLive: token }, "", location.pathname + "?live=" + encodeURIComponent(token));
       }, 700);
-      window.setInterval(() => {
-        ticks += 1;
-        background.textContent = "TAB_BACKGROUND_TICK_" + ticks;
-      }, 1000);
     })();
   </script>
 </body>

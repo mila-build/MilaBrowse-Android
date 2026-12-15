@@ -8,6 +8,78 @@ data class BrowserProfile(
     val isDefault: Boolean = false
 )
 
+/** Personal + at most 49 additional profiles = 50 total profiles. */
+internal const val MAX_BROWSER_PROFILES = 50
+internal const val MAX_ADDITIONAL_BROWSER_PROFILES = MAX_BROWSER_PROFILES - 1
+
+/** The profile count includes the permanent Personal profile. */
+internal fun canCreateProfile(profileCount: Int): Boolean =
+    profileCount in 1 until MAX_BROWSER_PROFILES
+
+/**
+ * Repairs persisted profile lists before the UI is populated:
+ * - keeps one permanent default profile at the front,
+ * - removes duplicate IDs,
+ * - preserves the existing Personal/default ID for tab references,
+ * - caps active profiles at the product limit.
+ */
+internal fun normalizeBrowserProfiles(stored: List<BrowserProfile>): List<BrowserProfile> {
+    val distinct = stored.filter { it.id.isNotBlank() }.distinctBy { it.id }
+    val primary = distinct.firstOrNull { it.id == "personal" }
+        ?: distinct.firstOrNull { it.isDefault }
+        ?: BrowserProfile(
+            id = "personal",
+            name = "Personal",
+            accent = 0xFF4285F4.toInt(),
+            webProfileName = "mila_profile_personal",
+            isDefault = true
+        )
+    val permanentProfile = primary.copy(isDefault = true)
+    val additionalProfiles = distinct
+        .filterNot { it.id == primary.id }
+        .map { profile -> if (profile.isDefault) profile.copy(isDefault = false) else profile }
+    return (listOf(permanentProfile) + additionalProfiles).take(MAX_BROWSER_PROFILES)
+}
+
+/** Website-behaviour preferences owned by one Mila profile, not the whole app. */
+internal data class ProfileBrowsingPreferences(
+    val searchEngine: String = "Google",
+    val javaScriptEnabled: Boolean = true,
+    val thirdPartyCookiesEnabled: Boolean = true,
+    val popupsEnabled: Boolean = true,
+    val imagesEnabled: Boolean = true,
+    val pageTextSize: Int = 100
+)
+
+internal fun profileScopedPreferenceKey(key: String, profileId: String): String =
+    "$key:$profileId"
+
+internal fun normalizeBrowserSearchEngine(value: String): String = when (value) {
+    "Google", "Bing", "DuckDuckGo", "Brave", "Yahoo" -> value
+    else -> "Google"
+}
+
+/** Prevent accidental rapid duplicate taps without throttling programmatic tab opens. */
+internal fun isDuplicateNewTabAction(
+    lastRequestAtMs: Long,
+    nowMs: Long,
+    debounceWindowMs: Long = 450L
+): Boolean = lastRequestAtMs > 0L &&
+    nowMs >= lastRequestAtMs &&
+    nowMs - lastRequestAtMs < debounceWindowMs
+
+/** A quick tab action in one profile must not suppress an intentional action in another. */
+internal fun shouldAcceptNewTabAction(
+    lastRequestAtMsByProfile: Map<String, Long>,
+    profileId: String,
+    nowMs: Long,
+    debounceWindowMs: Long = 450L
+): Boolean = !isDuplicateNewTabAction(
+    lastRequestAtMs = lastRequestAtMsByProfile[profileId] ?: 0L,
+    nowMs = nowMs,
+    debounceWindowMs = debounceWindowMs
+)
+
 /**
  * The Personal profile can use WebView's default store as a single-profile fallback.
  * Every secondary profile requires the provider's multi-profile feature.
@@ -157,6 +229,7 @@ internal fun normalizeBrowserInput(input: String, searchEngine: String): String 
         "Bing" -> "https://www.bing.com/search?q="
         "DuckDuckGo" -> "https://duckduckgo.com/?q="
         "Brave" -> "https://search.brave.com/search?q="
+        "Yahoo" -> "https://search.yahoo.com/search?p="
         else -> "https://www.google.com/search?q="
     }
     return searchBase + encodedQuery
@@ -171,6 +244,76 @@ data class MilaPalette(
 )
 
 internal fun normalizePageTextSize(value: Int): Int = value.coerceIn(80, 150)
+
+internal fun normalizeToolbarHeightDp(value: Int): Int = value.coerceIn(56, 84)
+
+internal fun normalizeToolbarCornerRadiusDp(value: Int): Int = value.coerceIn(20, 48)
+
+internal fun toolbarSettingsAccessAvailable(tabCounterVisible: Boolean, moreToolsVisible: Boolean): Boolean =
+    tabCounterVisible || moreToolsVisible
+
+// Smaller first-run tab cards; each regular profile persists its own selected dimensions.
+internal const val DEFAULT_TAB_PREVIEW_HEIGHT_DP = 112
+internal const val DEFAULT_TAB_PREVIEW_WIDTH_DP = 128
+
+internal fun normalizeTabPreviewHeightDp(value: Int): Int = value.coerceIn(96, 208)
+internal fun normalizeTabPreviewWidthDp(value: Int): Int = value.coerceIn(112, 240)
+
+/**
+ * The old height default was not persisted, so any saved height is an explicit user choice.
+ * The old width default was auto-persisted on profile load and can be migrated safely.
+ */
+internal fun resolveTabPreviewHeightDp(savedValue: Int?): Int =
+    normalizeTabPreviewHeightDp(savedValue ?: DEFAULT_TAB_PREVIEW_HEIGHT_DP)
+
+internal fun resolveTabPreviewWidthDp(savedValue: Int?): Int =
+    normalizeTabPreviewWidthDp(if (savedValue == null || savedValue == 148) DEFAULT_TAB_PREVIEW_WIDTH_DP else savedValue)
+
+/** A new tab must always use its native branded preview, never a saved WebView bitmap. */
+internal fun shouldUseStoredTabThumbnail(tabUrl: String, showPreviews: Boolean): Boolean =
+    showPreviews && tabUrl != "about:blank"
+
+internal fun tabDisplayTitle(tab: BrowserTab): String {
+    if (tab.url == "about:blank") return "New tab"
+    val pageTitle = tab.title.trim()
+    if (pageTitle.isNotEmpty() && pageTitle != tab.url) return pageTitle
+    return runCatching {
+        java.net.URI(tab.url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+    }.getOrNull() ?: tab.url
+}
+
+data class MilaGradient(
+    val name: String,
+    val startColor: Long,
+    val endColor: Long
+)
+
+val milaGradients = listOf(
+    MilaGradient("Aurora", 0xFF4285F4L, 0xFF34A853L),
+    MilaGradient("Sunset", 0xFFEA4335L, 0xFFFBBC05L),
+    MilaGradient("Berry", 0xFF7C4DFFL, 0xFFEC407AL),
+    MilaGradient("Ocean", 0xFF0891B2L, 0xFF2563EBL),
+    MilaGradient("Mint", 0xFF10B981L, 0xFF84CC16L),
+    MilaGradient("Peach", 0xFFF97316L, 0xFFF472B6L),
+    MilaGradient("Lavender", 0xFF6366F1L, 0xFFA855F7L),
+    MilaGradient("Ember", 0xFFB45309L, 0xFFEF4444L),
+    MilaGradient("Glacier", 0xFF0EA5E9L, 0xFF67E8F9L),
+    MilaGradient("Forest", 0xFF166534L, 0xFF65A30DL),
+    MilaGradient("Blue Hour", 0xFF1E3A8AL, 0xFF60A5FAL),
+    MilaGradient("Tropical", 0xFF06B6D4L, 0xFF22C55EL),
+    MilaGradient("Rosewater", 0xFFF43F5EL, 0xFFFDA4AEL),
+    MilaGradient("Royal", 0xFF4338CAL, 0xFF9333EAL),
+    MilaGradient("Citrus", 0xFF84CC16L, 0xFFFACC15L),
+    MilaGradient("Twilight", 0xFF312E81L, 0xFFBE185DL),
+    MilaGradient("Cove", 0xFF0F766EL, 0xFF67E8F9L),
+    MilaGradient("Cotton Candy", 0xFFC026D3L, 0xFFF9A8D4L),
+    MilaGradient("Mojito", 0xFF15803DL, 0xFFBEF264L),
+    MilaGradient("Autumn", 0xFF9A3412L, 0xFFF59E0BL),
+    MilaGradient("Arctic Dawn", 0xFF1D4ED8L, 0xFFC4B5FDL),
+    MilaGradient("Mauve Sky", 0xFF7E22CEL, 0xFFFDA4AEL),
+    MilaGradient("Midnight Coast", 0xFF0F172AL, 0xFF0EA5E9L),
+    MilaGradient("Golden Hour", 0xFFB45309L, 0xFFFDE68AL)
+)
 
 val milaPalettes = listOf(
     MilaPalette("Ocean", 0xFF4285F4L),
@@ -192,7 +335,30 @@ val milaPalettes = listOf(
     MilaPalette("Copper", 0xFFB86A3CL),
     MilaPalette("Ice", 0xFF4AA6BCL),
     MilaPalette("Midnight", 0xFF334155L),
-    MilaPalette("Peach", 0xFFE58C72L)
+    MilaPalette("Peach", 0xFFE58C72L),
+    MilaPalette("Azure", 0xFF2563EBL),
+    MilaPalette("Ember", 0xFFDC5B35L),
+    MilaPalette("Lagoon", 0xFF0F9D8AL),
+    MilaPalette("Lilac", 0xFF9B8AFBL),
+    MilaPalette("Graphite", 0xFF475569L),
+    MilaPalette("Spring", 0xFF65A30DL),
+    MilaPalette("Ruby", 0xFFBE123CL),
+    MilaPalette("Pearl", 0xFF78909CL),
+    MilaPalette("Cobalt", 0xFF1D4ED8L),
+    MilaPalette("Seafoam", 0xFF2DD4BFL),
+    MilaPalette("Guava", 0xFFF43F5EL),
+    MilaPalette("Sand", 0xFFC08457L),
+    MilaPalette("Violet", 0xFF7C3AEDL),
+    MilaPalette("Pine", 0xFF047857L),
+    MilaPalette("Saffron", 0xFFD97706L),
+    MilaPalette("Frost", 0xFF38BDF8L),
+    MilaPalette("Magenta", 0xFFD946EFL),
+    MilaPalette("Mauve", 0xFF9D174DL),
+    MilaPalette("Olive", 0xFF808000L),
+    MilaPalette("Periwinkle", 0xFF818CF8L),
+    MilaPalette("Terracotta", 0xFFB45309L),
+    MilaPalette("Vermilion", 0xFFE11D48L),
+    MilaPalette("Aqua", 0xFF06B6D4L)
 )
 
 
