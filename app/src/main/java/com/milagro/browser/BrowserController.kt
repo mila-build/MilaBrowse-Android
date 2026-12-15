@@ -1396,7 +1396,10 @@ class BrowserController(
             }
 
             override fun onPermissionRequestCanceled(request: PermissionRequest) {
-                if (isCurrentWebView(tabId, view) && pendingPermissionTabId == tabId && pendingPermissionRequest === request) {
+                // A cancelled request may belong to a renderer that has just been
+                // replaced. Clear only the exact request object that owns the sheet;
+                // do not require the old WebView to remain the current tab renderer.
+                if (pendingPermissionTabId == tabId && pendingPermissionRequest === request) {
                     // Chromium has already cancelled this request. Clear the matching
                     // sheet without trying to grant/deny an expired WebView request.
                     clearPendingSitePermission()
