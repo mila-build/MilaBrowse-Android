@@ -31,6 +31,16 @@ class ProfilePaletteTest {
     }
 
     @Test
+    fun toolbarHeightAndCornerRadiusAreClampedToSafeDpRanges() {
+        assertEquals(56, normalizeToolbarHeightDp(0))
+        assertEquals(64, normalizeToolbarHeightDp(64))
+        assertEquals(84, normalizeToolbarHeightDp(120))
+        assertEquals(20, normalizeToolbarCornerRadiusDp(0))
+        assertEquals(36, normalizeToolbarCornerRadiusDp(36))
+        assertEquals(48, normalizeToolbarCornerRadiusDp(100))
+    }
+
+    @Test
     fun tabPreviewHeightIsClampedToUsableDpRange() {
         assertEquals(112, normalizeTabPreviewHeightDp(0))
         assertEquals(160, normalizeTabPreviewHeightDp(160))
