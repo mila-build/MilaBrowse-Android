@@ -13,6 +13,13 @@ class BrowserTabDisplayTitleTest {
     )
 
     @Test
+    fun blankTabsNeverRenderPersistedWebViewThumbnails() {
+        assertEquals(false, shouldUseStoredTabThumbnail("about:blank", showPreviews = true))
+        assertEquals(true, shouldUseStoredTabThumbnail("https://example.com", showPreviews = true))
+        assertEquals(false, shouldUseStoredTabThumbnail("https://example.com", showPreviews = false))
+    }
+
+    @Test
     fun blankTabUsesMilaNewTabTitle() {
         assertEquals("New tab", tab("about:blank", "New tab").let(::tabDisplayTitle))
     }
