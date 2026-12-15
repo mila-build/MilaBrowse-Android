@@ -1058,7 +1058,14 @@ dump_ui "/sdcard/mila-spa-home.xml" "$OUT/spa-history-home.xml"
 center="$(find_center "$OUT/spa-history-home.xml" text "Search or type URL")"
 read -r spa_x spa_y <<< "$center"
 adb shell input tap "$spa_x" "$spa_y"
-type_text_in_chunks 'http://127.0.0.1:8765/search-target.html?spa-test=1'
+# This is a fresh address-editor InputConnection, so wait until Android reports
+# the actual visible IME window before injecting. mShowRequested alone can race
+# the first characters and turn a URL into an unrelated search query.
+wait_for_keyboard_visible
+sleep 0.6
+spa_test_url='http://127.0.0.1:8765/search-target.html?spa-test=1'
+type_text_in_chunks "$spa_test_url"
+wait_for_focused_edit_text_exact "$spa_test_url" "spa-address-entered"
 adb logcat -c
 adb shell input keyevent 66
 wait_for_saved_url "spa-test=1" "spa-test-fixture-loaded"
@@ -1490,7 +1497,7 @@ print("QAProfile Accent Strength remains Strong and independent from Personal.")
 PY
 fi
 
-for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Toolbar height" "Toolbar corner radius" "Toolbar gradient" "Home button" "Search engine control" "Tab counter" "More tools" "Tab preview height" "Tab preview width" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
+for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Toolbar height" "Toolbar corner radius" "Toolbar gradient" "Restore toolbar defaults" "Home button" "Search engine control" "Tab counter" "More tools" "Tab preview height" "Tab preview width" "Tab previews" "Confirm closing tabs"; do
   customizations_found=false
   for attempt in 1 2 3 4 5 6 7; do
     dump_ui "/data/local/tmp/mila-customizations-visible.xml" "$OUT/customizations-visible.xml"
@@ -1738,7 +1745,10 @@ for attempt in $(seq 1 8); do
     restore_action_visible=true
     break
   fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  # Restore toolbar defaults appears directly after the toolbar gradient,
+  # above the profile tab-layout section. We are at the bottom after changing
+  # the tab height, so scroll back toward the top instead of deeper downward.
+  adb shell input swipe "$((display_width / 2))" "$((display_height / 4))" "$((display_width / 2))" "$((display_height * 4 / 5))" 450
   sleep 0.5
 done
 if [[ "$restore_action_visible" != true ]]; then
