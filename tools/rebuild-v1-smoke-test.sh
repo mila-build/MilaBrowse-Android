@@ -775,7 +775,7 @@ open_profile_menu "browser-tools-sheet"
 grep -q 'Profiles' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -q 'Personal' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="Edit profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
-grep -Eq 'content-desc="Add profile \(' "$OUT/browser-tools-sheet-profile-menu.xml"
+grep -Fq 'content-desc="Add profile (' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="Delete profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="More tools"' "$OUT/browser-tools-sheet-profile-menu.xml"
 python3 - "$OUT/browser-tools-sheet-profile-menu.xml" <<'PY'
