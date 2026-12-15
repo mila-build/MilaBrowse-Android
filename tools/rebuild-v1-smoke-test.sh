@@ -1815,7 +1815,7 @@ for attempt in $(seq 1 15); do
   preferences_state="$(read_browser_prefs || true)"
   saved_width="$(python3 - "$preferences_state" <<'PY'
 import re, sys
-match = re.search(r'<int name="tabPreviewWidthDp:personal" value="(\\d+)"', sys.argv[1])
+match = re.search(r'<int name="tabPreviewWidthDp:personal" value="(\d+)"', sys.argv[1])
 print(match.group(1) if match else "")
 PY
 )"
