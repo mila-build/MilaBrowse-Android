@@ -5,6 +5,44 @@ import org.junit.Test
 
 class BrowserNavigationTest {
     @Test
+    fun backCallbackIsDisabledAtTheNormalBrowserRootForSystemPredictiveBack() {
+        assertEquals(
+            BrowserBackAction.SYSTEM_BACK,
+            resolveBrowserBackAction(
+                sheet = MilaSheet.NONE,
+                screen = MilaScreen.BROWSER,
+                scriptEditorOpen = false,
+                privateMode = false,
+                pageCanGoBack = false
+            )
+        )
+    }
+
+    @Test
+    fun backCallbackIsEnabledForBrowserOwnedHistoryAndSheets() {
+        assertEquals(
+            BrowserBackAction.NAVIGATE_WEB_BACK,
+            resolveBrowserBackAction(
+                sheet = MilaSheet.NONE,
+                screen = MilaScreen.BROWSER,
+                scriptEditorOpen = false,
+                privateMode = false,
+                pageCanGoBack = true
+            )
+        )
+        assertEquals(
+            BrowserBackAction.DISMISS_SHEET,
+            resolveBrowserBackAction(
+                sheet = MilaSheet.PROFILES,
+                screen = MilaScreen.BROWSER,
+                scriptEditorOpen = false,
+                privateMode = false,
+                pageCanGoBack = false
+            )
+        )
+    }
+
+    @Test
     fun settingsAndCustomizationScreensResolveBackToTheBrowser() {
         assertEquals(
             BrowserBackAction.RETURN_TO_BROWSER,
