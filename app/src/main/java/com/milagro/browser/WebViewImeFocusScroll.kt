@@ -25,15 +25,17 @@ internal object WebViewImeFocusScroll {
               // Restore any temporary lift as the IME closes. It is a transform,
               // not a height/padding change, so the page's layout viewport is intact.
               const previousLift = window.__milaImeFocusLiftElement;
-              if (occlusionCss <= 0) {
-                if (previousLift) {
-                  previousLift.style.transform = previousLift.__milaImeOriginalTransform || "";
-                  previousLift.style.transition = previousLift.__milaImeOriginalTransition || "";
-                  delete previousLift.__milaImeOriginalTransform;
-                  delete previousLift.__milaImeOriginalTransition;
-                  window.__milaImeFocusLiftElement = null;
-                }
+              const restorePreviousLift = () => {
+                if (!previousLift) return;
+                previousLift.style.transform = previousLift.__milaImeOriginalTransform || "";
+                previousLift.style.transition = previousLift.__milaImeOriginalTransition || "";
+                delete previousLift.__milaImeOriginalTransform;
+                delete previousLift.__milaImeOriginalTransition;
+                window.__milaImeFocusLiftElement = null;
                 window.__milaImeFocusLiftCss = 0;
+              };
+              if (occlusionCss <= 0) {
+                restorePreviousLift();
                 window.__milaImeFocusScrollApplied = false;
                 return;
               }
@@ -56,6 +58,11 @@ internal object WebViewImeFocusScroll {
                 stickyContainer = stickyContainer.parentElement;
               }
 
+              if (previousLift && previousLift !== stickyContainer) {
+                restorePreviousLift();
+                rect = active.getBoundingClientRect();
+              }
+
               if (stickyContainer && stickyContainer !== document.body &&
                   stickyContainer !== document.documentElement) {
                 if (!stickyContainer.hasOwnProperty("__milaImeOriginalTransform")) {
@@ -65,8 +72,10 @@ internal object WebViewImeFocusScroll {
                 const currentLift = window.__milaImeFocusLiftCss || 0;
                 const originalBottom = rect.bottom + currentLift;
                 const desiredLift = Math.max(0, originalBottom - visibleBottom + 12);
-                stickyContainer.style.transition =
-                  (stickyContainer.__milaImeOriginalTransition || "") + ", transform 90ms ease-out";
+                const originalTransition = stickyContainer.__milaImeOriginalTransition || "";
+                stickyContainer.style.transition = originalTransition
+                  ? originalTransition + ", transform 90ms ease-out"
+                  : "transform 90ms ease-out";
                 const originalTransform = stickyContainer.__milaImeOriginalTransform || "";
                 const baseTransform = originalTransform && originalTransform !== "none"
                   ? originalTransform + " "
