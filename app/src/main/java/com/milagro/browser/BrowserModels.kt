@@ -233,6 +233,10 @@ internal fun resolveTabPreviewHeightDp(savedValue: Int?): Int =
 internal fun resolveTabPreviewWidthDp(savedValue: Int?): Int =
     normalizeTabPreviewWidthDp(if (savedValue == null || savedValue == 148) DEFAULT_TAB_PREVIEW_WIDTH_DP else savedValue)
 
+/** A new tab must always use its native branded preview, never a saved WebView bitmap. */
+internal fun shouldUseStoredTabThumbnail(tabUrl: String, showPreviews: Boolean): Boolean =
+    showPreviews && tabUrl != "about:blank"
+
 internal fun tabDisplayTitle(tab: BrowserTab): String {
     if (tab.url == "about:blank") return "New tab"
     val pageTitle = tab.title.trim()
