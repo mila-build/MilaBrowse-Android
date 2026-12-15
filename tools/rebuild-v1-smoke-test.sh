@@ -544,7 +544,27 @@ switch_profile_from_toolbar() {
 
 open_private_mode_from_personal() {
   open_more_menu "personal-tools-private"
-  tap_node "$OUT/personal-tools-private-more.xml" desc "Private browsing"
+  local tools_xml="$OUT/personal-tools-private-more.xml"
+  local private_action_visible=false
+  # The Application section is below the initially visible This tab / This
+  # profile actions on compact viewports. Scroll the real Tools grid until the
+  # accessibility target is on screen instead of treating an offscreen action
+  # as a missing feature.
+  for attempt in $(seq 1 10); do
+    if grep -Fq 'content-desc="Private browsing"' "$tools_xml"; then
+      private_action_visible=true
+      break
+    fi
+    adb_swipe_with_retry "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))"
+    sleep 0.5
+    dump_ui "/data/local/tmp/mila-personal-tools-private-scroll.xml" "$tools_xml"
+  done
+  if [[ "$private_action_visible" != true ]]; then
+    echo "Private browsing was not exposed in the Application section after scrolling the Tools grid."
+    grep -E 'text=|content-desc=' "$tools_xml" | head -n 100 || true
+    exit 1
+  fi
+  tap_node "$tools_xml" desc "Private browsing"
   sleep 5
   local private_top
   private_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
@@ -2138,10 +2158,19 @@ adb shell screencap -p /sdcard/mila-popup-target.png
 adb pull /sdcard/mila-popup-target.png "$OUT/popup-target.png" >/dev/null
 assert_not_black_screen "$OUT/popup-target.png" "Authentication popup"
 dump_ui /sdcard/mila-popup-target.xml "$OUT/popup-target.xml"
+# Record the opener URL before closing the popup. WebView providers do not
+# consistently expose anchor text from the restored opener in UiAutomator,
+# so prove return by active-tab URL/title and a real rendered page capture.
+popup_opener_url="popup-launch.html"
 tap_node "$OUT/popup-target.xml" text "Close popup"
-sleep 3
+wait_for_saved_url "$popup_opener_url" "popup-return-to-opener"
+wait_for_ui_text "Popup test" "popup-opener-restored"
+assert_browser_activity "Popup opener restored"
+adb shell screencap -p /sdcard/mila-popup-return.png
+adb pull /sdcard/mila-popup-return.png "$OUT/popup-return.png" >/dev/null
+assert_not_black_screen "$OUT/popup-return.png" "Popup opener restored"
 dump_ui /sdcard/mila-popup-return.xml "$OUT/popup-return.xml"
-grep -q 'Open authentication popup' "$OUT/popup-return.xml"
+grep -q 'Popup test' "$OUT/popup-return.xml"
 
 # window.open() called from a timer has no user gesture. It must still open
 # as a visible profile-scoped tab while the Pop-up windows setting is enabled.
