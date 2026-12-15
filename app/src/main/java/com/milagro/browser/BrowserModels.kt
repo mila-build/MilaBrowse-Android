@@ -222,9 +222,12 @@ internal const val DEFAULT_TAB_PREVIEW_WIDTH_DP = 128
 internal fun normalizeTabPreviewHeightDp(value: Int): Int = value.coerceIn(96, 208)
 internal fun normalizeTabPreviewWidthDp(value: Int): Int = value.coerceIn(112, 240)
 
-/** Migrates the previous defaults while preserving explicitly customized dimensions. */
+/**
+ * The old height default was not persisted, so any saved height is an explicit user choice.
+ * The old width default was auto-persisted on profile load and can be migrated safely.
+ */
 internal fun resolveTabPreviewHeightDp(savedValue: Int?): Int =
-    normalizeTabPreviewHeightDp(if (savedValue == null || savedValue == 128) DEFAULT_TAB_PREVIEW_HEIGHT_DP else savedValue)
+    normalizeTabPreviewHeightDp(savedValue ?: DEFAULT_TAB_PREVIEW_HEIGHT_DP)
 
 internal fun resolveTabPreviewWidthDp(savedValue: Int?): Int =
     normalizeTabPreviewWidthDp(if (savedValue == null || savedValue == 148) DEFAULT_TAB_PREVIEW_WIDTH_DP else savedValue)
