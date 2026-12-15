@@ -533,12 +533,12 @@ class BrowserController(
         GeolocationPermissions.getInstance().clearAll()
     }
 
-    private var lastUserNewTabActionAtMs = 0L
+    private val lastUserNewTabActionAtMsByProfile = mutableMapOf<String, Long>()
 
     fun createTabFromUserAction(profileId: String = activeProfileId) {
         val now = android.os.SystemClock.uptimeMillis()
-        if (isDuplicateNewTabAction(lastUserNewTabActionAtMs, now)) return
-        lastUserNewTabActionAtMs = now
+        if (!shouldAcceptNewTabAction(lastUserNewTabActionAtMsByProfile, profileId, now)) return
+        lastUserNewTabActionAtMsByProfile[profileId] = now
         createTab(profileId = profileId)
     }
 
