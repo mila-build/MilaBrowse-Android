@@ -8,7 +8,9 @@ on:
       - "wip/**"
     paths:
       - "app/**"
+      - "app/src/test/**"
       - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/browser-fixtures/**"
       - ".github/workflows/mila-rebuild-validation.yml"
       - "gradlew"
       - "gradle/wrapper/**"
@@ -17,7 +19,9 @@ on:
       - main
     paths:
       - "app/**"
+      - "app/src/test/**"
       - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/browser-fixtures/**"
       - ".github/workflows/mila-rebuild-validation.yml"
       - "gradlew"
       - "gradle/wrapper/**"
