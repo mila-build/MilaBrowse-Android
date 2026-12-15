@@ -1166,9 +1166,17 @@ class BrowserController(
 
         eligibleTabs.forEach { tab ->
             val existing = webViews[tab.id]
-            if (existing == null && tab.id != selectedTabId && tab.url == "about:blank" && !tab.isPopup) {
+            val selected = tab.id == selectedTabId
+
+            // Cold restore is deliberately lazy: create only the selected tab's
+            // WebView. Other persisted tabs keep their light BrowserTab metadata
+            // and saved previews until first selection. Once a WebView exists,
+            // retain it while inactive so normal tab switching preserves DOM,
+            // scroll position, form contents and page JavaScript state.
+            if (!shouldCreateWebViewForTab(hasExistingView = existing != null, isSelected = selected)) {
                 return@forEach
             }
+
             val isNewWebView = existing == null
             val view = try {
                 existing ?: obtainWebView(tab.id)
@@ -1192,7 +1200,6 @@ class BrowserController(
                     )
                 )
             }
-            val selected = tab.id == selectedTabId
             view.visibility = View.VISIBLE
             view.alpha = if (selected) 1f else 0f
             view.isFocusable = selected
