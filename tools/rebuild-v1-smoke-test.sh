@@ -1175,7 +1175,7 @@ tap_node "$customizations_menu_xml" desc "Customizations"
 wait_for_ui_text "Toolbar size" "customizations-screen"
 dump_ui "/data/local/tmp/mila-customizations.xml" "$OUT/customizations.xml"
 grep -q 'Customizations' "$OUT/customizations.xml"
-for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Toolbar gradient" "Tab preview height" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
+for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Toolbar height" "Toolbar corner radius" "Toolbar gradient" "Tab preview height" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
   customizations_found=false
   for attempt in 1 2 3 4 5 6 7; do
     dump_ui "/data/local/tmp/mila-customizations-visible.xml" "$OUT/customizations-visible.xml"
@@ -1277,7 +1277,8 @@ tap_node "$OUT/toolbar-density-choice.xml" text "Comfortable"
 toolbar_density_saved=false
 for attempt in $(seq 1 15); do
   preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '<string name="toolbarDensity">Comfortable</string>' <<< "$preferences_state"; then
+  if grep -Fq '<string name="toolbarDensity:personal">Comfortable</string>' <<< "$preferences_state" &&
+     grep -Eq 'name="toolbarHeightDp:personal" value="72"' <<< "$preferences_state"; then
     toolbar_density_saved=true
     break
   fi
@@ -1287,6 +1288,71 @@ if [[ "$toolbar_density_saved" != true ]]; then
   echo "Selecting Comfortable did not persist toolbarDensity."
   exit 1
 fi
+# Set the profile-specific toolbar height and corner radius through their DP controls.
+toolbar_height_visible=false
+for attempt in $(seq 1 10); do
+  dump_ui "/data/local/tmp/mila-toolbar-height.xml" "$OUT/toolbar-height.xml"
+  if grep -Fq 'content-desc="Toolbar height"' "$OUT/toolbar-height.xml"; then
+    toolbar_height_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+done
+if [[ "$toolbar_height_visible" != true ]]; then
+  echo "Profile toolbar height slider never became visible."
+  exit 1
+fi
+toolbar_height_center="$(find_center "$OUT/toolbar-height.xml" desc "Toolbar height")"
+read -r toolbar_height_x toolbar_height_y <<< "$toolbar_height_center"
+adb shell input swipe "$toolbar_height_x" "$toolbar_height_y" "$((display_width * 9 / 10))" "$toolbar_height_y" 300
+toolbar_height_saved=false
+for attempt in $(seq 1 15); do
+  preferences_state="$(read_browser_prefs || true)"
+  if grep -Eq 'name="toolbarHeightDp:personal" value="(8[0-4])"' <<< "$preferences_state"; then
+    toolbar_height_saved=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$toolbar_height_saved" != true ]]; then
+  echo "Changing toolbar height did not persist a profile-specific dp value."
+  printf '%s\\n' "$preferences_state"
+  exit 1
+fi
+
+toolbar_radius_visible=false
+for attempt in $(seq 1 10); do
+  dump_ui "/data/local/tmp/mila-toolbar-corner-radius.xml" "$OUT/toolbar-corner-radius.xml"
+  if grep -Fq 'content-desc="Toolbar corner radius"' "$OUT/toolbar-corner-radius.xml"; then
+    toolbar_radius_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+done
+if [[ "$toolbar_radius_visible" != true ]]; then
+  echo "Profile toolbar corner-radius slider never became visible."
+  exit 1
+fi
+toolbar_radius_center="$(find_center "$OUT/toolbar-corner-radius.xml" desc "Toolbar corner radius")"
+read -r toolbar_radius_x toolbar_radius_y <<< "$toolbar_radius_center"
+adb shell input swipe "$toolbar_radius_x" "$toolbar_radius_y" "$((display_width * 9 / 10))" "$toolbar_radius_y" 300
+toolbar_radius_saved=false
+for attempt in $(seq 1 15); do
+  preferences_state="$(read_browser_prefs || true)"
+  if grep -Eq 'name="toolbarCornerRadiusDp:personal" value="(4[3-8])"' <<< "$preferences_state"; then
+    toolbar_radius_saved=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$toolbar_radius_saved" != true ]]; then
+  echo "Changing toolbar corner radius did not persist a profile-specific dp value."
+  printf '%s\\n' "$preferences_state"
+  exit 1
+fi
+
 # Choose and persist the selected profile's toolbar gradient.
 gradient_visible=false
 for attempt in $(seq 1 8); do
@@ -1367,10 +1433,9 @@ tap_node "$OUT/toolbar-restore.xml" text "Restore toolbar defaults"
 toolbar_defaults_restored=false
 for attempt in $(seq 1 15); do
   preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '<string name="toolbarDensity">Compact</string>' <<< "$preferences_state" &&
-     grep -Eq 'name="toolbarShowBack" value="true"' <<< "$preferences_state" &&
-     grep -Eq 'name="toolbarShowPageIcon" value="true"' <<< "$preferences_state" &&
-     grep -Eq 'name="toolbarShowReload" value="true"' <<< "$preferences_state" &&
+  if grep -Fq '<string name="toolbarDensity:personal">Compact</string>' <<< "$preferences_state" &&
+     grep -Eq 'name="toolbarHeightDp:personal" value="64"' <<< "$preferences_state" &&
+     grep -Eq 'name="toolbarCornerRadiusDp:personal" value="36"' <<< "$preferences_state" &&
      grep -Eq 'name="toolbarGradientIndex:personal" value="-1"' <<< "$preferences_state"; then
     toolbar_defaults_restored=true
     break
@@ -1378,7 +1443,7 @@ for attempt in $(seq 1 15); do
   sleep 1
 done
 if [[ "$toolbar_defaults_restored" != true ]]; then
-  echo "Restore toolbar defaults did not reset Compact density and all toolbar controls."
+  echo "Restore toolbar defaults did not reset the profile's density, height, corner radius and gradient."
   exit 1
 fi
 # Capture Customizations while that screen is still displayed.
