@@ -1,0 +1,84 @@
+# Mila Browse rebuild execution plan
+
+**Status:** draft implementation under review; not release-ready.  
+**Repository PR:** [#26](https://github.com/mila-build/MilaBrowse-Android/pull/26)  
+**Target matrix:** Android 12 / API 31 and Android 16 / API 36.
+
+## Scope and source baseline
+
+The repository contains a reconstructed Gradle/Kotlin application, not the original authored source project. The reconstruction preserves existing app behavior while replacing the browser shell, tab/profile flows, navigation state handling, and customization surfaces. Decompiled APK artifacts remain evidence only; they are not treated as authoritative source.
+
+The current working branch is `wip/mila-browser-final-qa`. Do not merge until the same candidate passes a clean build, lint, JVM tests, Android 12 acceptance and Android 16 acceptance.
+
+## Architecture decisions
+
+### Browser Activity and lifecycle
+- `BrowserActivity` is the owner of one `BrowserController`; it forwards Activity resume/pause/stop/window-focus/new-intent and permission callbacks.
+- `BrowserController.dispose()` owns cleanup of Activity-scoped WebViews, callbacks, file chooser requests, permissions and coroutine scopes.
+- WebViews are created through one factory and retained by tab ID. Switching tabs rebinds the existing WebView; it must not reload the page or construct a replacement instance.
+- Navigation-state serialization is kept per tab and outside the Activity saved-state Bundle to avoid unbounded Binder transactions.
+
+### Navigation
+- The navigation controller reads capabilities from the live WebView history, not cached tab flags.
+- Back resolution is centralized across modal sheets, app screens, address editing, browser history and Android system Back.
+- `doUpdateVisitedHistory` keeps SPA/history URLs and direction state synchronized without calling `loadUrl`.
+- Process restoration tests cover a real page, SPA push/replace, WebView restore, then Back and Forward.
+
+### Tabs and start page
+- The native new-tab page is Mila-branded and no longer includes a Bookmarks panel.
+- One tab record and one retained WebView per tab ID own URL, title, profile, history, preview and error state.
+- Tab actions debounce accidental rapid duplicate taps; programmatic popup/new-tab operations are not throttled.
+- Preview captions prefer document titles and fall back to a host label. A blank tab uses the native Mila Browse card; an `about:blank` WebView must never replace it with a white screenshot.
+- Page thumbnails are captured after WebView visual-state completion. SPA route and title updates request a new visual-state snapshot; capture versions prevent stale callbacks overwriting newer images.
+- Default card dimensions are 112dp high × 128dp wide. Height and width remain profile-scoped, persisted, clamped to the supported UI range, and migrated without replacing explicit saved height choices.
+
+### Profiles and tools
+- Website behavior preferences (search provider, JavaScript, third-party cookies, popups, images and text zoom) use profile-qualified storage keys.
+- Profile-specific toolbar/tab appearance is applied when switching profiles.
+- Safe Browsing remains app-wide as a baseline security control.
+- Profiles and tab previews share the profile manager surface; profile tools are separated from app-wide settings.
+- Secondary profile WebView data is only enabled when the installed provider reports Jetpack WebKit `MULTI_PROFILE`. Unsupported providers must fail closed; never silently reuse Personal cookies/storage.
+- Private Mode uses a separate process and requires complete browsing-data deletion support before creating its first WebView.
+
+### Keyboard and webpage input
+- Android owns the software keyboard and InputConnection. The app must not introduce page JavaScript viewport shims, polling loops, manual keyboard injection, forced blur, or competing IME resize handlers.
+- Activity `adjustResize`, one Compose IME inset boundary and the WebView visual viewport must cooperate. Test address entry and an actual webpage `contenteditable` field independently.
+- Acceptance waits for the real IME shown state before injecting text and checks exact address equality before submission. Keyboard visibility alone is not enough to prove the InputConnection is ready.
+
+### Settings, Customizations and toolbar
+- General Settings owns app behavior and security controls.
+- Settings → Customizations owns configurable visual elements: palette, dynamic color, accent strength, toolbar density/height/radius/gradient/buttons, tab dimensions and preview visibility.
+- Preference changes must persist at the correct scope and update the visible Compose/WebView/system-bar appearance without Activity recreation.
+- The toolbar is a rounded pill with Home, address/search field, search-engine affordance, tab counter and overflow tools. Its supported dimensions and appearance are profile-customizable.
+- Current implementation includes 43 palette presets and 24 distinct gradient presets; accent strength is a real color blend rather than a label-only option.
+
+## Implementation stages
+
+| Stage | Scope | Completion evidence |
+|---|---|---|
+| 1 | Source/APK audit, dependency and lifecycle inventory | Reproducible Gradle source build; manifest/DEX audit retained |
+| 2 | Activity lifecycle, WebView ownership, Back/Forward, per-tab restore | Unit tests plus process-restart Back/Forward emulator test |
+| 3 | Start page, duplicate-tab prevention, previews, tab switching/close/restore | Two-column tab grid, branded blank card, title caption and thumbnail-update tests |
+| 4 | Profile isolation, profile tools, app-wide settings ownership | API 36 isolation test; API 31 provider capability/fail-closed result |
+| 5 | Native IME and webpage editor behavior | Exact address input; contenteditable input; viewport stability after IME dismissal |
+| 6 | Customizations, palettes, accent, toolbar and tab dimensions | UI interaction and persisted-value assertions on both API levels |
+| 7 | Regression and release audit | Clean source build, lint, JVM tests, both emulator jobs, APK manifest/DEX audit |
+
+## Remaining architecture debt
+
+`BrowserController.kt` and `MilaBrowseUi.kt` remain large coordinator/UI files. The current pass stabilizes shared lifecycle, tab and settings paths; it does not pretend that the entire modular extraction is complete. Follow-up extraction should split cohesive units (tab/session repository, profile store, navigation/back coordinator, preview pipeline, download/permission services, and settings state) behind interfaces, with the existing dual-emulator suite run after each move. Avoid a wholesale file split without intermediate tests.
+
+## Acceptance gates
+
+1. `:app:assembleDebug`, `:app:lintDebug` and `:app:testDebugUnitTest` pass from a clean checkout.
+2. API 31 and API 36 each complete the full emulator script against the exact same application source snapshot.
+3. Tests verify real state and observable behavior; they do not pass on mere compilation, labels alone or unsupported assumptions such as background JavaScript timers continuing to run.
+4. The release APK is decoded and audited for package, manifest, permissions, WebView/IME paths and expected implementation symbols.
+5. The PR remains draft until all gates pass and the known limitations below have been resolved or explicitly accepted.
+
+## Known limitations (must not be represented as passing)
+
+- The supplied API 31 emulator currently reports Android System WebView 91.0.4472.114 and `MULTI_PROFILE=false`; named isolated profiles cannot be exercised there without a newer provider. The app must continue to fail closed. API 36 reports WebView 133.0.6943.137 and `MULTI_PROFILE=true`.
+- The normal keyboard target of 1–100ms is not achieved by measured native IME startup. Captured warm/normal samples are hundreds of milliseconds, with a cold start sometimes longer. Do not fake this by interfering with webpage viewport behavior.
+- No separate toolbar reference screenshot was present in the working files; the toolbar has been checked against the written rounded-pill specification and emulator captures, not pixel-compared to a user-provided reference.
+- The PR's latest emulator runs have exposed acceptance-script defects (scrolling in the wrong direction for the toolbar reset action, and a SPA test that typed before the new InputConnection was ready). Those have been corrected in the latest candidate and require a successful rerun.
