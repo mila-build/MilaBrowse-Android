@@ -40,25 +40,27 @@ The app's product limit is exactly **50 total profiles**: Personal + 49 addition
 
 ## Latest test corrections
 
-- The tab-height test accepts a changed profile value anywhere in the supported 96–208dp range; its previous assertion wrongly expected the slider maximum.
-- The process-restart Back test clears logcat before the restarted Activity and again before the Back gesture. It requires an explicit successful WebView state-restore record, a restored Back entry, the Activity Back dispatcher to become enabled, a fresh post-restart Back callback with Forward available, and the browser to remain foreground. This prevents stale pre-restart callbacks or a launcher screen from being counted as a Back pass.
+- Tab-preview height and width are both changed through real slider gestures and verified as profile-specific integer preferences: height 96–208dp, width 112–240dp. Both Python parsers use a numeric digit matcher; an earlier double-escaped parser reported a saved 185dp height as missing.
+- The process-restart Back test backgrounds the Activity, waits for `ACTIVITY_STOPPED`, and requires a successful per-tab `SAVE_STATE … saved=true` write before terminating the process with `am force-stop`. It verifies the process is gone, clears logcat before the restarted Activity and again before the Back gesture, then requires a successful WebView restore, a restored Back entry, the Activity Back dispatcher to enable, a fresh post-restart Back callback with Forward available, and the browser to remain foreground. This prevents a no-op `am kill`, stale pre-restart callbacks or a launcher screen from being counted as a Back pass.
 - Keyboard acceptance now waits for Android's actual IME shown state only as an input-readiness barrier. It no longer measures or gates on a keyboard-startup latency threshold.
 - WebView M139+ uses its native IME visual-viewport resize. Older or unknown providers use one Compose container inset; the active strategy and provider version are recorded in the emulator evidence.
 
 ## Observed evidence to date
 
-- The source Gradle build, lint and JVM tests have passed on multiple earlier candidates.
-- Android 12 earlier completed page rendering, bookmark persistence, SPA push/replace persistence, process-restart Back/Forward, a real webpage contenteditable input, IME dismissal and a five-minute stable-page check. A later run stopped on a background-timer assertion; that assertion was replaced by the stronger per-document token check.
-- Android 16 earlier verified toolbar/page rendering, tab/profile UI and real webpage editing. A later SPA smoke failure was traced to the test tapping the address bar and injecting text without waiting for the actual IME/InputConnection; it submitted `htp://...` as a search query. The acceptance script now waits for the shown IME and verifies exact URL text before submission.
+- Commit `41df334` passed a clean Gradle debug/release build, lint and the JVM unit-test task; its release APK build/decompilation audit also passed. Its emulator jobs were cancelled when a follow-up validation guard commit was pushed, so this is source evidence only, not a device pass.
+- Android 12 on the earlier `f6b7aee` candidate verified SPA push/replace persistence, process-restart WebView restore, a restored Back entry, Activity Back dispatcher enablement, Back then Forward navigation, real webpage `contenteditable` input and a five-minute stable viewport after IME dismissal. That run stopped later because the height parser rejected a saved 185dp integer.
+- Android 16 on the same earlier candidate verified Back from Customizations, Settings and the Tools → Profiles → Browser hierarchy, plus address-bar search, bookmark persistence and SPA push/replace. Its restart test then failed because `am kill` did not actually terminate the backgrounded process; the updated test now verifies `onStop` and a successful state save before force-stop.
+- Current candidate `75cba06` has fresh clean-build/emulator, Android 12/16 acceptance and APK audit runs in progress; see the tracking section below.
 - The API 31/API 36 Customizations failure at `Restore toolbar defaults` was traced to the script seeking an item above the current scroll position while continuing to scroll down. The scan order and the dedicated restore-control scroll direction are corrected.
 
 ## Final run tracking
 
-- Pull request: [#26](https://github.com/mila-build/MilaBrowse-Android/pull/26) (draft)
-- Prior failed restore candidate: https://github.com/mila-build/MilaBrowse-Android/actions/runs/49542693313
-- Previous smoke harness had a stale-log false positive and did not verify the browser remained foreground after Back. The corrected acceptance is running as [run 49563248536](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49563248536).
+- Pull request: [#26](https://github.com/mila-build/MilaBrowse-Android/pull/26) (draft; current head `75cba06fdd3c8a06c989f4986ffdaa6aeec81b4e`).
+- Clean source rebuild and API 29/32/35/36 matrix: [run 49597235012](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49597235012).
+- Dedicated Android 12 / Android 16 acceptance: [run 49597234715](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49597234715).
+- Candidate/released APK decompilation audit: [run 49597234584](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49597234584).
 
-**Current result:** queued at time of this document update. Do not mark the rebuild accepted until both API 31 and API 36 jobs complete successfully for the latest candidate and the IME/profile evidence is reviewed.
+**Current result:** these three workflows are in progress at the time of this document update. The current candidate has not yet passed device acceptance. Do not mark the rebuild accepted until the same latest commit passes the clean source build, lint, JVM tests, both dedicated emulator jobs and the APK audit.
 
 ## Exit criteria
 
