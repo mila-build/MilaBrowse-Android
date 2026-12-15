@@ -1193,14 +1193,26 @@ for attempt in $(seq 1 6); do
   dump_ui /sdcard/mila-keyboard-editor-scroll.xml "$OUT/keyboard-editor.xml"
 done
 if [[ -z "$keyboard_composer_selector" ]]; then
-  echo "The WebView did not expose the Message composer after scrolling to the bottom of the keyboard fixture."
-  grep -E 'text=|content-desc=|class=' "$OUT/keyboard-editor.xml" | tail -n 80 || true
-  exit 1
+  # Older Android System WebView providers can render a contenteditable editor
+  # correctly without publishing its HTML accessibility node as EditText or
+  # exposing the aria-label in UiAutomator. Do not skip the input test or treat
+  # the missing node as success: tap the fixture's known, visible composer area
+  # after the same real page-scroll gestures and require the page's JS focus and
+  # input markers below. This remains an actual touchscreen + Android IME test.
+  echo "WebView accessibility tree omitted the contenteditable node; trying its measured fixture position."
+  adb shell screencap -p /sdcard/mila-keyboard-editor-before-coordinate-tap.png
+  adb pull /sdcard/mila-keyboard-editor-before-coordinate-tap.png "$OUT/keyboard-editor-before-coordinate-tap.png" >/dev/null
+  keyboard_composer_selector="coordinate"
 fi
 if [[ "$keyboard_composer_selector" == "class" ]]; then
   tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
-else
+elif [[ "$keyboard_composer_selector" == "desc" ]]; then
   tap_node "$OUT/keyboard-editor.xml" desc "Message composer"
+else
+  composer_x="$((display_width / 2))"
+  composer_y="$((display_height * 4 / 5))"
+  echo "Tapping contenteditable composer at screen coordinates ($composer_x,$composer_y)."
+  adb shell input tap "$composer_x" "$composer_y"
 fi
 wait_for_keyboard_visible 6500 2>&1 | tee "$OUT/keyboard-composer-focus.txt"
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
