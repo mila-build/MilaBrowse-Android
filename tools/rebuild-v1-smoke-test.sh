@@ -1773,7 +1773,7 @@ for attempt in $(seq 1 15); do
   # the supported range instead of assuming the gesture hit the final thumb stop.
   saved_height="$(python3 - "$preferences_state" <<'PY'
 import re, sys
-match = re.search(r'<int name="tabPreviewHeightDp:personal" value="(\\d+)"', sys.argv[1])
+match = re.search(r'<int name="tabPreviewHeightDp:personal" value="(\d+)"', sys.argv[1])
 print(match.group(1) if match else "")
 PY
 )"
