@@ -654,8 +654,14 @@ private fun TabPreviewCard(
     onClose: () -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
-    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, tab.thumbnailPath, showPreview) {
-        value = if (showPreview && !tab.thumbnailPath.isNullOrBlank()) {
+    val useStoredThumbnail = shouldUseStoredTabThumbnail(tab.url, showPreview)
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        null,
+        tab.thumbnailPath,
+        tab.url,
+        showPreview
+    ) {
+        value = if (useStoredThumbnail && !tab.thumbnailPath.isNullOrBlank()) {
             withContext(Dispatchers.IO) {
                 try { BitmapFactory.decodeFile(tab.thumbnailPath)?.asImageBitmap() } catch (_: Throwable) { null }
             }
@@ -678,14 +684,9 @@ private fun TabPreviewCard(
                         .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
-                    if (bitmap != null) {
-                        Image(
-                            bitmap!!,
-                            contentDescription = "Preview of ${tab.title}",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                        )
-                    } else if (tab.url == "about:blank") {
+                    if (tab.url == "about:blank") {
+                        // Ignore any stale thumbnail path restored from older versions.
+                        // A blank tab is the native Mila Browse start page, not a WebView.
                         Column(
                             modifier = Modifier.fillMaxSize().padding(12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -705,6 +706,13 @@ private fun TabPreviewCard(
                                 maxLines = 1
                             )
                         }
+                    } else if (useStoredThumbnail && bitmap != null) {
+                        Image(
+                            bitmap!!,
+                            contentDescription = "Preview of ${tab.title}",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                        )
                     } else {
                         Column(
                             modifier = Modifier.fillMaxSize().padding(18.dp),
