@@ -99,7 +99,10 @@ class BrowserActivity : ComponentActivity() {
 
 
     override fun onDestroy() {
-        if (isFinishing) controller?.dispose()
+        // The controller owns Activity-scoped WebViews. Always release them
+        // when this Activity instance is destroyed; onPause() saves the bounded
+        // per-tab navigation Bundle before a possible Activity recreation.
+        controller?.dispose()
         controller = null
         super.onDestroy()
     }
@@ -310,7 +313,10 @@ class PrivateBrowserActivity : ComponentActivity() {
 
     override fun onDestroy() {
         privateStartupHandler.removeCallbacks(privateStartupTimeout)
-        if (isFinishing) controller?.dispose()
+        // The controller owns Activity-scoped WebViews. Always release them
+        // when this Activity instance is destroyed; onPause() saves the bounded
+        // per-tab navigation Bundle before a possible Activity recreation.
+        controller?.dispose()
         controller = null
         super.onDestroy()
     }
