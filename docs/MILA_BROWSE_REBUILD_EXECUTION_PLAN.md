@@ -15,7 +15,7 @@ The current working branch is `wip/mila-browser-final-qa`. Do not merge until th
 ### Browser Activity and lifecycle
 - `BrowserActivity` is the owner of one `BrowserController`; it forwards Activity resume/pause/stop/window-focus/new-intent and permission callbacks.
 - `BrowserController.dispose()` owns cleanup of Activity-scoped WebViews, callbacks, file chooser requests, permissions and coroutine scopes.
-- WebViews are created through one factory and retained by tab ID. Switching tabs rebinds the existing WebView; it must not reload the page or construct a replacement instance.
+- WebViews are created through one factory and cached by tab ID. On cold restore, only the selected tab's WebView is constructed; inactive persisted tabs keep their tab metadata, preview and saved navigation bundle until first selection. Once a WebView has been created, ordinary tab switches rebind that same instance rather than reloading the page, preserving its DOM, form values, scroll position and JavaScript state.
 - Navigation-state serialization is kept per tab and outside the Activity saved-state Bundle to avoid unbounded Binder transactions.
 
 ### Navigation
@@ -26,7 +26,7 @@ The current working branch is `wip/mila-browser-final-qa`. Do not merge until th
 
 ### Tabs and start page
 - The native new-tab page is Mila-branded and no longer includes a Bookmarks panel.
-- One tab record and one retained WebView per tab ID own URL, title, profile, history, preview and error state.
+- One tab record per ID owns URL, title, profile, saved history, preview and error state. Cold restore materializes only the selected WebView; previously live WebViews remain cached while inactive and are reused on selection.
 - Tab actions debounce accidental rapid duplicate taps per profile; an intentional immediate tab action in another profile remains valid. Programmatic popup/new-tab operations are not throttled.
 - Preview captions prefer document titles and fall back to a host label. A blank tab uses the native Mila Browse card; an `about:blank` WebView must never replace it with a white screenshot.
 - Page thumbnails are captured after WebView visual-state completion. SPA route and title updates request a new visual-state snapshot; capture versions prevent stale callbacks overwriting newer images.
@@ -68,11 +68,13 @@ The current working branch is `wip/mila-browser-final-qa`. Do not merge until th
 
 ## Acceptance-script correction
 
-The tab-height test now accepts a changed profile value anywhere in the supported 96–208dp range. The previous check wrongly required 200–208dp even though its swipe ended at about 80% of screen width (~188dp).
+The tab-preview height and width tests now parse real integer preferences and accept changed profile-scoped values within the respective supported ranges (height 96–208dp, width 112–240dp). The previous height parser searched for a literal escaped digit token and reported a persisted 185dp value as missing; the width test uses the same corrected numeric matcher. The restart test now requires an observed Activity `onStop` marker and a successful `SAVE_STATE … saved=true` write before using `am force-stop`, then confirms the process is gone before relaunch.
 
 ## Remaining architecture debt
 
 `BrowserController.kt` and `MilaBrowseUi.kt` remain large coordinator/UI files. The current pass stabilizes shared lifecycle, tab and settings paths; it does not pretend that the entire modular extraction is complete. Follow-up extraction should split cohesive units (tab/session repository, profile store, navigation/back coordinator, preview pipeline, download/permission services, and settings state) behind interfaces, with the existing dual-emulator suite run after each move. Avoid a wholesale file split without intermediate tests.
+
+Cold restore is now lazy, but once a tab's WebView is created it remains live while inactive during ordinary use; the app does not yet apply an LRU or renderer-eviction policy under runtime memory pressure. This intentionally favors document/form-state preservation over reclaiming every hidden renderer. Any future pressure-driven eviction needs its own state-save, renderer-recreation and tab-switch regression coverage.
 
 ## Acceptance gates
 
