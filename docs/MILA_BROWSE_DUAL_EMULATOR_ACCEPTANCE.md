@@ -55,12 +55,12 @@ The app's product limit is exactly **50 total profiles**: Personal + 49 addition
 
 ## Final run tracking
 
-- Pull request: [#26](https://github.com/mila-build/MilaBrowse-Android/pull/26) (draft; latest branch head `9470da594a1b22cf910a9406438386ec193f103a`; app/test source snapshot under validation `75cba06fdd3c8a06c989f4986ffdaa6aeec81b4e`; later commits are documentation-only).
-- Clean source rebuild and API 29/32/35/36 matrix: [run 49597235012](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49597235012).
-- Dedicated Android 12 / Android 16 acceptance: [run 49597234715](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49597234715).
-- Candidate/released APK decompilation audit: [run 49597234584](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49597234584).
+- Pull request: [#26](https://github.com/mila-build/MilaBrowse-Android/pull/26) (draft; application/test source snapshot under validation `75cba06fdd3c8a06c989f4986ffdaa6aeec81b4e`; later branch commits are documentation-only).
+- Clean source debug/release build, lint and JVM tests: [run 49595521030](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49595521030) — build job passed; its broader emulator matrix was cancelled before completing.
+- Dedicated Android 12 / Android 16 acceptance: [run 49597234715](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49597234715) — build gate passed and both device jobs are in progress.
+- Candidate/released APK decompilation audit: [run 49595520980](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49595520980) — both audit jobs passed for the identical app source snapshot.
 
-**Current result:** these three workflows are in progress at the time of this document update. The current candidate has not yet passed device acceptance. Do not mark the rebuild accepted until the same latest commit passes the clean source build, lint, JVM tests, both dedicated emulator jobs and the APK audit.
+**Current result:** the same app/test source snapshot has passed clean build, lint, JVM tests and the APK audit. Android 12 and Android 16 acceptance remain in progress. Do not mark the rebuild accepted until both device jobs complete successfully and their evidence artifacts are reviewed.
 
 ## Exit criteria
 
