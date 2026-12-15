@@ -40,7 +40,7 @@ private fun ComponentActivity.installBrowserBackHandling(browser: BrowserControl
                 // this callback.
                 isEnabled = false
                 try {
-                    onBackPressedDispatcher.onBackPressed()
+                    this@installBrowserBackHandling.onBackPressedDispatcher.onBackPressed()
                 } finally {
                     isEnabled = true
                 }
