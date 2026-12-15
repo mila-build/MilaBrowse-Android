@@ -8,6 +8,8 @@ import android.os.Looper
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.view.WindowManager
+import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -17,6 +19,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.milagro.browser.BrowserController
 import com.milagro.browser.MilaBrowseApp
+import com.milagro.browser.WebViewImeInsetsMode
+import com.milagro.browser.resolveWebViewImeInsetsMode
 import android.webkit.WebStorage
 import android.webkit.WebViewDatabase
 import androidx.webkit.WebStorageCompat
@@ -48,6 +52,23 @@ private fun configureMilaWindow(activity: ComponentActivity) {
     val darkMode = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
         .getBoolean("darkMode", false)
     val window = activity.window
+    val providerVersionName = WebView.getCurrentWebViewPackage()?.versionName
+    val imeMode = resolveWebViewImeInsetsMode(providerVersionName)
+    // Keep the WebView/layout viewport full-size on legacy providers and let
+    // Android pan the window only enough to reveal the focused HTML editor.
+    // M139+ WebView handles IME insets internally by resizing its visual viewport
+    // only, so do not ask Android to resize or pan the Activity window.
+    val (softInputAdjustment, adjustmentLabel) = when (imeMode) {
+        WebViewImeInsetsMode.LEGACY_WINDOW_PAN ->
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN to "ADJUST_PAN"
+        WebViewImeInsetsMode.NATIVE_VISUAL_VIEWPORT ->
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING to "ADJUST_NOTHING"
+    }
+    window.setSoftInputMode(softInputAdjustment)
+    android.util.Log.d(
+        "MilaBrowseIme",
+        "WINDOW_IME_POLICY provider=${providerVersionName ?: "unknown"} mode=$imeMode adjustment=$adjustmentLabel"
+    )
     // Preserve the recovered launcher splash/window background until Compose paints
     // the app's opaque surface; replacing it here would hide the centred Mila mark.
     WindowCompat.setDecorFitsSystemWindows(window, false)
