@@ -63,7 +63,7 @@ class ProfilePaletteTest {
         assertEquals(128, DEFAULT_TAB_PREVIEW_WIDTH_DP)
         assertEquals(DEFAULT_TAB_PREVIEW_HEIGHT_DP, resolveTabPreviewHeightDp(null))
         assertEquals(DEFAULT_TAB_PREVIEW_WIDTH_DP, resolveTabPreviewWidthDp(null))
-        assertEquals(DEFAULT_TAB_PREVIEW_HEIGHT_DP, resolveTabPreviewHeightDp(128))
+        assertEquals(128, resolveTabPreviewHeightDp(128))
         assertEquals(DEFAULT_TAB_PREVIEW_WIDTH_DP, resolveTabPreviewWidthDp(148))
     }
 
