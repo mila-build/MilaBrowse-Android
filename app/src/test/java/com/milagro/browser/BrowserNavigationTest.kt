@@ -3,6 +3,7 @@ package com.milagro.browser
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+// Regression tests for the navigation-history state exposed by each WebView tab.
 class BrowserNavigationTest {
     @Test
     fun emptyHistoryDoesNotExposeEitherDirection() {
