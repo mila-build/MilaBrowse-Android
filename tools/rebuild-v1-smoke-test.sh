@@ -1003,7 +1003,7 @@ open_more_menu "tools-back-navigation"
 wait_for_ui_text "Back to profiles" "tools-back-navigation-open"
 assert_browser_activity "More tools sheet"
 press_system_back
-wait_for_ui_text "Back to profiles" "profiles-after-tools-back"
+wait_for_ui_text "Edit profile" "profiles-after-tools-back"
 assert_browser_activity "Back from More tools to Profiles"
 press_system_back
 assert_browser_activity "Back from Profiles to Browser"
