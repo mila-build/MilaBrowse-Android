@@ -215,15 +215,6 @@ class BrowserController(
         }
     }
 
-    val shouldInterceptSystemBack: Boolean
-        get() = shouldInterceptBrowserBack(
-            sheet = sheet,
-            screen = screen,
-            scriptEditorOpen = isScriptEditorOpen,
-            privateMode = privateMode,
-            pageCanGoBack = currentWebView?.canGoBack() == true
-        )
-
     init {
         profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         if (privateMode) {
