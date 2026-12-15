@@ -33,6 +33,40 @@ class BrowserSettingsTest {
     }
 
     @Test
+    fun systemBackIsInterceptedOnlyWhenTheBrowserHasAnAppOwnedDestination() {
+        assertFalse(
+            shouldInterceptBrowserBack(
+                MilaSheet.NONE, MilaScreen.BROWSER, scriptEditorOpen = false,
+                privateMode = false, pageCanGoBack = false
+            )
+        )
+        assertTrue(
+            shouldInterceptBrowserBack(
+                MilaSheet.NONE, MilaScreen.BROWSER, scriptEditorOpen = false,
+                privateMode = false, pageCanGoBack = true
+            )
+        )
+        assertTrue(
+            shouldInterceptBrowserBack(
+                MilaSheet.PROFILES, MilaScreen.BROWSER, scriptEditorOpen = false,
+                privateMode = false, pageCanGoBack = false
+            )
+        )
+        assertTrue(
+            shouldInterceptBrowserBack(
+                MilaSheet.NONE, MilaScreen.SETTINGS, scriptEditorOpen = false,
+                privateMode = false, pageCanGoBack = false
+            )
+        )
+        assertTrue(
+            shouldInterceptBrowserBack(
+                MilaSheet.NONE, MilaScreen.BROWSER, scriptEditorOpen = false,
+                privateMode = true, pageCanGoBack = false
+            )
+        )
+    }
+
+    @Test
     fun pendingChooserAndPermissionCallbacksBelongOnlyToTheirOriginatingTab() {
         assertTrue(isCallbackOwnedByTab("tab-a", "tab-a"))
         assertFalse(isCallbackOwnedByTab("tab-a", "tab-b"))
