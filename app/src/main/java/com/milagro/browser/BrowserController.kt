@@ -254,10 +254,6 @@ class BrowserController(
     }
 
     private fun saveAllTabNavigationStates() {
-        if (privateMode || !WebViewFeature.isFeatureSupported(WebViewFeature.SAVE_STATE)) {
-            // On providers without bounded save support, use the framework state API
-            // and enforce the same persisted byte limit in the state store.
-        }
         if (privateMode) return
         webViews.toList().forEach { (tabId, view) ->
             saveTabNavigationState(tabId, view)
@@ -295,9 +291,7 @@ class BrowserController(
     }
 
     private fun restoreTabNavigationState(tabId: String, view: WebView): Boolean {
-        if (privateMode || !WebViewFeature.isFeatureSupported(WebViewFeature.SAVE_STATE) &&
-            !tabNavigationStateStore.load(tabId).let { it != null }
-        ) return false
+        if (privateMode) return false
         val state = tabNavigationStateStore.load(tabId) ?: return false
         return try {
             val restoredList = view.restoreState(state)
