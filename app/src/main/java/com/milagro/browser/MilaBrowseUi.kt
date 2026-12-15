@@ -201,7 +201,16 @@ fun MilaBrowseApp(
     SideEffect {
         // Keep the Activity dispatcher disabled at the browser root so Android
         // can provide predictive back-to-home; enable it only for app-owned routes.
-        backCallback.isEnabled = controller.shouldInterceptBack
+        val shouldInterceptBack = controller.shouldInterceptBack
+        if (backCallback.isEnabled != shouldInterceptBack) {
+            backCallback.isEnabled = shouldInterceptBack
+            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                android.util.Log.d(
+                    "MilaBrowseNavigation",
+                    "BROWSER_BACK_DISPATCHER enabled=$shouldInterceptBack"
+                )
+            }
+        }
     }
     val globalPaletteAccent = milaPalettes[controller.paletteIndex.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
     val baseAccent = Color(
@@ -373,11 +382,17 @@ private fun BrowserScreen(controller: BrowserController) {
             Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                // Android 15+ enforces edge-to-edge. Apply the system's IME
-                // inset only to the WebView viewport so the page shrinks above
-                // the native keyboard; this is layout geometry, not a keyboard
-                // overlay or an app-owned input controller.
-                .windowInsetsPadding(WindowInsets.ime)
+                // WebView M139+ consumes the native IME inset and resizes only
+                // the page's visual viewport. Do not also resize its Android View.
+                // Older providers lack that behavior, so apply the IME inset once
+                // to this container as the compatible legacy viewport strategy.
+                .then(
+                    if (controller.webViewImeInsetsMode == WebViewImeInsetsMode.LEGACY_LAYOUT_RESIZE) {
+                        Modifier.windowInsetsPadding(WindowInsets.ime)
+                    } else {
+                        Modifier
+                    }
+                )
                 .background(MaterialTheme.colorScheme.background)
         ) {
             AndroidView(
