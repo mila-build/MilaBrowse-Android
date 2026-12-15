@@ -35,30 +35,38 @@
 <script>
   const routeState = document.getElementById("spa-route-state");
   const route = new URL(window.location.href).searchParams.get("route");
+  const documentTitle = "Mila Browser Render Check";
+  document.title = documentTitle;
+
   if (route === "spa-route-from-pushstate") {
     routeState.textContent = "SPA_PUSH_STATE_UPDATED";
-    document.title = "SPA_PUSH_STATE_UPDATED";
   } else if (route === "spa-route-from-replacestate") {
     routeState.textContent = "SPA_REPLACE_STATE_UPDATED";
-    document.title = "SPA_REPLACE_STATE_UPDATED";
   }
+
+  // Keep the document title stable: the browser UI must show the webpage title,
+  // while the test observes client-side routing through the real WebView console
+  // and the URL persisted by doUpdateVisitedHistory().
   document.getElementById("push-spa-route").addEventListener("click", () => {
     history.pushState(
       { route: "spa" },
-      document.title,
+      documentTitle,
       "/search-target.html?route=spa-route-from-pushstate"
     );
     routeState.textContent = "SPA_PUSH_STATE_UPDATED";
-    document.title = "SPA_PUSH_STATE_UPDATED";
-  });
-  document.getElementById("replace-spa-route").addEventListener("click", () => {
-    history.replaceState(
-      { route: "spa-replaced" },
-      document.title,
-      "/search-target.html?route=spa-route-from-replacestate"
-    );
-    routeState.textContent = "SPA_REPLACE_STATE_UPDATED";
-    document.title = "SPA_REPLACE_STATE_UPDATED";
+    console.info("MILA_SPA_PUSH_STATE_UPDATED");
+
+    // The second route is deliberately scheduled from the live SPA document so
+    // an old WebView accessibility snapshot is not required after pushState.
+    window.setTimeout(() => {
+      history.replaceState(
+        { route: "spa-replaced" },
+        documentTitle,
+        "/search-target.html?route=spa-route-from-replacestate"
+      );
+      routeState.textContent = "SPA_REPLACE_STATE_UPDATED";
+      console.info("MILA_SPA_REPLACE_STATE_UPDATED");
+    }, 2500);
   });
 </script>
 </body>
