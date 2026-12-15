@@ -602,7 +602,8 @@ descriptions={n.attrib.get("content-desc","") for n in root.iter("node")}
 raise SystemExit(
     0 if "Mila Browse" in texts
     and "Search or type URL" in texts
-    and "Address bar" in descriptions else 1
+    and "Address bar" in descriptions
+    and "Bookmarks" not in texts else 1
 )
 PY
   then
@@ -1155,7 +1156,7 @@ tap_node "$customizations_menu_xml" desc "Customizations"
 wait_for_ui_text "Toolbar size" "customizations-screen"
 dump_ui "/data/local/tmp/mila-customizations.xml" "$OUT/customizations.xml"
 grep -q 'Customizations' "$OUT/customizations.xml"
-for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Back button" "Page identity icon" "Refresh button" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
+for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Toolbar gradient" "Tab preview height" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
   customizations_found=false
   for attempt in 1 2 3 4 5 6 7; do
     dump_ui "/data/local/tmp/mila-customizations-visible.xml" "$OUT/customizations-visible.xml"
@@ -1267,35 +1268,66 @@ if [[ "$toolbar_density_saved" != true ]]; then
   echo "Selecting Comfortable did not persist toolbarDensity."
   exit 1
 fi
-# Returning from the choice sheet preserves the scroll offset, which can
-# leave the controls below the fold. Scroll the Customizations viewport until
-# the Refresh switch is actually visible before interacting with it.
-refresh_control_visible=false
+# Choose and persist the selected profile's toolbar gradient.
+gradient_visible=false
 for attempt in $(seq 1 8); do
-  dump_ui "/data/local/tmp/mila-toolbar-density-active.xml" "$OUT/toolbar-density-active.xml"
-  if grep -Fq 'Refresh button' "$OUT/toolbar-density-active.xml"; then
-    refresh_control_visible=true
+  dump_ui "/data/local/tmp/mila-toolbar-gradient.xml" "$OUT/toolbar-gradient.xml"
+  if grep -Fq 'content-desc="Toolbar gradient Sunset"' "$OUT/toolbar-gradient.xml"; then
+    gradient_visible=true
     break
   fi
   adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
   sleep 0.5
 done
-if [[ "$refresh_control_visible" != true ]]; then
-  echo "Refresh button customization never became visible in Customizations."
+if [[ "$gradient_visible" != true ]]; then
+  echo "Toolbar gradient presets never became visible."
   exit 1
 fi
-tap_node "$OUT/toolbar-density-active.xml" text "Refresh button"
-reload_hidden=false
+tap_node "$OUT/toolbar-gradient.xml" desc "Toolbar gradient Sunset"
+gradient_saved=false
 for attempt in $(seq 1 15); do
   preferences_state="$(read_browser_prefs || true)"
-  if grep -Eq 'name="toolbarShowReload" value="false"' <<< "$preferences_state"; then
-    reload_hidden=true
+  if grep -Eq 'name="toolbarGradientIndex:personal" value="1"' <<< "$preferences_state"; then
+    gradient_saved=true
     break
   fi
   sleep 1
 done
-if [[ "$reload_hidden" != true ]]; then
-  echo "Refresh button customization did not update the toolbar setting."
+if [[ "$gradient_saved" != true ]]; then
+  echo "Selecting Sunset did not persist the active profile's toolbar gradient."
+  exit 1
+fi
+
+# Change the profile-specific tab preview size, then verify persistence in dp.
+height_visible=false
+for attempt in $(seq 1 10); do
+  dump_ui "/data/local/tmp/mila-tab-preview-height.xml" "$OUT/tab-preview-height.xml"
+  if grep -Fq 'content-desc="Tab preview height"' "$OUT/tab-preview-height.xml"; then
+    height_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+done
+if [[ "$height_visible" != true ]]; then
+  echo "Profile tab preview height slider never became visible."
+  exit 1
+fi
+height_center="$(find_center "$OUT/tab-preview-height.xml" desc "Tab preview height")"
+read -r height_x height_y <<< "$height_center"
+adb shell input swipe "$height_x" "$height_y" "$((display_width * 4 / 5))" "$height_y" 300
+height_saved=false
+for attempt in $(seq 1 15); do
+  preferences_state="$(read_browser_prefs || true)"
+  if grep -Eq 'name="tabPreviewHeightDp:personal" value="(22[5-9]|23[0-9]|240)"' <<< "$preferences_state"; then
+    height_saved=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$height_saved" != true ]]; then
+  echo "Changing tab preview height did not persist a profile-specific dp value."
+  printf '%s\\n' "$preferences_state"
   exit 1
 fi
 restore_action_visible=false
@@ -1319,7 +1351,8 @@ for attempt in $(seq 1 15); do
   if grep -Fq '<string name="toolbarDensity">Compact</string>' <<< "$preferences_state" &&
      grep -Eq 'name="toolbarShowBack" value="true"' <<< "$preferences_state" &&
      grep -Eq 'name="toolbarShowPageIcon" value="true"' <<< "$preferences_state" &&
-     grep -Eq 'name="toolbarShowReload" value="true"' <<< "$preferences_state"; then
+     grep -Eq 'name="toolbarShowReload" value="true"' <<< "$preferences_state" &&
+     grep -Eq 'name="toolbarGradientIndex:personal" value="-1"' <<< "$preferences_state"; then
     toolbar_defaults_restored=true
     break
   fi
