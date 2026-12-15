@@ -821,6 +821,7 @@ printf '%s\n' "$start_out"
 grep -q 'Starting: Intent' <<< "$start_out"
 assert_browser_activity "Initial cold launch"
 wait_for_ui_text "Mila Browse" "initial-home"
+api_level="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
 ime_policy_seen=false
 for attempt in $(seq 1 20); do
   timeout -k 2 6 adb logcat -d -s MilaBrowseIme:D > "$OUT/webview-ime-policy.log" 2>&1 || true
@@ -842,11 +843,19 @@ if ! grep -Fq 'WINDOW_IME_POLICY' "$OUT/webview-ime-policy.log"; then
   exit 1
 fi
 if grep -Fq 'mode=LEGACY_IME_FOCUS_SCROLL' "$OUT/webview-ime-policy.log"; then
-  grep -Fq 'adjustment=ADJUST_NOTHING_WITH_FOCUS_SCROLL' "$OUT/webview-ime-policy.log" || {
-    echo "Legacy WebView on API 30+ must use non-resizing window mode plus focused-page scrolling."
-    cat "$OUT/webview-ime-policy.log"
-    exit 1
-  }
+  if [[ "$api_level" -lt 30 ]]; then
+    grep -Fq 'adjustment=ADJUST_PAN_PRE_API_30' "$OUT/webview-ime-policy.log" || {
+      echo "Legacy WebView before API 30 must use the platform pan fallback."
+      cat "$OUT/webview-ime-policy.log"
+      exit 1
+    }
+  else
+    grep -Fq 'adjustment=ADJUST_NOTHING_WITH_FOCUS_SCROLL' "$OUT/webview-ime-policy.log" || {
+      echo "Legacy WebView on API 30+ must use non-resizing window mode plus focused-page scrolling."
+      cat "$OUT/webview-ime-policy.log"
+      exit 1
+    }
+  fi
 elif grep -Fq 'mode=NATIVE_VISUAL_VIEWPORT' "$OUT/webview-ime-policy.log"; then
   grep -Fq 'adjustment=ADJUST_NOTHING_NATIVE_VISUAL_VIEWPORT' "$OUT/webview-ime-policy.log" || {
     echo "M139+ WebView must receive IME insets without Activity window resizing."
