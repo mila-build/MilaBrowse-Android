@@ -35,6 +35,16 @@ internal fun isDuplicateNewTabAction(
     nowMs >= lastRequestAtMs &&
     nowMs - lastRequestAtMs < debounceWindowMs
 
+/** The toolbar must retain at least one route back to Profiles and Settings. */
+internal fun normalizeToolbarEntryPoints(
+    showProfileEntry: Boolean,
+    showToolsEntry: Boolean
+): Pair<Boolean, Boolean> = if (!showProfileEntry && !showToolsEntry) {
+    true to true
+} else {
+    showProfileEntry to showToolsEntry
+}
+
 /**
  * The Personal profile can use WebView's default store as a single-profile fallback.
  * Every secondary profile requires the provider's multi-profile feature.

@@ -2400,6 +2400,10 @@ class BrowserController(
             tabPreviewHeightDp = 160
             tabPreviewWidthDp = 176
             toolbarGradientIndex = -1
+            showToolbarHomeButton = true
+            showToolbarSearchEngineControl = true
+            showToolbarTabCounter = true
+            showToolbarMoreTools = true
             return
         }
 
@@ -2444,8 +2448,12 @@ class BrowserController(
             .takeIf { it in -1 until milaGradients.size } ?: -1
         showToolbarHomeButton = prefs.getBoolean("toolbarHomeButtonVisible:$profileId", true)
         showToolbarSearchEngineControl = prefs.getBoolean("toolbarSearchEngineControlVisible:$profileId", true)
-        showToolbarTabCounter = prefs.getBoolean("toolbarTabCounterVisible:$profileId", true)
-        showToolbarMoreTools = prefs.getBoolean("toolbarMoreToolsVisible:$profileId", true)
+        val showProfileEntry = prefs.getBoolean("toolbarTabCounterVisible:$profileId", true)
+        val showToolsEntry = prefs.getBoolean("toolbarMoreToolsVisible:$profileId", true)
+        val (safeShowProfileEntry, safeShowToolsEntry) =
+            normalizeToolbarEntryPoints(showProfileEntry, showToolsEntry)
+        showToolbarTabCounter = safeShowProfileEntry
+        showToolbarMoreTools = safeShowToolsEntry
 
         // The old globals are retained only until the initial profile has been
         // migrated; no new profile ever inherits them.
@@ -2752,11 +2760,19 @@ class BrowserController(
     }
 
     fun updateToolbarTabCounterVisible(value: Boolean) {
+        if (!value && !showToolbarMoreTools) {
+            toastText = "Keep More Tools visible to access Profiles and browser settings."
+            return
+        }
         showToolbarTabCounter = value
         if (!privateMode) persistSetting("toolbarTabCounterVisible:$activeProfileId", value)
     }
 
     fun updateToolbarMoreToolsVisible(value: Boolean) {
+        if (!value && !showToolbarTabCounter) {
+            toastText = "Keep Profiles visible to access More Tools and browser settings."
+            return
+        }
         showToolbarMoreTools = value
         if (!privateMode) persistSetting("toolbarMoreToolsVisible:$activeProfileId", value)
     }
