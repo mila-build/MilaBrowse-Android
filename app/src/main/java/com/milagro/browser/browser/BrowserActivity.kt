@@ -69,9 +69,16 @@ private fun configureMilaWindow(activity: ComponentActivity) {
         "MilaBrowseIme",
         "WINDOW_IME_POLICY provider=${providerVersionName ?: "unknown"} mode=$imeMode adjustment=$adjustmentLabel"
     )
+    // Older WebView cannot report keyboard occlusion to its visual viewport.
+    // Let Android own system-bar fitting as well as adjustPan in that legacy mode;
+    // otherwise an edge-to-edge root may defeat the platform's focus-window pan.
+    // M139+ handles IME visibility in WebView itself and keeps edge-to-edge layout.
+    WindowCompat.setDecorFitsSystemWindows(
+        window,
+        imeMode == WebViewImeInsetsMode.LEGACY_WINDOW_PAN
+    )
     // Preserve the recovered launcher splash/window background until Compose paints
     // the app's opaque surface; replacing it here would hide the centred Mila mark.
-    WindowCompat.setDecorFitsSystemWindows(window, false)
     window.statusBarColor = AndroidColor.TRANSPARENT
     window.navigationBarColor = AndroidColor.TRANSPARENT
     WindowInsetsControllerCompat(window, window.decorView).apply {
