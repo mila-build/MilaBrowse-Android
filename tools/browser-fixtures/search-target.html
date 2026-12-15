@@ -34,7 +34,9 @@
 </section>
 <script>
   const routeState = document.getElementById("spa-route-state");
-  const route = new URL(window.location.href).searchParams.get("route");
+  const params = new URL(window.location.href).searchParams;
+  const route = params.get("route");
+  const autoRun = params.get("spa-test") === "1";
   const documentTitle = "Mila Browser Render Check";
   document.title = documentTitle;
 
@@ -44,10 +46,7 @@
     routeState.textContent = "SPA_REPLACE_STATE_UPDATED";
   }
 
-  // Keep the document title stable: the browser UI must show the webpage title,
-  // while the test observes client-side routing through the real WebView console
-  // and the URL persisted by doUpdateVisitedHistory().
-  document.getElementById("push-spa-route").addEventListener("click", () => {
+  function runSpaHistorySequence() {
     history.pushState(
       { route: "spa" },
       documentTitle,
@@ -56,8 +55,8 @@
     routeState.textContent = "SPA_PUSH_STATE_UPDATED";
     console.info("MILA_SPA_PUSH_STATE_UPDATED");
 
-    // The second route is deliberately scheduled from the live SPA document so
-    // an old WebView accessibility snapshot is not required after pushState.
+    // Replace the current SPA entry after a short interval. Back must return
+    // to the original ?spa-test=1 URL; Forward must restore this replaced URL.
     window.setTimeout(() => {
       history.replaceState(
         { route: "spa-replaced" },
@@ -67,7 +66,13 @@
       routeState.textContent = "SPA_REPLACE_STATE_UPDATED";
       console.info("MILA_SPA_REPLACE_STATE_UPDATED");
     }, 2500);
-  });
+  }
+
+  if (autoRun) {
+    window.setTimeout(runSpaHistorySequence, 800);
+  } else {
+    document.getElementById("push-spa-route").addEventListener("click", runSpaHistorySequence);
+  }
 </script>
 </body>
 </html>
