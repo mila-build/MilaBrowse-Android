@@ -1286,6 +1286,10 @@ class BrowserController(
                     )
                 }
                 navigationController.refreshImmediately(tabId, view)
+                // pushState/replaceState and fragment navigation do not finish a
+                // document load. Capture the rendered page frame after Chromium has
+                // presented the new route so this tab's thumbnail does not go stale.
+                requestPreviewCaptureAfterVisualState(tabId, view)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
@@ -1387,7 +1391,11 @@ class BrowserController(
             }
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 if (view != null && isCurrentWebView(tabId, view) && !title.isNullOrBlank()) {
-                    updateTab(tabId) { it.copy(title = title) }
+                    val previousTitle = tabs.firstOrNull { it.id == tabId }?.title
+                    if (previousTitle != title) {
+                        updateTab(tabId) { it.copy(title = title) }
+                        requestPreviewCaptureAfterVisualState(tabId, view)
+                    }
                 }
             }
             override fun onPermissionRequest(request: PermissionRequest) {
@@ -1532,6 +1540,49 @@ class BrowserController(
             (view.parent as? android.view.ViewGroup)?.removeView(view)
             view.destroy()
         } catch (_: Throwable) { }
+    }
+
+    /**
+     * Coalesces tab-preview requests and waits for Chromium's submitted visual
+     * state before drawing. This also covers SPA history/title changes that do
+     * not produce a new onPageFinished callback.
+     */
+    private fun requestPreviewCaptureAfterVisualState(tabId: String, view: WebView) {
+        if (
+            privateMode ||
+            !showTabPreviews ||
+            !activityResumed ||
+            !isCurrentWebView(tabId, view)
+        ) return
+
+        val requestVersion = (previewCaptureVersions[tabId] ?: 0L) + 1L
+        previewCaptureVersions[tabId] = requestVersion
+        val requestId = (android.os.SystemClock.uptimeMillis() shl 16) xor requestVersion
+
+        try {
+            view.postVisualStateCallback(
+                requestId,
+                object : WebView.VisualStateCallback() {
+                    override fun onComplete(requestId: Long) {
+                        if (
+                            !isCurrentWebView(tabId, view) ||
+                            previewCaptureVersions[tabId] != requestVersion ||
+                            privateMode ||
+                            !showTabPreviews ||
+                            !activityResumed
+                        ) return
+
+                        view.invalidate()
+                        val latest = tabs.firstOrNull { it.id == tabId } ?: return
+                        capturePreview(view, latest)
+                    }
+                }
+            )
+        } catch (error: Throwable) {
+            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                Log.w("MilaBrowsePreview", "Visual-state preview request failed for tab=$tabId", error)
+            }
+        }
     }
 
     private fun capturePreview(view: WebView, tab: BrowserTab) {
