@@ -927,12 +927,35 @@ fi
 tap_node "$settings_split_xml" desc "Settings"
 wait_for_ui_text "Search engine" "settings-screen"
 dump_ui "/data/local/tmp/mila-settings-screen.xml" "$OUT/settings-screen.xml"
-grep -Fq 'text="Settings"' "$OUT/settings-screen.xml"
-grep -Fq 'Search engine' "$OUT/settings-screen.xml"
-grep -Fq 'Safe Browsing' "$OUT/settings-screen.xml"
-grep -Fq 'Pop-up windows' "$OUT/settings-screen.xml"
-if grep -Eq 'Toolbar size|Dynamic palette|Accent strength|Tab previews' "$OUT/settings-screen.xml"; then
-  echo "Appearance/toolbar/layout controls leaked into Settings."
+for settings_header in 'text="Settings"' 'text="General"' 'text="Customizations"' 'Search engine' 'Safe Browsing'; do
+  if ! grep -Fq "$settings_header" "$OUT/settings-screen.xml"; then
+    echo "Settings hub is missing its visible title, tab or initial General control: $settings_header"
+    exit 1
+  fi
+done
+
+# Pop-up windows is deliberately below the first viewport. Scroll the General
+# panel before asserting it exists; never interpret an off-screen control as a
+# missing setting on either API level.
+settings_general_snapshot="$OUT/settings-screen.xml"
+popups_setting_visible=false
+for attempt in $(seq 1 7); do
+  if grep -Fq 'Pop-up windows' "$settings_general_snapshot"; then
+    popups_setting_visible=true
+    break
+  fi
+  adb_swipe_with_retry "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))"
+  sleep 0.5
+  dump_ui "/data/local/tmp/mila-settings-screen-visible.xml" "$OUT/settings-screen-visible.xml"
+  settings_general_snapshot="$OUT/settings-screen-visible.xml"
+done
+if [[ "$popups_setting_visible" != true ]]; then
+  echo "Pop-up windows was not reachable by scrolling the General Settings panel."
+  grep -E 'text=|content-desc=' "$settings_general_snapshot" | head -n 80 || true
+  exit 1
+fi
+if grep -Eq 'Toolbar size|Dynamic palette|Accent strength|Tab previews' "$OUT/settings-screen.xml" "$OUT/settings-screen-visible.xml"; then
+  echo "Appearance/toolbar/layout controls leaked into the General Settings tab."
   exit 1
 fi
 press_system_back
