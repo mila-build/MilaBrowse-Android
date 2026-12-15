@@ -69,6 +69,10 @@ class BrowserController(
         activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     }
     private val webViews = LinkedHashMap<String, WebView>()
+    private val tabNavigationStateStore = TabNavigationStateStore(
+        File(activity.filesDir, "tab-navigation-state")
+    )
+    private val restoredNavigationStateTabIds = mutableSetOf<String>()
     // Remember the selected tab independently for every profile so switching away
     // and back restores the same live WebView instead of choosing or reloading a tab.
     private val activeTabIdsByProfile = mutableMapOf<String, String>()
@@ -212,6 +216,7 @@ class BrowserController(
             deletePendingProfileStores()
             loadProfiles()
             loadTabs()
+            tabNavigationStateStore.deleteExcept(tabs.filterNot { it.isPrivate }.map { it.id }.toSet())
             cleanupOrphanedTabPreviews()
             loadCollections()
             if (profiles.none { it.id == "personal" || it.isDefault }) {
@@ -248,8 +253,75 @@ class BrowserController(
         activityResumed = true
     }
 
+    private fun saveAllTabNavigationStates() {
+        if (privateMode || !WebViewFeature.isFeatureSupported(WebViewFeature.SAVE_STATE)) {
+            // On providers without bounded save support, use the framework state API
+            // and enforce the same persisted byte limit in the state store.
+        }
+        if (privateMode) return
+        webViews.toList().forEach { (tabId, view) ->
+            saveTabNavigationState(tabId, view)
+        }
+    }
+
+    private fun saveTabNavigationState(tabId: String, view: WebView) {
+        if (privateMode || tabs.none { it.id == tabId && !it.isPrivate }) return
+        val state = android.os.Bundle()
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.SAVE_STATE)) {
+                WebViewCompat.saveState(
+                    view,
+                    state,
+                    TabNavigationStateStore.DEFAULT_MAX_BYTES,
+                    true
+                )
+            } else {
+                if (view.saveState(state) == null) {
+                    tabNavigationStateStore.delete(tabId)
+                    return
+                }
+            }
+            if (!tabNavigationStateStore.save(tabId, state) &&
+                (activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            ) {
+                Log.w("MilaBrowseNavigation", "State not persisted for tab=$tabId; URL restore remains available.")
+            }
+        } catch (error: Throwable) {
+            tabNavigationStateStore.delete(tabId)
+            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                Log.w("MilaBrowseNavigation", "State save failed for tab=$tabId; URL restore remains available.", error)
+            }
+        }
+    }
+
+    private fun restoreTabNavigationState(tabId: String, view: WebView): Boolean {
+        if (privateMode || !WebViewFeature.isFeatureSupported(WebViewFeature.SAVE_STATE) &&
+            !tabNavigationStateStore.load(tabId).let { it != null }
+        ) return false
+        val state = tabNavigationStateStore.load(tabId) ?: return false
+        return try {
+            val restoredList = view.restoreState(state)
+            if (restoredList == null || restoredList.currentItem == null) {
+                tabNavigationStateStore.delete(tabId)
+                false
+            } else {
+                restoredNavigationStateTabIds.add(tabId)
+                true
+            }
+        } catch (error: Throwable) {
+            tabNavigationStateStore.delete(tabId)
+            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                Log.w("MilaBrowseNavigation", "State restore failed for tab=$tabId; URL restore remains available.", error)
+            }
+            false
+        }
+    }
+
     fun onActivityPaused() {
         activityResumed = false
+        // Save per-tab history before the process can be reclaimed. This stays
+        // off Activity savedInstanceState, so many open tabs cannot overflow Binder.
+        saveAllTabNavigationStates()
         cancelPendingPreviewCaptures()
         logPreviewLifecycle("ACTIVITY_PAUSED")
     }
@@ -520,6 +592,8 @@ class BrowserController(
         previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
         previewCaptureJobs.remove(tabId)?.cancel()
         val previousPreview = tab.thumbnailPath?.let(::File)
+        tabNavigationStateStore.delete(tab.id)
+        restoredNavigationStateTabIds.remove(tab.id)
         destroyWebView(tab.id, false)
         tabs.removeAll { it.id == tabId }
         if (activeTabIdsByProfile[tab.profileId] == tabId) activeTabIdsByProfile.remove(tab.profileId)
@@ -658,6 +732,8 @@ class BrowserController(
             previewCaptureVersions[tab.id] = (previewCaptureVersions[tab.id] ?: 0L) + 1L
             previewCaptureJobs.remove(tab.id)?.cancel()
             val preview = tab.thumbnailPath?.let(::File)
+            tabNavigationStateStore.delete(tab.id)
+            restoredNavigationStateTabIds.remove(tab.id)
             destroyWebView(tab.id, false)
             preview?.delete()
         }
@@ -853,6 +929,26 @@ class BrowserController(
         val loadCurrentTab = {
             if (webViews[tabId] === view) {
                 val currentTab = tabs.firstOrNull { it.id == tabId }
+                if (restoredNavigationStateTabIds.remove(tabId)) {
+                    // A successful restore already owns its complete history stack.
+                    // Do not issue loadUrl() here: that would replace the restored
+                    // navigation list and discard Back/Forward entries.
+                    val restoredUrl = view.url?.takeIf { it.isNotBlank() }
+                    if (!restoredUrl.isNullOrBlank() && currentTab != null) {
+                        val restoredTitle = view.title?.takeIf { it.isNotBlank() } ?: currentTab.title
+                        updateTab(tabId) {
+                            it.copy(
+                                url = restoredUrl,
+                                title = restoredTitle,
+                                canGoBack = view.canGoBack(),
+                                canGoForward = view.canGoForward(),
+                                loading = false,
+                                progress = 100
+                            )
+                        }
+                    }
+                    return@runWhenWebViewAttached
+                }
                 val target = currentTab?.url?.takeUnless { it == "about:blank" }
                 if (!target.isNullOrBlank() && view.url != target) {
                     loadUrlWhenAttached(tabId, view, target)
@@ -1165,6 +1261,8 @@ class BrowserController(
                 cancelPendingCallbacksForTab(tabId)
                 pendingWebViewLoads.remove(tabId)
                 if (webViews[tabId] === view) webViews.remove(tabId)
+                tabNavigationStateStore.delete(tabId)
+                restoredNavigationStateTabIds.remove(tabId)
                 try {
                     (view.parent as? android.view.ViewGroup)?.removeView(view)
                     view.destroy()
@@ -1289,6 +1387,7 @@ class BrowserController(
         // Keep each live tab's WebView instance. Recreating it on tab switches
         // reloads the document and loses in-page state, scroll position and form state.
         webViews[tabId] = view
+        if (!privateMode) restoreTabNavigationState(tabId, view)
         return view
     }
 
@@ -1300,6 +1399,7 @@ class BrowserController(
     fun destroyWebView(tabId: String, capturePreview: Boolean) {
         cancelPendingCallbacksForTab(tabId)
         pendingWebViewLoads.remove(tabId)
+        restoredNavigationStateTabIds.remove(tabId)
         val view = webViews.remove(tabId) ?: return
         val tab = tabs.firstOrNull { it.id == tabId }
         if (capturePreview && tab != null && showTabPreviews && !privateMode && activityResumed) {
@@ -2529,6 +2629,7 @@ class BrowserController(
     fun dispose() {
         activityResumed = false
         activityHasWindowFocus = false
+        saveAllTabNavigationStates()
         previewCaptureJobs.values.toList().forEach { it.cancel() }
         previewCaptureJobs.clear()
         previewCaptureVersions.clear()
