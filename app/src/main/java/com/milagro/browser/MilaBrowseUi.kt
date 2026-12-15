@@ -202,7 +202,18 @@ fun MilaBrowseApp(
     // derived value to navigationStateRevision makes restored history changes
     // observable even when the persisted BrowserTab fields are unchanged.
     val navigationStateRevision = controller.navigationStateRevision
-    val shouldInterceptBack = remember(controller, navigationStateRevision) {
+    // Screen, sheet, script-editor and active-tab state are separate Compose
+    // snapshots from WebView history. They must also invalidate this decision;
+    // otherwise Back can remain disabled after opening Customizations/Settings.
+    val shouldInterceptBack = remember(
+        controller,
+        navigationStateRevision,
+        controller.screen,
+        controller.sheet,
+        controller.isScriptEditorOpen,
+        controller.privateMode,
+        controller.activeTabId
+    ) {
         controller.shouldInterceptBack
     }
     SideEffect {
