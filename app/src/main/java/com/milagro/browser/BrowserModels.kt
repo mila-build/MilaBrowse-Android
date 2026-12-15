@@ -214,7 +214,13 @@ val milaGradients = listOf(
     MilaGradient("Lavender", 0xFF6366F1L, 0xFFA855F7L),
     MilaGradient("Ember", 0xFFB45309L, 0xFFEF4444L),
     MilaGradient("Glacier", 0xFF0EA5E9L, 0xFF67E8F9L),
-    MilaGradient("Forest", 0xFF166534L, 0xFF65A30DL)
+    MilaGradient("Forest", 0xFF166534L, 0xFF65A30DL),
+    MilaGradient("Blue Hour", 0xFF1E3A8AL, 0xFF60A5FAL),
+    MilaGradient("Tropical", 0xFF06B6D4L, 0xFF22C55EL),
+    MilaGradient("Rosewater", 0xFFF43F5EL, 0xFFFDA4AEL),
+    MilaGradient("Royal", 0xFF4338CAL, 0xFF9333EAL),
+    MilaGradient("Citrus", 0xFF84CC16L, 0xFFFACC15L),
+    MilaGradient("Twilight", 0xFF312E81L, 0xFFBE185DL)
 )
 
 val milaPalettes = listOf(
@@ -245,7 +251,17 @@ val milaPalettes = listOf(
     MilaPalette("Graphite", 0xFF475569L),
     MilaPalette("Spring", 0xFF65A30DL),
     MilaPalette("Ruby", 0xFFBE123CL),
-    MilaPalette("Pearl", 0xFF78909CL)
+    MilaPalette("Pearl", 0xFF78909CL),
+    MilaPalette("Cobalt", 0xFF1D4ED8L),
+    MilaPalette("Seafoam", 0xFF2DD4BFL),
+    MilaPalette("Guava", 0xFFF43F5EL),
+    MilaPalette("Sand", 0xFFC08457L),
+    MilaPalette("Violet", 0xFF7C3AEDL),
+    MilaPalette("Pine", 0xFF047857L),
+    MilaPalette("Saffron", 0xFFD97706L),
+    MilaPalette("Frost", 0xFF38BDF8L),
+    MilaPalette("Magenta", 0xFFD946EFL),
+    MilaPalette("Mauve", 0xFF9D174DL)
 )
 
 

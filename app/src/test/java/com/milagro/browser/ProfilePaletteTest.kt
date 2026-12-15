@@ -24,10 +24,13 @@ class ProfilePaletteTest {
     }
 
     @Test
-    fun newMilaPalettesAndGradientPresetsAreAvailable() {
-        assertTrue(milaPalettes.size >= 28)
-        assertTrue(milaGradients.size >= 8)
+    fun expandedMilaPalettesAndGradientPresetsAreAvailable() {
+        assertTrue(milaPalettes.size >= 38)
+        assertTrue(milaGradients.size >= 16)
         assertTrue(milaGradients.all { it.startColor != it.endColor })
+        assertEquals(milaPalettes.size, milaPalettes.map { it.name }.distinct().size)
+        assertEquals(milaPalettes.size, milaPalettes.map { it.color }.distinct().size)
+        assertEquals(milaGradients.size, milaGradients.map { it.name }.distinct().size)
     }
 
     @Test
