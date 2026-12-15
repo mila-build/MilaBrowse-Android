@@ -730,6 +730,10 @@ for toolbar_control in 'content-desc="Home"' 'content-desc="Choose search engine
     exit 1
   fi
 done
+if grep -Fq 'Bookmarks' "$OUT/home.xml"; then
+  echo "The default Mila Browse start page still contains a Bookmarks section."
+  exit 1
+fi
 assert_not_black_screen "$OUT/home.png" "New Tab"
 
 echo "[3/10] Verify Profiles opens the combined profile-and-tabs bottom sheet"
@@ -1215,6 +1219,10 @@ if [[ "$tab_card_count" -lt 2 ]]; then
   echo "Expected at least two tab preview cards; found $tab_card_count."
   exit 1
 fi
+if ! grep -Fq 'Mila Browse preview' "$OUT/tabs-1.xml"; then
+  echo "A newly opened blank tab did not expose the Mila Browse preview in its tab card."
+  exit 1
+fi
 python3 - "$OUT/tabs-1.xml" <<'PY'
 import sys, re, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
@@ -1242,8 +1250,11 @@ if [[ "$live_tab_visible" != true ]]; then
   echo "Vertical scrolling through the Profiles tab grid did not reveal the original live tab."
   exit 1
 fi
-# The token is exposed on the tab preview's accessibility description, not as
-# a separate visible text node in the two-column grid. Select the existing card.
+if ! grep -Fq "text=\"$live_tab_state\"" "$OUT/tabs-1.xml"; then
+  echo "The live tab preview does not display the page title; it may be showing only a URL or thumbnail."
+  exit 1
+fi
+# The same title is available on the preview image for accessible tab selection.
 tap_node "$OUT/tabs-1.xml" desc "Preview of $live_tab_state"
 sleep 3
 dump_ui "/data/local/tmp/mila-tab-live-restored.xml" "$OUT/tab-live-restored.xml"
