@@ -1318,7 +1318,7 @@ grep -q 'text="Soft"' "$OUT/accent-strength-soft.xml" || {
   exit 1
 }
 preferences_state="$(read_browser_prefs || true)"
-printf '%s\\n' "$preferences_state" > "$OUT/accent-strength-personal-preferences.xml"
+printf '%s\n' "$preferences_state" > "$OUT/accent-strength-personal-preferences.xml"
 grep -Fq '<string name="accentStrength:personal">Soft</string>' <<< "$preferences_state" || {
   echo "Soft Accent Strength was not persisted under the Personal profile key."
   exit 1
