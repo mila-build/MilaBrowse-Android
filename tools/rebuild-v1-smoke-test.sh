@@ -1103,7 +1103,8 @@ open_more_menu "settings-split"
 settings_split_xml="$OUT/settings-split-more.xml"
 settings_split_visible=false
 for attempt in $(seq 1 10); do
-  if grep -Fq 'content-desc="Settings"' "$settings_split_xml"; then
+  if grep -Fq 'content-desc="Settings"' "$settings_split_xml" &&
+     node_inside_safe_tap_area "$settings_split_xml" desc "Settings"; then
     settings_split_visible=true
     break
   fi
