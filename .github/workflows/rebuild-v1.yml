@@ -84,7 +84,10 @@ jobs:
             echo "App-owned keyboard controllers, input-method calls, or custom inset handlers remain."
             exit 1
           fi
-          ime_inset_count="$(grep -RhoF --include='*.kt' 'windowInsetsPadding(WindowInsets.ime)' app/src/main/java | wc -l | tr -d ' ')"
+          ime_inset_count="$(
+            (grep -RhoF --include='*.kt' 'windowInsetsPadding(WindowInsets.ime)' app/src/main/java || true) |
+              wc -l | tr -d ' '
+          )"
           if [[ "$ime_inset_count" != "0" ]]; then
             echo "The browser must not shrink its page with a Compose IME bottom inset (found ${ime_inset_count})."
             exit 1
