@@ -70,16 +70,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -RInE --include='*.kt' --include='*.java' 'LocalSoftwareKeyboardController|WindowInsetsCompat[.]Type[.]ime|setOnApplyWindowInsetsListener|InputMethodManager|showSoftInput|hideSoftInput|imePadding|imeNestedScroll|safeDrawing|setSoftInputMode|SOFT_INPUT_ADJUST_RESIZE|blur[[:space:]]*[(]' app/src/main/java; then
+          if grep -RInE --include='*.kt' --include='*.java' 'LocalSoftwareKeyboardController|WindowInsetsCompat[.]Type[.]ime|setOnApplyWindowInsetsListener|InputMethodManager|showSoftInput|hideSoftInput|imePadding|imeNestedScroll|safeDrawing|SOFT_INPUT_ADJUST_RESIZE|blur[[:space:]]*[(]' app/src/main/java; then
             echo "App-owned keyboard controllers, input-method calls, or custom inset handlers remain."
             exit 1
           fi
           ime_inset_count="$(grep -RhoF --include='*.kt' 'windowInsetsPadding(WindowInsets.ime)' app/src/main/java | wc -l | tr -d ' ')"
-          if [[ "$ime_inset_count" != "1" ]]; then
-            echo "Expected exactly one Android-provided IME inset at the browser root, found ${ime_inset_count}."
+          if [[ "$ime_inset_count" != "0" ]]; then
+            echo "The browser must not shrink its page with a Compose IME bottom inset (found ${ime_inset_count})."
             exit 1
           fi
-          grep -q 'android:windowSoftInputMode="adjustResize"' app/src/main/AndroidManifest.xml
+          grep -q 'android:windowSoftInputMode="adjustPan"' app/src/main/AndroidManifest.xml
+          grep -Fq 'SOFT_INPUT_ADJUST_PAN' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'SOFT_INPUT_ADJUST_NOTHING' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'window.setSoftInputMode(softInputAdjustment)' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           mkdir -p rebuild-output
           gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest 2>&1 | tee rebuild-output/gradle-build.log
           APK="app/build/outputs/apk/debug/app-debug.apk"
