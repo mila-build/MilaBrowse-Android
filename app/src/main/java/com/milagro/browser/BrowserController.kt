@@ -1115,6 +1115,15 @@ class BrowserController(
                 )
             }
             val selected = tab.id == selectedTabId
+            // Keep the selected page at Android WebView's default important
+            // renderer priority. Background tabs stay bound, but are not waived:
+            // a renderer shared with the active profile can still serve the page
+            // without forcing a reload on every tab switch.
+            view.setRendererPriorityPolicy(
+                if (selected) WebView.RENDERER_PRIORITY_IMPORTANT
+                else WebView.RENDERER_PRIORITY_BOUND,
+                false
+            )
             view.visibility = View.VISIBLE
             view.alpha = if (selected) 1f else 0f
             view.isFocusable = selected
