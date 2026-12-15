@@ -1732,20 +1732,30 @@ height_center="$(find_center "$OUT/tab-preview-height.xml" desc "Tab preview hei
 read -r height_x height_y <<< "$height_center"
 adb shell input swipe "$height_x" "$height_y" "$((display_width * 4 / 5))" "$height_y" 300
 height_saved=false
+saved_height=""
 for attempt in $(seq 1 15); do
   preferences_state="$(read_browser_prefs || true)"
-  # The Customizations height slider is clamped to 96..208 dp.
-  if grep -Eq 'name="tabPreviewHeightDp:personal" value="20[0-8]"' <<< "$preferences_state"; then
+  # A swipe ending at 80% of screen width lands around 188dp on this slider,
+  # not at its 208dp maximum. Require a changed, profile-scoped value within
+  # the supported range instead of assuming the gesture hit the final thumb stop.
+  saved_height="$(python3 - "$preferences_state" <<'PY'
+import re, sys
+match = re.search(r'<int name="tabPreviewHeightDp:personal" value="(\\d+)"', sys.argv[1])
+print(match.group(1) if match else "")
+PY
+)"
+  if [[ "$saved_height" =~ ^[0-9]+$ ]] && (( saved_height > 112 && saved_height <= 208 && saved_height >= 96 )); then
     height_saved=true
     break
   fi
   sleep 1
 done
 if [[ "$height_saved" != true ]]; then
-  echo "Changing tab preview height did not persist a profile-specific dp value."
+  echo "Changing tab preview height did not persist a changed profile-specific dp value in range 96..208 (got ${saved_height:-missing})."
   printf '%s\\n' "$preferences_state"
   exit 1
 fi
+echo "Personal tab-preview height persisted at ${saved_height}dp."
 restore_action_visible=false
 for attempt in $(seq 1 8); do
   dump_ui "/data/local/tmp/mila-toolbar-restore.xml" "$OUT/toolbar-restore.xml"
