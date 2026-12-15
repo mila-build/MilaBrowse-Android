@@ -773,34 +773,55 @@ class BrowserController(
     }
 
     fun handleBack(): Boolean {
-        when (sheet) {
-            MilaSheet.SITE_PERMISSION -> { denySitePermission(); return true }
-            MilaSheet.CLOSE_TAB -> { cancelCloseTab(); return true }
-            MilaSheet.PROFILE_TOOLS -> { sheet = MilaSheet.PROFILES; return true }
-            MilaSheet.PROFILE_EDITOR -> { cancelProfileEditor(); return true }
-            MilaSheet.SETTING_CHOICE -> { dismissSettingChoice(); return true }
-            MilaSheet.NONE -> Unit
-            else -> { sheet = MilaSheet.NONE; return true }
-        }
-        if (screen == MilaScreen.SCRIPTS && isScriptEditorOpen) {
-            isScriptEditorOpen = false
-            scriptEditorId = null
-            return true
-        }
-        when (screen) {
-            MilaScreen.SCRIPTS, MilaScreen.SETTINGS, MilaScreen.CUSTOMIZATIONS,
-            MilaScreen.BOOKMARKS, MilaScreen.HISTORY, MilaScreen.DOWNLOADS -> {
-                screen = MilaScreen.BROWSER
-                return true
+        return when (
+            resolveBrowserBackAction(
+                sheet = sheet,
+                screen = screen,
+                scriptEditorOpen = isScriptEditorOpen,
+                privateMode = privateMode,
+                pageCanGoBack = currentWebView?.canGoBack() ?: (activeTab?.canGoBack == true)
+            )
+        ) {
+            BrowserBackAction.DENY_SITE_PERMISSION -> {
+                denySitePermission()
+                true
             }
-            MilaScreen.BROWSER -> Unit
+            BrowserBackAction.CANCEL_CLOSE_TAB -> {
+                cancelCloseTab()
+                true
+            }
+            BrowserBackAction.RETURN_TO_PROFILES -> {
+                sheet = MilaSheet.PROFILES
+                true
+            }
+            BrowserBackAction.CANCEL_PROFILE_EDITOR -> {
+                cancelProfileEditor()
+                true
+            }
+            BrowserBackAction.DISMISS_SETTING_CHOICE -> {
+                dismissSettingChoice()
+                true
+            }
+            BrowserBackAction.DISMISS_SHEET -> {
+                sheet = MilaSheet.NONE
+                true
+            }
+            BrowserBackAction.CLOSE_SCRIPT_EDITOR -> {
+                isScriptEditorOpen = false
+                scriptEditorId = null
+                true
+            }
+            BrowserBackAction.RETURN_TO_BROWSER -> {
+                screen = MilaScreen.BROWSER
+                true
+            }
+            BrowserBackAction.NAVIGATE_WEB_BACK -> goBack()
+            BrowserBackAction.EXIT_PRIVATE_MODE -> {
+                exitPrivateMode()
+                true
+            }
+            BrowserBackAction.SYSTEM_BACK -> false
         }
-        if (privateMode) {
-            if (goBack()) return true
-            exitPrivateMode()
-            return true
-        }
-        return goBack()
     }
 
     /**
