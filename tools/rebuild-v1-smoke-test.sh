@@ -888,6 +888,40 @@ tap_node "$OUT/spa-replace-ready.xml" text "Replace SPA route"
 wait_for_ui_text "SPA_REPLACE_STATE_UPDATED" "spa-replacestate-updated"
 wait_for_saved_url "spa-route-from-replacestate" "spa-replacestate-persisted"
 
+# Force-stop/relaunch the Activity to prove that this tab restores its actual
+# WebView history, including the Forward entry, instead of only reloading the
+# last visible URL from SharedPreferences.
+echo "Verify per-tab Back/Forward history survives process restart"
+adb shell am force-stop com.milagro.browser
+sleep 2
+start_activity com.milagro.browser/.browser.BrowserActivity
+wait_for_ui_text "SPA_REPLACE_STATE_UPDATED" "history-restored-after-relaunch"
+wait_for_saved_url "spa-route-from-replacestate" "history-url-after-relaunch"
+press_system_back
+wait_for_ui_text "Mila Browser Render Check" "history-back-after-relaunch"
+wait_for_saved_url "search-target.html" "history-back-url-after-relaunch"
+
+open_more_menu "history-forward-after-relaunch"
+forward_menu_xml="$OUT/history-forward-after-relaunch-more.xml"
+forward_item_visible=false
+for attempt in $(seq 1 8); do
+  if grep -Fq 'content-desc="Forward"' "$forward_menu_xml"; then
+    forward_item_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+  dump_ui "/data/local/tmp/mila-history-forward-more.xml" "$OUT/history-forward-more.xml"
+  forward_menu_xml="$OUT/history-forward-more.xml"
+done
+if [[ "$forward_item_visible" != true ]]; then
+  echo "Restored tab did not retain its Forward history after process restart."
+  exit 1
+fi
+tap_node "$forward_menu_xml" desc "Forward"
+wait_for_ui_text "SPA_REPLACE_STATE_UPDATED" "history-forward-after-relaunch"
+wait_for_saved_url "spa-route-from-replacestate" "history-forward-url-after-relaunch"
+
 # DOM accessibility may become visible before Chromium has committed a frame
 # to the Android surface. Wait for the app visual-state callback before taking
 # passive screenshots. This must run before keyboard timing so an IME delay
