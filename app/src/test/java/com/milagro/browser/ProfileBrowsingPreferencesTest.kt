@@ -77,4 +77,51 @@ class ProfileBrowsingPreferencesTest {
         assertEquals(100, normalizePageTextSize(100))
         assertEquals(150, normalizePageTextSize(250))
     }
+
+    @Test
+    fun secondaryProfilesAreBlockedWhenTheProviderCannotIsolateWebViewStorage() {
+        val personal = BrowserProfile(
+            id = "personal",
+            name = "Personal",
+            accent = 0xFF4285F4.toInt(),
+            webProfileName = "mila_profile_personal",
+            isDefault = true
+        )
+        val work = BrowserProfile(
+            id = "work",
+            name = "Work",
+            accent = 0xFF7C75D8.toInt(),
+            webProfileName = "mila_profile_work"
+        )
+
+        assertEquals(true, canOpenIsolatedProfile(personal, multiProfileAvailable = false))
+        assertEquals(false, canOpenIsolatedProfile(work, multiProfileAvailable = false))
+        assertEquals(true, canOpenIsolatedProfile(work, multiProfileAvailable = true))
+    }
+
+    @Test
+    fun browsingAndAppearancePreferencesRemainSeparateAcrossProfiles() {
+        val profileOwnedSettings = listOf(
+            "searchEngine",
+            "websiteJavaScriptEnabled",
+            "thirdPartyCookiesEnabled",
+            "popupsEnabled",
+            "imagesEnabled",
+            "pageTextSize",
+            "toolbarDensity",
+            "toolbarHeightDp",
+            "toolbarCornerRadiusDp",
+            "tabPreviewHeightDp",
+            "tabPreviewWidthDp",
+            "toolbarGradientIndex",
+            "accentStrength"
+        )
+
+        profileOwnedSettings.forEach { setting ->
+            assertNotEquals(
+                profileScopedPreferenceKey(setting, "personal"),
+                profileScopedPreferenceKey(setting, "work")
+            )
+        }
+    }
 }
