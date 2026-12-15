@@ -3,6 +3,7 @@ package com.milagro.browser
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+// Validation snapshot for per-tab document identity and correct background lifecycle behavior.
 class BrowserNavigationTest {
     @Test
     fun emptyHistoryDoesNotExposeEitherDirection() {
