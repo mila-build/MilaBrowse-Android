@@ -37,6 +37,7 @@
   const params = new URL(window.location.href).searchParams;
   const route = params.get("route");
   const autoRun = params.get("spa-test") === "1";
+  const sequenceAlreadyApplied = params.get("mila-spa-sequence") === "applied";
   const documentTitle = "Mila Browser Render Check";
   document.title = documentTitle;
 
@@ -56,7 +57,7 @@
     console.info("MILA_SPA_PUSH_STATE_UPDATED");
 
     // Replace the current SPA entry after a short interval. Back must return
-    // to the original ?spa-test=1 URL; Forward must restore this replaced URL.
+    // to the original test URL; Forward must restore this replaced URL.
     window.setTimeout(() => {
       history.replaceState(
         { route: "spa-replaced" },
@@ -68,14 +69,19 @@
     }, 2500);
   }
 
-  // WebView restoreState() may reload the current document while retaining its
-  // navigation list. Do not replay the synthetic SPA changes: a second pushState
-  // would create a new branch and destroy the Forward entry under test.
-  const sequenceKey = "mila-spa-history-sequence-applied";
-  const sequenceAlreadyApplied = sessionStorage.getItem(sequenceKey) === "1";
-
+  // WebView restoreState() may reload individual history entries. sessionStorage
+  // is not a reliable once-only marker across that restore. Mark the original
+  // entry in its URL before creating the SPA entries; when Back later reloads
+  // this original entry, the marker prevents replaying pushState and destroying
+  // the Forward branch that the browser restore test is checking.
   if (autoRun && !sequenceAlreadyApplied) {
-    sessionStorage.setItem(sequenceKey, "1");
+    const markedUrl = new URL(window.location.href);
+    markedUrl.searchParams.set("mila-spa-sequence", "applied");
+    history.replaceState(
+      { milaSpaSequenceApplied: true },
+      documentTitle,
+      markedUrl.pathname + markedUrl.search + markedUrl.hash
+    );
     window.setTimeout(runSpaHistorySequence, 800);
   } else if (!autoRun) {
     document.getElementById("push-spa-route").addEventListener("click", runSpaHistorySequence);
