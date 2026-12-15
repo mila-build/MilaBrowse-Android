@@ -1789,6 +1789,49 @@ if [[ "$height_saved" != true ]]; then
   exit 1
 fi
 echo "Personal tab-preview height persisted at ${saved_height}dp."
+
+# Verify preview width independently. Width and height are profile-owned dp
+# values, so this check must read the owning profile key after the real slider gesture.
+width_visible=false
+for attempt in $(seq 1 10); do
+  dump_ui "/data/local/tmp/mila-tab-preview-width.xml" "$OUT/tab-preview-width.xml"
+  if grep -Fq 'content-desc="Tab preview width"' "$OUT/tab-preview-width.xml"; then
+    width_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+done
+if [[ "$width_visible" != true ]]; then
+  echo "Profile tab preview width slider never became visible."
+  exit 1
+fi
+width_center="$(find_center "$OUT/tab-preview-width.xml" desc "Tab preview width")"
+read -r width_x width_y <<< "$width_center"
+adb shell input swipe "$width_x" "$width_y" "$((display_width * 4 / 5))" "$width_y" 300
+width_saved=false
+saved_width=""
+for attempt in $(seq 1 15); do
+  preferences_state="$(read_browser_prefs || true)"
+  saved_width="$(python3 - "$preferences_state" <<'PY'
+import re, sys
+match = re.search(r'<int name="tabPreviewWidthDp:personal" value="(\\d+)"', sys.argv[1])
+print(match.group(1) if match else "")
+PY
+)"
+  if [[ "$saved_width" =~ ^[0-9]+$ ]] && (( saved_width > 128 && saved_width <= 240 && saved_width >= 112 )); then
+    width_saved=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$width_saved" != true ]]; then
+  echo "Changing tab preview width did not persist a changed profile-specific dp value in range 112..240 (got ${saved_width:-missing})."
+  printf '%s\\n' "$preferences_state"
+  exit 1
+fi
+echo "Personal tab-preview width persisted at ${saved_width}dp."
+
 restore_action_visible=false
 for attempt in $(seq 1 8); do
   dump_ui "/data/local/tmp/mila-toolbar-restore.xml" "$OUT/toolbar-restore.xml"
