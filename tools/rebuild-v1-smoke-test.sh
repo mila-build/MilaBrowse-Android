@@ -255,7 +255,11 @@ wait_for_keyboard_visible() {
   # from the next, warm activation, which retains the strict five-second threshold.
   for attempt in $(seq 1 80); do
     state="$(adb shell dumpsys input_method 2>/dev/null || true)"
-    if grep -Eiq 'mInputShown=true|mShowRequested=true|mShowInputRequested=true|isInputViewShown=true' <<< "$state"; then
+    # mShowRequested only means Android accepted the request; it may be true
+    # before the IME window is visible or its InputConnection can accept keys.
+    # Measure the actual shown state so the first address character is not sent
+    # during the keyboard's startup transition.
+    if grep -Eiq 'mInputShown=true|mInputViewShown=true|isInputViewShown=true' <<< "$state"; then
       ended="$(monotonic_ms)"
       elapsed=$((ended - started))
       if (( elapsed < 0 )); then
