@@ -11,8 +11,10 @@ internal object WebViewImeFocusScroll {
         val safeOcclusion = imeOcclusionPx.coerceAtLeast(0)
         return """
             (function() {
+              const occlusionPx = $safeOcclusion;
               const ratio = window.devicePixelRatio || 1;
-              window.__milaImeOcclusionBottomCss = $safeOcclusion / ratio;
+              const occlusionCss = occlusionPx / ratio;
+              window.__milaImeOcclusionBottomCss = occlusionCss;
               const restorePreviousLift = function() {
                 const element = window.__milaImeFocusLiftElement;
                 if (!element) return;
@@ -30,8 +32,13 @@ internal object WebViewImeFocusScroll {
                   active.matches('input:not([type=hidden]), textarea, select, [contenteditable="true"], [role="textbox"]') ||
                   active.isContentEditable
                 );
-                if (occlusionCss <= 0 || !editable ||
-                    active === document.body || active === document.documentElement) {
+                if (occlusionCss <= 0) {
+                  restorePreviousLift();
+                  window.__milaImeFocusScrollApplied = false;
+                  return;
+                }
+                if (!editable || active === document.body ||
+                    active === document.documentElement) {
                   restorePreviousLift();
                   window.__milaImeFocusScrollApplied = false;
                   return;
