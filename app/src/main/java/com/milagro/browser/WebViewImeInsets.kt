@@ -1,17 +1,18 @@
 package com.milagro.browser
 
 /**
- * Android System WebView M139 introduced native IME insets that resize the
- * page's visual viewport without requiring the app to resize the WebView view.
+ * Starting in WebView M139, the provider consumes native IME insets by shrinking
+ * only the page's visual viewport while keeping its layout viewport unchanged.
  *
- * Older Chromium providers have no equivalent visual-viewport behavior. For
- * those providers Mila must resize the native WebView viewport exactly once.
+ * Older providers cannot communicate the keyboard occlusion to page content.
+ * Keep their WebView bounds full-size and let the IME overlay the page instead
+ * of resizing the AndroidView and changing the page's layout viewport.
  */
 internal enum class WebViewImeInsetsMode {
-    /** Legacy providers: the app lays out the WebView above the on-screen keyboard. */
-    LEGACY_LAYOUT_RESIZE,
+    /** Legacy providers: the IME overlays the page; do not shrink the WebView view. */
+    LEGACY_OVERLAY,
 
-    /** M139+: WebView receives IME insets and resizes its visual viewport itself. */
+    /** M139+: WebView resizes only its visual viewport from native IME insets. */
     NATIVE_VISUAL_VIEWPORT
 }
 
@@ -20,19 +21,20 @@ internal const val WEBVIEW_IME_VISUAL_VIEWPORT_MILESTONE = 139
 /**
  * Resolve IME behavior from the installed WebView provider milestone.
  *
- * Unknown or unparsable provider versions deliberately use the conservative
- * legacy path rather than assuming native visual-viewport support.
+ * Unknown or unparsable provider versions deliberately choose the non-resizing
+ * overlay path. Assuming native viewport-inset support would recreate the
+ * content jump on an older WebView.
  */
 internal fun resolveWebViewImeInsetsMode(versionName: String?): WebViewImeInsetsMode {
     val majorVersion = versionName
         ?.trim()
         ?.substringBefore('.')
         ?.toIntOrNull()
-        ?: return WebViewImeInsetsMode.LEGACY_LAYOUT_RESIZE
+        ?: return WebViewImeInsetsMode.LEGACY_OVERLAY
 
     return if (majorVersion >= WEBVIEW_IME_VISUAL_VIEWPORT_MILESTONE) {
         WebViewImeInsetsMode.NATIVE_VISUAL_VIEWPORT
     } else {
-        WebViewImeInsetsMode.LEGACY_LAYOUT_RESIZE
+        WebViewImeInsetsMode.LEGACY_OVERLAY
     }
 }
