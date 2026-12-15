@@ -128,6 +128,40 @@ wait_for_ui_text() {
   return 1
 }
 
+wait_for_web_console_marker() {
+  local marker="$1"
+  local label="$2"
+  local log_file="$OUT/$label-web-console.log"
+  for attempt in $(seq 1 20); do
+    timeout -k 2 6 adb logcat -d -s MilaBrowseConsole:D > "$log_file" 2>&1 || true
+    if grep -Fq "$marker" "$log_file"; then
+      echo "$label WebView console marker received: $marker"
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "Timed out waiting for WebView console marker: $marker"
+  cat "$log_file"
+  return 1
+}
+
+wait_for_navigation_log_marker() {
+  local marker="$1"
+  local label="$2"
+  local log_file="$OUT/$label-navigation.log"
+  for attempt in $(seq 1 20); do
+    timeout -k 2 6 adb logcat -d -s MilaBrowseNavigation:D > "$log_file" 2>&1 || true
+    if grep -Fq "$marker" "$log_file"; then
+      echo "$label WebView navigation callback received: $marker"
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "Timed out waiting for WebView navigation callback: $marker"
+  cat "$log_file"
+  return 1
+}
+
 # Require the focused Compose editor to contain the exact value. A substring
 # match is unsafe for addresses: "hhttp://..." contains "http://..." but is
 # a different host and must never be submitted as a passing navigation test.
@@ -904,14 +938,15 @@ open_more_menu "bookmark-current-page"
 tap_node "$OUT/bookmark-current-page-more.xml" desc "Bookmark page"
 wait_for_bookmark "http://127.0.0.1:8765/search-target.html" "current-page-bookmark"
 
-echo "Verify SPA pushState and replaceState URLs persist without reloading the page"
+echo "Verify SPA pushState and replaceState via WebView callbacks and persisted URLs"
+adb logcat -c
 dump_ui "/sdcard/mila-spa-history-ready.xml" "$OUT/spa-history-ready.xml"
 tap_node "$OUT/spa-history-ready.xml" text "Push SPA route"
-wait_for_ui_text "SPA_PUSH_STATE_UPDATED" "spa-pushstate-updated"
+wait_for_web_console_marker "MILA_SPA_PUSH_STATE_UPDATED" "spa-pushstate"
+wait_for_navigation_log_marker "spa-route-from-pushstate" "spa-pushstate"
 wait_for_saved_url "spa-route-from-pushstate" "spa-pushstate-persisted"
-dump_ui "/sdcard/mila-spa-replace-ready.xml" "$OUT/spa-replace-ready.xml"
-tap_node "$OUT/spa-replace-ready.xml" text "Replace SPA route"
-wait_for_ui_text "SPA_REPLACE_STATE_UPDATED" "spa-replacestate-updated"
+wait_for_web_console_marker "MILA_SPA_REPLACE_STATE_UPDATED" "spa-replacestate"
+wait_for_navigation_log_marker "spa-route-from-replacestate" "spa-replacestate"
 wait_for_saved_url "spa-route-from-replacestate" "spa-replacestate-persisted"
 
 # Background the Activity first so Android delivers onPause() and the
@@ -936,10 +971,10 @@ if [[ "$process_stopped" != true ]]; then
   exit 1
 fi
 start_activity com.milagro.browser/.browser.BrowserActivity
-wait_for_ui_text "SPA_REPLACE_STATE_UPDATED" "history-restored-after-relaunch"
+wait_for_ui_text "Mila Browser Render Check" "history-restored-after-relaunch"
 wait_for_saved_url "spa-route-from-replacestate" "history-url-after-relaunch"
 press_system_back
-wait_for_ui_text "Mila Browser Render Check" "history-back-after-relaunch"
+wait_for_navigation_log_marker "search-target.html" "history-back-after-relaunch"
 wait_for_saved_url "search-target.html" "history-back-url-after-relaunch"
 
 open_more_menu "history-forward-after-relaunch"
@@ -960,7 +995,7 @@ if [[ "$forward_item_visible" != true ]]; then
   exit 1
 fi
 tap_node "$forward_menu_xml" desc "Forward"
-wait_for_ui_text "SPA_REPLACE_STATE_UPDATED" "history-forward-after-relaunch"
+wait_for_navigation_log_marker "spa-route-from-replacestate" "history-forward-after-relaunch"
 wait_for_saved_url "spa-route-from-replacestate" "history-forward-url-after-relaunch"
 
 # DOM accessibility may become visible before Chromium has committed a frame
@@ -1049,7 +1084,7 @@ sleep 1
 # on this page, so use the native accessibility class across API levels.
 dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
 tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
-wait_for_keyboard_visible 6500
+wait_for_keyboard_visible 6500 2>&1 | tee "$OUT/keyboard-composer-focus.txt"
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
@@ -2022,6 +2057,18 @@ fi
   fi
   echo "- First address-editor keyboard activation: ${COLD_ADDRESS_KEYBOARD_MS}ms (limit 6500ms)"
   echo "- Warm keyboard re-open on the same address editor: ${WARM_ADDRESS_KEYBOARD_MS}ms (limit 5000ms)"
+  COMPOSER_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \\([0-9][0-9]*\\)ms.*/\\1/p' "$OUT/keyboard-composer-focus.txt" 2>/dev/null | tail -n 1)"
+  if [[ "$COMPOSER_KEYBOARD_MS" =~ ^[0-9]+$ ]]; then
+    echo "- Webpage composer native-keyboard activation: ${COMPOSER_KEYBOARD_MS}ms (target 1-100ms)"
+    if (( COMPOSER_KEYBOARD_MS <= 100 )); then
+      echo "- Native IME 1-100ms target: met"
+    else
+      echo "- Native IME 1-100ms target: not met; measured Android keyboard/WebView startup ${COMPOSER_KEYBOARD_MS}ms"
+    fi
+  else
+    echo "- Webpage composer native-keyboard activation: measurement missing"
+    exit 1
+  fi
   echo "- Profile icon opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
   echo "- Customizations contains appearance, palettes, toolbar and browser-layout controls: passed"
   echo "- Settings contains search, privacy and website-content controls only: passed"
