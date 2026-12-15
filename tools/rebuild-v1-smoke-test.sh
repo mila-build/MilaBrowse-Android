@@ -624,7 +624,17 @@ tap_new_tab_from_profile_sheet() {
 
 open_profile_menu() {
   local label="$1"
-  dump_ui "/data/local/tmp/mila-$label-profile-toolbar.xml" "$OUT/$label-profile-toolbar.xml"
+  if [[ "$label" == "keyboard-before" && -s "$OUT/home.xml" ]]; then
+    # The toolbar geometry was captured before opening the native IME. On
+    # older WebView providers, UiAutomator may never report idle while the
+    # keyboard is animating over active page content. Reuse the unchanged
+    # top-toolbar bounds for this single tap, then capture the closed-keyboard
+    # profile sheet normally. The test still verifies the real profile action.
+    cp "$OUT/home.xml" "$OUT/$label-profile-toolbar.xml"
+    grep -Fq 'content-desc="Profiles"' "$OUT/$label-profile-toolbar.xml"
+  else
+    dump_ui "/data/local/tmp/mila-$label-profile-toolbar.xml" "$OUT/$label-profile-toolbar.xml"
+  fi
   tap_node "$OUT/$label-profile-toolbar.xml" desc "Profiles"
   sleep 1
   dump_ui "/data/local/tmp/mila-$label-profile-menu.xml" "$OUT/$label-profile-menu.xml"
