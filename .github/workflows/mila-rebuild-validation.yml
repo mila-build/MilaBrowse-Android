@@ -70,8 +70,12 @@ jobs:
           fi
           grep -q 'android:windowSoftInputMode="adjustResize"' app/src/main/AndroidManifest.xml
           test "$(grep -F 'windowInsetsPadding(WindowInsets.ime)' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt | wc -l)" -eq 1
-          # Both Back decisions must rely on the live WebView, never stale tab flags.
-          test "$(grep -Fc 'pageCanGoBack = currentWebView?.canGoBack() == true' app/src/main/java/com/milagro/browser/BrowserController.kt)" -eq 2
+          # The Activity dispatcher owns fallback routing; it must delegate to the
+          # controller's single live-WebView history decision, never cached tab flags.
+          grep -Fq 'installBrowserBackHandling(browser)' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          grep -Fq 'if (browser.handleBack()) return' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
+          test "$(grep -Fc 'pageCanGoBack = currentWebView?.canGoBack() == true' app/src/main/java/com/milagro/browser/BrowserController.kt)" -eq 1
+          ! grep -Fq 'shouldInterceptSystemBack' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
           ! grep -Fq 'activeTab?.canGoBack == true' app/src/main/java/com/milagro/browser/BrowserController.kt
 
       - name: Build, lint and run JVM tests
