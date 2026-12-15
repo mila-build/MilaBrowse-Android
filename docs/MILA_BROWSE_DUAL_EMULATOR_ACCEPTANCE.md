@@ -33,7 +33,7 @@ The app's product limit is exactly **50 total profiles**: Personal + 49 addition
 | Settings | General Settings and Customizations are separate, usable destinations; Back returns to the prior browser state without reconstructing the WebView |
 | Customizations | Accent strength, palette, gradient, toolbar density/height/radius/actions, tab preview dimensions and reset control change visible state and persist |
 | Profiles | Exactly 50 total slots (Personal + 49 additional) with Add disabled at 50; duplicate IDs removed on restore; per-profile keys do not leak; provider without MULTI_PROFILE explicitly blocks isolated WebView storage |
-| Keyboard | Native Android IME opens for address and webpage inputs; exact URL and contenteditable text entry; no keyboard injection/manual show call; M139+ WebView visual-viewport path vs older-provider single-resize fallback; viewport and scroll remain stable after IME closes |
+| Keyboard | Native Android IME opens for address and webpage inputs; exact URL and contenteditable text entry; no Compose IME resize; M139+ visual-viewport-only mode or legacy window pan; screenshot with keyboard visible; page layout viewport unchanged while focused; five-minute no-jump hold after dismissal |
 | Browser tools | Bookmark/current page, history, downloads, find, site info, scripts and Private Mode paths obey their proper profile/app-wide scope |
 | Lifecycle | WebView state saved on stop, restored on process restart, renderer failure handled without reusing a dead WebView |
 | Visual regression | Screenshots are captured at start page, tab grid, profile sheet, Customizations, settings, page with keyboard and page after keyboard dismissal |
@@ -55,12 +55,13 @@ The app's product limit is exactly **50 total profiles**: Personal + 49 addition
 
 ## Final run tracking
 
-- Pull request: [#26](https://github.com/mila-build/MilaBrowse-Android/pull/26) (draft; application/test source snapshot under validation `75cba06fdd3c8a06c989f4986ffdaa6aeec81b4e`; later branch commits are documentation-only).
-- Clean source debug/release build, lint and JVM tests: [run 49595521030](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49595521030) — build job passed; its broader emulator matrix was cancelled before completing.
-- Dedicated Android 12 / Android 16 acceptance: [run 49597234715](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49597234715) — build gate passed and both device jobs are in progress.
-- Candidate/released APK decompilation audit: [run 49595520980](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49595520980) — both audit jobs passed for the identical app source snapshot.
+- Pull request: [#26](https://github.com/mila-build/MilaBrowse-Android/pull/26) (draft; latest source/test commit `d9123a7e4a23c62c980c3981f1401cd02b0413e2`).
+- **Keyboard strategy candidate:** commit `2c3dc4aaf7cda362b652b43271c36d37a00ea31b` passed the dedicated build/lint/JVM gate in [run 49619960010](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49619960010); both Android 12 and 16 full acceptance jobs are running on that same app/keyboard source snapshot. A duplicate push validation is [run 49619946013](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49619946013).
+- **Latest full UI harness:** [run 49620775035](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49620775035) (PR) and [run 49620758182](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49620758182) (push) are queued for the latest source/test commit, which additionally corrects the popup-return and scroll-to-Private-browsing assertions.
+- **APK audit:** [run 49620774678](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49620774678) is queued for the latest candidate.
+- The separate clean-source workflow [run 49620775206](https://github.com/mila-build/MilaBrowse-Android/actions/runs/49620775206) stopped before compilation because its Gradle 9.6.0 checksum fetch returned a non-checksum payload; this is a workflow download/checksum failure, not a Kotlin compile result.
 
-**Current result:** the same app/test source snapshot has passed clean build, lint, JVM tests and the APK audit. Android 12 and Android 16 acceptance remain in progress. Do not mark the rebuild accepted until both device jobs complete successfully and their evidence artifacts are reviewed.
+**Current result:** the pan/native-visual-viewport source build is green and its two device jobs are running. The latest complete UI script and APK audit remain queued. Do not mark the rebuild accepted until the latest API 31 and API 36 jobs pass and the keyboard-overlay screenshot/layout-viewport evidence is reviewed.
 
 ## Exit criteria
 
