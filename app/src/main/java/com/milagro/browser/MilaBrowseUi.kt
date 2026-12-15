@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -403,7 +404,6 @@ private fun BrowserScreen(controller: BrowserController) {
 }
 
 @Composable
-private fun NewTabPage@Composable
 private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
@@ -429,7 +429,6 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
 }
 
 @Composable
-private fun AddressToolbar@Composable
 private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
@@ -575,7 +574,6 @@ private fun AddressToolbar(controller: BrowserController) {
 }
 
 @Composable
-private fun ProfileSwitcherButton@Composable
 private fun ProfileSwitcherButton(controller: BrowserController) {
     val accent = controller.activeProfile?.accent?.let { Color(it) }
         ?: MaterialTheme.colorScheme.primary
@@ -1286,6 +1284,36 @@ private fun BrowserMenuSheet(controller: BrowserController) {
             verticalArrangement = Arrangement.spacedBy(9.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 6.dp)
         ) {
+            item(key = "tool-home") {
+                ToolIconAction("Home", Icons.Default.Home) {
+                    controller.sheet = MilaSheet.NONE
+                    controller.goHome()
+                }
+            }
+            if (controller.activeTab?.canGoBack == true) {
+                item(key = "tool-back") {
+                    ToolIconAction("Back", Icons.AutoMirrored.Filled.ArrowBack) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.goBack()
+                    }
+                }
+            }
+            if (controller.activeTab?.canGoForward == true) {
+                item(key = "tool-forward") {
+                    ToolIconAction("Forward", Icons.AutoMirrored.Filled.ArrowForward) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.goForward()
+                    }
+                }
+            }
+            if (controller.activeTab?.url != "about:blank") {
+                item(key = "tool-reload") {
+                    ToolIconAction("Reload", Icons.Default.Refresh) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.reload()
+                    }
+                }
+            }
             item(key = "tool-new-tab") {
                 ToolIconAction("New tab", Icons.Default.Add) {
                     controller.sheet = MilaSheet.NONE
