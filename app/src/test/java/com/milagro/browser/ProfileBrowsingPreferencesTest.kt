@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
+// Profile cap regression: Personal is slot 1 and 49 additional slots are the hard maximum.
 class ProfileBrowsingPreferencesTest {
     @Test
     fun browsingPreferenceKeysAreNamespacedByProfile() {
