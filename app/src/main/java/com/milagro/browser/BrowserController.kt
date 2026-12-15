@@ -129,9 +129,9 @@ class BrowserController(
         private set
     var toolbarCornerRadiusDp by mutableStateOf(36)
         private set
-    var tabPreviewHeightDp by mutableStateOf(128)
+    var tabPreviewHeightDp by mutableStateOf(DEFAULT_TAB_PREVIEW_HEIGHT_DP)
         private set
-    var tabPreviewWidthDp by mutableStateOf(148)
+    var tabPreviewWidthDp by mutableStateOf(DEFAULT_TAB_PREVIEW_WIDTH_DP)
         private set
     var toolbarGradientIndex by mutableStateOf(-1)
         private set
@@ -2417,8 +2417,8 @@ class BrowserController(
             toolbarDensity = "Compact"
             toolbarHeightDp = 64
             toolbarCornerRadiusDp = 36
-            tabPreviewHeightDp = 128
-            tabPreviewWidthDp = 148
+            tabPreviewHeightDp = DEFAULT_TAB_PREVIEW_HEIGHT_DP
+            tabPreviewWidthDp = DEFAULT_TAB_PREVIEW_WIDTH_DP
             toolbarGradientIndex = -1
             showToolbarHomeButton = true
             showToolbarSearchEngineControl = true
@@ -2455,14 +2455,24 @@ class BrowserController(
         if (!prefs.contains(radiusKey)) prefs.edit().putInt(radiusKey, toolbarCornerRadiusDp).apply()
         if (!prefs.contains(strengthKey)) prefs.edit().putString(strengthKey, accentStrength).apply()
 
-        tabPreviewHeightDp = normalizeTabPreviewHeightDp(
-            prefs.getInt("tabPreviewHeightDp:$profileId", 128)
-        )
-        tabPreviewWidthDp = normalizeTabPreviewWidthDp(
-            prefs.getInt("tabPreviewWidthDp:$profileId", 148)
-        )
-        if (!prefs.contains("tabPreviewWidthDp:$profileId")) {
-            persistSetting("tabPreviewWidthDp:$profileId", tabPreviewWidthDp)
+        val previewHeightKey = "tabPreviewHeightDp:$profileId"
+        val previewWidthKey = "tabPreviewWidthDp:$profileId"
+        val savedPreviewHeight = if (prefs.contains(previewHeightKey)) {
+            prefs.getInt(previewHeightKey, DEFAULT_TAB_PREVIEW_HEIGHT_DP)
+        } else null
+        val savedPreviewWidth = if (prefs.contains(previewWidthKey)) {
+            prefs.getInt(previewWidthKey, DEFAULT_TAB_PREVIEW_WIDTH_DP)
+        } else null
+
+        tabPreviewHeightDp = resolveTabPreviewHeightDp(savedPreviewHeight)
+        tabPreviewWidthDp = resolveTabPreviewWidthDp(savedPreviewWidth)
+        // Migrate old defaults and initialize new profiles without overwriting
+        // intentional dimensions chosen by the user.
+        if (savedPreviewHeight != tabPreviewHeightDp) {
+            persistSetting(previewHeightKey, tabPreviewHeightDp)
+        }
+        if (savedPreviewWidth != tabPreviewWidthDp) {
+            persistSetting(previewWidthKey, tabPreviewWidthDp)
         }
         toolbarGradientIndex = prefs.getInt("toolbarGradientIndex:$profileId", -1)
             .takeIf { it in -1 until milaGradients.size } ?: -1
