@@ -64,11 +64,19 @@
 
       const checkVisibility = () => {
         const rect = composer.getBoundingClientRect();
+        const contextRect = document.getElementById("page-context").getBoundingClientRect();
         const viewport = window.visualViewport;
         const top = viewport ? viewport.offsetTop : 0;
-        const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-        const visible = rect.bottom > top && rect.top < bottom &&
-          rect.bottom <= bottom + 4 && rect.top >= top - 4;
+        const viewportBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+        // M139+ supplies the visible viewport natively. Older providers receive the
+        // measured Android IME overlap from Mila's native focus-scroll controller.
+        const imeOcclusion = Math.max(0, Number(window.__milaImeOcclusionBottomCss || 0));
+        const visibleBottom = Math.max(top, viewportBottom - imeOcclusion);
+        const editorVisible = rect.bottom > top && rect.top < visibleBottom &&
+          rect.bottom <= visibleBottom + 4 && rect.top >= top - 4;
+        const pageContextVisible = contextRect.bottom > top && contextRect.top < visibleBottom &&
+          contextRect.bottom <= visibleBottom + 4 && contextRect.top >= top - 4;
+        const visible = editorVisible && pageContextVisible;
         if (document.activeElement === composer && !layoutViewportStable()) {
           layoutViewportShrankWithFocus = true;
         }
@@ -78,8 +86,12 @@
           " initialVisual=" + initialViewportHeight +
           " initialLayout=" + initialLayoutViewportHeight +
           " initialDocument=" + initialDocumentViewportHeight +
+          " imeOcclusion=" + imeOcclusion +
+          " editorVisible=" + editorVisible +
+          " pageContextVisible=" + pageContextVisible +
           " layoutStableWithFocus=" + !layoutViewportShrankWithFocus +
           " editor=" + Math.round(rect.top) + ":" + Math.round(rect.bottom) +
+          " context=" + Math.round(contextRect.top) + ":" + Math.round(contextRect.bottom) +
           " focus=" + (document.activeElement === composer);
         if (document.activeElement === composer && !inputAccepted) {
           if (layoutViewportShrankWithFocus) {
@@ -148,9 +160,22 @@
         const value = composer.textContent || "";
         if (value.includes("mila-composer-accepted")) {
           inputAccepted = true;
+          const rect = composer.getBoundingClientRect();
+          const contextRect = document.getElementById("page-context").getBoundingClientRect();
+          const viewport = window.visualViewport;
+          const top = viewport ? viewport.offsetTop : 0;
+          const viewportBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+          const imeOcclusion = Math.max(0, Number(window.__milaImeOcclusionBottomCss || 0));
+          const visibleBottom = Math.max(top, viewportBottom - imeOcclusion);
+          const editorVisible = rect.bottom > top && rect.top < visibleBottom &&
+            rect.bottom <= visibleBottom + 4 && rect.top >= top - 4;
+          const contextVisible = contextRect.bottom > top && contextRect.top < visibleBottom &&
+            contextRect.bottom <= visibleBottom + 4 && contextRect.top >= top - 4;
           mark(layoutViewportShrankWithFocus || !layoutViewportStable()
             ? "COMPOSER_LAYOUT_VIEWPORT_SHRANK"
-            : "COMPOSER_TEXT_ACCEPTED_LAYOUT_STABLE");
+            : editorVisible && contextVisible
+              ? "COMPOSER_TEXT_ACCEPTED_LAYOUT_STABLE"
+              : "COMPOSER_OUT_OF_VIEWPORT");
         }
       });
 
