@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -495,12 +496,30 @@ private fun AddressToolbar(controller: BrowserController) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    "G",
-                    color = Color(0xFF4285F4),
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Canvas(Modifier.size(27.dp)) {
+                    val strokeWidth = size.minDimension * 0.22f
+                    val inset = strokeWidth / 2f
+                    val arcSize = androidx.compose.ui.geometry.Size(
+                        size.width - strokeWidth,
+                        size.height - strokeWidth
+                    )
+                    val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                    val ring = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = strokeWidth,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Butt
+                    )
+                    drawArc(Color(0xFFEA4335), 220f, 90f, false, topLeft, arcSize, ring)
+                    drawArc(Color(0xFFFBBC05), 130f, 90f, false, topLeft, arcSize, ring)
+                    drawArc(Color(0xFF34A853), 40f, 90f, false, topLeft, arcSize, ring)
+                    drawArc(Color(0xFF4285F4), -50f, 90f, false, topLeft, arcSize, ring)
+                    drawLine(
+                        Color(0xFF4285F4),
+                        start = androidx.compose.ui.geometry.Offset(size.width * 0.50f, size.height * 0.50f),
+                        end = androidx.compose.ui.geometry.Offset(size.width - inset * 0.15f, size.height * 0.50f),
+                        strokeWidth = strokeWidth,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Butt
+                    )
+                }
                 if (editingAddress) {
                     BasicTextField(
                         state = queryState,
