@@ -3,6 +3,7 @@ package com.milagro.browser
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+// Final acceptance snapshot: stale persisted WebView images never replace the branded blank-tab preview.
 class BrowserTabDisplayTitleTest {
     private fun tab(url: String, title: String) = BrowserTab(
         id = "tab",
