@@ -68,6 +68,11 @@ class BrowserActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        controller?.onActivityStopped()
+        super.onStop()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         controller?.onActivityWindowFocusChanged(hasFocus)
@@ -100,8 +105,8 @@ class BrowserActivity : ComponentActivity() {
 
     override fun onDestroy() {
         // The controller owns Activity-scoped WebViews. Always release them
-        // when this Activity instance is destroyed; onPause() saves the bounded
-        // per-tab navigation Bundle before a possible Activity recreation.
+        // when this Activity instance is destroyed; onStop() saves the bounded
+        // per-tab navigation Bundle before a possible process reclamation.
         controller?.dispose()
         controller = null
         super.onDestroy()
@@ -288,6 +293,11 @@ class PrivateBrowserActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        controller?.onActivityStopped()
+        super.onStop()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         controller?.onActivityWindowFocusChanged(hasFocus)
@@ -314,8 +324,8 @@ class PrivateBrowserActivity : ComponentActivity() {
     override fun onDestroy() {
         privateStartupHandler.removeCallbacks(privateStartupTimeout)
         // The controller owns Activity-scoped WebViews. Always release them
-        // when this Activity instance is destroyed; onPause() saves the bounded
-        // per-tab navigation Bundle before a possible Activity recreation.
+        // when this Activity instance is destroyed; onStop() saves the bounded
+        // per-tab navigation Bundle before a possible process reclamation.
         controller?.dispose()
         controller = null
         super.onDestroy()

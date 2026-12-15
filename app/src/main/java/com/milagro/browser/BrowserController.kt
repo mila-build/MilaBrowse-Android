@@ -336,11 +336,17 @@ class BrowserController(
 
     fun onActivityPaused() {
         activityResumed = false
-        // Save per-tab history before the process can be reclaimed. This stays
-        // off Activity savedInstanceState, so many open tabs cannot overflow Binder.
-        saveAllTabNavigationStates()
+        // Pause can be temporary (dialogs, permission prompts or multi-window).
+        // Keep it lightweight; persist WebView history once the Activity stops.
         cancelPendingPreviewCaptures()
         logPreviewLifecycle("ACTIVITY_PAUSED")
+    }
+
+    fun onActivityStopped() {
+        // onStop runs after the Activity is no longer visible. Keep the bounded
+        // per-tab WebView state out of Activity savedInstanceState/Binder.
+        saveAllTabNavigationStates()
+        logPreviewLifecycle("ACTIVITY_STOPPED")
     }
 
     fun onActivityWindowFocusChanged(hasFocus: Boolean) {

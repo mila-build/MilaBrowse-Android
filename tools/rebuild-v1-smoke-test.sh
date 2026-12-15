@@ -973,10 +973,10 @@ wait_for_web_console_marker "MILA_SPA_REPLACE_STATE_UPDATED" "spa-replacestate"
 wait_for_navigation_log_marker "spa-route-from-replacestate" "spa-replacestate"
 wait_for_saved_url "spa-route-from-replacestate" "spa-replacestate-persisted"
 
-# Background the Activity first so Android delivers onPause() and the
-# browser can persist each live WebView's navigation Bundle. Then kill only
-# the background process and relaunch it; force-stop would bypass lifecycle
-# callbacks and invalidate this persistence test.
+# Background the Activity until Android delivers onStop(); this is the
+# persistence boundary for its live WebView navigation Bundles. Then kill only
+# the stopped process and relaunch it; force-stop before the lifecycle callback
+# would invalidate this persistence test.
 echo "Verify per-tab Back/Forward history survives process restart"
 adb shell input keyevent 3
 sleep 2
