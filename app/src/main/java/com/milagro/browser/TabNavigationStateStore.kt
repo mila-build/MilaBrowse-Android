@@ -1,0 +1,97 @@
+package com.milagro.browser
+
+import android.os.Bundle
+import android.os.Parcel
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
+
+/**
+ * Stores bounded WebView navigation Bundles outside Activity savedInstanceState.
+ *
+ * Each tab owns one atomic file. This avoids the process-wide Binder saved-state
+ * limit when many tabs are open and keeps profile tabs from sharing navigation files.
+ */
+internal class TabNavigationStateStore(
+    private val directory: File,
+    private val maxBytes: Int = DEFAULT_MAX_BYTES
+) {
+    init {
+        require(maxBytes in 1024..MAX_ALLOWED_BYTES) { "Invalid navigation state size limit" }
+    }
+
+    fun save(tabId: String, state: Bundle): Boolean {
+        val destination = fileFor(tabId) ?: return false
+        val parcel = Parcel.obtain()
+        val temporary = File(directory, "${destination.name}.${UUID.randomUUID()}.tmp")
+        return try {
+            parcel.writeBundle(state)
+            val bytes = parcel.marshall()
+            if (bytes.isEmpty() || bytes.size > maxBytes) {
+                temporary.delete()
+                destination.delete()
+                return false
+            }
+            if (!directory.exists() && !directory.mkdirs()) return false
+            FileOutputStream(temporary).use { stream ->
+                stream.write(bytes)
+                stream.fd.sync()
+            }
+            if (destination.exists() && !destination.delete()) {
+                temporary.delete()
+                return false
+            }
+            if (!temporary.renameTo(destination)) {
+                temporary.delete()
+                false
+            } else {
+                true
+            }
+        } catch (_: Throwable) {
+            temporary.delete()
+            false
+        } finally {
+            parcel.recycle()
+        }
+    }
+
+    fun load(tabId: String): Bundle? {
+        val source = fileFor(tabId) ?: return null
+        if (!source.isFile || source.length() !in 1..maxBytes.toLong()) return null
+        val bytes = runCatching { source.readBytes() }.getOrNull() ?: return null
+        val parcel = Parcel.obtain()
+        return try {
+            parcel.unmarshall(bytes, 0, bytes.size)
+            parcel.setDataPosition(0)
+            parcel.readBundle(TabNavigationStateStore::class.java.classLoader)
+        } catch (_: Throwable) {
+            source.delete()
+            null
+        } finally {
+            parcel.recycle()
+        }
+    }
+
+    fun delete(tabId: String) {
+        fileFor(tabId)?.delete()
+    }
+
+    fun deleteExcept(validTabIds: Set<String>) {
+        directory.listFiles()?.forEach { file ->
+            val tabId = file.name.removeSuffix(".bundle")
+            if (file.name.endsWith(".bundle") && tabId !in validTabIds) file.delete()
+            if (file.name.endsWith(".tmp")) file.delete()
+        }
+    }
+
+    private fun fileFor(tabId: String): File? {
+        if (!tabId.matches(TAB_ID_PATTERN)) return null
+        return File(directory, "$tabId.bundle")
+    }
+
+    companion object {
+        const val DEFAULT_MAX_BYTES = 192 * 1024
+        const val MAX_ALLOWED_BYTES = 512 * 1024
+        private val TAB_ID_PATTERN = Regex("^[A-Za-z0-9_-]{1,96}$")
+    }
+}
