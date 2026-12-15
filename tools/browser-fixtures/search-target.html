@@ -82,7 +82,7 @@
       documentTitle,
       markedUrl.pathname + markedUrl.search + markedUrl.hash
     );
-    window.setTimeout(runSpaHistorySequence, 800);
+    window.setTimeout(runSpaHistorySequence, 2200);
   } else if (!autoRun) {
     document.getElementById("push-spa-route").addEventListener("click", runSpaHistorySequence);
   }
