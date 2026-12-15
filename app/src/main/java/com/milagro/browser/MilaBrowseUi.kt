@@ -246,10 +246,6 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             sheetState.show()
         }
     }
-    BackHandler(enabled = controller.shouldInterceptSystemBack) {
-        controller.handleBack()
-    }
-
     LaunchedEffect(controller.toastText) {
         val message = controller.toastText
         if (message.isNotBlank()) {
