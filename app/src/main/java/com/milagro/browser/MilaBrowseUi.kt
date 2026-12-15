@@ -313,7 +313,13 @@ fun MilaBrowseApp(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.systemBars)
+                    .then(
+                        if (controller.webViewImeInsetsMode == WebViewImeInsetsMode.NATIVE_VISUAL_VIEWPORT) {
+                            Modifier.windowInsetsPadding(WindowInsets.systemBars)
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 BrowserScreen(controller)
                 if (controller.screen != MilaScreen.BROWSER) {
