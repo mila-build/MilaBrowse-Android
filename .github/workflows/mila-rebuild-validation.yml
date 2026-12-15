@@ -100,7 +100,7 @@ jobs:
         include:
           - api: 31
             android_name: 12
-            target: ${{ matrix.target }}_playstore
+            target: google_apis_playstore
           - api: 36
             android_name: 16
             target: google_apis
@@ -128,7 +128,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
+          target: ${{ matrix.target }}
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 4096 -cores 4
