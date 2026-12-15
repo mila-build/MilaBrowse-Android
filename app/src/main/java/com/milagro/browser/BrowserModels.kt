@@ -8,6 +8,39 @@ data class BrowserProfile(
     val isDefault: Boolean = false
 )
 
+/** Personal + at most 49 additional profiles = 50 total profiles. */
+internal const val MAX_BROWSER_PROFILES = 50
+internal const val MAX_ADDITIONAL_BROWSER_PROFILES = MAX_BROWSER_PROFILES - 1
+
+/** The profile count includes the permanent Personal profile. */
+internal fun canCreateProfile(profileCount: Int): Boolean =
+    profileCount in 1 until MAX_BROWSER_PROFILES
+
+/**
+ * Repairs persisted profile lists before the UI is populated:
+ * - keeps one permanent default profile at the front,
+ * - removes duplicate IDs,
+ * - preserves the existing Personal/default ID for tab references,
+ * - caps active profiles at the product limit.
+ */
+internal fun normalizeBrowserProfiles(stored: List<BrowserProfile>): List<BrowserProfile> {
+    val distinct = stored.filter { it.id.isNotBlank() }.distinctBy { it.id }
+    val primary = distinct.firstOrNull { it.id == "personal" }
+        ?: distinct.firstOrNull { it.isDefault }
+        ?: BrowserProfile(
+            id = "personal",
+            name = "Personal",
+            accent = 0xFF4285F4.toInt(),
+            webProfileName = "mila_profile_personal",
+            isDefault = true
+        )
+    val permanentProfile = primary.copy(isDefault = true)
+    val additionalProfiles = distinct
+        .filterNot { it.id == primary.id }
+        .map { profile -> if (profile.isDefault) profile.copy(isDefault = false) else profile }
+    return (listOf(permanentProfile) + additionalProfiles).take(MAX_BROWSER_PROFILES)
+}
+
 /** Website-behaviour preferences owned by one Mila profile, not the whole app. */
 internal data class ProfileBrowsingPreferences(
     val searchEngine: String = "Google",
