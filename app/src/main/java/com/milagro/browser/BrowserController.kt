@@ -2277,6 +2277,9 @@ class BrowserController(
             .remove("animationsEnabled")
             .remove("toolbarShowProfile")
             .remove("toolbarShowMenu")
+            .remove("toolbarShowBack")
+            .remove("toolbarShowPageIcon")
+            .remove("toolbarShowReload")
             .apply()
     }
 
