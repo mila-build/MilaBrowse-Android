@@ -118,6 +118,10 @@ class BrowserController(
     var accentStrength by mutableStateOf("Strong")
     var paletteIndex by mutableStateOf(0)
     var toolbarDensity by mutableStateOf("Compact")
+    var tabPreviewHeightDp by mutableStateOf(160)
+        private set
+    var toolbarGradientIndex by mutableStateOf(-1)
+        private set
     var toolbarShowBack by mutableStateOf(true)
     var toolbarShowPageIcon by mutableStateOf(true)
     var toolbarShowReload by mutableStateOf(true)
@@ -176,6 +180,15 @@ class BrowserController(
     val currentWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
 
+    val shouldInterceptSystemBack: Boolean
+        get() = shouldInterceptBrowserBack(
+            sheet = sheet,
+            screen = screen,
+            scriptEditorOpen = isScriptEditorOpen,
+            privateMode = privateMode,
+            pageCanGoBack = currentWebView?.canGoBack() ?: (activeTab?.canGoBack == true)
+        )
+
     init {
         profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         if (privateMode) {
@@ -223,6 +236,7 @@ class BrowserController(
             }
             activeTab?.let { activeTabIdsByProfile[it.profileId] = it.id }
         }
+        loadProfileVisualSettings(activeProfileId)
     }
 
     fun onActivityResumed() {
@@ -533,6 +547,7 @@ class BrowserController(
             activeTabIdsByProfile[activeProfileId] = activeTabId
         }
         activeProfileId = profileId
+        loadProfileVisualSettings(profileId)
         val rememberedId = activeTabIdsByProfile[profileId]
         val existing = tabs.firstOrNull { it.id == rememberedId && it.profileId == profileId }
             ?: tabs.firstOrNull { it.profileId == profileId }
@@ -655,6 +670,10 @@ class BrowserController(
             // ProfileStore API. The data is not reused by Personal in the meantime.
             queueProfileStoreDeletion(profile.webProfileName)
         }
+        prefs.edit()
+            .remove("tabPreviewHeightDp:$id")
+            .remove("toolbarGradientIndex:$id")
+            .apply()
         if (activeProfileId == id) {
             activeProfileId = if (profileIsolationAvailable) {
                 profiles.first().id
@@ -667,6 +686,7 @@ class BrowserController(
         }
         activeTabId = tabs.first { it.profileId == activeProfileId }.id
         activeTabIdsByProfile[activeProfileId] = activeTabId
+        loadProfileVisualSettings(activeProfileId)
         persistProfiles()
         persistTabs()
     }
@@ -691,13 +711,31 @@ class BrowserController(
             createTab()
             activeTab ?: return
         }
-        updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
+        updateTab(tab.id) {
+            it.copy(
+                url = target,
+                title = if (target == "about:blank") "New tab" else target,
+                loading = target != "about:blank",
+                progress = 0,
+                errorMessage = null
+            )
+        }
         screen = MilaScreen.BROWSER
         // Do not construct a WebView from the keyboard callback. If this tab already
         // owns a WebView, schedule the load against its attached UI surface. Otherwise
         // BrowserScreen's AndroidView factory will create it and onWebViewAttached()
         // will dispatch the URL stored on the tab.
         webViews[tab.id]?.let { view -> loadUrlWhenAttached(tab.id, view, target) }
+    }
+
+    fun goHome() {
+        val tab = activeTab
+        if (tab == null) {
+            createTab("about:blank")
+            return
+        }
+        if (tab.url != "about:blank") navigate("about:blank")
+        else screen = MilaScreen.BROWSER
     }
 
     fun reload() {
@@ -1033,7 +1071,8 @@ class BrowserController(
 
             override fun onPageFinished(view: WebView, url: String?) {
                 val current = url ?: view.url ?: return
-                val title = view.title?.takeIf { it.isNotBlank() } ?: current
+                val title = view.title?.takeIf { it.isNotBlank() }
+                    ?: if (current == "about:blank") "New tab" else current
                 updateTab(tabId) {
                     it.copy(url = current, title = title, loading = false, progress = 100, canGoBack = view.canGoBack(), canGoForward = view.canGoForward())
                 }
@@ -2108,6 +2147,19 @@ class BrowserController(
         prefs.edit().putString("scripts", array.toString()).apply()
     }
 
+    private fun loadProfileVisualSettings(profileId: String) {
+        if (privateMode) {
+            tabPreviewHeightDp = 160
+            toolbarGradientIndex = -1
+            return
+        }
+        tabPreviewHeightDp = normalizeTabPreviewHeightDp(
+            prefs.getInt("tabPreviewHeightDp:$profileId", 160)
+        )
+        toolbarGradientIndex = prefs.getInt("toolbarGradientIndex:$profileId", -1)
+            .takeIf { it in -1 until milaGradients.size } ?: -1
+    }
+
     private fun loadPreferences(includeNavigationState: Boolean = true) {
         if (includeNavigationState) {
             activeProfileId = prefs.getString("activeProfileId", "personal") ?: "personal"
@@ -2293,6 +2345,16 @@ class BrowserController(
         }
         persistSetting("paletteIndex", paletteIndex)
     }
+    fun updateTabPreviewHeightDp(value: Int) {
+        tabPreviewHeightDp = normalizeTabPreviewHeightDp(value)
+        if (!privateMode) persistSetting("tabPreviewHeightDp:$activeProfileId", tabPreviewHeightDp)
+    }
+
+    fun updateToolbarGradient(index: Int) {
+        toolbarGradientIndex = index.coerceIn(-1, milaGradients.lastIndex)
+        if (!privateMode) persistSetting("toolbarGradientIndex:$activeProfileId", toolbarGradientIndex)
+    }
+
     fun updateSearchEngine(value: String) { searchEngine = value; persistSetting("searchEngine", value) }
     fun updateToolbarDensity(value: String) { toolbarDensity = value; persistSetting("toolbarDensity", value) }
     fun updateToolbarShowBack(value: Boolean) { toolbarShowBack = value; persistSetting("toolbarShowBack", value) }
