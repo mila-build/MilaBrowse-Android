@@ -26,6 +26,15 @@ internal fun normalizeBrowserSearchEngine(value: String): String = when (value) 
     else -> "Google"
 }
 
+/** Prevent accidental rapid duplicate taps without throttling programmatic tab opens. */
+internal fun isDuplicateNewTabAction(
+    lastRequestAtMs: Long,
+    nowMs: Long,
+    debounceWindowMs: Long = 450L
+): Boolean = lastRequestAtMs > 0L &&
+    nowMs >= lastRequestAtMs &&
+    nowMs - lastRequestAtMs < debounceWindowMs
+
 /**
  * The Personal profile can use WebView's default store as a single-profile fallback.
  * Every secondary profile requires the provider's multi-profile feature.

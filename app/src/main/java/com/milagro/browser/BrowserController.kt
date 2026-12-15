@@ -268,6 +268,7 @@ class BrowserController(
             }
             activeTab?.let { activeTabIdsByProfile[it.profileId] = it.id }
         }
+        loadProfileBrowsingPreferences(activeProfileId)
         loadProfileVisualSettings(activeProfileId)
     }
 
@@ -515,6 +516,15 @@ class BrowserController(
         GeolocationPermissions.getInstance().clearAll()
     }
 
+    private var lastUserNewTabActionAtMs = 0L
+
+    fun createTabFromUserAction(profileId: String = activeProfileId) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (isDuplicateNewTabAction(lastUserNewTabActionAtMs, now)) return
+        lastUserNewTabActionAtMs = now
+        createTab(profileId = profileId)
+    }
+
     fun createTab(url: String = "about:blank", profileId: String = activeProfileId) {
         if (!privateMode) {
             val targetProfile = profiles.firstOrNull { it.id == profileId } ?: return
@@ -526,6 +536,7 @@ class BrowserController(
         val selectedProfileId = if (privateMode) "private" else profileId
         if (!privateMode && activeProfileId != selectedProfileId) {
             activeProfileId = selectedProfileId
+            loadProfileBrowsingPreferences(selectedProfileId)
             loadProfileVisualSettings(selectedProfileId)
         }
         createTabInternal(
@@ -793,6 +804,12 @@ class BrowserController(
             .remove("toolbarHeightDp:$id")
             .remove("toolbarCornerRadiusDp:$id")
             .remove("accentStrength:$id")
+            .remove(profileScopedPreferenceKey("searchEngine", id))
+            .remove(profileScopedPreferenceKey("websiteJavaScriptEnabled", id))
+            .remove(profileScopedPreferenceKey("thirdPartyCookiesEnabled", id))
+            .remove(profileScopedPreferenceKey("popupsEnabled", id))
+            .remove(profileScopedPreferenceKey("imagesEnabled", id))
+            .remove(profileScopedPreferenceKey("pageTextSize", id))
             .apply()
         if (activeProfileId == id) {
             activeProfileId = if (profileIsolationAvailable) {
@@ -806,6 +823,7 @@ class BrowserController(
         }
         activeTabId = tabs.first { it.profileId == activeProfileId }.id
         activeTabIdsByProfile[activeProfileId] = activeTabId
+        loadProfileBrowsingPreferences(activeProfileId)
         loadProfileVisualSettings(activeProfileId)
         persistProfiles()
         persistTabs()

@@ -37,6 +37,14 @@ class ProfileBrowsingPreferencesTest {
     }
 
     @Test
+    fun rapidRepeatedNewTabTapsAreSuppressedButLaterTapsAreAccepted() {
+        assertEquals(true, isDuplicateNewTabAction(1_000L, 1_200L))
+        assertEquals(false, isDuplicateNewTabAction(1_000L, 1_500L))
+        assertEquals(false, isDuplicateNewTabAction(0L, 100L))
+        assertEquals(false, isDuplicateNewTabAction(2_000L, 1_900L))
+    }
+
+    @Test
     fun pageTextZoomIsBoundedForProfilePreferences() {
         assertEquals(80, normalizePageTextSize(0))
         assertEquals(100, normalizePageTextSize(100))

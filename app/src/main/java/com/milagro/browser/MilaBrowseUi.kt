@@ -1363,7 +1363,7 @@ private fun BrowserMenuSheet(controller: BrowserController) {
             item(key = "tool-new-tab") {
                 ToolIconAction("New tab", Icons.Default.Add) {
                     controller.sheet = MilaSheet.NONE
-                    controller.createTab()
+                    controller.createTabFromUserAction()
                 }
             }
             if (!controller.privateMode) {
@@ -1591,7 +1591,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                     AddTabCard(
                         onClick = {
                             controller.sheet = MilaSheet.NONE
-                            controller.createTab(profileId = controller.activeProfileId)
+                            controller.createTabFromUserAction(profileId = controller.activeProfileId)
                         },
                         modifier = Modifier.widthIn(max = controller.tabPreviewWidthDp.dp).fillMaxWidth()
                     )
