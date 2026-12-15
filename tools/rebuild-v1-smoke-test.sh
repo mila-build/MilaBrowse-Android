@@ -775,7 +775,7 @@ open_profile_menu "browser-tools-sheet"
 grep -q 'Profiles' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -q 'Personal' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="Edit profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
-grep -Fq 'content-desc="Add profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
+grep -Eq 'content-desc="Add profile \\(' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="Delete profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="More tools"' "$OUT/browser-tools-sheet-profile-menu.xml"
 python3 - "$OUT/browser-tools-sheet-profile-menu.xml" <<'PY'
@@ -1393,14 +1393,19 @@ sleep 1
 # Profile chips select a profile without dismissing the sheet or recreating pages.
 open_profile_menu "profile-menu-personal"
 grep -q 'Personal' "$OUT/profile-menu-personal-profile-menu.xml"
-if python3 - "$OUT/profile-menu-personal-profile-menu.xml" <<'PY'
+if ADD_PROFILE_LABEL="$(python3 - "$OUT/profile-menu-personal-profile-menu.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
-node=next((n for n in root.iter("node") if n.attrib.get("content-desc")=="Add profile"),None)
-raise SystemExit(0 if node is not None and node.attrib.get("enabled")=="true" and node.attrib.get("clickable")=="true" else 1)
+node=next((n for n in root.iter("node") if n.attrib.get("content-desc","").startswith("Add profile (")),None)
+if node is None:
+    raise SystemExit("The profile manager has no Add profile accessibility control.")
+if node.attrib.get("enabled")!="true" or node.attrib.get("clickable")!="true":
+    print("Named profile creation is correctly disabled because this WebView provider lacks isolated-profile support.",file=sys.stderr)
+    raise SystemExit(1)
+print(node.attrib["content-desc"])
 PY
-then
-  tap_node "$OUT/profile-menu-personal-profile-menu.xml" desc "Add profile"
+)"; then
+  tap_node "$OUT/profile-menu-personal-profile-menu.xml" desc "$ADD_PROFILE_LABEL"
   sleep 2
   dump_ui /sdcard/mila-profile-editor.xml "$OUT/profile-editor.xml"
   grep -q 'Create profile' "$OUT/profile-editor.xml"
