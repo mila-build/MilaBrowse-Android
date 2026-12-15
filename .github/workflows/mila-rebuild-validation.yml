@@ -82,7 +82,10 @@ jobs:
           grep -Fq 'installBrowserBackHandling(browser)' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'object : OnBackPressedCallback(false)' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
           grep -Fq 'if (browser.handleBack()) return' app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt
-          grep -Fq 'val shouldInterceptBack = controller.shouldInterceptBack' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          grep -Fq 'val shouldInterceptBack = remember(controller, navigationStateRevision)' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          grep -Fq 'controller.shouldInterceptBack' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
+          grep -Fq 'var navigationStateRevision by mutableIntStateOf(0)' app/src/main/java/com/milagro/browser/BrowserController.kt
+          grep -Fq 'publishNavigationStateChange()' app/src/main/java/com/milagro/browser/BrowserController.kt
           grep -Fq 'backCallback.isEnabled = shouldInterceptBack' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
           test "$(grep -Fc 'pageCanGoBack = currentWebView?.canGoBack() == true' app/src/main/java/com/milagro/browser/BrowserController.kt)" -eq 2
           ! grep -Fq 'shouldInterceptSystemBack' app/src/main/java/com/milagro/browser/MilaBrowseUi.kt
