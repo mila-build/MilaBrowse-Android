@@ -215,6 +215,18 @@ class BrowserController(
     val currentWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
 
+    /**
+     * Legacy WebView providers do not shrink their visual viewport for the IME.
+     * Feed the measured keyboard overlap into a focus-only scroll assist. The
+     * WebView's Android bounds and CSS layout viewport remain unchanged.
+     */
+    internal fun updateLegacyImeOcclusion(imeOcclusionPx: Int) {
+        if (webViewImeInsetsMode != WebViewImeInsetsMode.LEGACY_IME_FOCUS_SCROLL) return
+        val view = currentWebView ?: return
+        val script = WebViewImeFocusScroll.scriptFor(imeOcclusionPx)
+        view.evaluateJavascript(script, null)
+    }
+
     /** True only while the browser has an app-owned Back destination. */
     val shouldInterceptBack: Boolean
         get() = resolveBrowserBackAction(
