@@ -79,6 +79,50 @@ class ProfileBrowsingPreferencesTest {
     }
 
     @Test
+    fun profileLimitIsPersonalPlusFortyNineAdditionalProfiles() {
+        assertEquals(50, MAX_BROWSER_PROFILES)
+        assertEquals(49, MAX_ADDITIONAL_BROWSER_PROFILES)
+        assertEquals(false, canCreateProfile(0))
+        assertEquals(true, canCreateProfile(1))
+        assertEquals(true, canCreateProfile(49))
+        assertEquals(false, canCreateProfile(50))
+        assertEquals(false, canCreateProfile(51))
+    }
+
+    @Test
+    fun restoredProfileListAlwaysKeepsPersonalAndNeverExceedsFifty() {
+        val stored = (1..55).map { index ->
+            BrowserProfile(
+                id = "profile-$index",
+                name = "Profile $index",
+                accent = index,
+                webProfileName = "mila_profile_$index"
+            )
+        }
+        val normalized = normalizeBrowserProfiles(stored)
+        assertEquals(50, normalized.size)
+        assertEquals("personal", normalized.first().id)
+        assertEquals(true, normalized.first().isDefault)
+        assertEquals(49, normalized.count { it.id != "personal" })
+        assertEquals(50, normalizeBrowserProfiles(normalized).size)
+    }
+
+    @Test
+    fun duplicateProfileIdsAreRemovedBeforeApplyingTheFiftyProfileLimit() {
+        val personal = BrowserProfile(
+            id = "personal",
+            name = "Personal",
+            accent = 0xFF4285F4.toInt(),
+            webProfileName = "mila_profile_personal",
+            isDefault = true
+        )
+        val duplicate = personal.copy(name = "Duplicate Personal")
+        val normalized = normalizeBrowserProfiles(listOf(personal, duplicate))
+        assertEquals(1, normalized.size)
+        assertEquals("Personal", normalized.first().name)
+    }
+
+    @Test
     fun secondaryProfilesAreBlockedWhenTheProviderCannotIsolateWebViewStorage() {
         val personal = BrowserProfile(
             id = "personal",
