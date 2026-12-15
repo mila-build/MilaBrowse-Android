@@ -1614,6 +1614,13 @@ class BrowserController(
     }
 
     private fun capturePreview(view: WebView, tab: BrowserTab) {
+        // A new tab uses the native Mila Browse card. Guard here as well as in
+        // WebView callbacks because teardown/profile-switch callers can request a
+        // thumbnail directly while the underlying view is already about:blank.
+        if (tab.url == "about:blank" || view.url == "about:blank") {
+            clearTabPreview(tab.id)
+            return
+        }
         // Private pages and browser windows without actual system window focus must
         // never persist thumbnails into the shared app files directory. onPause alone
         // is not a sufficient boundary when Android keeps multiple activities resumed.
