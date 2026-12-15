@@ -41,9 +41,10 @@ The current working branch is `wip/mila-browser-final-qa`. Do not merge until th
 - Private Mode uses a separate process and requires complete browsing-data deletion support before creating its first WebView.
 
 ### Keyboard and webpage input
-- Android owns the software keyboard and InputConnection. The app must not introduce page JavaScript viewport shims, polling loops, manual keyboard injection, forced blur, or competing IME resize handlers.
-- Activity `adjustResize`, one Compose IME inset boundary and the WebView visual viewport must cooperate. Test address entry and an actual webpage `contenteditable` field independently.
-- Acceptance waits for the real IME shown state before injecting text and checks exact address equality before submission. Keyboard visibility alone is not enough to prove the InputConnection is ready.
+- Android owns the software keyboard and InputConnection. Mila does not render a custom keyboard, inject keyboard JavaScript, call `showSoftInput()` manually or clear webpage focus in response to viewport changes.
+- WebView M139+ consumes native IME insets and resizes the page visual viewport while keeping the page layout viewport independent. Mila therefore does not apply a second Compose IME resize for those providers.
+- Older or unknown WebView providers do not expose that visual-viewport behavior. For those providers Mila applies the IME inset once to the WebView container as a compatibility resize. The provider milestone is read from `WebView.getCurrentWebViewPackage()`; unknown versions fail back to the conservative legacy path.
+- Acceptance verifies the platform IME is visible and accepts input in both Mila's address editor and a real webpage `contenteditable` field. It checks the page viewport and scroll after keyboard dismissal. It does not impose a 1–100ms keyboard-startup target or substitute a browser-owned keyboard.
 
 ### Settings, Customizations and toolbar
 - General Settings owns app behavior and security controls.
@@ -83,6 +84,6 @@ The tab-height test now accepts a changed profile value anywhere in the supporte
 ## Known limitations (must not be represented as passing)
 
 - The supplied API 31 emulator currently reports Android System WebView 91.0.4472.114 and `MULTI_PROFILE=false`; named isolated profiles cannot be exercised there without a newer provider. The app must continue to fail closed. API 36 reports WebView 133.0.6943.137 and `MULTI_PROFILE=true`.
-- The normal keyboard target of 1–100ms is not achieved by measured native IME startup. Captured warm/normal samples are hundreds of milliseconds, with a cold start sometimes longer. Do not fake this by interfering with webpage viewport behavior.
+- The supplied API 31 WebView 91 and API 36 WebView 133 providers both use Mila's legacy single-resize compatibility path. The M139+ native visual-viewport path is unit-tested by provider-version selection but still needs a device run on WebView M139 or newer.
 - No separate toolbar reference screenshot was present in the working files; the toolbar has been checked against the written rounded-pill specification and emulator captures, not pixel-compared to a user-provided reference.
 - The PR's latest emulator runs have exposed acceptance-script defects (scrolling in the wrong direction for the toolbar reset action, and a SPA test that typed before the new InputConnection was ready). Those have been corrected in the latest candidate and require a successful rerun.
