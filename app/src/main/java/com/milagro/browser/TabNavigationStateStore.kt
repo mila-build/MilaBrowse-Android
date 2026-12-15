@@ -37,14 +37,19 @@ internal class TabNavigationStateStore(
                 stream.write(bytes)
                 stream.fd.sync()
             }
-            if (destination.exists() && !destination.delete()) {
+            val backup = File(directory, "${destination.name}.backup")
+            if (backup.exists()) backup.delete()
+            val hadPreviousState = destination.exists()
+            if (hadPreviousState && !destination.renameTo(backup)) {
                 temporary.delete()
                 return false
             }
             if (!temporary.renameTo(destination)) {
                 temporary.delete()
+                if (hadPreviousState) backup.renameTo(destination)
                 false
             } else {
+                backup.delete()
                 true
             }
         } catch (_: Throwable) {
