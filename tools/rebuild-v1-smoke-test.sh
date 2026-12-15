@@ -1067,7 +1067,9 @@ for attempt in $(seq 1 10); do
     settings_split_visible=true
     break
   fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  # Keep the gesture inside the Tools sheet's scrollable region. Ending
+  # above the sheet boundary turned the previous swipe into a sheet dismissal.
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 86 / 100))" "$((display_width / 2))" "$((display_height * 64 / 100))" 450
   sleep 0.5
   dump_ui "/data/local/tmp/mila-settings-split-visible.xml" "$OUT/settings-split-visible.xml"
   settings_split_xml="$OUT/settings-split-visible.xml"
@@ -2032,7 +2034,9 @@ for attempt in $(seq 1 10); do
     settings_entry_visible=true
     break
   fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  # Keep the gesture inside the Tools sheet's scrollable region. Ending
+  # above the sheet boundary turned the previous swipe into a sheet dismissal.
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 86 / 100))" "$((display_width / 2))" "$((display_height * 64 / 100))" 450
   sleep 0.5
   dump_ui "/data/local/tmp/mila-settings-menu-visible.xml" "$OUT/settings-menu-visible.xml"
   settings_menu_xml="$OUT/settings-menu-visible.xml"
