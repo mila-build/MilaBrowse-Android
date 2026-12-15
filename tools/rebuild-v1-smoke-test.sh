@@ -1108,17 +1108,40 @@ if [[ "$process_stopped" != true ]]; then
   echo "Could not stop the backgrounded Mila Browse process before testing restore."
   exit 1
 fi
+# Clear all previous-process callbacks before the new Activity starts. Without
+# this boundary, a stale pre-restart SPA log can falsely satisfy a Back check.
+adb logcat -c
 start_activity com.milagro.browser/.browser.BrowserActivity
 wait_for_ui_text "Mila Browser Render Check" "history-restored-after-relaunch"
+wait_for_navigation_log_marker "RESTORE_STATE" "history-state-restore"
+if ! grep -F "RESTORE_STATE" "$OUT/history-state-restore-navigation.log" | grep -Fq "restored=true"; then
+  echo "The tab did not restore a WebView navigation-state Bundle after process restart."
+  cat "$OUT/history-state-restore-navigation.log"
+  exit 1
+fi
+if ! grep -F "RESTORE_STATE" "$OUT/history-state-restore-navigation.log" | grep -Fq "back=true"; then
+  echo "Restored WebView history has no Back entry after process restart."
+  cat "$OUT/history-state-restore-navigation.log"
+  exit 1
+fi
+wait_for_navigation_log_marker "BROWSER_BACK_DISPATCHER enabled=true" "history-back-dispatch-ready"
 wait_for_saved_url "spa-route-from-replacestate" "history-url-after-relaunch"
+assert_browser_activity "history-browser-before-back"
+# Clear once more so only the actual post-relaunch Back traversal can satisfy
+# the expected prior SPA URL and Forward capability assertion below.
+adb logcat -c
 press_system_back
 wait_for_navigation_log_marker "spa-test=1" "history-back-after-relaunch"
 wait_for_saved_url "spa-test=1" "history-back-url-after-relaunch"
-# The WebViewClient history callback can publish its immediate snapshot while
-# Chromium is still dispatching a same-document history traversal. The controller
-# also posts a fresh snapshot after goBack(); verify the resulting live Forward
-# action from the browser UI below, then invoke it and verify the URL returns.
-# Do not fail on the transient callback log before that post-dispatch snapshot.
+assert_browser_activity "history-browser-after-back"
+# Verify the fresh post-relaunch Back callback actually published Forward.
+# The logcat buffer was cleared immediately before the gesture, so this cannot
+# be satisfied by the pre-restart SPA callbacks.
+if ! grep -F "spa-test=1" "$OUT/history-back-after-relaunch-navigation.log" | grep -Fq "forward=true"; then
+  echo "Restored WebView history did not expose Forward after the actual Back gesture."
+  cat "$OUT/history-back-after-relaunch-navigation.log"
+  exit 1
+fi
 open_more_menu "history-forward-after-relaunch"
 forward_menu_xml="$OUT/history-forward-after-relaunch-more.xml"
 forward_item_visible=false
