@@ -216,8 +216,18 @@ internal fun normalizeToolbarCornerRadiusDp(value: Int): Int = value.coerceIn(20
 internal fun toolbarSettingsAccessAvailable(tabCounterVisible: Boolean, moreToolsVisible: Boolean): Boolean =
     tabCounterVisible || moreToolsVisible
 
+internal const val DEFAULT_TAB_PREVIEW_HEIGHT_DP = 112
+internal const val DEFAULT_TAB_PREVIEW_WIDTH_DP = 128
+
 internal fun normalizeTabPreviewHeightDp(value: Int): Int = value.coerceIn(96, 208)
 internal fun normalizeTabPreviewWidthDp(value: Int): Int = value.coerceIn(112, 240)
+
+/** Migrates the previous defaults while preserving explicitly customized dimensions. */
+internal fun resolveTabPreviewHeightDp(savedValue: Int?): Int =
+    normalizeTabPreviewHeightDp(if (savedValue == null || savedValue == 128) DEFAULT_TAB_PREVIEW_HEIGHT_DP else savedValue)
+
+internal fun resolveTabPreviewWidthDp(savedValue: Int?): Int =
+    normalizeTabPreviewWidthDp(if (savedValue == null || savedValue == 148) DEFAULT_TAB_PREVIEW_WIDTH_DP else savedValue)
 
 internal fun tabDisplayTitle(tab: BrowserTab): String {
     if (tab.url == "about:blank") return "New tab"
