@@ -58,6 +58,24 @@ class ProfilePaletteTest {
     }
 
     @Test
+    fun newAndMigratedProfilesUseCompactTabPreviewDefaults() {
+        assertEquals(112, DEFAULT_TAB_PREVIEW_HEIGHT_DP)
+        assertEquals(128, DEFAULT_TAB_PREVIEW_WIDTH_DP)
+        assertEquals(DEFAULT_TAB_PREVIEW_HEIGHT_DP, resolveTabPreviewHeightDp(null))
+        assertEquals(DEFAULT_TAB_PREVIEW_WIDTH_DP, resolveTabPreviewWidthDp(null))
+        assertEquals(DEFAULT_TAB_PREVIEW_HEIGHT_DP, resolveTabPreviewHeightDp(128))
+        assertEquals(DEFAULT_TAB_PREVIEW_WIDTH_DP, resolveTabPreviewWidthDp(148))
+    }
+
+    @Test
+    fun explicitTabPreviewSizesSurviveCompactDefaultMigration() {
+        assertEquals(160, resolveTabPreviewHeightDp(160))
+        assertEquals(176, resolveTabPreviewWidthDp(176))
+        assertEquals(96, resolveTabPreviewHeightDp(20))
+        assertEquals(240, resolveTabPreviewWidthDp(999))
+    }
+
+    @Test
     fun tabCardsUsePageTitlesAndFallBackToHostNames() {
         val blank = BrowserTab("blank", "personal", "personal", "about:blank", "old title")
         val titled = BrowserTab("title", "personal", "personal", "https://example.com/", "Example Domain")
