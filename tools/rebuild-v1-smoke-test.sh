@@ -583,6 +583,37 @@ read_browser_prefs() {
   adb shell run-as com.milagro.browser cat shared_prefs/mila_browser_v1.xml 2>/dev/null | tr -d '\r'
 }
 
+active_tab_thumbnail_path() {
+  python3 - "$1" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+def value(name, default=""):
+    node = next((item for item in root.findall("string") if item.attrib.get("name") == name), None)
+    return node.text if node is not None and node.text is not None else default
+active_id = value("activeTabId")
+tabs = json.loads(value("tabs", "[]") or "[]")
+active = next((tab for tab in tabs if tab.get("id") == active_id), None)
+print(active.get("thumbnail", "") if active else "")
+PY
+}
+
+wait_for_active_tab_thumbnail_change() {
+  local previous_path="$1" label="$2" state="" current_path=""
+  for attempt in $(seq 1 30); do
+    state="$(read_browser_prefs || true)"
+    current_path="$(active_tab_thumbnail_path "$state" 2>/dev/null || true)"
+    if [[ -n "$current_path" && "$current_path" != "$previous_path" ]]; then
+      printf '%s\n' "$state" > "$OUT/$label-preferences.xml"
+      printf '%s\n' "$current_path"
+      return 0
+    fi
+    sleep 1
+  done
+  printf '%s\n' "$state" > "$OUT/$label-preferences.xml"
+  echo "The active tab thumbnail did not update for $label (previous=$previous_path current=$current_path)." >&2
+  return 1
+}
+
 wait_for_saved_url() {
   local needle="$1" label="$2" state=""
   for attempt in $(seq 1 30); do
@@ -1011,9 +1042,11 @@ open_more_menu "bookmark-current-page"
 tap_node "$OUT/bookmark-current-page-more.xml" desc "Bookmark page"
 wait_for_bookmark "http://127.0.0.1:8765/search-target.html" "current-page-bookmark"
 
-echo "Verify SPA pushState and replaceState via WebView callbacks and persisted URLs"
-# Navigate the same tab through the real address field. Do not rely on
-# WebView HTML child accessibility, which differs across provider releases.
+echo "Verify SPA pushState/replaceState and live tab-preview thumbnail updates"
+# A URL-only SPA transition does not finish a document load. The tab must
+# refresh both its stored URL/title and its screenshot after Chromium paints
+# each route. Capture the prior thumbnail so we can observe each real update.
+spa_previous_preview="$(active_tab_thumbnail_path "$(read_browser_prefs)")"
 dump_ui "/sdcard/mila-spa-source-toolbar.xml" "$OUT/spa-source-toolbar.xml"
 tap_node "$OUT/spa-source-toolbar.xml" desc "Home"
 wait_for_ui_text "Search or type URL" "spa-history-home"
@@ -1025,12 +1058,15 @@ type_text_in_chunks 'http://127.0.0.1:8765/search-target.html?spa-test=1'
 adb logcat -c
 adb shell input keyevent 66
 wait_for_saved_url "spa-test=1" "spa-test-fixture-loaded"
+spa_initial_preview="$(wait_for_active_tab_thumbnail_change "$spa_previous_preview" "spa-initial-preview")"
 wait_for_web_console_marker "MILA_SPA_PUSH_STATE_UPDATED" "spa-pushstate"
 wait_for_navigation_log_marker "spa-route-from-pushstate" "spa-pushstate"
 wait_for_saved_url "spa-route-from-pushstate" "spa-pushstate-persisted"
+spa_push_preview="$(wait_for_active_tab_thumbnail_change "$spa_initial_preview" "spa-pushstate-preview")"
 wait_for_web_console_marker "MILA_SPA_REPLACE_STATE_UPDATED" "spa-replacestate"
 wait_for_navigation_log_marker "spa-route-from-replacestate" "spa-replacestate"
 wait_for_saved_url "spa-route-from-replacestate" "spa-replacestate-persisted"
+spa_replace_preview="$(wait_for_active_tab_thumbnail_change "$spa_push_preview" "spa-replacestate-preview")"
 
 # Background the Activity until Android delivers onStop(); this is the
 # persistence boundary for its live WebView navigation Bundles. Then kill only
