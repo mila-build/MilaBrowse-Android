@@ -5,6 +5,12 @@ APK_PATH="${1:?Pass app-debug.apk}"
 # Covers in-app Google navigation and private browsing on the signed-release candidate.
 OUT="rebuild-evidence"
 mkdir -p "$OUT"
+LAST_ERROR=""
+
+# Preserve the exact failing shell line in the uploaded artifact. This has
+# shell error tracing but does not change the acceptance assertions or app.
+trap 'rc=$?; LAST_ERROR="line ${BASH_LINENO[0]:-$LINENO}: ${BASH_COMMAND} (exit $rc)"; echo "SMOKE TEST ERROR: $LAST_ERROR" >&2' ERR
+set -E
 
 finish() {
   rc=$?
@@ -22,6 +28,7 @@ finish() {
       echo "# Mila Browse v0.48.0 emulator test failed"
       echo
       echo "- Exit code: $rc"
+      [[ -z "$LAST_ERROR" ]] || echo "- Last failing command: $LAST_ERROR"
       echo "- Review the Actions step output, adb-devices.txt and logcat.txt."
     } > "$OUT/EMULATOR_TEST_REPORT.md"
   fi
@@ -1700,6 +1707,7 @@ if [[ "$settings_entry_visible" != true ]]; then
   grep -E 'content-desc="(Home|Find in page|Site information|New tab|Bookmark page|Bookmarks|History|Downloads|User scripts|Private browsing|Customizations|Settings)"' "$settings_menu_xml" || true
   exit 1
 fi
+set -x
 tap_node "$settings_menu_xml" desc "Settings"
 wait_for_ui_text "Search engine" "settings-screen"
 settings_source="$OUT/wait-settings-screen.xml"
@@ -1722,6 +1730,7 @@ for settings_header in "Settings" "General" "Customizations"; do
     grep -E 'text=|content-desc=' "$OUT/settings.xml" | head -n 60 || true
     exit 1
   fi
+set +x
 done
 
 # Verify every General setting, scrolling only when a control is outside the
