@@ -216,7 +216,14 @@ class BrowserController(
             deletePendingProfileStores()
             loadProfiles()
             loadTabs()
-            tabNavigationStateStore.deleteExcept(tabs.filterNot { it.isPrivate }.map { it.id }.toSet())
+            // Private BrowserActivity has a session-only WebView set. It must
+            // never sweep the persistent navigation snapshots owned by the
+            // regular BrowserActivity when its own controller is constructed.
+            if (!privateMode) {
+                tabNavigationStateStore.deleteExcept(
+                    tabs.filterNot { it.isPrivate }.map { it.id }.toSet()
+                )
+            }
             cleanupOrphanedTabPreviews()
             loadCollections()
             if (profiles.none { it.id == "personal" || it.isDefault }) {
