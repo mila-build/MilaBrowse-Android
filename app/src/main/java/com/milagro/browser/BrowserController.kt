@@ -199,6 +199,16 @@ class BrowserController(
     val currentWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
 
+    /** True only while the browser has an app-owned Back destination. */
+    val shouldInterceptBack: Boolean
+        get() = resolveBrowserBackAction(
+            sheet = sheet,
+            screen = screen,
+            scriptEditorOpen = isScriptEditorOpen,
+            privateMode = privateMode,
+            pageCanGoBack = currentWebView?.canGoBack() == true
+        ) != BrowserBackAction.SYSTEM_BACK
+
     private val navigationController by lazy {
         BrowserNavigationController { tabId, sourceView, snapshot ->
             if (webViews[tabId] !== sourceView || tabs.none { it.id == tabId }) {
