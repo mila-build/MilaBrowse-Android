@@ -1305,7 +1305,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   wait_for_ui_text "$live_tab_state" "personal-live-tab-restored-again"
 fi
 
-echo "[6/10] Verify Settings and Customizations are separate, functional destinations"
+echo "[6/10] Verify Customizations and the Settings hub are functional destinations"
 open_more_menu "customizations-entry"
 customizations_menu_xml="$OUT/customizations-entry-more.xml"
 customizations_entry_visible=false
@@ -1325,13 +1325,15 @@ if [[ "$customizations_entry_visible" != true ]]; then
 fi
 tap_node "$customizations_menu_xml" desc "Customizations"
 wait_for_ui_text "Toolbar size" "customizations-screen"
-dump_ui "/data/local/tmp/mila-customizations.xml" "$OUT/customizations.xml"
+cp "$OUT/wait-customizations-screen.xml" "$OUT/customizations.xml"
+grep -q 'Settings' "$OUT/customizations.xml"
+grep -q 'General' "$OUT/customizations.xml"
 grep -q 'Customizations' "$OUT/customizations.xml"
 
 echo "Verify Accent Strength changes and persists per profile"
 tap_node "$OUT/customizations.xml" text "Accent strength"
 wait_for_ui_text "Soft" "accent-strength-options"
-dump_ui "/sdcard/mila-accent-strength-options.xml" "$OUT/accent-strength-options.xml"
+cp "$OUT/wait-accent-strength-options.xml" "$OUT/accent-strength-options.xml"
 tap_node "$OUT/accent-strength-options.xml" text "Soft"
 sleep 1
 dump_ui "/sdcard/mila-accent-strength-soft.xml" "$OUT/accent-strength-soft.xml"
@@ -1649,7 +1651,7 @@ grep -Fq 'content-desc="More tools"' "$OUT/toolbar-defaults-home.xml"
 
 # Do not send a second Back here: with no page history it correctly exits the
 # browser Activity. Open the tools sheet directly from the still-active page.
-# Settings is deliberately limited to browser behavior, privacy and search.
+# Settings opens the General tab of the same Settings hub as Customizations.
 open_more_menu "settings-entry"
 settings_menu_xml="$OUT/settings-entry-more.xml"
 settings_entry_visible=false
@@ -1674,28 +1676,58 @@ if [[ "$settings_entry_visible" != true ]]; then
 fi
 tap_node "$settings_menu_xml" desc "Settings"
 wait_for_ui_text "Search engine" "settings-screen"
-dump_ui "/data/local/tmp/mila-settings.xml" "$OUT/settings.xml"
+cp "$OUT/wait-settings-screen.xml" "$OUT/settings.xml"
 grep -q 'Settings' "$OUT/settings.xml"
+grep -q 'General' "$OUT/settings.xml"
+grep -q 'Customizations' "$OUT/settings.xml"
+
+# Verify every General setting, scrolling only when a control is outside the
+# captured viewport. Keep the latest snapshot for subsequent checks.
+settings_snapshot="$OUT/settings.xml"
 for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "JavaScript" "Pop-up windows" "Load images" "Page text size"; do
   settings_found=false
-  for attempt in 1 2 3 4 5 6 7; do
-    dump_ui "/data/local/tmp/mila-settings-visible.xml" "$OUT/settings-visible.xml"
-    if grep -Fq "$settings_label" "$OUT/settings-visible.xml"; then
-      settings_found=true
-      break
-    fi
-    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-    sleep 1
-  done
+  if grep -Fq "$settings_label" "$settings_snapshot"; then
+    settings_found=true
+  else
+    for attempt in 1 2 3 4 5 6 7; do
+      adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+      sleep 0.5
+      dump_ui "/data/local/tmp/mila-settings-visible.xml" "$OUT/settings-visible.xml"
+      settings_snapshot="$OUT/settings-visible.xml"
+      if grep -Fq "$settings_label" "$settings_snapshot"; then
+        settings_found=true
+        break
+      fi
+    done
+  fi
   if [[ "$settings_found" != true ]]; then
     echo "Settings is missing a browser/privacy control: $settings_label"
     exit 1
   fi
 done
 if grep -Eq 'Dark appearance|Dynamic palette|Accent strength|Toolbar size|Tab previews|Confirm closing tabs' "$OUT/settings.xml" "$OUT/settings-visible.xml"; then
-  echo "Appearance/toolbar/layout controls leaked into Settings."
+  echo "Appearance/toolbar/layout controls leaked into the General Settings tab."
   exit 1
 fi
+
+# Switch to Customizations within the same Settings surface, verify it is a real
+# second panel, then return to General without dismissing/recreating the screen.
+tap_node "$settings_snapshot" text "Customizations"
+wait_for_ui_text "Toolbar size" "settings-hub-customizations"
+cp "$OUT/wait-settings-hub-customizations.xml" "$OUT/settings-hub-customizations.xml"
+grep -q 'Settings' "$OUT/settings-hub-customizations.xml"
+grep -q 'General' "$OUT/settings-hub-customizations.xml"
+grep -q 'Customizations' "$OUT/settings-hub-customizations.xml"
+grep -q 'Toolbar size' "$OUT/settings-hub-customizations.xml"
+grep -q 'Dynamic palette' "$OUT/settings-hub-customizations.xml"
+if grep -Eq 'Search engine|Safe Browsing|Pop-up windows|Page text size' "$OUT/settings-hub-customizations.xml"; then
+  echo "General browsing controls remained in the Customizations panel."
+  exit 1
+fi
+tap_node "$OUT/settings-hub-customizations.xml" text "General"
+wait_for_ui_text "Search engine" "settings-hub-general-restored"
+cp "$OUT/wait-settings-hub-general-restored.xml" "$OUT/settings-hub-general-restored.xml"
+grep -q 'Search engine' "$OUT/settings-hub-general-restored.xml"
 adb shell screencap -p /sdcard/mila-settings.png
 adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
 assert_not_black_screen "$OUT/settings.png" "Settings"
@@ -2146,8 +2178,8 @@ fi
     exit 1
   fi
   echo "- Profile icon opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
-  echo "- Customizations contains appearance, palettes, toolbar and browser-layout controls: passed"
-  echo "- Settings contains search, privacy and website-content controls only: passed"
+  echo "- Settings kept General and Customizations in one in-place hub: passed"
+  echo "- General settings contained search, privacy and website-content controls: passed"
   echo "- Switching profiles and tabs preserved their existing WebViews: passed"
   echo "- Tools exposes User Scripts separately from Settings: passed"
   echo "- User script creation, save and actual execution on the fixture page: passed"
