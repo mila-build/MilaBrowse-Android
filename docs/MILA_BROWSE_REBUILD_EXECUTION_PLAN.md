@@ -72,6 +72,16 @@ The current working branch is `wip/mila-browser-final-qa`. Do not merge until th
 
 The tab-preview height and width tests now parse real integer preferences and accept changed profile-scoped values within the respective supported ranges (height 96–208dp, width 112–240dp). The previous height parser searched for a literal escaped digit token and reported a persisted 185dp value as missing; the width test uses the same corrected numeric matcher. The restart test now requires an observed Activity `onStop` marker and a successful `SAVE_STATE … saved=true` write before using `am force-stop`, then confirms the process is gone before relaunch.
 
+## Tab renderer and navigation recovery
+
+Before switching tabs or profiles, Mila now snapshots the outgoing WebView's live URL, title and bounded Back/Forward Bundle. Inactive tab views remain attached to preserve document state, but become `INVISIBLE`; their renderer priority is waived while they are not visible. If Android reclaims an inactive renderer, the tab is silently reconstructed from its last saved navigation state when selected. An active renderer loss still presents an explicit recovery action rather than claiming that unsaved in-page form state can be recovered. Private tabs do not use persistent navigation snapshots.
+
+This is a bounded lifecycle improvement, not a full renderer-memory policy. The browser still needs measured memory profiling and explicit pressure-driven eviction/recovery coverage before release.
+
+## Dual-emulator workflow scope
+
+Automatic PR acceptance runs exactly two OS/API targets: Android 12 / API 31 and Android 16 / API 36. The legacy multi-version workflow is manual-only and uses those same two targets; API 29, 32 and 35 are not part of the acceptance matrix for this directive.
+
 ## Remaining architecture debt
 
 `BrowserController.kt` and `MilaBrowseUi.kt` remain large coordinator/UI files. The current pass stabilizes shared lifecycle, tab and settings paths; it does not pretend that the entire modular extraction is complete. Follow-up extraction should split cohesive units (tab/session repository, profile store, navigation/back coordinator, preview pipeline, download/permission services, and settings state) behind interfaces, with the existing dual-emulator suite run after each move. Avoid a wholesale file split without intermediate tests.

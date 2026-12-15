@@ -2,18 +2,6 @@ name: Mila Browse rebuild validation (Android 12 and 16)
 # Acceptance runs are tied to a single coherent branch snapshot across both OS versions.
 
 on:
-  push:
-    branches:
-      - "rebuild/**"
-      - "wip/**"
-    paths:
-      - "app/**"
-      - "app/src/test/**"
-      - "tools/rebuild-v1-smoke-test.sh"
-      - "tools/browser-fixtures/**"
-      - ".github/workflows/mila-rebuild-validation.yml"
-      - "gradlew"
-      - "gradle/wrapper/**"
   pull_request:
     branches:
       - main

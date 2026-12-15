@@ -640,8 +640,34 @@ class BrowserController(
         activeTabIdsByProfile[profileId] = tab.id
     }
 
+    /**
+     * Flush the outgoing tab's current history before it becomes a background tab.
+     * This gives the browser a recoverable navigation snapshot if Android later
+     * reclaims that tab's Chromium renderer while the tab is invisible.
+     */
+    private fun snapshotTabBeforeLeaving(tabId: String) {
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        val view = webViews[tabId] ?: return
+        val liveUrl = view.url?.takeIf { it.isNotBlank() }
+        val liveTitle = view.title?.takeIf { it.isNotBlank() }
+        if (liveUrl != null || liveTitle != null) {
+            updateTab(tabId) {
+                it.copy(
+                    url = liveUrl ?: it.url,
+                    title = liveTitle ?: it.title,
+                    canGoBack = view.canGoBack(),
+                    canGoForward = view.canGoForward()
+                )
+            }
+        }
+        saveTabNavigationState(tabId, view)
+    }
+
     fun selectTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (activeTabId.isNotBlank() && activeTabId != tabId) {
+            snapshotTabBeforeLeaving(activeTabId)
+        }
         // Chromium can change the address without a full navigation callback
         // (for example history.replaceState(), hash routes and SPA routing).
         // Capture the live URL/title for the toolbar, but never reload the document.
@@ -745,6 +771,7 @@ class BrowserController(
             toastText = "This Android System WebView cannot open isolated profiles. Update WebView and try again."
             return
         }
+        if (activeTabId.isNotBlank()) snapshotTabBeforeLeaving(activeTabId)
         if (activeTabId.isNotBlank() && tabs.any { it.id == activeTabId && it.profileId == activeProfileId }) {
             activeTabIdsByProfile[activeProfileId] = activeTabId
         }
@@ -1212,8 +1239,11 @@ class BrowserController(
                     )
                 )
             }
-            view.visibility = View.VISIBLE
-            view.alpha = if (selected) 1f else 0f
+            // Invisible (rather than merely alpha=0) lets Android treat inactive
+            // WebViews as background renderers. The view stays attached so its DOM
+            // remains live while the renderer is available.
+            view.visibility = if (selected) View.VISIBLE else View.INVISIBLE
+            view.alpha = 1f
             view.isFocusable = selected
             view.isFocusableInTouchMode = selected
             view.isClickable = selected
@@ -1286,8 +1316,10 @@ class BrowserController(
         view.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
         view.clipToOutline = true
         view.setBackgroundColor(webSurfaceColor)
-        // Keep background tabs' Chromium renderers bound while their live WebViews remain attached.
-        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
+        // Waive renderer priority only while this WebView is actually invisible.
+        // A selected tab returns to normal bound priority; onRenderProcessGone
+        // restores a background tab from its last saved navigation Bundle.
+        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
         view.settings.apply {
             javaScriptEnabled = browserPreferences.javaScriptEnabled
             domStorageEnabled = true
@@ -1443,10 +1475,15 @@ class BrowserController(
                     runCatching { view.destroy() }
                     return true
                 }
+                val restoreBackgroundTab = shouldRestoreTabAfterBackgroundRendererLoss(
+                    isSelectedTab = activeTabId == tabId,
+                    hasSavedNavigationState = tabNavigationStateStore.hasState(tabId),
+                    privateMode = privateMode
+                )
                 cancelPendingCallbacksForTab(tabId)
                 pendingWebViewLoads.remove(tabId)
                 if (webViews[tabId] === view) webViews.remove(tabId)
-                tabNavigationStateStore.delete(tabId)
+                if (!restoreBackgroundTab) tabNavigationStateStore.delete(tabId)
                 restoredNavigationStateTabIds.remove(tabId)
                 try {
                     (view.parent as? android.view.ViewGroup)?.removeView(view)
@@ -1456,10 +1493,11 @@ class BrowserController(
                     it.copy(
                         loading = false,
                         progress = 0,
-                        canGoBack = false,
-                        canGoForward = false,
+                        canGoBack = if (restoreBackgroundTab) it.canGoBack else false,
+                        canGoForward = if (restoreBackgroundTab) it.canGoForward else false,
                         webViewGeneration = it.webViewGeneration + 1,
-                        errorMessage = "The page renderer stopped. Reload this tab to restore it."
+                        errorMessage = if (restoreBackgroundTab) null else
+                            "The active page renderer stopped. Reload this tab to restore it."
                     )
                 }
                 return true

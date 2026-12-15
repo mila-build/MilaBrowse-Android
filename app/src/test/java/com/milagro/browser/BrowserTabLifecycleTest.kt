@@ -20,3 +20,35 @@ class BrowserTabLifecycleTest {
         assertTrue(shouldCreateWebViewForTab(hasExistingView = true, isSelected = false))
     }
 }
+
+    @Test
+    fun onlyInactiveRegularTabsWithSavedStateRestoreAfterRendererLoss() {
+        assertTrue(
+            shouldRestoreTabAfterBackgroundRendererLoss(
+                isSelectedTab = false,
+                hasSavedNavigationState = true,
+                privateMode = false
+            )
+        )
+        assertFalse(
+            shouldRestoreTabAfterBackgroundRendererLoss(
+                isSelectedTab = true,
+                hasSavedNavigationState = true,
+                privateMode = false
+            )
+        )
+        assertFalse(
+            shouldRestoreTabAfterBackgroundRendererLoss(
+                isSelectedTab = false,
+                hasSavedNavigationState = false,
+                privateMode = false
+            )
+        )
+        assertFalse(
+            shouldRestoreTabAfterBackgroundRendererLoss(
+                isSelectedTab = false,
+                hasSavedNavigationState = true,
+                privateMode = true
+            )
+        )
+    }

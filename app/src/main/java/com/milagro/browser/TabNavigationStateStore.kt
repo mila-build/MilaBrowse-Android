@@ -61,6 +61,13 @@ internal class TabNavigationStateStore(
         }
     }
 
+    fun hasState(tabId: String): Boolean {
+        val source = fileFor(tabId) ?: return false
+        val backup = File(directory, "${source.name}.backup")
+        fun valid(file: File) = file.isFile && file.length() in 1..maxBytes.toLong()
+        return valid(source) || valid(backup)
+    }
+
     fun load(tabId: String): Bundle? {
         val source = fileFor(tabId) ?: return null
         val backup = File(directory, "${source.name}.backup")

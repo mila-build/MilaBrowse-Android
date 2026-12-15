@@ -1,19 +1,7 @@
 name: Mila Browse clean source rebuild and emulator tests
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "settings.gradle.kts"
-      - "build.gradle.kts"
-      - "gradle.properties"
-      - "tools/rebuild-v1-smoke-test.sh"
-      - "tools/browser-fixtures/**"
-      - ".github/workflows/rebuild-v1.yml"
-      - ".github/workflows/release-generated-key.yml"
   workflow_dispatch:
-
 permissions:
   contents: read
   actions: read
@@ -174,7 +162,13 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        api: [29, 32, 35, 36]
+        include:
+          - api: 31
+            android_name: 12
+            target: google_apis_playstore
+          - api: 36
+            android_name: 16
+            target: google_apis
     steps:
       - name: Check out smoke-test source
         uses: actions/checkout@v7
@@ -200,7 +194,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
+          target: ${{ matrix.target }}
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 4096 -cores 4

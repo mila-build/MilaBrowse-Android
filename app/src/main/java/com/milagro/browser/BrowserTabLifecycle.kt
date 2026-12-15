@@ -11,3 +11,14 @@ internal fun shouldCreateWebViewForTab(
     hasExistingView: Boolean,
     isSelected: Boolean
 ): Boolean = hasExistingView || isSelected
+
+/**
+ * A background, non-private tab can recover its last navigation stack after
+ * Android reclaims its invisible renderer. An active or private tab must not
+ * silently replay a potentially stale or cross-session navigation snapshot.
+ */
+internal fun shouldRestoreTabAfterBackgroundRendererLoss(
+    isSelectedTab: Boolean,
+    hasSavedNavigationState: Boolean,
+    privateMode: Boolean
+): Boolean = !isSelectedTab && hasSavedNavigationState && !privateMode
