@@ -97,6 +97,7 @@ class BrowserController(
     private var activityHasWindowFocus = false
     // Private downloads never enter Android DownloadManager or the normal profile queue.
     // They exist only in this :private process and in its app-private cache directory.
+    private val downloadProfileIds = mutableMapOf<Long, String>()
     private val privateDownloadFiles = mutableMapOf<Long, File>()
     private val privateDownloadMimeTypes = mutableMapOf<Long, String>()
     private val privateDownloadJobs = mutableMapOf<Long, Job>()
@@ -109,6 +110,7 @@ class BrowserController(
     val history = mutableStateListOf<MilaHistoryItem>()
     val scripts = mutableStateListOf<MilaUserScript>()
     val downloads = mutableStateListOf<MilaDownload>()
+    val sitePermissions = mutableStateListOf<MilaSitePermission>()
 
     var activeTabId by mutableStateOf("")
         private set
@@ -401,7 +403,23 @@ class BrowserController(
 
     /** One app-wide Downloads queue. Private entries are kept in-memory only. */
     fun downloadsForApp(): List<MilaDownload> =
-        if (privateMode) downloads.toList() else appWideDownloads(downloads)
+        if (privateMode) downloads.toList() else downloadsForProfile(downloads, activeProfileId)
+
+    fun sitePermissionsForCurrentProfile(): List<MilaSitePermission> =
+        if (privateMode) emptyList() else sitePermissionsForProfile(sitePermissions, activeProfileId)
+
+    fun removeSitePermission(id: String) {
+        if (privateMode) return
+        if (sitePermissions.removeAll { it.id == id }) persistSitePermissions()
+    }
+
+    fun openSitePermissions() {
+        if (privateMode) {
+            toastText = "Site permission history is not retained in Private Mode"
+            return
+        }
+        screen = MilaScreen.SITE_PERMISSIONS
+    }
 
     fun navigateToScreen(target: MilaScreen) {
         screen = target
@@ -763,10 +781,17 @@ class BrowserController(
         bookmarks.removeAll { it.profileId == id }
         history.removeAll { it.profileId == id }
         scripts.removeAll { it.profileId == id }
+        sitePermissions.removeAll { it.profileId == id }
+        val ownedDownloadIds = downloadProfileIds.filterValues { it == id }.keys.toLongArray()
+        if (ownedDownloadIds.isNotEmpty()) runCatching { downloadManager.remove(*ownedDownloadIds) }
+        ownedDownloadIds.forEach(downloadProfileIds::remove)
+        downloads.removeAll { it.profileId == id }
         profiles.removeAll { it.id == id }
         persistBookmarks()
         persistHistory()
         persistScripts()
+        persistSitePermissions()
+        persistDownloadProfileIds()
         if (profileIsolationAvailable && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             try {
                 ProfileStore.getInstance().deleteProfile(profile.webProfileName)
@@ -1747,6 +1772,11 @@ class BrowserController(
     }
 
     private fun handleWebPermissionRequest(tabId: String, request: PermissionRequest) {
+        val ownerTab = tabs.firstOrNull { it.id == tabId }
+        if (ownerTab == null) {
+            runCatching { request.deny() }
+            return
+        }
         val requested = request.resources.filter {
             it == PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
                 it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
@@ -1754,6 +1784,27 @@ class BrowserController(
         if (requested.isEmpty()) {
             runCatching { request.deny() }
             return
+        }
+        val permissionNames = requested.mapNotNull(::sitePermissionName)
+        val decisions = permissionNames.map { permission ->
+            sitePermissionDecisionForProfile(sitePermissions, ownerTab.profileId, request.origin.toString(), permission)
+        }
+        if (decisions.any { it == false }) {
+            runCatching { request.deny() }
+            return
+        }
+        if (decisions.size == permissionNames.size && decisions.all { it == true }) {
+            val runtimePermissions = buildList {
+                if (requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) add(android.Manifest.permission.CAMERA)
+                if (requested.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) add(android.Manifest.permission.RECORD_AUDIO)
+            }
+            if (runtimePermissions.all {
+                    androidx.core.content.ContextCompat.checkSelfPermission(activity, it) == PackageManager.PERMISSION_GRANTED
+                }
+            ) {
+                runCatching { request.grant(requested) }
+                return
+            }
         }
         // Only one permission sheet can be visible. Resolve both callback types
         // before replacing the current request so neither site is left hanging.
@@ -1780,6 +1831,15 @@ class BrowserController(
         origin: String,
         callback: GeolocationPermissions.Callback
     ) {
+        val ownerTab = tabs.firstOrNull { it.id == tabId }
+        if (ownerTab == null) {
+            runCatching { callback.invoke(origin, false, false) }
+            return
+        }
+        sitePermissionDecisionForProfile(sitePermissions, ownerTab.profileId, origin, "Location")?.let { allowed ->
+            runCatching { callback.invoke(origin, allowed, false) }
+            return
+        }
         cancelPendingSitePermission()
         pendingPermissionTabId = tabId
         pendingGeoCallback = callback
@@ -1825,7 +1885,7 @@ class BrowserController(
     }
 
     fun denySitePermission() {
-        cancelPendingSitePermission()
+        finishSitePermissionDecision(false)
     }
 
     fun onRuntimePermissionResult(
@@ -1862,6 +1922,17 @@ class BrowserController(
         val resources = pendingPermissionResources
         val geoCallback = pendingGeoCallback
         val geoOrigin = pendingGeoOrigin ?: pendingPermissionOrigin
+        val ownerTab = pendingPermissionTabId?.let { ownerId -> tabs.firstOrNull { it.id == ownerId } }
+        val decisions = if (pendingPermissionDescription == "Location") {
+            listOf("Location")
+        } else {
+            resources.mapNotNull(::sitePermissionName)
+        }
+        if (!privateMode && ownerTab != null && geoOrigin.isNotBlank()) {
+            decisions.forEach { permission ->
+                storeSitePermissionDecision(ownerTab.profileId, geoOrigin, permission, granted)
+            }
+        }
         clearPendingSitePermission()
         if (granted) {
             runCatching { request?.grant(resources) }
@@ -1870,6 +1941,42 @@ class BrowserController(
             runCatching { request?.deny() }
             runCatching { geoCallback?.invoke(geoOrigin, false, false) }
         }
+    }
+
+    private fun sitePermissionName(resource: String): String? = when (resource) {
+        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> "Camera"
+        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> "Microphone"
+        else -> null
+    }
+
+    private fun storeSitePermissionDecision(
+        profileId: String,
+        origin: String,
+        permission: String,
+        allowed: Boolean
+    ) {
+        val id = "$profileId|$origin|$permission"
+        val value = MilaSitePermission(id, profileId, origin, permission, allowed, System.currentTimeMillis())
+        val index = sitePermissions.indexOfFirst { it.id == id }
+        if (index >= 0) sitePermissions[index] = value else sitePermissions.add(0, value)
+        persistSitePermissions()
+    }
+
+    private fun persistSitePermissions() {
+        if (privateMode) return
+        val array = JSONArray()
+        sitePermissions.sortedByDescending { it.updatedAt }.forEach { item ->
+            array.put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("profile", item.profileId)
+                    .put("origin", item.origin)
+                    .put("permission", item.permission)
+                    .put("allowed", item.allowed)
+                    .put("updatedAt", item.updatedAt)
+            )
+        }
+        prefs.edit().putString("sitePermissions", array.toString()).apply()
     }
 
     private fun clearPendingSitePermission() {
@@ -1964,12 +2071,18 @@ class BrowserController(
             return
         }
         try {
+            val sourceTab = tabs.firstOrNull { it.id == tabId } ?: return
+            val profileId = sourceTab.profileId
             val name = safeDownloadFileName(Uri.parse(url).lastPathSegment)
             val storedFileName = UUID.randomUUID().toString() + "-" + name
-            // Regular profiles use the one OS-managed queue and app-specific destination.
-            // Private Mode returns above and never copies private cookies into this queue.
-            if (activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) == null) {
-                throw IllegalStateException("Download storage is unavailable")
+            // DownloadManager remains the transfer engine, while destination and
+            // in-app visibility are scoped to the originating Mila profile.
+            val downloadsRoot = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                ?: throw IllegalStateException("Download storage is unavailable")
+            val profileFolderName = "profile-" + profileId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+            val profileFolder = File(downloadsRoot, profileFolderName)
+            if (!profileFolder.exists() && !profileFolder.mkdirs()) {
+                throw IllegalStateException("Profile download storage is unavailable")
             }
             val request = DownloadManager.Request(Uri.parse(url))
                 .setMimeType(mimeType)
@@ -1977,15 +2090,17 @@ class BrowserController(
                 .setTitle(name)
                 .setDescription("Downloading with Mila Browse")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, storedFileName)
+                .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, "$profileFolderName/$storedFileName")
             val cookies = cookieManagerForTab(tabId)?.getCookie(url)
             if (!cookies.isNullOrBlank()) {
                 request.addRequestHeader("Cookie", cookies)
             }
             val id = downloadManager.enqueue(request)
+            downloadProfileIds[id] = profileId
+            persistDownloadProfileIds()
             refreshDownloadsFromSystem()
             if (downloads.none { it.id == id }) {
-                downloads.add(0, MilaDownload(id, name, url, "Queued"))
+                downloads.add(0, MilaDownload(id, name, url, "Queued", profileId))
             }
             screen = MilaScreen.DOWNLOADS
         } catch (_: Throwable) { toastText = "Download couldn't start" }
@@ -2025,7 +2140,7 @@ class BrowserController(
         val id = nextPrivateDownloadId--
         val destination = File(directory, UUID.randomUUID().toString() + "-" + name)
         privateDownloadFiles[id] = destination
-        downloads.add(0, MilaDownload(id, name, url, "Downloading"))
+        downloads.add(0, MilaDownload(id, name, url, "Downloading", "private"))
         screen = MilaScreen.DOWNLOADS
 
         privateDownloadJobs[id] = ioScope.launch {
@@ -2191,6 +2306,8 @@ class BrowserController(
         }
         try {
             downloadManager.remove(item.id)
+            downloadProfileIds.remove(item.id)
+            persistDownloadProfileIds()
             refreshDownloadsFromSystem()
             toastText = "Download removed"
         } catch (_: Throwable) {
@@ -2266,6 +2383,7 @@ class BrowserController(
     private fun refreshDownloadsFromSystem() {
         if (privateMode) return
         try {
+            val defaultProfileId = profiles.firstOrNull { it.id == "personal" || it.isDefault }?.id ?: "personal"
             val rows = mutableListOf<Pair<Long, MilaDownload>>()
             downloadManager.query(DownloadManager.Query())?.use { cursor ->
                 val idColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
@@ -2282,11 +2400,14 @@ class BrowserController(
                         DownloadManager.STATUS_FAILED -> "Failed"
                         else -> "Unknown"
                     }
+                    val id = cursor.getLong(idColumn)
+                    val profileId = downloadProfileIds[id] ?: defaultProfileId
                     val item = MilaDownload(
-                        cursor.getLong(idColumn),
+                        id,
                         cursor.getString(titleColumn).orEmpty(),
                         cursor.getString(urlColumn).orEmpty(),
-                        status
+                        status,
+                        profileId
                     )
                     val modifiedAt = if (modifiedColumn >= 0) cursor.getLong(modifiedColumn) else 0L
                     rows.add(modifiedAt to item)
@@ -2411,6 +2532,7 @@ class BrowserController(
     }
 
     private fun loadCollections() {
+        loadDownloadProfileIds()
         try {
             val b = JSONArray(prefs.getString("bookmarks", "[]"))
             for (i in 0 until b.length()) {
@@ -2422,6 +2544,20 @@ class BrowserController(
                 val o = h.getJSONObject(i)
                 history.add(MilaHistoryItem(o.getString("id"), o.getString("profile"), o.getString("title"), o.getString("url"), o.optLong("at")))
             }
+            val storedPermissions = JSONArray(prefs.getString("sitePermissions", "[]"))
+            for (i in 0 until storedPermissions.length()) {
+                val item = storedPermissions.getJSONObject(i)
+                sitePermissions.add(
+                    MilaSitePermission(
+                        item.getString("id"),
+                        item.getString("profile"),
+                        item.getString("origin"),
+                        item.getString("permission"),
+                        item.optBoolean("allowed", false),
+                        item.optLong("updatedAt")
+                    )
+                )
+            }
         } catch (_: Throwable) { }
         loadDownloads()
         loadScripts()
@@ -2429,6 +2565,29 @@ class BrowserController(
 
     private fun loadDownloads() {
         refreshDownloadsFromSystem()
+    }
+
+    private fun loadDownloadProfileIds() {
+        downloadProfileIds.clear()
+        try {
+            val stored = JSONObject(prefs.getString("downloadProfileIds", "{}"))
+            val keys = stored.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val id = key.toLongOrNull() ?: continue
+                val profileId = stored.optString(key).takeIf { it.isNotBlank() } ?: continue
+                downloadProfileIds[id] = profileId
+            }
+        } catch (_: Throwable) {
+            downloadProfileIds.clear()
+        }
+    }
+
+    private fun persistDownloadProfileIds() {
+        if (privateMode) return
+        val stored = JSONObject()
+        downloadProfileIds.forEach { (id, profileId) -> stored.put(id.toString(), profileId) }
+        prefs.edit().putString("downloadProfileIds", stored.toString()).apply()
     }
 
     private fun privateScriptsPayload(): String {
