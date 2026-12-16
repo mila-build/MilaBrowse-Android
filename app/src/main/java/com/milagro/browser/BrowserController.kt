@@ -2719,12 +2719,8 @@ class BrowserController(
     }
     fun setToolbarGradient(value: Int) {
         val normalized = value.coerceIn(0, milaGradients.lastIndex)
-        if (privateMode) { toolbarGradientIndex = normalized; return }
-        val index = profiles.indexOfFirst { it.id == activeProfileId }
-        if (index >= 0) {
-            profiles[index] = profiles[index].copy(toolbarGradientIndex = normalized)
-            persistProfiles()
-        }
+        toolbarGradientIndex = normalized
+        updateActiveProfileSizes { it.withToolbarPreferences(gradientIndex = normalized) }
     }
     private fun updateActiveProfileSizes(transform: (BrowserProfile) -> BrowserProfile) {
         val index = profiles.indexOfFirst { it.id == activeProfileId }
@@ -2759,19 +2755,16 @@ class BrowserController(
     }
 
     fun updateToolbarShowBack(value: Boolean) {
-        if (privateMode) { toolbarShowBack = value; return }
-        val index = profiles.indexOfFirst { it.id == activeProfileId }
-        if (index >= 0) { profiles[index] = profiles[index].copy(toolbarShowBack = value); persistProfiles() }
+        toolbarShowBack = value
+        updateActiveProfileSizes { it.withToolbarPreferences(showBack = value) }
     }
     fun updateToolbarShowPageIcon(value: Boolean) {
-        if (privateMode) { toolbarShowPageIcon = value; return }
-        val index = profiles.indexOfFirst { it.id == activeProfileId }
-        if (index >= 0) { profiles[index] = profiles[index].copy(toolbarShowPageIcon = value); persistProfiles() }
+        toolbarShowPageIcon = value
+        updateActiveProfileSizes { it.withToolbarPreferences(showPageIcon = value) }
     }
     fun updateToolbarShowReload(value: Boolean) {
-        if (privateMode) { toolbarShowReload = value; return }
-        val index = profiles.indexOfFirst { it.id == activeProfileId }
-        if (index >= 0) { profiles[index] = profiles[index].copy(toolbarShowReload = value); persistProfiles() }
+        toolbarShowReload = value
+        updateActiveProfileSizes { it.withToolbarPreferences(showReload = value) }
     }
 
     fun restoreToolbarDefaults() {
