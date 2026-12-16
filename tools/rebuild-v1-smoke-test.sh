@@ -665,6 +665,14 @@ echo "[3/10] Verify Profiles opens the combined profile-and-tabs bottom sheet"
 open_profile_menu "browser-tools-sheet"
 grep -q 'Profiles' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -q 'Personal' "$OUT/browser-tools-sheet-profile-menu.xml"
+grep -Fq 'content-desc="Mila Browse start page preview"' "$OUT/browser-tools-sheet-profile-menu.xml" || {
+  echo "A newly opened about:blank tab does not show the Mila Browse start-page preview."
+  exit 1
+}
+grep -Fq 'Search or type URL' "$OUT/browser-tools-sheet-profile-menu.xml" || {
+  echo "The new-tab preview does not include the start-page search field."
+  exit 1
+}
 grep -Fq 'content-desc="Edit profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="Add profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="Delete profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
