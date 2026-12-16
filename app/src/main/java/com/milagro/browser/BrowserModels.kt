@@ -255,9 +255,23 @@ val milaGradients = listOf(
     MilaGradientPalette("Forest", 0xFF126B52L, 0xFF7CB342L),
     MilaGradientPalette("Berry", 0xFF8E44ADL, 0xFFE84393L),
     MilaGradientPalette("Citrus", 0xFFB6C826L, 0xFFFF8C42L),
-    MilaGradientPalette("Midnight", 0xFF232946L, 0xFF3D5A80L)
+    MilaGradientPalette("Midnight", 0xFF232946L, 0xFF3D5A80L),
+    MilaGradientPalette("Glacier", 0xFF1D4ED8L, 0xFF67E8F9L),
+    MilaGradientPalette("Ember", 0xFF7C2D12L, 0xFFFB7185L),
+    MilaGradientPalette("Cotton Candy", 0xFF8B5CF6L, 0xFFF0ABFCL),
+    MilaGradientPalette("Desert", 0xFFC2410CL, 0xFFEAB308L),
+    MilaGradientPalette("Peacock", 0xFF0F766EL, 0xFF6366F1L),
+    MilaGradientPalette("Graphite", 0xFF374151L, 0xFF9CA3AFL)
 )
 
+internal val accentStrengthOptions = listOf("Subtle", "Soft", "Medium", "Strong")
+
+internal fun accentStrengthSoftening(value: String): Float = when (value) {
+    "Subtle" -> 0.32f
+    "Soft" -> 0.22f
+    "Medium" -> 0.10f
+    else -> 0f
+}
 internal fun normalizePageTextSize(value: Int): Int = value.coerceIn(80, 150)
 
 val milaPalettes = listOf(
