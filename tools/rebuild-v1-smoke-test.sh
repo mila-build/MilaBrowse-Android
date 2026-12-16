@@ -359,7 +359,7 @@ for line in lines:
     if current is None:
         continue
     fields = line.split()
-    if len(fields) == 3 and all(re.fullmatch(r"\\d+", value) for value in fields):
+    if len(fields) == 3 and all(re.fullmatch(r"\d+", value) for value in fields):
         values = [int(value) for value in fields]
         present_ns = values[2]
         if 0 < present_ns < (1 << 63) - 1:
@@ -386,7 +386,7 @@ else:
             f"at {elapsed_ms:.1f}ms (layer={layer!r})."
         )
         with open(path + ".summary", "w", encoding="utf-8") as out:
-            out.write(f"{elapsed_ms:.1f}ms\\t{layer}\\n")
+            out.write(f"{elapsed_ms:.1f}ms\t{layer}\n")
 PY
 
   # RECORDING_READY is sampled as soon as the encoder has written its first
