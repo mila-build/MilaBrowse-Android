@@ -1325,19 +1325,21 @@ if (( keyboard_tabs_before < 1 )); then
 fi
 press_system_back
 sleep 1
-# The local rich composer is already visible at the page's bottom on load.
-# WebView exposes this focused editable as android.widget.EditText on Android 9+
-# but newer providers may omit its HTML id from resource-id. Scroll the page's
-# sticky composer into the viewport before querying accessibility. Depending on
-# provider version it may expose an EditText node or its aria-label.
+# The fixture scrolls its HTML textarea into the center of the WebView before
+# announcing readiness. Use its exact DOM id when exposed; WebView 91 may hide
+# all HTML children, in which case tap the center of the WebView only. Never
+# select the first android.widget.EditText because that is the browser address bar.
 wait_for_ui_text "COMPOSER_READY_FOR_INPUT" "web-composer-ready"
 dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
 if grep -Fq 'content-desc="Message composer"' "$OUT/keyboard-editor.xml"; then
   tap_node "$OUT/keyboard-editor.xml" desc "Message composer"
-elif grep -Fq 'class="android.widget.EditText"' "$OUT/keyboard-editor.xml"; then
-  tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
+elif grep -Fq 'resource-id="composer"' "$OUT/keyboard-editor.xml"; then
+  tap_node "$OUT/keyboard-editor.xml" id "composer"
+elif grep -Fq 'class="android.webkit.WebView"' "$OUT/keyboard-editor.xml"; then
+  echo "WebView DOM nodes are unavailable; tapping the centered fixture textarea target."
+  tap_node "$OUT/keyboard-editor.xml" class "android.webkit.WebView"
 else
-  echo "The visible rich composer is missing from the WebView accessibility hierarchy."
+  echo "The WebView composer and its containing WebView are missing from accessibility."
   cat "$OUT/keyboard-editor.xml"
   exit 1
 fi
