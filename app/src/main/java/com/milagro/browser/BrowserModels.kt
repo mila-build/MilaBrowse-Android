@@ -9,7 +9,10 @@ data class BrowserProfile(
     // Empty/-1 inherits application defaults for profiles created by older versions.
     val tabPreviewSize: String = "",
     val toolbarDensity: String = "",
-    val toolbarGradientIndex: Int = -1
+    val toolbarGradientIndex: Int = -1,
+    val toolbarShowBack: Boolean? = null,
+    val toolbarShowPageIcon: Boolean? = null,
+    val toolbarShowReload: Boolean? = null
 )
 
 /**
