@@ -999,6 +999,40 @@ tap_node "$OUT/history-roundtrip-forward-more.xml" text "Forward"
 wait_for_ui_text "TAB_STATE_" "history-forward-target"
 wait_for_saved_url "tab-live-target.html" "history-forward-url"
 
+# Force a real Activity recreation instead of only recomposing the browser UI.
+# The main Activity delegates orientation/screen-size changes to Android and
+# restores bounded per-tab WebView history from savedInstanceState.
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1
+sleep 3
+assert_browser_activity "After portrait-to-landscape Activity recreation"
+wait_for_ui_text "TAB_STATE_" "activity-restored-tab"
+restore_state_logged=false
+for attempt in $(seq 1 12); do
+  timeout -k 2 5 adb logcat -d -s MilaBrowseWebView:D > "$OUT/activity-restoration.log" 2>&1 || true
+  if grep -Fq "ACTIVITY_STATE_SAVED" "$OUT/activity-restoration.log" &&
+     grep -Fq "RESTORE_STATE_OK" "$OUT/activity-restoration.log"; then
+    restore_state_logged=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$restore_state_logged" != true ]]; then
+  echo "Activity recreation did not save and restore the active WebView navigation state."
+  cat "$OUT/activity-restoration.log"
+  exit 1
+fi
+open_more_menu "activity-restored-history-back"
+tap_node "$OUT/activity-restored-history-back-more.xml" text "Back"
+wait_for_saved_url "spa-route-from-replacestate" "activity-restored-history-back-url"
+wait_for_ui_text "Mila Browser Render Check" "activity-restored-history-back-page"
+adb shell settings put system user_rotation 0
+sleep 3
+assert_browser_activity "After landscape-to-portrait Activity recreation"
+wait_for_ui_text "Mila Browser Render Check" "activity-restored-after-second-rotation"
+wait_for_saved_url "spa-route-from-replacestate" "activity-restored-after-second-rotation-url"
+adb shell settings put system accelerometer_rotation 1
+
 # The New Tab search field is replaced by the page address editor during
 # navigation. Measure its first editor/IME binding separately from a genuinely
 # warm re-open. Gboard may need to attach a fresh InputConnection on that first
