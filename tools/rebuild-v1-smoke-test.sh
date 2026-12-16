@@ -258,9 +258,18 @@ capture_keyboard_response() {
   local label="$1" x="$2" y="$3"
   local remote_video="/sdcard/mila-keyboard-${label}.mp4"
   local remote_pid="/sdcard/mila-keyboard-${label}.pid"
+  local remote_log="/sdcard/mila-keyboard-${label}-screenrecord.log"
   local local_video="$OUT/keyboard-${label}.mp4"
   local baseline="$OUT/keyboard-${label}-before.png"
   local capture_start record_ready tap_uptime tap_offset_ms recorder_pid remote_size
+
+  keyboard_tap_without_capture() {
+    echo "$label: preserving the real input interaction although visual recording is unavailable."
+    adb shell input tap "$x" "$y"
+    if ! wait_for_keyboard_visible 6500; then
+      echo "$label: the Android IME did not become visible after the fallback tap."
+    fi
+  }
 
   # Preserve the pre-tap frame, start a device-side screen recording, then log
   # the monotonic tap marker immediately before Android receives the pointer.
@@ -268,10 +277,11 @@ capture_keyboard_response() {
   adb pull "/sdcard/mila-keyboard-${label}-before.png" "$baseline" >/dev/null
   adb shell dumpsys SurfaceFlinger --list > "$OUT/surface-layers-${label}-before.txt" 2>&1 || true
   adb shell dumpsys window windows > "$OUT/input-method-windows-${label}-before.txt" 2>&1 || true
-  capture_start="$(adb shell "start=\$(cut -d' ' -f1 /proc/uptime); log -t MilaKeyboardCapture CAPTURE_START_UPTIME=\$start; rm -f '$remote_video' '$remote_pid'; screenrecord --time-limit 12 --bit-rate 8000000 '$remote_video' >/dev/null 2>&1 & echo \$! > '$remote_pid'; echo \$start" | tr -d '\r' | tail -n 1)"
+  capture_start="$(adb shell "start=\$(cut -d' ' -f1 /proc/uptime); log -t MilaKeyboardCapture CAPTURE_START_UPTIME=\$start; rm -f '$remote_video' '$remote_pid'; screenrecord --time-limit 20 --bit-rate 8000000 '$remote_video' > '$remote_log' 2>&1 & echo \$! > '$remote_pid'; echo \$start" | tr -d '\r' | tail -n 1)"
   if [[ ! "$capture_start" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
     echo "$label: could not start monotonic screen recording."
     KEYBOARD_RESPONSE_FAILED=true
+    keyboard_tap_without_capture
     return 0
   fi
   remote_size=0
@@ -279,7 +289,7 @@ capture_keyboard_response() {
   # the process is not the same as recording: on a cold emulator the encoder
   # can take hundreds of milliseconds to initialize. A tap before the first
   # encoded frame would make a real 80ms response impossible to measure.
-  for attempt in $(seq 1 60); do
+  for attempt in $(seq 1 160); do
     remote_size="$(adb shell "stat -c %s '$remote_video' 2>/dev/null || echo 0" | tr -d '\r' | tail -n 1)"
     if [[ "$remote_size" =~ ^[0-9]+$ ]] && (( remote_size >= 4096 )); then
       break
@@ -288,13 +298,21 @@ capture_keyboard_response() {
   done
   if [[ ! "$remote_size" =~ ^[0-9]+$ ]] || (( remote_size < 4096 )); then
     echo "$label: screenrecord did not produce a frame before the tap."
+    adb shell "cat '$remote_log' 2>/dev/null || true; ps -A | grep -E '[s]creenrecord|mila-keyboard-$label' || true" \
+      > "$OUT/keyboard-$label-screenrecord-startup-failure.txt" 2>&1 || true
+    recorder_pid="$(adb shell cat "$remote_pid" 2>/dev/null | tr -d '\r' || true)"
+    if [[ "$recorder_pid" =~ ^[0-9]+$ ]]; then
+      adb shell "kill -2 '$recorder_pid' >/dev/null 2>&1 || true" >/dev/null 2>&1 || true
+    fi
     KEYBOARD_RESPONSE_FAILED=true
+    keyboard_tap_without_capture
     return 0
   fi
   record_ready="$(adb shell "ready=\$(cut -d' ' -f1 /proc/uptime); log -t MilaKeyboardCapture RECORDING_READY_UPTIME=\$ready; echo \$ready" | tr -d '\r' | tail -n 1)"
   if [[ ! "$record_ready" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
     echo "$label: could not record the first-frame-ready timestamp."
     KEYBOARD_RESPONSE_FAILED=true
+    keyboard_tap_without_capture
     return 0
   fi
   tap_uptime="$(adb shell "tap=\$(cut -d' ' -f1 /proc/uptime); log -t MilaKeyboardCapture TAP_UPTIME=\$tap; input tap '$x' '$y'; echo \$tap" | tr -d '\r' | tail -n 1)"
