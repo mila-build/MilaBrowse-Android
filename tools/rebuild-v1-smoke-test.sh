@@ -1103,7 +1103,7 @@ else
   # the accessibility tree after same-document History API changes. The
   # fixture is responsive and places this link near 31% width / 40% height.
   echo "History link is visible but missing from the API 31 WebView accessibility tree; using its fixture-relative screen target."
-  adb shell input tap "$((display_width * 31 / 100))" "$((display_height * 40 / 100))"
+  adb shell input tap "$((display_width * 37 / 100))" "$((display_height * 47 / 100))"
 fi
 wait_for_ui_text "TAB_STATE_" "history-target-loaded"
 wait_for_saved_url "tab-live-target.html" "history-target-url"
