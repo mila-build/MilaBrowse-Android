@@ -1297,7 +1297,7 @@ private fun CustomizationsScreen(controller: BrowserController) {
                     SettingSlider(
                         "Tab image height",
                         controller.activeTabPreviewImageHeightDp,
-                        72..208,
+                        72..(controller.activeTabCardHeightDp - 48).coerceAtLeast(72),
                         controller::updateTabPreviewImageHeightDp
                     )
                 }
@@ -2056,7 +2056,7 @@ private fun SettingSlider(
     range: IntRange,
     onCommit: (Int) -> Unit
 ) {
-    var pendingValue by remember(title, current) { mutableStateOf(current.toFloat()) }
+    var pendingValue by remember(title, current, range.first, range.last) { mutableStateOf(current.toFloat()) }
     Column(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(15.dp))
