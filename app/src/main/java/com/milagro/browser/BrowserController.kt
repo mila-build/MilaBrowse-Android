@@ -272,6 +272,9 @@ class BrowserController(
         for (tab in tabs) {
             restored.getBundle(tab.id)?.let { pendingRestoredWebViewStates[tab.id] = it }
         }
+        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            Log.d("MilaBrowseWebView", "RESTORE_STATE_PENDING tabs=${pendingRestoredWebViewStates.size}")
+        }
     }
 
     /**
@@ -1374,6 +1377,9 @@ class BrowserController(
                 val restoredHistory = view.restoreState(savedState)
                 if (restoredHistory != null && restoredHistory.size > 0) {
                     restoredWebViewTabIds.add(tabId)
+                    if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                        Log.d("MilaBrowseWebView", "RESTORE_STATE_OK tab=$tabId entries=${restoredHistory.size} index=${restoredHistory.currentIndex}")
+                    }
                     val current = restoredHistory.currentItem
                     updateTab(tabId) {
                         it.copy(
