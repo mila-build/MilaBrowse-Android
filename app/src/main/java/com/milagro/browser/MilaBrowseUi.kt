@@ -311,7 +311,6 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         MilaSheet.SITE_PERMISSION -> controller.denySitePermission()
                         MilaSheet.CLOSE_TAB -> controller.cancelCloseTab()
                         MilaSheet.PROFILE_EDITOR -> controller.cancelProfileEditor()
-                        MilaSheet.SETTING_CHOICE -> controller.dismissSettingChoice()
                         // Dismissing the Tools grid backs out to Profiles, matching
                         // handleBack(); dismissing Profiles itself closes the sheet.
                         MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU -> controller.sheet = MilaSheet.PROFILES
@@ -1082,9 +1081,7 @@ private fun SettingsScreen(controller: BrowserController) {
                 }
                 "Search & home" -> {
                     SectionTitle("Search")
-                    SettingChoice(
-                        controller,
-                        "Search engine",
+                    SettingChoice("Search engine",
                         controller.searchEngine,
                         listOf("Google", "Bing", "DuckDuckGo", "Brave")
                     ) { controller.updateSearchEngine(it) }
@@ -1112,9 +1109,7 @@ private fun SettingsScreen(controller: BrowserController) {
                     SettingSwitch("JavaScript", null, controller.websiteJavaScriptEnabled, onChange = controller::updateWebsiteJavaScriptEnabled)
                     SettingSwitch("Pop-up windows", null, controller.popupsEnabled, onChange = controller::updatePopupsEnabled)
                     SettingSwitch("Load images", null, controller.imagesEnabled, onChange = controller::updateImagesEnabled)
-                    SettingChoice(
-                        controller,
-                        "Page text size",
+                    SettingChoice("Page text size",
                         "${controller.pageTextSize}%",
                         listOf("80%", "90%", "100%", "110%", "125%", "150%")
                     ) { value ->
@@ -1213,18 +1208,14 @@ private fun CustomizationsScreen(controller: BrowserController) {
                         fontSize = 12.sp,
                         color = MilaMuted
                     )
-                    SettingChoice(
-                        controller,
-                        "Accent strength",
+                    SettingChoice("Accent strength",
                         controller.accentStrength,
                         listOf("Soft", "Medium", "Strong")
                     ) { controller.updateAccentStrength(it) }
                 }
                 "Toolbar" -> {
                     SectionTitle("Toolbar")
-                    SettingChoice(
-                        controller,
-                        "Toolbar size",
+                    SettingChoice("Toolbar size",
                         controller.activeToolbarDensity,
                         listOf("Compact", "Comfortable")
                     ) { controller.updateToolbarDensity(it) }
@@ -1261,8 +1252,7 @@ private fun CustomizationsScreen(controller: BrowserController) {
                 }
                 "Profile appearance" -> {
                     SectionTitle("Current profile")
-                    SettingChoice(
-                        controller, "Tab preview size", controller.activeTabPreviewSize,
+                    SettingChoice("Tab preview size", controller.activeTabPreviewSize,
                         listOf("Compact", "Comfortable", "Spacious")
                     ) { controller.updateTabPreviewSize(it) }
                 }
@@ -1859,38 +1849,11 @@ private fun SharedSheetContent(controller: BrowserController) {
         MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
         MilaSheet.FIND_IN_PAGE -> FindSheet(controller)
         MilaSheet.PROFILE_EDITOR -> ProfileEditorSheet(controller)
-        MilaSheet.SETTING_CHOICE -> SettingChoiceSheet(controller)
         MilaSheet.NONE -> Unit
     }
 }
 
 
-
-@Composable
-private fun SettingChoiceSheet(controller: BrowserController) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(controller.settingChoiceTitle, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        controller.settingChoiceOptions.forEach { option ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(13.dp))
-                    .clickable { controller.selectSettingChoice(option) }
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(option, Modifier.weight(1f), fontSize = 14.sp)
-                if (option == controller.settingChoiceCurrent) {
-                    Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun SiteInfoSheet(controller: BrowserController) {
@@ -2035,25 +1998,40 @@ private fun SettingSwitch(
 
 @Composable
 private fun SettingChoice(
-    controller: BrowserController,
     title: String,
     current: String,
     options: List<String>,
     onSelect: (String) -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(15.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable { controller.openSettingChoice(title, current, options, onSelect) }
-            .padding(horizontal = 14.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        TextButton(onClick = { controller.openSettingChoice(title, current, options, onSelect) }) {
-            Text(current)
-            Icon(Icons.Default.ExpandMore, null)
+    var expanded by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(15.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .clickable { expanded = true }
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(current, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.Default.ExpandMore, null, tint = MaterialTheme.colorScheme.primary)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option) },
+                    leadingIcon = if (option == current) {
+                        { Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                    } else null,
+                    onClick = {
+                        expanded = false
+                        if (option != current) onSelect(option)
+                    }
+                )
+            }
         }
     }
 }
