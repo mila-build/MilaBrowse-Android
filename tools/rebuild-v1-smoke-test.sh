@@ -566,6 +566,12 @@ for n in root.iter("node"):
         candidate=n.attrib.get("content-desc","")
     elif mode=="id":
         candidate=n.attrib.get("resource-id","")
+        if candidate == value or candidate.endswith("/" + value) or candidate.endswith(":" + value):
+            b=list(map(int,re.findall(r"-?\\d+",n.attrib.get("bounds",""))))
+            if len(b)==4:
+                print((b[0]+b[2])//2, (b[1]+b[3])//2)
+                raise SystemExit(0)
+            continue
     elif mode=="class":
         candidate=n.attrib.get("class","")
     else:
@@ -1399,11 +1405,9 @@ if (( keyboard_tabs_before < 1 )); then
 fi
 press_system_back
 sleep 1
-# The local rich composer is already visible at the page's bottom on load.
-# WebView exposes this focused editable as android.widget.EditText on Android 9+
-# but newer providers may omit its HTML id from resource-id. Scroll the page's
-# sticky composer into the viewport before querying accessibility. Depending on
-# provider version it may expose an EditText node or its aria-label.
+# The local HTML textarea is scrolled into the viewport when the fixture loads.
+# Its accessible label and exact DOM id identify it independently of the toolbar
+# address EditText; never tap the first EditText in the hierarchy.
 wait_for_ui_text "COMPOSER_READY_FOR_INPUT" "web-composer-ready"
 dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
 if grep -Fq 'content-desc="Message composer"' "$OUT/keyboard-editor.xml"; then
