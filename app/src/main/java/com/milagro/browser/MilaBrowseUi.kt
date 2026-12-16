@@ -763,21 +763,65 @@ private fun TabPreviewCard(
                     if (bitmap != null) {
                         Image(bitmap!!, contentDescription = "Preview of ${tab.title}", modifier = Modifier.fillMaxSize(),
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                    } else if (tab.url == "about:blank") {
+                        // A newly opened tab gets a recognizable Mila start-page
+                        // preview, not an empty rectangle or a generic plus icon.
+                        Column(
+                            Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.mila_logo),
+                                contentDescription = "Mila Browse start page preview",
+                                modifier = Modifier.size(if (previewSize == "Compact") 30.dp else 40.dp)
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                "Mila Browse",
+                                fontSize = if (previewSize == "Compact") 9.sp else 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(Modifier.height(5.dp))
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(0.82f).height(if (previewSize == "Compact") 17.dp else 20.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(0.7.dp, MilaStroke)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(Icons.Default.Search, null, tint = MilaMuted, modifier = Modifier.size(10.dp))
+                                    Text(
+                                        "Search or type URL",
+                                        color = MilaMuted,
+                                        fontSize = if (previewSize == "Compact") 7.sp else 8.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Clip
+                                    )
+                                }
+                            }
+                        }
                     } else {
-                        Column(Modifier.fillMaxSize().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center) {
+                        Column(
+                            Modifier.fillMaxSize().padding(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
                             Surface(Modifier.size(if (previewSize == "Compact") 42.dp else 54.dp), shape = CircleShape,
                                 color = MaterialTheme.colorScheme.surface) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(if (tab.url == "about:blank") Icons.Default.Add else Icons.Default.Web, null,
+                                    Icon(Icons.Default.Web, null,
                                         tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                                 }
                             }
-                            if (tab.url != "about:blank") {
-                                Spacer(Modifier.height(6.dp))
-                                Text(Uri.parse(tab.url).host.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(Uri.parse(tab.url).host.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (tab.loading) LinearProgressIndicator(progress = { tab.progress / 100f },
