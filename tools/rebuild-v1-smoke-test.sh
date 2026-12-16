@@ -1239,7 +1239,7 @@ else
   exit 1
 fi
 read -r composer_x composer_y <<< "$composer_center"
-capture_keyboard_response "web-composer" "$composer_x" "$composer_y"
+adb shell input tap "$composer_x" "$composer_y"
 wait_for_keyboard_visible 6500
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
