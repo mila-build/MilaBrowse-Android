@@ -785,6 +785,9 @@ class BrowserController(
         val ownedDownloadIds = downloadProfileIds.filterValues { it == id }.keys.toLongArray()
         if (ownedDownloadIds.isNotEmpty()) runCatching { downloadManager.remove(*ownedDownloadIds) }
         ownedDownloadIds.forEach(downloadProfileIds::remove)
+        val profileFolderName = "profile-" + id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?.let { File(it, profileFolderName).deleteRecursively() }
         downloads.removeAll { it.profileId == id }
         profiles.removeAll { it.id == id }
         persistBookmarks()
@@ -1838,8 +1841,26 @@ class BrowserController(
             return
         }
         sitePermissionDecisionForProfile(sitePermissions, ownerTab.profileId, origin, "Location")?.let { allowed ->
-            runCatching { callback.invoke(origin, allowed, false) }
-            return
+            if (!allowed) {
+                runCatching { callback.invoke(origin, false, false) }
+                return
+            }
+            val runtimeLocationGranted =
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    activity,
+                    android.Manifest.permission.ACCESS_FINE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED ||
+                    androidx.core.content.ContextCompat.checkSelfPermission(
+                        activity,
+                        android.Manifest.permission.ACCESS_COARSE_LOCATION
+                    ) == PackageManager.PERMISSION_GRANTED
+            if (runtimeLocationGranted) {
+                runCatching { callback.invoke(origin, true, false) }
+                return
+            }
+            // The user may revoke Android's runtime permission in system settings.
+            // A remembered site allow cannot override that revocation; fall through
+            // and ask for the runtime permission again before granting the site.
         }
         cancelPendingSitePermission()
         pendingPermissionTabId = tabId
