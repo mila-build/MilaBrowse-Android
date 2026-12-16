@@ -45,6 +45,38 @@ press_system_back() {
   sleep 1
 }
 
+ensure_software_ime() {
+  local available default_ime setting
+  available="$(adb shell ime list -s | tr -d '\r')"
+  default_ime="$(adb shell settings get secure default_input_method | tr -d '\r')"
+  if [[ -z "$default_ime" || "$default_ime" == "null" ]]; then
+    default_ime="$(printf '%s\n' "$available" | head -n 1)"
+  fi
+  if [[ -z "$default_ime" ]] || ! grep -Fxq "$default_ime" <<< "$available"; then
+    echo "No enabled Android software input method is available."
+    printf '%s\n' "$available"
+    return 1
+  fi
+  adb shell ime enable "$default_ime" >/dev/null
+  adb shell ime set "$default_ime" >/dev/null
+  # Some hosted Pixel AVD configurations report a physical keyboard even when
+  # android-emulator-runner was asked not to enable one. Explicitly permit the
+  # software IME in that case or the system only exposes the keyboard-switcher
+  # icon while mInputShown misleadingly reports true.
+  adb shell settings put secure show_ime_with_hard_keyboard 1
+  setting="$(adb shell settings get secure show_ime_with_hard_keyboard | tr -d '\r')"
+  if [[ "$setting" != "1" ]]; then
+    echo "Could not enable the software keyboard alongside the emulator hardware input: $setting"
+    return 1
+  fi
+  {
+    echo "Available IMEs:"
+    printf '%s\n' "$available"
+    echo "Selected IME: $default_ime"
+    echo "show_ime_with_hard_keyboard=$setting"
+  } | tee "$OUT/software-ime-configuration.txt"
+}
+
 ensure_gesture_navigation() {
   local overlay_state nav_mode
   overlay_state="$(adb shell cmd overlay list 2>&1)"
@@ -590,6 +622,7 @@ list_shared_preview_files() {
 
 adb wait-for-device
 ensure_gesture_navigation
+ensure_software_ime
 timeout 45 adb shell pm list packages >/dev/null
 python3 tools/browser-fixtures/server.py --port 8765 > /tmp/mila-browser-fixtures.log 2>&1 &
 FIXTURE_SERVER_PID=$!
