@@ -1443,8 +1443,8 @@ private fun SitePermissionsContent(controller: BrowserController) {
             Icons.Default.Security
         )
     } else {
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(permissions, key = { it.id }) { item ->
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            permissions.forEach { item ->
                 PageListRow(
                     item.origin,
                     "${item.permission} · ${if (item.allowed) "Allowed" else "Blocked"}",
@@ -1460,7 +1460,7 @@ private fun SitePermissionsContent(controller: BrowserController) {
 @Composable
 private fun SitePermissionsScreen(controller: BrowserController) {
     val profileName = controller.activeProfile?.name ?: "Personal"
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
         ScreenHeader("Site permissions", "Saved for $profileName") {
             controller.navigateToScreen(MilaScreen.BROWSER)
         }
