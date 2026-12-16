@@ -43,7 +43,7 @@
         <activity
             android:name=".browser.BrowserActivity"
             android:theme="@style/Theme.MilaBrowse.Launcher"
-            android:configChanges="keyboardHidden|orientation|screenSize|uiMode"
+            android:configChanges="keyboardHidden"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
