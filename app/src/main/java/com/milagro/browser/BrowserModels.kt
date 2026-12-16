@@ -26,6 +26,20 @@ internal fun normalizeTabCardHeightDp(value: Int): Int = value.coerceIn(140, 260
 internal fun normalizeTabPreviewImageHeightDp(value: Int, cardHeightDp: Int): Int =
     value.coerceIn(72, (normalizeTabCardHeightDp(cardHeightDp) - 48).coerceAtLeast(72))
 
+/** Copy toolbar presentation preferences onto the owning profile. */
+internal fun BrowserProfile.withToolbarPreferences(
+    gradientIndex: Int? = null,
+    showBack: Boolean? = null,
+    showPageIcon: Boolean? = null,
+    showReload: Boolean? = null
+): BrowserProfile = copy(
+    toolbarGradientIndex = gradientIndex?.coerceIn(0, milaGradients.lastIndex)
+        ?: toolbarGradientIndex,
+    toolbarShowBack = showBack ?: toolbarShowBack,
+    toolbarShowPageIcon = showPageIcon ?: toolbarShowPageIcon,
+    toolbarShowReload = showReload ?: toolbarShowReload
+)
+
 internal fun defaultTabCardHeightDp(previewSize: String): Int = when (previewSize) {
     "Spacious" -> 204
     "Comfortable" -> 180
