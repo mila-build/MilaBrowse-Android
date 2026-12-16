@@ -439,7 +439,7 @@ tap_new_tab_from_profile_sheet() {
 open_profile_menu() {
   local label="$1"
   dump_ui "/data/local/tmp/mila-$label-profile-toolbar.xml" "$OUT/$label-profile-toolbar.xml"
-  tap_node "$OUT/$label-profile-toolbar.xml" desc "Profiles"
+  tap_node "$OUT/$label-profile-toolbar.xml" desc "Tabs"
   sleep 1
   dump_ui "/data/local/tmp/mila-$label-profile-menu.xml" "$OUT/$label-profile-menu.xml"
 }
@@ -751,7 +751,7 @@ fi
 
 MENU_XMLS=("$OUT/browser-tools-actions.xml")
 menu_scroll_capture=0
-for menu_label in "New tab" "Bookmark page" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Customizations" "Settings"; do
+for menu_label in "Back" "Forward" "Home" "New tab" "Tabs and profiles" "Bookmark page" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Customizations" "Settings"; do
   found=false
   for visible_xml in "${MENU_XMLS[@]}"; do
     if grep -Fq "$menu_label" "$visible_xml"; then
@@ -864,9 +864,16 @@ if [[ "$title_visible" != true ]]; then
   echo "Address bar is not displaying the committed page title."
   exit 1
 fi
-for control in "Home" "Back" "Forward" "Profiles" "Tabs" "More tools"; do
+for control in "Home" "Tabs" "More tools" "Address bar"; do
   if ! grep -Fq "content-desc=\"$control\"" "$OUT/title-toolbar.xml"; then
-    echo "Rebuilt toolbar is missing its $control control."
+    echo "Rebuilt reference toolbar is missing its $control control."
+    exit 1
+  fi
+done
+open_more_menu "navigation-overflow"
+for control in "Back" "Forward" "Home" "Tabs and profiles" "Navigation" "This profile" "Application"; do
+  if ! grep -Fq "$control" "$OUT/navigation-overflow-more.xml"; then
+    echo "Toolbar overflow is missing the $control action or section."
     exit 1
   fi
 done
@@ -1842,7 +1849,8 @@ fi
   fi
   echo "- First address-editor keyboard activation: ${COLD_ADDRESS_KEYBOARD_MS}ms (limit 6500ms)"
   echo "- Warm keyboard re-open on the same address editor: ${WARM_ADDRESS_KEYBOARD_MS}ms (limit 5000ms)"
-  echo "- Profile icon opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
+  echo "- Tab counter opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
+  echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
   echo "- Customizations contains appearance, palettes, toolbar and browser-layout controls: passed"
   echo "- Settings contains search, privacy and website-content controls only: passed"
   echo "- Switching profiles and tabs preserved their existing WebViews: passed"
