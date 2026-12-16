@@ -514,10 +514,7 @@ private fun AddressToolbar(controller: BrowserController) {
         }
     }
 
-    val toolbarHeightDp = maxOf(
-        controller.activeToolbarHeightDp,
-        controller.activeAddressPillHeightDp + 8
-    )
+    val toolbarHeightDp = controller.activeToolbarHeightDp
     val addressPillHeightDp = controller.activeAddressPillHeightDp
     val gradient = milaGradients[controller.activeToolbarGradientIndex]
     val gradientBrush = Brush.horizontalGradient(
