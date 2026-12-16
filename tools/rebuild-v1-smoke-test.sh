@@ -256,16 +256,16 @@ wait_for_keyboard_visible() {
 
 capture_keyboard_response() {
   local label="$1" x="$2" y="$3"
-  local remote_video="/sdcard/mila-keyboard-\${label}.mp4"
-  local remote_pid="/sdcard/mila-keyboard-\${label}.pid"
-  local local_video="$OUT/keyboard-\${label}.mp4"
-  local baseline="$OUT/keyboard-\${label}-before.png"
+  local remote_video="/sdcard/mila-keyboard-${label}.mp4"
+  local remote_pid="/sdcard/mila-keyboard-${label}.pid"
+  local local_video="$OUT/keyboard-${label}.mp4"
+  local baseline="$OUT/keyboard-${label}-before.png"
   local capture_start tap_uptime tap_offset_ms recorder_pid
 
   # Preserve the pre-tap frame, start a device-side screen recording, then log
   # the monotonic tap marker immediately before Android receives the pointer.
-  adb shell screencap -p "/sdcard/mila-keyboard-\${label}-before.png"
-  adb pull "/sdcard/mila-keyboard-\${label}-before.png" "$baseline" >/dev/null
+  adb shell screencap -p "/sdcard/mila-keyboard-${label}-before.png"
+  adb pull "/sdcard/mila-keyboard-${label}-before.png" "$baseline" >/dev/null
   capture_start="$(adb shell "start=\$(cut -d' ' -f1 /proc/uptime); log -t MilaKeyboardCapture CAPTURE_START_UPTIME=\$start; screenrecord --time-limit 5 --bit-rate 4000000 '$remote_video' >/dev/null 2>&1 & echo \$! > '$remote_pid'; echo \$start" | tr -d '\r' | tail -n 1)"
   if [[ ! "$capture_start" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
     echo "$label: could not start monotonic screen recording."
@@ -290,11 +290,17 @@ capture_keyboard_response() {
     adb shell "kill -2 '$recorder_pid' >/dev/null 2>&1 || true" >/dev/null 2>&1 || true
   fi
   for attempt in $(seq 1 20); do
-    if adb shell test -s "$remote_video" >/dev/null 2>&1; then
+    if [[ "$recorder_pid" =~ ^[0-9]+$ ]] &&
+       ! adb shell kill -0 "$recorder_pid" >/dev/null 2>&1; then
       break
     fi
     sleep 0.1
   done
+  if ! adb shell test -s "$remote_video" >/dev/null 2>&1; then
+    echo "$label: finalized screen recording is missing."
+    KEYBOARD_RESPONSE_FAILED=true
+    return 0
+  fi
   if ! adb pull "$remote_video" "$local_video" >/dev/null 2>&1 || [[ ! -s "$local_video" ]]; then
     echo "$label: screen recording was not finalized."
     KEYBOARD_RESPONSE_FAILED=true
@@ -310,7 +316,7 @@ start, tap = map(float, sys.argv[1:])
 print(round((tap - start) * 1000 - 33.3, 1))
 PY
 )"
-  echo "$capture_start $tap_uptime $tap_offset_ms" > "$OUT/keyboard-\${label}-timestamps.txt"
+  echo "$capture_start $tap_uptime $tap_offset_ms" > "$OUT/keyboard-${label}-timestamps.txt"
   if ! python3 tools/measure-keyboard-response.py \
       --video "$local_video" \
       --baseline "$baseline" \
