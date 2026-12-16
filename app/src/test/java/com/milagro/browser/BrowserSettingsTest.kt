@@ -47,6 +47,36 @@ class BrowserSettingsTest {
     }
 
     @Test
+    fun adjustableToolbarAndAddressPillDimensionsAreClamped() {
+        assertEquals(48, normalizeToolbarHeightDp(20))
+        assertEquals(64, normalizeToolbarHeightDp(64))
+        assertEquals(80, normalizeToolbarHeightDp(120))
+        assertEquals(36, normalizeAddressPillHeightDp(12))
+        assertEquals(48, normalizeAddressPillHeightDp(48))
+        assertEquals(56, normalizeAddressPillHeightDp(90))
+    }
+
+    @Test
+    fun adjustableTabCardAndImageDimensionsStayWithinTheCard() {
+        assertEquals(140, normalizeTabCardHeightDp(80))
+        assertEquals(220, normalizeTabCardHeightDp(220))
+        assertEquals(260, normalizeTabCardHeightDp(400))
+        assertEquals(88, normalizeTabPreviewImageHeightDp(200, 140))
+        assertEquals(208, normalizeTabPreviewImageHeightDp(300, 260))
+        assertEquals(72, normalizeTabPreviewImageHeightDp(20, 140))
+    }
+
+    @Test
+    fun legacyTabPreviewPresetsProvideBackwardCompatibleDpDefaults() {
+        assertEquals(154, defaultTabCardHeightDp("Compact"))
+        assertEquals(180, defaultTabCardHeightDp("Comfortable"))
+        assertEquals(204, defaultTabCardHeightDp("Spacious"))
+        assertEquals(104, defaultTabPreviewImageHeightDp("Compact"))
+        assertEquals(126, defaultTabPreviewImageHeightDp("Comfortable"))
+        assertEquals(150, defaultTabPreviewImageHeightDp("Spacious"))
+    }
+
+    @Test
     fun paletteColorSelectionIsClampedAndMatchesTheDisplayedSwatch() {
         assertEquals(milaPalettes.first().color.toInt(), paletteColorAt(-1))
         assertEquals(milaPalettes[4].color.toInt(), paletteColorAt(4))
