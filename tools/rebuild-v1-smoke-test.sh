@@ -361,7 +361,10 @@ for line in lines:
     fields = line.split()
     if len(fields) == 3 and all(re.fullmatch(r"\d+", value) for value in fields):
         values = [int(value) for value in fields]
-        present_ns = values[2]
+        # SurfaceFlinger --latency columns are:
+        # A) app draw start, B) actual present time, C) frame-ready time.
+        # Use B: when the frame became visible on the display.
+        present_ns = values[1]
         if 0 < present_ns < (1 << 63) - 1:
             sections[current].append(present_ns)
 candidates = sorted(
