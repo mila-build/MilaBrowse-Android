@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 try:
     import numpy as np
@@ -30,7 +31,7 @@ def main() -> int:
                         help="Tap position relative to first encoded video frame")
     parser.add_argument("--label", default="keyboard")
     parser.add_argument("--max-ms", default=100, type=float)
-    parser.add_argument("--fps", default=30, type=int)
+    parser.add_argument("--fps", default=60, type=int)
     args = parser.parse_args()
 
     if not shutil.which("ffmpeg"):
@@ -44,21 +45,20 @@ def main() -> int:
     bottom = int(height * 0.84)
     baseline_band = baseline[top:bottom]
 
-    with subprocess.Popen(
-        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", args.video,
-         "-vf", f"fps={args.fps}", "-vsync", "0",
-         os.path.join(os.path.dirname(args.baseline), "keyboard-frame-%05d.png")],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        text=True,
-    ) as proc:
-        proc.wait()
-        if proc.returncode != 0:
-            raise SystemExit(f"Could not decode screen recording: {proc.stderr.read().strip()}")
-
-    pattern = os.path.join(os.path.dirname(args.baseline), "keyboard-frame-*.png")
-    paths = sorted(glob.glob(pattern))
-    try:
+    with tempfile.TemporaryDirectory(prefix="mila-keyboard-frames-") as temp_dir:
+        frame_pattern = os.path.join(temp_dir, "frame-%05d.png")
+        result = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", args.video,
+             "-vf", f"fps={args.fps}", "-vsync", "0", frame_pattern],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise SystemExit(
+                f"Could not decode screen recording: {result.stderr.strip()}"
+            )
+        paths = sorted(glob.glob(os.path.join(temp_dir, "frame-*.png")))
         first = None
         total_pixels = max(1, (bottom - top) * width)
         for index, frame_path in enumerate(paths):
@@ -96,12 +96,6 @@ def main() -> int:
             )
             return 1
         return 0
-    finally:
-        for frame_path in paths:
-            try:
-                os.remove(frame_path)
-            except OSError:
-                pass
 
 
 if __name__ == "__main__":
