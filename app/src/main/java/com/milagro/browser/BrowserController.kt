@@ -78,9 +78,7 @@ class BrowserController(
     // One latest pending initial/navigation load per tab. Older attach callbacks
     // must not replay stale URLs or duplicate the same first navigation.
     private val pendingWebViewLoads = mutableMapOf<String, Pair<WebView, String>>()
-    // UI double-taps and duplicate Compose callbacks must not create two blank tabs.
-    private var lastTabCreationKey: String? = null
-    private var lastTabCreationAtMs: Long = 0L
+    private val tabCreationGate = TabCreationGate()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // Serialize tab-preview persistence per tab. A newer visual-state callback replaces
     // the older pending capture instead of leaving orphaned files behind.
@@ -425,11 +423,7 @@ class BrowserController(
                 return
             }
         }
-        val creationKey = (if (privateMode) "private" else profileId) + "|" + url
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (creationKey == lastTabCreationKey && now - lastTabCreationAtMs in 0..400) return
-        lastTabCreationKey = creationKey
-        lastTabCreationAtMs = now
+        if (!tabCreationGate.accept(profileId, url, privateMode, android.os.SystemClock.elapsedRealtime())) return
         createTabInternal(
             if (privateMode) "private" else profileId,
             url,
@@ -512,7 +506,7 @@ class BrowserController(
 
     fun closeTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
-        lastTabCreationKey = null
+        tabCreationGate.reset()
         previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
         previewCaptureJobs.remove(tabId)?.cancel()
         val previousPreview = tab.thumbnailPath?.let(::File)
