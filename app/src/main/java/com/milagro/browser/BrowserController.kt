@@ -2661,7 +2661,11 @@ class BrowserController(
     fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
     fun setPreviews(value: Boolean) { showTabPreviews = value; persistSetting("showTabPreviews", value) }
     fun setConfirmClose(value: Boolean) { confirmCloseTabs = value; persistSetting("confirmCloseTabs", value) }
-    fun updateAccentStrength(value: String) { accentStrength = value; persistSetting("accentStrength", value) }
+    fun updateAccentStrength(value: String) {
+        val normalized = value.takeIf { it in accentStrengthOptions } ?: "Strong"
+        accentStrength = normalized
+        persistSetting("accentStrength", normalized)
+    }
     fun setPalette(value: Int) {
         paletteIndex = value.coerceIn(0, milaPalettes.lastIndex)
         // Choosing a palette should immediately apply it to the app surfaces,
