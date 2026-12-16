@@ -808,9 +808,27 @@ fi
 press_system_back
 wait_for_ui_text "Search or enter address" "home-after-customizations"
 
-# Settings exposes a searchable landing page and keeps each control in an in-app subpage.
+# Settings is in the lower Application group of the scrollable Tools sheet.
+# Open More Tools at its default top position, scroll to Application, and tap
+# the freshly captured Settings node rather than a stale off-screen hierarchy.
 open_more_menu "settings-split"
-tap_node "$OUT/settings-split-more.xml" desc "Settings"
+settings_menu_xml="$OUT/settings-split-more.xml"
+settings_entry_visible=false
+for attempt in $(seq 1 8); do
+  if grep -Fq 'content-desc="Settings"' "$settings_menu_xml"; then
+    settings_entry_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+  dump_ui "/data/local/tmp/mila-settings-split-visible.xml" "$OUT/settings-split-visible.xml"
+  settings_menu_xml="$OUT/settings-split-visible.xml"
+done
+if [[ "$settings_entry_visible" != true ]]; then
+  echo "Settings action is not reachable in the Application section of Tools."
+  exit 1
+fi
+tap_node "$settings_menu_xml" desc "Settings"
 wait_for_ui_text "Search &amp; home" "settings-screen"
 dump_ui "/data/local/tmp/mila-settings-screen.xml" "$OUT/settings-screen.xml"
 grep -Fq 'text="Settings"' "$OUT/settings-screen.xml"
