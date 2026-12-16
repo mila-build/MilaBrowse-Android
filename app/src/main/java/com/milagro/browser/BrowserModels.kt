@@ -47,8 +47,22 @@ internal fun historyForProfile(items: List<MilaHistoryItem>, profileId: String):
 internal fun scriptsForProfile(items: List<MilaUserScript>, profileId: String): List<MilaUserScript> =
     items.filter { it.profileId == profileId }
 
-/** Regular profiles share the OS-managed Downloads queue; Private Mode has its own session queue. */
-internal fun appWideDownloads(items: List<MilaDownload>): List<MilaDownload> = items.toList()
+internal fun downloadsForProfile(items: List<MilaDownload>, profileId: String): List<MilaDownload> =
+    items.filter { it.profileId == profileId }
+
+internal fun sitePermissionsForProfile(
+    items: List<MilaSitePermission>,
+    profileId: String
+): List<MilaSitePermission> = items.filter { it.profileId == profileId }
+
+internal fun sitePermissionDecisionForProfile(
+    items: List<MilaSitePermission>,
+    profileId: String,
+    origin: String,
+    permission: String
+): Boolean? = items.firstOrNull {
+    it.profileId == profileId && it.origin == origin && it.permission == permission
+}?.allowed
 
 internal fun safeDownloadFileName(rawName: String?): String {
     val normalizedName = rawName.orEmpty().replace(92.toChar(), '/')
@@ -111,11 +125,21 @@ data class MilaDownload(
     val id: Long,
     val title: String,
     val url: String,
-    val status: String
+    val status: String,
+    val profileId: String = "personal"
+)
+
+data class MilaSitePermission(
+    val id: String,
+    val profileId: String,
+    val origin: String,
+    val permission: String,
+    val allowed: Boolean,
+    val updatedAt: Long
 )
 
 enum class MilaScreen {
-    BROWSER, SETTINGS, CUSTOMIZATIONS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS
+    BROWSER, SETTINGS, CUSTOMIZATIONS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS, SITE_PERMISSIONS
 }
 
 enum class MilaSheet {
