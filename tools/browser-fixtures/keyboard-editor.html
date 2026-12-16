@@ -6,22 +6,22 @@
   <title>Keyboard editor fixture</title>
   <style>
     * { box-sizing: border-box; }
-    html, body { margin: 0; min-height: 100%; font: 16px/1.5 system-ui, sans-serif; background: #f7f8fa; color: #202124; }
-    main { padding: 20px; }
-    .spacer { height: 1100px; display: flex; align-items: flex-end; color: #64748b; }
-    .panel { position: sticky; bottom: 0; padding: 14px; border: 1px solid #d6dbe3; border-radius: 18px; background: #fff; box-shadow: 0 4px 18px #0001; }
-    #composer { display: block; width: 100%; min-height: 92px; padding: 13px; border: 1px solid #8b98a8; border-radius: 12px; outline: none; background: #fff; color: inherit; font: inherit; line-height: 1.5; resize: none; overflow-wrap: anywhere; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; font: 16px/1.5 system-ui, sans-serif; background: #f7f8fa; color: #202124; }
+    body { display: flex; align-items: center; justify-content: center; padding: 16px; }
+    main { width: 100%; max-width: 720px; }
+    .panel { width: 100%; min-height: 268px; padding: 14px; border: 1px solid #d6dbe3; border-radius: 18px; background: #fff; box-shadow: 0 4px 18px #0001; display: flex; flex-direction: column; justify-content: center; }
+    #composer { display: block; width: 100%; height: 188px; min-height: 188px; padding: 13px; border: 1px solid #8b98a8; border-radius: 12px; outline: none; background: #fff; color: #202124; font: inherit; line-height: 1.5; resize: none; }
     #composer:focus { border: 2px solid #4285f4; }
-    #status { min-height: 24px; margin-top: 9px; color: #176b38; font-size: 13px; }
-    #probe { color: #64748b; font-size: 12px; }
+    #status { min-height: 20px; margin-top: 6px; color: #176b38; font-size: 13px; }
+    #ready { min-height: 18px; font-size: 12px; }
+    #probe { color: #64748b; font-size: 10px; }
   </style>
 </head>
 <body>
   <main>
-    <div class="spacer">Scroll to the bottom composer.</div>
     <section class="panel">
-      <textarea id="composer" aria-label="Message composer"
-                aria-multiline="true" rows="3" placeholder="Type a message"></textarea>
+      <textarea id="composer" aria-label="Message composer" aria-multiline="true"
+                rows="5" placeholder="Type a message"></textarea>
       <div id="status" aria-live="polite"></div>
       <div id="ready" aria-live="polite"></div>
       <div id="probe">Visual viewport and input-focus test</div>
