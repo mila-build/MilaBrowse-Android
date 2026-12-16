@@ -240,7 +240,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             sheetState.show()
         }
     }
-    BackHandler(enabled = true) {
+    BackHandler(enabled = controller.shouldInterceptSystemBack) {
         if (!controller.handleBack()) activity.finish()
     }
 
