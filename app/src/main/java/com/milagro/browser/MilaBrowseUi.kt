@@ -1,6 +1,11 @@
 package com.milagro.browser
 
 import android.graphics.BitmapFactory
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
@@ -124,6 +129,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -473,6 +479,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
 @Composable
 private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
+    val context = LocalContext.current
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
     var addressFocusStartedAtMs by remember(tab.id) { mutableStateOf(0L) }
     val focusManager = LocalFocusManager.current
@@ -483,34 +490,58 @@ private fun AddressToolbar(controller: BrowserController) {
             ?: Uri.parse(tab.url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
             ?: "Search or type URL"
     }
-    // Keep the same text-input node attached for the entire lifetime of this tab.
-    // The tap handler can focus it in the original input event instead of waiting
-    // for a conditional Compose insertion and a later LaunchedEffect frame.
-    val queryState = rememberTextFieldState(initialText = addressDisplayText)
-    val addressFocusRequester = remember { FocusRequester() }
+
+    // Keep a native Android EditText mounted inside the Compose toolbar. Its
+    // platform InputConnection is ready synchronously with View focus, avoiding
+    // Compose text-input setup on the first Gboard request.
+    val addressInput = remember(tab.id) {
+        EditText(context).apply {
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_VARIATION_URI or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            textSize = 13f
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, 0)
+            background = null
+            isFocusable = true
+            isFocusableInTouchMode = true
+            isCursorVisible = false
+            isLongClickable = false
+            setText(addressDisplayText)
+        }
+    }
+
+    val beginAddressEditing = {
+        if (!editingAddress) {
+            addressFocusStartedAtMs = android.os.SystemClock.elapsedRealtime()
+            addressInput.setText(tab.url.takeUnless { it == "about:blank" }.orEmpty())
+            addressInput.setSelection(addressInput.text.length)
+            editingAddress = true
+        }
+    }
     ImeLatencyProbe(
         "ADDRESS_EDITOR",
         editingAddress,
         addressFocusStartedAtMs,
         onKeyboardDismissed = {
             editingAddress = false
+            addressInput.clearFocus()
             focusManager.clearFocus()
         }
     )
     val submitAddress = {
-        val input = queryState.text.toString()
+        val input = addressInput.text.toString()
         if (input.isNotBlank()) controller.navigate(input)
         editingAddress = false
+        addressInput.clearFocus()
         focusManager.clearFocus()
     }
     BackHandler(enabled = editingAddress) {
         editingAddress = false
+        addressInput.clearFocus()
         focusManager.clearFocus()
-    }
-    LaunchedEffect(tab.id, editingAddress, tab.url, tab.title) {
-        if (!editingAddress) {
-            queryState.setTextAndPlaceCursorAtEnd(addressDisplayText)
-        }
     }
 
     val compactToolbar = controller.activeToolbarDensity == "Compact"
@@ -542,14 +573,8 @@ private fun AddressToolbar(controller: BrowserController) {
                     modifier = Modifier.weight(1f).height(40.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .clickable(enabled = !editingAddress) {
-                            val tapStartedAt = android.os.SystemClock.elapsedRealtime()
-                            // Update the existing input in one tap transaction before requesting
-                            // focus. This avoids a focus callback and the tap callback both
-                            // mutating TextFieldState while Gboard is creating its InputConnection.
-                            addressFocusStartedAtMs = tapStartedAt
-                            queryState.setTextAndPlaceCursorAtEnd(tab.url.takeUnless { it == "about:blank" }.orEmpty())
-                            editingAddress = true
-                            addressFocusRequester.requestFocus()
+                            beginAddressEditing()
+                            addressInput.requestFocus()
                         }
                         .semantics { contentDescription = "Address bar" },
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f),
@@ -560,62 +585,71 @@ private fun AddressToolbar(controller: BrowserController) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (tab.url == "about:blank") {
-                        SearchEngineMark(controller.searchEngine)
-                    } else if (controller.activeToolbarShowPageIcon) {
-                        Icon(
-                            if (tab.url.startsWith("https://")) Icons.Default.Lock else Icons.Default.Web,
-                            contentDescription = "Page identity",
-                            tint = Color(gradient.startColor.toInt()),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    BasicTextField(
-                        state = queryState,
-                        modifier = Modifier.weight(1f)
-                            .focusRequester(addressFocusRequester)
-                            .padding(horizontal = 8.dp)
-                            .heightIn(min = 32.dp)
-                            .onFocusChanged { focus ->
-                                // Also support direct taps on the already-mounted
-                                // text field if its pointer handler wins over the
-                                // surrounding address-bar surface click.
-                                if (focus.isFocused && !editingAddress) {
-                                    addressFocusStartedAtMs = android.os.SystemClock.elapsedRealtime()
-                                    queryState.setTextAndPlaceCursorAtEnd(
-                                        tab.url.takeUnless { it == "about:blank" }.orEmpty()
-                                    )
-                                    editingAddress = true
+                            SearchEngineMark(controller.searchEngine)
+                        } else if (controller.activeToolbarShowPageIcon) {
+                            Icon(
+                                if (tab.url.startsWith("https://")) Icons.Default.Lock else Icons.Default.Web,
+                                contentDescription = "Page identity",
+                                tint = Color(gradient.startColor.toInt()),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        AndroidView(
+                            factory = { addressInput },
+                            modifier = Modifier.weight(1f).heightIn(min = 32.dp),
+                            update = { view ->
+                                view.setTextColor(MaterialTheme.colorScheme.onSurface.toArgb())
+                                view.setHintTextColor(MilaMuted.toArgb())
+                                view.hint = "Search or type URL"
+                                view.isCursorVisible = editingAddress
+                                view.isLongClickable = editingAddress
+                                view.setOnTouchListener { _, event ->
+                                    if (event.action == android.view.MotionEvent.ACTION_DOWN && !editingAddress) {
+                                        // Prepare the URI before the native EditText handles
+                                        // ACTION_DOWN and asks Android to create its InputConnection.
+                                        beginAddressEditing()
+                                    }
+                                    false
                                 }
-                            },
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                        keyboardOptions = KeyboardOptions(
-                            autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Go
-                        ),
-                        onKeyboardAction = { submitAddress() },
-                        decorator = { innerTextField ->
-                            Box(contentAlignment = Alignment.CenterStart) {
-                                if (queryState.text.isEmpty()) {
-                                    Text("Search or type URL", color = MilaMuted, fontSize = 13.sp)
+                                view.setOnFocusChangeListener { _, hasFocus ->
+                                    if (hasFocus && !editingAddress) beginAddressEditing()
+                                    if (!hasFocus && editingAddress &&
+                                        WindowInsets.ime.getBottom(LocalDensity.current) == 0
+                                    ) {
+                                        editingAddress = false
+                                    }
                                 }
-                                innerTextField()
+                                view.setOnEditorActionListener { _, actionId, _ ->
+                                    if (actionId == EditorInfo.IME_ACTION_GO ||
+                                        actionId == EditorInfo.IME_ACTION_DONE ||
+                                        actionId == EditorInfo.IME_NULL
+                                    ) {
+                                        submitAddress()
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                                if (!editingAddress && !view.hasFocus() &&
+                                    view.text.toString() != addressDisplayText
+                                ) {
+                                    view.setText(addressDisplayText)
+                                    view.setSelection(view.text.length)
+                                }
                             }
-                        }
-                    )
-                    if (editingAddress) {
-                        IconButton(onClick = submitAddress, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, "Go", modifier = Modifier.size(17.dp))
-                        }
-                    } else {
-                        Icon(
-                            Icons.Default.ExpandMore,
-                            contentDescription = "Address options",
-                            tint = MilaMuted,
-                            modifier = Modifier.size(19.dp)
                         )
-                    }
+                        if (editingAddress) {
+                            IconButton(onClick = submitAddress, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowForward, "Go", modifier = Modifier.size(17.dp))
+                            }
+                        } else {
+                            Icon(
+                                Icons.Default.ExpandMore,
+                                contentDescription = "Address options",
+                                tint = MilaMuted,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                 }
 
@@ -730,14 +764,33 @@ private fun SearchField(
     placeholder: String,
     modifier: Modifier = Modifier
 ) {
-    val textState = rememberTextFieldState()
+    val context = LocalContext.current
     var focusStartedAtMs by remember(resetKey) { mutableStateOf(0L) }
+    val searchInput = remember {
+        EditText(context).apply {
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_VARIATION_URI or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            textSize = 16f
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, 0)
+            background = null
+            isFocusable = true
+            isFocusableInTouchMode = true
+            hint = placeholder
+        }
+    }
     ImeLatencyProbe("NEW_TAB_SEARCH", focusStartedAtMs > 0L, focusStartedAtMs)
     val submitSearch = {
-        val query = textState.text.toString()
+        val query = searchInput.text.toString()
         if (query.isNotBlank()) onSubmit(query)
     }
-    LaunchedEffect(resetKey) { textState.clearText() }
+    LaunchedEffect(resetKey) {
+        searchInput.text.clear()
+        focusStartedAtMs = 0L
+    }
     Surface(
         modifier = modifier.height(56.dp),
         shape = RoundedCornerShape(28.dp),
@@ -751,38 +804,35 @@ private fun SearchField(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary)
-            BasicTextField(
-                state = textState,
-                modifier = Modifier.weight(1f).heightIn(min = 44.dp).onFocusChanged { focus ->
-                    if (focus.isFocused && focusStartedAtMs == 0L) {
-                        // Record one value only; avoid a second state write/recompose
-                        // while the IME is requesting its first InputConnection.
-                        focusStartedAtMs = android.os.SystemClock.elapsedRealtime()
-                    } else if (!focus.isFocused && focusStartedAtMs != 0L) {
-                        focusStartedAtMs = 0L
+            AndroidView(
+                factory = { searchInput },
+                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                update = { view ->
+                    view.setTextColor(MaterialTheme.colorScheme.onSurface.toArgb())
+                    view.setHintTextColor(MilaMuted.toArgb())
+                    view.hint = placeholder
+                    view.isCursorVisible = true
+                    view.setOnFocusChangeListener { _, focused ->
+                        if (focused && focusStartedAtMs == 0L) {
+                            focusStartedAtMs = android.os.SystemClock.elapsedRealtime()
+                        } else if (!focused && focusStartedAtMs != 0L) {
+                            focusStartedAtMs = 0L
+                        }
                     }
-                },
-                lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                // This field is the browser omnibox: keep URL-like input literal.
-                // URI input prevents the system IME from autocorrecting host/path text
-                // (for example, splitting "privatestorage" into separate words).
-                keyboardOptions = KeyboardOptions(
-                    autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Search
-                ),
-                onKeyboardAction = { submitSearch() },
-                decorator = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (textState.text.isEmpty()) Text(placeholder, color = MilaMuted, fontSize = 14.sp)
-                        innerTextField()
+                    view.setOnEditorActionListener { _, actionId, _ ->
+                        if (actionId == EditorInfo.IME_ACTION_SEARCH ||
+                            actionId == EditorInfo.IME_ACTION_GO ||
+                            actionId == EditorInfo.IME_NULL
+                        ) {
+                            submitSearch()
+                            true
+                        } else {
+                            false
+                        }
                     }
                 }
             )
-            IconButton(
-                onClick = { submitSearch() }
-            ) {
+            IconButton(onClick = { submitSearch() }) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = "Go",
