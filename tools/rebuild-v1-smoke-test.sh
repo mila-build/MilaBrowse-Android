@@ -1648,6 +1648,10 @@ dump_ui "/data/local/tmp/mila-toolbar-dp-after-height.xml" "$OUT/toolbar-dp-afte
 drag_slider_fraction "$OUT/toolbar-dp-after-height.xml" "Address field height slider" 0.78
 assert_profile_dp_range "toolbarHeightDp" 66 78 "Personal" "toolbar-height-custom"
 assert_profile_dp_range "addressPillHeightDp" 46 56 "Personal" "address-pill-height-custom"
+if [[ "$PROFILE_CREATED" == true ]]; then
+  assert_profile_dp_range "toolbarHeightDp" 0 0 "QAProfile" "qa-toolbar-height-isolated"
+  assert_profile_dp_range "addressPillHeightDp" 0 0 "QAProfile" "qa-address-pill-height-isolated"
+fi
 tap_node "$OUT/toolbar-gradient-choice.xml" text "Restore toolbar defaults"
 toolbar_defaults_restored=false
 for attempt in $(seq 1 15); do
@@ -1711,6 +1715,10 @@ dump_ui "/data/local/tmp/mila-tabs-dp-after-card.xml" "$OUT/tabs-dp-after-card.x
 drag_slider_fraction "$OUT/tabs-dp-after-card.xml" "Tab image height slider" 0.84
 assert_profile_dp_range "tabCardHeightDp" 220 246 "Personal" "tab-card-height-custom"
 assert_profile_dp_range "tabPreviewImageHeightDp" 150 180 "Personal" "tab-image-height-custom"
+if [[ "$PROFILE_CREATED" == true ]]; then
+  assert_profile_dp_range "tabCardHeightDp" 0 0 "QAProfile" "qa-tab-card-height-isolated"
+  assert_profile_dp_range "tabPreviewImageHeightDp" 0 0 "QAProfile" "qa-tab-image-height-isolated"
+fi
 tap_node "$OUT/tabs-dp-after-card.xml" text "Restore tab preview defaults"
 assert_profile_dp_range "tabCardHeightDp" 0 0 "Personal" "tab-card-height-reset"
 assert_profile_dp_range "tabPreviewImageHeightDp" 0 0 "Personal" "tab-image-height-reset"
