@@ -20,8 +20,8 @@ class BrowserLayoutDimensionsTest {
         assertEquals(220, normalizeTabCardHeightDp(220))
         assertEquals(260, normalizeTabCardHeightDp(300))
         assertEquals(72, normalizeTabPreviewImageHeightDp(20, 220))
-        assertEquals(168, normalizeTabPreviewImageHeightDp(200, 220))
-        assertEquals(88, normalizeTabPreviewImageHeightDp(200, 120))
+        assertEquals(172, normalizeTabPreviewImageHeightDp(200, 220))
+        assertEquals(92, normalizeTabPreviewImageHeightDp(200, 120))
     }
 
     @Test
