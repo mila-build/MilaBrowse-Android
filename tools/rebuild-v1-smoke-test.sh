@@ -837,6 +837,7 @@ dump_ui "/data/local/tmp/mila-settings-privacy.xml" "$OUT/settings-privacy.xml"
 grep -Fq 'Safe Browsing' "$OUT/settings-privacy.xml"
 grep -Fq 'Third-party cookies' "$OUT/settings-privacy.xml"
 press_system_back
+press_system_back
 wait_for_ui_text "Search or enter address" "home-after-settings"
 
 # System Back from More Tools returns to Profiles; a second Back closes the hub.
@@ -1247,7 +1248,8 @@ if [[ "$accent_strength_saved" != true ]]; then
 fi
 
 # Toolbar size, gradient and visibility are all stored against the selected profile.
-tap_node "$OUT/accent-strength-choice.xml" desc "Back"
+dump_ui "/data/local/tmp/mila-customizations-palette-after-accent.xml" "$OUT/customizations-palette-after-accent.xml"
+tap_node "$OUT/customizations-palette-after-accent.xml" desc "Back"
 wait_for_ui_text "Profile appearance" "customizations-after-palette"
 dump_ui "/data/local/tmp/mila-customizations-after-palette.xml" "$OUT/customizations-after-palette.xml"
 tap_node "$OUT/customizations-after-palette.xml" text "Toolbar"
@@ -1331,6 +1333,7 @@ tap_node "$OUT/profile-appearance.xml" text "Tab preview size"
 wait_for_ui_text "Spacious" "tab-preview-size-choice"
 dump_ui "/data/local/tmp/mila-tab-preview-size-choice.xml" "$OUT/tab-preview-size-choice.xml"
 tap_node "$OUT/tab-preview-size-choice.xml" text "Spacious"
+dump_ui "/data/local/tmp/mila-profile-appearance-after-size.xml" "$OUT/profile-appearance-after-size.xml"
 tab_size_saved=false
 for attempt in $(seq 1 15); do
   preferences_state="$(read_browser_prefs || true)"
@@ -1346,7 +1349,7 @@ if [[ "$tab_size_saved" != true ]]; then
 fi
 
 # Confirm the other customization categories remain available and in place.
-tap_node "$OUT/tab-preview-size-choice.xml" desc "Back"
+tap_node "$OUT/profile-appearance-after-size.xml" desc "Back"
 wait_for_ui_text "Tabs &amp; layout" "customizations-tabs-root"
 dump_ui "/data/local/tmp/mila-customizations-tabs-root.xml" "$OUT/customizations-tabs-root.xml"
 tap_node "$OUT/customizations-tabs-root.xml" text "Tabs & layout"
@@ -1362,6 +1365,8 @@ wait_for_ui_text "Dynamic palette" "customizations-appearance"
 dump_ui "/data/local/tmp/mila-customizations-appearance.xml" "$OUT/customizations-appearance.xml"
 grep -Fq "Dark appearance" "$OUT/customizations-appearance.xml"
 grep -Fq "Dynamic palette" "$OUT/customizations-appearance.xml"
+tap_node "$OUT/customizations-appearance.xml" desc "Back"
+wait_for_ui_text "Appearance" "customizations-appearance-root"
 press_system_back
 wait_for_ui_text "Address bar" "toolbar-defaults-home"
 dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
@@ -1424,6 +1429,8 @@ for setting in "JavaScript" "Pop-up windows" "Load images" "Page text size"; do
     exit 1
   }
 done
+tap_node "$OUT/settings-website.xml" desc "Back"
+wait_for_ui_text "Search &amp; home" "settings-after-website-root"
 press_system_back
 sleep 1
 
