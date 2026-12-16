@@ -2698,27 +2698,20 @@ class BrowserController(
     fun updateSearchEngine(value: String) { searchEngine = value; persistSetting("searchEngine", value) }
     fun updateToolbarDensity(value: String) {
         val normalized = value.takeIf { it in setOf("Compact", "Comfortable") } ?: "Compact"
-        if (privateMode) { toolbarDensity = normalized; return }
-        val index = profiles.indexOfFirst { it.id == activeProfileId }
-        if (index >= 0) {
-            profiles[index] = profiles[index].copy(
-                toolbarDensity = normalized,
-                toolbarHeightDp = 0
-            )
-            persistProfiles()
+        toolbarDensity = normalized
+        updateActiveProfileSizes {
+            it.copy(toolbarDensity = normalized, toolbarHeightDp = 0)
         }
     }
     fun updateTabPreviewSize(value: String) {
         val normalized = value.takeIf { it in setOf("Compact", "Comfortable", "Spacious") } ?: "Compact"
-        if (privateMode) { tabPreviewSize = normalized; return }
-        val index = profiles.indexOfFirst { it.id == activeProfileId }
-        if (index >= 0) {
-            profiles[index] = profiles[index].copy(
+        tabPreviewSize = normalized
+        updateActiveProfileSizes {
+            it.copy(
                 tabPreviewSize = normalized,
                 tabCardHeightDp = 0,
                 tabPreviewImageHeightDp = 0
             )
-            persistProfiles()
         }
     }
     fun setToolbarGradient(value: Int) {
@@ -2784,22 +2777,18 @@ class BrowserController(
         toolbarShowBack = true
         toolbarShowPageIcon = true
         toolbarShowReload = true
-        if (!privateMode) {
-            val index = profiles.indexOfFirst { it.id == activeProfileId }
-            if (index >= 0) {
-                profiles[index] = profiles[index].copy(
-                    toolbarDensity = "Compact",
-                    toolbarGradientIndex = 0,
-                    toolbarHeightDp = 0,
-                    addressPillHeightDp = 0,
-                    tabCardHeightDp = 0,
-                    tabPreviewImageHeightDp = 0,
-                    toolbarShowBack = true,
-                    toolbarShowPageIcon = true,
-                    toolbarShowReload = true
-                )
-                persistProfiles()
-            }
+        updateActiveProfileSizes {
+            it.copy(
+                toolbarDensity = "Compact",
+                toolbarGradientIndex = 0,
+                toolbarHeightDp = 0,
+                addressPillHeightDp = 0,
+                tabCardHeightDp = 0,
+                tabPreviewImageHeightDp = 0,
+                toolbarShowBack = true,
+                toolbarShowPageIcon = true,
+                toolbarShowReload = true
+            )
         }
     }
 
