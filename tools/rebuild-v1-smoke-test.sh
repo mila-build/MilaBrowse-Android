@@ -387,6 +387,30 @@ raise SystemExit("UI node not found: "+mode+"="+value)
 PY
 }
 
+scroll_until_node() {
+  local xml="$1" mode="$2" value="$3" label="$4" direction="${5:-down}"
+  local start_y end_y
+  for attempt in $(seq 1 10); do
+    dump_ui "/sdcard/mila-scroll-${label}-${attempt}.xml" "$xml"
+    if find_center "$xml" "$mode" "$value" >/dev/null 2>&1; then
+      echo "Found $mode=$value after $attempt accessibility snapshot(s)."
+      return 0
+    fi
+    if [[ "$direction" == "up" ]]; then
+      start_y=$((display_height * 28 / 100))
+      end_y=$((display_height * 82 / 100))
+    else
+      start_y=$((display_height * 82 / 100))
+      end_y=$((display_height * 28 / 100))
+    fi
+    adb shell input swipe "$((display_width / 2))" "$start_y" "$((display_width / 2))" "$end_y" 450
+    sleep 0.35
+  done
+  echo "Could not scroll $mode=$value into view ($label)."
+  cat "$xml"
+  return 1
+}
+
 tap_node() {
   local xml="$1" mode="$2" value="$3"
   local center
@@ -1633,15 +1657,18 @@ dump_ui "/data/local/tmp/mila-toolbar-density-choice.xml" "$OUT/toolbar-density-
 tap_node "$OUT/toolbar-density-choice.xml" text "Comfortable"
 assert_profile_field_value "toolbarDensity" "Comfortable" "Personal" "toolbar-density-selected"
 
-dump_ui "/data/local/tmp/mila-toolbar-gradient-choice.xml" "$OUT/toolbar-gradient-choice.xml"
+# The gradient row and reset action are below the toolbar controls in a
+# vertically scrollable settings page. Bring each target into view before tapping.
+scroll_until_node "$OUT/toolbar-gradient-choice.xml" desc "Toolbar gradient Ocean" "toolbar-gradient-choice" down
 tap_node "$OUT/toolbar-gradient-choice.xml" desc "Toolbar gradient Ocean"
 assert_profile_field_value "toolbarGradientIndex" "1" "Personal" "toolbar-gradient-selected"
 
-tap_node "$OUT/toolbar-gradient-choice.xml" text "Refresh button"
+scroll_until_node "$OUT/toolbar-refresh-choice.xml" text "Refresh button" "toolbar-refresh-choice" up
+tap_node "$OUT/toolbar-refresh-choice.xml" text "Refresh button"
 assert_profile_field_value "toolbarShowReload" "false" "Personal" "toolbar-reload-hidden"
 
 # Exercise the per-profile DP sizing sliders, not only the preset dropdowns.
-dump_ui "/data/local/tmp/mila-toolbar-dp-controls.xml" "$OUT/toolbar-dp-controls.xml"
+scroll_until_node "$OUT/toolbar-dp-controls.xml" desc "Toolbar height slider" "toolbar-dp-controls" up
 drag_slider_fraction "$OUT/toolbar-dp-controls.xml" "Toolbar height slider" 0.74
 dump_ui "/data/local/tmp/mila-toolbar-dp-after-height.xml" "$OUT/toolbar-dp-after-height.xml"
 drag_slider_fraction "$OUT/toolbar-dp-after-height.xml" "Address field height slider" 0.78
@@ -1651,7 +1678,8 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   assert_profile_dp_range "toolbarHeightDp" 0 0 "QAProfile" "qa-toolbar-height-isolated"
   assert_profile_dp_range "addressPillHeightDp" 0 0 "QAProfile" "qa-address-pill-height-isolated"
 fi
-tap_node "$OUT/toolbar-gradient-choice.xml" text "Restore toolbar defaults"
+scroll_until_node "$OUT/toolbar-reset-defaults.xml" text "Restore toolbar defaults" "toolbar-reset-defaults" down
+tap_node "$OUT/toolbar-reset-defaults.xml" text "Restore toolbar defaults"
 assert_profile_field_value "toolbarDensity" "Compact" "Personal" "toolbar-density-reset"
 assert_profile_field_value "toolbarGradientIndex" "0" "Personal" "toolbar-gradient-reset"
 assert_profile_field_value "toolbarShowBack" "true" "Personal" "toolbar-back-reset"
@@ -1661,7 +1689,8 @@ assert_profile_dp_range "toolbarHeightDp" 0 0 "Personal" "toolbar-height-reset"
 assert_profile_dp_range "addressPillHeightDp" 0 0 "Personal" "address-pill-height-reset"
 
 # Profile tab card sizing is persisted separately from global browser layout settings.
-tap_node "$OUT/toolbar-gradient-choice.xml" desc "Back"
+dump_ui "/data/local/tmp/mila-toolbar-exit.xml" "$OUT/toolbar-exit.xml"
+tap_node "$OUT/toolbar-exit.xml" desc "Back"
 wait_for_ui_text "Profile appearance" "customizations-profile-root"
 dump_ui "/data/local/tmp/mila-customizations-profile-root.xml" "$OUT/customizations-profile-root.xml"
 tap_node "$OUT/customizations-profile-root.xml" text "Profile appearance"
@@ -1695,7 +1724,8 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   assert_profile_dp_range "tabCardHeightDp" 0 0 "QAProfile" "qa-tab-card-height-isolated"
   assert_profile_dp_range "tabPreviewImageHeightDp" 0 0 "QAProfile" "qa-tab-image-height-isolated"
 fi
-tap_node "$OUT/tabs-dp-after-image.xml" text "Restore tab preview defaults"
+scroll_until_node "$OUT/tabs-restore-defaults.xml" text "Restore tab preview defaults" "tabs-restore-defaults" down
+tap_node "$OUT/tabs-restore-defaults.xml" text "Restore tab preview defaults"
 assert_profile_dp_range "tabCardHeightDp" 0 0 "Personal" "tab-card-height-reset"
 assert_profile_dp_range "tabPreviewImageHeightDp" 0 0 "Personal" "tab-image-height-reset"
 tap_node "$OUT/customizations-tabs.xml" desc "Back"
