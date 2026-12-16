@@ -876,41 +876,121 @@ private fun ProfileEditorSheet(controller: BrowserController) {
 }
 
 @Composable
+private fun SettingsCategoryRow(
+    title: String,
+    summary: String,
+    icon: ImageVector,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).clickable(onClick = onClick),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(15.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Text(summary, fontSize = 12.sp, color = MilaMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = MilaMuted, modifier = Modifier.size(17.dp))
+        }
+    }
+}
+
+@Composable
 private fun SettingsScreen(controller: BrowserController) {
+    var category by rememberSaveable { mutableStateOf<String?>(null) }
+    var filter by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Settings", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
+        ScreenHeader(category ?: "Settings", if (category == null) "Application-wide browser settings" else "Settings") {
+            if (category == null) controller.navigateToScreen(MilaScreen.BROWSER) else category = null
+        }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            SectionTitle("Search")
-            SettingChoice(
-                controller,
-                "Search engine",
-                controller.searchEngine,
-                listOf("Google", "Bing", "DuckDuckGo", "Brave")
-            ) { controller.updateSearchEngine(it) }
-
-            SectionTitle("Privacy and security")
-            SettingSwitch("Safe Browsing", null, controller.safeBrowsingEnabled, onChange = controller::updateSafeBrowsingEnabled)
-            SettingSwitch("Third-party cookies", null, controller.thirdPartyCookiesEnabled, onChange = controller::updateThirdPartyCookiesEnabled)
-
-            SectionTitle("Website content")
-            SettingSwitch("JavaScript", null, controller.websiteJavaScriptEnabled, onChange = controller::updateWebsiteJavaScriptEnabled)
-            SettingSwitch("Pop-up windows", null, controller.popupsEnabled, onChange = controller::updatePopupsEnabled)
-            SettingSwitch("Load images", null, controller.imagesEnabled, onChange = controller::updateImagesEnabled)
-            SettingChoice(
-                controller,
-                "Page text size",
-                "${controller.pageTextSize}%",
-                listOf("80%", "90%", "100%", "110%", "125%", "150%")
-            ) { value ->
-                controller.updatePageTextSize(value.removeSuffix("%").toIntOrNull() ?: 100)
-            }
-
-            SectionTitle("About")
-            SettingAction("Mila Browse", "Version ${BuildConfig.VERSION_NAME}", Icons.Default.Info) {
-                controller.notifyToast("Mila Browse ${BuildConfig.VERSION_NAME}")
+            when (category) {
+                null -> {
+                    OutlinedTextField(
+                        value = filter,
+                        onValueChange = { filter = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Search settings") },
+                        placeholder = { Text("Find a setting") }
+                    )
+                    if ("Search & home".contains(filter, ignoreCase = true) ||
+                        "Search engine".contains(filter, ignoreCase = true)) {
+                        SettingsCategoryRow(
+                            "Search & home",
+                            "Search engine: ${controller.searchEngine}",
+                            Icons.Default.Search
+                        ) { category = "Search & home" }
+                    }
+                    if ("Privacy & security".contains(filter, ignoreCase = true) ||
+                        "Safe Browsing third-party cookies".contains(filter, ignoreCase = true)) {
+                        SettingsCategoryRow(
+                            "Privacy & security",
+                            "Safe Browsing, cookie access and browser protection",
+                            Icons.Default.Security
+                        ) { category = "Privacy & security" }
+                    }
+                    if ("Website behavior".contains(filter, ignoreCase = true) ||
+                        "JavaScript popups images text size".contains(filter, ignoreCase = true)) {
+                        SettingsCategoryRow(
+                            "Website behavior",
+                            "JavaScript, pop-ups, images and page text",
+                            Icons.Default.Web
+                        ) { category = "Website behavior" }
+                    }
+                    if ("About".contains(filter, ignoreCase = true) ||
+                        "Version Mila Browse".contains(filter, ignoreCase = true)) {
+                        SettingsCategoryRow(
+                            "About",
+                            "Mila Browse version and application information",
+                            Icons.Default.Info
+                        ) { category = "About" }
+                    }
+                }
+                "Search & home" -> {
+                    SectionTitle("Search")
+                    SettingChoice(
+                        controller,
+                        "Search engine",
+                        controller.searchEngine,
+                        listOf("Google", "Bing", "DuckDuckGo", "Brave")
+                    ) { controller.updateSearchEngine(it) }
+                }
+                "Privacy & security" -> {
+                    SectionTitle("Privacy and security")
+                    SettingSwitch("Safe Browsing", null, controller.safeBrowsingEnabled, onChange = controller::updateSafeBrowsingEnabled)
+                    SettingSwitch("Third-party cookies", null, controller.thirdPartyCookiesEnabled, onChange = controller::updateThirdPartyCookiesEnabled)
+                }
+                "Website behavior" -> {
+                    SectionTitle("Website content")
+                    SettingSwitch("JavaScript", null, controller.websiteJavaScriptEnabled, onChange = controller::updateWebsiteJavaScriptEnabled)
+                    SettingSwitch("Pop-up windows", null, controller.popupsEnabled, onChange = controller::updatePopupsEnabled)
+                    SettingSwitch("Load images", null, controller.imagesEnabled, onChange = controller::updateImagesEnabled)
+                    SettingChoice(
+                        controller,
+                        "Page text size",
+                        "${controller.pageTextSize}%",
+                        listOf("80%", "90%", "100%", "110%", "125%", "150%")
+                    ) { value ->
+                        controller.updatePageTextSize(value.removeSuffix("%").toIntOrNull() ?: 100)
+                    }
+                }
+                "About" -> {
+                    SectionTitle("Application")
+                    SettingAction("Mila Browse", "Version ${BuildConfig.VERSION_NAME}", Icons.Default.Info) {
+                        controller.notifyToast("Mila Browse ${BuildConfig.VERSION_NAME}")
+                    }
+                }
             }
         }
     }
@@ -918,103 +998,142 @@ private fun SettingsScreen(controller: BrowserController) {
 
 @Composable
 private fun CustomizationsScreen(controller: BrowserController) {
+    var category by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Customizations", "") { controller.navigateToScreen(MilaScreen.BROWSER) }
+        ScreenHeader(category ?: "Customizations", if (category == null) "Browser appearance and layout" else "Customizations") {
+            if (category == null) controller.navigateToScreen(MilaScreen.BROWSER) else category = null
+        }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            SectionTitle("Appearance")
-            SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode)
-            SettingSwitch("Dynamic palette", null, controller.dynamicPalette, onChange = controller::updateDynamicPalette)
-
-            SectionTitle("Mila palette")
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                milaPalettes.forEachIndexed { index, palette ->
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .accessibleSwatch("Palette ${palette.name}") {
-                                controller.setPalette(index)
-                            },
-                        contentAlignment = Alignment.Center
+            when (category) {
+                null -> {
+                    SettingsCategoryRow(
+                        "Appearance",
+                        "${if (controller.darkMode) "Dark" else "Light"} theme · ${if (controller.dynamicPalette) "Dynamic color on" else "Dynamic color off"}",
+                        Icons.Default.Tune
+                    ) { category = "Appearance" }
+                    SettingsCategoryRow(
+                        "Mila palette & accent",
+                        "${milaPalettes[controller.activePaletteIndex].name} · ${controller.accentStrength} accent",
+                        Icons.Default.Check
+                    ) { category = "Mila palette & accent" }
+                    SettingsCategoryRow(
+                        "Toolbar",
+                        "${controller.activeToolbarDensity} size · ${milaGradients[controller.activeToolbarGradientIndex].name} gradient",
+                        Icons.Default.Home
+                    ) { category = "Toolbar" }
+                    SettingsCategoryRow(
+                        "Tabs & layout",
+                        "${if (controller.showTabPreviews) "Previews on" else "Previews off"} · tab-close confirmation",
+                        Icons.Default.Tab
+                    ) { category = "Tabs & layout" }
+                    SettingsCategoryRow(
+                        "Profile appearance",
+                        "Current profile tab size: ${controller.activeTabPreviewSize}",
+                        Icons.Default.Person
+                    ) { category = "Profile appearance" }
+                }
+                "Appearance" -> {
+                    SectionTitle("Appearance")
+                    SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode)
+                    SettingSwitch("Dynamic palette", null, controller.dynamicPalette, onChange = controller::updateDynamicPalette)
+                }
+                "Mila palette & accent" -> {
+                    SectionTitle("Mila palette")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(Color(palette.color.toInt()))
-                                .then(
+                        milaPalettes.forEachIndexed { index, palette ->
+                            Box(
+                                modifier = Modifier.size(48.dp).accessibleSwatch("Palette ${palette.name}") {
+                                    controller.setPalette(index)
+                                },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    Modifier.size(24.dp).clip(CircleShape)
+                                        .background(Color(palette.color.toInt()))
+                                        .then(
+                                            if (controller.activePaletteIndex == index) {
+                                                Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                            } else Modifier
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     if (controller.activePaletteIndex == index) {
-                                        Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                    } else Modifier
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (controller.activePaletteIndex == index) {
-                                Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                                        Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                                    }
+                                }
                             }
                         }
                     }
+                    Text(
+                        milaPalettes[controller.activePaletteIndex.coerceIn(0, milaPalettes.lastIndex)].name,
+                        fontSize = 12.sp,
+                        color = MilaMuted
+                    )
+                    SettingChoice(
+                        controller,
+                        "Accent strength",
+                        controller.accentStrength,
+                        listOf("Soft", "Medium", "Strong")
+                    ) { controller.updateAccentStrength(it) }
                 }
-            }
-            Text(
-                milaPalettes[controller.activePaletteIndex.coerceIn(0, milaPalettes.lastIndex)].name,
-                fontSize = 12.sp,
-                color = MilaMuted
-            )
-            SettingChoice(
-                controller,
-                "Accent strength",
-                controller.accentStrength,
-                listOf("Soft", "Medium", "Strong")
-            ) { controller.updateAccentStrength(it) }
+                "Toolbar" -> {
+                    SectionTitle("Toolbar")
+                    SettingChoice(
+                        controller,
+                        "Toolbar size",
+                        controller.activeToolbarDensity,
+                        listOf("Compact", "Comfortable")
+                    ) { controller.updateToolbarDensity(it) }
+                    SettingSwitch("Back button in tools", null, controller.toolbarShowBack, onChange = controller::updateToolbarShowBack)
+                    SettingSwitch("Page identity icon", null, controller.toolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon)
+                    SettingSwitch("Refresh button", null, controller.toolbarShowReload, onChange = controller::updateToolbarShowReload)
+                    SettingAction("Restore toolbar defaults", null, Icons.Default.Refresh, onClick = controller::restoreToolbarDefaults)
 
-            SectionTitle("Toolbar")
-            SettingChoice(
-                controller,
-                "Toolbar size",
-                controller.activeToolbarDensity,
-                listOf("Compact", "Comfortable")
-            ) { controller.updateToolbarDensity(it) }
-            SettingSwitch("Back button", null, controller.toolbarShowBack, onChange = controller::updateToolbarShowBack)
-            SettingSwitch("Page identity icon", null, controller.toolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon)
-            SettingSwitch("Refresh button", null, controller.toolbarShowReload, onChange = controller::updateToolbarShowReload)
-            SettingAction("Restore toolbar defaults", null, Icons.Default.Refresh, onClick = controller::restoreToolbarDefaults)
-
-            SectionTitle("Toolbar gradient")
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                milaGradients.forEachIndexed { index, gradient ->
-                    Box(
-                        modifier = Modifier.size(48.dp).clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()))))
-                            .accessibleSwatch("Toolbar gradient ${gradient.name}") { controller.setToolbarGradient(index) },
-                        contentAlignment = Alignment.Center
+                    SectionTitle("Toolbar gradient")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (controller.activeToolbarGradientIndex == index) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        milaGradients.forEachIndexed { index, gradient ->
+                            Box(
+                                modifier = Modifier.size(48.dp).clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()))))
+                                    .accessibleSwatch("Toolbar gradient ${gradient.name}") { controller.setToolbarGradient(index) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (controller.activeToolbarGradientIndex == index) {
+                                    Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
                     }
+                    Text(milaGradients[controller.activeToolbarGradientIndex].name, fontSize = 12.sp, color = MilaMuted)
+                }
+                "Tabs & layout" -> {
+                    SectionTitle("Browser layout")
+                    SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
+                    SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
+                }
+                "Profile appearance" -> {
+                    SectionTitle("Current profile")
+                    SettingChoice(
+                        controller, "Tab preview size", controller.activeTabPreviewSize,
+                        listOf("Compact", "Comfortable", "Spacious")
+                    ) { controller.updateTabPreviewSize(it) }
                 }
             }
-            Text(milaGradients[controller.activeToolbarGradientIndex].name, fontSize = 12.sp, color = MilaMuted)
-
-            SectionTitle("Profile appearance")
-            SettingChoice(controller, "Tab preview size", controller.activeTabPreviewSize,
-                listOf("Compact", "Comfortable", "Spacious")) { controller.updateTabPreviewSize(it) }
-
-            SectionTitle("Browser layout")
-            SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
-            SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
         }
     }
 }
+
 @Composable
 private fun ScriptsScreen(controller: BrowserController) {
     val context = LocalContext.current
