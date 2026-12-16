@@ -131,6 +131,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -474,23 +475,41 @@ private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
     var addressFocusStartedAtMs by remember(tab.id) { mutableStateOf(0L) }
-    val queryState = rememberTextFieldState(initialText = tab.url.takeUnless { it == "about:blank" }.orEmpty())
+    val focusManager = LocalFocusManager.current
+    val addressDisplayText = if (tab.url == "about:blank") {
+        ""
+    } else {
+        tab.title.takeIf { it.isNotBlank() && it != tab.url }
+            ?: Uri.parse(tab.url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+            ?: "Search or type URL"
+    }
+    // Keep the same text-input node attached for the entire lifetime of this tab.
+    // The tap handler can focus it in the original input event instead of waiting
+    // for a conditional Compose insertion and a later LaunchedEffect frame.
+    val queryState = rememberTextFieldState(initialText = addressDisplayText)
     val addressFocusRequester = remember { FocusRequester() }
     ImeLatencyProbe(
         "ADDRESS_EDITOR",
         editingAddress,
         addressFocusStartedAtMs,
-        onKeyboardDismissed = { editingAddress = false }
+        onKeyboardDismissed = {
+            editingAddress = false
+            focusManager.clearFocus()
+        }
     )
     val submitAddress = {
         val input = queryState.text.toString()
         if (input.isNotBlank()) controller.navigate(input)
         editingAddress = false
+        focusManager.clearFocus()
     }
-    BackHandler(enabled = editingAddress) { editingAddress = false }
-    LaunchedEffect(tab.id, editingAddress) {
-        if (editingAddress) {
-            addressFocusRequester.requestFocus()
+    BackHandler(enabled = editingAddress) {
+        editingAddress = false
+        focusManager.clearFocus()
+    }
+    LaunchedEffect(tab.id, editingAddress, tab.url, tab.title) {
+        if (!editingAddress) {
+            queryState.setTextAndPlaceCursorAtEnd(addressDisplayText)
         }
     }
 
@@ -526,6 +545,9 @@ private fun AddressToolbar(controller: BrowserController) {
                             addressFocusStartedAtMs = android.os.SystemClock.elapsedRealtime()
                             queryState.setTextAndPlaceCursorAtEnd(tab.url.takeUnless { it == "about:blank" }.orEmpty())
                             editingAddress = true
+                            // The field is already composed, so focus is requested synchronously
+                            // in the tap callback rather than in a post-composition effect.
+                            addressFocusRequester.requestFocus()
                         }
                         .semantics { contentDescription = "Address bar" },
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f),
@@ -545,53 +567,41 @@ private fun AddressToolbar(controller: BrowserController) {
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    if (editingAddress) {
-                            BasicTextField(
-                                state = queryState,
-                                modifier = Modifier.weight(1f)
-                                    .focusRequester(addressFocusRequester)
-                                    .padding(horizontal = 8.dp)
-                                    .heightIn(min = 32.dp),
-                                lineLimits = TextFieldLineLimits.SingleLine,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                                keyboardOptions = KeyboardOptions(
-                                    autoCorrectEnabled = false,
-                                    keyboardType = KeyboardType.Uri,
-                                    imeAction = ImeAction.Go
-                                ),
-                                onKeyboardAction = { submitAddress() },
-                                decorator = { innerTextField ->
-                                    Box(contentAlignment = Alignment.CenterStart) {
-                                        if (queryState.text.isEmpty()) {
-                                            Text("Search or type URL", color = MilaMuted, fontSize = 13.sp)
-                                        }
-                                        innerTextField()
-                                    }
+                    BasicTextField(
+                        state = queryState,
+                        modifier = Modifier.weight(1f)
+                            .focusRequester(addressFocusRequester)
+                            .padding(horizontal = 8.dp)
+                            .heightIn(min = 32.dp),
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                        keyboardOptions = KeyboardOptions(
+                            autoCorrectEnabled = false,
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Go
+                        ),
+                        onKeyboardAction = { submitAddress() },
+                        decorator = { innerTextField ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (queryState.text.isEmpty()) {
+                                    Text("Search or type URL", color = MilaMuted, fontSize = 13.sp)
                                 }
-                            )
-                            IconButton(onClick = submitAddress, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowForward, "Go", modifier = Modifier.size(17.dp))
+                                innerTextField()
                             }
-                        } else {
-                            val title = if (tab.url == "about:blank") "Search or type URL" else
-                                tab.title.takeIf { it.isNotBlank() && it != tab.url }
-                                    ?: Uri.parse(tab.url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
-                                    ?: "Search or type URL"
-                            Text(
-                                title,
-                                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Icon(
-                                Icons.Default.ExpandMore,
-                                contentDescription = "Address options",
-                                tint = MilaMuted,
-                                modifier = Modifier.size(19.dp)
-                            )
                         }
+                    )
+                    if (editingAddress) {
+                        IconButton(onClick = submitAddress, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, "Go", modifier = Modifier.size(17.dp))
+                        }
+                    } else {
+                        Icon(
+                            Icons.Default.ExpandMore,
+                            contentDescription = "Address options",
+                            tint = MilaMuted,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                     }
                 }
 
