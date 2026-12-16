@@ -260,7 +260,7 @@ capture_keyboard_response() {
   local remote_pid="/sdcard/mila-keyboard-${label}.pid"
   local local_video="$OUT/keyboard-${label}.mp4"
   local baseline="$OUT/keyboard-${label}-before.png"
-  local record_ready tap_uptime tap_offset_ms recorder_pid remote_size
+  local capture_start record_ready tap_uptime tap_offset_ms recorder_pid remote_size
 
   # Preserve the pre-tap frame, start a device-side screen recording, then log
   # the monotonic tap marker immediately before Android receives the pointer.
@@ -268,7 +268,12 @@ capture_keyboard_response() {
   adb pull "/sdcard/mila-keyboard-${label}-before.png" "$baseline" >/dev/null
   adb shell dumpsys SurfaceFlinger --list > "$OUT/surface-layers-${label}-before.txt" 2>&1 || true
   adb shell dumpsys window windows > "$OUT/input-method-windows-${label}-before.txt" 2>&1 || true
-  adb shell "rm -f '$remote_video' '$remote_pid'; screenrecord --time-limit 5 --bit-rate 8000000 '$remote_video' >/dev/null 2>&1 & echo \$! > '$remote_pid'" >/dev/null
+  capture_start="$(adb shell "start=\$(cut -d' ' -f1 /proc/uptime); log -t MilaKeyboardCapture CAPTURE_START_UPTIME=\$start; rm -f '$remote_video' '$remote_pid'; screenrecord --time-limit 12 --bit-rate 8000000 '$remote_video' >/dev/null 2>&1 & echo \$! > '$remote_pid'; echo \$start" | tr -d '\r' | tail -n 1)"
+  if [[ ! "$capture_start" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+    echo "$label: could not start monotonic screen recording."
+    KEYBOARD_RESPONSE_FAILED=true
+    return 0
+  fi
   remote_size=0
   # Wait until screenrecord has actually written its first frame(s). Starting
   # the process is not the same as recording: on a cold emulator the encoder
@@ -392,16 +397,16 @@ else:
             out.write(f"{elapsed_ms:.1f}ms\t{layer}\n")
 PY
 
-  # RECORDING_READY is sampled as soon as the encoder has written its first
-  # frame data. The first encoded frame precedes that marker by roughly one
-  # 30fps frame; add 33ms to recover the video-timeline tap position.
-  tap_offset_ms="$(python3 - "$record_ready" "$tap_uptime" <<'PY'
+  # Use the monotonic timestamp taken immediately before launching
+  # screenrecord as video time zero. RECORDING_READY is only a synchronization
+  # guard: it proves the encoder wrote frames before the tap; it is not time zero.
+  tap_offset_ms="$(python3 - "$capture_start" "$tap_uptime" <<'PY'
 import sys
-ready, tap = map(float, sys.argv[1:])
-print(round((tap - ready) * 1000 + 33.3, 1))
+start, tap = map(float, sys.argv[1:])
+print(round((tap - start) * 1000, 1))
 PY
 )"
-  echo "$record_ready $tap_uptime $tap_offset_ms" > "$OUT/keyboard-${label}-timestamps.txt"
+  echo "$capture_start $record_ready $tap_uptime $tap_offset_ms" > "$OUT/keyboard-${label}-timestamps.txt"
   if ! python3 tools/measure-keyboard-response.py \
       --video "$local_video" \
       --baseline "$baseline" \
