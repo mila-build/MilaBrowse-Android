@@ -24,7 +24,7 @@ internal fun normalizeToolbarHeightDp(value: Int): Int = value.coerceIn(48, 80)
 internal fun normalizeAddressPillHeightDp(value: Int): Int = value.coerceIn(36, 56)
 internal fun normalizeTabCardHeightDp(value: Int): Int = value.coerceIn(140, 260)
 internal fun normalizeTabPreviewImageHeightDp(value: Int, cardHeightDp: Int): Int =
-    value.coerceIn(72, (normalizeTabCardHeightDp(cardHeightDp) - 52).coerceAtLeast(72))
+    value.coerceIn(72, (normalizeTabCardHeightDp(cardHeightDp) - 48).coerceAtLeast(72))
 
 internal fun defaultTabCardHeightDp(previewSize: String): Int = when (previewSize) {
     "Spacious" -> 204
