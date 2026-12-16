@@ -1171,8 +1171,60 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   wait_for_ui_text "$live_tab_state" "personal-live-tab-restored"
   switch_profile_from_toolbar "live-profile-qa-return" "QAProfile"
   wait_for_ui_text "$qa_live_tab_state" "qa-live-tab-restored"
+
+  # Change a visual preference in QAProfile, then prove Personal keeps its own value.
+  open_more_menu "qa-profile-customization"
+  tap_node "$OUT/qa-profile-customization-more.xml" desc "Customizations"
+  wait_for_ui_text "Profile appearance" "qa-profile-customization-root"
+  dump_ui "/data/local/tmp/mila-qa-profile-customization-root.xml" "$OUT/qa-profile-customization-root.xml"
+  tap_node "$OUT/qa-profile-customization-root.xml" text "Profile appearance"
+  wait_for_ui_text "Tab preview size" "qa-profile-appearance"
+  dump_ui "/data/local/tmp/mila-qa-profile-appearance.xml" "$OUT/qa-profile-appearance.xml"
+  tap_node "$OUT/qa-profile-appearance.xml" text "Tab preview size"
+  wait_for_ui_text "Spacious" "qa-profile-tab-size-choice"
+  dump_ui "/data/local/tmp/mila-qa-profile-tab-size-choice.xml" "$OUT/qa-profile-tab-size-choice.xml"
+  tap_node "$OUT/qa-profile-tab-size-choice.xml" text "Spacious"
+  profile_appearance_saved=false
+  for attempt in $(seq 1 15); do
+    preferences_state="$(read_browser_prefs || true)"
+    printf '%s\n' "$preferences_state" > "$OUT/profile-appearance-preferences.xml"
+    if python3 - "$OUT/profile-appearance-preferences.xml" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+node = next((n for n in root.findall("string") if n.attrib.get("name") == "profiles"), None)
+profiles = json.loads(node.text or "[]") if node is not None else []
+qa = next((p for p in profiles if p.get("name") == "QAProfile"), None)
+raise SystemExit(0 if qa and qa.get("tabPreviewSize") == "Spacious" else 1)
+PY
+    then
+      profile_appearance_saved=true
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$profile_appearance_saved" != true ]]; then
+    echo "QAProfile tab preview size did not persist independently."
+    exit 1
+  fi
+  tap_node "$OUT/qa-profile-tab-size-choice.xml" desc "Back"
+  press_system_back
   switch_profile_from_toolbar "live-profile-personal-return" "Personal"
   wait_for_ui_text "$live_tab_state" "personal-live-tab-restored-again"
+  preferences_state="$(read_browser_prefs || true)"
+  printf '%s\n' "$preferences_state" > "$OUT/profile-appearance-isolation.xml"
+  python3 - "$OUT/profile-appearance-isolation.xml" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+node = next((n for n in root.findall("string") if n.attrib.get("name") == "profiles"), None)
+profiles = json.loads(node.text or "[]") if node is not None else []
+qa = next((p for p in profiles if p.get("name") == "QAProfile"), None)
+personal = next((p for p in profiles if p.get("id") == "personal"), None)
+if not qa or qa.get("tabPreviewSize") != "Spacious":
+    raise SystemExit("QAProfile visual setting did not survive profile switching.")
+if personal and personal.get("tabPreviewSize") == "Spacious":
+    raise SystemExit("QAProfile visual setting leaked into Personal.")
+print("Profile appearance is isolated: QAProfile=Spacious; Personal is unchanged.")
+PY
 fi
 
 echo "[6/10] Verify categorized, functional Customizations and Settings"
