@@ -5,6 +5,7 @@ APK_PATH="${1:?Pass app-debug.apk}"
 # Covers in-app Google navigation and private browsing on the signed-release candidate.
 OUT="rebuild-evidence"
 IME_LATENCY_ACCEPTANCE_FAILED=false
+KEYBOARD_RESPONSE_FAILED=false
 mkdir -p "$OUT"
 
 finish() {
@@ -251,6 +252,73 @@ wait_for_keyboard_visible() {
   printf '%s\n' "$state" > "$OUT/input-method-state.txt"
   echo "The Android IME did not report a visible keyboard within 8 seconds."
   return 1
+}
+
+capture_keyboard_response() {
+  local label="$1" x="$2" y="$3"
+  local remote_video="/sdcard/mila-keyboard-\${label}.mp4"
+  local remote_pid="/sdcard/mila-keyboard-\${label}.pid"
+  local local_video="$OUT/keyboard-\${label}.mp4"
+  local baseline="$OUT/keyboard-\${label}-before.png"
+  local capture_start tap_uptime tap_offset_ms recorder_pid
+
+  # Preserve the pre-tap frame, start a device-side screen recording, then log
+  # the monotonic tap marker immediately before Android receives the pointer.
+  adb shell screencap -p "/sdcard/mila-keyboard-\${label}-before.png"
+  adb pull "/sdcard/mila-keyboard-\${label}-before.png" "$baseline" >/dev/null
+  capture_start="$(adb shell "start=\$(cut -d' ' -f1 /proc/uptime); log -t MilaKeyboardCapture CAPTURE_START_UPTIME=\$start; screenrecord --time-limit 5 --bit-rate 4000000 '$remote_video' >/dev/null 2>&1 & echo \$! > '$remote_pid'; echo \$start" | tr -d '\r' | tail -n 1)"
+  if [[ ! "$capture_start" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+    echo "$label: could not start monotonic screen recording."
+    KEYBOARD_RESPONSE_FAILED=true
+    return 0
+  fi
+  sleep 0.30
+  tap_uptime="$(adb shell "tap=\$(cut -d' ' -f1 /proc/uptime); log -t MilaKeyboardCapture TAP_UPTIME=\$tap; input tap '$x' '$y'; echo \$tap" | tr -d '\r' | tail -n 1)"
+  if [[ ! "$tap_uptime" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+    echo "$label: could not record monotonic tap timestamp."
+    KEYBOARD_RESPONSE_FAILED=true
+    return 0
+  fi
+  echo "$label: waiting for Android to report its IME window."
+  if ! wait_for_keyboard_visible 6500; then
+    echo "$label: Android did not report a visible IME window."
+    KEYBOARD_RESPONSE_FAILED=true
+  fi
+  sleep 0.45
+  recorder_pid="$(adb shell cat "$remote_pid" 2>/dev/null | tr -d '\r' || true)"
+  if [[ "$recorder_pid" =~ ^[0-9]+$ ]]; then
+    adb shell "kill -2 '$recorder_pid' >/dev/null 2>&1 || true" >/dev/null 2>&1 || true
+  fi
+  for attempt in $(seq 1 20); do
+    if adb shell test -s "$remote_video" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.1
+  done
+  if ! adb pull "$remote_video" "$local_video" >/dev/null 2>&1 || [[ ! -s "$local_video" ]]; then
+    echo "$label: screen recording was not finalized."
+    KEYBOARD_RESPONSE_FAILED=true
+    return 0
+  fi
+
+  # screenrecord's first encoded frame starts shortly after the device-side
+  # start marker. Correct for one 30fps frame; extracted frames have a 33ms
+  # cadence, so this is measured at frame-level precision.
+  tap_offset_ms="$(python3 - "$capture_start" "$tap_uptime" <<'PY'
+import sys
+start, tap = map(float, sys.argv[1:])
+print(round((tap - start) * 1000 - 33.3, 1))
+PY
+)"
+  echo "$capture_start $tap_uptime $tap_offset_ms" > "$OUT/keyboard-\${label}-timestamps.txt"
+  if ! python3 tools/measure-keyboard-response.py \
+      --video "$local_video" \
+      --baseline "$baseline" \
+      --tap-offset-ms "$tap_offset_ms" \
+      --label "$label" \
+      --max-ms 100; then
+    KEYBOARD_RESPONSE_FAILED=true
+  fi
 }
 
 read_mila_ime_latency_ms() {
