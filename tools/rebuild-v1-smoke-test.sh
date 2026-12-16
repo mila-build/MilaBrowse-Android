@@ -792,13 +792,15 @@ if [[ "$customizations_visible" != true ]]; then
   exit 1
 fi
 tap_node "$OUT/customizations-menu.xml" desc "Customizations"
-wait_for_ui_text "Toolbar size" "customizations-screen"
+wait_for_ui_text "Appearance" "customizations-screen"
 dump_ui "/data/local/tmp/mila-customizations-screen.xml" "$OUT/customizations-screen.xml"
 grep -Fq 'text="Customizations"' "$OUT/customizations-screen.xml"
-grep -Fq 'Toolbar size' "$OUT/customizations-screen.xml"
-grep -Fq 'Dynamic palette' "$OUT/customizations-screen.xml"
-grep -Fq 'Toolbar gradient' "$OUT/customizations-screen.xml"
-grep -Fq 'Tab preview size' "$OUT/customizations-screen.xml"
+for category in "Appearance" "Mila palette &amp; accent" "Toolbar" "Tabs &amp; layout" "Profile appearance"; do
+  grep -Fq "$category" "$OUT/customizations-screen.xml" || {
+    echo "Customizations landing page is missing category: $category"
+    exit 1
+  }
+done
 if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/customizations-screen.xml"; then
   echo "Search/privacy/website behavior settings leaked into Customizations."
   exit 1
@@ -806,20 +808,34 @@ fi
 press_system_back
 wait_for_ui_text "Search or enter address" "home-after-customizations"
 
-# Reopen the shared tools sheet and verify Settings contains only browser behavior,
-# privacy, search and information rather than palette/toolbar/layout controls.
+# Settings exposes a searchable landing page and keeps each control in an in-app subpage.
 open_more_menu "settings-split"
 tap_node "$OUT/settings-split-more.xml" desc "Settings"
-wait_for_ui_text "Search engine" "settings-screen"
+wait_for_ui_text "Search &amp; home" "settings-screen"
 dump_ui "/data/local/tmp/mila-settings-screen.xml" "$OUT/settings-screen.xml"
 grep -Fq 'text="Settings"' "$OUT/settings-screen.xml"
-grep -Fq 'Search engine' "$OUT/settings-screen.xml"
-grep -Fq 'Safe Browsing' "$OUT/settings-screen.xml"
-grep -Fq 'Pop-up windows' "$OUT/settings-screen.xml"
-if grep -Eq 'Toolbar size|Dynamic palette|Accent strength|Tab previews' "$OUT/settings-screen.xml"; then
-  echo "Appearance/toolbar/layout controls leaked into Settings."
+for category in "Search &amp; home" "Privacy &amp; security" "Website behavior" "About"; do
+  grep -Fq "$category" "$OUT/settings-screen.xml" || {
+    echo "Settings landing page is missing category: $category"
+    exit 1
+  }
+done
+if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/settings-screen.xml"; then
+  echo "Settings landing page should show categories, not every control at once."
   exit 1
 fi
+tap_node "$OUT/settings-screen.xml" text "Search & home"
+wait_for_ui_text "Search engine" "settings-search-subpage"
+dump_ui "/data/local/tmp/mila-settings-search.xml" "$OUT/settings-search.xml"
+grep -Fq 'Search engine' "$OUT/settings-search.xml"
+tap_node "$OUT/settings-search.xml" desc "Back"
+wait_for_ui_text "Privacy &amp; security" "settings-privacy-root"
+dump_ui "/data/local/tmp/mila-settings-privacy-root.xml" "$OUT/settings-privacy-root.xml"
+tap_node "$OUT/settings-privacy-root.xml" text "Privacy & security"
+wait_for_ui_text "Safe Browsing" "settings-privacy-subpage"
+dump_ui "/data/local/tmp/mila-settings-privacy.xml" "$OUT/settings-privacy.xml"
+grep -Fq 'Safe Browsing' "$OUT/settings-privacy.xml"
+grep -Fq 'Third-party cookies' "$OUT/settings-privacy.xml"
 press_system_back
 wait_for_ui_text "Search or enter address" "home-after-settings"
 
