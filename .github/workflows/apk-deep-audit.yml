@@ -5,9 +5,13 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/apk-deep-audit.yml"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle.properties"
       - "app/src/main/**"
       - "tools/browser-fixtures/**"
       - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/gradle-with-plugin-resolution-retry.sh"
   workflow_dispatch:
 
 permissions:
