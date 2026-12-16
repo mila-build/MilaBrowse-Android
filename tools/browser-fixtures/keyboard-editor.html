@@ -42,6 +42,15 @@
       const initialDocumentViewportHeight = documentViewportHeight();
       const closeTolerance = 48;
       let inputAccepted = false;
+      // Keep the rich composer inside the initial WebView viewport across
+      // provider versions before the native test queries accessibility.
+      window.addEventListener("load", () => {
+        window.setTimeout(() => {
+          composer.scrollIntoView({ block: "center", behavior: "instant" });
+          probe.textContent = "COMPOSER_READY_FOR_INPUT";
+          checkVisibility();
+        }, 300);
+      });
       let keyboardObserved = false;
       let returnedToBaselineAt = null;
       let closedViewportHeight = null;
