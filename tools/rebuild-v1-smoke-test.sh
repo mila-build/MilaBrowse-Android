@@ -1002,6 +1002,13 @@ if [[ "$application_visible" != true ]]; then
   exit 1
 fi
 
+# More Tools overlays the Profiles sheet. Return through both internal states so
+# the toolbar is visible again before the next helper taps its Tabs control.
+press_system_back
+wait_for_ui_text "Edit profile" "navigation-overflow-returned-to-profiles"
+press_system_back
+wait_for_ui_text "Mila Browser Render Check" "navigation-overflow-returned-to-browser"
+
 echo "Verify current-page bookmarking uses the active profile store"
 open_more_menu "bookmark-current-page"
 tap_node "$OUT/bookmark-current-page-more.xml" desc "Bookmark page"
