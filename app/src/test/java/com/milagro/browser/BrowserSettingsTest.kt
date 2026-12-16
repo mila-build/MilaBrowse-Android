@@ -61,8 +61,8 @@ class BrowserSettingsTest {
         assertEquals(140, normalizeTabCardHeightDp(80))
         assertEquals(220, normalizeTabCardHeightDp(220))
         assertEquals(260, normalizeTabCardHeightDp(400))
-        assertEquals(88, normalizeTabPreviewImageHeightDp(200, 140))
-        assertEquals(208, normalizeTabPreviewImageHeightDp(300, 260))
+        assertEquals(92, normalizeTabPreviewImageHeightDp(200, 140))
+        assertEquals(212, normalizeTabPreviewImageHeightDp(300, 260))
         assertEquals(72, normalizeTabPreviewImageHeightDp(20, 140))
     }
 
