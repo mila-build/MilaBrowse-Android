@@ -953,6 +953,22 @@ if [[ "$search_page_rendered" != true ]]; then
   exit 1
 fi
 
+# Verify a real browser history round trip: document navigation, Back to the SPA
+# replaceState URL, then Forward to the document. Presence of menu items alone is
+# not sufficient to accept the navigation implementation.
+dump_ui "/data/local/tmp/mila-history-link-ready.xml" "$OUT/history-link-ready.xml"
+tap_node "$OUT/history-link-ready.xml" text "Open navigation test target"
+wait_for_ui_text "TAB_STATE_" "history-target-loaded"
+wait_for_saved_url "tab-live-target.html" "history-target-url"
+open_more_menu "history-roundtrip-back"
+tap_node "$OUT/history-roundtrip-back-more.xml" text "Back"
+wait_for_saved_url "spa-route-from-replacestate" "history-back-url"
+wait_for_ui_text "Mila Browser Render Check" "history-back-title"
+open_more_menu "history-roundtrip-forward"
+tap_node "$OUT/history-roundtrip-forward-more.xml" text "Forward"
+wait_for_ui_text "TAB_STATE_" "history-forward-target"
+wait_for_saved_url "tab-live-target.html" "history-forward-url"
+
 # The New Tab search field is replaced by the page address editor during
 # navigation. Measure its first editor/IME binding separately from a genuinely
 # warm re-open. Gboard may need to attach a fresh InputConnection on that first
