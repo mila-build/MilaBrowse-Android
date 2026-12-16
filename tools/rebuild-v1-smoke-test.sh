@@ -517,6 +517,70 @@ read_browser_prefs() {
   adb shell run-as com.milagro.browser cat shared_prefs/mila_browser_v1.xml 2>/dev/null | tr -d '\r'
 }
 
+drag_slider_fraction() {
+  local xml="$1" description="$2" fraction="$3"
+  local coords start_x center_y end_x
+  coords="$(python3 - "$xml" "$description" "$fraction" <<'PY'
+import sys, re, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+description = sys.argv[2]
+fraction = float(sys.argv[3])
+for node in root.iter("node"):
+    if node.attrib.get("content-desc") != description:
+        continue
+    bounds = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+    if len(bounds) != 4:
+        continue
+    left, top, right, bottom = bounds
+    width, height = right-left, bottom-top
+    if width < 40 or height < 12 or not 0.2 <= fraction <= 0.9:
+        raise SystemExit(f"Invalid slider geometry for {description}: {bounds}")
+    # Begin at the thumb's left-side range and drag to the requested fraction.
+    start_x = left + round(width * 0.18)
+    end_x = left + round(width * fraction)
+    center_y = top + height // 2
+    print(start_x, center_y, end_x)
+    raise SystemExit(0)
+raise SystemExit("Slider not found: " + description)
+PY
+)"
+  read -r start_x center_y end_x <<< "$coords"
+  adb shell input swipe "$start_x" "$center_y" "$end_x" "$center_y" 450
+  sleep 1
+}
+
+assert_profile_dp_range() {
+  local field="$1" minimum="$2" maximum="$3" profile_name="$4" label="$5"
+  local preferences_file="$OUT/$label-preferences.xml"
+  for attempt in $(seq 1 15); do
+    read_browser_prefs > "$preferences_file"
+    if python3 - "$preferences_file" "$field" "$minimum" "$maximum" "$profile_name" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+path, key, minimum, maximum, profile_name = sys.argv[1:]
+root = ET.parse(path).getroot()
+node = next((item for item in root.findall("string")
+             if item.attrib.get("name") == "profiles"), None)
+profiles = json.loads(node.text or "[]") if node is not None else []
+profile = next((item for item in profiles
+                if item.get("name") == profile_name), None)
+if profile is None:
+    raise SystemExit(f"Profile not found while checking {key}: {profile_name}")
+value = int(profile.get(key, 0))
+low, high = int(minimum), int(maximum)
+if not low <= value <= high:
+    raise SystemExit(f"{profile_name}.{key}={value}, expected {low}..{high}")
+print(f"{profile_name}.{key}={value}dp")
+PY
+    then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Profile dimension did not persist in the expected range: $profile_name.$field"
+  cat "$preferences_file"
+  return 1
+}
+
 wait_for_saved_url() {
   local needle="$1" label="$2" state=""
   for attempt in $(seq 1 30); do
@@ -1576,6 +1640,14 @@ if [[ "$reload_hidden" != true ]]; then
   echo "Refresh visibility preference was not saved to the selected profile."
   exit 1
 fi
+
+# Exercise the per-profile DP sizing sliders, not only the preset dropdowns.
+dump_ui "/data/local/tmp/mila-toolbar-dp-controls.xml" "$OUT/toolbar-dp-controls.xml"
+drag_slider_fraction "$OUT/toolbar-dp-controls.xml" "Toolbar height slider" 0.74
+dump_ui "/data/local/tmp/mila-toolbar-dp-after-height.xml" "$OUT/toolbar-dp-after-height.xml"
+drag_slider_fraction "$OUT/toolbar-dp-after-height.xml" "Address field height slider" 0.78
+assert_profile_dp_range "toolbarHeightDp" 66 78 "Personal" "toolbar-height-custom"
+assert_profile_dp_range "addressPillHeightDp" 46 56 "Personal" "address-pill-height-custom"
 tap_node "$OUT/toolbar-gradient-choice.xml" text "Restore toolbar defaults"
 toolbar_defaults_restored=false
 for attempt in $(seq 1 15); do
@@ -1594,6 +1666,8 @@ if [[ "$toolbar_defaults_restored" != true ]]; then
   echo "Restore toolbar defaults did not reset the selected profile's size, gradient and visibility controls."
   exit 1
 fi
+assert_profile_dp_range "toolbarHeightDp" 0 0 "Personal" "toolbar-height-reset"
+assert_profile_dp_range "addressPillHeightDp" 0 0 "Personal" "address-pill-height-reset"
 
 # Profile tab card sizing is persisted separately from global browser layout settings.
 tap_node "$OUT/toolbar-gradient-choice.xml" desc "Back"
@@ -1630,6 +1704,16 @@ wait_for_ui_text "Tab previews" "customizations-tabs"
 dump_ui "/data/local/tmp/mila-customizations-tabs.xml" "$OUT/customizations-tabs.xml"
 grep -Fq "Tab previews" "$OUT/customizations-tabs.xml"
 grep -Fq "Confirm closing tabs" "$OUT/customizations-tabs.xml"
+
+# Drag both independent tab-layout dimensions and verify they are profile-owned.
+drag_slider_fraction "$OUT/customizations-tabs.xml" "Tab card height slider" 0.76
+dump_ui "/data/local/tmp/mila-tabs-dp-after-card.xml" "$OUT/tabs-dp-after-card.xml"
+drag_slider_fraction "$OUT/tabs-dp-after-card.xml" "Tab image height slider" 0.84
+assert_profile_dp_range "tabCardHeightDp" 220 246 "Personal" "tab-card-height-custom"
+assert_profile_dp_range "tabPreviewImageHeightDp" 150 180 "Personal" "tab-image-height-custom"
+tap_node "$OUT/tabs-dp-after-card.xml" text "Restore tab preview defaults"
+assert_profile_dp_range "tabCardHeightDp" 0 0 "Personal" "tab-card-height-reset"
+assert_profile_dp_range "tabPreviewImageHeightDp" 0 0 "Personal" "tab-image-height-reset"
 tap_node "$OUT/customizations-tabs.xml" desc "Back"
 wait_for_ui_text "Appearance" "customizations-appearance-root"
 dump_ui "/data/local/tmp/mila-customizations-appearance-root.xml" "$OUT/customizations-appearance-root.xml"
