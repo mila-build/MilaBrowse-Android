@@ -281,10 +281,11 @@ capture_keyboard_response() {
   fi
   echo "$label: waiting for Android to report its IME window."
   if ! wait_for_keyboard_visible 6500; then
-    echo "$label: Android did not report a visible IME window."
-    KEYBOARD_RESPONSE_FAILED=true
+    echo "$label: IME visibility flag was not reported; continuing to inspect recorded pixels."
   fi
-  sleep 0.45
+  # The IME visibility flag can become true before Gboard has painted its toolbar
+  # and keys. Keep recording after that flag instead of ending at the first inset.
+  sleep 2.0
   recorder_pid="$(adb shell cat "$remote_pid" 2>/dev/null | tr -d '\r' || true)"
   if [[ "$recorder_pid" =~ ^[0-9]+$ ]]; then
     adb shell "kill -2 '$recorder_pid' >/dev/null 2>&1 || true" >/dev/null 2>&1 || true
@@ -1303,8 +1304,10 @@ wait_for_ui_text "COMPOSER_READY_FOR_INPUT" "web-composer-ready"
 dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
 if grep -Fq 'content-desc="Message composer"' "$OUT/keyboard-editor.xml"; then
   composer_center="$(find_center "$OUT/keyboard-editor.xml" desc "Message composer")"
-elif grep -Fq 'class="android.widget.EditText"' "$OUT/keyboard-editor.xml"; then
-  composer_center="$(find_center "$OUT/keyboard-editor.xml" class "android.widget.EditText")"
+elif grep -Fq 'resource-id="composer"' "$OUT/keyboard-editor.xml"; then
+  # There is also an address-bar EditText above the WebView. Select the fixture's
+  # exact resource ID instead of the first android.widget.EditText in the tree.
+  composer_center="$(find_center "$OUT/keyboard-editor.xml" id "composer")"
 else
   echo "The visible rich composer is missing from the WebView accessibility hierarchy."
   cat "$OUT/keyboard-editor.xml"
