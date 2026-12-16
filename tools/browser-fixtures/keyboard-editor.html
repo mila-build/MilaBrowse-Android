@@ -23,6 +23,7 @@
       <div id="composer" contenteditable="true" role="textbox" aria-label="Message composer"
            aria-multiline="true" tabindex="0" data-placeholder="Type a message"></div>
       <div id="status" aria-live="polite"></div>
+      <div id="ready" aria-live="polite"></div>
       <div id="probe">Visual viewport and input-focus test</div>
     </section>
   </main>
@@ -30,6 +31,7 @@
     (() => {
       const composer = document.getElementById("composer");
       const status = document.getElementById("status");
+      const ready = document.getElementById("ready");
       const probe = document.getElementById("probe");
 
       const viewportHeight = () => Math.round(
@@ -47,7 +49,7 @@
       window.addEventListener("load", () => {
         window.setTimeout(() => {
           composer.scrollIntoView({ block: "center", behavior: "instant" });
-          probe.textContent = "COMPOSER_READY_FOR_INPUT";
+          ready.textContent = "COMPOSER_READY_FOR_INPUT";
           checkVisibility();
         }, 300);
       });
