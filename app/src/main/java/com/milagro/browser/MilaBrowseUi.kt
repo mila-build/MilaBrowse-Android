@@ -928,8 +928,8 @@ private fun TabPreviewCard(
 }
 
 @Composable
-private fun AddTabCard(previewSize: String, onClick: () -> Unit) {
-    val cardHeight = when (previewSize) { "Spacious" -> 204.dp; "Comfortable" -> 180.dp; else -> 154.dp }
+private fun AddTabCard(cardHeightDp: Int, onClick: () -> Unit) {
+    val cardHeight = normalizeTabCardHeightDp(cardHeightDp).dp
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().height(cardHeight),
@@ -1867,7 +1867,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                 )
             }
             item(key = "new-tab") {
-                AddTabCard(previewSize = controller.activeTabPreviewSize, onClick = {
+                AddTabCard(cardHeightDp = controller.activeTabCardHeightDp, onClick = {
                     controller.sheet = MilaSheet.NONE
                     controller.createTab(profileId = controller.activeProfileId)
                 })
