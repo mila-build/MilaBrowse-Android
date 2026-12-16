@@ -203,11 +203,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         if (controller.privateMode) globalPaletteAccent
         else milaPalettes[controller.activePaletteIndex.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
     )
-    val accentSoftening = when (controller.accentStrength) {
-        "Soft" -> 0.22f
-        "Medium" -> 0.10f
-        else -> 0f
-    }
+    val accentSoftening = accentStrengthSoftening(controller.accentStrength)
     val accent = softenAccent(baseAccent, accentSoftening)
     val dynamicLightBackground = if (controller.dynamicPalette) blendColor(MilaBackground, accent, 0.065f) else MilaBackground
     val dynamicLightSurface = if (controller.dynamicPalette) blendColor(MilaSurface, accent, 0.045f) else MilaSurface
@@ -1232,7 +1228,7 @@ private fun CustomizationsScreen(controller: BrowserController) {
                     )
                     SettingChoice("Accent strength",
                         controller.accentStrength,
-                        listOf("Soft", "Medium", "Strong")
+                        accentStrengthOptions
                     ) { controller.updateAccentStrength(it) }
                 }
                 "Toolbar" -> {
