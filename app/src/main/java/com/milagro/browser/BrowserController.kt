@@ -917,7 +917,8 @@ class BrowserController(
         }
         when (screen) {
             MilaScreen.SCRIPTS, MilaScreen.SETTINGS, MilaScreen.CUSTOMIZATIONS,
-            MilaScreen.BOOKMARKS, MilaScreen.HISTORY, MilaScreen.DOWNLOADS -> {
+            MilaScreen.BOOKMARKS, MilaScreen.HISTORY, MilaScreen.DOWNLOADS,
+            MilaScreen.SITE_PERMISSIONS -> {
                 screen = MilaScreen.BROWSER
                 return true
             }
