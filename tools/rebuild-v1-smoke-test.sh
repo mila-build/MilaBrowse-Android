@@ -307,13 +307,13 @@ capture_keyboard_response() {
     return 0
   fi
 
-  # screenrecord's first encoded frame starts shortly after the device-side
-  # start marker. Correct for one 30fps frame; extracted frames have a 33ms
-  # cadence, so this is measured at frame-level precision.
+  # The first encoded screenrecord frame is timestamp zero. Keep the tap
+  # offset unshifted; ffmpeg extracts at 60fps for approximately 16.7ms
+  # measurement granularity (the device refresh rate may limit the real cadence).
   tap_offset_ms="$(python3 - "$capture_start" "$tap_uptime" <<'PY'
 import sys
 start, tap = map(float, sys.argv[1:])
-print(round((tap - start) * 1000 - 33.3, 1))
+print(round((tap - start) * 1000, 1))
 PY
 )"
   echo "$capture_start $tap_uptime $tap_offset_ms" > "$OUT/keyboard-${label}-timestamps.txt"
@@ -322,6 +322,7 @@ PY
       --baseline "$baseline" \
       --tap-offset-ms "$tap_offset_ms" \
       --label "$label" \
+      --fps 60 \
       --max-ms 100; then
     KEYBOARD_RESPONSE_FAILED=true
   fi
