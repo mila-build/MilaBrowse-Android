@@ -99,7 +99,10 @@ class BrowserActivity : ComponentActivity() {
 
 
     override fun onDestroy() {
-        if (isFinishing) controller?.dispose()
+        // A destroyed Activity will not hand its controller to the replacement
+        // instance. Dispose on every teardown, including system-driven recreation,
+        // so old WebViews cannot remain attached to a dead Activity.
+        controller?.dispose()
         controller = null
         super.onDestroy()
     }
@@ -310,7 +313,7 @@ class PrivateBrowserActivity : ComponentActivity() {
 
     override fun onDestroy() {
         privateStartupHandler.removeCallbacks(privateStartupTimeout)
-        if (isFinishing) controller?.dispose()
+        controller?.dispose()
         controller = null
         super.onDestroy()
     }
