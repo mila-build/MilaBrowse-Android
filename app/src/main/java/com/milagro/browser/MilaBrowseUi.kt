@@ -99,6 +99,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -513,7 +514,11 @@ private fun AddressToolbar(controller: BrowserController) {
         }
     }
 
-    val compactToolbar = controller.activeToolbarDensity == "Compact"
+    val toolbarHeightDp = maxOf(
+        controller.activeToolbarHeightDp,
+        controller.activeAddressPillHeightDp + 8
+    )
+    val addressPillHeightDp = controller.activeAddressPillHeightDp
     val gradient = milaGradients[controller.activeToolbarGradientIndex]
     val gradientBrush = Brush.horizontalGradient(
         listOf(Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()))
@@ -529,7 +534,7 @@ private fun AddressToolbar(controller: BrowserController) {
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth()
-                    .height(if (compactToolbar) 48.dp else 56.dp)
+                    .height(toolbarHeightDp.dp)
                     .padding(start = 7.dp, end = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -539,7 +544,7 @@ private fun AddressToolbar(controller: BrowserController) {
                 }
 
                 Surface(
-                    modifier = Modifier.weight(1f).height(40.dp)
+                    modifier = Modifier.weight(1f).height(addressPillHeightDp.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .clickable(enabled = !editingAddress) {
                             addressFocusStartedAtMs = android.os.SystemClock.elapsedRealtime()
@@ -813,6 +818,8 @@ private fun TabPreviewCard(
     tab: BrowserTab,
     showPreview: Boolean,
     previewSize: String,
+    cardHeightDp: Int,
+    previewImageHeightDp: Int,
     onClick: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -823,8 +830,9 @@ private fun TabPreviewCard(
             }
         } else null
     }
-    val cardHeight = when (previewSize) { "Spacious" -> 204.dp; "Comfortable" -> 180.dp; else -> 154.dp }
-    val imageHeight = when (previewSize) { "Spacious" -> 150.dp; "Comfortable" -> 126.dp; else -> 104.dp }
+    val normalizedCardHeightDp = normalizeTabCardHeightDp(cardHeightDp)
+    val cardHeight = normalizedCardHeightDp.dp
+    val imageHeight = normalizeTabPreviewImageHeightDp(previewImageHeightDp, normalizedCardHeightDp).dp
     val contentPadding = if (previewSize == "Compact") 9.dp else 13.dp
     Card(
         onClick = onClick, modifier = Modifier.fillMaxWidth().height(cardHeight),
@@ -1241,6 +1249,18 @@ private fun CustomizationsScreen(controller: BrowserController) {
                         controller.activeToolbarDensity,
                         listOf("Compact", "Comfortable")
                     ) { controller.updateToolbarDensity(it) }
+                    SettingSlider(
+                        "Toolbar height",
+                        controller.activeToolbarHeightDp,
+                        48..80,
+                        controller::updateToolbarHeightDp
+                    )
+                    SettingSlider(
+                        "Address field height",
+                        controller.activeAddressPillHeightDp,
+                        36..56,
+                        controller::updateAddressPillHeightDp
+                    )
                     SettingSwitch("Back button in tools", null, controller.activeToolbarShowBack, onChange = controller::updateToolbarShowBack)
                     SettingSwitch("Page identity icon", null, controller.activeToolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon)
                     SettingSwitch("Refresh button", null, controller.activeToolbarShowReload, onChange = controller::updateToolbarShowReload)
@@ -1271,6 +1291,18 @@ private fun CustomizationsScreen(controller: BrowserController) {
                     SectionTitle("Browser layout")
                     SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
                     SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
+                    SettingSlider(
+                        "Tab card height",
+                        controller.activeTabCardHeightDp,
+                        140..260,
+                        controller::updateTabCardHeightDp
+                    )
+                    SettingSlider(
+                        "Tab image height",
+                        controller.activeTabPreviewImageHeightDp,
+                        72..208,
+                        controller::updateTabPreviewImageHeightDp
+                    )
                 }
                 "Profile appearance" -> {
                     SectionTitle("Current profile")
@@ -1828,6 +1860,8 @@ private fun ProfilesSheet(controller: BrowserController) {
                     tab = tab,
                     showPreview = controller.showTabPreviews,
                     previewSize = controller.activeTabPreviewSize,
+                    cardHeightDp = controller.activeTabCardHeightDp,
+                    previewImageHeightDp = controller.activeTabPreviewImageHeightDp,
                     onClick = { controller.selectTab(tab.id) },
                     onClose = { controller.requestCloseTab(tab.id) }
                 )
@@ -2015,6 +2049,39 @@ private fun SettingSwitch(
             if (!subtitle.isNullOrBlank()) Text(subtitle, color = MilaMuted, fontSize = 11.sp)
         }
         Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
+}
+
+@Composable
+private fun SettingSlider(
+    title: String,
+    current: Int,
+    range: IntRange,
+    onCommit: (Int) -> Unit
+) {
+    var pendingValue by remember(title, current) { mutableStateOf(current.toFloat()) }
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(15.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 14.dp, vertical = 9.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text("$current dp", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+        }
+        Slider(
+            value = pendingValue,
+            onValueChange = { pendingValue = it },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = (range.last - range.first - 1).coerceAtLeast(0),
+            onValueChangeFinished = {
+                val selected = pendingValue.toInt().coerceIn(range.first, range.last)
+                if (selected != current) onCommit(selected)
+            },
+            modifier = Modifier.fillMaxWidth()
+                .semantics { contentDescription = "$title slider" }
+        )
     }
 }
 
