@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -120,6 +121,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -423,13 +427,6 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             .padding(horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ProfileSwitcherButton(controller)
-            Spacer(Modifier.weight(1f))
-        }
         Spacer(Modifier.weight(0.6f))
         Image(
             painter = painterResource(id = R.drawable.mila_logo),
@@ -522,15 +519,17 @@ private fun AddressToolbar(controller: BrowserController) {
                         Modifier.fillMaxWidth().padding(start = 10.dp, end = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (controller.activeToolbarShowPageIcon) {
-                            Icon(
-                                if (tab.url.startsWith("https://")) Icons.Default.Lock else Icons.Default.Web,
-                                contentDescription = "Page identity",
-                                tint = Color(gradient.startColor.toInt()),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        if (editingAddress) {
+                        if (tab.url == "about:blank") {
+                        SearchEngineMark(controller.searchEngine)
+                    } else if (controller.activeToolbarShowPageIcon) {
+                        Icon(
+                            if (tab.url.startsWith("https://")) Icons.Default.Lock else Icons.Default.Web,
+                            contentDescription = "Page identity",
+                            tint = Color(gradient.startColor.toInt()),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    if (editingAddress) {
                             BasicTextField(
                                 state = queryState,
                                 modifier = Modifier.weight(1f)
@@ -558,9 +557,10 @@ private fun AddressToolbar(controller: BrowserController) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowForward, "Go", modifier = Modifier.size(17.dp))
                             }
                         } else {
-                            val title = tab.title.takeIf { it.isNotBlank() && it != tab.url }
-                                ?: Uri.parse(tab.url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
-                                ?: "Search or type URL"
+                            val title = if (tab.url == "about:blank") "Search or type URL" else
+                                tab.title.takeIf { it.isNotBlank() && it != tab.url }
+                                    ?: Uri.parse(tab.url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+                                    ?: "Search or type URL"
                             Text(
                                 title,
                                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -618,18 +618,36 @@ private fun AddressToolbar(controller: BrowserController) {
 }
 
 @Composable
-private fun ProfileSwitcherButton(controller: BrowserController, compact: Boolean = false) {
-    val accent = controller.activeProfile?.accent?.let { Color(it) }
-        ?: MaterialTheme.colorScheme.primary
-    IconButton(
-        onClick = controller::openProfiles,
-        modifier = Modifier.size(if (compact) 34.dp else 48.dp)
-    ) {
-        Icon(
-            if (controller.privateMode) Icons.Default.VisibilityOff else Icons.Default.Person,
-            contentDescription = "Profiles",
-            tint = if (controller.privateMode) MaterialTheme.colorScheme.primary else accent
-        )
+private fun SearchEngineMark(engine: String) {
+    if (engine.equals("Google", ignoreCase = true)) {
+        Canvas(Modifier.size(24.dp)) {
+            val strokeWidth = size.minDimension * 0.19f
+            val inset = strokeWidth / 2f
+            val diameter = size.minDimension - strokeWidth
+            val topLeft = Offset(inset, inset)
+            val arcSize = Size(diameter, diameter)
+            val arcStroke = Stroke(width = strokeWidth)
+            // A compact four-colour Google-style G mark sized for the toolbar.
+            drawArc(Color(0xFFEA4335), 270f, 82f, false, topLeft, arcSize, style = arcStroke)
+            drawArc(Color(0xFFFBBC05), 0f, 82f, false, topLeft, arcSize, style = arcStroke)
+            drawArc(Color(0xFF34A853), 90f, 82f, false, topLeft, arcSize, style = arcStroke)
+            drawArc(Color(0xFF4285F4), 180f, 82f, false, topLeft, arcSize, style = arcStroke)
+            drawLine(
+                color = Color(0xFF4285F4),
+                start = Offset(size.width * 0.50f, size.height * 0.50f),
+                end = Offset(size.width * 0.96f, size.height * 0.50f),
+                strokeWidth = strokeWidth
+            )
+        }
+    } else {
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            Text(
+                engine.take(1).uppercase(),
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 
