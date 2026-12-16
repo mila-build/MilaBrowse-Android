@@ -266,6 +266,8 @@ capture_keyboard_response() {
   # the monotonic tap marker immediately before Android receives the pointer.
   adb shell screencap -p "/sdcard/mila-keyboard-${label}-before.png"
   adb pull "/sdcard/mila-keyboard-${label}-before.png" "$baseline" >/dev/null
+  adb shell dumpsys SurfaceFlinger --list > "$OUT/surface-layers-${label}-before.txt" 2>&1 || true
+  adb shell dumpsys window windows > "$OUT/input-method-windows-${label}-before.txt" 2>&1 || true
   adb shell "rm -f '$remote_video' '$remote_pid'; screenrecord --time-limit 5 --bit-rate 8000000 '$remote_video' >/dev/null 2>&1 & echo \$! > '$remote_pid'" >/dev/null
   remote_size=0
   # Wait until screenrecord has actually written its first frame(s). Starting
@@ -300,6 +302,12 @@ capture_keyboard_response() {
   if ! wait_for_keyboard_visible 6500; then
     echo "$label: IME visibility flag was not reported; continuing to inspect recorded pixels."
   fi
+  adb shell dumpsys SurfaceFlinger --list > "$OUT/surface-layers-${label}-after.txt" 2>&1 || true
+  adb shell dumpsys window windows > "$OUT/input-method-windows-${label}-after.txt" 2>&1 || true
+  {
+    echo "=== candidate IME surface layers ==="
+    grep -Ei 'input.?method|gboard|com.google.android.inputmethod|latin' "$OUT/surface-layers-${label}-after.txt" || true
+  } > "$OUT/input-method-surface-candidates-${label}.txt"
   # The IME visibility flag can become true before Gboard has painted its toolbar
   # and keys. Keep recording after that flag instead of ending at the first inset.
   sleep 2.0
@@ -324,6 +332,16 @@ capture_keyboard_response() {
     KEYBOARD_RESPONSE_FAILED=true
     return 0
   fi
+
+  # Preserve SurfaceFlinger presentation timestamps for likely IME layers.
+  # These are diagnostics for comparing the video sampler with compositor frames.
+  while IFS= read -r layer; do
+    [[ -n "$layer" ]] || continue
+    {
+      echo "=== $layer ==="
+      adb shell dumpsys SurfaceFlinger --latency "$layer" 2>&1 || true
+    } >> "$OUT/surface-flinger-ime-latency-${label}.txt"
+  done < "$OUT/input-method-surface-candidates-${label}.txt"
 
   # RECORDING_READY is sampled as soon as the encoder has written its first
   # frame data. The first encoded frame precedes that marker by roughly one
