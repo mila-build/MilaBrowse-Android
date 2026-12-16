@@ -1221,6 +1221,9 @@ class BrowserController(
 
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                 if (url.isBlank()) return
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    Log.d("MilaBrowseWebView", "HISTORY_UPDATE tab=$tabId url=$url reload=$isReload back=${view.canGoBack()} forward=${view.canGoForward()}")
+                }
                 val currentTitle = view.title?.takeIf { it.isNotBlank() && it != url }
                     ?: fallbackPageTitle(url)
                 // Single-page apps can change the current URL without loading a new
