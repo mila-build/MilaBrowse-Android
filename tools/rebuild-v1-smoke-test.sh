@@ -528,7 +528,7 @@ fraction = float(sys.argv[3])
 for node in root.iter("node"):
     if node.attrib.get("content-desc") != description:
         continue
-    bounds = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+    bounds = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
     if len(bounds) != 4:
         continue
     left, top, right, bottom = bounds
