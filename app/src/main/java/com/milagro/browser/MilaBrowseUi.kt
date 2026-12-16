@@ -292,6 +292,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                             MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
                             MilaScreen.HISTORY -> HistoryScreen(controller)
                             MilaScreen.DOWNLOADS -> DownloadsScreen(controller)
+                            MilaScreen.SITE_PERMISSIONS -> SitePermissionsScreen(controller)
                         }
                     }
                 }
@@ -1034,7 +1035,13 @@ private fun SettingsScreen(controller: BrowserController) {
                     SectionTitle("Privacy and security")
                     SettingSwitch("Safe Browsing", null, controller.safeBrowsingEnabled, onChange = controller::updateSafeBrowsingEnabled)
                     SettingSwitch("Third-party cookies", null, controller.thirdPartyCookiesEnabled, onChange = controller::updateThirdPartyCookiesEnabled)
+                    SettingAction(
+                        "Site permissions",
+                        "Camera, microphone and location remembered for this profile",
+                        Icons.Default.Security
+                    ) { category = "Site permissions" }
                 }
+                "Site permissions" -> SitePermissionsContent(controller)
                 "Website behavior" -> {
                     SectionTitle("Website content")
                     SettingSwitch("JavaScript", null, controller.websiteJavaScriptEnabled, onChange = controller::updateWebsiteJavaScriptEnabled)
@@ -1401,7 +1408,8 @@ private fun HistoryScreen(controller: BrowserController) {
 @Composable
 private fun DownloadsScreen(controller: BrowserController) {
     val downloads = controller.downloadsForApp()
-    val scopeLabel = if (controller.privateMode) "Private session only" else "Shared across all profiles"
+    val scopeLabel = if (controller.privateMode) "Private session only"
+        else "This profile: ${controller.activeProfile?.name ?: "Personal"}"
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader("Downloads", scopeLabel) { controller.navigateToScreen(MilaScreen.BROWSER) }
         if (downloads.isEmpty()) {
@@ -1419,6 +1427,41 @@ private fun DownloadsScreen(controller: BrowserController) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SitePermissionsContent(controller: BrowserController) {
+    val permissions = controller.sitePermissionsForCurrentProfile()
+    if (permissions.isEmpty()) {
+        EmptyState(
+            "No site permissions",
+            "Camera, microphone and location choices for this profile will appear here.",
+            Icons.Default.Security
+        )
+    } else {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(permissions, key = { it.id }) { item ->
+                PageListRow(
+                    item.origin,
+                    "${item.permission} · ${if (item.allowed) "Allowed" else "Blocked"}",
+                    Icons.Default.Security,
+                    onClick = {},
+                    onDelete = { controller.removeSitePermission(item.id) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SitePermissionsScreen(controller: BrowserController) {
+    val profileName = controller.activeProfile?.name ?: "Personal"
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        ScreenHeader("Site permissions", "Saved for $profileName") {
+            controller.navigateToScreen(MilaScreen.BROWSER)
+        }
+        SitePermissionsContent(controller)
     }
 }
 
@@ -1485,6 +1528,12 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                 }
             }
             if (!controller.privateMode) {
+                item(key = "tool-site-permissions") {
+                    ToolIconAction("Site permissions", Icons.Default.Security) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.openSitePermissions()
+                    }
+                }
                 item(key = "tool-bookmark-page") {
                     ToolIconAction("Bookmark page", Icons.Default.Bookmark) {
                         controller.sheet = MilaSheet.NONE
