@@ -874,7 +874,18 @@ wait_for_ui_text "Safe Browsing" "settings-privacy-subpage"
 dump_ui "/data/local/tmp/mila-settings-privacy.xml" "$OUT/settings-privacy.xml"
 grep -Fq 'Safe Browsing' "$OUT/settings-privacy.xml"
 grep -Fq 'Third-party cookies' "$OUT/settings-privacy.xml"
+grep -Fq 'Site permissions' "$OUT/settings-privacy.xml"
+tap_node "$OUT/settings-privacy.xml" text "Site permissions"
+wait_for_ui_text "No site permissions" "settings-site-permissions-subpage"
+dump_ui "/data/local/tmp/mila-settings-site-permissions.xml" "$OUT/settings-site-permissions.xml"
+grep -Fq 'Saved for Personal' "$OUT/settings-site-permissions.xml" || {
+  echo "Site permission management does not identify the active profile."
+  exit 1
+}
+tap_node "$OUT/settings-site-permissions.xml" desc "Back"
+wait_for_ui_text "Safe Browsing" "settings-privacy-returned"
 press_system_back
+wait_for_ui_text "Search &amp; home" "settings-root-after-privacy"
 press_system_back
 wait_for_ui_text "Search or enter address" "home-after-settings"
 
