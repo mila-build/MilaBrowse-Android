@@ -2,7 +2,7 @@ name: Mila Browse clean source rebuild and emulator tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, rebuild/dec-2026-browser-foundation, rebuild/dec-2026-keyboard-response]
     paths:
       - "app/**"
       - "settings.gradle.kts"
