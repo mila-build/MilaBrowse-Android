@@ -470,7 +470,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
 private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
-    val queryState = rememberTextFieldState(initialText = tab.url)
+    val queryState = rememberTextFieldState(initialText = tab.url.takeUnless { it == "about:blank" }.orEmpty())
     val addressFocusRequester = remember { FocusRequester() }
     val submitAddress = {
         val input = queryState.text.toString()
@@ -511,7 +511,7 @@ private fun AddressToolbar(controller: BrowserController) {
                     modifier = Modifier.weight(1f).height(40.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .clickable(enabled = !editingAddress) {
-                            queryState.setTextAndPlaceCursorAtEnd(tab.url)
+                            queryState.setTextAndPlaceCursorAtEnd(tab.url.takeUnless { it == "about:blank" }.orEmpty())
                             editingAddress = true
                         }
                         .semantics { contentDescription = "Address bar" },
