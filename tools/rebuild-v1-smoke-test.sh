@@ -412,7 +412,6 @@ PY
       --baseline "$baseline" \
       --tap-offset-ms "$tap_offset_ms" \
       --label "$label" \
-      --fps 60 \
       --max-ms 100; then
     KEYBOARD_RESPONSE_FAILED=true
   fi
