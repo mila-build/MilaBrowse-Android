@@ -568,9 +568,9 @@ class BrowserController(
         val id = UUID.randomUUID().toString()
         profiles.add(BrowserProfile(
             id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, "mila_profile_" + id,
-            tabPreviewSize = tabPreviewSize,
-            toolbarDensity = toolbarDensity,
-            toolbarGradientIndex = toolbarGradientIndex
+            tabPreviewSize = activeTabPreviewSize,
+            toolbarDensity = activeToolbarDensity,
+            toolbarGradientIndex = activeToolbarGradientIndex
         ))
         persistProfiles()
         switchProfile(id)
@@ -2334,27 +2334,29 @@ class BrowserController(
     }
     fun updateSearchEngine(value: String) { searchEngine = value; persistSetting("searchEngine", value) }
     fun updateToolbarDensity(value: String) {
-        toolbarDensity = value
-        persistSetting("toolbarDensity", value)
-        if (!privateMode) profiles.indexOfFirst { it.id == activeProfileId }.takeIf { it >= 0 }?.let { index ->
-            profiles[index] = profiles[index].copy(toolbarDensity = value)
+        val normalized = value.takeIf { it in setOf("Compact", "Comfortable") } ?: "Compact"
+        if (privateMode) { toolbarDensity = normalized; return }
+        val index = profiles.indexOfFirst { it.id == activeProfileId }
+        if (index >= 0) {
+            profiles[index] = profiles[index].copy(toolbarDensity = normalized)
             persistProfiles()
         }
     }
     fun updateTabPreviewSize(value: String) {
         val normalized = value.takeIf { it in setOf("Compact", "Comfortable", "Spacious") } ?: "Compact"
-        tabPreviewSize = normalized
-        persistSetting("tabPreviewSize", normalized)
-        if (!privateMode) profiles.indexOfFirst { it.id == activeProfileId }.takeIf { it >= 0 }?.let { index ->
+        if (privateMode) { tabPreviewSize = normalized; return }
+        val index = profiles.indexOfFirst { it.id == activeProfileId }
+        if (index >= 0) {
             profiles[index] = profiles[index].copy(tabPreviewSize = normalized)
             persistProfiles()
         }
     }
     fun setToolbarGradient(value: Int) {
-        toolbarGradientIndex = value.coerceIn(0, milaGradients.lastIndex)
-        persistSetting("toolbarGradientIndex", toolbarGradientIndex)
-        if (!privateMode) profiles.indexOfFirst { it.id == activeProfileId }.takeIf { it >= 0 }?.let { index ->
-            profiles[index] = profiles[index].copy(toolbarGradientIndex = toolbarGradientIndex)
+        val normalized = value.coerceIn(0, milaGradients.lastIndex)
+        if (privateMode) { toolbarGradientIndex = normalized; return }
+        val index = profiles.indexOfFirst { it.id == activeProfileId }
+        if (index >= 0) {
+            profiles[index] = profiles[index].copy(toolbarGradientIndex = normalized)
             persistProfiles()
         }
     }
@@ -2368,6 +2370,13 @@ class BrowserController(
         toolbarShowPageIcon = true
         toolbarShowReload = true
         persistSetting("toolbarDensity", "Compact")
+        if (!privateMode) {
+            val index = profiles.indexOfFirst { it.id == activeProfileId }
+            if (index >= 0) {
+                profiles[index] = profiles[index].copy(toolbarDensity = "Compact")
+                persistProfiles()
+            }
+        }
         persistSetting("toolbarShowBack", true)
         persistSetting("toolbarShowPageIcon", true)
         persistSetting("toolbarShowReload", true)
