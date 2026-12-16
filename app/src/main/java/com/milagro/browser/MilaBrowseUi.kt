@@ -676,12 +676,13 @@ private fun ImeLatencyProbe(
     onKeyboardDismissed: () -> Unit = {}
 ) {
     val density = LocalDensity.current
+    val imeInsets = WindowInsets.ime
     LaunchedEffect(label, focused, focusStartedAtMs) {
         if (!focused) return@LaunchedEffect
         val startedAt = focusStartedAtMs.takeIf { it > 0L }
             ?: android.os.SystemClock.elapsedRealtime()
         val visibleInset = withTimeoutOrNull(8_000L) {
-            snapshotFlow { WindowInsets.ime.getBottom(density) }.first { it > 0 }
+            snapshotFlow { imeInsets.getBottom(density) }.first { it > 0 }
         }
         if (visibleInset == null) {
             android.util.Log.w("MilaBrowseKeyboard", "${label}_IME_VISIBLE_TIMEOUT")
@@ -694,7 +695,7 @@ private fun ImeLatencyProbe(
         )
         // Return the address bar to its non-editing appearance once the native IME
         // closes. This also allows an immediate, measurable keyboard re-open.
-        snapshotFlow { WindowInsets.ime.getBottom(density) }.first { it == 0 }
+        snapshotFlow { imeInsets.getBottom(density) }.first { it == 0 }
         onKeyboardDismissed()
     }
 }
