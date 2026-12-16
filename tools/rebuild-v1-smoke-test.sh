@@ -270,7 +270,7 @@ capture_keyboard_response() {
   adb shell dumpsys SurfaceFlinger --list > "$OUT/surface-layers-${label}-before.txt" 2>&1 || true
   adb shell dumpsys window windows > "$OUT/input-method-windows-${label}-before.txt" 2>&1 || true
 
-  adb shell "rm -rf '$frames_remote' '$frame_pid_remote'; mkdir -p '$frames_remote'; (i=0; while [ \\$i -lt 100 ]; do num=\\$(printf '%04d' \\$i); set -- \\$(cat /proc/uptime); before=\\$1; screencap -p '$frames_remote'/frame-\\$num.png >/dev/null 2>&1; set -- \\$(cat /proc/uptime); after=\\$1; echo \\"\\$i \\$before \\$after\\" >> '$frames_remote'/timestamps.tsv; i=\\$((i+1)); done) >/dev/null 2>&1 < /dev/null & echo \\$! > '$frame_pid_remote'" >/dev/null
+  adb shell "rm -rf '$frames_remote' '$frame_pid_remote'; mkdir -p '$frames_remote'; (i=0; while [ \$i -lt 100 ]; do num=\$(printf '%04d' \$i); set -- \$(cat /proc/uptime); before=\$1; screencap -p '$frames_remote'/frame-\$num.png >/dev/null 2>&1; set -- \$(cat /proc/uptime); after=\$1; echo \\"\$i \$before \$after\\" >> '$frames_remote'/timestamps.tsv; i=\$((i+1)); done) >/dev/null 2>&1 < /dev/null & echo \$! > '$frame_pid_remote'" >/dev/null
 
   # Wait for two real frames before sending the tap; starting the shell loop
   # alone does not prove that a screenshot has actually reached disk.
@@ -293,7 +293,7 @@ capture_keyboard_response() {
     return 0
   fi
 
-  tap_uptime="$(adb shell "set -- \\$(cat /proc/uptime); tap=\\$1; log -t MilaKeyboardCapture TAP_UPTIME=\\$tap; input tap '$x' '$y'; echo \\$tap" | tr -d '\\r' | tail -n 1)"
+  tap_uptime="$(adb shell "set -- \$(cat /proc/uptime); tap=\$1; log -t MilaKeyboardCapture TAP_UPTIME=\$tap; input tap '$x' '$y'; echo \$tap" | tr -d '\r' | tail -n 1)"
   if [[ ! "$tap_uptime" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
     echo "$label: could not record monotonic tap timestamp."
     KEYBOARD_RESPONSE_FAILED=true
@@ -309,7 +309,7 @@ capture_keyboard_response() {
   adb shell dumpsys SurfaceFlinger --list > "$OUT/surface-layers-${label}-after.txt" 2>&1 || true
   adb shell dumpsys window windows > "$OUT/input-method-windows-${label}-after.txt" 2>&1 || true
 
-  frame_pid="$(adb shell cat "$frame_pid_remote" 2>/dev/null | tr -d '\\r' || true)"
+  frame_pid="$(adb shell cat "$frame_pid_remote" 2>/dev/null | tr -d '\r' || true)"
   if [[ "$frame_pid" =~ ^[0-9]+$ ]]; then
     for attempt in $(seq 1 180); do
       if ! adb shell kill -0 "$frame_pid" >/dev/null 2>&1; then
@@ -331,13 +331,13 @@ capture_keyboard_response() {
     KEYBOARD_RESPONSE_FAILED=true
     return 0
   fi
-  echo "$capture_start $tap_uptime" > "$OUT/keyboard-${label}-timestamps.txt"
-  if ! python3 tools/measure-keyboard-response-frames.py \\
-      --frames-dir "$frames_local" \\
-      --timestamps "$frames_local/timestamps.tsv" \\
-      --baseline "$baseline" \\
-      --tap-uptime "$tap_uptime" \\
-      --label "$label" \\
+  echo "$tap_uptime" > "$OUT/keyboard-${label}-timestamps.txt"
+  if ! python3 tools/measure-keyboard-response-frames.py \
+      --frames-dir "$frames_local" \
+      --timestamps "$frames_local/timestamps.tsv" \
+      --baseline "$baseline" \
+      --tap-uptime "$tap_uptime" \
+      --label "$label" \
       --max-ms 100; then
     KEYBOARD_RESPONSE_FAILED=true
   fi
