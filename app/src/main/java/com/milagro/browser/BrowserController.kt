@@ -118,6 +118,8 @@ class BrowserController(
     var accentStrength by mutableStateOf("Strong")
     var paletteIndex by mutableStateOf(0)
     var toolbarDensity by mutableStateOf("Compact")
+    var tabPreviewSize by mutableStateOf("Compact")
+    var toolbarGradientIndex by mutableStateOf(0)
     var toolbarShowBack by mutableStateOf(true)
     var toolbarShowPageIcon by mutableStateOf(true)
     var toolbarShowReload by mutableStateOf(true)
@@ -172,6 +174,14 @@ class BrowserController(
         get() = if (privateMode) paletteIndex.coerceIn(0, milaPalettes.lastIndex)
         else activeProfile?.let { paletteIndexForAccent(it.accent, paletteIndex) }
             ?: paletteIndex.coerceIn(0, milaPalettes.lastIndex)
+
+    val activeToolbarDensity: String
+        get() = activeProfile?.toolbarDensity?.takeIf { it.isNotBlank() } ?: toolbarDensity
+    val activeTabPreviewSize: String
+        get() = activeProfile?.tabPreviewSize?.takeIf { it.isNotBlank() } ?: tabPreviewSize
+    val activeToolbarGradientIndex: Int
+        get() = (activeProfile?.toolbarGradientIndex?.takeIf { it >= 0 } ?: toolbarGradientIndex)
+            .coerceIn(0, milaGradients.lastIndex)
 
     val currentWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
@@ -556,7 +566,12 @@ class BrowserController(
             return
         }
         val id = UUID.randomUUID().toString()
-        profiles.add(BrowserProfile(id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, "mila_profile_" + id))
+        profiles.add(BrowserProfile(
+            id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, "mila_profile_" + id,
+            tabPreviewSize = tabPreviewSize,
+            toolbarDensity = toolbarDensity,
+            toolbarGradientIndex = toolbarGradientIndex
+        ))
         persistProfiles()
         switchProfile(id)
     }
@@ -718,6 +733,17 @@ class BrowserController(
             // replacement renderer without replacing the host or any other live tab.
             screen = MilaScreen.BROWSER
         }
+    }
+
+    fun goHome() {
+        val tab = activeTab ?: return
+        updateTab(tab.id) {
+            it.copy(url = "about:blank", title = "New tab", loading = false, progress = 0,
+                canGoBack = false, canGoForward = false, errorMessage = null)
+        }
+        webViews[tab.id]?.let { view -> loadUrlWhenAttached(tab.id, view, "about:blank") }
+        screen = MilaScreen.BROWSER
+        if (!privateMode) persistTabs()
     }
 
     fun goBack(): Boolean {
@@ -2022,7 +2048,10 @@ class BrowserController(
         if (privateMode) return
         val array = JSONArray()
         profiles.forEach { p ->
-            array.put(JSONObject().put("id", p.id).put("name", p.name).put("accent", p.accent).put("web", p.webProfileName).put("default", p.isDefault))
+            array.put(JSONObject().put("id", p.id).put("name", p.name).put("accent", p.accent)
+                .put("web", p.webProfileName).put("default", p.isDefault)
+                .put("tabPreviewSize", p.tabPreviewSize).put("toolbarDensity", p.toolbarDensity)
+                .put("toolbarGradientIndex", p.toolbarGradientIndex))
         }
         prefs.edit().putString("profiles", array.toString()).apply()
     }
@@ -2134,6 +2163,8 @@ class BrowserController(
         accentStrength = prefs.getString("accentStrength", "Strong") ?: "Strong"
         paletteIndex = prefs.getInt("paletteIndex", 0).coerceIn(0, milaPalettes.lastIndex)
         toolbarDensity = prefs.getString("toolbarDensity", "Compact") ?: "Compact"
+        tabPreviewSize = prefs.getString("tabPreviewSize", "Compact") ?: "Compact"
+        toolbarGradientIndex = prefs.getInt("toolbarGradientIndex", 0).coerceIn(0, milaGradients.lastIndex)
         toolbarShowBack = prefs.getBoolean("toolbarShowBack", true)
         toolbarShowPageIcon = prefs.getBoolean("toolbarShowPageIcon", true)
         toolbarShowReload = prefs.getBoolean("toolbarShowReload", true)
@@ -2177,8 +2208,16 @@ class BrowserController(
             for (i in 0 until array.length()) {
                 val o = array.getJSONObject(i)
                 val id = o.getString("id")
-                profiles.add(BrowserProfile(id, o.getString("name"), o.optInt("accent", 0xFF4285F4.toInt()),
-                    o.optString("web", "mila_profile_" + id), o.optBoolean("default", false)))
+                profiles.add(BrowserProfile(
+                    id = id,
+                    name = o.getString("name"),
+                    accent = o.optInt("accent", 0xFF4285F4.toInt()),
+                    webProfileName = o.optString("web", "mila_profile_" + id),
+                    isDefault = o.optBoolean("default", false),
+                    tabPreviewSize = o.optString("tabPreviewSize", ""),
+                    toolbarDensity = o.optString("toolbarDensity", ""),
+                    toolbarGradientIndex = o.optInt("toolbarGradientIndex", -1)
+                ))
             }
         } catch (_: Throwable) { profiles.clear() }
     }
@@ -2294,7 +2333,31 @@ class BrowserController(
         persistSetting("paletteIndex", paletteIndex)
     }
     fun updateSearchEngine(value: String) { searchEngine = value; persistSetting("searchEngine", value) }
-    fun updateToolbarDensity(value: String) { toolbarDensity = value; persistSetting("toolbarDensity", value) }
+    fun updateToolbarDensity(value: String) {
+        toolbarDensity = value
+        persistSetting("toolbarDensity", value)
+        if (!privateMode) profiles.indexOfFirst { it.id == activeProfileId }.takeIf { it >= 0 }?.let { index ->
+            profiles[index] = profiles[index].copy(toolbarDensity = value)
+            persistProfiles()
+        }
+    }
+    fun updateTabPreviewSize(value: String) {
+        val normalized = value.takeIf { it in setOf("Compact", "Comfortable", "Spacious") } ?: "Compact"
+        tabPreviewSize = normalized
+        persistSetting("tabPreviewSize", normalized)
+        if (!privateMode) profiles.indexOfFirst { it.id == activeProfileId }.takeIf { it >= 0 }?.let { index ->
+            profiles[index] = profiles[index].copy(tabPreviewSize = normalized)
+            persistProfiles()
+        }
+    }
+    fun setToolbarGradient(value: Int) {
+        toolbarGradientIndex = value.coerceIn(0, milaGradients.lastIndex)
+        persistSetting("toolbarGradientIndex", toolbarGradientIndex)
+        if (!privateMode) profiles.indexOfFirst { it.id == activeProfileId }.takeIf { it >= 0 }?.let { index ->
+            profiles[index] = profiles[index].copy(toolbarGradientIndex = toolbarGradientIndex)
+            persistProfiles()
+        }
+    }
     fun updateToolbarShowBack(value: Boolean) { toolbarShowBack = value; persistSetting("toolbarShowBack", value) }
     fun updateToolbarShowPageIcon(value: Boolean) { toolbarShowPageIcon = value; persistSetting("toolbarShowPageIcon", value) }
     fun updateToolbarShowReload(value: Boolean) { toolbarShowReload = value; persistSetting("toolbarShowReload", value) }
