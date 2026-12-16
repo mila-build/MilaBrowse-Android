@@ -8,10 +8,12 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
+import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.os.Parcel
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
@@ -56,6 +58,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val WEB_VIEW_STATES_KEY = "mila_webview_states"
+private const val MAX_WEBVIEW_STATE_PER_TAB_BYTES = 32 * 1024
+private const val MAX_SAVED_WEBVIEW_STATE_BYTES = 384 * 1024
+private const val MAX_SAVED_WEBVIEW_TABS = 12
+
 class BrowserController(
     val activity: ComponentActivity,
     val privateMode: Boolean = false,
@@ -69,6 +76,8 @@ class BrowserController(
         activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     }
     private val webViews = LinkedHashMap<String, WebView>()
+    private val pendingRestoredWebViewStates = mutableMapOf<String, Bundle>()
+    private val restoredWebViewTabIds = mutableSetOf<String>()
     // Remember the selected tab independently for every profile so switching away
     // and back restores the same live WebView instead of choosing or reloading a tab.
     private val activeTabIdsByProfile = mutableMapOf<String, String>()
@@ -248,6 +257,82 @@ class BrowserController(
                 }
             }
             activeTab?.let { activeTabIdsByProfile[it.profileId] = it.id }
+        }
+    }
+
+    /**
+     * Accept bounded WebView history snapshots from Activity saved state before
+     * the first AndroidView host is created. Private sessions intentionally skip
+     * restoration because they always start after a full website-data cleanup.
+     */
+    fun restoreWebViewStates(savedInstanceState: Bundle?) {
+        if (privateMode) return
+        val restored = savedInstanceState?.getBundle(WEB_VIEW_STATES_KEY) ?: return
+        pendingRestoredWebViewStates.clear()
+        for (tab in tabs) {
+            restored.getBundle(tab.id)?.let { pendingRestoredWebViewStates[tab.id] = it }
+        }
+    }
+
+    /**
+     * Preserve each live tab's navigation list without allowing the combined
+     * Activity transaction to approach Android's 1 MB saved-state limit.
+     * The active tab is prioritized, followed by tabs in the active profile.
+     * Tabs outside the budget still reopen at their persisted current URL.
+     */
+    fun saveWebViewStates(outState: Bundle) {
+        if (privateMode) return
+        val states = Bundle()
+        var totalBytes = 0
+        var savedTabs = 0
+        val prioritized = tabs
+            .filterNot { it.isPrivate }
+            .sortedWith(compareBy<BrowserTab>({ it.id != activeTabId }, { it.profileId != activeProfileId }))
+        for (tab in prioritized) {
+            if (savedTabs >= MAX_SAVED_WEBVIEW_TABS || totalBytes >= MAX_SAVED_WEBVIEW_STATE_BYTES) break
+            val view = webViews[tab.id] ?: continue
+            val liveUrl = view.url?.takeIf { it.isNotBlank() }
+            if (!liveUrl.isNullOrBlank()) {
+                updateTab(tab.id) {
+                    it.copy(
+                        url = liveUrl,
+                        title = view.title?.takeIf { title -> title.isNotBlank() } ?: it.title,
+                        canGoBack = view.canGoBack(),
+                        canGoForward = view.canGoForward()
+                    )
+                }
+            }
+            val state = Bundle()
+            try {
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.SAVE_STATE)) {
+                    WebViewCompat.saveState(view, state, MAX_WEBVIEW_STATE_PER_TAB_BYTES, true)
+                } else {
+                    view.saveState(state)
+                }
+                val parcel = Parcel.obtain()
+                val stateBytes = try {
+                    parcel.writeBundle(state)
+                    parcel.dataSize()
+                } finally {
+                    parcel.recycle()
+                }
+                if (stateBytes in 1..MAX_WEBVIEW_STATE_PER_TAB_BYTES &&
+                    totalBytes + stateBytes <= MAX_SAVED_WEBVIEW_STATE_BYTES
+                ) {
+                    states.putBundle(tab.id, state)
+                    totalBytes += stateBytes
+                    savedTabs += 1
+                }
+            } catch (error: Throwable) {
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    Log.w("MilaBrowseWebView", "SAVE_STATE_SKIPPED tab=${tab.id} reason=${error.message}")
+                }
+            }
+        }
+        outState.putBundle(WEB_VIEW_STATES_KEY, states)
+        persistTabs()
+        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            Log.d("MilaBrowseWebView", "ACTIVITY_STATE_SAVED tabs=$savedTabs bytes=$totalBytes")
         }
     }
 
@@ -826,6 +911,21 @@ class BrowserController(
     fun onWebViewAttached(tabId: String, view: WebView) {
         val loadCurrentTab = {
             if (webViews[tabId] === view) {
+                if (restoredWebViewTabIds.remove(tabId)) {
+                    // restoreState has already supplied the browser history and started
+                    // restoring its current entry. Do not issue a duplicate loadUrl here.
+                    val restoredHistory = view.copyBackForwardList()
+                    val restoredItem = restoredHistory.currentItem
+                    updateTab(tabId) {
+                        it.copy(
+                            url = restoredItem?.url?.takeIf { url -> url.isNotBlank() } ?: it.url,
+                            title = restoredItem?.title?.takeIf { title -> title.isNotBlank() } ?: it.title,
+                            canGoBack = restoredHistory.currentIndex > 0,
+                            canGoForward = restoredHistory.currentIndex < restoredHistory.size - 1
+                        )
+                    }
+                    return@runWhenWebViewAttached
+                }
                 val currentTab = tabs.firstOrNull { it.id == tabId }
                 val target = currentTab?.url?.takeUnless { it == "about:blank" }
                 if (!target.isNullOrBlank() && view.url != target) {
@@ -1142,6 +1242,7 @@ class BrowserController(
                 cancelPendingCallbacksForTab(tabId)
                 pendingWebViewLoads.remove(tabId)
                 if (webViews[tabId] === view) webViews.remove(tabId)
+                restoredWebViewTabIds.remove(tabId)
                 try {
                     (view.parent as? android.view.ViewGroup)?.removeView(view)
                     view.destroy()
@@ -1268,6 +1369,30 @@ class BrowserController(
         // WebView creation separate from the keyboard/search event path.
         // Keep each live tab's WebView instance. Recreating it on tab switches
         // reloads the document and loses in-page state, scroll position and form state.
+        pendingRestoredWebViewStates.remove(tabId)?.let { savedState ->
+            try {
+                val restoredHistory = view.restoreState(savedState)
+                if (restoredHistory != null && restoredHistory.size > 0) {
+                    restoredWebViewTabIds.add(tabId)
+                    val current = restoredHistory.currentItem
+                    updateTab(tabId) {
+                        it.copy(
+                            url = current?.url?.takeIf { url -> url.isNotBlank() } ?: it.url,
+                            title = current?.title?.takeIf { title -> title.isNotBlank() } ?: it.title,
+                            canGoBack = restoredHistory.currentIndex > 0,
+                            canGoForward = restoredHistory.currentIndex < restoredHistory.size - 1,
+                            loading = true,
+                            progress = 5,
+                            errorMessage = null
+                        )
+                    }
+                }
+            } catch (error: Throwable) {
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    Log.w("MilaBrowseWebView", "RESTORE_STATE_FAILED tab=$tabId reason=${error.message}")
+                }
+            }
+        }
         webViews[tabId] = view
         return view
     }
@@ -1281,6 +1406,8 @@ class BrowserController(
         cancelPendingCallbacksForTab(tabId)
         pendingWebViewLoads.remove(tabId)
         val view = webViews.remove(tabId) ?: return
+        restoredWebViewTabIds.remove(tabId)
+        pendingRestoredWebViewStates.remove(tabId)
         val tab = tabs.firstOrNull { it.id == tabId }
         if (capturePreview && tab != null && showTabPreviews && !privateMode && activityResumed) {
             capturePreview(view, tab)
@@ -2510,6 +2637,8 @@ class BrowserController(
             } catch (_: Throwable) { }
         }
         webViews.clear()
+        pendingRestoredWebViewStates.clear()
+        restoredWebViewTabIds.clear()
         if (privateMode) {
             privateExitTimeout?.let(privateExitHandler::removeCallbacks)
             privateExitTimeout = null
