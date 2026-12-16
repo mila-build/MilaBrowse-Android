@@ -179,6 +179,28 @@ data class MilaPalette(
 
 data class MilaGradientPalette(val name: String, val startColor: Long, val endColor: Long)
 
+internal class TabCreationGate(private val duplicateWindowMs: Long = 400L) {
+    private var lastRequestKey: String? = null
+    private var lastAcceptedAtMs: Long = Long.MIN_VALUE
+
+    @Synchronized
+    fun accept(profileId: String, url: String, isPrivate: Boolean, nowMs: Long): Boolean {
+        val key = (if (isPrivate) "private" else profileId) + "|" + url
+        val withinDuplicateWindow = nowMs >= lastAcceptedAtMs &&
+            nowMs - lastAcceptedAtMs <= duplicateWindowMs
+        if (key == lastRequestKey && withinDuplicateWindow) return false
+        lastRequestKey = key
+        lastAcceptedAtMs = nowMs
+        return true
+    }
+
+    @Synchronized
+    fun reset() {
+        lastRequestKey = null
+        lastAcceptedAtMs = Long.MIN_VALUE
+    }
+}
+
 val milaGradients = listOf(
     MilaGradientPalette("Mila", 0xFF6C4CE8L, 0xFFE94C9AL),
     MilaGradientPalette("Ocean", 0xFF087CA7L, 0xFF42C6A5L),
