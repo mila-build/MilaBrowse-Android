@@ -522,7 +522,7 @@ private fun AddressToolbar(controller: BrowserController) {
                         Modifier.fillMaxWidth().padding(start = 10.dp, end = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (controller.toolbarShowPageIcon) {
+                        if (controller.activeToolbarShowPageIcon) {
                             Icon(
                                 if (tab.url.startsWith("https://")) Icons.Default.Lock else Icons.Default.Web,
                                 contentDescription = "Page identity",
@@ -579,7 +579,7 @@ private fun AddressToolbar(controller: BrowserController) {
                     }
                 }
 
-                if (controller.toolbarShowReload && !editingAddress && tab.url != "about:blank") {
+                if (controller.activeToolbarShowReload && !editingAddress && tab.url != "about:blank") {
                     IconButton(onClick = controller::reload, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Default.Refresh, "Reload", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     }
@@ -1091,9 +1091,9 @@ private fun CustomizationsScreen(controller: BrowserController) {
                         controller.activeToolbarDensity,
                         listOf("Compact", "Comfortable")
                     ) { controller.updateToolbarDensity(it) }
-                    SettingSwitch("Back button in tools", null, controller.toolbarShowBack, onChange = controller::updateToolbarShowBack)
-                    SettingSwitch("Page identity icon", null, controller.toolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon)
-                    SettingSwitch("Refresh button", null, controller.toolbarShowReload, onChange = controller::updateToolbarShowReload)
+                    SettingSwitch("Back button in tools", null, controller.activeToolbarShowBack, onChange = controller::updateToolbarShowBack)
+                    SettingSwitch("Page identity icon", null, controller.activeToolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon)
+                    SettingSwitch("Refresh button", null, controller.activeToolbarShowReload, onChange = controller::updateToolbarShowReload)
                     SettingAction("Restore toolbar defaults", null, Icons.Default.Refresh, onClick = controller::restoreToolbarDefaults)
 
                     SectionTitle("Toolbar gradient")
