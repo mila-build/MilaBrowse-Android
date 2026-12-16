@@ -2793,6 +2793,17 @@ class BrowserController(
         }
     }
 
+    fun restoreTabPreviewDefaults() {
+        tabPreviewSize = "Compact"
+        updateActiveProfileSizes {
+            it.copy(
+                tabPreviewSize = "Compact",
+                tabCardHeightDp = 0,
+                tabPreviewImageHeightDp = 0
+            )
+        }
+    }
+
     fun openBrowserMenu() {
         sheet = if (sheet == MilaSheet.PROFILES) MilaSheet.PROFILE_TOOLS else MilaSheet.BROWSER_MENU
     }
