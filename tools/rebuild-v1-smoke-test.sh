@@ -256,180 +256,88 @@ wait_for_keyboard_visible() {
 
 capture_keyboard_response() {
   local label="$1" x="$2" y="$3"
-  local remote_video="/sdcard/mila-keyboard-${label}.mp4"
-  local remote_pid="/sdcard/mila-keyboard-${label}.pid"
-  local remote_log="/sdcard/mila-keyboard-${label}-screenrecord.log"
-  local local_video="$OUT/keyboard-${label}.mp4"
+  local frames_remote="/sdcard/mila-keyboard-${label}-frames"
+  local frame_pid_remote="/sdcard/mila-keyboard-${label}-frames.pid"
+  local frames_local="$OUT/keyboard-${label}-frames"
   local baseline="$OUT/keyboard-${label}-before.png"
-  local capture_start record_ready tap_uptime tap_offset_ms recorder_pid remote_size
+  local tap_uptime frame_pid finished=false
 
-  keyboard_tap_without_capture() {
-    echo "$label: preserving the real input interaction although visual recording is unavailable."
-    adb shell input tap "$x" "$y"
-    if ! wait_for_keyboard_visible 6500; then
-      echo "$label: the Android IME did not become visible after the fallback tap."
-    fi
-  }
-
-  # Preserve the pre-tap frame, start a device-side screen recording, then log
-  # the monotonic tap marker immediately before Android receives the pointer.
+  # Capture a real PNG for each sample on-device, with uptime timestamps
+  # immediately before and after screencap. This avoids the hosted emulator's
+  # screenrecord encoder, which can remain alive without ever opening its MP4.
   adb shell screencap -p "/sdcard/mila-keyboard-${label}-before.png"
   adb pull "/sdcard/mila-keyboard-${label}-before.png" "$baseline" >/dev/null
   adb shell dumpsys SurfaceFlinger --list > "$OUT/surface-layers-${label}-before.txt" 2>&1 || true
   adb shell dumpsys window windows > "$OUT/input-method-windows-${label}-before.txt" 2>&1 || true
-  capture_start="$(adb shell "start=\$(cut -d' ' -f1 /proc/uptime); log -t MilaKeyboardCapture CAPTURE_START_UPTIME=\$start; rm -f '$remote_video' '$remote_pid'; screenrecord --time-limit 20 --bit-rate 8000000 '$remote_video' > '$remote_log' 2>&1 & echo \$! > '$remote_pid'; echo \$start" | tr -d '\r' | tail -n 1)"
-  if [[ ! "$capture_start" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
-    echo "$label: could not start monotonic screen recording."
-    KEYBOARD_RESPONSE_FAILED=true
-    keyboard_tap_without_capture
-    return 0
-  fi
-  remote_size=0
-  # Wait until screenrecord has actually written its first frame(s). Starting
-  # the process is not the same as recording: on a cold emulator the encoder
-  # can take hundreds of milliseconds to initialize. A tap before the first
-  # encoded frame would make a real 80ms response impossible to measure.
-  for attempt in $(seq 1 160); do
-    remote_size="$(adb shell "stat -c %s '$remote_video' 2>/dev/null || echo 0" | tr -d '\r' | tail -n 1)"
-    if [[ "$remote_size" =~ ^[0-9]+$ ]] && (( remote_size >= 4096 )); then
+
+  adb shell "rm -rf '$frames_remote' '$frame_pid_remote'; mkdir -p '$frames_remote'; (i=0; while [ \\$i -lt 100 ]; do num=\\$(printf '%04d' \\$i); set -- \\$(cat /proc/uptime); before=\\$1; screencap -p '$frames_remote'/frame-\\$num.png >/dev/null 2>&1; set -- \\$(cat /proc/uptime); after=\\$1; echo \\"\\$i \\$before \\$after\\" >> '$frames_remote'/timestamps.tsv; i=\\$((i+1)); done) >/dev/null 2>&1 < /dev/null & echo \\$! > '$frame_pid_remote'" >/dev/null
+
+  # Wait for two real frames before sending the tap; starting the shell loop
+  # alone does not prove that a screenshot has actually reached disk.
+  local ready=false
+  for attempt in $(seq 1 120); do
+    if adb shell test -s "$frames_remote/frame-0001.png" >/dev/null 2>&1; then
+      ready=true
       break
     fi
     sleep 0.05
   done
-  if [[ ! "$remote_size" =~ ^[0-9]+$ ]] || (( remote_size < 4096 )); then
-    echo "$label: screenrecord did not produce a frame before the tap."
-    adb shell "cat '$remote_log' 2>/dev/null || true; ps -A | grep -E '[s]creenrecord|mila-keyboard-$label' || true" \
-      > "$OUT/keyboard-$label-screenrecord-startup-failure.txt" 2>&1 || true
-    recorder_pid="$(adb shell cat "$remote_pid" 2>/dev/null | tr -d '\r' || true)"
-    if [[ "$recorder_pid" =~ ^[0-9]+$ ]]; then
-      adb shell "kill -2 '$recorder_pid' >/dev/null 2>&1 || true" >/dev/null 2>&1 || true
-    fi
+  if [[ "$ready" != true ]]; then
+    echo "$label: on-device screencap sampler did not produce its first frames."
+    adb shell "ps -A | grep -E '[s]creencap|mila-keyboard-${label}-frames' || true" \
+      > "$OUT/keyboard-${label}-frame-sampler-startup-failure.txt" 2>&1 || true
     KEYBOARD_RESPONSE_FAILED=true
-    keyboard_tap_without_capture
+    # Preserve the functional path even when visual capture cannot start.
+    adb shell input tap "$x" "$y"
+    wait_for_keyboard_visible 6500 || true
     return 0
   fi
-  record_ready="$(adb shell "ready=\$(cut -d' ' -f1 /proc/uptime); log -t MilaKeyboardCapture RECORDING_READY_UPTIME=\$ready; echo \$ready" | tr -d '\r' | tail -n 1)"
-  if [[ ! "$record_ready" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
-    echo "$label: could not record the first-frame-ready timestamp."
-    KEYBOARD_RESPONSE_FAILED=true
-    keyboard_tap_without_capture
-    return 0
-  fi
-  tap_uptime="$(adb shell "tap=\$(cut -d' ' -f1 /proc/uptime); log -t MilaKeyboardCapture TAP_UPTIME=\$tap; input tap '$x' '$y'; echo \$tap" | tr -d '\r' | tail -n 1)"
+
+  tap_uptime="$(adb shell "set -- \\$(cat /proc/uptime); tap=\\$1; log -t MilaKeyboardCapture TAP_UPTIME=\\$tap; input tap '$x' '$y'; echo \\$tap" | tr -d '\\r' | tail -n 1)"
   if [[ ! "$tap_uptime" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
     echo "$label: could not record monotonic tap timestamp."
     KEYBOARD_RESPONSE_FAILED=true
+    adb shell input tap "$x" "$y"
+    wait_for_keyboard_visible 6500 || true
     return 0
   fi
-  echo "$label: waiting for Android to report its IME window."
+
+  echo "$label: waiting for Android's IME window while real-frame capture continues."
   if ! wait_for_keyboard_visible 6500; then
-    echo "$label: IME visibility flag was not reported; continuing to inspect recorded pixels."
+    echo "$label: IME visibility flag was not reported; the rendered-frame detector remains authoritative."
   fi
   adb shell dumpsys SurfaceFlinger --list > "$OUT/surface-layers-${label}-after.txt" 2>&1 || true
   adb shell dumpsys window windows > "$OUT/input-method-windows-${label}-after.txt" 2>&1 || true
-  grep -Ei 'input.?method|gboard|com.google.android.inputmethod|latin' \
-    "$OUT/surface-layers-${label}-after.txt" \
-    > "$OUT/input-method-surface-candidates-${label}.txt" || true
-  # The IME visibility flag can become true before Gboard has painted its toolbar
-  # and keys. Keep recording after that flag instead of ending at the first inset.
-  sleep 2.0
-  recorder_pid="$(adb shell cat "$remote_pid" 2>/dev/null | tr -d '\r' || true)"
-  if [[ "$recorder_pid" =~ ^[0-9]+$ ]]; then
-    adb shell "kill -2 '$recorder_pid' >/dev/null 2>&1 || true" >/dev/null 2>&1 || true
-  fi
-  for attempt in $(seq 1 20); do
-    if [[ "$recorder_pid" =~ ^[0-9]+$ ]] &&
-       ! adb shell kill -0 "$recorder_pid" >/dev/null 2>&1; then
-      break
+
+  frame_pid="$(adb shell cat "$frame_pid_remote" 2>/dev/null | tr -d '\\r' || true)"
+  if [[ "$frame_pid" =~ ^[0-9]+$ ]]; then
+    for attempt in $(seq 1 180); do
+      if ! adb shell kill -0 "$frame_pid" >/dev/null 2>&1; then
+        finished=true
+        break
+      fi
+      sleep 0.1
+    done
+    if [[ "$finished" != true ]]; then
+      echo "$label: stopping the frame sampler after its bounded capture window."
+      adb shell "kill -9 '$frame_pid' >/dev/null 2>&1 || true" >/dev/null 2>&1 || true
     fi
-    sleep 0.1
-  done
-  if ! adb shell test -s "$remote_video" >/dev/null 2>&1; then
-    echo "$label: finalized screen recording is missing."
+  fi
+
+  rm -rf "$frames_local"
+  if ! adb pull "$frames_remote" "$frames_local" >/dev/null 2>&1 ||
+     [[ ! -s "$frames_local/timestamps.tsv" ]]; then
+    echo "$label: timestamped screencap frames could not be pulled."
     KEYBOARD_RESPONSE_FAILED=true
     return 0
   fi
-  if ! adb pull "$remote_video" "$local_video" >/dev/null 2>&1 || [[ ! -s "$local_video" ]]; then
-    echo "$label: screen recording was not finalized."
-    KEYBOARD_RESPONSE_FAILED=true
-    return 0
-  fi
-
-  # Preserve SurfaceFlinger presentation timestamps for likely IME layers.
-  # These are diagnostics for comparing the video sampler with compositor frames.
-  while IFS= read -r layer; do
-    [[ -n "$layer" ]] || continue
-    {
-      echo "=== $layer ==="
-      adb shell dumpsys SurfaceFlinger --latency "$layer" 2>&1 || true
-    } >> "$OUT/surface-flinger-ime-latency-${label}.txt"
-  done < "$OUT/input-method-surface-candidates-${label}.txt"
-  python3 - "$OUT/surface-flinger-ime-latency-${label}.txt" "$tap_uptime" "$label" <<'PY'
-import re, sys
-path, tap_uptime, label = sys.argv[1:]
-tap_ns = round(float(tap_uptime) * 1_000_000_000)
-sections = {}
-current = None
-try:
-    lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
-except OSError:
-    lines = []
-for line in lines:
-    if line.startswith("=== ") and line.endswith(" ==="):
-        current = line[4:-4]
-        sections[current] = []
-        continue
-    if current is None:
-        continue
-    fields = line.split()
-    if len(fields) == 3 and all(re.fullmatch(r"\d+", value) for value in fields):
-        values = [int(value) for value in fields]
-        # SurfaceFlinger --latency columns are:
-        # A) app draw start, B) actual present time, C) frame-ready time.
-        # Use B: when the frame became visible on the display.
-        present_ns = values[1]
-        if 0 < present_ns < (1 << 63) - 1:
-            sections[current].append(present_ns)
-candidates = sorted(
-    (timestamp, layer)
-    for layer, timestamps in sections.items()
-    for timestamp in timestamps
-    if timestamp >= tap_ns
-)
-if not candidates:
-    print(f"{label}: no post-tap SurfaceFlinger frame found on an IME-named layer.")
-else:
-    first_ns, layer = candidates[0]
-    elapsed_ms = (first_ns - tap_ns) / 1_000_000
-    if elapsed_ms > 30_000:
-        print(
-            f"{label}: SurfaceFlinger timestamp clock did not align with device uptime "
-            f"(delta={elapsed_ms:.1f}ms, layer={layer!r})."
-        )
-    else:
-        print(
-            f"{label}: first post-tap IME-layer frame presented by SurfaceFlinger "
-            f"at {elapsed_ms:.1f}ms (layer={layer!r})."
-        )
-        with open(path + ".summary", "w", encoding="utf-8") as out:
-            out.write(f"{elapsed_ms:.1f}ms\t{layer}\n")
-PY
-
-  # Use the monotonic timestamp taken immediately before launching
-  # screenrecord as video time zero. RECORDING_READY is only a synchronization
-  # guard: it proves the encoder wrote frames before the tap; it is not time zero.
-  tap_offset_ms="$(python3 - "$capture_start" "$tap_uptime" <<'PY'
-import sys
-start, tap = map(float, sys.argv[1:])
-print(round((tap - start) * 1000, 1))
-PY
-)"
-  echo "$capture_start $record_ready $tap_uptime $tap_offset_ms" > "$OUT/keyboard-${label}-timestamps.txt"
-  if ! python3 tools/measure-keyboard-response.py \
-      --video "$local_video" \
-      --baseline "$baseline" \
-      --tap-offset-ms "$tap_offset_ms" \
-      --label "$label" \
+  echo "$capture_start $tap_uptime" > "$OUT/keyboard-${label}-timestamps.txt"
+  if ! python3 tools/measure-keyboard-response-frames.py \\
+      --frames-dir "$frames_local" \\
+      --timestamps "$frames_local/timestamps.tsv" \\
+      --baseline "$baseline" \\
+      --tap-uptime "$tap_uptime" \\
+      --label "$label" \\
       --max-ms 100; then
     KEYBOARD_RESPONSE_FAILED=true
   fi
