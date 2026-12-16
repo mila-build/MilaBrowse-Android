@@ -143,7 +143,7 @@ def main() -> int:
             # The Gboard toolbar first appears as a wide band of controls before
             # the key rows finish expanding. In the supplied reference recording
             # this row changes ~3-4% of the band across >70% of screen width.
-            if ratio >= 0.025 and cols >= int(base_w * 0.65) and rows >= 25:
+            if ratio >= 0.015 and cols >= int(base_w * 0.35) and rows >= 20:
                 frame_time_ms = index * (1000.0 / 30.0)
                 elapsed_ms = frame_time_ms - args.tap_offset_ms
                 if elapsed_ms >= -20:
