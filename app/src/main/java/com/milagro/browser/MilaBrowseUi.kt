@@ -1044,7 +1044,14 @@ private fun SettingsScreen(controller: BrowserController) {
                         Icons.Default.Security
                     ) { category = "Site permissions" }
                 }
-                "Site permissions" -> SitePermissionsContent(controller)
+                "Site permissions" -> {
+                    Text(
+                        "Saved for ${controller.activeProfile?.name ?: "Personal"}",
+                        fontSize = 12.sp,
+                        color = MilaMuted
+                    )
+                    SitePermissionsContent(controller)
+                }
                 "Website behavior" -> {
                     SectionTitle("Website content")
                     SettingSwitch("JavaScript", null, controller.websiteJavaScriptEnabled, onChange = controller::updateWebsiteJavaScriptEnabled)
