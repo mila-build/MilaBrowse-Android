@@ -762,12 +762,11 @@ private fun SearchField(
                 },
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                // This field is the browser omnibox: keep URL-like input literal.
-                // URI input prevents the system IME from autocorrecting host/path text
-                // (for example, splitting "privatestorage" into separate words).
+                // New Tab accepts both full URLs and ordinary search phrases.
+                // A text layout allows spaces; disabled autocorrect keeps URL text literal.
                 keyboardOptions = KeyboardOptions(
                     autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Uri,
+                    keyboardType = KeyboardType.Text,
                     imeAction = ImeAction.Search
                 ),
                 onKeyboardAction = { submitSearch() },
