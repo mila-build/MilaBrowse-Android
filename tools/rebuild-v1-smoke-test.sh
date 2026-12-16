@@ -644,6 +644,18 @@ PY
 adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
 assert_not_black_screen "$OUT/home.png" "New Tab"
+grep -Fq 'content-desc="Google search engine"' "$OUT/home.xml" || {
+  echo "New Tab toolbar is missing the selected Google search-engine mark."
+  exit 1
+}
+grep -Fq 'text="Search or type URL"' "$OUT/home.xml" || {
+  echo "New Tab toolbar is missing the Search or type URL placeholder."
+  exit 1
+}
+if grep -Fq 'content-desc="Profiles"' "$OUT/home.xml"; then
+  echo "A detached profile shortcut is still floating below the New Tab toolbar."
+  exit 1
+fi
 if grep -Eq 'text="Bookmarks"|content-desc="Bookmarks"' "$OUT/home.xml"; then
   echo "The default New Tab page still exposes a Bookmarks shortcut."
   exit 1
