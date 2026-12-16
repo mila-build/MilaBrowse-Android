@@ -543,13 +543,13 @@ private fun AddressToolbar(controller: BrowserController) {
                         .clip(RoundedCornerShape(20.dp))
                         .clickable(enabled = !editingAddress) {
                             val tapStartedAt = android.os.SystemClock.elapsedRealtime()
-                            // Give the permanently mounted text input focus first, while the
-                            // original pointer event is still active. Update its displayed
-                            // text/edit controls immediately afterwards.
-                            addressFocusRequester.requestFocus()
+                            // Update the existing input in one tap transaction before requesting
+                            // focus. This avoids a focus callback and the tap callback both
+                            // mutating TextFieldState while Gboard is creating its InputConnection.
                             addressFocusStartedAtMs = tapStartedAt
                             queryState.setTextAndPlaceCursorAtEnd(tab.url.takeUnless { it == "about:blank" }.orEmpty())
                             editingAddress = true
+                            addressFocusRequester.requestFocus()
                         }
                         .semantics { contentDescription = "Address bar" },
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f),
