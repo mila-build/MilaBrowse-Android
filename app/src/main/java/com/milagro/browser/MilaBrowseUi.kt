@@ -906,6 +906,7 @@ private fun SettingsCategoryRow(
 private fun SettingsScreen(controller: BrowserController) {
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by rememberSaveable { mutableStateOf("") }
+    BackHandler(enabled = category != null && controller.sheet == MilaSheet.NONE) { category = null }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader(category ?: "Settings", if (category == null) "Application-wide browser settings" else "Settings") {
             if (category == null) controller.navigateToScreen(MilaScreen.BROWSER) else category = null
@@ -999,6 +1000,7 @@ private fun SettingsScreen(controller: BrowserController) {
 @Composable
 private fun CustomizationsScreen(controller: BrowserController) {
     var category by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = category != null && controller.sheet == MilaSheet.NONE) { category = null }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader(category ?: "Customizations", if (category == null) "Browser appearance and layout" else "Customizations") {
             if (category == null) controller.navigateToScreen(MilaScreen.BROWSER) else category = null
