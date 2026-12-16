@@ -194,6 +194,18 @@ class BrowserController(
     val activeToolbarShowBack: Boolean get() = activeProfile?.toolbarShowBack ?: toolbarShowBack
     val activeToolbarShowPageIcon: Boolean get() = activeProfile?.toolbarShowPageIcon ?: toolbarShowPageIcon
     val activeToolbarShowReload: Boolean get() = activeProfile?.toolbarShowReload ?: toolbarShowReload
+    val activeToolbarHeightDp: Int
+        get() = activeProfile?.toolbarHeightDp?.takeIf { it > 0 }?.let(::normalizeToolbarHeightDp)
+            ?: if (activeToolbarDensity == "Compact") 48 else 56
+    val activeAddressPillHeightDp: Int
+        get() = activeProfile?.addressPillHeightDp?.takeIf { it > 0 }?.let(::normalizeAddressPillHeightDp) ?: 40
+    val activeTabCardHeightDp: Int
+        get() = activeProfile?.tabCardHeightDp?.takeIf { it > 0 }?.let(::normalizeTabCardHeightDp)
+            ?: defaultTabCardHeightDp(activeTabPreviewSize)
+    val activeTabPreviewImageHeightDp: Int
+        get() = activeProfile?.tabPreviewImageHeightDp?.takeIf { it > 0 }
+            ?.let { normalizeTabPreviewImageHeightDp(it, activeTabCardHeightDp) }
+            ?: defaultTabPreviewImageHeightDp(activeTabPreviewSize).coerceAtMost(activeTabCardHeightDp - 52)
 
     /**
      * Consume system Back only while Mila has an in-app destination to handle.
@@ -2347,6 +2359,10 @@ class BrowserController(
                 .put("web", p.webProfileName).put("default", p.isDefault)
                 .put("tabPreviewSize", p.tabPreviewSize).put("toolbarDensity", p.toolbarDensity)
                 .put("toolbarGradientIndex", p.toolbarGradientIndex)
+                .put("toolbarHeightDp", p.toolbarHeightDp)
+                .put("addressPillHeightDp", p.addressPillHeightDp)
+                .put("tabCardHeightDp", p.tabCardHeightDp)
+                .put("tabPreviewImageHeightDp", p.tabPreviewImageHeightDp)
                 .put("toolbarShowBack", p.toolbarShowBack ?: toolbarShowBack)
                 .put("toolbarShowPageIcon", p.toolbarShowPageIcon ?: toolbarShowPageIcon)
                 .put("toolbarShowReload", p.toolbarShowReload ?: toolbarShowReload))
@@ -2519,6 +2535,10 @@ class BrowserController(
                     tabPreviewSize = o.optString("tabPreviewSize", ""),
                     toolbarDensity = o.optString("toolbarDensity", ""),
                     toolbarGradientIndex = o.optInt("toolbarGradientIndex", -1),
+                    toolbarHeightDp = o.optInt("toolbarHeightDp", 0),
+                    addressPillHeightDp = o.optInt("addressPillHeightDp", 0),
+                    tabCardHeightDp = o.optInt("tabCardHeightDp", 0),
+                    tabPreviewImageHeightDp = o.optInt("tabPreviewImageHeightDp", 0),
                     toolbarShowBack = if (o.has("toolbarShowBack")) o.optBoolean("toolbarShowBack") else null,
                     toolbarShowPageIcon = if (o.has("toolbarShowPageIcon")) o.optBoolean("toolbarShowPageIcon") else null,
                     toolbarShowReload = if (o.has("toolbarShowReload")) o.optBoolean("toolbarShowReload") else null
@@ -2703,6 +2723,38 @@ class BrowserController(
             persistProfiles()
         }
     }
+    private fun updateActiveProfileSizes(transform: (BrowserProfile) -> BrowserProfile) {
+        val index = profiles.indexOfFirst { it.id == activeProfileId }
+        if (index < 0) return
+        profiles[index] = transform(profiles[index])
+        if (!privateMode) persistProfiles()
+    }
+
+    fun updateToolbarHeightDp(value: Int) {
+        val normalized = normalizeToolbarHeightDp(value)
+        updateActiveProfileSizes { it.copy(toolbarHeightDp = normalized) }
+    }
+
+    fun updateAddressPillHeightDp(value: Int) {
+        val normalized = normalizeAddressPillHeightDp(value)
+        updateActiveProfileSizes { it.copy(addressPillHeightDp = normalized) }
+    }
+
+    fun updateTabCardHeightDp(value: Int) {
+        val normalized = normalizeTabCardHeightDp(value)
+        updateActiveProfileSizes { profile ->
+            val imageHeight = if (profile.tabPreviewImageHeightDp > 0) {
+                normalizeTabPreviewImageHeightDp(profile.tabPreviewImageHeightDp, normalized)
+            } else 0
+            profile.copy(tabCardHeightDp = normalized, tabPreviewImageHeightDp = imageHeight)
+        }
+    }
+
+    fun updateTabPreviewImageHeightDp(value: Int) {
+        val normalized = normalizeTabPreviewImageHeightDp(value, activeTabCardHeightDp)
+        updateActiveProfileSizes { it.copy(tabPreviewImageHeightDp = normalized) }
+    }
+
     fun updateToolbarShowBack(value: Boolean) {
         if (privateMode) { toolbarShowBack = value; return }
         val index = profiles.indexOfFirst { it.id == activeProfileId }
@@ -2731,6 +2783,10 @@ class BrowserController(
                 profiles[index] = profiles[index].copy(
                     toolbarDensity = "Compact",
                     toolbarGradientIndex = 0,
+                    toolbarHeightDp = 0,
+                    addressPillHeightDp = 0,
+                    tabCardHeightDp = 0,
+                    tabPreviewImageHeightDp = 0,
                     toolbarShowBack = true,
                     toolbarShowPageIcon = true,
                     toolbarShowReload = true
