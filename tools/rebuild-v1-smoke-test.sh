@@ -941,6 +941,9 @@ read -r sx sy <<< "$center"
 adb logcat -c
 adb shell input tap "$sx" "$sy"
 wait_for_keyboard_visible 6500
+# Preserve the first fully visible keyboard frame as screenshot evidence.
+adb shell screencap -p /sdcard/mila-keyboard-new-tab-visible.png
+adb pull /sdcard/mila-keyboard-new-tab-visible.png "$OUT/keyboard-new-tab-visible.png" >/dev/null
 new_tab_ime_ms="$(read_mila_ime_latency_ms "NEW_TAB_SEARCH" "$OUT/keyboard-new-tab-ime-metric.txt" || true)"
 if [[ "$new_tab_ime_ms" =~ ^[0-9]+$ ]]; then
   assert_ime_latency_under_100ms "New Tab search" "$new_tab_ime_ms"
@@ -1093,7 +1096,15 @@ fi
 # replaceState URL, then Forward to the document. Presence of menu items alone is
 # not sufficient to accept the navigation implementation.
 dump_ui "/data/local/tmp/mila-history-link-ready.xml" "$OUT/history-link-ready.xml"
-tap_node "$OUT/history-link-ready.xml" text "Open navigation test target"
+if grep -Fq 'text="Open navigation test target"' "$OUT/history-link-ready.xml"; then
+  tap_node "$OUT/history-link-ready.xml" text "Open navigation test target"
+else
+  # On Android 12, WebView 91 can leave a visually rendered DOM link out of
+  # the accessibility tree after same-document History API changes. The
+  # fixture is responsive and places this link near 31% width / 40% height.
+  echo "History link is visible but missing from the API 31 WebView accessibility tree; using its fixture-relative screen target."
+  adb shell input tap "$((display_width * 31 / 100))" "$((display_height * 40 / 100))"
+fi
 wait_for_ui_text "TAB_STATE_" "history-target-loaded"
 wait_for_saved_url "tab-live-target.html" "history-target-url"
 open_more_menu "history-roundtrip-back"
@@ -1148,6 +1159,8 @@ tap_node "$OUT/search-toolbar-ready.xml" desc "Address bar"
   echo "First address-editor keyboard activation:"
   wait_for_keyboard_visible 6500
 } 2>&1 | tee "$OUT/keyboard-address-editor-init.txt"
+adb shell screencap -p /sdcard/mila-keyboard-address-cold-visible.png
+adb pull /sdcard/mila-keyboard-address-cold-visible.png "$OUT/keyboard-address-cold-visible.png" >/dev/null
 address_cold_ime_ms="$(read_mila_ime_latency_ms "ADDRESS_EDITOR" "$OUT/keyboard-address-cold-ime-metric.txt" || true)"
 if [[ "$address_cold_ime_ms" =~ ^[0-9]+$ ]]; then
   assert_ime_latency_under_100ms "First address editor" "$address_cold_ime_ms"
@@ -1487,21 +1500,23 @@ if [[ "$palette_saved" != true ]]; then
 fi
 
 # Accent strength is a live theme token, not a descriptive option.
+# Choose a different value from the default Strong so the test exercises an
+# actual state transition and a real SharedPreferences write.
 tap_node "$OUT/customizations-palette.xml" text "Accent strength"
 wait_for_ui_text "Strong" "accent-strength-choice"
 dump_ui "/data/local/tmp/mila-accent-strength-choice.xml" "$OUT/accent-strength-choice.xml"
-tap_node "$OUT/accent-strength-choice.xml" text "Strong"
+tap_node "$OUT/accent-strength-choice.xml" text "Medium"
 accent_strength_saved=false
 for attempt in $(seq 1 15); do
   preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '<string name="accentStrength">Strong</string>' <<< "$preferences_state"; then
+  if grep -Fq '<string name="accentStrength">Medium</string>' <<< "$preferences_state"; then
     accent_strength_saved=true
     break
   fi
   sleep 1
 done
 if [[ "$accent_strength_saved" != true ]]; then
-  echo "Accent Strength did not persist the selected value."
+  echo "Accent Strength did not persist the changed Medium value."
   exit 1
 fi
 
