@@ -2694,29 +2694,31 @@ class BrowserController(
             persistProfiles()
         }
     }
+    private fun updateActiveToolbarProfile(transform: (BrowserProfile) -> BrowserProfile) {
+        val index = profiles.indexOfFirst { it.id == activeProfileId }
+        if (index < 0) return
+        profiles[index] = transform(profiles[index])
+        // persistProfiles() is a no-op for Private Mode; the updated value remains
+        // available to active-profile getters only for this transient controller.
+        persistProfiles()
+    }
+
     fun setToolbarGradient(value: Int) {
         val normalized = value.coerceIn(0, milaGradients.lastIndex)
-        if (privateMode) { toolbarGradientIndex = normalized; return }
-        val index = profiles.indexOfFirst { it.id == activeProfileId }
-        if (index >= 0) {
-            profiles[index] = profiles[index].copy(toolbarGradientIndex = normalized)
-            persistProfiles()
-        }
+        toolbarGradientIndex = normalized
+        updateActiveToolbarProfile { it.withToolbarPreferences(gradientIndex = normalized) }
     }
     fun updateToolbarShowBack(value: Boolean) {
-        if (privateMode) { toolbarShowBack = value; return }
-        val index = profiles.indexOfFirst { it.id == activeProfileId }
-        if (index >= 0) { profiles[index] = profiles[index].copy(toolbarShowBack = value); persistProfiles() }
+        toolbarShowBack = value
+        updateActiveToolbarProfile { it.withToolbarPreferences(showBack = value) }
     }
     fun updateToolbarShowPageIcon(value: Boolean) {
-        if (privateMode) { toolbarShowPageIcon = value; return }
-        val index = profiles.indexOfFirst { it.id == activeProfileId }
-        if (index >= 0) { profiles[index] = profiles[index].copy(toolbarShowPageIcon = value); persistProfiles() }
+        toolbarShowPageIcon = value
+        updateActiveToolbarProfile { it.withToolbarPreferences(showPageIcon = value) }
     }
     fun updateToolbarShowReload(value: Boolean) {
-        if (privateMode) { toolbarShowReload = value; return }
-        val index = profiles.indexOfFirst { it.id == activeProfileId }
-        if (index >= 0) { profiles[index] = profiles[index].copy(toolbarShowReload = value); persistProfiles() }
+        toolbarShowReload = value
+        updateActiveToolbarProfile { it.withToolbarPreferences(showReload = value) }
     }
 
     fun restoreToolbarDefaults() {
