@@ -1051,7 +1051,7 @@ private fun SettingsScreen(controller: BrowserController) {
                         "Search engine".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
                             "Search & home",
-                            "Search engine: ${controller.searchEngine}",
+                            "Choose your preferred search provider and start page",
                             Icons.Default.Search
                         ) { category = "Search & home" }
                     }
@@ -1059,7 +1059,7 @@ private fun SettingsScreen(controller: BrowserController) {
                         "Safe Browsing third-party cookies".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
                             "Privacy & security",
-                            "Safe Browsing, cookie access and browser protection",
+                            "Cookies, browser protection and profile site access",
                             Icons.Default.Security
                         ) { category = "Privacy & security" }
                     }
@@ -1067,7 +1067,7 @@ private fun SettingsScreen(controller: BrowserController) {
                         "JavaScript popups images text size".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
                             "Website behavior",
-                            "JavaScript, pop-ups, images and page text",
+                            "Choose how websites display and behave",
                             Icons.Default.Web
                         ) { category = "Website behavior" }
                     }
