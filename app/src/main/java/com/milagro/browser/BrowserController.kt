@@ -194,11 +194,14 @@ class BrowserController(
     val activeToolbarShowBack: Boolean get() = activeProfile?.toolbarShowBack ?: toolbarShowBack
     val activeToolbarShowPageIcon: Boolean get() = activeProfile?.toolbarShowPageIcon ?: toolbarShowPageIcon
     val activeToolbarShowReload: Boolean get() = activeProfile?.toolbarShowReload ?: toolbarShowReload
-    val activeToolbarHeightDp: Int
-        get() = activeProfile?.toolbarHeightDp?.takeIf { it > 0 }?.let(::normalizeToolbarHeightDp)
-            ?: if (activeToolbarDensity == "Compact") 48 else 56
     val activeAddressPillHeightDp: Int
         get() = activeProfile?.addressPillHeightDp?.takeIf { it > 0 }?.let(::normalizeAddressPillHeightDp) ?: 40
+    val activeToolbarHeightDp: Int
+        get() = maxOf(
+            activeProfile?.toolbarHeightDp?.takeIf { it > 0 }?.let(::normalizeToolbarHeightDp)
+                ?: if (activeToolbarDensity == "Compact") 48 else 56,
+            activeAddressPillHeightDp + 8
+        )
     val activeTabCardHeightDp: Int
         get() = activeProfile?.tabCardHeightDp?.takeIf { it > 0 }?.let(::normalizeTabCardHeightDp)
             ?: defaultTabCardHeightDp(activeTabPreviewSize)
