@@ -2109,6 +2109,16 @@ fi
     echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Customizations, popup and userscript."
   fi
   echo "- Fatal exception in Mila Browse logcat: none"
+  if [[ "$IME_LATENCY_ACCEPTANCE_FAILED" == true ]]; then
+    echo "- Keyboard focus-to-IME-inset target of 1-100ms: NOT MET; see measured values above."
+  else
+    echo "- Keyboard focus-to-IME-inset target of 1-100ms: passed on all three measured activations."
+  fi
   echo
   echo "Scope: emulator acceptance checks. Real-account Google/ChatGPT OAuth, long-duration performance, physical-device keyboard latency, permission prompts and provider-specific download behavior still require supported-device verification."
 } > "$OUT/EMULATOR_TEST_REPORT.md"
+
+if [[ "$IME_LATENCY_ACCEPTANCE_FAILED" == true ]]; then
+  echo "Browser functional checks completed, but one or more app-side keyboard metrics missed the 1-100ms requirement."
+  exit 1
+fi
