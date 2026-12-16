@@ -341,6 +341,53 @@ capture_keyboard_response() {
       adb shell dumpsys SurfaceFlinger --latency "$layer" 2>&1 || true
     } >> "$OUT/surface-flinger-ime-latency-${label}.txt"
   done < "$OUT/input-method-surface-candidates-${label}.txt"
+  python3 - "$OUT/surface-flinger-ime-latency-${label}.txt" "$tap_uptime" "$label" <<'PY'
+import re, sys
+path, tap_uptime, label = sys.argv[1:]
+tap_ns = round(float(tap_uptime) * 1_000_000_000)
+sections = {}
+current = None
+try:
+    lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
+except OSError:
+    lines = []
+for line in lines:
+    if line.startswith("=== ") and line.endswith(" ==="):
+        current = line[4:-4]
+        sections[current] = []
+        continue
+    if current is None:
+        continue
+    fields = line.split()
+    if len(fields) == 3 and all(re.fullmatch(r"\\d+", value) for value in fields):
+        values = [int(value) for value in fields]
+        present_ns = values[2]
+        if 0 < present_ns < (1 << 63) - 1:
+            sections[current].append(present_ns)
+candidates = sorted(
+    (timestamp, layer)
+    for layer, timestamps in sections.items()
+    for timestamp in timestamps
+    if timestamp >= tap_ns
+)
+if not candidates:
+    print(f"{label}: no post-tap SurfaceFlinger frame found on an IME-named layer.")
+else:
+    first_ns, layer = candidates[0]
+    elapsed_ms = (first_ns - tap_ns) / 1_000_000
+    if elapsed_ms > 30_000:
+        print(
+            f"{label}: SurfaceFlinger timestamp clock did not align with device uptime "
+            f"(delta={elapsed_ms:.1f}ms, layer={layer!r})."
+        )
+    else:
+        print(
+            f"{label}: first post-tap IME-layer frame presented by SurfaceFlinger "
+            f"at {elapsed_ms:.1f}ms (layer={layer!r})."
+        )
+        with open(path + ".summary", "w", encoding="utf-8") as out:
+            out.write(f"{elapsed_ms:.1f}ms\\t{layer}\\n")
+PY
 
   # RECORDING_READY is sampled as soon as the encoder has written its first
   # frame data. The first encoded frame precedes that marker by roughly one
