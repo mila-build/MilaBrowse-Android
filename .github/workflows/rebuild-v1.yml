@@ -9,6 +9,7 @@ on:
       - "build.gradle.kts"
       - "gradle.properties"
       - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/measure-keyboard-response.py"
       - "tools/browser-fixtures/**"
       - ".github/workflows/rebuild-v1.yml"
       - ".github/workflows/release-generated-key.yml"
@@ -157,6 +158,16 @@ jobs:
             sudo udevadm control --reload-rules
             sudo udevadm trigger --name-match=kvm
           fi
+
+      - name: Install keyboard frame analyzer
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version | head -n 1
 
       - name: Run Mila Browse UI and browser acceptance checks
         id: smoke
