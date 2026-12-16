@@ -185,6 +185,9 @@ class BrowserController(
     val activeToolbarGradientIndex: Int
         get() = (activeProfile?.toolbarGradientIndex?.takeIf { it >= 0 } ?: toolbarGradientIndex)
             .coerceIn(0, milaGradients.lastIndex)
+    val activeToolbarShowBack: Boolean get() = activeProfile?.toolbarShowBack ?: toolbarShowBack
+    val activeToolbarShowPageIcon: Boolean get() = activeProfile?.toolbarShowPageIcon ?: toolbarShowPageIcon
+    val activeToolbarShowReload: Boolean get() = activeProfile?.toolbarShowReload ?: toolbarShowReload
 
     val currentWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
@@ -578,7 +581,10 @@ class BrowserController(
             id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, "mila_profile_" + id,
             tabPreviewSize = activeTabPreviewSize,
             toolbarDensity = activeToolbarDensity,
-            toolbarGradientIndex = activeToolbarGradientIndex
+            toolbarGradientIndex = activeToolbarGradientIndex,
+            toolbarShowBack = activeToolbarShowBack,
+            toolbarShowPageIcon = activeToolbarShowPageIcon,
+            toolbarShowReload = activeToolbarShowReload
         ))
         persistProfiles()
         switchProfile(id)
@@ -2072,7 +2078,10 @@ class BrowserController(
             array.put(JSONObject().put("id", p.id).put("name", p.name).put("accent", p.accent)
                 .put("web", p.webProfileName).put("default", p.isDefault)
                 .put("tabPreviewSize", p.tabPreviewSize).put("toolbarDensity", p.toolbarDensity)
-                .put("toolbarGradientIndex", p.toolbarGradientIndex))
+                .put("toolbarGradientIndex", p.toolbarGradientIndex)
+                .put("toolbarShowBack", p.toolbarShowBack ?: toolbarShowBack)
+                .put("toolbarShowPageIcon", p.toolbarShowPageIcon ?: toolbarShowPageIcon)
+                .put("toolbarShowReload", p.toolbarShowReload ?: toolbarShowReload))
         }
         prefs.edit().putString("profiles", array.toString()).apply()
     }
@@ -2237,7 +2246,10 @@ class BrowserController(
                     isDefault = o.optBoolean("default", false),
                     tabPreviewSize = o.optString("tabPreviewSize", ""),
                     toolbarDensity = o.optString("toolbarDensity", ""),
-                    toolbarGradientIndex = o.optInt("toolbarGradientIndex", -1)
+                    toolbarGradientIndex = o.optInt("toolbarGradientIndex", -1),
+                    toolbarShowBack = if (o.has("toolbarShowBack")) o.optBoolean("toolbarShowBack") else null,
+                    toolbarShowPageIcon = if (o.has("toolbarShowPageIcon")) o.optBoolean("toolbarShowPageIcon") else null,
+                    toolbarShowReload = if (o.has("toolbarShowReload")) o.optBoolean("toolbarShowReload") else null
                 ))
             }
         } catch (_: Throwable) { profiles.clear() }
@@ -2381,26 +2393,41 @@ class BrowserController(
             persistProfiles()
         }
     }
-    fun updateToolbarShowBack(value: Boolean) { toolbarShowBack = value; persistSetting("toolbarShowBack", value) }
-    fun updateToolbarShowPageIcon(value: Boolean) { toolbarShowPageIcon = value; persistSetting("toolbarShowPageIcon", value) }
-    fun updateToolbarShowReload(value: Boolean) { toolbarShowReload = value; persistSetting("toolbarShowReload", value) }
+    fun updateToolbarShowBack(value: Boolean) {
+        if (privateMode) { toolbarShowBack = value; return }
+        val index = profiles.indexOfFirst { it.id == activeProfileId }
+        if (index >= 0) { profiles[index] = profiles[index].copy(toolbarShowBack = value); persistProfiles() }
+    }
+    fun updateToolbarShowPageIcon(value: Boolean) {
+        if (privateMode) { toolbarShowPageIcon = value; return }
+        val index = profiles.indexOfFirst { it.id == activeProfileId }
+        if (index >= 0) { profiles[index] = profiles[index].copy(toolbarShowPageIcon = value); persistProfiles() }
+    }
+    fun updateToolbarShowReload(value: Boolean) {
+        if (privateMode) { toolbarShowReload = value; return }
+        val index = profiles.indexOfFirst { it.id == activeProfileId }
+        if (index >= 0) { profiles[index] = profiles[index].copy(toolbarShowReload = value); persistProfiles() }
+    }
 
     fun restoreToolbarDefaults() {
         toolbarDensity = "Compact"
+        toolbarGradientIndex = 0
         toolbarShowBack = true
         toolbarShowPageIcon = true
         toolbarShowReload = true
-        persistSetting("toolbarDensity", "Compact")
         if (!privateMode) {
             val index = profiles.indexOfFirst { it.id == activeProfileId }
             if (index >= 0) {
-                profiles[index] = profiles[index].copy(toolbarDensity = "Compact")
+                profiles[index] = profiles[index].copy(
+                    toolbarDensity = "Compact",
+                    toolbarGradientIndex = 0,
+                    toolbarShowBack = true,
+                    toolbarShowPageIcon = true,
+                    toolbarShowReload = true
+                )
                 persistProfiles()
             }
         }
-        persistSetting("toolbarShowBack", true)
-        persistSetting("toolbarShowPageIcon", true)
-        persistSetting("toolbarShowReload", true)
     }
 
     fun openBrowserMenu() {
