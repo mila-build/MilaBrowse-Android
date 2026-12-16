@@ -83,6 +83,7 @@ class BrowserController(
     private val activeTabIdsByProfile = mutableMapOf<String, String>()
     private var boundWebViewHost: android.widget.FrameLayout? = null
     private var lastBoundSelectedTabId = ""
+    private var lastBoundSelectedWebViewTarget = ""
     private var lastBoundTabSignature: List<Pair<String, Int>> = emptyList()
     // One latest pending initial/navigation load per tab. Older attach callbacks
     // must not replay stale URLs or duplicate the same first navigation.
@@ -1033,19 +1034,35 @@ class BrowserController(
     ) {
         val eligibleTabs = openTabs.filter { it.isPrivate == privateMode }
         val tabSignature = eligibleTabs.map { it.id to it.webViewGeneration }
+        // A tab URL only needs to invalidate the binding while no WebView exists.
+        // Once a page has a live WebView, SPA/redirect URL changes must not rebind
+        // every tab or disturb the renderer that already owns that document.
+        val selectedTab = eligibleTabs.firstOrNull { it.id == selectedTabId }
+        val selectedWebViewTarget = selectedTab
+            ?.takeIf { webViews[it.id] == null }
+            ?.url
+            .orEmpty()
         if (
             boundWebViewHost === host &&
             lastBoundSelectedTabId == selectedTabId &&
+            lastBoundSelectedWebViewTarget == selectedWebViewTarget &&
             lastBoundTabSignature == tabSignature
         ) return
 
         boundWebViewHost = host
         lastBoundSelectedTabId = selectedTabId
+        lastBoundSelectedWebViewTarget = selectedWebViewTarget
         lastBoundTabSignature = tabSignature
 
         eligibleTabs.forEach { tab ->
             val existing = webViews[tab.id]
-            if (existing == null && tab.id != selectedTabId && tab.url == "about:blank" && !tab.isPopup) {
+            if (!shouldMaterializeWebViewForTab(
+                    isSelected = tab.id == selectedTabId,
+                    hasExistingView = existing != null,
+                    isPopup = tab.isPopup,
+                    url = tab.url
+                )
+            ) {
                 return@forEach
             }
             val isNewWebView = existing == null
