@@ -66,6 +66,7 @@ def decode_png(path: str) -> tuple[int, int, list[bytearray]]:
                 row[i] = (row[i] + predictor) & 255
             elif filt != 0:
                 raise ValueError(f"Invalid PNG row filter {filt} in {path}")
+        decoded_row = row
         if bpp == 4:
             # Drop alpha while keeping the rows compact for pixel comparisons.
             rgb = bytearray(width * 3)
@@ -74,7 +75,7 @@ def decode_png(path: str) -> tuple[int, int, list[bytearray]]:
                 rgb[dst:dst + 3] = row[src:src + 3]
             row = rgb
         rows.append(row)
-        previous = row if bpp == 3 else previous
+        previous = decoded_row
     return width, height, rows
 
 
