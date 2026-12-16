@@ -1384,10 +1384,12 @@ private fun BrowserMenuSheet(controller: BrowserController) {
             item(key = "tools-navigation-heading", span = { GridItemSpan(maxLineSpan) }) {
                 SectionTitle("Navigation")
             }
-            item(key = "tool-back") {
-                ToolIconAction("Back", Icons.AutoMirrored.Filled.ArrowBack) {
-                    controller.sheet = MilaSheet.NONE
-                    if (canBack) controller.goBack()
+            if (controller.activeToolbarShowBack) {
+                item(key = "tool-back") {
+                    ToolIconAction("Back", Icons.AutoMirrored.Filled.ArrowBack) {
+                        controller.sheet = MilaSheet.NONE
+                        if (canBack) controller.goBack()
+                    }
                 }
             }
             item(key = "tool-forward") {
