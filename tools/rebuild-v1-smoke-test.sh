@@ -220,6 +220,31 @@ wait_for_keyboard_visible() {
   return 1
 }
 
+read_mila_ime_latency_ms() {
+  local label="$1" output_file="$2" value=""
+  for attempt in $(seq 1 30); do
+    adb logcat -d -s MilaBrowseKeyboard:D > "$output_file" 2>&1
+    value="$(sed -n "s/.*${label}_IME_VISIBLE_MS=\\([0-9][0-9]*\\).*/\\1/p" "$output_file" | tail -n 1)"
+    if [[ "$value" =~ ^[0-9]+$ ]]; then
+      printf '%s' "$value"
+      return 0
+    fi
+    sleep 0.1
+  done
+  echo "No app-side IME inset timing was recorded for $label." >&2
+  cat "$output_file" >&2
+  return 1
+}
+
+assert_ime_latency_under_100ms() {
+  local label="$1" value="$2"
+  if (( value > 100 )); then
+    echo "$label keyboard latency was ${value}ms; target is 1-100ms."
+    return 1
+  fi
+  echo "$label keyboard latency: ${value}ms (target: 1-100ms)"
+}
+
 assert_not_black_screen() {
   local image="$1" label="$2"
   python3 - "$image" "$label" <<'PY'
@@ -897,8 +922,11 @@ wait_for_ui_text "Search or enter address" "home-after-browser-tools"
 echo "[4/10] Verify keyboard, search submission and persisted page navigation"
 center="$(find_center "$OUT/home.xml" text "Search or enter address")"
 read -r sx sy <<< "$center"
+adb logcat -c
 adb shell input tap "$sx" "$sy"
-wait_for_keyboard_visible
+wait_for_keyboard_visible 6500
+new_tab_ime_ms="$(read_mila_ime_latency_ms "NEW_TAB_SEARCH" "$OUT/keyboard-new-tab-ime-metric.txt")"
+assert_ime_latency_under_100ms "New Tab search" "$new_tab_ime_ms"
 search_url='http://127.0.0.1:8765/search-target.html'
 # The clean API 29 emulator's bundled Gboard performs a one-time language-model
 # unpack on its first activation. Its log showed a 2.5s InputConnection event
@@ -1052,25 +1080,28 @@ wait_for_ui_text "Mila Browser Render Check" "activity-restored-after-second-rot
 wait_for_saved_url "spa-route-from-replacestate" "activity-restored-after-second-rotation-url"
 adb shell settings put system accelerometer_rotation 1
 
-# The New Tab search field is replaced by the page address editor during
-# navigation. Measure its first editor/IME binding separately from a genuinely
-# warm re-open. Gboard may need to attach a fresh InputConnection on that first
-# transition; a second open on the same editor remains subject to the strict
-# five-second keyboard responsiveness target.
+# Measure both address-editor activations from the Compose IME inset itself.
+# The host ADB keyboard check remains a watchdog and is not the latency metric.
 dump_ui "/sdcard/mila-search-toolbar-ready.xml" "$OUT/search-toolbar-ready.xml"
+adb logcat -c
 tap_node "$OUT/search-toolbar-ready.xml" desc "Address bar"
 {
-  echo "First address-editor keyboard activation (new editor/InputConnection):"
+  echo "First address-editor keyboard activation:"
   wait_for_keyboard_visible 6500
 } 2>&1 | tee "$OUT/keyboard-address-editor-init.txt"
+address_cold_ime_ms="$(read_mila_ime_latency_ms "ADDRESS_EDITOR" "$OUT/keyboard-address-cold-ime-metric.txt")"
+assert_ime_latency_under_100ms "First address editor" "$address_cold_ime_ms"
 press_system_back
 sleep 1
 dump_ui "/sdcard/mila-search-toolbar-warm.xml" "$OUT/search-toolbar-warm.xml"
+adb logcat -c
 tap_node "$OUT/search-toolbar-warm.xml" desc "Address bar"
 {
-  echo "Warm address-editor keyboard activation (same editor):"
+  echo "Warm address-editor keyboard activation:"
   wait_for_keyboard_visible 5000
 } 2>&1 | tee "$OUT/keyboard-address-editor-warm.txt"
+address_warm_ime_ms="$(read_mila_ime_latency_ms "ADDRESS_EDITOR" "$OUT/keyboard-address-warm-ime-metric.txt")"
+assert_ime_latency_under_100ms "Warm address editor" "$address_warm_ime_ms"
 press_system_back
 sleep 1
 
