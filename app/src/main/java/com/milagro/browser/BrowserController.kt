@@ -205,7 +205,7 @@ class BrowserController(
     val activeTabPreviewImageHeightDp: Int
         get() = activeProfile?.tabPreviewImageHeightDp?.takeIf { it > 0 }
             ?.let { normalizeTabPreviewImageHeightDp(it, activeTabCardHeightDp) }
-            ?: defaultTabPreviewImageHeightDp(activeTabPreviewSize).coerceAtMost(activeTabCardHeightDp - 52)
+            ?: defaultTabPreviewImageHeightDp(activeTabPreviewSize).coerceAtMost(activeTabCardHeightDp - 48)
 
     /**
      * Consume system Back only while Mila has an in-app destination to handle.
@@ -2701,7 +2701,10 @@ class BrowserController(
         if (privateMode) { toolbarDensity = normalized; return }
         val index = profiles.indexOfFirst { it.id == activeProfileId }
         if (index >= 0) {
-            profiles[index] = profiles[index].copy(toolbarDensity = normalized)
+            profiles[index] = profiles[index].copy(
+                toolbarDensity = normalized,
+                toolbarHeightDp = 0
+            )
             persistProfiles()
         }
     }
@@ -2710,7 +2713,11 @@ class BrowserController(
         if (privateMode) { tabPreviewSize = normalized; return }
         val index = profiles.indexOfFirst { it.id == activeProfileId }
         if (index >= 0) {
-            profiles[index] = profiles[index].copy(tabPreviewSize = normalized)
+            profiles[index] = profiles[index].copy(
+                tabPreviewSize = normalized,
+                tabCardHeightDp = 0,
+                tabPreviewImageHeightDp = 0
+            )
             persistProfiles()
         }
     }
