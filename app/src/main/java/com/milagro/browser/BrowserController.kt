@@ -187,6 +187,18 @@ class BrowserController(
     val activeToolbarShowPageIcon: Boolean get() = activeProfile?.toolbarShowPageIcon ?: toolbarShowPageIcon
     val activeToolbarShowReload: Boolean get() = activeProfile?.toolbarShowReload ?: toolbarShowReload
 
+    /**
+     * Consume system Back only while Mila has an in-app destination to handle.
+     * At the normal browser root, leave Back to Android so predictive system
+     * animations (including back-to-home on API 36+) remain available.
+     */
+    val shouldInterceptSystemBack: Boolean
+        get() = sheet != MilaSheet.NONE ||
+            screen != MilaScreen.BROWSER ||
+            isScriptEditorOpen ||
+            privateMode ||
+            activeTab?.canGoBack == true
+
     val currentWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
 
