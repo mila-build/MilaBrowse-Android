@@ -54,8 +54,17 @@ class BrowserActivity : ComponentActivity() {
             filePicker.launch(intent)
         }
         controller = browser
-        intent?.let { applyIncomingIntent(it, browser) }
+        if (savedInstanceState != null) {
+            browser.restoreWebViewStates(savedInstanceState)
+        } else {
+            intent?.let { applyIncomingIntent(it, browser) }
+        }
         setContent { MilaBrowseApp(controller = browser, activity = this) }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        controller?.saveWebViewStates(outState)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
