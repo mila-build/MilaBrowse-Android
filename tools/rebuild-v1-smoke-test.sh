@@ -771,7 +771,7 @@ fi
 
 MENU_XMLS=("$OUT/browser-tools-actions.xml")
 menu_scroll_capture=0
-for menu_label in "Back" "Forward" "Home" "New tab" "Tabs and profiles" "Bookmark page" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Customizations" "Settings"; do
+for menu_label in "Back" "Forward" "Home" "New tab" "Tabs and profiles" "Site permissions" "Bookmark page" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Customizations" "Settings"; do
   found=false
   for visible_xml in "${MENU_XMLS[@]}"; do
     if grep -Fq "$menu_label" "$visible_xml"; then
@@ -1704,7 +1704,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   wait_for_ui_text "PERSONAL_STORAGE_INTACT" "personal-storage-after-profile"
 fi
 
-echo "Verify one shared Downloads queue across profiles"
+echo "Verify Downloads are isolated by the originating browser profile"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/download-target.html' >/dev/null
 wait_for_saved_url "download-target.html" "download-fixture-page"
 wait_for_ui_text "DOWNLOAD_FIXTURE" "download-fixture-page"
@@ -1713,7 +1713,11 @@ tap_node "$OUT/download-target.xml" text "DOWNLOAD_FIXTURE"
 wait_for_ui_text "mila-download-test.txt" "download-created"
 dump_ui /sdcard/mila-downloads-personal.xml "$OUT/downloads-personal.xml"
 grep -q 'mila-download-test.txt' "$OUT/downloads-personal.xml" || {
-  echo "The downloaded file is missing from the app-wide Downloads screen."
+  echo "The downloaded file is missing from the Personal Downloads screen."
+  exit 1
+}
+grep -Fq 'This profile: Personal' "$OUT/downloads-personal.xml" || {
+  echo "Downloads screen does not identify the owning Personal profile."
   exit 1
 }
 tap_node "$OUT/downloads-personal.xml" desc "Back"
@@ -1726,8 +1730,16 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   tap_node "$OUT/more-download-qa-more.xml" desc "Downloads"
   sleep 2
   dump_ui /sdcard/mila-downloads-qa.xml "$OUT/downloads-qa.xml"
-  grep -q 'mila-download-test.txt' "$OUT/downloads-qa.xml" || {
-    echo "The second profile cannot see the app-wide Downloads queue."
+  if grep -q 'mila-download-test.txt' "$OUT/downloads-qa.xml"; then
+    echo "QAProfile can see a download owned by Personal."
+    exit 1
+  fi
+  grep -q 'No downloads' "$OUT/downloads-qa.xml" || {
+    echo "QAProfile should have an empty Downloads view before starting its own transfer."
+    exit 1
+  }
+  grep -Fq 'This profile: QAProfile' "$OUT/downloads-qa.xml" || {
+    echo "Downloads screen does not identify the QAProfile scope."
     exit 1
   }
   tap_node "$OUT/downloads-qa.xml" desc "Back"
@@ -1994,7 +2006,8 @@ fi
   echo "- Switching profiles and tabs preserved their existing WebViews: passed"
   echo "- Tools exposes User Scripts separately from Settings: passed"
   echo "- User script creation, save and actual execution on the fixture page: passed"
-  echo "- Personal/profile downloads used the shared Android DownloadManager queue: passed"
+  echo "- Android DownloadManager retained per-profile download ownership and destinations: passed"
+  echo "- In-app Downloads listing exposed only the selected profile's transfers: passed"
   if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
     echo "- Private Mode used a session-only in-memory Downloads queue, isolated from Personal: passed"
     echo "- Private download files were removed from the private cache when the session closed: passed"
@@ -2004,7 +2017,7 @@ fi
     echo "- Private Mode failed closed because this WebView does not support complete website-data deletion, including service workers."
   fi
   if [[ "$PROFILE_CREATED" == true ]]; then
-    echo "- The same downloaded file remained visible after switching to a second profile: passed"
+    echo "- QAProfile did not see Personal's completed download: passed"
   else
     echo "- Cross-profile Downloads visibility was skipped because MULTI_PROFILE is unavailable on this emulator WebView."
   fi
