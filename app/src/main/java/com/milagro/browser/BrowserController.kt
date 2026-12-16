@@ -927,12 +927,12 @@ class BrowserController(
                             canGoForward = restoredHistory.currentIndex < restoredHistory.size - 1
                         )
                     }
-                    return@runWhenWebViewAttached
-                }
-                val currentTab = tabs.firstOrNull { it.id == tabId }
-                val target = currentTab?.url?.takeUnless { it == "about:blank" }
-                if (!target.isNullOrBlank() && view.url != target) {
-                    loadUrlWhenAttached(tabId, view, target)
+                } else {
+                    val currentTab = tabs.firstOrNull { it.id == tabId }
+                    val target = currentTab?.url?.takeUnless { it == "about:blank" }
+                    if (!target.isNullOrBlank() && view.url != target) {
+                        loadUrlWhenAttached(tabId, view, target)
+                    }
                 }
             }
         }
