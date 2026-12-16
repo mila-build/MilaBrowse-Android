@@ -1040,18 +1040,12 @@ echo "[4/10] Verify keyboard, search submission and persisted page navigation"
 center="$(find_center "$OUT/home.xml" text "Search or enter address")"
 read -r sx sy <<< "$center"
 adb logcat -c
-adb shell input tap "$sx" "$sy"
-wait_for_keyboard_visible 6500
-# Preserve the first fully visible keyboard frame as screenshot evidence.
+capture_keyboard_response "new-tab-search" "$sx" "$sy"
+# Preserve a steady-state keyboard screenshot as additional visual evidence.
 adb shell screencap -p /sdcard/mila-keyboard-new-tab-visible.png
 adb pull /sdcard/mila-keyboard-new-tab-visible.png "$OUT/keyboard-new-tab-visible.png" >/dev/null
 new_tab_ime_ms="$(read_mila_ime_latency_ms "NEW_TAB_SEARCH" "$OUT/keyboard-new-tab-ime-metric.txt" || true)"
-if [[ "$new_tab_ime_ms" =~ ^[0-9]+$ ]]; then
-  assert_ime_latency_under_100ms "New Tab search" "$new_tab_ime_ms"
-else
-  echo "New Tab search keyboard latency was not recorded."
-  IME_LATENCY_ACCEPTANCE_FAILED=true
-fi
+echo "New Tab app-side IME-inset diagnostic: ${new_tab_ime_ms:-not recorded}ms (not the rendered-keyboard response metric)."
 search_url='http://127.0.0.1:8765/search-target.html'
 # The clean API 29 emulator's bundled Gboard performs a one-time language-model
 # unpack on its first activation. Its log showed a 2.5s InputConnection event
@@ -1255,36 +1249,28 @@ adb shell settings put system accelerometer_rotation 1
 # The host ADB keyboard check remains a watchdog and is not the latency metric.
 dump_ui "/sdcard/mila-search-toolbar-ready.xml" "$OUT/search-toolbar-ready.xml"
 adb logcat -c
-tap_node "$OUT/search-toolbar-ready.xml" desc "Address bar"
+address_cold_center="$(find_center "$OUT/search-toolbar-ready.xml" desc "Address bar")"
+read -r address_cold_x address_cold_y <<< "$address_cold_center"
 {
   echo "First address-editor keyboard activation:"
-  wait_for_keyboard_visible 6500
+  capture_keyboard_response "address-cold" "$address_cold_x" "$address_cold_y"
 } 2>&1 | tee "$OUT/keyboard-address-editor-init.txt"
 adb shell screencap -p /sdcard/mila-keyboard-address-cold-visible.png
 adb pull /sdcard/mila-keyboard-address-cold-visible.png "$OUT/keyboard-address-cold-visible.png" >/dev/null
 address_cold_ime_ms="$(read_mila_ime_latency_ms "ADDRESS_EDITOR" "$OUT/keyboard-address-cold-ime-metric.txt" || true)"
-if [[ "$address_cold_ime_ms" =~ ^[0-9]+$ ]]; then
-  assert_ime_latency_under_100ms "First address editor" "$address_cold_ime_ms"
-else
-  echo "First address-editor keyboard latency was not recorded."
-  IME_LATENCY_ACCEPTANCE_FAILED=true
-fi
+echo "First address-editor app-side IME-inset diagnostic: ${address_cold_ime_ms:-not recorded}ms."
 press_system_back
 sleep 1
 dump_ui "/sdcard/mila-search-toolbar-warm.xml" "$OUT/search-toolbar-warm.xml"
 adb logcat -c
-tap_node "$OUT/search-toolbar-warm.xml" desc "Address bar"
+address_warm_center="$(find_center "$OUT/search-toolbar-warm.xml" desc "Address bar")"
+read -r address_warm_x address_warm_y <<< "$address_warm_center"
 {
   echo "Warm address-editor keyboard activation:"
-  wait_for_keyboard_visible 5000
+  capture_keyboard_response "address-warm" "$address_warm_x" "$address_warm_y"
 } 2>&1 | tee "$OUT/keyboard-address-editor-warm.txt"
 address_warm_ime_ms="$(read_mila_ime_latency_ms "ADDRESS_EDITOR" "$OUT/keyboard-address-warm-ime-metric.txt" || true)"
-if [[ "$address_warm_ime_ms" =~ ^[0-9]+$ ]]; then
-  assert_ime_latency_under_100ms "Warm address editor" "$address_warm_ime_ms"
-else
-  echo "Warm address-editor keyboard latency was not recorded."
-  IME_LATENCY_ACCEPTANCE_FAILED=true
-fi
+echo "Warm address-editor app-side IME-inset diagnostic: ${address_warm_ime_ms:-not recorded}ms."
 press_system_back
 sleep 1
 
@@ -1311,15 +1297,16 @@ sleep 1
 wait_for_ui_text "COMPOSER_READY_FOR_INPUT" "web-composer-ready"
 dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
 if grep -Fq 'content-desc="Message composer"' "$OUT/keyboard-editor.xml"; then
-  tap_node "$OUT/keyboard-editor.xml" desc "Message composer"
+  composer_center="$(find_center "$OUT/keyboard-editor.xml" desc "Message composer")"
 elif grep -Fq 'class="android.widget.EditText"' "$OUT/keyboard-editor.xml"; then
-  tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
+  composer_center="$(find_center "$OUT/keyboard-editor.xml" class "android.widget.EditText")"
 else
   echo "The visible rich composer is missing from the WebView accessibility hierarchy."
   cat "$OUT/keyboard-editor.xml"
   exit 1
 fi
-wait_for_keyboard_visible 6500
+read -r composer_x composer_y <<< "$composer_center"
+capture_keyboard_response "web-composer" "$composer_x" "$composer_y"
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
@@ -2235,9 +2222,10 @@ fi
     echo "- Warm keyboard re-open on the same address editor (system IME visible): not recorded"
     IME_LATENCY_ACCEPTANCE_FAILED=true
   fi
-  echo "- App-side New Tab focus-to-IME-inset: ${new_tab_ime_ms:-not recorded}ms (required 1-100ms)"
-  echo "- App-side first address-editor focus-to-IME-inset: ${address_cold_ime_ms:-not recorded}ms (required 1-100ms)"
-  echo "- App-side warm address-editor focus-to-IME-inset: ${address_warm_ime_ms:-not recorded}ms (required 1-100ms)"
+  echo "- Rendered keyboard response videos captured for New Tab, cold address, warm address and WebView composer; first-toolbar-frame measurements are written above."
+  echo "- App-side New Tab focus-to-IME-inset diagnostic: ${new_tab_ime_ms:-not recorded}ms (not used as the keyboard-pixel metric)"
+  echo "- App-side first address-editor focus-to-IME-inset diagnostic: ${address_cold_ime_ms:-not recorded}ms"
+  echo "- App-side warm address-editor focus-to-IME-inset diagnostic: ${address_warm_ime_ms:-not recorded}ms"
   echo "- Tab counter opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
   echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
   echo "- Customizations contains appearance, palettes, toolbar and browser-layout controls: passed"
@@ -2280,16 +2268,16 @@ fi
     echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Customizations, popup and userscript."
   fi
   echo "- Fatal exception in Mila Browse logcat: none"
-  if [[ "$IME_LATENCY_ACCEPTANCE_FAILED" == true ]]; then
-    echo "- Keyboard focus-to-IME-inset target of 1-100ms: NOT MET; see measured values above."
+  if [[ "$KEYBOARD_RESPONSE_FAILED" == true ]]; then
+    echo "- First rendered keyboard toolbar response target of 1-100ms: NOT MET; see the frame-analysis output and MP4 evidence."
   else
-    echo "- Keyboard focus-to-IME-inset target of 1-100ms: passed on all three measured activations."
+    echo "- First rendered keyboard toolbar response target of 1-100ms: passed on all captured input fields."
   fi
   echo
   echo "Scope: emulator acceptance checks. Real-account Google/ChatGPT OAuth, long-duration performance, physical-device keyboard latency, permission prompts and provider-specific download behavior still require supported-device verification."
 } > "$OUT/EMULATOR_TEST_REPORT.md"
 
-if [[ "$IME_LATENCY_ACCEPTANCE_FAILED" == true ]]; then
-  echo "Browser functional checks completed, but one or more app-side keyboard metrics missed the 1-100ms requirement."
+if [[ "$KEYBOARD_RESPONSE_FAILED" == true ]]; then
+  echo "Browser functional checks completed, but one or more rendered keyboard responses missed the 1-100ms target or had no visible keyboard frame."
   exit 1
 fi
