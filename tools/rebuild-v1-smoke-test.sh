@@ -972,12 +972,35 @@ for control in "Home" "Tabs" "More tools" "Address bar"; do
   fi
 done
 open_more_menu "navigation-overflow"
-for control in "Back" "Forward" "Home" "Tabs and profiles" "Navigation" "This profile" "Application"; do
+# Navigation and This profile begin at the top of the overflow list. Application
+# is below the fold on the hosted Pixel viewport, so scroll the actual inner list
+# before asserting the Application group and its child actions.
+for control in "Back" "Forward" "Home" "Tabs and profiles" "Navigation" "This profile"; do
   if ! grep -Fq "$control" "$OUT/navigation-overflow-more.xml"; then
     echo "Toolbar overflow is missing the $control action or section."
     exit 1
   fi
 done
+navigation_application_xml="$OUT/navigation-overflow-more.xml"
+application_visible=false
+for attempt in $(seq 1 6); do
+  if grep -Fq "Application" "$navigation_application_xml" &&
+     grep -Fq 'content-desc="Downloads"' "$navigation_application_xml" &&
+     grep -Fq 'content-desc="Customizations"' "$navigation_application_xml" &&
+     grep -Fq 'content-desc="Settings"' "$navigation_application_xml"; then
+    application_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 3))" 450
+  sleep 0.6
+  visible_xml="$OUT/navigation-overflow-application-visible-$attempt.xml"
+  dump_ui "/data/local/tmp/mila-navigation-overflow-application-visible.xml" "$visible_xml"
+  navigation_application_xml="$visible_xml"
+done
+if [[ "$application_visible" != true ]]; then
+  echo "Toolbar overflow did not expose the Application group with Downloads, Customizations and Settings after scrolling."
+  exit 1
+fi
 
 echo "Verify current-page bookmarking uses the active profile store"
 open_more_menu "bookmark-current-page"
