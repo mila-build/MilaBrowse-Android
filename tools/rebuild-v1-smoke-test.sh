@@ -1258,10 +1258,9 @@ dump_ui "/sdcard/mila-search-toolbar-ready.xml" "$OUT/search-toolbar-ready.xml"
 adb logcat -c
 address_cold_center="$(find_center "$OUT/search-toolbar-ready.xml" desc "Address bar")"
 read -r address_cold_x address_cold_y <<< "$address_cold_center"
-{
-  echo "First address-editor keyboard activation:"
-  capture_keyboard_response "address-cold" "$address_cold_x" "$address_cold_y"
-} 2>&1 | tee "$OUT/keyboard-address-editor-init.txt"
+echo "First address-editor keyboard activation:" > "$OUT/keyboard-address-editor-init.txt"
+capture_keyboard_response "address-cold" "$address_cold_x" "$address_cold_y" >> "$OUT/keyboard-address-editor-init.txt" 2>&1
+cat "$OUT/keyboard-address-editor-init.txt"
 adb shell screencap -p /sdcard/mila-keyboard-address-cold-visible.png
 adb pull /sdcard/mila-keyboard-address-cold-visible.png "$OUT/keyboard-address-cold-visible.png" >/dev/null
 address_cold_ime_ms="$(read_mila_ime_latency_ms "ADDRESS_EDITOR" "$OUT/keyboard-address-cold-ime-metric.txt" || true)"
@@ -1272,10 +1271,9 @@ dump_ui "/sdcard/mila-search-toolbar-warm.xml" "$OUT/search-toolbar-warm.xml"
 adb logcat -c
 address_warm_center="$(find_center "$OUT/search-toolbar-warm.xml" desc "Address bar")"
 read -r address_warm_x address_warm_y <<< "$address_warm_center"
-{
-  echo "Warm address-editor keyboard activation:"
-  capture_keyboard_response "address-warm" "$address_warm_x" "$address_warm_y"
-} 2>&1 | tee "$OUT/keyboard-address-editor-warm.txt"
+echo "Warm address-editor keyboard activation:" > "$OUT/keyboard-address-editor-warm.txt"
+capture_keyboard_response "address-warm" "$address_warm_x" "$address_warm_y" >> "$OUT/keyboard-address-editor-warm.txt" 2>&1
+cat "$OUT/keyboard-address-editor-warm.txt"
 address_warm_ime_ms="$(read_mila_ime_latency_ms "ADDRESS_EDITOR" "$OUT/keyboard-address-warm-ime-metric.txt" || true)"
 echo "Warm address-editor app-side IME-inset diagnostic: ${address_warm_ime_ms:-not recorded}ms."
 press_system_back
