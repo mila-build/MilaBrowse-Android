@@ -644,6 +644,10 @@ PY
 adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
 assert_not_black_screen "$OUT/home.png" "New Tab"
+if grep -Eq 'text="Bookmarks"|content-desc="Bookmarks"' "$OUT/home.xml"; then
+  echo "The default New Tab page still exposes a Bookmarks shortcut."
+  exit 1
+fi
 
 echo "[3/10] Verify Profiles opens the combined profile-and-tabs bottom sheet"
 open_profile_menu "browser-tools-sheet"
@@ -793,6 +797,8 @@ dump_ui "/data/local/tmp/mila-customizations-screen.xml" "$OUT/customizations-sc
 grep -Fq 'text="Customizations"' "$OUT/customizations-screen.xml"
 grep -Fq 'Toolbar size' "$OUT/customizations-screen.xml"
 grep -Fq 'Dynamic palette' "$OUT/customizations-screen.xml"
+grep -Fq 'Toolbar gradient' "$OUT/customizations-screen.xml"
+grep -Fq 'Tab preview size' "$OUT/customizations-screen.xml"
 if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/customizations-screen.xml"; then
   echo "Search/privacy/website behavior settings leaked into Customizations."
   exit 1
@@ -858,6 +864,12 @@ if [[ "$title_visible" != true ]]; then
   echo "Address bar is not displaying the committed page title."
   exit 1
 fi
+for control in "Home" "Back" "Forward" "Profiles" "Tabs" "More tools"; do
+  if ! grep -Fq "content-desc=\"$control\"" "$OUT/title-toolbar.xml"; then
+    echo "Rebuilt toolbar is missing its $control control."
+    exit 1
+  fi
+done
 
 echo "Verify current-page bookmarking uses the active profile store"
 open_more_menu "bookmark-current-page"
