@@ -591,8 +591,22 @@ list_shared_preview_files() {
 adb wait-for-device
 ensure_gesture_navigation
 timeout 45 adb shell pm list packages >/dev/null
-python3 -m http.server 8765 --directory tools/browser-fixtures > /tmp/mila-browser-fixtures.log 2>&1 &
+python3 tools/browser-fixtures/server.py --port 8765 > /tmp/mila-browser-fixtures.log 2>&1 &
 FIXTURE_SERVER_PID=$!
+fixture_ready=false
+for attempt in $(seq 1 20); do
+  if curl --fail --silent http://127.0.0.1:8765/search-target.html | grep -Fq "WEBSITE_CONTENT_RENDERED" &&
+     curl --fail --silent http://127.0.0.1:8765/spa-route-from-replacestate | grep -Fq "WEBSITE_CONTENT_RENDERED"; then
+    fixture_ready=true
+    break
+  fi
+  sleep 0.25
+done
+if [[ "$fixture_ready" != true ]]; then
+  echo "Mila fixture HTTP server did not serve its base page and SPA history fallback."
+  cat /tmp/mila-browser-fixtures.log
+  exit 1
+fi
 adb reverse tcp:8765 tcp:8765
 
 echo "[1/9] Install clean source build"
