@@ -726,10 +726,11 @@ private fun TabPreviewCard(
 }
 
 @Composable
-private fun AddTabCard(onClick: () -> Unit) {
+private fun AddTabCard(previewSize: String, onClick: () -> Unit) {
+    val cardHeight = when (previewSize) { "Spacious" -> 204.dp; "Comfortable" -> 180.dp; else -> 154.dp }
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().aspectRatio(0.92f),
+        modifier = Modifier.fillMaxWidth().height(cardHeight),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
@@ -1432,7 +1433,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                 )
             }
             item(key = "new-tab") {
-                AddTabCard(onClick = {
+                AddTabCard(previewSize = controller.activeTabPreviewSize, onClick = {
                     controller.sheet = MilaSheet.NONE
                     controller.createTab(profileId = controller.activeProfileId)
                 })
