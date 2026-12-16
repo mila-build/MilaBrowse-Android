@@ -1367,11 +1367,14 @@ class BrowserController(
         view.setFindListener { _, numberOfMatches, done ->
             if (done) toastText = "$numberOfMatches matches"
         }
+        // Publish the configured WebView before restoreState can trigger provider
+        // callbacks. Tab callbacks and the attach-time restore gate resolve ownership
+        // through this map.
+        webViews[tabId] = view
         // Initial URL delivery is owned exclusively by onWebViewAttached().
         // Keeping navigation out of construction prevents duplicate loads and keeps
         // WebView creation separate from the keyboard/search event path.
-        // Keep each live tab's WebView instance. Recreating it on tab switches
-        // reloads the document and loses in-page state, scroll position and form state.
+        // Ordinary tab switches keep this same instance and its live page state.
         pendingRestoredWebViewStates.remove(tabId)?.let { savedState ->
             try {
                 val restoredHistory = view.restoreState(savedState)
@@ -1399,7 +1402,6 @@ class BrowserController(
                 }
             }
         }
-        webViews[tabId] = view
         return view
     }
 
