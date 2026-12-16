@@ -572,7 +572,19 @@ private fun AddressToolbar(controller: BrowserController) {
                         modifier = Modifier.weight(1f)
                             .focusRequester(addressFocusRequester)
                             .padding(horizontal = 8.dp)
-                            .heightIn(min = 32.dp),
+                            .heightIn(min = 32.dp)
+                            .onFocusChanged { focus ->
+                                // Also support direct taps on the already-mounted
+                                // text field if its pointer handler wins over the
+                                // surrounding address-bar surface click.
+                                if (focus.isFocused && !editingAddress) {
+                                    addressFocusStartedAtMs = android.os.SystemClock.elapsedRealtime()
+                                    queryState.setTextAndPlaceCursorAtEnd(
+                                        tab.url.takeUnless { it == "about:blank" }.orEmpty()
+                                    )
+                                    editingAddress = true
+                                }
+                            },
                         lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                         keyboardOptions = KeyboardOptions(
