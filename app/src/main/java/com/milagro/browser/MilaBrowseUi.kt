@@ -759,9 +759,10 @@ private fun SearchField(
     val searchInput = remember {
         EditText(context).apply {
             setSingleLine(true)
-            inputType = InputType.TYPE_CLASS_TEXT or
-                InputType.TYPE_TEXT_VARIATION_URI or
-                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            // This is a combined search/address field. Use a normal text
+            // layout so phrases can contain spaces; disabling suggestions keeps
+            // URL text literal when the user enters a host or path.
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             textSize = 16f
             gravity = Gravity.CENTER_VERTICAL
