@@ -238,7 +238,7 @@ read_mila_ime_latency_ms() {
 
 assert_ime_latency_under_100ms() {
   local label="$1" value="$2"
-  if (( value > 100 )); then
+  if (( value < 1 || value > 100 )); then
     echo "$label keyboard latency was ${value}ms; target is 1-100ms."
     return 1
   fi
@@ -1184,6 +1184,10 @@ if [[ -z "$live_tab_state" ]]; then
   exit 1
 fi
 open_tabs_from_toolbar "tabs-first"
+if ! grep -Fq 'Mila Browser Render Check' "$OUT/tabs-first-tabs.xml"; then
+  echo "The tab preview does not display the loaded document title."
+  exit 1
+fi
 cp "$OUT/tabs-first-tabs.xml" "$OUT/tabs-1.xml"
 for attempt in 1 2; do
   tap_new_tab_from_profile_sheet "$OUT/tabs-1.xml" "tabs-add-$attempt"
