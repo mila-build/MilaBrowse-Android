@@ -270,7 +270,7 @@ capture_keyboard_response() {
   adb shell dumpsys SurfaceFlinger --list > "$OUT/surface-layers-${label}-before.txt" 2>&1 || true
   adb shell dumpsys window windows > "$OUT/input-method-windows-${label}-before.txt" 2>&1 || true
 
-  adb shell "rm -rf '$frames_remote' '$frame_pid_remote'; mkdir -p '$frames_remote'; (i=0; while [ \$i -lt 100 ]; do num=\$(printf '%04d' \$i); set -- \$(cat /proc/uptime); before=\$1; screencap -p '$frames_remote'/frame-\$num.png >/dev/null 2>&1; set -- \$(cat /proc/uptime); after=\$1; echo \\"\$i \$before \$after\\" >> '$frames_remote'/timestamps.tsv; i=\$((i+1)); done) >/dev/null 2>&1 < /dev/null & echo \$! > '$frame_pid_remote'" >/dev/null
+  adb shell "rm -rf '$frames_remote' '$frame_pid_remote'; mkdir -p '$frames_remote'; (i=0; while [ \$i -lt 100 ]; do num=\$(printf '%04d' \$i); set -- \$(cat /proc/uptime); before=\$1; screencap -p '$frames_remote'/frame-\$num.png >/dev/null 2>&1; set -- \$(cat /proc/uptime); after=\$1; echo \"\$i \$before \$after\\" >> '$frames_remote'/timestamps.tsv; i=\$((i+1)); done) >/dev/null 2>&1 < /dev/null & echo \$! > '$frame_pid_remote'" >/dev/null
 
   # Wait for two real frames before sending the tap; starting the shell loop
   # alone does not prove that a screenshot has actually reached disk.
