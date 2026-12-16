@@ -1300,6 +1300,12 @@ private fun CustomizationsScreen(controller: BrowserController) {
                         72..(controller.activeTabCardHeightDp - 48).coerceAtLeast(72),
                         controller::updateTabPreviewImageHeightDp
                     )
+                    SettingAction(
+                        "Restore tab preview defaults",
+                        null,
+                        Icons.Default.Refresh,
+                        onClick = controller::restoreTabPreviewDefaults
+                    )
                 }
                 "Profile appearance" -> {
                     SectionTitle("Current profile")
