@@ -2,7 +2,6 @@ package com.milagro.browser
 
 import android.graphics.BitmapFactory
 import android.text.InputType
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
