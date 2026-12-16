@@ -482,6 +482,8 @@ private fun AddressToolbar(controller: BrowserController) {
     // Keep a native Android EditText mounted inside the Compose toolbar. Its
     // platform InputConnection is ready synchronously with View focus, avoiding
     // Compose text-input setup on the first Gboard request.
+    val addressTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
+    val addressHintColor = MilaMuted.toArgb()
     val addressInput = remember(tab.id) {
         EditText(context).apply {
             setSingleLine(true)
@@ -586,8 +588,8 @@ private fun AddressToolbar(controller: BrowserController) {
                             factory = { addressInput },
                             modifier = Modifier.weight(1f).heightIn(min = 32.dp),
                             update = { view ->
-                                view.setTextColor(MaterialTheme.colorScheme.onSurface.toArgb())
-                                view.setHintTextColor(MilaMuted.toArgb())
+                                view.setTextColor(addressTextColor)
+                                view.setHintTextColor(addressHintColor)
                                 view.hint = "Search or type URL"
                                 view.isCursorVisible = editingAddress
                                 view.isLongClickable = editingAddress
@@ -752,6 +754,8 @@ private fun SearchField(
 ) {
     val context = LocalContext.current
     var focusStartedAtMs by remember(resetKey) { mutableStateOf(0L) }
+    val searchTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
+    val searchHintColor = MilaMuted.toArgb()
     val searchInput = remember {
         EditText(context).apply {
             setSingleLine(true)
@@ -794,8 +798,8 @@ private fun SearchField(
                 factory = { searchInput },
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                 update = { view ->
-                    view.setTextColor(MaterialTheme.colorScheme.onSurface.toArgb())
-                    view.setHintTextColor(MilaMuted.toArgb())
+                    view.setTextColor(searchTextColor)
+                    view.setHintTextColor(searchHintColor)
                     view.hint = placeholder
                     view.isCursorVisible = true
                     view.setOnFocusChangeListener { _, focused ->
