@@ -401,8 +401,8 @@ class BrowserController(
     fun historyForCurrentProfile(): List<MilaHistoryItem> =
         if (privateMode) emptyList() else historyForProfile(history, activeProfileId)
 
-    /** One app-wide Downloads queue. Private entries are kept in-memory only. */
-    fun downloadsForApp(): List<MilaDownload> =
+    /** Normal downloads are profile-owned; Private entries remain session-local. */
+    fun downloadsForCurrentProfile(): List<MilaDownload> =
         if (privateMode) downloads.toList() else downloadsForProfile(downloads, activeProfileId)
 
     fun sitePermissionsForCurrentProfile(): List<MilaSitePermission> =
