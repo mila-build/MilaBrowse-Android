@@ -1716,8 +1716,10 @@ grep -Fq "Tab previews" "$OUT/customizations-tabs.xml"
 grep -Fq "Confirm closing tabs" "$OUT/customizations-tabs.xml"
 
 # Drag both independent tab-layout dimensions and verify they are profile-owned.
+scroll_until_node "$OUT/customizations-tabs.xml" desc "Tab card height slider" "tabs-card-height" down
 drag_slider_fraction "$OUT/customizations-tabs.xml" "Tab card height slider" 0.76
 dump_ui "/data/local/tmp/mila-tabs-dp-after-card.xml" "$OUT/tabs-dp-after-card.xml"
+scroll_until_node "$OUT/tabs-dp-after-card.xml" desc "Tab image height slider" "tabs-image-height" down
 drag_slider_fraction "$OUT/tabs-dp-after-card.xml" "Tab image height slider" 0.84
 dump_ui "/data/local/tmp/mila-tabs-dp-after-image.xml" "$OUT/tabs-dp-after-image.xml"
 assert_profile_dp_range "tabCardHeightDp" 220 246 "Personal" "tab-card-height-custom"
@@ -1730,7 +1732,8 @@ scroll_until_node "$OUT/tabs-restore-defaults.xml" text "Restore tab preview def
 tap_node "$OUT/tabs-restore-defaults.xml" text "Restore tab preview defaults"
 assert_profile_dp_range "tabCardHeightDp" 0 0 "Personal" "tab-card-height-reset"
 assert_profile_dp_range "tabPreviewImageHeightDp" 0 0 "Personal" "tab-image-height-reset"
-tap_node "$OUT/customizations-tabs.xml" desc "Back"
+dump_ui "/data/local/tmp/mila-customizations-tabs-exit.xml" "$OUT/customizations-tabs-exit.xml"
+tap_node "$OUT/customizations-tabs-exit.xml" desc "Back"
 wait_for_ui_text "Appearance" "customizations-appearance-root"
 dump_ui "/data/local/tmp/mila-customizations-appearance-root.xml" "$OUT/customizations-appearance-root.xml"
 tap_node "$OUT/customizations-appearance-root.xml" text "Appearance"
