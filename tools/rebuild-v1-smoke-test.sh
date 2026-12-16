@@ -1416,8 +1416,15 @@ elif grep -Fq 'resource-id="composer"' "$OUT/keyboard-editor.xml"; then
   # There is also an address-bar EditText above the WebView. Select the fixture's
   # exact resource ID instead of the first android.widget.EditText in the tree.
   composer_center="$(find_center "$OUT/keyboard-editor.xml" id "composer")"
+elif grep -Fq 'class="android.webkit.WebView"' "$OUT/keyboard-editor.xml"; then
+  # WebView 91 can temporarily expose only its root accessibility node. The
+  # fixture scrolls its textarea to the center of the visual viewport on load,
+  # so tapping the WebView center targets the textarea without hitting the
+  # unrelated browser address editor.
+  echo "WebView DOM children are unavailable; using its centered fixture textarea target."
+  composer_center="$(find_center "$OUT/keyboard-editor.xml" class "android.webkit.WebView")"
 else
-  echo "The visible rich composer is missing from the WebView accessibility hierarchy."
+  echo "The WebView composer and its containing WebView are missing from accessibility."
   cat "$OUT/keyboard-editor.xml"
   exit 1
 fi
