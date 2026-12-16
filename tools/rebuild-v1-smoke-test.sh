@@ -1033,18 +1033,37 @@ wait_for_bookmark "http://127.0.0.1:8765/search-target.html" "current-page-bookm
 
 echo "Verify SPA pushState and replaceState URLs persist without reloading the page"
 dump_ui "/sdcard/mila-spa-history-ready.xml" "$OUT/spa-history-ready.xml"
-# WebView 91 on Android 12 can invalidate the accessibility child tree after a
-# same-document History API mutation. Preserve both original DOM hit targets
-# before clicking, then use the browser's durable per-tab URL as the assertion.
-replace_spa_center="$(find_center "$OUT/spa-history-ready.xml" text "Replace SPA route")"
-tap_node "$OUT/spa-history-ready.xml" text "Push SPA route"
-wait_for_saved_url "spa-route-from-pushstate" "spa-pushstate-persisted"
+# More Tools overlays can leave WebView 91 with a collapsed accessibility
+# tree. Use the first known-good page hierarchy captured before opening overlays
+# (title-toolbar.xml), then keep the original DOM hit targets for both SPA actions.
+spa_target_xml="$OUT/spa-history-ready.xml"
+replace_spa_center="$(find_center "$spa_target_xml" text "Replace SPA route" 2>/dev/null || true)"
+push_spa_center="$(find_center "$spa_target_xml" text "Push SPA route" 2>/dev/null || true)"
+if [[ -z "$replace_spa_center" || -z "$push_spa_center" ]]; then
+  spa_target_xml="$OUT/title-toolbar.xml"
+  replace_spa_center="$(find_center "$spa_target_xml" text "Replace SPA route" 2>/dev/null || true)"
+  push_spa_center="$(find_center "$spa_target_xml" text "Push SPA route" 2>/dev/null || true)"
+fi
+if [[ -z "$replace_spa_center" || -z "$push_spa_center" ]]; then
+  echo "SPA buttons are missing from both the current and pre-overlay WebView hierarchies."
+  cat "$OUT/spa-history-ready.xml"
+  cat "$OUT/title-toolbar.xml"
+  exit 1
+fi
 read -r replace_spa_x replace_spa_y <<< "$replace_spa_center"
+read -r push_spa_x push_spa_y <<< "$push_spa_center"
+if grep -Fq 'text="Push SPA route"' "$OUT/spa-history-ready.xml"; then
+  tap_node "$OUT/spa-history-ready.xml" text "Push SPA route"
+else
+  echo "WebView accessibility children are collapsed; using the saved pre-overlay Push SPA target."
+  adb shell input tap "$push_spa_x" "$push_spa_y"
+fi
+wait_for_saved_url "spa-route-from-pushstate" "spa-pushstate-persisted"
 dump_ui "/sdcard/mila-spa-replace-ready.xml" "$OUT/spa-replace-ready.xml"
 if grep -Fq 'text="Replace SPA route"' "$OUT/spa-replace-ready.xml"; then
   tap_node "$OUT/spa-replace-ready.xml" text "Replace SPA route"
 else
-  echo "WebView 91 hid the DOM accessibility subtree after pushState; using the captured Replace SPA route target."
+  echo "WebView 91 hid the DOM accessibility subtree after pushState; using the saved Replace SPA target."
   adb shell input tap "$replace_spa_x" "$replace_spa_y"
 fi
 wait_for_saved_url "spa-route-from-replacestate" "spa-replacestate-persisted"
@@ -1202,22 +1221,25 @@ if (( keyboard_tabs_before < 1 )); then
 fi
 press_system_back
 sleep 1
-# The local rich composer is already visible at the page's bottom on load.
-# WebView exposes this focused editable as android.widget.EditText on Android 9+
-# but newer providers may omit its HTML id from resource-id. Scroll the page's
-# sticky composer into the viewport before querying accessibility. Depending on
-# provider version it may expose an EditText node or its aria-label.
+# Target the page's HTML textarea by DOM resource ID. The browser's address
+# editor is also an android.widget.EditText and must never be used as a fallback.
 wait_for_ui_text "COMPOSER_READY_FOR_INPUT" "web-composer-ready"
 dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
 if grep -Fq 'content-desc="Message composer"' "$OUT/keyboard-editor.xml"; then
-  tap_node "$OUT/keyboard-editor.xml" desc "Message composer"
-elif grep -Fq 'class="android.widget.EditText"' "$OUT/keyboard-editor.xml"; then
-  tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
+  composer_center="$(find_center "$OUT/keyboard-editor.xml" desc "Message composer")"
+elif grep -Fq 'resource-id="composer"' "$OUT/keyboard-editor.xml"; then
+  composer_center="$(find_center "$OUT/keyboard-editor.xml" id "composer")"
+elif grep -Fq 'class="android.webkit.WebView"' "$OUT/keyboard-editor.xml"; then
+  # The fixture centers its textarea on the page, so WebView's center is a safe
+  # fallback when API 31 collapses the DOM accessibility child hierarchy.
+  composer_center="$(find_center "$OUT/keyboard-editor.xml" class "android.webkit.WebView")"
 else
-  echo "The visible rich composer is missing from the WebView accessibility hierarchy."
+  echo "The WebView and its composer are missing from the accessibility hierarchy."
   cat "$OUT/keyboard-editor.xml"
   exit 1
 fi
+read -r composer_x composer_y <<< "$composer_center"
+capture_keyboard_response "web-composer" "$composer_x" "$composer_y"
 wait_for_keyboard_visible 6500
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
