@@ -542,12 +542,14 @@ private fun AddressToolbar(controller: BrowserController) {
                     modifier = Modifier.weight(1f).height(40.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .clickable(enabled = !editingAddress) {
-                            addressFocusStartedAtMs = android.os.SystemClock.elapsedRealtime()
+                            val tapStartedAt = android.os.SystemClock.elapsedRealtime()
+                            // Give the permanently mounted text input focus first, while the
+                            // original pointer event is still active. Update its displayed
+                            // text/edit controls immediately afterwards.
+                            addressFocusRequester.requestFocus()
+                            addressFocusStartedAtMs = tapStartedAt
                             queryState.setTextAndPlaceCursorAtEnd(tab.url.takeUnless { it == "about:blank" }.orEmpty())
                             editingAddress = true
-                            // The field is already composed, so focus is requested synchronously
-                            // in the tap callback rather than in a post-composition effect.
-                            addressFocusRequester.requestFocus()
                         }
                         .semantics { contentDescription = "Address bar" },
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f),
@@ -729,9 +731,8 @@ private fun SearchField(
     modifier: Modifier = Modifier
 ) {
     val textState = rememberTextFieldState()
-    var searchFocused by remember(resetKey) { mutableStateOf(false) }
     var focusStartedAtMs by remember(resetKey) { mutableStateOf(0L) }
-    ImeLatencyProbe("NEW_TAB_SEARCH", searchFocused, focusStartedAtMs)
+    ImeLatencyProbe("NEW_TAB_SEARCH", focusStartedAtMs > 0L, focusStartedAtMs)
     val submitSearch = {
         val query = textState.text.toString()
         if (query.isNotBlank()) onSubmit(query)
@@ -753,10 +754,13 @@ private fun SearchField(
             BasicTextField(
                 state = textState,
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp).onFocusChanged { focus ->
-                    if (focus.isFocused && !searchFocused) {
+                    if (focus.isFocused && focusStartedAtMs == 0L) {
+                        // Record one value only; avoid a second state write/recompose
+                        // while the IME is requesting its first InputConnection.
                         focusStartedAtMs = android.os.SystemClock.elapsedRealtime()
+                    } else if (!focus.isFocused && focusStartedAtMs != 0L) {
+                        focusStartedAtMs = 0L
                     }
-                    searchFocused = focus.isFocused
                 },
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
