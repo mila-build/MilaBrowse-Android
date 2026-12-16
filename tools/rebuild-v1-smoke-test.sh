@@ -567,7 +567,7 @@ for n in root.iter("node"):
     elif mode=="id":
         candidate=n.attrib.get("resource-id","")
         if candidate == value or candidate.endswith("/" + value) or candidate.endswith(":" + value):
-            b=list(map(int,re.findall(r"-?\\d+",n.attrib.get("bounds",""))))
+            b=list(map(int,re.findall(r"-?\d+",n.attrib.get("bounds",""))))
             if len(b)==4:
                 print((b[0]+b[2])//2, (b[1]+b[3])//2)
                 raise SystemExit(0)
