@@ -119,10 +119,6 @@ class BrowserController(
         private set
     var screen by mutableStateOf(MilaScreen.BROWSER)
     var sheet by mutableStateOf(MilaSheet.NONE)
-    var settingChoiceTitle by mutableStateOf("")
-    var settingChoiceCurrent by mutableStateOf("")
-    val settingChoiceOptions = mutableStateListOf<String>()
-    private var settingChoiceCallback: ((String) -> Unit)? = null
     var searchEngine by mutableStateOf("Google")
     var darkMode by mutableStateOf(false)
     var dynamicPalette by mutableStateOf(false)
@@ -704,34 +700,6 @@ class BrowserController(
         switchProfile(id)
     }
 
-    fun openSettingChoice(
-        title: String,
-        current: String,
-        options: List<String>,
-        onSelect: (String) -> Unit
-    ) {
-        settingChoiceTitle = title
-        settingChoiceCurrent = current
-        settingChoiceOptions.clear()
-        settingChoiceOptions.addAll(options)
-        settingChoiceCallback = onSelect
-        sheet = MilaSheet.SETTING_CHOICE
-    }
-
-    fun selectSettingChoice(value: String) {
-        if (value in settingChoiceOptions) settingChoiceCallback?.invoke(value)
-        settingChoiceCallback = null
-        settingChoiceOptions.clear()
-        settingChoiceCurrent = value
-        sheet = MilaSheet.NONE
-    }
-
-    fun dismissSettingChoice() {
-        settingChoiceCallback = null
-        settingChoiceOptions.clear()
-        sheet = MilaSheet.NONE
-    }
-
     fun openProfileEditor(profile: BrowserProfile? = null) {
         if (privateMode || !profileIsolationAvailable) return
         profileEditorReturnsToProfiles = sheet == MilaSheet.PROFILES
@@ -910,7 +878,6 @@ class BrowserController(
             MilaSheet.CLOSE_TAB -> { cancelCloseTab(); return true }
             MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU -> { sheet = MilaSheet.PROFILES; return true }
             MilaSheet.PROFILE_EDITOR -> { cancelProfileEditor(); return true }
-            MilaSheet.SETTING_CHOICE -> { dismissSettingChoice(); return true }
             MilaSheet.NONE -> Unit
             else -> { sheet = MilaSheet.NONE; return true }
         }
