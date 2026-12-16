@@ -479,7 +479,12 @@ private fun AddressToolbar(controller: BrowserController) {
     val queryState = rememberTextFieldState(initialText = tab.url.takeUnless { it == "about:blank" }.orEmpty())
     val addressFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
-    ImeLatencyProbe("ADDRESS_EDITOR", editingAddress, addressFocusStartedAtMs)
+    ImeLatencyProbe(
+        "ADDRESS_EDITOR",
+        editingAddress,
+        addressFocusStartedAtMs,
+        onKeyboardDismissed = { editingAddress = false }
+    )
     val submitAddress = {
         val input = queryState.text.toString()
         if (input.isNotBlank()) controller.navigate(input)
@@ -667,7 +672,12 @@ private fun SearchEngineMark(engine: String) {
 }
 
 @Composable
-private fun ImeLatencyProbe(label: String, focused: Boolean, focusStartedAtMs: Long) {
+private fun ImeLatencyProbe(
+    label: String,
+    focused: Boolean,
+    focusStartedAtMs: Long,
+    onKeyboardDismissed: () -> Unit = {}
+) {
     val density = LocalDensity.current
     LaunchedEffect(label, focused, focusStartedAtMs) {
         if (!focused) return@LaunchedEffect
@@ -678,13 +688,17 @@ private fun ImeLatencyProbe(label: String, focused: Boolean, focusStartedAtMs: L
         }
         if (visibleInset == null) {
             android.util.Log.w("MilaBrowseKeyboard", "${label}_IME_VISIBLE_TIMEOUT")
-        } else {
-            val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
-            android.util.Log.d(
-                "MilaBrowseKeyboard",
-                "${label}_IME_VISIBLE_MS=$elapsed imeBottomPx=$visibleInset"
-            )
+            return@LaunchedEffect
         }
+        val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+        android.util.Log.d(
+            "MilaBrowseKeyboard",
+            "${label}_IME_VISIBLE_MS=$elapsed imeBottomPx=$visibleInset"
+        )
+        // Return the address bar to its non-editing appearance once the native IME
+        // closes. This also allows an immediate, measurable keyboard re-open.
+        snapshotFlow { WindowInsets.ime.getBottom(density) }.first { it == 0 }
+        onKeyboardDismissed()
     }
 }
 
