@@ -2786,8 +2786,6 @@ class BrowserController(
                 toolbarGradientIndex = 0,
                 toolbarHeightDp = 0,
                 addressPillHeightDp = 0,
-                tabCardHeightDp = 0,
-                tabPreviewImageHeightDp = 0,
                 toolbarShowBack = true,
                 toolbarShowPageIcon = true,
                 toolbarShowReload = true
