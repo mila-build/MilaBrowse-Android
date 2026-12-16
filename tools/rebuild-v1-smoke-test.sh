@@ -549,6 +549,41 @@ PY
   sleep 1
 }
 
+assert_profile_field_value() {
+  local field="$1" expected="$2" profile_name="$3" label="$4"
+  local preferences_file="$OUT/$label-preferences.xml"
+  for attempt in $(seq 1 15); do
+    read_browser_prefs > "$preferences_file"
+    if python3 - "$preferences_file" "$field" "$expected" "$profile_name" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+path, key, expected, profile_name = sys.argv[1:]
+root = ET.parse(path).getroot()
+node = next((item for item in root.findall("string")
+             if item.attrib.get("name") == "profiles"), None)
+profiles = json.loads(node.text or "[]") if node is not None else []
+profile = next((item for item in profiles
+                if item.get("name") == profile_name), None)
+if profile is None:
+    raise SystemExit(f"Profile not found while checking {key}: {profile_name}")
+try:
+    expected_value = json.loads(expected)
+except json.JSONDecodeError:
+    expected_value = expected
+actual = profile.get(key)
+if actual != expected_value:
+    raise SystemExit(f"{profile_name}.{key}={actual!r}, expected {expected_value!r}")
+print(f"{profile_name}.{key}={actual!r}")
+PY
+    then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Profile value did not persist: $profile_name.$field expected $expected"
+  cat "$preferences_file"
+  return 1
+}
+
 assert_profile_dp_range() {
   local field="$1" minimum="$2" maximum="$3" profile_name="$4" label="$5"
   local preferences_file="$OUT/$label-preferences.xml"
@@ -1596,50 +1631,14 @@ tap_node "$OUT/toolbar-category.xml" text "Toolbar size"
 wait_for_ui_text "Comfortable" "toolbar-density-choice"
 dump_ui "/data/local/tmp/mila-toolbar-density-choice.xml" "$OUT/toolbar-density-choice.xml"
 tap_node "$OUT/toolbar-density-choice.xml" text "Comfortable"
-toolbar_density_saved=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '"toolbarDensity":"Comfortable"' <<< "$preferences_state"; then
-    toolbar_density_saved=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$toolbar_density_saved" != true ]]; then
-  echo "Toolbar size was not saved to the selected profile."
-  exit 1
-fi
+assert_profile_field_value "toolbarDensity" "Comfortable" "Personal" "toolbar-density-selected"
 
 dump_ui "/data/local/tmp/mila-toolbar-gradient-choice.xml" "$OUT/toolbar-gradient-choice.xml"
 tap_node "$OUT/toolbar-gradient-choice.xml" desc "Toolbar gradient Ocean"
-gradient_saved=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '"toolbarGradientIndex":1' <<< "$preferences_state"; then
-    gradient_saved=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$gradient_saved" != true ]]; then
-  echo "Selecting Ocean did not persist the toolbar gradient in the selected profile."
-  exit 1
-fi
+assert_profile_field_value "toolbarGradientIndex" "1" "Personal" "toolbar-gradient-selected"
 
 tap_node "$OUT/toolbar-gradient-choice.xml" text "Refresh button"
-reload_hidden=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '"toolbarShowReload":false' <<< "$preferences_state"; then
-    reload_hidden=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$reload_hidden" != true ]]; then
-  echo "Refresh visibility preference was not saved to the selected profile."
-  exit 1
-fi
+assert_profile_field_value "toolbarShowReload" "false" "Personal" "toolbar-reload-hidden"
 
 # Exercise the per-profile DP sizing sliders, not only the preset dropdowns.
 dump_ui "/data/local/tmp/mila-toolbar-dp-controls.xml" "$OUT/toolbar-dp-controls.xml"
@@ -1653,23 +1652,11 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   assert_profile_dp_range "addressPillHeightDp" 0 0 "QAProfile" "qa-address-pill-height-isolated"
 fi
 tap_node "$OUT/toolbar-gradient-choice.xml" text "Restore toolbar defaults"
-toolbar_defaults_restored=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '"toolbarDensity":"Compact"' <<< "$preferences_state" &&
-     grep -Fq '"toolbarGradientIndex":0' <<< "$preferences_state" &&
-     grep -Fq '"toolbarShowBack":true' <<< "$preferences_state" &&
-     grep -Fq '"toolbarShowPageIcon":true' <<< "$preferences_state" &&
-     grep -Fq '"toolbarShowReload":true' <<< "$preferences_state"; then
-    toolbar_defaults_restored=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$toolbar_defaults_restored" != true ]]; then
-  echo "Restore toolbar defaults did not reset the selected profile's size, gradient and visibility controls."
-  exit 1
-fi
+assert_profile_field_value "toolbarDensity" "Compact" "Personal" "toolbar-density-reset"
+assert_profile_field_value "toolbarGradientIndex" "0" "Personal" "toolbar-gradient-reset"
+assert_profile_field_value "toolbarShowBack" "true" "Personal" "toolbar-back-reset"
+assert_profile_field_value "toolbarShowPageIcon" "true" "Personal" "toolbar-page-icon-reset"
+assert_profile_field_value "toolbarShowReload" "true" "Personal" "toolbar-reload-reset"
 assert_profile_dp_range "toolbarHeightDp" 0 0 "Personal" "toolbar-height-reset"
 assert_profile_dp_range "addressPillHeightDp" 0 0 "Personal" "address-pill-height-reset"
 
@@ -1685,19 +1672,7 @@ wait_for_ui_text "Spacious" "tab-preview-size-choice"
 dump_ui "/data/local/tmp/mila-tab-preview-size-choice.xml" "$OUT/tab-preview-size-choice.xml"
 tap_node "$OUT/tab-preview-size-choice.xml" text "Spacious"
 dump_ui "/data/local/tmp/mila-profile-appearance-after-size.xml" "$OUT/profile-appearance-after-size.xml"
-tab_size_saved=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '"tabPreviewSize":"Spacious"' <<< "$preferences_state"; then
-    tab_size_saved=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$tab_size_saved" != true ]]; then
-  echo "Tab preview size was not saved to the selected profile."
-  exit 1
-fi
+assert_profile_field_value "tabPreviewSize" "Spacious" "Personal" "tab-preview-size-selected"
 
 # Confirm the other customization categories remain available and in place.
 tap_node "$OUT/profile-appearance-after-size.xml" desc "Back"
