@@ -791,7 +791,7 @@ class BrowserController(
         when (sheet) {
             MilaSheet.SITE_PERMISSION -> { denySitePermission(); return true }
             MilaSheet.CLOSE_TAB -> { cancelCloseTab(); return true }
-            MilaSheet.PROFILE_TOOLS -> { sheet = MilaSheet.PROFILES; return true }
+            MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU -> { sheet = MilaSheet.PROFILES; return true }
             MilaSheet.PROFILE_EDITOR -> { cancelProfileEditor(); return true }
             MilaSheet.SETTING_CHOICE -> { dismissSettingChoice(); return true }
             MilaSheet.NONE -> Unit
