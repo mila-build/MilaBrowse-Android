@@ -1016,12 +1016,20 @@ wait_for_bookmark "http://127.0.0.1:8765/search-target.html" "current-page-bookm
 
 echo "Verify SPA pushState and replaceState URLs persist without reloading the page"
 dump_ui "/sdcard/mila-spa-history-ready.xml" "$OUT/spa-history-ready.xml"
+# WebView 91 on Android 12 can invalidate the accessibility child tree after a
+# same-document History API mutation. Preserve both original DOM hit targets
+# before clicking, then use the browser's durable per-tab URL as the assertion.
+replace_spa_center="$(find_center "$OUT/spa-history-ready.xml" text "Replace SPA route")"
 tap_node "$OUT/spa-history-ready.xml" text "Push SPA route"
-wait_for_ui_text "SPA_PUSH_STATE_UPDATED" "spa-pushstate-updated"
 wait_for_saved_url "spa-route-from-pushstate" "spa-pushstate-persisted"
+read -r replace_spa_x replace_spa_y <<< "$replace_spa_center"
 dump_ui "/sdcard/mila-spa-replace-ready.xml" "$OUT/spa-replace-ready.xml"
-tap_node "$OUT/spa-replace-ready.xml" text "Replace SPA route"
-wait_for_ui_text "SPA_REPLACE_STATE_UPDATED" "spa-replacestate-updated"
+if grep -Fq 'text="Replace SPA route"' "$OUT/spa-replace-ready.xml"; then
+  tap_node "$OUT/spa-replace-ready.xml" text "Replace SPA route"
+else
+  echo "WebView 91 hid the DOM accessibility subtree after pushState; using the captured Replace SPA route target."
+  adb shell input tap "$replace_spa_x" "$replace_spa_y"
+fi
 wait_for_saved_url "spa-route-from-replacestate" "spa-replacestate-persisted"
 
 # DOM accessibility may become visible before Chromium has committed a frame
@@ -1075,11 +1083,11 @@ tap_node "$OUT/history-link-ready.xml" text "Open navigation test target"
 wait_for_ui_text "TAB_STATE_" "history-target-loaded"
 wait_for_saved_url "tab-live-target.html" "history-target-url"
 open_more_menu "history-roundtrip-back"
-tap_node "$OUT/history-roundtrip-back-more.xml" text "Back"
+tap_node "$OUT/history-roundtrip-back-more.xml" desc "Back"
 wait_for_saved_url "spa-route-from-replacestate" "history-back-url"
 wait_for_ui_text "Mila Browser Render Check" "history-back-title"
 open_more_menu "history-roundtrip-forward"
-tap_node "$OUT/history-roundtrip-forward-more.xml" text "Forward"
+tap_node "$OUT/history-roundtrip-forward-more.xml" desc "Forward"
 wait_for_ui_text "TAB_STATE_" "history-forward-target"
 wait_for_saved_url "tab-live-target.html" "history-forward-url"
 
@@ -1107,7 +1115,7 @@ if [[ "$restore_state_logged" != true ]]; then
   exit 1
 fi
 open_more_menu "activity-restored-history-back"
-tap_node "$OUT/activity-restored-history-back-more.xml" text "Back"
+tap_node "$OUT/activity-restored-history-back-more.xml" desc "Back"
 wait_for_saved_url "spa-route-from-replacestate" "activity-restored-history-back-url"
 wait_for_ui_text "Mila Browser Render Check" "activity-restored-history-back-page"
 adb shell settings put system user_rotation 0
