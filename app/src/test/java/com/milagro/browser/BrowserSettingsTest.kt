@@ -47,6 +47,31 @@ class BrowserSettingsTest {
     }
 
     @Test
+    fun toolbarPreferencesCanUpdateATransientPrivateProfileWithoutMutatingTheOriginal() {
+        val privateProfile = BrowserProfile(
+            id = "private",
+            name = "Private",
+            accent = 0xFF7C75D8.toInt(),
+            webProfileName = "private"
+        )
+        val updated = privateProfile.withToolbarPreferences(
+            gradientIndex = 999,
+            showBack = false,
+            showPageIcon = false,
+            showReload = false
+        )
+
+        assertEquals(milaGradients.lastIndex, updated.toolbarGradientIndex)
+        assertEquals(false, updated.toolbarShowBack)
+        assertEquals(false, updated.toolbarShowPageIcon)
+        assertEquals(false, updated.toolbarShowReload)
+        assertEquals(-1, privateProfile.toolbarGradientIndex)
+        assertEquals(null, privateProfile.toolbarShowBack)
+        assertEquals(null, privateProfile.toolbarShowPageIcon)
+        assertEquals(null, privateProfile.toolbarShowReload)
+    }
+
+    @Test
     fun paletteColorSelectionIsClampedAndMatchesTheDisplayedSwatch() {
         assertEquals(milaPalettes.first().color.toInt(), paletteColorAt(-1))
         assertEquals(milaPalettes[4].color.toInt(), paletteColorAt(4))
