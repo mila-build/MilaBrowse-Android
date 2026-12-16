@@ -1713,13 +1713,14 @@ grep -Fq "Confirm closing tabs" "$OUT/customizations-tabs.xml"
 drag_slider_fraction "$OUT/customizations-tabs.xml" "Tab card height slider" 0.76
 dump_ui "/data/local/tmp/mila-tabs-dp-after-card.xml" "$OUT/tabs-dp-after-card.xml"
 drag_slider_fraction "$OUT/tabs-dp-after-card.xml" "Tab image height slider" 0.84
+dump_ui "/data/local/tmp/mila-tabs-dp-after-image.xml" "$OUT/tabs-dp-after-image.xml"
 assert_profile_dp_range "tabCardHeightDp" 220 246 "Personal" "tab-card-height-custom"
 assert_profile_dp_range "tabPreviewImageHeightDp" 150 180 "Personal" "tab-image-height-custom"
 if [[ "$PROFILE_CREATED" == true ]]; then
   assert_profile_dp_range "tabCardHeightDp" 0 0 "QAProfile" "qa-tab-card-height-isolated"
   assert_profile_dp_range "tabPreviewImageHeightDp" 0 0 "QAProfile" "qa-tab-image-height-isolated"
 fi
-tap_node "$OUT/tabs-dp-after-card.xml" text "Restore tab preview defaults"
+tap_node "$OUT/tabs-dp-after-image.xml" text "Restore tab preview defaults"
 assert_profile_dp_range "tabCardHeightDp" 0 0 "Personal" "tab-card-height-reset"
 assert_profile_dp_range "tabPreviewImageHeightDp" 0 0 "Personal" "tab-image-height-reset"
 tap_node "$OUT/customizations-tabs.xml" desc "Back"
