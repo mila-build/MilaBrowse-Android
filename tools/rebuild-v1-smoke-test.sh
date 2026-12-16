@@ -1156,10 +1156,30 @@ dump_ui "/sdcard/mila-spa-history-ready.xml" "$OUT/spa-history-ready.xml"
 # WebView 91 on Android 12 can invalidate the accessibility child tree after a
 # same-document History API mutation. Preserve both original DOM hit targets
 # before clicking, then use the browser's durable per-tab URL as the assertion.
-replace_spa_center="$(find_center "$OUT/spa-history-ready.xml" text "Replace SPA route")"
-tap_node "$OUT/spa-history-ready.xml" text "Push SPA route"
-wait_for_saved_url "spa-route-from-pushstate" "spa-pushstate-persisted"
+# WebView 91 on Android 12 intermittently drops the DOM accessibility children
+# after returning from an overlaid Compose tools sheet. Prefer the latest tree,
+# then the earlier known-good page-render tree captured before opening tools.
+replace_spa_center="$(find_center "$OUT/spa-history-ready.xml" text "Replace SPA route" 2>/dev/null || true)"
+if [[ -z "$replace_spa_center" ]]; then
+  replace_spa_center="$(find_center "$OUT/wait-search-rendered.xml" text "Replace SPA route" 2>/dev/null || true)"
+fi
+push_spa_center="$(find_center "$OUT/spa-history-ready.xml" text "Push SPA route" 2>/dev/null || true)"
+if [[ -z "$push_spa_center" ]]; then
+  push_spa_center="$(find_center "$OUT/wait-search-rendered.xml" text "Push SPA route" 2>/dev/null || true)"
+fi
+if [[ -z "$replace_spa_center" || -z "$push_spa_center" ]]; then
+  echo "SPA test controls are missing from both WebView accessibility snapshots."
+  exit 1
+fi
 read -r replace_spa_x replace_spa_y <<< "$replace_spa_center"
+read -r push_spa_x push_spa_y <<< "$push_spa_center"
+if grep -Fq 'text="Push SPA route"' "$OUT/spa-history-ready.xml"; then
+  tap_node "$OUT/spa-history-ready.xml" text "Push SPA route"
+else
+  echo "WebView accessibility tree is incomplete; tapping the captured Push SPA route target."
+  adb shell input tap "$push_spa_x" "$push_spa_y"
+fi
+wait_for_saved_url "spa-route-from-pushstate" "spa-pushstate-persisted"
 dump_ui "/sdcard/mila-spa-replace-ready.xml" "$OUT/spa-replace-ready.xml"
 if grep -Fq 'text="Replace SPA route"' "$OUT/spa-replace-ready.xml"; then
   tap_node "$OUT/spa-replace-ready.xml" text "Replace SPA route"
