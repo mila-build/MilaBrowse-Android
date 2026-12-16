@@ -1250,10 +1250,10 @@ private fun BrowserMenuSheet(controller: BrowserController) {
             modifier = Modifier.fillMaxWidth().height(44.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("More tools", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-            IconButton(onClick = { controller.sheet = MilaSheet.NONE }) {
-                Icon(Icons.Default.Close, "Close tools")
+            IconButton(onClick = { controller.sheet = MilaSheet.PROFILES }) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to profiles")
             }
+            Text("More tools", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         }
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
