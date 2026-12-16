@@ -81,7 +81,7 @@ jobs:
           fi
           grep -q 'android:windowSoftInputMode="adjustResize"' app/src/main/AndroidManifest.xml
           mkdir -p rebuild-output
-          gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest 2>&1 | tee rebuild-output/gradle-build.log
+          bash tools/gradle-with-plugin-resolution-retry.sh rebuild-output/gradle-build.log :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           unzip -t "$APK" > rebuild-output/APK_ZIP_TEST.txt
