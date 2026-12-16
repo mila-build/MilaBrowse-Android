@@ -131,7 +131,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -478,7 +477,6 @@ private fun AddressToolbar(controller: BrowserController) {
     var addressFocusStartedAtMs by remember(tab.id) { mutableStateOf(0L) }
     val queryState = rememberTextFieldState(initialText = tab.url.takeUnless { it == "about:blank" }.orEmpty())
     val addressFocusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
     ImeLatencyProbe(
         "ADDRESS_EDITOR",
         editingAddress,
@@ -494,7 +492,6 @@ private fun AddressToolbar(controller: BrowserController) {
     LaunchedEffect(tab.id, editingAddress) {
         if (editingAddress) {
             addressFocusRequester.requestFocus()
-            keyboardController?.show()
         }
     }
 
