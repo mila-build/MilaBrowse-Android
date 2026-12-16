@@ -706,6 +706,12 @@ class BrowserController(
         }
     }
 
+    private fun fallbackPageTitle(url: String): String {
+        if (url == "about:blank") return "New tab"
+        val host = runCatching { Uri.parse(url).host }.getOrNull()?.removePrefix("www.")
+        return host?.takeIf { it.isNotBlank() } ?: "Web page"
+    }
+
     fun navigate(input: String) {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return
@@ -1046,19 +1052,22 @@ class BrowserController(
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 val current = url ?: return
-                updateTab(tabId) { it.copy(url = current, loading = true, progress = 5, errorMessage = null) }
+                updateTab(tabId) {
+                    it.copy(url = current, title = fallbackPageTitle(current), loading = true, progress = 5, errorMessage = null)
+                }
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                 if (url.isBlank()) return
-                val currentTitle = view.title?.takeIf { it.isNotBlank() }
+                val currentTitle = view.title?.takeIf { it.isNotBlank() && it != url }
+                    ?: fallbackPageTitle(url)
                 // Single-page apps can change the current URL without loading a new
                 // document. Keep the active tab, Back/Forward state and persisted URL
                 // synchronized without calling loadUrl() or recreating the WebView.
                 updateTab(tabId) {
                     it.copy(
                         url = url,
-                        title = currentTitle ?: it.title,
+                        title = currentTitle,
                         canGoBack = view.canGoBack(),
                         canGoForward = view.canGoForward()
                     )
@@ -1067,7 +1076,8 @@ class BrowserController(
 
             override fun onPageFinished(view: WebView, url: String?) {
                 val current = url ?: view.url ?: return
-                val title = view.title?.takeIf { it.isNotBlank() } ?: current
+                val title = view.title?.takeIf { it.isNotBlank() && it != current }
+                    ?: fallbackPageTitle(current)
                 updateTab(tabId) {
                     it.copy(url = current, title = title, loading = false, progress = 100, canGoBack = view.canGoBack(), canGoForward = view.canGoForward())
                 }
@@ -1139,7 +1149,10 @@ class BrowserController(
                 updateTab(tabId) { it.copy(progress = newProgress.coerceIn(0, 100), loading = newProgress < 100) }
             }
             override fun onReceivedTitle(view: WebView?, title: String?) {
-                if (!title.isNullOrBlank()) updateTab(tabId) { it.copy(title = title) }
+                val current = view?.url ?: return
+                val displayTitle = title?.takeIf { it.isNotBlank() && it != current }
+                    ?: fallbackPageTitle(current)
+                updateTab(tabId) { it.copy(title = displayTitle) }
             }
             override fun onPermissionRequest(request: PermissionRequest) {
                 handleWebPermissionRequest(tabId, request)
