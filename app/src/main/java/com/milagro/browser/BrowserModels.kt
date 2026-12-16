@@ -79,6 +79,14 @@ internal fun normalizeStoredScriptProfile(profileId: String, privateMode: Boolea
     if (!privateMode && profileId == "global") defaultProfileId else profileId
 
 
+/** Keep blank start pages and unopened background tabs lightweight until selected. */
+internal fun shouldMaterializeWebViewForTab(
+    isSelected: Boolean,
+    hasExistingView: Boolean,
+    isPopup: Boolean,
+    url: String
+): Boolean = hasExistingView || isPopup || (isSelected && url != "about:blank")
+
 data class BrowserTab(
     val id: String,
     val profileId: String,
