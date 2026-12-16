@@ -150,17 +150,41 @@
         }
       });
 
+      // WebView resizes its visual viewport when the native IME appears.
+      // A contenteditable near the bottom can be clipped by that resize if it
+      // was focused just before the keyboard finished opening. Reposition only
+      // the focused composer; never blur it or toggle focus from a resize event.
+      const keepFocusedComposerVisible = () => {
+        if (document.activeElement !== composer) return;
+        const viewport = window.visualViewport;
+        const top = viewport ? viewport.offsetTop : 0;
+        const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+        const rect = composer.getBoundingClientRect();
+        if (rect.bottom > bottom - 12 || rect.top < top + 12) {
+          composer.scrollIntoView({ block: "center", behavior: "instant" });
+        }
+        window.requestAnimationFrame(checkVisibility);
+      };
+
       composer.addEventListener("focus", () => {
-        window.setTimeout(checkVisibility, 120);
-        window.setTimeout(checkVisibility, 450);
-        window.setTimeout(checkVisibility, 900);
+        [0, 70, 150, 260, 420, 700, 1000].forEach(delay => {
+          window.setTimeout(keepFocusedComposerVisible, delay);
+        });
       });
 
       if (window.visualViewport) {
-        window.visualViewport.addEventListener("resize", checkViewportStability);
-        window.visualViewport.addEventListener("scroll", checkVisibility);
+        window.visualViewport.addEventListener("resize", () => {
+          checkViewportStability();
+          keepFocusedComposerVisible();
+        });
+        window.visualViewport.addEventListener("scroll", () => {
+          checkVisibility();
+        });
       }
-      window.addEventListener("resize", checkViewportStability);
+      window.addEventListener("resize", () => {
+        checkViewportStability();
+        keepFocusedComposerVisible();
+      });
       window.setInterval(checkViewportStability, 500);
 
     })();
