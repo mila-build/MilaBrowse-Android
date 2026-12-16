@@ -80,6 +80,7 @@ import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Web
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -501,7 +502,7 @@ private fun AddressToolbar(controller: BrowserController) {
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 IconButton(onClick = controller::goHome, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Default.Home, "Home", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
+                    Icon(Icons.Outlined.Home, "Home", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
                 }
 
                 Surface(
@@ -620,7 +621,7 @@ private fun AddressToolbar(controller: BrowserController) {
 @Composable
 private fun SearchEngineMark(engine: String) {
     if (engine.equals("Google", ignoreCase = true)) {
-        Canvas(Modifier.size(24.dp)) {
+        Canvas(Modifier.size(24.dp).semantics { contentDescription = "$engine search engine" }) {
             val strokeWidth = size.minDimension * 0.19f
             val inset = strokeWidth / 2f
             val diameter = size.minDimension - strokeWidth
