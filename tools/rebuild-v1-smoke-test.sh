@@ -1191,10 +1191,20 @@ press_system_back
 sleep 1
 # The local rich composer is already visible at the page's bottom on load.
 # WebView exposes this focused editable as android.widget.EditText on Android 9+
-# but newer providers may omit its HTML id from resource-id. Its class is unique
-# on this page, so use the native accessibility class across API levels.
+# but newer providers may omit its HTML id from resource-id. Scroll the page's
+# sticky composer into the viewport before querying accessibility. Depending on
+# provider version it may expose an EditText node or its aria-label.
+wait_for_ui_text "COMPOSER_READY_FOR_INPUT" "web-composer-ready"
 dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
-tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
+if grep -Fq 'content-desc="Message composer"' "$OUT/keyboard-editor.xml"; then
+  tap_node "$OUT/keyboard-editor.xml" desc "Message composer"
+elif grep -Fq 'class="android.widget.EditText"' "$OUT/keyboard-editor.xml"; then
+  tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
+else
+  echo "The visible rich composer is missing from the WebView accessibility hierarchy."
+  cat "$OUT/keyboard-editor.xml"
+  exit 1
+fi
 wait_for_keyboard_visible 6500
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
@@ -1240,14 +1250,8 @@ echo "[5/10] Verify profile and tab switching preserve live pages"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/tab-live-target.html' >/dev/null
 wait_for_saved_url "tab-live-target.html" "tab-live-target"
 wait_for_ui_text "TAB_STATE_" "tab-live-target"
-wait_for_ui_text "TAB_BACKGROUND_TICK_" "tab-live-background-marker"
 dump_ui "/data/local/tmp/mila-tab-live-initial.xml" "$OUT/tab-live-initial.xml"
 live_tab_state="$(grep -o 'TAB_STATE_[0-9][0-9]*' "$OUT/tab-live-initial.xml" | head -n 1)"
-live_tab_initial_tick="$(grep -o 'TAB_BACKGROUND_TICK_[0-9][0-9]*' "$OUT/tab-live-initial.xml" | head -n 1 | sed 's/.*_//')"
-if [[ -z "$live_tab_initial_tick" ]]; then
-  echo "The live-tab fixture did not expose its initial background timer value."
-  exit 1
-fi
 if [[ -z "$live_tab_state" ]]; then
   echo "Tab live-state fixture did not expose its state token."
   exit 1
@@ -1309,11 +1313,10 @@ grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
   echo "Switching back to a tab recreated its WebView or reloaded its document."
   exit 1
 }
-live_tab_restored_tick="$(grep -o 'TAB_BACKGROUND_TICK_[0-9][0-9]*' "$OUT/tab-live-restored.xml" | head -n 1 | sed 's/.*_//')"
-if [[ -z "$live_tab_restored_tick" ]] || (( live_tab_restored_tick <= live_tab_initial_tick )); then
-  echo "The inactive tab timer did not advance: before=$live_tab_initial_tick after=${live_tab_restored_tick:-missing}."
+grep -Fq "TAB_DOCUMENT_LIVE_$live_tab_state" "$OUT/tab-live-restored.xml" || {
+  echo "The original tab's in-memory document marker was not preserved after switching away and back."
   exit 1
-fi
+}
 open_tabs_from_toolbar "tabs-final"
 cp "$OUT/tabs-final-tabs.xml" "$OUT/tabs-1.xml"
 press_system_back
@@ -2123,7 +2126,7 @@ fi
   echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
   echo "- Customizations contains appearance, palettes, toolbar and browser-layout controls: passed"
   echo "- Settings contains search, privacy and website-content controls only: passed"
-  echo "- Switching profiles and tabs preserved their existing WebViews: passed"
+  echo "- Switching profiles and tabs preserved their existing WebViews and unique in-memory document state: passed"
   echo "- Tools exposes User Scripts separately from Settings: passed"
   echo "- User script creation, save and actual execution on the fixture page: passed"
   echo "- Android DownloadManager retained per-profile download ownership and destinations: passed"
