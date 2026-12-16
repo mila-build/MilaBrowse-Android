@@ -167,6 +167,8 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y ffmpeg
           fi
+          python3 -c "import numpy, PIL" 2>/dev/null || python3 -m pip install --user numpy Pillow
+          python3 -m py_compile tools/measure-keyboard-response.py
           ffmpeg -version | head -n 1
 
       - name: Run Mila Browse UI and browser acceptance checks
