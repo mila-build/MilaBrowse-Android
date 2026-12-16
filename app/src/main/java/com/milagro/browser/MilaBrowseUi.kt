@@ -1410,7 +1410,7 @@ private fun HistoryScreen(controller: BrowserController) {
 
 @Composable
 private fun DownloadsScreen(controller: BrowserController) {
-    val downloads = controller.downloadsForApp()
+    val downloads = controller.downloadsForCurrentProfile()
     val scopeLabel = if (controller.privateMode) "Private session only"
         else "This profile: ${controller.activeProfile?.name ?: "Personal"}"
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
