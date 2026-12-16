@@ -260,19 +260,36 @@ capture_keyboard_response() {
   local remote_pid="/sdcard/mila-keyboard-${label}.pid"
   local local_video="$OUT/keyboard-${label}.mp4"
   local baseline="$OUT/keyboard-${label}-before.png"
-  local capture_start tap_uptime tap_offset_ms recorder_pid
+  local record_ready tap_uptime tap_offset_ms recorder_pid remote_size
 
   # Preserve the pre-tap frame, start a device-side screen recording, then log
   # the monotonic tap marker immediately before Android receives the pointer.
   adb shell screencap -p "/sdcard/mila-keyboard-${label}-before.png"
   adb pull "/sdcard/mila-keyboard-${label}-before.png" "$baseline" >/dev/null
-  capture_start="$(adb shell "start=\$(cut -d' ' -f1 /proc/uptime); log -t MilaKeyboardCapture CAPTURE_START_UPTIME=\$start; screenrecord --time-limit 5 --bit-rate 4000000 '$remote_video' >/dev/null 2>&1 & echo \$! > '$remote_pid'; echo \$start" | tr -d '\r' | tail -n 1)"
-  if [[ ! "$capture_start" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
-    echo "$label: could not start monotonic screen recording."
+  adb shell "rm -f '$remote_video' '$remote_pid'; screenrecord --time-limit 5 --bit-rate 8000000 '$remote_video' >/dev/null 2>&1 & echo \$! > '$remote_pid'" >/dev/null
+  remote_size=0
+  # Wait until screenrecord has actually written its first frame(s). Starting
+  # the process is not the same as recording: on a cold emulator the encoder
+  # can take hundreds of milliseconds to initialize. A tap before the first
+  # encoded frame would make a real 80ms response impossible to measure.
+  for attempt in $(seq 1 60); do
+    remote_size="$(adb shell "stat -c %s '$remote_video' 2>/dev/null || echo 0" | tr -d '\r' | tail -n 1)"
+    if [[ "$remote_size" =~ ^[0-9]+$ ]] && (( remote_size >= 4096 )); then
+      break
+    fi
+    sleep 0.05
+  done
+  if [[ ! "$remote_size" =~ ^[0-9]+$ ]] || (( remote_size < 4096 )); then
+    echo "$label: screenrecord did not produce a frame before the tap."
     KEYBOARD_RESPONSE_FAILED=true
     return 0
   fi
-  sleep 0.30
+  record_ready="$(adb shell "ready=\$(cut -d' ' -f1 /proc/uptime); log -t MilaKeyboardCapture RECORDING_READY_UPTIME=\$ready; echo \$ready" | tr -d '\r' | tail -n 1)"
+  if [[ ! "$record_ready" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+    echo "$label: could not record the first-frame-ready timestamp."
+    KEYBOARD_RESPONSE_FAILED=true
+    return 0
+  fi
   tap_uptime="$(adb shell "tap=\$(cut -d' ' -f1 /proc/uptime); log -t MilaKeyboardCapture TAP_UPTIME=\$tap; input tap '$x' '$y'; echo \$tap" | tr -d '\r' | tail -n 1)"
   if [[ ! "$tap_uptime" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
     echo "$label: could not record monotonic tap timestamp."
@@ -308,16 +325,16 @@ capture_keyboard_response() {
     return 0
   fi
 
-  # The first encoded screenrecord frame is timestamp zero. Keep the tap
-  # offset unshifted; ffmpeg extracts at 60fps for approximately 16.7ms
-  # measurement granularity (the device refresh rate may limit the real cadence).
-  tap_offset_ms="$(python3 - "$capture_start" "$tap_uptime" <<'PY'
+  # RECORDING_READY is sampled as soon as the encoder has written its first
+  # frame data. The first encoded frame precedes that marker by roughly one
+  # 30fps frame; add 33ms to recover the video-timeline tap position.
+  tap_offset_ms="$(python3 - "$record_ready" "$tap_uptime" <<'PY'
 import sys
-start, tap = map(float, sys.argv[1:])
-print(round((tap - start) * 1000, 1))
+ready, tap = map(float, sys.argv[1:])
+print(round((tap - ready) * 1000 + 33.3, 1))
 PY
 )"
-  echo "$capture_start $tap_uptime $tap_offset_ms" > "$OUT/keyboard-${label}-timestamps.txt"
+  echo "$record_ready $tap_uptime $tap_offset_ms" > "$OUT/keyboard-${label}-timestamps.txt"
   if ! python3 tools/measure-keyboard-response.py \
       --video "$local_video" \
       --baseline "$baseline" \
@@ -2220,7 +2237,7 @@ fi
   WARM_ADDRESS_KEYBOARD_MS="$(grep -E 'first keyboard toolbar frame at' "$OUT/keyboard-address-editor-warm.txt" | sed -n 's/.*at \([0-9][0-9]*\)ms.*/\1/p' | tail -n 1)"
   echo "- First address-editor rendered keyboard toolbar frame: ${COLD_ADDRESS_KEYBOARD_MS:-not recorded}ms"
   echo "- Warm address-editor rendered keyboard toolbar frame: ${WARM_ADDRESS_KEYBOARD_MS:-not recorded}ms"
-  echo "- Rendered keyboard response videos captured for New Tab, cold address, warm address and WebView composer; first-toolbar-frame measurements are written above."
+  echo "- Rendered keyboard response videos captured only after the encoder wrote a first frame; first-toolbar-frame measurements are written above (screenrecord timing precision remains limited by emulator frame delivery)."
   echo "- App-side New Tab focus-to-IME-inset diagnostic: ${new_tab_ime_ms:-not recorded}ms (not used as the keyboard-pixel metric)"
   echo "- App-side first address-editor focus-to-IME-inset diagnostic: ${address_cold_ime_ms:-not recorded}ms"
   echo "- App-side warm address-editor focus-to-IME-inset diagnostic: ${address_warm_ime_ms:-not recorded}ms"
