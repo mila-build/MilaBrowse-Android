@@ -970,10 +970,13 @@ private fun SettingsCategoryRow(
 private fun SettingsScreen(controller: BrowserController) {
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by rememberSaveable { mutableStateOf("") }
-    BackHandler(enabled = category != null && controller.sheet == MilaSheet.NONE) { category = null }
+    fun returnFromCategory() {
+        category = if (category == "Site permissions") "Privacy & security" else null
+    }
+    BackHandler(enabled = category != null && controller.sheet == MilaSheet.NONE) { returnFromCategory() }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader(category ?: "Settings", if (category == null) "Application-wide browser settings" else "Settings") {
-            if (category == null) controller.navigateToScreen(MilaScreen.BROWSER) else category = null
+            if (category == null) controller.navigateToScreen(MilaScreen.BROWSER) else returnFromCategory()
         }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
