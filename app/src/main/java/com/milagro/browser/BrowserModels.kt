@@ -12,8 +12,31 @@ data class BrowserProfile(
     val toolbarGradientIndex: Int = -1,
     val toolbarShowBack: Boolean? = null,
     val toolbarShowPageIcon: Boolean? = null,
-    val toolbarShowReload: Boolean? = null
+    val toolbarShowReload: Boolean? = null,
+    // Zero inherits the size preset or application default for older profiles.
+    val toolbarHeightDp: Int = 0,
+    val addressPillHeightDp: Int = 0,
+    val tabCardHeightDp: Int = 0,
+    val tabPreviewImageHeightDp: Int = 0
 )
+
+internal fun normalizeToolbarHeightDp(value: Int): Int = value.coerceIn(48, 80)
+internal fun normalizeAddressPillHeightDp(value: Int): Int = value.coerceIn(36, 56)
+internal fun normalizeTabCardHeightDp(value: Int): Int = value.coerceIn(140, 260)
+internal fun normalizeTabPreviewImageHeightDp(value: Int, cardHeightDp: Int): Int =
+    value.coerceIn(72, (normalizeTabCardHeightDp(cardHeightDp) - 52).coerceAtLeast(72))
+
+internal fun defaultTabCardHeightDp(previewSize: String): Int = when (previewSize) {
+    "Spacious" -> 204
+    "Comfortable" -> 180
+    else -> 154
+}
+
+internal fun defaultTabPreviewImageHeightDp(previewSize: String): Int = when (previewSize) {
+    "Spacious" -> 150
+    "Comfortable" -> 126
+    else -> 104
+}
 
 /**
  * The Personal profile can use WebView's default store as a single-profile fallback.
