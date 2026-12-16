@@ -15,6 +15,20 @@ data class BrowserProfile(
     val toolbarShowReload: Boolean? = null
 )
 
+/** Apply toolbar presentation preferences to the owning profile. */
+internal fun BrowserProfile.withToolbarPreferences(
+    gradientIndex: Int? = null,
+    showBack: Boolean? = null,
+    showPageIcon: Boolean? = null,
+    showReload: Boolean? = null
+): BrowserProfile = copy(
+    toolbarGradientIndex = gradientIndex?.coerceIn(0, milaGradients.lastIndex)
+        ?: toolbarGradientIndex,
+    toolbarShowBack = showBack ?: toolbarShowBack,
+    toolbarShowPageIcon = showPageIcon ?: toolbarShowPageIcon,
+    toolbarShowReload = showReload ?: toolbarShowReload
+)
+
 /**
  * The Personal profile can use WebView's default store as a single-profile fallback.
  * Every secondary profile requires the provider's multi-profile feature.
