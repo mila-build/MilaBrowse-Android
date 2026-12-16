@@ -72,6 +72,26 @@ class BrowserSettingsTest {
     }
 
     @Test
+    fun expandedToolbarGradientsKeepExistingIndexesAndUniqueNames() {
+        val names = milaGradients.map { it.name }
+        assertTrue(names.containsAll(listOf("Mila", "Ocean", "Sunset", "Midnight", "Glacier", "Ember", "Cotton Candy", "Desert", "Peacock", "Graphite")))
+        assertEquals(names.size, names.toSet().size)
+        assertEquals("Mila", milaGradients[0].name)
+        assertEquals("Ocean", milaGradients[1].name)
+        assertEquals(14, milaGradients.size)
+    }
+
+    @Test
+    fun accentStrengthLevelsAreOrderedAndHaveDistinctSoftening() {
+        assertEquals(listOf("Subtle", "Soft", "Medium", "Strong"), accentStrengthOptions)
+        assertEquals(0.32f, accentStrengthSoftening("Subtle"), 0f)
+        assertEquals(0.22f, accentStrengthSoftening("Soft"), 0f)
+        assertEquals(0.10f, accentStrengthSoftening("Medium"), 0f)
+        assertEquals(0f, accentStrengthSoftening("Strong"), 0f)
+        assertEquals(0f, accentStrengthSoftening("unknown"), 0f)
+    }
+
+    @Test
     fun paletteColorSelectionIsClampedAndMatchesTheDisplayedSwatch() {
         assertEquals(milaPalettes.first().color.toInt(), paletteColorAt(-1))
         assertEquals(milaPalettes[4].color.toInt(), paletteColorAt(4))
