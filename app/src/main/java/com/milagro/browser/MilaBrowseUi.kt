@@ -113,12 +113,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -128,6 +130,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -142,8 +146,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val MilaBackground = Color(0xFFF8FAF8)
 private val MilaSurface = Color(0xFFFFFFFF)
@@ -469,8 +475,11 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
 private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
+    var addressFocusStartedAtMs by remember(tab.id) { mutableStateOf(0L) }
     val queryState = rememberTextFieldState(initialText = tab.url.takeUnless { it == "about:blank" }.orEmpty())
     val addressFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    ImeLatencyProbe("ADDRESS_EDITOR", editingAddress, addressFocusStartedAtMs)
     val submitAddress = {
         val input = queryState.text.toString()
         if (input.isNotBlank()) controller.navigate(input)
@@ -478,7 +487,10 @@ private fun AddressToolbar(controller: BrowserController) {
     }
     BackHandler(enabled = editingAddress) { editingAddress = false }
     LaunchedEffect(tab.id, editingAddress) {
-        if (editingAddress) addressFocusRequester.requestFocus()
+        if (editingAddress) {
+            addressFocusRequester.requestFocus()
+            keyboardController?.show()
+        }
     }
 
     val compactToolbar = controller.activeToolbarDensity == "Compact"
@@ -510,6 +522,7 @@ private fun AddressToolbar(controller: BrowserController) {
                     modifier = Modifier.weight(1f).height(40.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .clickable(enabled = !editingAddress) {
+                            addressFocusStartedAtMs = android.os.SystemClock.elapsedRealtime()
                             queryState.setTextAndPlaceCursorAtEnd(tab.url.takeUnless { it == "about:blank" }.orEmpty())
                             editingAddress = true
                         }
@@ -654,6 +667,28 @@ private fun SearchEngineMark(engine: String) {
 }
 
 @Composable
+private fun ImeLatencyProbe(label: String, focused: Boolean, focusStartedAtMs: Long) {
+    val density = LocalDensity.current
+    LaunchedEffect(label, focused, focusStartedAtMs) {
+        if (!focused) return@LaunchedEffect
+        val startedAt = focusStartedAtMs.takeIf { it > 0L }
+            ?: android.os.SystemClock.elapsedRealtime()
+        val visibleInset = withTimeoutOrNull(8_000L) {
+            snapshotFlow { WindowInsets.ime.getBottom(density) }.first { it > 0 }
+        }
+        if (visibleInset == null) {
+            android.util.Log.w("MilaBrowseKeyboard", "${label}_IME_VISIBLE_TIMEOUT")
+        } else {
+            val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+            android.util.Log.d(
+                "MilaBrowseKeyboard",
+                "${label}_IME_VISIBLE_MS=$elapsed imeBottomPx=$visibleInset"
+            )
+        }
+    }
+}
+
+@Composable
 private fun SearchField(
     resetKey: String,
     onSubmit: (String) -> Unit,
@@ -661,6 +696,9 @@ private fun SearchField(
     modifier: Modifier = Modifier
 ) {
     val textState = rememberTextFieldState()
+    var searchFocused by remember(resetKey) { mutableStateOf(false) }
+    var focusStartedAtMs by remember(resetKey) { mutableStateOf(0L) }
+    ImeLatencyProbe("NEW_TAB_SEARCH", searchFocused, focusStartedAtMs)
     val submitSearch = {
         val query = textState.text.toString()
         if (query.isNotBlank()) onSubmit(query)
@@ -681,7 +719,12 @@ private fun SearchField(
             Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary)
             BasicTextField(
                 state = textState,
-                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 44.dp).onFocusChanged { focus ->
+                    if (focus.isFocused && !searchFocused) {
+                        focusStartedAtMs = android.os.SystemClock.elapsedRealtime()
+                    }
+                    searchFocused = focus.isFocused
+                },
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 // This field is the browser omnibox: keep URL-like input literal.
