@@ -5,7 +5,11 @@ data class BrowserProfile(
     val name: String,
     val accent: Int,
     val webProfileName: String,
-    val isDefault: Boolean = false
+    val isDefault: Boolean = false,
+    // Empty/-1 inherits application defaults for profiles created by older versions.
+    val tabPreviewSize: String = "",
+    val toolbarDensity: String = "",
+    val toolbarGradientIndex: Int = -1
 )
 
 /**
@@ -168,6 +172,19 @@ internal fun paletteColorAt(index: Int): Int =
 data class MilaPalette(
     val name: String,
     val color: Long
+)
+
+data class MilaGradientPalette(val name: String, val startColor: Long, val endColor: Long)
+
+val milaGradients = listOf(
+    MilaGradientPalette("Mila", 0xFF6C4CE8L, 0xFFE94C9AL),
+    MilaGradientPalette("Ocean", 0xFF087CA7L, 0xFF42C6A5L),
+    MilaGradientPalette("Sunset", 0xFFF06A4AL, 0xFFFFB347L),
+    MilaGradientPalette("Aurora", 0xFF286CFFL, 0xFF9B5DE5L),
+    MilaGradientPalette("Forest", 0xFF126B52L, 0xFF7CB342L),
+    MilaGradientPalette("Berry", 0xFF8E44ADL, 0xFFE84393L),
+    MilaGradientPalette("Citrus", 0xFFB6C826L, 0xFFFF8C42L),
+    MilaGradientPalette("Midnight", 0xFF232946L, 0xFF3D5A80L)
 )
 
 internal fun normalizePageTextSize(value: Int): Int = value.coerceIn(80, 150)
