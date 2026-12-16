@@ -304,10 +304,9 @@ capture_keyboard_response() {
   fi
   adb shell dumpsys SurfaceFlinger --list > "$OUT/surface-layers-${label}-after.txt" 2>&1 || true
   adb shell dumpsys window windows > "$OUT/input-method-windows-${label}-after.txt" 2>&1 || true
-  {
-    echo "=== candidate IME surface layers ==="
-    grep -Ei 'input.?method|gboard|com.google.android.inputmethod|latin' "$OUT/surface-layers-${label}-after.txt" || true
-  } > "$OUT/input-method-surface-candidates-${label}.txt"
+  grep -Ei 'input.?method|gboard|com.google.android.inputmethod|latin' \
+    "$OUT/surface-layers-${label}-after.txt" \
+    > "$OUT/input-method-surface-candidates-${label}.txt" || true
   # The IME visibility flag can become true before Gboard has painted its toolbar
   # and keys. Keep recording after that flag instead of ending at the first inset.
   sleep 2.0
