@@ -1353,6 +1353,17 @@ fi
 read -r composer_x composer_y <<< "$composer_center"
 capture_keyboard_response "web-composer" "$composer_x" "$composer_y"
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
+webview_ime_mode="$(adb logcat -d -s MilaBrowseIme 2>/dev/null | grep -F 'native visual-viewport IME=' | tail -n 1 || true)"
+if [[ -z "$webview_ime_mode" ]]; then
+  echo "The browser did not report its installed WebView IME capability."
+  exit 1
+elif grep -Fq 'native visual-viewport IME=true' <<< "$webview_ime_mode"; then
+  echo "M139+ provider: asserting the page layout viewport stays full-height while the visual viewport follows the keyboard."
+  wait_for_ui_text "COMPOSER_LAYOUT_VIEWPORT_STABLE" "web-composer-layout-viewport"
+else
+  echo "Pre-M139 provider: asserting the compatibility root resize is applied once."
+  wait_for_ui_text "COMPOSER_LAYOUT_VIEWPORT_SHRANK" "web-composer-layout-viewport"
+fi
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
 press_system_back
