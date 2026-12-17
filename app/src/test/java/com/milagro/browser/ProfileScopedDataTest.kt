@@ -22,18 +22,17 @@ class ProfileScopedDataTest {
     }
 
     @Test
-    fun everyProfileReadsTheSameSystemDownloadQueue() {
+    fun downloadsAreVisibleOnlyInsideTheirOwningProfile() {
         val systemQueue = listOf(
-            MilaDownload(1L, "Personal file", "https://personal.example/file", "Queued"),
-            MilaDownload(2L, "Work file", "https://work.example/file", "Complete"),
-            MilaDownload(3L, "Private file", "https://private.example/file", "Downloading")
+            MilaDownload(1L, "Personal file", "https://personal.example/file", "Queued", "personal"),
+            MilaDownload(2L, "Work file", "https://work.example/file", "Complete", "work"),
+            MilaDownload(3L, "Private file", "https://private.example/file", "Downloading", "private")
         )
 
-        // All profile screens consume one queue, with no profile-based filtering.
-        val expectedIds = listOf(1L, 2L, 3L)
-        assertEquals(expectedIds, appWideDownloads(systemQueue).map { it.id })
-        assertEquals(expectedIds, appWideDownloads(systemQueue).map { it.id })
-        assertEquals(expectedIds, appWideDownloads(systemQueue).map { it.id })
+        assertEquals(listOf(1L), downloadsForProfile(systemQueue, "personal").map { it.id })
+        assertEquals(listOf(2L), downloadsForProfile(systemQueue, "work").map { it.id })
+        assertEquals(listOf(3L), downloadsForProfile(systemQueue, "private").map { it.id })
+        assertEquals(emptyList<Long>(), downloadsForProfile(systemQueue, "missing").map { it.id })
     }
 
     @Test

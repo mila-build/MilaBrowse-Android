@@ -5,8 +5,52 @@ data class BrowserProfile(
     val name: String,
     val accent: Int,
     val webProfileName: String,
-    val isDefault: Boolean = false
+    val isDefault: Boolean = false,
+    // Empty/-1 inherits application defaults for profiles created by older versions.
+    val tabPreviewSize: String = "",
+    val toolbarDensity: String = "",
+    val toolbarGradientIndex: Int = -1,
+    val toolbarShowBack: Boolean? = null,
+    val toolbarShowPageIcon: Boolean? = null,
+    val toolbarShowReload: Boolean? = null,
+    // Zero inherits the size preset or application default for older profiles.
+    val toolbarHeightDp: Int = 0,
+    val addressPillHeightDp: Int = 0,
+    val tabCardHeightDp: Int = 0,
+    val tabPreviewImageHeightDp: Int = 0
 )
+
+internal fun normalizeToolbarHeightDp(value: Int): Int = value.coerceIn(48, 80)
+internal fun normalizeAddressPillHeightDp(value: Int): Int = value.coerceIn(36, 56)
+internal fun normalizeTabCardHeightDp(value: Int): Int = value.coerceIn(140, 260)
+internal fun normalizeTabPreviewImageHeightDp(value: Int, cardHeightDp: Int): Int =
+    value.coerceIn(72, (normalizeTabCardHeightDp(cardHeightDp) - 48).coerceAtLeast(72))
+
+/** Copy toolbar presentation preferences onto the owning profile. */
+internal fun BrowserProfile.withToolbarPreferences(
+    gradientIndex: Int? = null,
+    showBack: Boolean? = null,
+    showPageIcon: Boolean? = null,
+    showReload: Boolean? = null
+): BrowserProfile = copy(
+    toolbarGradientIndex = gradientIndex?.coerceIn(0, milaGradients.lastIndex)
+        ?: toolbarGradientIndex,
+    toolbarShowBack = showBack ?: toolbarShowBack,
+    toolbarShowPageIcon = showPageIcon ?: toolbarShowPageIcon,
+    toolbarShowReload = showReload ?: toolbarShowReload
+)
+
+internal fun defaultTabCardHeightDp(previewSize: String): Int = when (previewSize) {
+    "Spacious" -> 204
+    "Comfortable" -> 180
+    else -> 154
+}
+
+internal fun defaultTabPreviewImageHeightDp(previewSize: String): Int = when (previewSize) {
+    "Spacious" -> 150
+    "Comfortable" -> 126
+    else -> 104
+}
 
 /**
  * The Personal profile can use WebView's default store as a single-profile fallback.
@@ -40,8 +84,22 @@ internal fun historyForProfile(items: List<MilaHistoryItem>, profileId: String):
 internal fun scriptsForProfile(items: List<MilaUserScript>, profileId: String): List<MilaUserScript> =
     items.filter { it.profileId == profileId }
 
-/** Regular profiles share the OS-managed Downloads queue; Private Mode has its own session queue. */
-internal fun appWideDownloads(items: List<MilaDownload>): List<MilaDownload> = items.toList()
+internal fun downloadsForProfile(items: List<MilaDownload>, profileId: String): List<MilaDownload> =
+    items.filter { it.profileId == profileId }
+
+internal fun sitePermissionsForProfile(
+    items: List<MilaSitePermission>,
+    profileId: String
+): List<MilaSitePermission> = items.filter { it.profileId == profileId }
+
+internal fun sitePermissionDecisionForProfile(
+    items: List<MilaSitePermission>,
+    profileId: String,
+    origin: String,
+    permission: String
+): Boolean? = items.firstOrNull {
+    it.profileId == profileId && it.origin == origin && it.permission == permission
+}?.allowed
 
 internal fun safeDownloadFileName(rawName: String?): String {
     val normalizedName = rawName.orEmpty().replace(92.toChar(), '/')
@@ -57,6 +115,14 @@ internal fun safeDownloadFileName(rawName: String?): String {
 internal fun normalizeStoredScriptProfile(profileId: String, privateMode: Boolean, defaultProfileId: String): String =
     if (!privateMode && profileId == "global") defaultProfileId else profileId
 
+
+/** Keep blank start pages and unopened background tabs lightweight until selected. */
+internal fun shouldMaterializeWebViewForTab(
+    isSelected: Boolean,
+    hasExistingView: Boolean,
+    isPopup: Boolean,
+    url: String
+): Boolean = hasExistingView || isPopup || (isSelected && url != "about:blank")
 
 data class BrowserTab(
     val id: String,
@@ -104,15 +170,25 @@ data class MilaDownload(
     val id: Long,
     val title: String,
     val url: String,
-    val status: String
+    val status: String,
+    val profileId: String = "personal"
+)
+
+data class MilaSitePermission(
+    val id: String,
+    val profileId: String,
+    val origin: String,
+    val permission: String,
+    val allowed: Boolean,
+    val updatedAt: Long
 )
 
 enum class MilaScreen {
-    BROWSER, SETTINGS, CUSTOMIZATIONS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS
+    BROWSER, SETTINGS, CUSTOMIZATIONS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS, SITE_PERMISSIONS
 }
 
 enum class MilaSheet {
-    NONE, PROFILES, PROFILE_TOOLS, BROWSER_MENU, SITE_INFO, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB, SETTING_CHOICE
+    NONE, PROFILES, PROFILE_TOOLS, BROWSER_MENU, SITE_INFO, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB
 }
 
 internal fun shouldAllowPopupWindows(popupsEnabled: Boolean): Boolean = popupsEnabled
@@ -170,6 +246,41 @@ data class MilaPalette(
     val color: Long
 )
 
+data class MilaGradientPalette(val name: String, val startColor: Long, val endColor: Long)
+
+internal class TabCreationGate(private val duplicateWindowMs: Long = 400L) {
+    private var lastRequestKey: String? = null
+    private var lastAcceptedAtMs: Long = Long.MIN_VALUE
+
+    @Synchronized
+    fun accept(profileId: String, url: String, isPrivate: Boolean, nowMs: Long): Boolean {
+        val key = (if (isPrivate) "private" else profileId) + "|" + url
+        val withinDuplicateWindow = nowMs >= lastAcceptedAtMs &&
+            nowMs - lastAcceptedAtMs <= duplicateWindowMs
+        if (key == lastRequestKey && withinDuplicateWindow) return false
+        lastRequestKey = key
+        lastAcceptedAtMs = nowMs
+        return true
+    }
+
+    @Synchronized
+    fun reset() {
+        lastRequestKey = null
+        lastAcceptedAtMs = Long.MIN_VALUE
+    }
+}
+
+val milaGradients = listOf(
+    MilaGradientPalette("Mila", 0xFF6C4CE8L, 0xFFE94C9AL),
+    MilaGradientPalette("Ocean", 0xFF087CA7L, 0xFF42C6A5L),
+    MilaGradientPalette("Sunset", 0xFFF06A4AL, 0xFFFFB347L),
+    MilaGradientPalette("Aurora", 0xFF286CFFL, 0xFF9B5DE5L),
+    MilaGradientPalette("Forest", 0xFF126B52L, 0xFF7CB342L),
+    MilaGradientPalette("Berry", 0xFF8E44ADL, 0xFFE84393L),
+    MilaGradientPalette("Citrus", 0xFFB6C826L, 0xFFFF8C42L),
+    MilaGradientPalette("Midnight", 0xFF232946L, 0xFF3D5A80L)
+)
+
 internal fun normalizePageTextSize(value: Int): Int = value.coerceIn(80, 150)
 
 val milaPalettes = listOf(
@@ -192,7 +303,15 @@ val milaPalettes = listOf(
     MilaPalette("Copper", 0xFFB86A3CL),
     MilaPalette("Ice", 0xFF4AA6BCL),
     MilaPalette("Midnight", 0xFF334155L),
-    MilaPalette("Peach", 0xFFE58C72L)
+    MilaPalette("Peach", 0xFFE58C72L),
+    MilaPalette("Berry", 0xFF9333EAL),
+    MilaPalette("Sunrise", 0xFFDE6E4BL),
+    MilaPalette("Lagoon", 0xFF0F766EL),
+    MilaPalette("Graphite", 0xFF475569L),
+    MilaPalette("Lilac", 0xFF9B8AFBL),
+    MilaPalette("Ruby", 0xFFBE123CL),
+    MilaPalette("Lime", 0xFF65A30DL),
+    MilaPalette("Azure", 0xFF2563EBL)
 )
 
 

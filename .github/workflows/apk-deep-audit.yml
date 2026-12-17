@@ -5,9 +5,13 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/apk-deep-audit.yml"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle.properties"
       - "app/src/main/**"
       - "tools/browser-fixtures/**"
       - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/gradle-with-plugin-resolution-retry.sh"
   workflow_dispatch:
 
 permissions:
@@ -195,7 +199,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p candidate-input candidate-audit
-          gradle --no-daemon --stacktrace :app:assembleRelease 2>&1 | tee candidate-audit/gradle-candidate-build.log
+          bash tools/gradle-with-plugin-resolution-retry.sh candidate-audit/gradle-candidate-build.log :app:assembleRelease
           APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           test -s "$APK"
           cp "$APK" candidate-input/MilaBrowse-v0.48.0-release-unsigned.apk

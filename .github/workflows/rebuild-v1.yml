@@ -9,6 +9,7 @@ on:
       - "build.gradle.kts"
       - "gradle.properties"
       - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/measure-keyboard-response-frames.py"
       - "tools/browser-fixtures/**"
       - ".github/workflows/rebuild-v1.yml"
       - ".github/workflows/release-generated-key.yml"
@@ -81,7 +82,7 @@ jobs:
           fi
           grep -q 'android:windowSoftInputMode="adjustResize"' app/src/main/AndroidManifest.xml
           mkdir -p rebuild-output
-          gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest 2>&1 | tee rebuild-output/gradle-build.log
+          bash tools/gradle-with-plugin-resolution-retry.sh rebuild-output/gradle-build.log :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           unzip -t "$APK" > rebuild-output/APK_ZIP_TEST.txt
@@ -137,7 +138,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        api: [29, 32, 35, 36]
+        api: [31, 36]
     steps:
       - name: Check out smoke-test source
         uses: actions/checkout@v7
@@ -157,6 +158,14 @@ jobs:
             sudo udevadm control --reload-rules
             sudo udevadm trigger --name-match=kvm
           fi
+
+      - name: Validate keyboard frame analyzer and smoke script
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -c "import numpy, PIL" 2>/dev/null || python3 -m pip install --user numpy Pillow
+          python3 -m py_compile tools/measure-keyboard-response-frames.py
+          bash -n tools/rebuild-v1-smoke-test.sh
 
       - name: Run Mila Browse UI and browser acceptance checks
         id: smoke

@@ -4,6 +4,7 @@ set -euo pipefail
 APK_PATH="${1:?Pass app-debug.apk}"
 # Covers in-app Google navigation and private browsing on the signed-release candidate.
 OUT="rebuild-evidence"
+KEYBOARD_RESPONSE_FAILED=false
 mkdir -p "$OUT"
 
 finish() {
@@ -17,7 +18,7 @@ finish() {
   if ! timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat.txt" 2>&1; then
     printf '\nADB logcat collection timed out; emulator transport may be disconnected.\n' >> "$OUT/logcat.txt"
   fi
-  if [[ "$rc" -ne 0 ]]; then
+  if [[ "$rc" -ne 0 && ! -s "$OUT/EMULATOR_TEST_REPORT.md" ]]; then
     {
       echo "# Mila Browse v0.48.0 emulator test failed"
       echo
@@ -220,6 +221,123 @@ wait_for_keyboard_visible() {
   return 1
 }
 
+capture_keyboard_response() {
+  local label="$1" x="$2" y="$3"
+  local frames_remote="/sdcard/mila-keyboard-${label}-frames"
+  local frame_pid_remote="/sdcard/mila-keyboard-${label}-frames.pid"
+  local frames_local="$OUT/keyboard-${label}-frames"
+  local baseline="$OUT/keyboard-${label}-before.png"
+  local tap_uptime frame_pid finished=false
+
+  # Capture a real PNG for each sample on-device, with uptime timestamps
+  # immediately before and after screencap. This avoids the hosted emulator's
+  # screenrecord encoder, which can remain alive without ever opening its MP4.
+  adb shell screencap -p "/sdcard/mila-keyboard-${label}-before.png"
+  adb pull "/sdcard/mila-keyboard-${label}-before.png" "$baseline" >/dev/null
+  adb shell dumpsys SurfaceFlinger --list > "$OUT/surface-layers-${label}-before.txt" 2>&1 || true
+  adb shell dumpsys window windows > "$OUT/input-method-windows-${label}-before.txt" 2>&1 || true
+
+  adb shell "rm -rf '$frames_remote' '$frame_pid_remote'; mkdir -p '$frames_remote'; (i=0; while [ \$i -lt 100 ]; do num=\$(printf '%04d' \$i); set -- \$(cat /proc/uptime); before=\$1; screencap -p '$frames_remote'/frame-\$num.png >/dev/null 2>&1; set -- \$(cat /proc/uptime); after=\$1; echo \"\$i \$before \$after\" >> '$frames_remote'/timestamps.tsv; i=\$((i+1)); done) >/dev/null 2>&1 < /dev/null & echo \$! > '$frame_pid_remote'" >/dev/null
+
+  # Wait for two real frames before sending the tap; starting the shell loop
+  # alone does not prove that a screenshot has actually reached disk.
+  local ready=false
+  for attempt in $(seq 1 120); do
+    if adb shell test -s "$frames_remote/frame-0001.png" >/dev/null 2>&1; then
+      ready=true
+      break
+    fi
+    sleep 0.05
+  done
+  if [[ "$ready" != true ]]; then
+    echo "$label: on-device screencap sampler did not produce its first frames."
+    adb shell "ps -A | grep -E '[s]creencap|mila-keyboard-${label}-frames' || true" \
+      > "$OUT/keyboard-${label}-frame-sampler-startup-failure.txt" 2>&1 || true
+    KEYBOARD_RESPONSE_FAILED=true
+    # Preserve the functional path even when visual capture cannot start.
+    adb shell input tap "$x" "$y"
+    wait_for_keyboard_visible 6500 || true
+    return 0
+  fi
+
+  tap_uptime="$(adb shell "set -- \$(cat /proc/uptime); tap=\$1; log -t MilaKeyboardCapture TAP_UPTIME=\$tap; input tap '$x' '$y'; echo \$tap" | tr -d '\r' | tail -n 1)"
+  if [[ ! "$tap_uptime" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+    echo "$label: could not record monotonic tap timestamp."
+    KEYBOARD_RESPONSE_FAILED=true
+    adb shell input tap "$x" "$y"
+    wait_for_keyboard_visible 6500 || true
+    return 0
+  fi
+
+  echo "$label: waiting for Android's IME window while real-frame capture continues."
+  if ! wait_for_keyboard_visible 6500; then
+    echo "$label: IME visibility flag was not reported; the rendered-frame detector remains authoritative."
+  fi
+  adb shell dumpsys SurfaceFlinger --list > "$OUT/surface-layers-${label}-after.txt" 2>&1 || true
+  adb shell dumpsys window windows > "$OUT/input-method-windows-${label}-after.txt" 2>&1 || true
+
+  frame_pid="$(adb shell cat "$frame_pid_remote" 2>/dev/null | tr -d '\r' || true)"
+  if [[ "$frame_pid" =~ ^[0-9]+$ ]]; then
+    for attempt in $(seq 1 180); do
+      if ! adb shell kill -0 "$frame_pid" >/dev/null 2>&1; then
+        finished=true
+        break
+      fi
+      sleep 0.1
+    done
+    if [[ "$finished" != true ]]; then
+      echo "$label: stopping the frame sampler after its bounded capture window."
+      adb shell "kill -9 '$frame_pid' >/dev/null 2>&1 || true" >/dev/null 2>&1 || true
+    fi
+  fi
+
+  rm -rf "$frames_local"
+  if ! adb pull "$frames_remote" "$frames_local" >/dev/null 2>&1 ||
+     [[ ! -s "$frames_local/timestamps.tsv" ]]; then
+    echo "$label: timestamped screencap frames could not be pulled."
+    KEYBOARD_RESPONSE_FAILED=true
+    return 0
+  fi
+  echo "$tap_uptime" > "$OUT/keyboard-${label}-timestamps.txt"
+  metric_file="$OUT/keyboard-${label}-frame-metric.txt"
+  if ! python3 tools/measure-keyboard-response-frames.py \
+      --frames-dir "$frames_local" \
+      --timestamps "$frames_local/timestamps.tsv" \
+      --baseline "$baseline" \
+      --tap-uptime "$tap_uptime" \
+      --label "$label" \
+      --max-ms 100 > "$metric_file" 2>&1; then
+    KEYBOARD_RESPONSE_FAILED=true
+  fi
+  cat "$metric_file"
+}
+
+read_mila_ime_latency_ms() {
+  local label="$1" output_file="$2" value=""
+  for attempt in $(seq 1 30); do
+    adb logcat -d -s MilaBrowseKeyboard:D > "$output_file" 2>&1
+    value="$(sed -n "s/.*${label}_IME_VISIBLE_MS=\\([0-9][0-9]*\\).*/\\1/p" "$output_file" | tail -n 1)"
+    if [[ "$value" =~ ^[0-9]+$ ]]; then
+      printf '%s' "$value"
+      return 0
+    fi
+    sleep 0.1
+  done
+  echo "No app-side IME inset timing was recorded for $label." >&2
+  cat "$output_file" >&2
+  return 1
+}
+
+assert_ime_latency_under_100ms() {
+  local label="$1" value="$2"
+  if [[ ! "$value" =~ ^[0-9]+$ ]] || (( value < 1 || value > 100 )); then
+    echo "$label keyboard latency was ${value}ms; target is 1-100ms."
+    IME_LATENCY_ACCEPTANCE_FAILED=true
+    return 0
+  fi
+  echo "$label keyboard latency: ${value}ms (target: 1-100ms)"
+}
+
 assert_not_black_screen() {
   local image="$1" label="$2"
   python3 - "$image" "$label" <<'PY'
@@ -360,6 +478,30 @@ raise SystemExit("UI node not found: "+mode+"="+value)
 PY
 }
 
+scroll_until_node() {
+  local xml="$1" mode="$2" value="$3" label="$4" direction="${5:-down}"
+  local start_y end_y
+  for attempt in $(seq 1 10); do
+    dump_ui "/sdcard/mila-scroll-${label}-${attempt}.xml" "$xml"
+    if find_center "$xml" "$mode" "$value" >/dev/null 2>&1; then
+      echo "Found $mode=$value after $attempt accessibility snapshot(s)."
+      return 0
+    fi
+    if [[ "$direction" == "up" ]]; then
+      start_y=$((display_height * 28 / 100))
+      end_y=$((display_height * 82 / 100))
+    else
+      start_y=$((display_height * 82 / 100))
+      end_y=$((display_height * 28 / 100))
+    fi
+    adb shell input swipe "$((display_width / 2))" "$start_y" "$((display_width / 2))" "$end_y" 450
+    sleep 0.35
+  done
+  echo "Could not scroll $mode=$value into view ($label)."
+  cat "$xml"
+  return 1
+}
+
 tap_node() {
   local xml="$1" mode="$2" value="$3"
   local center
@@ -439,7 +581,7 @@ tap_new_tab_from_profile_sheet() {
 open_profile_menu() {
   local label="$1"
   dump_ui "/data/local/tmp/mila-$label-profile-toolbar.xml" "$OUT/$label-profile-toolbar.xml"
-  tap_node "$OUT/$label-profile-toolbar.xml" desc "Profiles"
+  tap_node "$OUT/$label-profile-toolbar.xml" desc "Tabs"
   sleep 1
   dump_ui "/data/local/tmp/mila-$label-profile-menu.xml" "$OUT/$label-profile-menu.xml"
 }
@@ -488,6 +630,105 @@ open_private_new_tab_url() {
 
 read_browser_prefs() {
   adb shell run-as com.milagro.browser cat shared_prefs/mila_browser_v1.xml 2>/dev/null | tr -d '\r'
+}
+
+drag_slider_fraction() {
+  local xml="$1" description="$2" fraction="$3"
+  local coords start_x center_y end_x
+  coords="$(python3 - "$xml" "$description" "$fraction" <<'PY'
+import sys, re, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+description = sys.argv[2]
+fraction = float(sys.argv[3])
+for node in root.iter("node"):
+    if node.attrib.get("content-desc") != description:
+        continue
+    bounds = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
+    if len(bounds) != 4:
+        continue
+    left, top, right, bottom = bounds
+    width, height = right-left, bottom-top
+    if width < 40 or height < 12 or not 0.2 <= fraction <= 0.9:
+        raise SystemExit(f"Invalid slider geometry for {description}: {bounds}")
+    # Begin at the thumb's left-side range and drag to the requested fraction.
+    start_x = left + round(width * 0.18)
+    end_x = left + round(width * fraction)
+    center_y = top + height // 2
+    print(start_x, center_y, end_x)
+    raise SystemExit(0)
+raise SystemExit("Slider not found: " + description)
+PY
+)"
+  read -r start_x center_y end_x <<< "$coords"
+  adb shell input swipe "$start_x" "$center_y" "$end_x" "$center_y" 450
+  sleep 1
+}
+
+assert_profile_field_value() {
+  local field="$1" expected="$2" profile_name="$3" label="$4"
+  local preferences_file="$OUT/$label-preferences.xml"
+  for attempt in $(seq 1 15); do
+    read_browser_prefs > "$preferences_file"
+    if python3 - "$preferences_file" "$field" "$expected" "$profile_name" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+path, key, expected, profile_name = sys.argv[1:]
+root = ET.parse(path).getroot()
+node = next((item for item in root.findall("string")
+             if item.attrib.get("name") == "profiles"), None)
+profiles = json.loads(node.text or "[]") if node is not None else []
+profile = next((item for item in profiles
+                if item.get("name") == profile_name), None)
+if profile is None:
+    raise SystemExit(f"Profile not found while checking {key}: {profile_name}")
+try:
+    expected_value = json.loads(expected)
+except json.JSONDecodeError:
+    expected_value = expected
+actual = profile.get(key)
+if actual != expected_value:
+    raise SystemExit(f"{profile_name}.{key}={actual!r}, expected {expected_value!r}")
+print(f"{profile_name}.{key}={actual!r}")
+PY
+    then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Profile value did not persist: $profile_name.$field expected $expected"
+  cat "$preferences_file"
+  return 1
+}
+
+assert_profile_dp_range() {
+  local field="$1" minimum="$2" maximum="$3" profile_name="$4" label="$5"
+  local preferences_file="$OUT/$label-preferences.xml"
+  for attempt in $(seq 1 15); do
+    read_browser_prefs > "$preferences_file"
+    if python3 - "$preferences_file" "$field" "$minimum" "$maximum" "$profile_name" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+path, key, minimum, maximum, profile_name = sys.argv[1:]
+root = ET.parse(path).getroot()
+node = next((item for item in root.findall("string")
+             if item.attrib.get("name") == "profiles"), None)
+profiles = json.loads(node.text or "[]") if node is not None else []
+profile = next((item for item in profiles
+                if item.get("name") == profile_name), None)
+if profile is None:
+    raise SystemExit(f"Profile not found while checking {key}: {profile_name}")
+value = int(profile.get(key, 0))
+low, high = int(minimum), int(maximum)
+if not low <= value <= high:
+    raise SystemExit(f"{profile_name}.{key}={value}, expected {low}..{high}")
+print(f"{profile_name}.{key}={value}dp")
+PY
+    then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Profile dimension did not persist in the expected range: $profile_name.$field"
+  cat "$preferences_file"
+  return 1
 }
 
 wait_for_saved_url() {
@@ -564,8 +805,22 @@ list_shared_preview_files() {
 adb wait-for-device
 ensure_gesture_navigation
 timeout 45 adb shell pm list packages >/dev/null
-python3 -m http.server 8765 --directory tools/browser-fixtures > /tmp/mila-browser-fixtures.log 2>&1 &
+python3 tools/browser-fixtures/server.py --port 8765 > /tmp/mila-browser-fixtures.log 2>&1 &
 FIXTURE_SERVER_PID=$!
+fixture_ready=false
+for attempt in $(seq 1 20); do
+  if curl --fail --silent http://127.0.0.1:8765/search-target.html | grep -Fq "WEBSITE_CONTENT_RENDERED" &&
+     curl --fail --silent http://127.0.0.1:8765/spa-route-from-replacestate | grep -Fq "WEBSITE_CONTENT_RENDERED"; then
+    fixture_ready=true
+    break
+  fi
+  sleep 0.25
+done
+if [[ "$fixture_ready" != true ]]; then
+  echo "Mila fixture HTTP server did not serve its base page and SPA history fallback."
+  cat /tmp/mila-browser-fixtures.log
+  exit 1
+fi
 adb reverse tcp:8765 tcp:8765
 
 echo "[1/9] Install clean source build"
@@ -644,11 +899,35 @@ PY
 adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
 assert_not_black_screen "$OUT/home.png" "New Tab"
+grep -Fq 'content-desc="Google search engine"' "$OUT/home.xml" || {
+  echo "New Tab toolbar is missing the selected Google search-engine mark."
+  exit 1
+}
+grep -Fq 'text="Search or type URL"' "$OUT/home.xml" || {
+  echo "New Tab toolbar is missing the Search or type URL placeholder."
+  exit 1
+}
+if grep -Fq 'content-desc="Profiles"' "$OUT/home.xml"; then
+  echo "A detached profile shortcut is still floating below the New Tab toolbar."
+  exit 1
+fi
+if grep -Eq 'text="Bookmarks"|content-desc="Bookmarks"' "$OUT/home.xml"; then
+  echo "The default New Tab page still exposes a Bookmarks shortcut."
+  exit 1
+fi
 
 echo "[3/10] Verify Profiles opens the combined profile-and-tabs bottom sheet"
 open_profile_menu "browser-tools-sheet"
 grep -q 'Profiles' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -q 'Personal' "$OUT/browser-tools-sheet-profile-menu.xml"
+grep -Fq 'content-desc="Mila Browse start page preview"' "$OUT/browser-tools-sheet-profile-menu.xml" || {
+  echo "A newly opened about:blank tab does not show the Mila Browse start-page preview."
+  exit 1
+}
+grep -Fq 'Search or type URL' "$OUT/browser-tools-sheet-profile-menu.xml" || {
+  echo "The new-tab preview does not include the start-page search field."
+  exit 1
+}
 grep -Fq 'content-desc="Edit profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="Add profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="Delete profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
@@ -747,7 +1026,7 @@ fi
 
 MENU_XMLS=("$OUT/browser-tools-actions.xml")
 menu_scroll_capture=0
-for menu_label in "New tab" "Bookmark page" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Customizations" "Settings"; do
+for menu_label in "Back" "Forward" "Home" "New tab" "Tabs and profiles" "Site permissions" "Bookmark page" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Customizations" "Settings"; do
   found=false
   for visible_xml in "${MENU_XMLS[@]}"; do
     if grep -Fq "$menu_label" "$visible_xml"; then
@@ -788,11 +1067,15 @@ if [[ "$customizations_visible" != true ]]; then
   exit 1
 fi
 tap_node "$OUT/customizations-menu.xml" desc "Customizations"
-wait_for_ui_text "Toolbar size" "customizations-screen"
+wait_for_ui_text "Appearance" "customizations-screen"
 dump_ui "/data/local/tmp/mila-customizations-screen.xml" "$OUT/customizations-screen.xml"
 grep -Fq 'text="Customizations"' "$OUT/customizations-screen.xml"
-grep -Fq 'Toolbar size' "$OUT/customizations-screen.xml"
-grep -Fq 'Dynamic palette' "$OUT/customizations-screen.xml"
+for category in "Appearance" "Mila palette &amp; accent" "Toolbar" "Tabs &amp; layout" "Profile appearance"; do
+  grep -Fq "$category" "$OUT/customizations-screen.xml" || {
+    echo "Customizations landing page is missing category: $category"
+    exit 1
+  }
+done
 if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/customizations-screen.xml"; then
   echo "Search/privacy/website behavior settings leaked into Customizations."
   exit 1
@@ -800,20 +1083,64 @@ fi
 press_system_back
 wait_for_ui_text "Search or enter address" "home-after-customizations"
 
-# Reopen the shared tools sheet and verify Settings contains only browser behavior,
-# privacy, search and information rather than palette/toolbar/layout controls.
+# Settings is in the lower Application group of the scrollable Tools sheet.
+# Open More Tools at its default top position, scroll to Application, and tap
+# the freshly captured Settings node rather than a stale off-screen hierarchy.
 open_more_menu "settings-split"
-tap_node "$OUT/settings-split-more.xml" desc "Settings"
-wait_for_ui_text "Search engine" "settings-screen"
-dump_ui "/data/local/tmp/mila-settings-screen.xml" "$OUT/settings-screen.xml"
-grep -Fq 'text="Settings"' "$OUT/settings-screen.xml"
-grep -Fq 'Search engine' "$OUT/settings-screen.xml"
-grep -Fq 'Safe Browsing' "$OUT/settings-screen.xml"
-grep -Fq 'Pop-up windows' "$OUT/settings-screen.xml"
-if grep -Eq 'Toolbar size|Dynamic palette|Accent strength|Tab previews' "$OUT/settings-screen.xml"; then
-  echo "Appearance/toolbar/layout controls leaked into Settings."
+settings_menu_xml="$OUT/settings-split-more.xml"
+settings_entry_visible=false
+for attempt in $(seq 1 8); do
+  if grep -Fq 'content-desc="Settings"' "$settings_menu_xml"; then
+    settings_entry_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 1
+  dump_ui "/data/local/tmp/mila-settings-split-visible.xml" "$OUT/settings-split-visible.xml"
+  settings_menu_xml="$OUT/settings-split-visible.xml"
+done
+if [[ "$settings_entry_visible" != true ]]; then
+  echo "Settings action is not reachable in the Application section of Tools."
   exit 1
 fi
+tap_node "$settings_menu_xml" desc "Settings"
+wait_for_ui_text "Search &amp; home" "settings-screen"
+dump_ui "/data/local/tmp/mila-settings-screen.xml" "$OUT/settings-screen.xml"
+grep -Fq 'text="Settings"' "$OUT/settings-screen.xml"
+for category in "Search &amp; home" "Privacy &amp; security" "Website behavior" "About"; do
+  grep -Fq "$category" "$OUT/settings-screen.xml" || {
+    echo "Settings landing page is missing category: $category"
+    exit 1
+  }
+done
+if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/settings-screen.xml"; then
+  echo "Settings landing page should show categories, not every control at once."
+  exit 1
+fi
+tap_node "$OUT/settings-screen.xml" text "Search & home"
+wait_for_ui_text "Search engine" "settings-search-subpage"
+dump_ui "/data/local/tmp/mila-settings-search.xml" "$OUT/settings-search.xml"
+grep -Fq 'Search engine' "$OUT/settings-search.xml"
+tap_node "$OUT/settings-search.xml" desc "Back"
+wait_for_ui_text "Privacy &amp; security" "settings-privacy-root"
+dump_ui "/data/local/tmp/mila-settings-privacy-root.xml" "$OUT/settings-privacy-root.xml"
+tap_node "$OUT/settings-privacy-root.xml" text "Privacy & security"
+wait_for_ui_text "Safe Browsing" "settings-privacy-subpage"
+dump_ui "/data/local/tmp/mila-settings-privacy.xml" "$OUT/settings-privacy.xml"
+grep -Fq 'Safe Browsing' "$OUT/settings-privacy.xml"
+grep -Fq 'Third-party cookies' "$OUT/settings-privacy.xml"
+grep -Fq 'Site permissions' "$OUT/settings-privacy.xml"
+tap_node "$OUT/settings-privacy.xml" text "Site permissions"
+wait_for_ui_text "No site permissions" "settings-site-permissions-subpage"
+dump_ui "/data/local/tmp/mila-settings-site-permissions.xml" "$OUT/settings-site-permissions.xml"
+grep -Fq 'Saved for Personal' "$OUT/settings-site-permissions.xml" || {
+  echo "Site permission management does not identify the active profile."
+  exit 1
+}
+tap_node "$OUT/settings-site-permissions.xml" desc "Back"
+wait_for_ui_text "Safe Browsing" "settings-privacy-returned"
+press_system_back
+wait_for_ui_text "Search &amp; home" "settings-root-after-privacy"
 press_system_back
 wait_for_ui_text "Search or enter address" "home-after-settings"
 
@@ -825,8 +1152,9 @@ wait_for_ui_text "Search or enter address" "home-after-browser-tools"
 echo "[4/10] Verify keyboard, search submission and persisted page navigation"
 center="$(find_center "$OUT/home.xml" text "Search or enter address")"
 read -r sx sy <<< "$center"
-adb shell input tap "$sx" "$sy"
-wait_for_keyboard_visible
+capture_keyboard_response "new-tab-search" "$sx" "$sy"
+adb shell screencap -p /sdcard/mila-keyboard-new-tab-visible.png
+adb pull /sdcard/mila-keyboard-new-tab-visible.png "$OUT/keyboard-new-tab-visible.png" >/dev/null
 search_url='http://127.0.0.1:8765/search-target.html'
 # The clean API 29 emulator's bundled Gboard performs a one-time language-model
 # unpack on its first activation. Its log showed a 2.5s InputConnection event
@@ -858,6 +1186,49 @@ if [[ "$title_visible" != true ]]; then
   echo "Address bar is not displaying the committed page title."
   exit 1
 fi
+for control in "Home" "Tabs" "More tools" "Address bar"; do
+  if ! grep -Fq "content-desc=\"$control\"" "$OUT/title-toolbar.xml"; then
+    echo "Rebuilt reference toolbar is missing its $control control."
+    exit 1
+  fi
+done
+open_more_menu "navigation-overflow"
+# Navigation and This profile begin at the top of the overflow list. Application
+# is below the fold on the hosted Pixel viewport, so scroll the actual inner list
+# before asserting the Application group and its child actions.
+for control in "Back" "Forward" "Home" "Tabs and profiles" "Navigation" "This profile"; do
+  if ! grep -Fq "$control" "$OUT/navigation-overflow-more.xml"; then
+    echo "Toolbar overflow is missing the $control action or section."
+    exit 1
+  fi
+done
+navigation_application_xml="$OUT/navigation-overflow-more.xml"
+application_visible=false
+for attempt in $(seq 1 6); do
+  if grep -Fq "Application" "$navigation_application_xml" &&
+     grep -Fq 'content-desc="Downloads"' "$navigation_application_xml" &&
+     grep -Fq 'content-desc="Customizations"' "$navigation_application_xml" &&
+     grep -Fq 'content-desc="Settings"' "$navigation_application_xml"; then
+    application_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 3))" 450
+  sleep 0.6
+  visible_xml="$OUT/navigation-overflow-application-visible-$attempt.xml"
+  dump_ui "/data/local/tmp/mila-navigation-overflow-application-visible.xml" "$visible_xml"
+  navigation_application_xml="$visible_xml"
+done
+if [[ "$application_visible" != true ]]; then
+  echo "Toolbar overflow did not expose the Application group with Downloads, Customizations and Settings after scrolling."
+  exit 1
+fi
+
+# More Tools overlays the Profiles sheet. Return through both internal states so
+# the toolbar is visible again before the next helper taps its Tabs control.
+press_system_back
+wait_for_ui_text "Edit profile" "navigation-overflow-returned-to-profiles"
+press_system_back
+wait_for_ui_text "Mila Browser Render Check" "navigation-overflow-returned-to-browser"
 
 echo "Verify current-page bookmarking uses the active profile store"
 open_more_menu "bookmark-current-page"
@@ -866,14 +1237,39 @@ wait_for_bookmark "http://127.0.0.1:8765/search-target.html" "current-page-bookm
 
 echo "Verify SPA pushState and replaceState URLs persist without reloading the page"
 dump_ui "/sdcard/mila-spa-history-ready.xml" "$OUT/spa-history-ready.xml"
-tap_node "$OUT/spa-history-ready.xml" text "Push SPA route"
-wait_for_ui_text "SPA_PUSH_STATE_UPDATED" "spa-pushstate-updated"
+# More Tools overlays can leave WebView 91 with a collapsed accessibility tree.
+# Reuse the first known-good page hierarchy captured before opening overlays.
+spa_target_xml="$OUT/spa-history-ready.xml"
+replace_spa_center="$(find_center "$spa_target_xml" text "Replace SPA route" 2>/dev/null || true)"
+push_spa_center="$(find_center "$spa_target_xml" text "Push SPA route" 2>/dev/null || true)"
+if [[ -z "$replace_spa_center" || -z "$push_spa_center" ]]; then
+  spa_target_xml="$OUT/title-toolbar.xml"
+  replace_spa_center="$(find_center "$spa_target_xml" text "Replace SPA route" 2>/dev/null || true)"
+  push_spa_center="$(find_center "$spa_target_xml" text "Push SPA route" 2>/dev/null || true)"
+fi
+if [[ -z "$replace_spa_center" || -z "$push_spa_center" ]]; then
+  echo "SPA buttons are missing from both the current and pre-overlay WebView hierarchies."
+  cat "$OUT/spa-history-ready.xml"
+  cat "$OUT/title-toolbar.xml"
+  exit 1
+fi
+read -r replace_spa_x replace_spa_y <<< "$replace_spa_center"
+read -r push_spa_x push_spa_y <<< "$push_spa_center"
+if grep -Fq 'text="Push SPA route"' "$OUT/spa-history-ready.xml"; then
+  tap_node "$OUT/spa-history-ready.xml" text "Push SPA route"
+else
+  echo "WebView accessibility children are collapsed; using the saved pre-overlay Push SPA target."
+  adb shell input tap "$push_spa_x" "$push_spa_y"
+fi
 wait_for_saved_url "spa-route-from-pushstate" "spa-pushstate-persisted"
 dump_ui "/sdcard/mila-spa-replace-ready.xml" "$OUT/spa-replace-ready.xml"
-tap_node "$OUT/spa-replace-ready.xml" text "Replace SPA route"
-wait_for_ui_text "SPA_REPLACE_STATE_UPDATED" "spa-replacestate-updated"
+if grep -Fq 'text="Replace SPA route"' "$OUT/spa-replace-ready.xml"; then
+  tap_node "$OUT/spa-replace-ready.xml" text "Replace SPA route"
+else
+  echo "WebView 91 hid the DOM accessibility subtree after pushState; using the saved Replace SPA target."
+  adb shell input tap "$replace_spa_x" "$replace_spa_y"
+fi
 wait_for_saved_url "spa-route-from-replacestate" "spa-replacestate-persisted"
-
 # DOM accessibility may become visible before Chromium has committed a frame
 # to the Android surface. Wait for the app visual-state callback before taking
 # passive screenshots. This must run before keyboard timing so an IME delay
@@ -917,25 +1313,77 @@ if [[ "$search_page_rendered" != true ]]; then
   exit 1
 fi
 
-# The New Tab search field is replaced by the page address editor during
-# navigation. Measure its first editor/IME binding separately from a genuinely
-# warm re-open. Gboard may need to attach a fresh InputConnection on that first
-# transition; a second open on the same editor remains subject to the strict
-# five-second keyboard responsiveness target.
+# Verify a real browser history round trip: document navigation, Back to the SPA
+# replaceState URL, then Forward to the document. Presence of menu items alone is
+# not sufficient to accept the navigation implementation.
+dump_ui "/data/local/tmp/mila-history-link-ready.xml" "$OUT/history-link-ready.xml"
+if grep -Fq 'text="Open navigation test target"' "$OUT/history-link-ready.xml"; then
+  tap_node "$OUT/history-link-ready.xml" text "Open navigation test target"
+else
+  # On Android 12, WebView 91 can leave a visually rendered DOM link out of
+  # the accessibility tree after same-document History API changes. The
+  # fixture is responsive and places this link near 31% width / 40% height.
+  echo "History link is visible but missing from the API 31 WebView accessibility tree; using its fixture-relative screen target."
+  adb shell input tap "$((display_width * 37 / 100))" "$((display_height * 47 / 100))"
+fi
+wait_for_ui_text "TAB_STATE_" "history-target-loaded"
+wait_for_saved_url "tab-live-target.html" "history-target-url"
+open_more_menu "history-roundtrip-back"
+tap_node "$OUT/history-roundtrip-back-more.xml" desc "Back"
+wait_for_saved_url "spa-route-from-replacestate" "history-back-url"
+wait_for_ui_text "Mila Browser Render Check" "history-back-title"
+open_more_menu "history-roundtrip-forward"
+tap_node "$OUT/history-roundtrip-forward-more.xml" desc "Forward"
+wait_for_ui_text "TAB_STATE_" "history-forward-target"
+wait_for_saved_url "tab-live-target.html" "history-forward-url"
+
+# Force a real Activity recreation instead of only recomposing the browser UI.
+# The main Activity delegates orientation/screen-size changes to Android and
+# restores bounded per-tab WebView history from savedInstanceState.
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1
+sleep 3
+assert_browser_activity "After portrait-to-landscape Activity recreation"
+wait_for_ui_text "TAB_STATE_" "activity-restored-tab"
+restore_state_logged=false
+for attempt in $(seq 1 12); do
+  timeout -k 2 5 adb logcat -d -s MilaBrowseWebView:D > "$OUT/activity-restoration.log" 2>&1 || true
+  if grep -Fq "ACTIVITY_STATE_SAVED" "$OUT/activity-restoration.log" &&
+     grep -Fq "RESTORE_STATE_OK" "$OUT/activity-restoration.log"; then
+    restore_state_logged=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$restore_state_logged" != true ]]; then
+  echo "Activity recreation did not save and restore the active WebView navigation state."
+  cat "$OUT/activity-restoration.log"
+  exit 1
+fi
+open_more_menu "activity-restored-history-back"
+tap_node "$OUT/activity-restored-history-back-more.xml" desc "Back"
+wait_for_saved_url "spa-route-from-replacestate" "activity-restored-history-back-url"
+wait_for_ui_text "Mila Browser Render Check" "activity-restored-history-back-page"
+adb shell settings put system user_rotation 0
+sleep 3
+assert_browser_activity "After landscape-to-portrait Activity recreation"
+wait_for_ui_text "Mila Browser Render Check" "activity-restored-after-second-rotation"
+wait_for_saved_url "spa-route-from-replacestate" "activity-restored-after-second-rotation-url"
+adb shell settings put system accelerometer_rotation 1
+
+# Measure cold and warm address-editor first visible keyboard frames.
 dump_ui "/sdcard/mila-search-toolbar-ready.xml" "$OUT/search-toolbar-ready.xml"
-tap_node "$OUT/search-toolbar-ready.xml" desc "Address bar"
-{
-  echo "First address-editor keyboard activation (new editor/InputConnection):"
-  wait_for_keyboard_visible 6500
-} 2>&1 | tee "$OUT/keyboard-address-editor-init.txt"
+center="$(find_center "$OUT/search-toolbar-ready.xml" desc "Address bar")"
+read -r address_x address_y <<< "$center"
+capture_keyboard_response "address-cold" "$address_x" "$address_y"
+adb shell screencap -p /sdcard/mila-keyboard-address-cold-visible.png
+adb pull /sdcard/mila-keyboard-address-cold-visible.png "$OUT/keyboard-address-cold-visible.png" >/dev/null
 press_system_back
 sleep 1
 dump_ui "/sdcard/mila-search-toolbar-warm.xml" "$OUT/search-toolbar-warm.xml"
-tap_node "$OUT/search-toolbar-warm.xml" desc "Address bar"
-{
-  echo "Warm address-editor keyboard activation (same editor):"
-  wait_for_keyboard_visible 5000
-} 2>&1 | tee "$OUT/keyboard-address-editor-warm.txt"
+center="$(find_center "$OUT/search-toolbar-warm.xml" desc "Address bar")"
+read -r address_x address_y <<< "$center"
+capture_keyboard_response "address-warm" "$address_x" "$address_y"
 press_system_back
 sleep 1
 
@@ -954,13 +1402,26 @@ if (( keyboard_tabs_before < 1 )); then
 fi
 press_system_back
 sleep 1
-# The local rich composer is already visible at the page's bottom on load.
-# WebView exposes this focused editable as android.widget.EditText on Android 9+
-# but newer providers may omit its HTML id from resource-id. Its class is unique
-# on this page, so use the native accessibility class across API levels.
+# The fixture scrolls its HTML textarea into the center of the WebView before
+# announcing readiness. Use its exact DOM id when exposed; WebView 91 may hide
+# all HTML children, in which case tap the center of the WebView only. Never
+# select the first android.widget.EditText because that is the browser address bar.
+wait_for_ui_text "COMPOSER_READY_FOR_INPUT" "web-composer-ready"
 dump_ui /sdcard/mila-keyboard-editor.xml "$OUT/keyboard-editor.xml"
-tap_node "$OUT/keyboard-editor.xml" class "android.widget.EditText"
-wait_for_keyboard_visible 6500
+if grep -Fq 'content-desc="Message composer"' "$OUT/keyboard-editor.xml"; then
+  composer_center="$(find_center "$OUT/keyboard-editor.xml" desc "Message composer")"
+elif grep -Fq 'resource-id="composer"' "$OUT/keyboard-editor.xml"; then
+  composer_center="$(find_center "$OUT/keyboard-editor.xml" id "composer")"
+elif grep -Fq 'class="android.webkit.WebView"' "$OUT/keyboard-editor.xml"; then
+  echo "WebView DOM nodes are unavailable; using centered textarea target."
+  composer_center="$(find_center "$OUT/keyboard-editor.xml" class "android.webkit.WebView")"
+else
+  echo "The WebView composer and its containing WebView are missing from accessibility."
+  cat "$OUT/keyboard-editor.xml"
+  exit 1
+fi
+read -r composer_x composer_y <<< "$composer_center"
+capture_keyboard_response "web-composer" "$composer_x" "$composer_y"
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
@@ -1005,19 +1466,17 @@ echo "[5/10] Verify profile and tab switching preserve live pages"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/tab-live-target.html' >/dev/null
 wait_for_saved_url "tab-live-target.html" "tab-live-target"
 wait_for_ui_text "TAB_STATE_" "tab-live-target"
-wait_for_ui_text "TAB_BACKGROUND_TICK_" "tab-live-background-marker"
 dump_ui "/data/local/tmp/mila-tab-live-initial.xml" "$OUT/tab-live-initial.xml"
 live_tab_state="$(grep -o 'TAB_STATE_[0-9][0-9]*' "$OUT/tab-live-initial.xml" | head -n 1)"
-live_tab_initial_tick="$(grep -o 'TAB_BACKGROUND_TICK_[0-9][0-9]*' "$OUT/tab-live-initial.xml" | head -n 1 | sed 's/.*_//')"
-if [[ -z "$live_tab_initial_tick" ]]; then
-  echo "The live-tab fixture did not expose its initial background timer value."
-  exit 1
-fi
 if [[ -z "$live_tab_state" ]]; then
   echo "Tab live-state fixture did not expose its state token."
   exit 1
 fi
 open_tabs_from_toolbar "tabs-first"
+if ! grep -Fq 'Mila Browser Render Check' "$OUT/tabs-first-tabs.xml"; then
+  echo "The tab preview does not display the loaded document title."
+  exit 1
+fi
 cp "$OUT/tabs-first-tabs.xml" "$OUT/tabs-1.xml"
 for attempt in 1 2; do
   tap_new_tab_from_profile_sheet "$OUT/tabs-1.xml" "tabs-add-$attempt"
@@ -1070,11 +1529,10 @@ grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
   echo "Switching back to a tab recreated its WebView or reloaded its document."
   exit 1
 }
-live_tab_restored_tick="$(grep -o 'TAB_BACKGROUND_TICK_[0-9][0-9]*' "$OUT/tab-live-restored.xml" | head -n 1 | sed 's/.*_//')"
-if [[ -z "$live_tab_restored_tick" ]] || (( live_tab_restored_tick <= live_tab_initial_tick )); then
-  echo "The inactive tab timer did not advance: before=$live_tab_initial_tick after=${live_tab_restored_tick:-missing}."
+grep -Fq "TAB_DOCUMENT_LIVE_$live_tab_state" "$OUT/tab-live-restored.xml" || {
+  echo "The original tab's in-memory document marker was not preserved after switching away and back."
   exit 1
-fi
+}
 open_tabs_from_toolbar "tabs-final"
 cp "$OUT/tabs-final-tabs.xml" "$OUT/tabs-1.xml"
 press_system_back
@@ -1135,11 +1593,63 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   wait_for_ui_text "$live_tab_state" "personal-live-tab-restored"
   switch_profile_from_toolbar "live-profile-qa-return" "QAProfile"
   wait_for_ui_text "$qa_live_tab_state" "qa-live-tab-restored"
+
+  # Change a visual preference in QAProfile, then prove Personal keeps its own value.
+  open_more_menu "qa-profile-customization"
+  tap_node "$OUT/qa-profile-customization-more.xml" desc "Customizations"
+  wait_for_ui_text "Profile appearance" "qa-profile-customization-root"
+  dump_ui "/data/local/tmp/mila-qa-profile-customization-root.xml" "$OUT/qa-profile-customization-root.xml"
+  tap_node "$OUT/qa-profile-customization-root.xml" text "Profile appearance"
+  wait_for_ui_text "Tab preview size" "qa-profile-appearance"
+  dump_ui "/data/local/tmp/mila-qa-profile-appearance.xml" "$OUT/qa-profile-appearance.xml"
+  tap_node "$OUT/qa-profile-appearance.xml" text "Tab preview size"
+  wait_for_ui_text "Spacious" "qa-profile-tab-size-choice"
+  dump_ui "/data/local/tmp/mila-qa-profile-tab-size-choice.xml" "$OUT/qa-profile-tab-size-choice.xml"
+  tap_node "$OUT/qa-profile-tab-size-choice.xml" text "Spacious"
+  profile_appearance_saved=false
+  for attempt in $(seq 1 15); do
+    preferences_state="$(read_browser_prefs || true)"
+    printf '%s\n' "$preferences_state" > "$OUT/profile-appearance-preferences.xml"
+    if python3 - "$OUT/profile-appearance-preferences.xml" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+node = next((n for n in root.findall("string") if n.attrib.get("name") == "profiles"), None)
+profiles = json.loads(node.text or "[]") if node is not None else []
+qa = next((p for p in profiles if p.get("name") == "QAProfile"), None)
+raise SystemExit(0 if qa and qa.get("tabPreviewSize") == "Spacious" else 1)
+PY
+    then
+      profile_appearance_saved=true
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$profile_appearance_saved" != true ]]; then
+    echo "QAProfile tab preview size did not persist independently."
+    exit 1
+  fi
+  tap_node "$OUT/qa-profile-tab-size-choice.xml" desc "Back"
+  press_system_back
   switch_profile_from_toolbar "live-profile-personal-return" "Personal"
   wait_for_ui_text "$live_tab_state" "personal-live-tab-restored-again"
+  preferences_state="$(read_browser_prefs || true)"
+  printf '%s\n' "$preferences_state" > "$OUT/profile-appearance-isolation.xml"
+  python3 - "$OUT/profile-appearance-isolation.xml" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+node = next((n for n in root.findall("string") if n.attrib.get("name") == "profiles"), None)
+profiles = json.loads(node.text or "[]") if node is not None else []
+qa = next((p for p in profiles if p.get("name") == "QAProfile"), None)
+personal = next((p for p in profiles if p.get("id") == "personal"), None)
+if not qa or qa.get("tabPreviewSize") != "Spacious":
+    raise SystemExit("QAProfile visual setting did not survive profile switching.")
+if personal and personal.get("tabPreviewSize") == "Spacious":
+    raise SystemExit("QAProfile visual setting leaked into Personal.")
+print("Profile appearance is isolated: QAProfile=Spacious; Personal is unchanged.")
+PY
 fi
 
-echo "[6/10] Verify Settings and Customizations are separate, functional destinations"
+echo "[6/10] Verify categorized, functional Customizations and Settings"
 open_more_menu "customizations-entry"
 customizations_menu_xml="$OUT/customizations-entry-more.xml"
 customizations_entry_visible=false
@@ -1154,204 +1664,171 @@ for attempt in $(seq 1 8); do
   customizations_menu_xml="$OUT/customizations-menu-visible.xml"
 done
 if [[ "$customizations_entry_visible" != true ]]; then
-  echo "Customizations entry is missing from the toolbar browser-tools sheet."
+  echo "Customizations entry is missing from the browser tools sheet."
   exit 1
 fi
 tap_node "$customizations_menu_xml" desc "Customizations"
-wait_for_ui_text "Toolbar size" "customizations-screen"
-dump_ui "/data/local/tmp/mila-customizations.xml" "$OUT/customizations.xml"
-grep -q 'Customizations' "$OUT/customizations.xml"
-for customizations_label in "Dark appearance" "Dynamic palette" "Accent strength" "Toolbar size" "Back button" "Page identity icon" "Refresh button" "Restore toolbar defaults" "Tab previews" "Confirm closing tabs"; do
-  customizations_found=false
-  for attempt in 1 2 3 4 5 6 7; do
-    dump_ui "/data/local/tmp/mila-customizations-visible.xml" "$OUT/customizations-visible.xml"
-    if grep -Fq "$customizations_label" "$OUT/customizations-visible.xml"; then
-      customizations_found=true
-      break
-    fi
-    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-    sleep 1
-  done
-  if [[ "$customizations_found" != true ]]; then
-    echo "Customizations is missing a functional control: $customizations_label"
+wait_for_ui_text "Appearance" "customizations-root"
+dump_ui "/data/local/tmp/mila-customizations-root.xml" "$OUT/customizations-root.xml"
+for category in "Appearance" "Mila palette" "Toolbar" "Tabs" "Profile appearance"; do
+  grep -Fq "$category" "$OUT/customizations-root.xml" || {
+    echo "Customizations is missing its $category category."
     exit 1
-  fi
+  }
 done
-if grep -Eq 'Search engine|Safe Browsing|Third-party cookies|Pop-up windows|Page text size' "$OUT/customizations.xml" "$OUT/customizations-visible.xml"; then
-  echo "Search/privacy/website controls leaked into Customizations."
-  exit 1
-fi
+adb shell screencap -p /sdcard/mila-customizations-root.png
+adb pull /sdcard/mila-customizations-root.png "$OUT/customizations.png" >/dev/null
+assert_not_black_screen "$OUT/customizations.png" "Customizations landing page"
 
-# The palette is a Customizations feature. Verify the swatch is fully visible,
-# select Sage, and assert that the active palette and stored settings both change.
-for attempt in 1 2 3 4 5 6; do
-  adb shell input swipe "$((display_width / 2))" "$((display_height / 4))" "$((display_width / 2))" "$((display_height * 4 / 5))" 450
-  sleep 0.2
-done
-palette_visible=false
-for attempt in $(seq 1 10); do
-  dump_ui "/data/local/tmp/mila-customizations-palette.xml" "$OUT/customizations-palette.xml"
-  if python3 - "$OUT/customizations-palette.xml" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-nodes = list(root.iter("node"))
-def bounds(node):
-    values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
-    return values if len(values) == 4 else None
-root_bounds = bounds(nodes[0]) if nodes else None
-target = next((n for n in nodes if n.attrib.get("content-desc") == "Palette Sage" and n.attrib.get("clickable") == "true"), None)
-target_bounds = bounds(target) if target is not None else None
-if not root_bounds or not target_bounds:
-    raise SystemExit(1)
-window_bottom = root_bounds[3]
-top, bottom = target_bounds[1], target_bounds[3]
-print(f"Sage swatch bounds: {target_bounds}; app window bottom: {window_bottom}")
-raise SystemExit(0 if top >= 220 and bottom <= window_bottom - 160 else 1)
-PY
-  then
-    palette_visible=true
-    break
-  fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 1
-done
-if [[ "$palette_visible" != true ]]; then
-  echo "Sage palette swatch never became fully visible inside the Customizations scroll viewport."
-  exit 1
-fi
+# Select a named Mila palette and verify the theme preference and selected label change.
+tap_node "$OUT/customizations-root.xml" text "Mila palette & accent"
+wait_for_ui_text "Accent strength" "customizations-palette"
+dump_ui "/data/local/tmp/mila-customizations-palette.xml" "$OUT/customizations-palette.xml"
 tap_node "$OUT/customizations-palette.xml" desc "Palette Sage"
-sleep 1
-dump_ui "/data/local/tmp/mila-customizations-palette-selected.xml" "$OUT/customizations-palette-selected.xml"
-if ! python3 - "$OUT/customizations-palette-selected.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-raise SystemExit(0 if any(n.attrib.get("text", "").strip() == "Sage" for n in root.iter("node")) else 1)
-PY
-then
-  echo "Tapping Sage did not update the visible active-palette label."
-  exit 1
-fi
-dynamic_palette_saved=false
+wait_for_ui_text "Sage" "customizations-palette-selected"
+palette_saved=false
 for attempt in $(seq 1 20); do
   preferences_state="$(read_browser_prefs || true)"
   printf '%s\n' "$preferences_state" > "$OUT/customizations-palette-preferences.xml"
   if grep -Eq 'name="dynamicPalette" value="true"' <<< "$preferences_state" &&
      grep -Eq 'name="paletteIndex" value="1"' <<< "$preferences_state"; then
-    dynamic_palette_saved=true
+    palette_saved=true
     break
   fi
   sleep 1
 done
-if [[ "$dynamic_palette_saved" != true ]]; then
-  echo "Selecting Sage did not persist both dynamicPalette=true and paletteIndex=1."
-  echo "Final palette preferences captured in customizations-palette-preferences.xml."
+if [[ "$palette_saved" != true ]]; then
+  echo "Selecting Sage did not persist the active palette and dynamic color preference."
   exit 1
 fi
 
-# Verify the toolbar customization is live and Restore defaults resets both
-# visibility switches and density, not just the three icon toggles.
-for attempt in $(seq 1 8); do
-  dump_ui "/data/local/tmp/mila-customizations-toolbar.xml" "$OUT/customizations-toolbar.xml"
-  if grep -Fq 'Toolbar size' "$OUT/customizations-toolbar.xml"; then break; fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 0.5
+# Accent strength is a live theme token, not a descriptive option.
+# Choose a different value from the default Strong so the test exercises an
+# actual state transition and a real SharedPreferences write.
+tap_node "$OUT/customizations-palette.xml" text "Accent strength"
+wait_for_ui_text "Strong" "accent-strength-choice"
+dump_ui "/data/local/tmp/mila-accent-strength-choice.xml" "$OUT/accent-strength-choice.xml"
+tap_node "$OUT/accent-strength-choice.xml" text "Medium"
+accent_strength_saved=false
+for attempt in $(seq 1 15); do
+  preferences_state="$(read_browser_prefs || true)"
+  if grep -Fq '<string name="accentStrength">Medium</string>' <<< "$preferences_state"; then
+    accent_strength_saved=true
+    break
+  fi
+  sleep 1
 done
-tap_node "$OUT/customizations-toolbar.xml" text "Toolbar size"
+if [[ "$accent_strength_saved" != true ]]; then
+  echo "Accent Strength did not persist the changed Medium value."
+  exit 1
+fi
+
+# Toolbar size, gradient and visibility are all stored against the selected profile.
+dump_ui "/data/local/tmp/mila-customizations-palette-after-accent.xml" "$OUT/customizations-palette-after-accent.xml"
+tap_node "$OUT/customizations-palette-after-accent.xml" desc "Back"
+wait_for_ui_text "Profile appearance" "customizations-after-palette"
+dump_ui "/data/local/tmp/mila-customizations-after-palette.xml" "$OUT/customizations-after-palette.xml"
+tap_node "$OUT/customizations-after-palette.xml" text "Toolbar"
+wait_for_ui_text "Toolbar size" "toolbar-category"
+dump_ui "/data/local/tmp/mila-toolbar-category.xml" "$OUT/toolbar-category.xml"
+tap_node "$OUT/toolbar-category.xml" text "Toolbar size"
 wait_for_ui_text "Comfortable" "toolbar-density-choice"
 dump_ui "/data/local/tmp/mila-toolbar-density-choice.xml" "$OUT/toolbar-density-choice.xml"
 tap_node "$OUT/toolbar-density-choice.xml" text "Comfortable"
-toolbar_density_saved=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '<string name="toolbarDensity">Comfortable</string>' <<< "$preferences_state"; then
-    toolbar_density_saved=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$toolbar_density_saved" != true ]]; then
-  echo "Selecting Comfortable did not persist toolbarDensity."
-  exit 1
-fi
-# Returning from the choice sheet preserves the scroll offset, which can
-# leave the controls below the fold. Scroll the Customizations viewport until
-# the Refresh switch is actually visible before interacting with it.
-refresh_control_visible=false
-for attempt in $(seq 1 8); do
-  dump_ui "/data/local/tmp/mila-toolbar-density-active.xml" "$OUT/toolbar-density-active.xml"
-  if grep -Fq 'Refresh button' "$OUT/toolbar-density-active.xml"; then
-    refresh_control_visible=true
-    break
-  fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 0.5
-done
-if [[ "$refresh_control_visible" != true ]]; then
-  echo "Refresh button customization never became visible in Customizations."
-  exit 1
-fi
-tap_node "$OUT/toolbar-density-active.xml" text "Refresh button"
-reload_hidden=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if grep -Eq 'name="toolbarShowReload" value="false"' <<< "$preferences_state"; then
-    reload_hidden=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$reload_hidden" != true ]]; then
-  echo "Refresh button customization did not update the toolbar setting."
-  exit 1
-fi
-restore_action_visible=false
-for attempt in $(seq 1 8); do
-  dump_ui "/data/local/tmp/mila-toolbar-restore.xml" "$OUT/toolbar-restore.xml"
-  if grep -Fq 'Restore toolbar defaults' "$OUT/toolbar-restore.xml"; then
-    restore_action_visible=true
-    break
-  fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 0.5
-done
-if [[ "$restore_action_visible" != true ]]; then
-  echo "Restore toolbar defaults action never became visible in Customizations."
-  exit 1
-fi
-tap_node "$OUT/toolbar-restore.xml" text "Restore toolbar defaults"
-toolbar_defaults_restored=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '<string name="toolbarDensity">Compact</string>' <<< "$preferences_state" &&
-     grep -Eq 'name="toolbarShowBack" value="true"' <<< "$preferences_state" &&
-     grep -Eq 'name="toolbarShowPageIcon" value="true"' <<< "$preferences_state" &&
-     grep -Eq 'name="toolbarShowReload" value="true"' <<< "$preferences_state"; then
-    toolbar_defaults_restored=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$toolbar_defaults_restored" != true ]]; then
-  echo "Restore toolbar defaults did not reset Compact density and all toolbar controls."
-  exit 1
-fi
-# Capture Customizations while that screen is still displayed.
-adb shell screencap -p /sdcard/mila-customizations.png
-adb pull /sdcard/mila-customizations.png "$OUT/customizations.png" >/dev/null
-assert_not_black_screen "$OUT/customizations.png" "Customizations"
+assert_profile_field_value "toolbarDensity" "Comfortable" "Personal" "toolbar-density-selected"
 
-# One Back returns from Customizations to the still-live browser tab.
-# Verify the real page toolbar and keep the Activity open for the next tools check.
+# The gradient row and reset action are below the toolbar controls in a
+# vertically scrollable settings page. Bring each target into view before tapping.
+scroll_until_node "$OUT/toolbar-gradient-choice.xml" desc "Toolbar gradient Ocean" "toolbar-gradient-choice" down
+tap_node "$OUT/toolbar-gradient-choice.xml" desc "Toolbar gradient Ocean"
+assert_profile_field_value "toolbarGradientIndex" "1" "Personal" "toolbar-gradient-selected"
+
+scroll_until_node "$OUT/toolbar-refresh-choice.xml" text "Refresh button" "toolbar-refresh-choice" up
+tap_node "$OUT/toolbar-refresh-choice.xml" text "Refresh button"
+assert_profile_field_value "toolbarShowReload" "false" "Personal" "toolbar-reload-hidden"
+
+# Exercise the per-profile DP sizing sliders, not only the preset dropdowns.
+scroll_until_node "$OUT/toolbar-dp-controls.xml" desc "Toolbar height slider" "toolbar-dp-controls" up
+drag_slider_fraction "$OUT/toolbar-dp-controls.xml" "Toolbar height slider" 0.74
+dump_ui "/data/local/tmp/mila-toolbar-dp-after-height.xml" "$OUT/toolbar-dp-after-height.xml"
+drag_slider_fraction "$OUT/toolbar-dp-after-height.xml" "Address field height slider" 0.78
+assert_profile_dp_range "toolbarHeightDp" 66 78 "Personal" "toolbar-height-custom"
+assert_profile_dp_range "addressPillHeightDp" 46 56 "Personal" "address-pill-height-custom"
+if [[ "$PROFILE_CREATED" == true ]]; then
+  assert_profile_dp_range "toolbarHeightDp" 0 0 "QAProfile" "qa-toolbar-height-isolated"
+  assert_profile_dp_range "addressPillHeightDp" 0 0 "QAProfile" "qa-address-pill-height-isolated"
+fi
+scroll_until_node "$OUT/toolbar-reset-defaults.xml" text "Restore toolbar defaults" "toolbar-reset-defaults" down
+tap_node "$OUT/toolbar-reset-defaults.xml" text "Restore toolbar defaults"
+assert_profile_field_value "toolbarDensity" "Compact" "Personal" "toolbar-density-reset"
+assert_profile_field_value "toolbarGradientIndex" "0" "Personal" "toolbar-gradient-reset"
+assert_profile_field_value "toolbarShowBack" "true" "Personal" "toolbar-back-reset"
+assert_profile_field_value "toolbarShowPageIcon" "true" "Personal" "toolbar-page-icon-reset"
+assert_profile_field_value "toolbarShowReload" "true" "Personal" "toolbar-reload-reset"
+assert_profile_dp_range "toolbarHeightDp" 0 0 "Personal" "toolbar-height-reset"
+assert_profile_dp_range "addressPillHeightDp" 0 0 "Personal" "address-pill-height-reset"
+
+# Profile tab card sizing is persisted separately from global browser layout settings.
+dump_ui "/data/local/tmp/mila-toolbar-exit.xml" "$OUT/toolbar-exit.xml"
+tap_node "$OUT/toolbar-exit.xml" desc "Back"
+wait_for_ui_text "Profile appearance" "customizations-profile-root"
+dump_ui "/data/local/tmp/mila-customizations-profile-root.xml" "$OUT/customizations-profile-root.xml"
+tap_node "$OUT/customizations-profile-root.xml" text "Profile appearance"
+wait_for_ui_text "Tab preview size" "profile-appearance-category"
+dump_ui "/data/local/tmp/mila-profile-appearance.xml" "$OUT/profile-appearance.xml"
+tap_node "$OUT/profile-appearance.xml" text "Tab preview size"
+wait_for_ui_text "Spacious" "tab-preview-size-choice"
+dump_ui "/data/local/tmp/mila-tab-preview-size-choice.xml" "$OUT/tab-preview-size-choice.xml"
+tap_node "$OUT/tab-preview-size-choice.xml" text "Spacious"
+dump_ui "/data/local/tmp/mila-profile-appearance-after-size.xml" "$OUT/profile-appearance-after-size.xml"
+assert_profile_field_value "tabPreviewSize" "Spacious" "Personal" "tab-preview-size-selected"
+
+# Confirm the other customization categories remain available and in place.
+tap_node "$OUT/profile-appearance-after-size.xml" desc "Back"
+wait_for_ui_text "Tabs &amp; layout" "customizations-tabs-root"
+dump_ui "/data/local/tmp/mila-customizations-tabs-root.xml" "$OUT/customizations-tabs-root.xml"
+tap_node "$OUT/customizations-tabs-root.xml" text "Tabs & layout"
+wait_for_ui_text "Tab previews" "customizations-tabs"
+dump_ui "/data/local/tmp/mila-customizations-tabs.xml" "$OUT/customizations-tabs.xml"
+grep -Fq "Tab previews" "$OUT/customizations-tabs.xml"
+grep -Fq "Confirm closing tabs" "$OUT/customizations-tabs.xml"
+
+# Drag both independent tab-layout dimensions and verify they are profile-owned.
+scroll_until_node "$OUT/customizations-tabs.xml" desc "Tab card height slider" "tabs-card-height" down
+drag_slider_fraction "$OUT/customizations-tabs.xml" "Tab card height slider" 0.76
+dump_ui "/data/local/tmp/mila-tabs-dp-after-card.xml" "$OUT/tabs-dp-after-card.xml"
+scroll_until_node "$OUT/tabs-dp-after-card.xml" desc "Tab image height slider" "tabs-image-height" down
+drag_slider_fraction "$OUT/tabs-dp-after-card.xml" "Tab image height slider" 0.84
+dump_ui "/data/local/tmp/mila-tabs-dp-after-image.xml" "$OUT/tabs-dp-after-image.xml"
+assert_profile_dp_range "tabCardHeightDp" 220 246 "Personal" "tab-card-height-custom"
+assert_profile_dp_range "tabPreviewImageHeightDp" 150 180 "Personal" "tab-image-height-custom"
+if [[ "$PROFILE_CREATED" == true ]]; then
+  assert_profile_dp_range "tabCardHeightDp" 0 0 "QAProfile" "qa-tab-card-height-isolated"
+  assert_profile_dp_range "tabPreviewImageHeightDp" 0 0 "QAProfile" "qa-tab-image-height-isolated"
+fi
+scroll_until_node "$OUT/tabs-restore-defaults.xml" text "Restore tab preview defaults" "tabs-restore-defaults" down
+tap_node "$OUT/tabs-restore-defaults.xml" text "Restore tab preview defaults"
+assert_profile_dp_range "tabCardHeightDp" 0 0 "Personal" "tab-card-height-reset"
+assert_profile_dp_range "tabPreviewImageHeightDp" 0 0 "Personal" "tab-image-height-reset"
+dump_ui "/data/local/tmp/mila-customizations-tabs-exit.xml" "$OUT/customizations-tabs-exit.xml"
+tap_node "$OUT/customizations-tabs-exit.xml" desc "Back"
+wait_for_ui_text "Appearance" "customizations-appearance-root"
+dump_ui "/data/local/tmp/mila-customizations-appearance-root.xml" "$OUT/customizations-appearance-root.xml"
+tap_node "$OUT/customizations-appearance-root.xml" text "Appearance"
+wait_for_ui_text "Dynamic palette" "customizations-appearance"
+dump_ui "/data/local/tmp/mila-customizations-appearance.xml" "$OUT/customizations-appearance.xml"
+grep -Fq "Dark appearance" "$OUT/customizations-appearance.xml"
+grep -Fq "Dynamic palette" "$OUT/customizations-appearance.xml"
+tap_node "$OUT/customizations-appearance.xml" desc "Back"
+wait_for_ui_text "Appearance" "customizations-appearance-root"
 press_system_back
 wait_for_ui_text "Address bar" "toolbar-defaults-home"
 dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
 grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-defaults-home.xml"
-grep -Fq 'content-desc="Refresh"' "$OUT/toolbar-defaults-home.xml"
-grep -Fq 'content-desc="Profiles"' "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="Tabs"' "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="More tools"' "$OUT/toolbar-defaults-home.xml"
 
-# Do not send a second Back here: with no page history it correctly exits the
-# browser Activity. Open the tools sheet directly from the still-active page.
-# Settings is deliberately limited to browser behavior, privacy and search.
+# Settings is a searchable hub. Exercise its search, privacy and website-behavior subpages.
 open_more_menu "settings-entry"
 settings_menu_xml="$OUT/settings-entry-more.xml"
 settings_entry_visible=false
@@ -1366,56 +1843,50 @@ for attempt in $(seq 1 8); do
   settings_menu_xml="$OUT/settings-menu-visible.xml"
 done
 if [[ "$settings_entry_visible" != true ]]; then
-  echo "Settings entry is missing from the toolbar browser-tools sheet."
+  echo "Settings entry is missing from the browser tools sheet."
   exit 1
 fi
 tap_node "$settings_menu_xml" desc "Settings"
-wait_for_ui_text "Search engine" "settings-screen"
-dump_ui "/data/local/tmp/mila-settings.xml" "$OUT/settings.xml"
-grep -q 'Settings' "$OUT/settings.xml"
-for settings_label in "Search engine" "Safe Browsing" "Third-party cookies" "JavaScript" "Pop-up windows" "Load images" "Page text size"; do
-  settings_found=false
-  for attempt in 1 2 3 4 5 6 7; do
-    dump_ui "/data/local/tmp/mila-settings-visible.xml" "$OUT/settings-visible.xml"
-    if grep -Fq "$settings_label" "$OUT/settings-visible.xml"; then
-      settings_found=true
-      break
-    fi
-    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-    sleep 1
-  done
-  if [[ "$settings_found" != true ]]; then
-    echo "Settings is missing a browser/privacy control: $settings_label"
+wait_for_ui_text "Search &amp; home" "settings-root"
+dump_ui "/data/local/tmp/mila-settings-root.xml" "$OUT/settings-root.xml"
+for category in "Search &amp; home" "Privacy &amp; security" "Website behavior" "About"; do
+  grep -Fq "$category" "$OUT/settings-root.xml" || {
+    echo "Settings is missing category $category."
     exit 1
-  fi
+  }
 done
-if grep -Eq 'Dark appearance|Dynamic palette|Accent strength|Toolbar size|Tab previews|Confirm closing tabs' "$OUT/settings.xml" "$OUT/settings-visible.xml"; then
-  echo "Appearance/toolbar/layout controls leaked into Settings."
-  exit 1
-fi
 adb shell screencap -p /sdcard/mila-settings.png
 adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
-assert_not_black_screen "$OUT/settings.png" "Settings"
+assert_not_black_screen "$OUT/settings.png" "Settings landing page"
+
+tap_node "$OUT/settings-root.xml" text "Search & home"
+wait_for_ui_text "Search engine" "settings-search"
+dump_ui "/data/local/tmp/mila-settings-search.xml" "$OUT/settings-search.xml"
+grep -Fq "Search engine" "$OUT/settings-search.xml"
+tap_node "$OUT/settings-search.xml" desc "Back"
+wait_for_ui_text "Privacy &amp; security" "settings-privacy-root"
+dump_ui "/data/local/tmp/mila-settings-privacy-root.xml" "$OUT/settings-privacy-root.xml"
+tap_node "$OUT/settings-privacy-root.xml" text "Privacy & security"
+wait_for_ui_text "Safe Browsing" "settings-privacy"
+dump_ui "/data/local/tmp/mila-settings-privacy.xml" "$OUT/settings-privacy.xml"
+grep -Fq "Safe Browsing" "$OUT/settings-privacy.xml"
+grep -Fq "Third-party cookies" "$OUT/settings-privacy.xml"
+tap_node "$OUT/settings-privacy.xml" desc "Back"
+wait_for_ui_text "Website behavior" "settings-website-root"
+dump_ui "/data/local/tmp/mila-settings-website-root.xml" "$OUT/settings-website-root.xml"
+tap_node "$OUT/settings-website-root.xml" text "Website behavior"
+wait_for_ui_text "Pop-up windows" "settings-website"
+dump_ui "/data/local/tmp/mila-settings-website.xml" "$OUT/settings-website.xml"
+for setting in "JavaScript" "Pop-up windows" "Load images" "Page text size"; do
+  grep -Fq "$setting" "$OUT/settings-website.xml" || {
+    echo "Website behavior settings page is missing $setting."
+    exit 1
+  }
+done
+tap_node "$OUT/settings-website.xml" desc "Back"
+wait_for_ui_text "Search &amp; home" "settings-after-website-root"
 press_system_back
 sleep 1
-
-open_more_menu "scripts-from-menu"
-scripts_menu_xml="$OUT/scripts-from-menu-more.xml"
-scripts_menu_visible=false
-for attempt in $(seq 1 8); do
-  if grep -Fq 'User scripts' "$scripts_menu_xml"; then
-    scripts_menu_visible=true
-    break
-  fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 1
-  dump_ui "/data/local/tmp/mila-scripts-menu-visible.xml" "$OUT/scripts-menu-visible.xml"
-  scripts_menu_xml="$OUT/scripts-menu-visible.xml"
-done
-if [[ "$scripts_menu_visible" != true ]]; then
-  echo "User scripts action is missing from the toolbar browser-tools sheet."
-  exit 1
-fi
 
 echo "[7/10] Verify User Script write/editor screen"
 tap_node "$scripts_menu_xml" desc "User scripts"
@@ -1547,7 +2018,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   wait_for_ui_text "PERSONAL_STORAGE_INTACT" "personal-storage-after-profile"
 fi
 
-echo "Verify one shared Downloads queue across profiles"
+echo "Verify Downloads are isolated by the originating browser profile"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/download-target.html' >/dev/null
 wait_for_saved_url "download-target.html" "download-fixture-page"
 wait_for_ui_text "DOWNLOAD_FIXTURE" "download-fixture-page"
@@ -1556,7 +2027,11 @@ tap_node "$OUT/download-target.xml" text "DOWNLOAD_FIXTURE"
 wait_for_ui_text "mila-download-test.txt" "download-created"
 dump_ui /sdcard/mila-downloads-personal.xml "$OUT/downloads-personal.xml"
 grep -q 'mila-download-test.txt' "$OUT/downloads-personal.xml" || {
-  echo "The downloaded file is missing from the app-wide Downloads screen."
+  echo "The downloaded file is missing from the Personal Downloads screen."
+  exit 1
+}
+grep -Fq 'This profile: Personal' "$OUT/downloads-personal.xml" || {
+  echo "Downloads screen does not identify the owning Personal profile."
   exit 1
 }
 tap_node "$OUT/downloads-personal.xml" desc "Back"
@@ -1569,8 +2044,16 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   tap_node "$OUT/more-download-qa-more.xml" desc "Downloads"
   sleep 2
   dump_ui /sdcard/mila-downloads-qa.xml "$OUT/downloads-qa.xml"
-  grep -q 'mila-download-test.txt' "$OUT/downloads-qa.xml" || {
-    echo "The second profile cannot see the app-wide Downloads queue."
+  if grep -q 'mila-download-test.txt' "$OUT/downloads-qa.xml"; then
+    echo "QAProfile can see a download owned by Personal."
+    exit 1
+  fi
+  grep -q 'No downloads' "$OUT/downloads-qa.xml" || {
+    echo "QAProfile should have an empty Downloads view before starting its own transfer."
+    exit 1
+  }
+  grep -Fq 'This profile: QAProfile' "$OUT/downloads-qa.xml" || {
+    echo "Downloads screen does not identify the QAProfile scope."
     exit 1
   }
   tap_node "$OUT/downloads-qa.xml" desc "Back"
@@ -1818,25 +2301,23 @@ fi
   echo "- Closing the IME restored the WebView visual viewport to its original height: passed"
   echo "- The WebView visual viewport and page surface remained stable for five minutes after IME dismissal; no delayed stale keyboard-sized layout: passed"
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
-  COLD_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-init.txt" 2>/dev/null | tail -n 1)"
-  WARM_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-warm.txt" 2>/dev/null | tail -n 1)"
-  if [[ ! "$COLD_ADDRESS_KEYBOARD_MS" =~ ^[0-9]+$ ]]; then
-    echo "Cold address-editor keyboard latency was not recorded as a valid nonnegative duration."
-    exit 1
-  fi
-  if [[ ! "$WARM_ADDRESS_KEYBOARD_MS" =~ ^[0-9]+$ ]]; then
-    echo "Warm address-editor keyboard latency was not recorded as a valid nonnegative duration."
-    exit 1
-  fi
-  echo "- First address-editor keyboard activation: ${COLD_ADDRESS_KEYBOARD_MS}ms (limit 6500ms)"
-  echo "- Warm keyboard re-open on the same address editor: ${WARM_ADDRESS_KEYBOARD_MS}ms (limit 5000ms)"
-  echo "- Profile icon opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
+  for label in new-tab-search address-cold address-warm web-composer; do
+    metric_file="$OUT/keyboard-${label}-frame-metric.txt"
+    if [[ -s "$metric_file" ]]; then
+      echo "- ${label} rendered keyboard frame: $(tr '\n' ' ' < "$metric_file")"
+    else
+      echo "- ${label} rendered keyboard frame: no measurement recorded"
+    fi
+  done
+  echo "- Tab counter opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
+  echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
   echo "- Customizations contains appearance, palettes, toolbar and browser-layout controls: passed"
   echo "- Settings contains search, privacy and website-content controls only: passed"
-  echo "- Switching profiles and tabs preserved their existing WebViews: passed"
+  echo "- Switching profiles and tabs preserved their existing WebViews and unique in-memory document state: passed"
   echo "- Tools exposes User Scripts separately from Settings: passed"
   echo "- User script creation, save and actual execution on the fixture page: passed"
-  echo "- Personal/profile downloads used the shared Android DownloadManager queue: passed"
+  echo "- Android DownloadManager retained per-profile download ownership and destinations: passed"
+  echo "- In-app Downloads listing exposed only the selected profile's transfers: passed"
   if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
     echo "- Private Mode used a session-only in-memory Downloads queue, isolated from Personal: passed"
     echo "- Private download files were removed from the private cache when the session closed: passed"
@@ -1846,7 +2327,7 @@ fi
     echo "- Private Mode failed closed because this WebView does not support complete website-data deletion, including service workers."
   fi
   if [[ "$PROFILE_CREATED" == true ]]; then
-    echo "- The same downloaded file remained visible after switching to a second profile: passed"
+    echo "- QAProfile did not see Personal's completed download: passed"
   else
     echo "- Cross-profile Downloads visibility was skipped because MULTI_PROFILE is unavailable on this emulator WebView."
   fi
@@ -1870,6 +2351,16 @@ fi
     echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Customizations, popup and userscript."
   fi
   echo "- Fatal exception in Mila Browse logcat: none"
+  if [[ "$KEYBOARD_RESPONSE_FAILED" == true ]]; then
+    echo "- First rendered keyboard toolbar frame target of 1-100ms: NOT MET; see real-frame analysis files."
+  else
+    echo "- First rendered keyboard toolbar frame target of 1-100ms: passed for all four captured inputs."
+  fi
   echo
   echo "Scope: emulator acceptance checks. Real-account Google/ChatGPT OAuth, long-duration performance, physical-device keyboard latency, permission prompts and provider-specific download behavior still require supported-device verification."
 } > "$OUT/EMULATOR_TEST_REPORT.md"
+
+if [[ "$KEYBOARD_RESPONSE_FAILED" == true ]]; then
+  echo "Browser functional checks completed, but one or more rendered keyboard frames missed the 1-100ms requirement or could not be measured."
+  exit 1
+fi

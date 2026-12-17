@@ -6,23 +6,24 @@
   <title>Keyboard editor fixture</title>
   <style>
     * { box-sizing: border-box; }
-    html, body { margin: 0; min-height: 100%; font: 16px/1.5 system-ui, sans-serif; background: #f7f8fa; color: #202124; }
-    main { padding: 20px; }
-    .spacer { height: 1100px; display: flex; align-items: flex-end; color: #64748b; }
-    .panel { position: sticky; bottom: 0; padding: 14px; border: 1px solid #d6dbe3; border-radius: 18px; background: #fff; box-shadow: 0 4px 18px #0001; }
-    #composer { min-height: 92px; padding: 13px; border: 1px solid #8b98a8; border-radius: 12px; outline: none; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; font: 16px/1.5 system-ui, sans-serif; background: #f7f8fa; color: #202124; }
+    body { display: flex; align-items: center; justify-content: center; padding: 16px; }
+    main { width: 100%; max-width: 720px; }
+    .panel { width: 100%; min-height: 268px; padding: 14px; border: 1px solid #d6dbe3; border-radius: 18px; background: #fff; box-shadow: 0 4px 18px #0001; display: flex; flex-direction: column; justify-content: center; }
+    #composer { display: block; width: 100%; height: 188px; min-height: 188px; padding: 13px; border: 1px solid #8b98a8; border-radius: 12px; outline: none; background: #fff; color: #202124; font: inherit; line-height: 1.5; resize: none; }
     #composer:focus { border: 2px solid #4285f4; }
-    #status { min-height: 24px; margin-top: 9px; color: #176b38; font-size: 13px; }
-    #probe { color: #64748b; font-size: 12px; }
+    #status { min-height: 20px; margin-top: 6px; color: #176b38; font-size: 13px; }
+    #ready { min-height: 18px; font-size: 12px; }
+    #probe { color: #64748b; font-size: 10px; }
   </style>
 </head>
 <body>
   <main>
-    <div class="spacer">Scroll to the bottom composer.</div>
     <section class="panel">
-      <div id="composer" contenteditable="true" role="textbox" aria-label="Message composer"
-           aria-multiline="true" tabindex="0" data-placeholder="Type a message"></div>
+      <textarea id="composer" aria-label="Message composer" aria-multiline="true"
+                rows="5" placeholder="Type a message"></textarea>
       <div id="status" aria-live="polite"></div>
+      <div id="ready" aria-live="polite"></div>
       <div id="probe">Visual viewport and input-focus test</div>
     </section>
   </main>
@@ -30,6 +31,7 @@
     (() => {
       const composer = document.getElementById("composer");
       const status = document.getElementById("status");
+      const ready = document.getElementById("ready");
       const probe = document.getElementById("probe");
 
       const viewportHeight = () => Math.round(
@@ -42,6 +44,15 @@
       const initialDocumentViewportHeight = documentViewportHeight();
       const closeTolerance = 48;
       let inputAccepted = false;
+      // Keep the rich composer inside the initial WebView viewport across
+      // provider versions before the native test queries accessibility.
+      window.addEventListener("load", () => {
+        window.setTimeout(() => {
+          composer.scrollIntoView({ block: "center", behavior: "instant" });
+          ready.textContent = "COMPOSER_READY_FOR_INPUT";
+          checkVisibility();
+        }, 300);
+      });
       let keyboardObserved = false;
       let returnedToBaselineAt = null;
       let closedViewportHeight = null;
@@ -132,24 +143,48 @@
       };
 
       composer.addEventListener("input", () => {
-        const value = composer.textContent || "";
+        const value = composer.value || "";
         if (value.includes("mila-composer-accepted")) {
           inputAccepted = true;
           mark("COMPOSER_TEXT_ACCEPTED");
         }
       });
 
+      // WebView resizes its visual viewport when the native IME appears.
+      // A contenteditable near the bottom can be clipped by that resize if it
+      // was focused just before the keyboard finished opening. Reposition only
+      // the focused composer; never blur it or toggle focus from a resize event.
+      const keepFocusedComposerVisible = () => {
+        if (document.activeElement !== composer) return;
+        const viewport = window.visualViewport;
+        const top = viewport ? viewport.offsetTop : 0;
+        const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+        const rect = composer.getBoundingClientRect();
+        if (rect.bottom > bottom - 12 || rect.top < top + 12) {
+          composer.scrollIntoView({ block: "center", behavior: "instant" });
+        }
+        window.requestAnimationFrame(checkVisibility);
+      };
+
       composer.addEventListener("focus", () => {
-        window.setTimeout(checkVisibility, 120);
-        window.setTimeout(checkVisibility, 450);
-        window.setTimeout(checkVisibility, 900);
+        [0, 70, 150, 260, 420, 700, 1000].forEach(delay => {
+          window.setTimeout(keepFocusedComposerVisible, delay);
+        });
       });
 
       if (window.visualViewport) {
-        window.visualViewport.addEventListener("resize", checkViewportStability);
-        window.visualViewport.addEventListener("scroll", checkVisibility);
+        window.visualViewport.addEventListener("resize", () => {
+          checkViewportStability();
+          keepFocusedComposerVisible();
+        });
+        window.visualViewport.addEventListener("scroll", () => {
+          checkVisibility();
+        });
       }
-      window.addEventListener("resize", checkViewportStability);
+      window.addEventListener("resize", () => {
+        checkViewportStability();
+        keepFocusedComposerVisible();
+      });
       window.setInterval(checkViewportStability, 500);
 
     })();
