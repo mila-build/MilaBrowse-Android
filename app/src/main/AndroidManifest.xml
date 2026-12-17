@@ -23,11 +23,11 @@
         android:usesCleartextTraffic="true">
         <activity
             android:name=".browser.PrivateBrowserActivity"
-            android:configChanges="keyboardHidden|orientation|screenSize|uiMode"
+            android:configChanges="orientation|screenSize|uiMode"
             android:exported="false"
             android:launchMode="singleTask"
             android:process=":private"
-            android:windowSoftInputMode="adjustResize" />
+            />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -43,10 +43,9 @@
         <activity
             android:name=".browser.BrowserActivity"
             android:theme="@style/Theme.MilaBrowse.Launcher"
-            android:configChanges="keyboardHidden"
             android:exported="true"
             android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize">
+            >
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
