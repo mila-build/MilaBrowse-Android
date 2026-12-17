@@ -400,6 +400,25 @@ class BrowserController(
     fun historyForCurrentProfile(): List<MilaHistoryItem> =
         if (privateMode) emptyList() else historyForProfile(history, activeProfileId)
 
+    fun removeHistoryEntry(id: String) {
+        if (privateMode) return
+        val updated = withoutHistoryEntryForProfile(history, id, activeProfileId)
+        if (updated.size == history.size) return
+        history.clear()
+        history.addAll(updated)
+        persistHistory()
+    }
+
+    fun clearCurrentProfileHistory() {
+        if (privateMode) return
+        val updated = withoutHistoryForProfile(history, activeProfileId)
+        if (updated.size == history.size) return
+        history.clear()
+        history.addAll(updated)
+        persistHistory()
+        toastText = "History cleared for ${activeProfile?.name ?: "this profile"}"
+    }
+
     /** Normal downloads are profile-owned; Private entries remain session-local. */
     fun downloadsForCurrentProfile(): List<MilaDownload> =
         if (privateMode) downloads.toList() else downloadsForProfile(downloads, activeProfileId)
