@@ -2,9 +2,9 @@
 
 **Package:** `com.milagro.browser`  
 **Reference baseline:** signed v0.42.0 APK (version code 44)  
-**Current release candidate:** v0.48.0 (version code 50)  
+**Current release candidate:** v0.49.0 (version code 51)  
 **Default branch:** `main`  
-**Current implementation:** Settings and website controls update for v0.46.0
+**Current implementation:** Major browser UI rebuild candidate v0.49.0
 
 ## Source status
 
@@ -36,9 +36,9 @@ Key source files:
 
 ## Build and verification
 
-The clean-source workflow is `.github/workflows/rebuild-v1.yml`. It runs Gradle compilation, Android lint, JVM unit tests, then emulator smoke tests on Android API 29, 32, 35 and 36. It checks rendered screenshots, address/search navigation, keyboard input, the More bottom sheet and Settings entry, tab-grid/document-retention behavior, the anchored profile dropdown, user-gesture and timer-created popups, script execution, profile storage separation when supported, private-session cleanup and crash logs.
+The clean-source workflow is `.github/workflows/rebuild-v1.yml`. It runs Gradle compilation, Android lint, JVM unit tests, then emulator smoke tests on Android API 31 and 36. It checks rendered screenshots, address/search navigation, keyboard input, the More bottom sheet and Settings entry, tab-grid/document-retention behavior, the anchored profile dropdown, user-gesture and timer-created popups, script execution, profile storage separation when supported, private-session cleanup and crash logs.
 
-**Release validation status (December 14, 2026):** v0.48.0 is a release candidate, not a verified release. Its release gate requires Gradle compilation, Android lint, JVM unit tests, four independent emulator smoke-test jobs (API 29, 32, 35 and 36), and signature verification against the established Mila release certificate. The signing workflow publishes only after every build and emulator job succeeds. Do not install it as a release until the GitHub Actions run and signed APK evidence are complete.
+**Release validation status (December 17, 2026):** v0.48.0 is already publicly released. v0.49.0 (version code 51) is the next candidate. It must pass Gradle compilation, Android lint, JVM unit tests, independent Android API 31 and API 36 emulator acceptance, APK size/integrity checks, and signing-certificate verification before the protected workflow can publish it.
 
 ## Release and signing
 
@@ -46,12 +46,12 @@ The original production signing key was not recovered from the reference APK and
 
 A new signing identity is not automatically compatible with an installation signed by a different certificate. Back up important app data and confirm the signing certificate of the installed app before attempting an update. Do not claim an in-place update for older installations unless the certificate fingerprints match.
 
-A release-signed v0.46.0 APK will be produced only after the v0.46.0 build, lint, unit tests, API 29/API 35 emulator checks and signing-certificate verification pass.
+A release-signed v0.49.0 APK will be produced only after the v0.49.0 build, lint, unit tests, API 31/API 36 emulator checks and signing-certificate verification pass.
 
 ## Remaining verification priorities
 
-1. Re-run build, lint, JVM tests and the API 29/API 35 emulator matrix against the latest PR commit.
+1. Re-run build, lint, JVM tests and the API 31/API 36 emulator matrix against the latest release candidate.
 2. Test profile and cookie isolation on WebView providers that advertise `MULTI_PROFILE`, and verify the explicit unsupported-provider behavior.
 3. Test real Google and other identity-provider sign-in flows without spoofing, plus file upload, downloads, permissions, keyboard/focus and tab recovery on physical Android devices.
 4. Compare the restored multicolour Mila M against the Simular reference and confirm its intended proportions on the launch and start pages.
-5. Measure startup, memory including WebView renderer PSS, frame timing, crashes and ANRs on lower-memory devices before calling the app production-ready.
+5. Confirm the 50 ms first-presented keyboard-frame requirement on supported devices, then measure startup, memory including WebView renderer PSS, frame timing, crashes and ANRs on lower-memory devices before calling the app production-ready.
