@@ -266,15 +266,18 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
         ) {
-            // Android owns the keyboard and delivers the IME inset. Apply that
-            // platform inset once at the browser root so edge-to-edge WebView content
-            // follows the resized viewport; no app-owned keyboard control is used.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.systemBars)
-                    .windowInsetsPadding(WindowInsets.ime)
-            ) {
+            // M139+ WebView handles IME insets by resizing only its visual viewport.
+            // Keep the Compose/WebView layout viewport full-height so the keyboard
+            // floats over the page instead of shrinking the entire browser surface.
+            // Providers older than M139 use one root IME resize as a safe fallback.
+            val browserRootModifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.systemBars)
+                .then(
+                    if (controller.webViewSupportsImeVisualViewport) Modifier
+                    else Modifier.windowInsetsPadding(WindowInsets.ime)
+                )
+            Box(modifier = browserRootModifier) {
                 BrowserScreen(controller)
                 if (controller.screen != MilaScreen.BROWSER) {
                     Surface(
