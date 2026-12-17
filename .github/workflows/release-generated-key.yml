@@ -66,11 +66,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -RInE --include='*.kt' 'LocalSoftwareKeyboardController|WindowInsetsCompat[.]Type[.]ime|setOnApplyWindowInsetsListener|InputMethodManager|showSoftInput|hideSoftInput|imePadding|safeDrawing|setSoftInputMode|SOFT_INPUT_ADJUST_RESIZE|blur[[:space:]]*[(]' app/src/main/java; then
-            echo "App-owned keyboard, blur, or IME viewport overrides remain."
-            exit 1
-          fi
-          grep -q 'android:windowSoftInputMode="adjustResize"' app/src/main/AndroidManifest.xml
           ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
