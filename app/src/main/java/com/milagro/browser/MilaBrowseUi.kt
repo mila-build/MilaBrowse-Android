@@ -4,7 +4,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.text.InputType
 import android.view.Gravity
-import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
@@ -468,7 +467,6 @@ private fun AddressToolbar(controller: BrowserController) {
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_VARIATION_URI or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             textSize = 13f
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, 0)
@@ -498,7 +496,6 @@ private fun AddressToolbar(controller: BrowserController) {
         editingAddress = false
         addressInput.clearFocus()
         focusManager.clearFocus()
-        controller.prepareActivePageForInputAfterBrowserEditor()
     }
 
     val compactToolbar = controller.activeToolbarDensity == "Compact"
@@ -571,16 +568,9 @@ private fun AddressToolbar(controller: BrowserController) {
                                 if (hasFocus && !editingAddress) beginAddressEditing()
                                 if (!hasFocus && editingAddress) editingAddress = false
                             }
-                            view.setOnEditorActionListener { _, actionId, _ ->
-                                if (actionId == EditorInfo.IME_ACTION_GO ||
-                                    actionId == EditorInfo.IME_ACTION_DONE ||
-                                    actionId == EditorInfo.IME_NULL
-                                ) {
-                                    submitAddress()
-                                    true
-                                } else {
-                                    false
-                                }
+                            view.setOnEditorActionListener { _, _, _ ->
+                                submitAddress()
+                                true
                             }
                             if (!editingAddress && !view.hasFocus() &&
                                 view.text.toString() != addressDisplayText
@@ -691,7 +681,6 @@ private fun SearchField(
         EditText(context).apply {
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             textSize = 16f
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, 0)
@@ -729,16 +718,9 @@ private fun SearchField(
                     view.setHintTextColor(searchHintColor)
                     view.hint = placeholder
                     view.isCursorVisible = true
-                    view.setOnEditorActionListener { _, actionId, _ ->
-                        if (actionId == EditorInfo.IME_ACTION_SEARCH ||
-                            actionId == EditorInfo.IME_ACTION_GO ||
-                            actionId == EditorInfo.IME_NULL
-                        ) {
-                            submitSearch()
-                            true
-                        } else {
-                            false
-                        }
+                    view.setOnEditorActionListener { _, _, _ ->
+                        submitSearch()
+                        true
                     }
                 }
             )
