@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -110,7 +109,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,7 +123,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -139,10 +136,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 private val MilaBackground = Color(0xFFF8FAF8)
 private val MilaSurface = Color(0xFFFFFFFF)
@@ -151,8 +146,8 @@ private val MilaMuted = Color(0xFF687078)
 private val MilaStroke = Color(0xFFE4E9E7)
 
 /**
- * Expose each gradient/palette swatch as one standard Compose button so touch,
- * keyboard navigation and accessibility activation all invoke the same callback.
+ * Expose each gradient/palette swatch as one standard Compose button.
+ * Pointer and accessibility activation invoke the same callback.
  */
 private fun Modifier.accessibleSwatch(label: String, onSelect: () -> Unit): Modifier =
     clickable(
@@ -260,19 +255,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
         ) {
-            // M139+ WebView handles IME insets by resizing only its visual viewport.
-            // Keep the Compose/WebView layout viewport full-height so the keyboard
-            // floats over the page instead of shrinking the entire browser surface.
-            // Providers older than M139 use one root IME resize as a safe fallback.
             val browserRootModifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars)
-                .then(
-                    if (controller.webViewSupportsImeVisualViewport &&
-                        controller.screen == MilaScreen.BROWSER
-                    ) Modifier
-                    else Modifier.windowInsetsPadding(WindowInsets.ime)
-                )
             Box(modifier = browserRootModifier) {
                 BrowserScreen(controller)
                 if (controller.screen != MilaScreen.BROWSER) {
@@ -464,7 +449,6 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
 private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
-    var addressFocusStartedAtMs by remember(tab.id) { mutableStateOf(0L) }
     val focusManager = LocalFocusManager.current
     val addressDisplayText = if (tab.url == "about:blank") {
         ""
@@ -498,30 +482,17 @@ private fun AddressToolbar(controller: BrowserController) {
     }
     val beginAddressEditing = {
         if (!editingAddress) {
-            addressFocusStartedAtMs = android.os.SystemClock.elapsedRealtime()
             addressInput.setText(tab.url.takeUnless { it == "about:blank" }.orEmpty())
             addressInput.setSelection(addressInput.text.length)
             editingAddress = true
         }
     }
-    ImeLatencyProbe(
-        "ADDRESS_EDITOR",
-        editingAddress,
-        addressFocusStartedAtMs,
-        onKeyboardDismissed = {
-            editingAddress = false
-            addressInput.clearFocus()
-            focusManager.clearFocus()
-            controller.prepareActivePageForInputAfterBrowserEditor()
-        }
-    )
     val submitAddress = {
         val input = addressInput.text.toString()
         if (input.isNotBlank()) controller.navigate(input)
         editingAddress = false
         addressInput.clearFocus()
         focusManager.clearFocus()
-        controller.prepareActivePageForInputAfterBrowserEditor()
     }
     BackHandler(enabled = editingAddress) {
         editingAddress = false
@@ -707,38 +678,6 @@ private fun SearchEngineMark(engine: String) {
 }
 
 @Composable
-private fun ImeLatencyProbe(
-    label: String,
-    focused: Boolean,
-    focusStartedAtMs: Long,
-    onKeyboardDismissed: () -> Unit = {}
-) {
-    val density = LocalDensity.current
-    val imeInsets = WindowInsets.ime
-    LaunchedEffect(label, focused, focusStartedAtMs) {
-        if (!focused) return@LaunchedEffect
-        val startedAt = focusStartedAtMs.takeIf { it > 0L }
-            ?: android.os.SystemClock.elapsedRealtime()
-        val visibleInset = withTimeoutOrNull(8_000L) {
-            snapshotFlow { imeInsets.getBottom(density) }.first { it > 0 }
-        }
-        if (visibleInset == null) {
-            android.util.Log.w("MilaBrowseKeyboard", "${label}_IME_VISIBLE_TIMEOUT")
-            return@LaunchedEffect
-        }
-        val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
-        android.util.Log.d(
-            "MilaBrowseKeyboard",
-            "${label}_IME_VISIBLE_MS=$elapsed imeBottomPx=$visibleInset"
-        )
-        // Return the address bar to its non-editing appearance once the native IME
-        // closes. This also allows an immediate, measurable keyboard re-open.
-        snapshotFlow { imeInsets.getBottom(density) }.first { it == 0 }
-        onKeyboardDismissed()
-    }
-}
-
-@Composable
 private fun SearchField(
     resetKey: String,
     onSubmit: (String) -> Unit,
@@ -746,7 +685,6 @@ private fun SearchField(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var focusStartedAtMs by remember(resetKey) { mutableStateOf(0L) }
     val searchTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val searchHintColor = MilaMuted.toArgb()
     val searchInput = remember {
@@ -763,14 +701,12 @@ private fun SearchField(
             hint = placeholder
         }
     }
-    ImeLatencyProbe("NEW_TAB_SEARCH", focusStartedAtMs > 0L, focusStartedAtMs)
     val submitSearch = {
         val query = searchInput.text.toString()
         if (query.isNotBlank()) onSubmit(query)
     }
     LaunchedEffect(resetKey) {
         searchInput.text.clear()
-        focusStartedAtMs = 0L
     }
     Surface(
         modifier = modifier.height(56.dp),
@@ -793,13 +729,6 @@ private fun SearchField(
                     view.setHintTextColor(searchHintColor)
                     view.hint = placeholder
                     view.isCursorVisible = true
-                    view.setOnFocusChangeListener { _, focused ->
-                        if (focused && focusStartedAtMs == 0L) {
-                            focusStartedAtMs = android.os.SystemClock.elapsedRealtime()
-                        } else if (!focused && focusStartedAtMs != 0L) {
-                            focusStartedAtMs = 0L
-                        }
-                    }
                     view.setOnEditorActionListener { _, actionId, _ ->
                         if (actionId == EditorInfo.IME_ACTION_SEARCH ||
                             actionId == EditorInfo.IME_ACTION_GO ||
