@@ -63,6 +63,83 @@ private const val MAX_WEBVIEW_STATE_PER_TAB_BYTES = 32 * 1024
 private const val MAX_SAVED_WEBVIEW_STATE_BYTES = 384 * 1024
 private const val MAX_SAVED_WEBVIEW_TABS = 12
 
+/**
+ * Keep the selected WebView in the native focus chain before its first pointer
+ * event is delivered to Chromium. HTML editors can then request their Android
+ * InputConnection without waiting for the WebView itself to become focused.
+ *
+ * This does not create or display a second editor/keyboard: Chromium still owns
+ * the page editor and Android's installed IME remains the only keyboard.
+ */
+private class MilaBrowserWebView(
+    context: Context,
+    private val traceTabId: String
+) : WebView(context) {
+    private val traceEnabled =
+        (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+    private var lastTouchDownUptimeMs = 0L
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            lastTouchDownUptimeMs = android.os.SystemClock.uptimeMillis()
+            if (isFocusable && isFocusableInTouchMode && !hasFocus()) {
+                val accepted = requestFocus()
+                trace(
+                    "WEBVIEW_TOUCH_DOWN_FOCUS tab=$traceTabId accepted=$accepted " +
+                        "windowFocus=${hasWindowFocus()} attached=${isAttachedToWindow}"
+                )
+            } else {
+                trace(
+                    "WEBVIEW_TOUCH_DOWN tab=$traceTabId hasFocus=${hasFocus()} " +
+                        "windowFocus=${hasWindowFocus()}"
+                )
+            }
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun onFocusChanged(
+        gainFocus: Boolean,
+        direction: Int,
+        previouslyFocusedRect: android.graphics.Rect?
+    ) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        trace(
+            "WEBVIEW_VIEW_FOCUS tab=$traceTabId gained=$gainFocus " +
+                "sinceTouchMs=${if (lastTouchDownUptimeMs == 0L) -1L else android.os.SystemClock.uptimeMillis() - lastTouchDownUptimeMs}"
+        )
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        trace("WEBVIEW_WINDOW_FOCUS tab=$traceTabId focused=$hasWindowFocus")
+    }
+
+    override fun onCreateInputConnection(
+        outAttrs: android.view.inputmethod.EditorInfo
+    ): android.view.inputmethod.InputConnection? {
+        val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
+        trace(
+            "WEBVIEW_INPUT_CONNECTION_BEGIN tab=$traceTabId " +
+                "viewFocus=${hasFocus()} windowFocus=${hasWindowFocus()} " +
+                "imeOptions=${outAttrs.imeOptions} inputType=${outAttrs.inputType}"
+        )
+        val connection = super.onCreateInputConnection(outAttrs)
+        val elapsedMs = (android.os.SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000.0
+        trace(
+            "WEBVIEW_INPUT_CONNECTION_READY tab=$traceTabId present=${connection != null} " +
+                "createMs=${"%.3f".format(java.util.Locale.US, elapsedMs)} " +
+                "sinceTouchMs=${if (lastTouchDownUptimeMs == 0L) -1L else android.os.SystemClock.uptimeMillis() - lastTouchDownUptimeMs}"
+        )
+        return connection
+    }
+
+    private fun trace(message: String) {
+        if (traceEnabled) Log.d("MilaBrowseIme", message)
+    }
+}
+
 class BrowserController(
     val activity: ComponentActivity,
     val privateMode: Boolean = false,
@@ -1124,7 +1201,7 @@ class BrowserController(
     fun obtainWebView(tabId: String): WebView {
         webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
-        var view = WebView(activity)
+        var view: WebView = MilaBrowserWebView(activity, tabId)
         if (privateMode && !privateCacheClearedForSession) {
             // The private process has its own data directory. Clear any cached
             // resources from a prior session before the first page can navigate.
@@ -1152,7 +1229,7 @@ class BrowserController(
                         throw IllegalStateException("The selected profile's isolated WebView store could not be opened", error)
                     }
                     // A failed named-profile selection must never reuse the destroyed view.
-                    view = WebView(activity)
+                    view = MilaBrowserWebView(activity, tabId)
                 }
             } else if (tab.profileId != "personal" &&
                 profiles.none { it.id == tab.profileId && it.isDefault }
