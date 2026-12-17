@@ -9,6 +9,7 @@ on:
       - "build.gradle.kts"
       - "gradle.properties"
       - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/requirements-smoke.txt"
       - "tools/browser-fixtures/**"
       - ".github/workflows/rebuild-v1.yml"
       - ".github/workflows/release-generated-key.yml"
@@ -147,6 +148,18 @@ jobs:
             sudo udevadm control --reload-rules
             sudo udevadm trigger --name-match=kvm
           fi
+
+      - name: Set up Python for screenshot assertions
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned screenshot analysis dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check -r tools/requirements-smoke.txt
+          python3 -c "import numpy; from PIL import Image; print('NumPy', numpy.__version__, 'Pillow', Image.__version__ if hasattr(Image, '__version__') else 'available')"
 
       - name: Validate emulator smoke-test script
         shell: bash
