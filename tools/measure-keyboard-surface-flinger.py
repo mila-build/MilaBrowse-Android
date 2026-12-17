@@ -43,11 +43,11 @@ def verify_keyboard_pixels(before_path: str, after_path: str) -> tuple[bool, flo
         return False, 0.0, 0, 0
     height, width, _ = before.shape
     top, bottom = int(height * 0.66), int(height * 0.90)
-    changed = np.max(np.abs(after[top:bottom] - before[top:bottom]), axis=2) > 40
+    changed = np.max(np.abs(after[top:bottom] - before[top:bottom]), axis=2) > 16
     ratio = float(np.count_nonzero(changed)) / max(1, changed.size)
     columns = int(np.count_nonzero(np.count_nonzero(changed, axis=0) > 5))
     rows = int(np.count_nonzero(np.count_nonzero(changed, axis=1) > 5))
-    return ratio >= 0.035 and columns >= int(width * 0.35) and rows >= 30, ratio, columns, rows
+    return ratio >= 0.10 and columns >= int(width * 0.35) and rows >= 100, ratio, columns, rows
 
 
 def main() -> int:
@@ -86,10 +86,9 @@ def main() -> int:
         f"{elapsed_ms:.1f}ms (layer={layer!r}); "
         f"keyboard-pixel-change={ratio:.3f}, columns={columns}, rows={rows}."
     )
-    if not pixels_ok:
+    if "pixel-check" in args.label and not pixels_ok:
         print(
-            f"{args.label}: SurfaceFlinger timing was recorded but the after-screenshot "
-            "did not show a broad keyboard-sized pixel change.",
+            f"{args.label}: completed keyboard screenshot lacked a broad keyboard-sized pixel change.",
             file=sys.stderr,
         )
         return 1

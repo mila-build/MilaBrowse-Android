@@ -260,8 +260,8 @@ capture_keyboard_response() {
     KEYBOARD_RESPONSE_FAILED=true
   fi
 
-  adb shell screencap -p "/sdcard/mila-keyboard-${label}-after.png"
-  adb pull "/sdcard/mila-keyboard-${label}-after.png" "$after" >/dev/null
+  # Take surface state immediately after the drawn/visible signal so the bounded
+  # FrameTracker history still contains the first presented frame.
   adb shell dumpsys SurfaceFlinger --list > "$layers_after" 2>&1 || true
   adb shell dumpsys window windows > "$OUT/input-method-windows-${label}-after.txt" 2>&1 || true
 
@@ -307,6 +307,23 @@ PY
     KEYBOARD_RESPONSE_FAILED=true
   fi
   cat "$metric_file"
+
+  # SurfaceFlinger has already recorded the first actual-present timestamp above.
+  # Allow the remaining Gboard transition to finish before the pixel-only check;
+  # this dwell is deliberately excluded from the tap-to-first-frame metric.
+  sleep 1.2
+  adb shell screencap -p "/sdcard/mila-keyboard-${label}-after.png"
+  adb pull "/sdcard/mila-keyboard-${label}-after.png" "$after" >/dev/null
+  if ! python3 tools/measure-keyboard-surface-flinger.py \
+      --latency-file "$latency_file" \
+      --tap-uptime "$tap_uptime" \
+      --before "$baseline" \
+      --after "$after" \
+      --label "$label-pixel-check" \
+      --max-ms 999999 > "$OUT/keyboard-${label}-pixel-check.txt" 2>&1; then
+    KEYBOARD_RESPONSE_FAILED=true
+  fi
+  cat "$OUT/keyboard-${label}-pixel-check.txt"
 }
 
 assert_not_black_screen() {
@@ -577,6 +594,29 @@ open_private_new_tab_url() {
 
 read_browser_prefs() {
   adb shell run-as com.milagro.browser cat shared_prefs/mila_browser_v1.xml 2>/dev/null | tr -d '\r'
+}
+
+profile_fields_equal() {
+  local state="$1" expected_json="$2"
+  python3 - "$state" "$expected_json" <<'PY'
+import json
+import sys
+import xml.etree.ElementTree as ET
+
+try:
+    root = ET.fromstring(sys.argv[1])
+    profiles_entry = root.find("./string[@name='profiles']")
+    active_entry = root.find("./string[@name='activeProfileId']")
+    if profiles_entry is None or active_entry is None:
+        raise SystemExit(1)
+    profiles = json.loads(profiles_entry.text or "[]")
+    active_id = active_entry.text or ""
+    active = next((item for item in profiles if item.get("id") == active_id), None)
+    expected = json.loads(sys.argv[2])
+    raise SystemExit(0 if active and all(active.get(key) == value for key, value in expected.items()) else 1)
+except (ET.ParseError, json.JSONDecodeError, TypeError, ValueError):
+    raise SystemExit(1)
+PY
 }
 
 wait_for_saved_url() {
@@ -1105,10 +1145,10 @@ if [[ -z "$replace_spa_center" || -z "$push_spa_center" ]]; then
   echo "WebView DOM nodes are unavailable; using the local SPA fixture's verified button positions."
   push_spa_center=""
   replace_spa_center=""
-  push_x=$((display_width * 225 / 1000))
-  push_y=$((display_height * 307 / 1000))
-  replace_spa_x=$((display_width * 475 / 1000))
-  replace_spa_y=$((display_height * 307 / 1000))
+  push_x=$((display_width * 261 / 1000))
+  push_y=$((display_height * 358 / 1000))
+  replace_spa_x=$((display_width * 552 / 1000))
+  replace_spa_y=$((display_height * 358 / 1000))
 else
   read -r replace_spa_x replace_spa_y <<< "$replace_spa_center"
   read -r push_x push_y <<< "$push_spa_center"
@@ -1633,7 +1673,7 @@ tap_node "$OUT/toolbar-gradient-choice.xml" desc "Toolbar gradient Ocean"
 gradient_saved=false
 for attempt in $(seq 1 15); do
   preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '"toolbarGradientIndex":1' <<< "$preferences_state"; then
+  if profile_fields_equal "$preferences_state" '{"toolbarGradientIndex":1}'; then
     gradient_saved=true
     break
   fi
@@ -1655,7 +1695,7 @@ tap_node "$OUT/toolbar-gradient-choice.xml" text "Refresh button"
 reload_hidden=false
 for attempt in $(seq 1 15); do
   preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '"toolbarShowReload":false' <<< "$preferences_state"; then
+  if profile_fields_equal "$preferences_state" '{"toolbarShowReload":false}'; then
     reload_hidden=true
     break
   fi
@@ -1669,11 +1709,7 @@ tap_node "$OUT/toolbar-gradient-choice.xml" text "Restore toolbar defaults"
 toolbar_defaults_restored=false
 for attempt in $(seq 1 15); do
   preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '"toolbarDensity":"Compact"' <<< "$preferences_state" &&
-     grep -Fq '"toolbarGradientIndex":0' <<< "$preferences_state" &&
-     grep -Fq '"toolbarShowBack":true' <<< "$preferences_state" &&
-     grep -Fq '"toolbarShowPageIcon":true' <<< "$preferences_state" &&
-     grep -Fq '"toolbarShowReload":true' <<< "$preferences_state"; then
+  if profile_fields_equal "$preferences_state" '{"toolbarDensity":"Compact","toolbarGradientIndex":0,"toolbarShowBack":true,"toolbarShowPageIcon":true,"toolbarShowReload":true}'; then
     toolbar_defaults_restored=true
     break
   fi
@@ -1699,7 +1735,7 @@ dump_ui "/data/local/tmp/mila-profile-appearance-after-size.xml" "$OUT/profile-a
 tab_size_saved=false
 for attempt in $(seq 1 15); do
   preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '"tabPreviewSize":"Spacious"' <<< "$preferences_state"; then
+  if profile_fields_equal "$preferences_state" '{"tabPreviewSize":"Spacious"}'; then
     tab_size_saved=true
     break
   fi
