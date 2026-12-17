@@ -238,6 +238,8 @@ capture_keyboard_response() {
   local latency_file="$OUT/keyboard-${label}-surface-latency.txt"
   local layer_names="$OUT/keyboard-${label}-ime-layer-names.txt"
   local tap_uptime metric_file layer
+  local max_keyboard_ms=100
+  if [[ "$label" == "web-composer" ]]; then max_keyboard_ms=50; fi
 
   adb shell screencap -p "/sdcard/mila-keyboard-${label}-before.png"
   adb pull "/sdcard/mila-keyboard-${label}-before.png" "$baseline" >/dev/null
@@ -309,7 +311,7 @@ PY
       --before "$baseline" \
       --after "$after" \
       --label "$label" \
-      --max-ms 100 > "$metric_file" 2>&1; then
+      --max-ms "$max_keyboard_ms" > "$metric_file" 2>&1; then
     KEYBOARD_RESPONSE_FAILED=true
   fi
   cat "$metric_file"
@@ -2399,9 +2401,9 @@ fi
   fi
   echo "- Fatal exception in Mila Browse logcat: none"
   if [[ "$KEYBOARD_RESPONSE_FAILED" == true ]]; then
-    echo "- First rendered keyboard toolbar frame target of 1-100ms: NOT MET; see real-frame analysis files."
+    echo "- First rendered keyboard frame target: in-page composer <=50ms, native browser editors <=100ms: NOT MET; see real-frame analysis files."
   else
-    echo "- First rendered keyboard toolbar frame target of 1-100ms: passed for all four captured inputs."
+    echo "- First rendered keyboard frame target: in-page composer <=50ms and native browser editors <=100ms: passed for all four captured inputs."
   fi
   echo
   echo "Scope: emulator acceptance checks. Real-account Google/ChatGPT OAuth, long-duration performance, physical-device keyboard latency, permission prompts and provider-specific download behavior still require supported-device verification."
