@@ -1955,7 +1955,9 @@ grep -q 'Open authentication popup' "$OUT/popup-return.xml"
 
 # window.open() called from a timer has no user gesture. It must still open
 # as a visible profile-scoped tab while the Pop-up windows setting is enabled.
-start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/popup-script-launch.html' >/dev/null
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/popup-script-launch.html' >/dev/null || {
+  echo "The timer-popup launch intent returned nonzero; verifying that the resumed BrowserActivity received it."
+}
 wait_for_saved_url "popup-script-launch.html" "popup-script-launch"
 wait_for_saved_url "popup-target.html" "popup-script-target"
 wait_for_ui_text "OAUTH_POPUP_READY" "popup-script-target"
