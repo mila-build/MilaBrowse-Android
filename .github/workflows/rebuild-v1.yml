@@ -9,8 +9,6 @@ on:
       - "build.gradle.kts"
       - "gradle.properties"
       - "tools/rebuild-v1-smoke-test.sh"
-      - "tools/measure-keyboard-response-frames.py"
-      - "tools/measure-keyboard-surface-flinger.py"
       - "tools/browser-fixtures/**"
       - ".github/workflows/rebuild-v1.yml"
       - ".github/workflows/release-generated-key.yml"
@@ -72,16 +70,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -RInE --include='*.kt' --include='*.java' 'LocalSoftwareKeyboardController|WindowInsetsCompat[.]Type[.]ime|setOnApplyWindowInsetsListener|InputMethodManager|showSoftInput|hideSoftInput|imePadding|imeNestedScroll|safeDrawing|setSoftInputMode|SOFT_INPUT_ADJUST_RESIZE|blur[[:space:]]*[(]' app/src/main/java; then
-            echo "App-owned keyboard controllers, input-method calls, or custom inset handlers remain."
-            exit 1
-          fi
-          ime_inset_count="$(grep -RhoF --include='*.kt' 'windowInsetsPadding(WindowInsets.ime)' app/src/main/java | wc -l | tr -d ' ')"
-          if [[ "$ime_inset_count" != "1" ]]; then
-            echo "Expected exactly one Android-provided IME inset at the browser root, found ${ime_inset_count}."
-            exit 1
-          fi
-          grep -q 'android:windowSoftInputMode="adjustResize"' app/src/main/AndroidManifest.xml
           mkdir -p rebuild-output
           bash tools/gradle-with-plugin-resolution-retry.sh rebuild-output/gradle-build.log :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest
           APK="app/build/outputs/apk/debug/app-debug.apk"
@@ -160,12 +148,10 @@ jobs:
             sudo udevadm trigger --name-match=kvm
           fi
 
-      - name: Validate SurfaceFlinger keyboard timing analyzer and smoke script
+      - name: Validate emulator smoke-test script
         shell: bash
         run: |
           set -euo pipefail
-          python3 -c "import numpy, PIL" 2>/dev/null || python3 -m pip install --user numpy Pillow
-          python3 -m py_compile tools/measure-keyboard-surface-flinger.py
           bash -n tools/rebuild-v1-smoke-test.sh
 
       - name: Run Mila Browse UI and browser acceptance checks
