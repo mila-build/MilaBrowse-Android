@@ -1978,9 +1978,9 @@ private fun FindSheet(controller: BrowserController) {
 private fun ScreenHeader(
     title: String,
     subtitle: String,
-    onBack: () -> Unit,
     actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
+    onAction: (() -> Unit)? = null,
+    onBack: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp),
