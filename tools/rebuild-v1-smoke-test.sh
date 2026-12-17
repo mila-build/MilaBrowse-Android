@@ -299,41 +299,17 @@ capture_keyboard_response() {
     return 0
   fi
   echo "$tap_uptime" > "$OUT/keyboard-${label}-timestamps.txt"
+  metric_file="$OUT/keyboard-${label}-frame-metric.txt"
   if ! python3 tools/measure-keyboard-response-frames.py \
       --frames-dir "$frames_local" \
       --timestamps "$frames_local/timestamps.tsv" \
       --baseline "$baseline" \
       --tap-uptime "$tap_uptime" \
       --label "$label" \
-      --max-ms 100; then
+      --max-ms 100 > "$metric_file" 2>&1; then
     KEYBOARD_RESPONSE_FAILED=true
   fi
-}
-
-read_mila_ime_latency_ms() {
-  local label="$1" output_file="$2" value=""
-  for attempt in $(seq 1 30); do
-    adb logcat -d -s MilaBrowseKeyboard:D > "$output_file" 2>&1
-    value="$(sed -n "s/.*${label}_IME_VISIBLE_MS=\\([0-9][0-9]*\\).*/\\1/p" "$output_file" | tail -n 1)"
-    if [[ "$value" =~ ^[0-9]+$ ]]; then
-      printf '%s' "$value"
-      return 0
-    fi
-    sleep 0.1
-  done
-  echo "No app-side IME inset timing was recorded for $label." >&2
-  cat "$output_file" >&2
-  return 1
-}
-
-assert_ime_latency_under_100ms() {
-  local label="$1" value="$2"
-  if [[ ! "$value" =~ ^[0-9]+$ ]] || (( value < 1 || value > 100 )); then
-    echo "$label keyboard latency was ${value}ms; target is 1-100ms."
-    IME_LATENCY_ACCEPTANCE_FAILED=true
-    return 0
-  fi
-  echo "$label keyboard latency: ${value}ms (target: 1-100ms)"
+  cat "$metric_file"
 }
 
 assert_not_black_screen() {
