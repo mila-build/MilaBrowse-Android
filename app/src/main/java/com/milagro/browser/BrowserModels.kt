@@ -58,6 +58,16 @@ internal fun bookmarksForProfile(items: List<MilaBookmark>, profileId: String): 
 internal fun historyForProfile(items: List<MilaHistoryItem>, profileId: String): List<MilaHistoryItem> =
     items.filter { it.profileId == profileId }
 
+/** Search the already profile-scoped history snapshot by page title or URL. */
+internal fun filterHistoryItems(items: List<MilaHistoryItem>, query: String): List<MilaHistoryItem> {
+    val normalized = query.trim()
+    if (normalized.isEmpty()) return items
+    return items.filter { item ->
+        item.title.contains(normalized, ignoreCase = true) ||
+            item.url.contains(normalized, ignoreCase = true)
+    }
+}
+
 /** Remove one visit only from the profile that owns it. */
 internal fun withoutHistoryEntryForProfile(
     items: List<MilaHistoryItem>,
