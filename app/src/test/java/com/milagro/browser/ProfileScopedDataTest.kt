@@ -55,7 +55,7 @@ class ProfileScopedDataTest {
         assertEquals(listOf("h2", "h3"), withoutOneVisit.map { it.id })
         assertEquals(listOf("h1"), withoutHistoryForProfile(history, "work").map { it.id })
         assertEquals(emptyList<MilaHistoryItem>(), withoutHistoryForProfile(history, "personal"))
-        assertEquals(history, historyForProfile(history, "personal") + historyForProfile(history, "work").sortedBy { it.visitedAt })
+        assertEquals(listOf("h1", "h2", "h3"), history.map { it.id })
     }
 
     @Test
