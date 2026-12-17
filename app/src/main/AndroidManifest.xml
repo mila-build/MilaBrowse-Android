@@ -27,7 +27,6 @@
             android:exported="false"
             android:launchMode="singleTask"
             android:process=":private"
-            android:windowSoftInputMode="adjustResize"
             />
 
         <provider
