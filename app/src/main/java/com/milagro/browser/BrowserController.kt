@@ -121,6 +121,39 @@ private class MilaBrowserWebView(
         trace("WEBVIEW_WINDOW_FOCUS tab=$traceTabId focused=$hasWindowFocus")
     }
 
+    /**
+     * Give the active page's native WebView view focus while the document is idle,
+     * before a user taps a web editor. Do not steal focus from Mila's address or
+     * New Tab editors, and do not disturb an HTML element that already has focus.
+     */
+    fun prepareForPageInput(nativeBrowserEditorFocused: Boolean): Boolean {
+        if (!isAttachedToWindow || !isShown || !isFocusable || !isFocusableInTouchMode) {
+            trace(
+                "WEBVIEW_PAGE_INPUT_NOT_PREPARED tab=$traceTabId attached=$isAttachedToWindow " +
+                    "shown=$isShown focusable=$isFocusable touchFocusable=$isFocusableInTouchMode"
+            )
+            return false
+        }
+        if (nativeBrowserEditorFocused) {
+            trace("WEBVIEW_PAGE_INPUT_FOCUS_SKIPPED tab=$traceTabId reason=native-editor")
+            return false
+        }
+        if (onCheckIsTextEditor()) {
+            trace("WEBVIEW_PAGE_INPUT_FOCUS_SKIPPED tab=$traceTabId reason=page-editor-already-focused")
+            return false
+        }
+        if (hasFocus()) {
+            trace("WEBVIEW_PAGE_INPUT_READY tab=$traceTabId alreadyFocused=true")
+            return true
+        }
+        val accepted = requestFocus()
+        trace(
+            "WEBVIEW_PAGE_INPUT_READY tab=$traceTabId alreadyFocused=false accepted=$accepted " +
+                "windowFocus=${hasWindowFocus()}"
+        )
+        return accepted
+    }
+
     override fun onCheckIsTextEditor(): Boolean {
         val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
         val isTextEditor = super.onCheckIsTextEditor()
@@ -1365,6 +1398,16 @@ class BrowserController(
                         override fun onComplete(requestId: Long) {
                             if (webViews[tabId] !== view) return
                             view.invalidate()
+                            if (
+                                activeTabId == tabId &&
+                                screen == MilaScreen.BROWSER &&
+                                sheet == MilaSheet.NONE
+                            ) {
+                                val focusedNativeView = activity.window.decorView.findFocus()
+                                val nativeBrowserEditorFocused =
+                                    focusedNativeView is android.widget.EditText && focusedNativeView !== view
+                                (view as? MilaBrowserWebView)?.prepareForPageInput(nativeBrowserEditorFocused)
+                            }
                             if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                                 val provider = WebView.getCurrentWebViewPackage()
                                 Log.d(
