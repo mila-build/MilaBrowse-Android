@@ -9,6 +9,7 @@ on:
       - "build.gradle.kts"
       - "gradle.properties"
       - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/measure-keyboard-response-frames.py"
       - "tools/browser-fixtures/**"
       - ".github/workflows/rebuild-v1.yml"
       - ".github/workflows/release-generated-key.yml"
@@ -157,6 +158,14 @@ jobs:
             sudo udevadm control --reload-rules
             sudo udevadm trigger --name-match=kvm
           fi
+
+      - name: Validate keyboard frame analyzer and smoke script
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -c "import numpy, PIL" 2>/dev/null || python3 -m pip install --user numpy Pillow
+          python3 -m py_compile tools/measure-keyboard-response-frames.py
+          bash -n tools/rebuild-v1-smoke-test.sh
 
       - name: Run Mila Browse UI and browser acceptance checks
         id: smoke
