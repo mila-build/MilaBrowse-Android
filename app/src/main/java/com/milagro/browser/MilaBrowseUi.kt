@@ -1415,7 +1415,9 @@ private fun BookmarksScreen(controller: BrowserController) {
 @Composable
 private fun HistoryScreen(controller: BrowserController) {
     val history = controller.historyForCurrentProfile()
+    var query by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
+    val visibleHistory = filterHistoryItems(history, query)
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader(
             "History",
@@ -1427,15 +1429,43 @@ private fun HistoryScreen(controller: BrowserController) {
         if (history.isEmpty()) {
             EmptyState("No history", "Pages you visit will appear here", Icons.Default.History) { controller.navigateToScreen(MilaScreen.BROWSER) }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(history, key = { it.id }) { item ->
-                    PageListRow(
-                        item.title,
-                        item.url,
-                        Icons.Default.History,
-                        onClick = { controller.openHistory(item) },
-                        onDelete = { controller.removeHistoryEntry(item.id) }
-                    )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
+                placeholder = { Text("Search title or address") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
+            )
+            Spacer(Modifier.height(10.dp))
+            if (visibleHistory.isEmpty()) {
+                EmptyState(
+                    "No matching pages",
+                    "Try another title or web address",
+                    Icons.Default.Search
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(visibleHistory, key = { it.id }) { item ->
+                        PageListRow(
+                            item.title,
+                            item.url,
+                            Icons.Default.History,
+                            onClick = { controller.openHistory(item) },
+                            onDelete = { controller.removeHistoryEntry(item.id) }
+                        )
+                    }
                 }
             }
         }
@@ -1451,6 +1481,7 @@ private fun HistoryScreen(controller: BrowserController) {
                 TextButton(onClick = {
                     confirmClear = false
                     controller.clearCurrentProfileHistory()
+                    query = ""
                 }) { Text("Clear history") }
             },
             dismissButton = {
