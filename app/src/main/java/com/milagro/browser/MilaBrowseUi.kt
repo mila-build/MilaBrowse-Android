@@ -1415,19 +1415,48 @@ private fun BookmarksScreen(controller: BrowserController) {
 @Composable
 private fun HistoryScreen(controller: BrowserController) {
     val history = controller.historyForCurrentProfile()
+    var confirmClear by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("History", "Recent pages from this profile") { controller.navigateToScreen(MilaScreen.BROWSER) }
+        ScreenHeader(
+            "History",
+            "Recent pages from this profile",
+            onBack = { controller.navigateToScreen(MilaScreen.BROWSER) },
+            actionLabel = if (history.isNotEmpty()) "Clear" else null,
+            onAction = { confirmClear = true }
+        )
         if (history.isEmpty()) {
             EmptyState("No history", "Pages you visit will appear here", Icons.Default.History) { controller.navigateToScreen(MilaScreen.BROWSER) }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(history, key = { it.id }) { item ->
-                    PageListRow(item.title, item.url, Icons.Default.History, onClick = {
-                        controller.openHistory(item)
-                    }, onDelete = null)
+                    PageListRow(
+                        item.title,
+                        item.url,
+                        Icons.Default.History,
+                        onClick = { controller.openHistory(item) },
+                        onDelete = { controller.removeHistoryEntry(item.id) }
+                    )
                 }
             }
         }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear this profile's history?") },
+            text = {
+                Text("This removes visited pages from ${controller.activeProfile?.name ?: "this profile"} only. Other profiles, bookmarks and downloads are unchanged.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    controller.clearCurrentProfileHistory()
+                }) { Text("Clear history") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -1916,7 +1945,13 @@ private fun FindSheet(controller: BrowserController) {
 
 
 @Composable
-private fun ScreenHeader(title: String, subtitle: String, onBack: () -> Unit) {
+private fun ScreenHeader(
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1927,6 +1962,9 @@ private fun ScreenHeader(title: String, subtitle: String, onBack: () -> Unit) {
             if (subtitle.isNotBlank()) {
                 Text(subtitle, color = MilaMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+        if (actionLabel != null && onAction != null) {
+            TextButton(onClick = onAction) { Text(actionLabel) }
         }
     }
 }
