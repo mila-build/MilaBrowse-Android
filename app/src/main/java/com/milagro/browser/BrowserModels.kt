@@ -58,6 +58,19 @@ internal fun bookmarksForProfile(items: List<MilaBookmark>, profileId: String): 
 internal fun historyForProfile(items: List<MilaHistoryItem>, profileId: String): List<MilaHistoryItem> =
     items.filter { it.profileId == profileId }
 
+/** Remove one visit only from the profile that owns it. */
+internal fun withoutHistoryEntryForProfile(
+    items: List<MilaHistoryItem>,
+    entryId: String,
+    profileId: String
+): List<MilaHistoryItem> = items.filterNot { it.id == entryId && it.profileId == profileId }
+
+/** Clear one profile's visits without disturbing any other profile's history. */
+internal fun withoutHistoryForProfile(
+    items: List<MilaHistoryItem>,
+    profileId: String
+): List<MilaHistoryItem> = items.filterNot { it.profileId == profileId }
+
 internal fun scriptsForProfile(items: List<MilaUserScript>, profileId: String): List<MilaUserScript> =
     items.filter { it.profileId == profileId }
 
