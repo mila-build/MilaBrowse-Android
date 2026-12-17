@@ -1837,7 +1837,21 @@ grep -Fq 'This profile: Personal' "$OUT/downloads-personal.xml" || {
 tap_node "$OUT/downloads-personal.xml" desc "Back"
 sleep 1
 dump_ui /sdcard/mila-browser-after-download.xml "$OUT/browser-after-download.xml"
-grep -q 'Profiles' "$OUT/browser-after-download.xml"
+# The current toolbar calls this destination "Tabs" (the old "Profiles" label
+# belonged to a previous UI). Verify that Back returned to the active browser
+# page with its address and tab controls still visible.
+grep -Fq 'content-desc="Address bar"' "$OUT/browser-after-download.xml" || {
+  echo "Back from Downloads did not return to the browser address toolbar."
+  exit 1
+}
+grep -Fq 'content-desc="Tabs"' "$OUT/browser-after-download.xml" || {
+  echo "The browser Tabs control is missing after returning from Downloads."
+  exit 1
+}
+grep -Fq 'text="Mila Downloads Test"' "$OUT/browser-after-download.xml" || {
+  echo "Back from Downloads did not restore the active Mila Downloads Test page."
+  exit 1
+}
 if [[ "$PROFILE_CREATED" == true ]]; then
   switch_profile_from_toolbar "switch-qa-download" "QAProfile"
   open_more_menu "more-download-qa"
