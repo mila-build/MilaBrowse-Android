@@ -30,15 +30,6 @@ internal fun BrowserProfile.withToolbarPreferences(
 )
 
 /**
- * WebView M139 introduced native IME-inset handling for the visual viewport.
- * Unknown provider versions deliberately use the pre-M139 compatibility path.
- */
-internal fun supportsNativeWebViewImeVisualViewport(versionName: String?): Boolean {
-    val majorVersion = versionName?.substringBefore('.')?.toIntOrNull() ?: return false
-    return majorVersion >= 139
-}
-
-/**
  * The Personal profile can use WebView's default store as a single-profile fallback.
  * Every secondary profile requires the provider's multi-profile feature.
  */
