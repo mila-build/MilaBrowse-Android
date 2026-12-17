@@ -1606,6 +1606,31 @@ class BrowserController(
         return view
     }
 
+    /**
+     * Restore the selected page's native view focus after a Mila-owned editor
+     * (the address bar) is dismissed. Run after the focus change has settled so
+     * we never steal focus back from a still-active browser editor.
+     */
+    fun prepareActivePageForInputAfterBrowserEditor() {
+        if (screen != MilaScreen.BROWSER || sheet != MilaSheet.NONE) return
+        val tabId = activeTabId
+        val page = webViews[tabId] as? MilaBrowserWebView ?: return
+        activity.window.decorView.post {
+            if (
+                screen != MilaScreen.BROWSER ||
+                sheet != MilaSheet.NONE ||
+                activeTabId != tabId ||
+                webViews[tabId] !== page
+            ) {
+                return@post
+            }
+            val focusedView = activity.window.decorView.findFocus()
+            val nativeEditorFocused =
+                focusedView is android.widget.EditText && focusedView !== page
+            page.prepareForPageInput(nativeEditorFocused)
+        }
+    }
+
     fun setWebSurfaceColor(color: Int) {
         webSurfaceColor = color
         webViews.values.forEach { it.setBackgroundColor(color) }
