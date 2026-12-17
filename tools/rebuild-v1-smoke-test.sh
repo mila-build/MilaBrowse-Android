@@ -1990,11 +1990,27 @@ adb shell screencap -p /sdcard/mila-popup-script-target.png
 adb pull /sdcard/mila-popup-script-target.png "$OUT/popup-script-target.png" >/dev/null
 assert_not_black_screen "$OUT/popup-script-target.png" "Timer-created JavaScript popup"
 dump_ui /sdcard/mila-popup-script-target.xml "$OUT/popup-script-target.xml"
-tap_node "$OUT/popup-script-target.xml" text "Close popup"
+# Close the popup through the same two-column Profiles tab grid users see.
+# A page-level "Close popup" accessibility node is provider/page dependent and
+# is not a reliable way to test the browser's native popup-tab lifecycle.
+open_tabs_from_toolbar "popup-script-close"
+popup_script_tabs="$OUT/popup-script-close-tabs.xml"
+popup_script_tab_count="$(grep -o 'content-desc="Close tab"' "$popup_script_tabs" | wc -l)"
+if (( popup_script_tab_count < 2 )); then
+  echo "The timer-created popup was not present as a separate tab in its opener's profile."
+  exit 1
+fi
+# WebChromeClient inserts the popup at the front of the same profile's tab list.
+tap_node "$popup_script_tabs" desc "Close tab"
+sleep 1
+dump_ui /sdcard/mila-popup-script-close-confirm.xml "$OUT/popup-script-close-confirm.xml"
+tap_node "$OUT/popup-script-close-confirm.xml" text "Close tab"
 sleep 2
+press_system_back
+wait_for_saved_url "popup-script-launch.html" "popup-script-return"
 dump_ui /sdcard/mila-popup-script-return.xml "$OUT/popup-script-return.xml"
 grep -q 'Delayed popup test' "$OUT/popup-script-return.xml" || {
-  echo "Closing a script-created popup did not restore its opener."
+  echo "Closing the script-created popup from Profiles did not restore its opener."
   exit 1
 }
 
