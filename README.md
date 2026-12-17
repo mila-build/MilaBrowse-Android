@@ -36,7 +36,7 @@ Key source files:
 
 ## Build and verification
 
-The clean-source workflow is `.github/workflows/rebuild-v1.yml`. It runs Gradle compilation, Android lint, JVM unit tests, then emulator smoke tests on Android API 29, 32, 35 and 36. It checks rendered screenshots, address/search navigation, keyboard input, the More bottom sheet and Settings entry, tab-grid/document-retention behavior, the anchored profile dropdown, user-gesture and timer-created popups, script execution, profile storage separation when supported, private-session cleanup and crash logs.
+The clean-source workflow is `.github/workflows/rebuild-v1.yml`. It runs Gradle compilation, Android lint, JVM unit tests, then emulator smoke tests on Android API 29, 32, 35 and 36. It checks rendered screenshots, address/search navigation, the More bottom sheet and Settings entry, tab-grid/document-retention behavior, the anchored profile dropdown, user-gesture and timer-created popups, script execution, profile storage separation when supported, private-session cleanup and crash logs.
 
 **Release validation status (December 14, 2026):** v0.48.0 is a release candidate, not a verified release. Its release gate requires Gradle compilation, Android lint, JVM unit tests, four independent emulator smoke-test jobs (API 29, 32, 35 and 36), and signature verification against the established Mila release certificate. The signing workflow publishes only after every build and emulator job succeeds. Do not install it as a release until the GitHub Actions run and signed APK evidence are complete.
 
@@ -52,6 +52,6 @@ A release-signed v0.46.0 APK will be produced only after the v0.46.0 build, lint
 
 1. Re-run build, lint, JVM tests and the API 29/API 35 emulator matrix against the latest PR commit.
 2. Test profile and cookie isolation on WebView providers that advertise `MULTI_PROFILE`, and verify the explicit unsupported-provider behavior.
-3. Test real Google and other identity-provider sign-in flows without spoofing, plus file upload, downloads, permissions, keyboard/focus and tab recovery on physical Android devices.
+3. Test real Google and other identity-provider sign-in flows without spoofing, plus file upload, downloads, permissions and tab recovery on physical Android devices.
 4. Compare the restored multicolour Mila M against the Simular reference and confirm its intended proportions on the launch and start pages.
 5. Measure startup, memory including WebView renderer PSS, frame timing, crashes and ANRs on lower-memory devices before calling the app production-ready.
