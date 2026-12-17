@@ -54,6 +54,7 @@
         }, 300);
       });
       let keyboardObserved = false;
+      let layoutViewportShrankDuringIme = false;
       let returnedToBaselineAt = null;
       let closedViewportHeight = null;
       let closedLayoutViewportHeight = null;
@@ -82,7 +83,14 @@
           " editor=" + Math.round(rect.top) + ":" + Math.round(rect.bottom) +
           " focus=" + (document.activeElement === composer);
         if (document.activeElement === composer && !inputAccepted) {
-          mark(visible ? "COMPOSER_IN_VIEWPORT" : "COMPOSER_OUT_OF_VIEWPORT");
+          if (keyboardObserved && closedViewportHeight === null &&
+              initialViewportHeight - viewportHeight() > 80) {
+            mark(layoutViewportShrankDuringIme
+              ? "COMPOSER_LAYOUT_VIEWPORT_SHRANK"
+              : "COMPOSER_LAYOUT_VIEWPORT_STABLE");
+          } else {
+            mark(visible ? "COMPOSER_IN_VIEWPORT" : "COMPOSER_OUT_OF_VIEWPORT");
+          }
         }
       };
 
@@ -90,6 +98,17 @@
         const currentHeight = viewportHeight();
         if (!keyboardObserved && initialViewportHeight - currentHeight > 80) {
           keyboardObserved = true;
+        }
+
+        if (keyboardObserved && closedViewportHeight === null &&
+            initialViewportHeight - currentHeight > 80) {
+          const layoutShrank =
+            initialLayoutViewportHeight - layoutViewportHeight() > closeTolerance ||
+            initialDocumentViewportHeight - documentViewportHeight() > closeTolerance;
+          if (layoutShrank) layoutViewportShrankDuringIme = true;
+          mark(layoutViewportShrankDuringIme
+            ? "COMPOSER_LAYOUT_VIEWPORT_SHRANK"
+            : "COMPOSER_LAYOUT_VIEWPORT_STABLE");
         }
 
         if (keyboardObserved && closedViewportHeight === null) {
