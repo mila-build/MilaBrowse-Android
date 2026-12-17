@@ -273,7 +273,7 @@ found = []
 for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
     if "WEBVIEW_TOUCH_DOWN" not in line:
         continue
-    match = re.search(r"touchEventUptimeMs=(\\d+)", line)
+    match = re.search(r"touchEventUptimeMs=(\d+)", line)
     if match:
         found.append(int(match.group(1)))
 print(found[-1] if found else "")
