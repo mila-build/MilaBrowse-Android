@@ -47,6 +47,12 @@
       const initialDocumentViewportHeight = documentViewportHeight();
       const closeTolerance = 48;
       let inputAccepted = false;
+      let currentPageStatus = "";
+      let currentLayoutStatus = "";
+      const updateDocumentTitle = () => {
+        const markers = [currentPageStatus, currentLayoutStatus].filter(Boolean);
+        document.title = markers.length ? markers.join(" | ") : "Keyboard editor fixture";
+      };
       // Keep the rich composer inside the initial WebView viewport across
       // provider versions before the native test queries accessibility.
       window.addEventListener("load", () => {
@@ -67,7 +73,8 @@
 
       const mark = (value) => {
         status.textContent = value;
-        document.title = value;
+        currentPageStatus = value;
+        updateDocumentTitle();
       };
 
       const checkVisibility = () => {
@@ -94,28 +101,41 @@
 
       const checkViewportStability = () => {
         const currentHeight = viewportHeight();
-        if (!keyboardObserved && initialViewportHeight - currentHeight > 80) {
+        const currentLayoutHeight = layoutViewportHeight();
+        const currentDocumentHeight = documentViewportHeight();
+        const visualViewportShrank = initialViewportHeight - currentHeight > 80;
+        const layoutViewportShrank =
+          initialLayoutViewportHeight - currentLayoutHeight > closeTolerance ||
+          initialDocumentViewportHeight - currentDocumentHeight > closeTolerance;
+
+        // Older WebView providers can report keyboard-driven resizing on the
+        // layout viewport/root instead of through visualViewport.resize. Detect
+        // both paths and preserve the markers for the device-side smoke test.
+        if (!keyboardObserved && (visualViewportShrank || layoutViewportShrank)) {
           keyboardObserved = true;
         }
 
         if (keyboardObserved && closedViewportHeight === null &&
-            initialViewportHeight - currentHeight > 80) {
-          const layoutShrank =
-            initialLayoutViewportHeight - layoutViewportHeight() > closeTolerance ||
-            initialDocumentViewportHeight - documentViewportHeight() > closeTolerance;
-          if (layoutShrank) layoutViewportShrankDuringIme = true;
-          layoutStatus.textContent = layoutViewportShrankDuringIme
+            (visualViewportShrank || layoutViewportShrank)) {
+          if (layoutViewportShrank) layoutViewportShrankDuringIme = true;
+          currentLayoutStatus = layoutViewportShrankDuringIme
             ? "COMPOSER_LAYOUT_VIEWPORT_SHRANK"
             : "COMPOSER_LAYOUT_VIEWPORT_STABLE";
+          layoutStatus.textContent = currentLayoutStatus;
+          updateDocumentTitle();
         }
 
         if (keyboardObserved && closedViewportHeight === null) {
-          if (currentHeight >= initialViewportHeight - closeTolerance) {
+          const visualReturned = currentHeight >= initialViewportHeight - closeTolerance;
+          const layoutReturned =
+            currentLayoutHeight >= initialLayoutViewportHeight - closeTolerance &&
+            currentDocumentHeight >= initialDocumentViewportHeight - closeTolerance;
+          if (visualReturned && layoutReturned) {
             if (returnedToBaselineAt === null) returnedToBaselineAt = Date.now();
             if (Date.now() - returnedToBaselineAt >= 900) {
               closedViewportHeight = currentHeight;
-              closedLayoutViewportHeight = layoutViewportHeight();
-              closedDocumentViewportHeight = documentViewportHeight();
+              closedLayoutViewportHeight = currentLayoutHeight;
+              closedDocumentViewportHeight = currentDocumentHeight;
               mark("COMPOSER_IME_CLOSED_STABLE");
               if (!fiveMinuteCheckScheduled) {
                 fiveMinuteCheckScheduled = true;
@@ -141,9 +161,9 @@
         } else if (closedViewportHeight !== null && !viewportChangedAfterClose) {
           const visualChanged = Math.abs(currentHeight - closedViewportHeight) > closeTolerance;
           const layoutChanged = closedLayoutViewportHeight !== null &&
-            Math.abs(layoutViewportHeight() - closedLayoutViewportHeight) > closeTolerance;
+            Math.abs(currentLayoutHeight - closedLayoutViewportHeight) > closeTolerance;
           const documentChanged = closedDocumentViewportHeight !== null &&
-            Math.abs(documentViewportHeight() - closedDocumentViewportHeight) > closeTolerance;
+            Math.abs(currentDocumentHeight - closedDocumentViewportHeight) > closeTolerance;
           if (visualChanged || layoutChanged || documentChanged) {
             viewportChangedAfterClose = true;
             mark("COMPOSER_VIEWPORT_CHANGED_AFTER_CLOSE");
@@ -151,11 +171,14 @@
         }
 
         probe.textContent = "visual=" + currentHeight +
-          " layout=" + layoutViewportHeight() +
-          " document=" + documentViewportHeight() +
+          " layout=" + currentLayoutHeight +
+          " document=" + currentDocumentHeight +
           " initialVisual=" + initialViewportHeight +
+          " initialLayout=" + initialLayoutViewportHeight +
+          " initialDocument=" + initialDocumentViewportHeight +
           " closedVisual=" + (closedViewportHeight === null ? "pending" : closedViewportHeight) +
           " keyboardObserved=" + keyboardObserved +
+          " layoutStatus=" + (currentLayoutStatus || "pending") +
           " closed=" + (closedViewportHeight !== null);
       };
 
