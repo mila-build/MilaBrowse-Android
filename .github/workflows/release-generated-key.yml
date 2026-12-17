@@ -92,7 +92,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
         api: [31, 36]
     steps:
@@ -147,10 +147,9 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
+      with:
+        distribution: temurin
+        java-version: "17"
 
       - name: Install Android API 37.1 and Build Tools
         shell: bash
@@ -239,8 +238,8 @@ jobs:
             echo "- Android API 31 and API 36 emulator acceptance: passed"
             echo "- APK integrity and signature checks: passed"
             echo "- Signing identity: restored persistent RSA 4096-bit v0.43.0 identity"
-             echo "- Signing certificate SHA-256: $MILA_RELEASE_CERT_SHA256"
-             echo "- Install note: this release reuses the 0.43.0 signing identity created for Mila Browse. It updates that signed build in place; older installations signed with the previous certificate must be backed up and uninstalled first."
+            echo "- Signing certificate SHA-256: $MILA_RELEASE_CERT_SHA256"
+            echo "- Install note: this release reuses the 0.43.0 signing identity created for Mila Browse. It updates that signed build in place; older installations signed with the previous certificate must be backed up and uninstalled first."
             echo "- APK bytes: $APK_SIZE_BYTES"
             echo "- APK size limit: 15,000,000 bytes"
             cat release-output/SHA256SUMS.txt
