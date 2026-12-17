@@ -2052,8 +2052,9 @@ if [[ "$private_preview_during_first" != "$private_preview_before" ]]; then
   diff -u <(printf '%s\n' "$private_preview_before") <(printf '%s\n' "$private_preview_during_first") || true
   exit 1
 fi
-dump_ui /sdcard/mila-private-close-toolbar.xml "$OUT/private-close-toolbar.xml"
-tap_node "$OUT/private-close-toolbar.xml" desc "Close private mode"
+open_more_menu "private-exit-menu"
+ensure_menu_item_reachable "$OUT/private-exit-menu-more.xml" "Close private mode" "/sdcard/mila-private-exit-menu-scroll.xml"
+tap_node "$OUT/private-exit-menu-more.xml" desc "Close private mode"
 sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'After explicit private close: %s\n' "$owner_top"
@@ -2109,8 +2110,9 @@ if [[ "$private_preview_during_second" != "$private_preview_before_second" ]]; t
   diff -u <(printf '%s\n' "$private_preview_before_second") <(printf '%s\n' "$private_preview_during_second") || true
   exit 1
 fi
-dump_ui /sdcard/mila-private-second-close.xml "$OUT/private-second-close.xml"
-tap_node "$OUT/private-second-close.xml" desc "Close private mode"
+open_more_menu "private-second-exit-menu"
+ensure_menu_item_reachable "$OUT/private-second-exit-menu-more.xml" "Close private mode" "/sdcard/mila-private-second-exit-menu-scroll.xml"
+tap_node "$OUT/private-second-exit-menu-more.xml" desc "Close private mode"
 sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'After second private close: %s\n' "$owner_top"
