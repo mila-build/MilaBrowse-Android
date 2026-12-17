@@ -202,14 +202,14 @@ wait_for_keyboard_visible() {
 import re, sys
 text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
 blocks = re.findall(
-    r"Window #\\d+ Window\\{[^}]*InputMethod[^}]*\\}:(.*?)(?=\\n\\s*Window #\\d+ Window\\{|\\Z)",
+    r"Window #\d+ Window\{[^}]*InputMethod[^}]*\}:(.*?)(?=\n\s*Window #\d+ Window\{|\Z)",
     text,
     re.S,
 )
 ready = any(
     "mHasSurface=true" in block
     and "mDrawState=HAS_DRAWN" in block
-    and re.search(r"\\bisVisible=true\\b", block)
+    and re.search(r"\bisVisible=true\b", block)
     for block in blocks
 )
 raise SystemExit(0 if ready else 1)
@@ -246,7 +246,7 @@ capture_keyboard_response() {
 
   # /proc/uptime and SurfaceFlinger's frame timestamps use the device boot
   # clock. Record immediately before dispatching the tap.
-  tap_uptime="$(adb shell "set -- \\$(cat /proc/uptime); tap=\\$1; log -t MilaKeyboardCapture TAP_UPTIME=\\$tap; input tap '$x' '$y'; echo \\$tap" | tr -d '\\r' | tail -n 1)"
+  tap_uptime="$(adb shell "set -- \$(cat /proc/uptime); tap=\$1; log -t MilaKeyboardCapture TAP_UPTIME=\$tap; input tap '$x' '$y'; echo \$tap" | tr -d '\r' | tail -n 1)"
   if [[ ! "$tap_uptime" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
     echo "$label: could not record monotonic tap timestamp."
     KEYBOARD_RESPONSE_FAILED=true
@@ -286,23 +286,23 @@ for raw in open(source, encoding="utf-8", errors="replace"):
         names.append(line)
 with open(output, "w", encoding="utf-8") as stream:
     for name in names:
-        stream.write(name + "\\n")
+        stream.write(name + "\n")
 PY
 
   : > "$latency_file"
   while IFS= read -r layer; do
     [[ -z "$layer" ]] && continue
-    printf '=== %s ===\\n' "$layer" >> "$latency_file"
+    printf '=== %s ===\n' "$layer" >> "$latency_file"
     adb shell "dumpsys SurfaceFlinger --latency '$layer'" </dev/null >> "$latency_file" 2>&1 || true
   done < "$layer_names"
 
   metric_file="$OUT/keyboard-${label}-frame-metric.txt"
-  if ! python3 tools/measure-keyboard-surface-flinger.py \\
-      --latency-file "$latency_file" \\
-      --tap-uptime "$tap_uptime" \\
-      --before "$baseline" \\
-      --after "$after" \\
-      --label "$label" \\
+  if ! python3 tools/measure-keyboard-surface-flinger.py \
+      --latency-file "$latency_file" \
+      --tap-uptime "$tap_uptime" \
+      --before "$baseline" \
+      --after "$after" \
+      --label "$label" \
       --max-ms 100 > "$metric_file" 2>&1; then
     KEYBOARD_RESPONSE_FAILED=true
   fi
@@ -1105,8 +1105,6 @@ if [[ -z "$replace_spa_center" || -z "$push_spa_center" ]]; then
   echo "WebView DOM nodes are unavailable; using the local SPA fixture's verified button positions."
   push_spa_center=""
   replace_spa_center=""
-  push_spa_x=$((display_width * 475 / 1000))
-  push_spa_y=$((display_height * 307 / 1000))
   push_x=$((display_width * 225 / 1000))
   push_y=$((display_height * 307 / 1000))
 else
@@ -1116,7 +1114,7 @@ fi
 if grep -Fq 'text="Push SPA route"' "$OUT/spa-history-ready.xml"; then
   tap_node "$OUT/spa-history-ready.xml" text "Push SPA route"
 else
-  echo "WebView accessibility children are collapsed; using the saved pre-overlay Push SPA target."
+  echo "WebView accessibility children are collapsed; using the local SPA fixture button coordinates."
   adb shell input tap "$push_x" "$push_y"
 fi
 wait_for_saved_url "spa-route-from-pushstate" "spa-pushstate-persisted"
