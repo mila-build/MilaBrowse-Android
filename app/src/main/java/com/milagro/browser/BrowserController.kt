@@ -69,6 +69,12 @@ class BrowserController(
     private val privateScriptsJson: String? = null,
     private val openFilePicker: (Intent) -> Unit = {}
 ) {
+    // M139+ WebView adjusts the web page's visual viewport for the IME without
+    // forcing Compose to shorten the browser root or the WebView's layout viewport.
+    val webViewProviderVersionName: String? = WebView.getCurrentWebViewPackage()?.versionName
+    val webViewSupportsImeVisualViewport: Boolean =
+        supportsNativeWebViewImeVisualViewport(webViewProviderVersionName)
+
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
     // Regular profiles share Android DownloadManager. Private Mode never enqueues
     // into this system queue; it has an in-memory session queue and private cache.
@@ -213,6 +219,13 @@ class BrowserController(
         get() = activeTab?.let { webViews[it.id] }
 
     init {
+        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            Log.i(
+                "MilaBrowseIme",
+                "WebView provider=${webViewProviderVersionName ?: "unknown"}; " +
+                    "native visual-viewport IME=${webViewSupportsImeVisualViewport}"
+            )
+        }
         profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         if (privateMode) {
             // Presentation preferences are shared with regular browsing; only website
