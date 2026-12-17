@@ -239,6 +239,8 @@ capture_keyboard_response() {
   local layer_names="$OUT/keyboard-${label}-ime-layer-names.txt"
   local tap_uptime metric_file layer
   local max_keyboard_ms=100
+  local tap_event_uptime_ms=""
+  local shell_tap_uptime=""
   if [[ "$label" == "web-composer" ]]; then max_keyboard_ms=50; fi
 
   adb shell screencap -p "/sdcard/mila-keyboard-${label}-before.png"
@@ -255,12 +257,42 @@ capture_keyboard_response() {
     adb shell input tap "$x" "$y"
     return 0
   fi
-  echo "$tap_uptime" > "$OUT/keyboard-${label}-timestamps.txt"
-
+  shell_tap_uptime="$tap_uptime"
   if ! wait_for_keyboard_visible 10000; then
     echo "$label: Android did not present a drawn, visible IME surface."
     KEYBOARD_RESPONSE_FAILED=true
   fi
+
+  if [[ "$label" == "web-composer" ]]; then
+    # Use the exact MotionEvent timestamp recorded on the app's UI thread. The
+    # ADB command-start timestamp is only a fallback and includes shell dispatch.
+    timeout -k 2 5 adb logcat -d -s MilaBrowseIme:D > "$OUT/ime-focus-${label}.log" 2>&1 || true
+    tap_event_uptime_ms="$(python3 - "$OUT/ime-focus-${label}.log" <<'PY'
+import re, sys
+found = []
+for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
+    if "WEBVIEW_TOUCH_DOWN" not in line:
+        continue
+    match = re.search(r"touchEventUptimeMs=(\\d+)", line)
+    if match:
+        found.append(int(match.group(1)))
+print(found[-1] if found else "")
+PY
+)"
+    if [[ "$tap_event_uptime_ms" =~ ^[0-9]+$ ]]; then
+      tap_uptime="$(python3 - "$tap_event_uptime_ms" <<'PY'
+import sys
+print(f"{int(sys.argv[1]) / 1000:.6f}")
+PY
+)"
+      echo "Composer tap measured from app-dispatched MotionEvent: ${tap_event_uptime_ms}ms uptime."
+    else
+      echo "Composer MotionEvent timestamp was not recorded; ADB timestamp cannot validate the strict 50ms gate."
+      KEYBOARD_RESPONSE_FAILED=true
+      tap_uptime="$shell_tap_uptime"
+    fi
+  fi
+  echo "$tap_uptime" > "$OUT/keyboard-${label}-timestamps.txt"
 
   # This first screenshot only supplies a readable image path for the frame
   # analyzer. The authoritative pixel confirmation is taken after the dwell
