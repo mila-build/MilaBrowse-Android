@@ -36,7 +36,7 @@ Key source files:
 
 ## Build and verification
 
-The clean-source workflow is `.github/workflows/rebuild-v1.yml`. It runs Gradle compilation, Android lint, JVM unit tests, then emulator smoke tests on Android API 31 and 36. It checks rendered screenshots, address/search navigation, keyboard input, the More bottom sheet and Settings entry, tab-grid/document-retention behavior, the anchored profile dropdown, user-gesture and timer-created popups, script execution, profile storage separation when supported, private-session cleanup and crash logs.
+The clean-source workflow is `.github/workflows/rebuild-v1.yml`. It runs Gradle compilation, Android lint, JVM unit tests, then emulator smoke tests on Android API 31 and 36. It checks rendered screenshots, address/search entry and navigation, the More bottom sheet and Settings entry, tab-grid/document-retention behavior, the anchored profile dropdown, user-gesture and timer-created popups, script execution, profile storage separation when supported, private-session cleanup and crash logs.
 
 **Release validation status (December 17, 2026):** v0.48.0 is already publicly released. v0.49.0 (version code 51) is the next candidate. It must pass Gradle compilation, Android lint, JVM unit tests, independent Android API 31 and API 36 emulator acceptance, APK size/integrity checks, and signing-certificate verification before the protected workflow can publish it.
 
@@ -52,6 +52,6 @@ A release-signed v0.49.0 APK will be produced only after the v0.49.0 build, lint
 
 1. Re-run build, lint, JVM tests and the API 31/API 36 emulator matrix against the latest release candidate.
 2. Test profile and cookie isolation on WebView providers that advertise `MULTI_PROFILE`, and verify the explicit unsupported-provider behavior.
-3. Test real Google and other identity-provider sign-in flows without spoofing, plus file upload, downloads, permissions, keyboard/focus and tab recovery on physical Android devices.
+3. Test real Google and other identity-provider sign-in flows without spoofing, plus file upload, downloads, permissions and tab recovery on physical Android devices.
 4. Compare the restored multicolour Mila M against the Simular reference and confirm its intended proportions on the launch and start pages.
-5. Confirm the 50 ms first-presented keyboard-frame requirement on supported devices, then measure startup, memory including WebView renderer PSS, frame timing, crashes and ANRs on lower-memory devices before calling the app production-ready.
+5. Measure startup, memory including WebView renderer PSS, frame timing, crashes and ANRs on lower-memory devices before calling the app production-ready.
