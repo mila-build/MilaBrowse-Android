@@ -44,7 +44,6 @@ JADX can recover readable Java-like code, but most app implementation classes ha
 2. Navigation/back dispatcher and black transition/overlay behavior.
 3. Tab open/close behavior and two-column preview grid.
 4. Profile routing and profile settings separation.
-5. Address/search placement and keyboard focus timing.
 6. Shared dialogs, site-info sheet, browser tools and customization menus.
 7. User-script management and profile-scoped persistence.
 
