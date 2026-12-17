@@ -270,7 +270,7 @@ capture_keyboard_response() {
     fi
     [[ "$layer" == *"ImePlaceholder"* ]] && continue
     printf '=== %s ===\n' "$layer" >> "$latency_file"
-    adb shell "dumpsys SurfaceFlinger --latency '$layer'" >> "$latency_file" 2>&1 || true
+    adb shell "dumpsys SurfaceFlinger --latency '$layer'" </dev/null >> "$latency_file" 2>&1 || true
   done < "$layers_after"
 
   metric_file="$OUT/keyboard-${label}-frame-metric.txt"
