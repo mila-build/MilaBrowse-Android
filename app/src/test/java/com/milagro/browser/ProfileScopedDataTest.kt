@@ -54,7 +54,7 @@ class ProfileScopedDataTest {
         val withoutOneVisit = withoutHistoryEntryForProfile(history, "h1", "personal")
         assertEquals(listOf("h2", "h3"), withoutOneVisit.map { it.id })
         assertEquals(listOf("h1", "h3"), withoutHistoryForProfile(history, "work").map { it.id })
-        assertEquals(emptyList<MilaHistoryItem>(), withoutHistoryForProfile(history, "personal"))
+        assertEquals(listOf("h2"), withoutHistoryForProfile(history, "personal").map { it.id })
         assertEquals(listOf("h1", "h2", "h3"), history.map { it.id })
     }
 
