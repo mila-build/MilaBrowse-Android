@@ -333,6 +333,30 @@ tap_node() {
   adb shell input tap "$x" "$y"
 }
 
+# Ensure a tool card is fully above Android's bottom navigation/gesture area
+# before tapping. The More sheet can initially expose its final grid row only
+# partially on tall devices, where its accessibility bounds extend under nav.
+ensure_menu_item_reachable() {
+  local xml="$1" label="$2" remote="$3"
+  local center y
+  for attempt in $(seq 1 8); do
+    if grep -Fq "content-desc=\"$label\"" "$xml"; then
+      center="$(find_center "$xml" desc "$label" 2>/dev/null || true)"
+      if [[ -n "$center" ]]; then
+        read -r _ y <<< "$center"
+        if [[ "$y" =~ ^[0-9]+$ ]] && (( y < display_height - 180 )); then
+          return 0
+        fi
+      fi
+    fi
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 3))" 450
+    sleep 0.5
+    dump_ui "$remote" "$xml"
+  done
+  echo "Could not scroll the More tools sheet until $label was fully reachable."
+  return 1
+}
+
 # Do not use "am start -W" for cold launches: Android may report
 # "Status: timeout" while the activity is still starting. Launch immediately,
 # then verify the foreground activity and rendered UI with bounded polling.
@@ -1919,6 +1943,7 @@ if grep -Eq 'content-desc="Bookmarks"|content-desc="History"|text="Personal"' "$
   echo "Private Mode More menu exposed Personal profile/library navigation."
   exit 1
 fi
+ensure_menu_item_reachable "$OUT/private-download-menu-more.xml" "Downloads" "/sdcard/mila-private-download-menu-scroll.xml"
 tap_node "$OUT/private-download-menu-more.xml" desc "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-private-downloads.xml" "$OUT/private-downloads.xml"
@@ -2103,6 +2128,7 @@ fi
 # state without changing bookmarks, downloads or any other profile's data.
 echo "Verify profile-scoped History deletion and clear confirmation"
 open_more_menu "history-management"
+ensure_menu_item_reachable "$OUT/history-management-more.xml" "History" "/sdcard/mila-history-management-menu-scroll.xml"
 tap_node "$OUT/history-management-more.xml" desc "History"
 wait_for_ui_text "Recent pages from this profile" "history-management-screen"
 dump_ui "/data/local/tmp/mila-history-management.xml" "$OUT/history-management.xml"
