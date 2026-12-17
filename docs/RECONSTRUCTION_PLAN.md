@@ -44,7 +44,6 @@ Prioritize the reported regressions:
 6. Put New Tab search beneath the Mila brand header; retain the website address bar for web pages.
 7. Ensure site information, browser tools and customizations use consistent components.
 8. Place user-script import/create/edit in Customizations and test matching/injection safely.
-9. Correct palette alignment and keyboard focus/IME timing.
 10. Validate authentication flows against current Android and identity-provider requirements; do not force OAuth through unsupported embedded WebViews.
 
 Each fix should have a regression test where feasible and a device test where behavior depends on Android/WebView.
@@ -53,7 +52,7 @@ Each fix should have a regression test where feasible and a device test where be
 
 - Run clean Gradle build, unit tests, lint and instrumentation tests.
 - Install and launch on a physical Android device.
-- Verify tab operations, profile isolation, private-mode cleanup, navigation/back, uploads/downloads, permissions, keyboard, WebView renderer recovery and sign-in handoff.
+- Verify tab operations, profile isolation, private-mode cleanup, navigation/back, uploads/downloads, permissions, WebView renderer recovery and sign-in handoff.
 - Record APK SHA-256, signing certificate, build logs and test evidence.
 - Confirm signing compatibility before expecting an update install over an existing Mila Browse installation.
 
