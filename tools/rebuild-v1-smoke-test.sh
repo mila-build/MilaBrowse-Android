@@ -2098,6 +2098,29 @@ wait_for_saved_url "storage-check.html" "owner-storage-check"
 wait_for_ui_text "PERSONAL_STORAGE_INTACT" "owner-storage-after-private"
 fi
 
+# Exercise the new History management UI on the active profile. The emulator has
+# already visited several fixture pages, so clearing should produce the empty
+# state without changing bookmarks, downloads or any other profile's data.
+echo "Verify profile-scoped History deletion and clear confirmation"
+open_more_menu "history-management"
+tap_node "$OUT/history-management-more.xml" desc "History"
+wait_for_ui_text "Recent pages from this profile" "history-management-screen"
+dump_ui "/data/local/tmp/mila-history-management.xml" "$OUT/history-management.xml"
+if ! grep -Fq 'http://127.0.0.1:8765' "$OUT/history-management.xml"; then
+  echo "History did not list the fixture pages visited by this profile."
+  exit 1
+fi
+tap_node "$OUT/history-management.xml" text "Clear"
+wait_for_ui_text "Clear this profile's history?" "history-clear-confirmation"
+dump_ui "/data/local/tmp/mila-history-clear-confirmation.xml" "$OUT/history-clear-confirmation.xml"
+tap_node "$OUT/history-clear-confirmation.xml" text "Clear history"
+wait_for_ui_text "No history" "history-cleared"
+dump_ui "/data/local/tmp/mila-history-cleared.xml" "$OUT/history-cleared.xml"
+grep -Fq 'No history' "$OUT/history-cleared.xml" || {
+  echo "Clearing the active profile did not return History to its empty state."
+  exit 1
+}
+
 echo "[10/10] Check crash log and save report"
 timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat.txt"
 if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser'; then
@@ -2120,6 +2143,7 @@ fi
   echo "- User script creation, save and actual execution on the fixture page: passed"
   echo "- Android DownloadManager retained per-profile download ownership and destinations: passed"
   echo "- In-app Downloads listing exposed only the selected profile's transfers: passed"
+  echo "- History entries could be cleared for the active profile with confirmation and the empty state verified: passed"
   if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
     echo "- Private Mode used a session-only in-memory Downloads queue, isolated from Personal: passed"
     echo "- Private download files were removed from the private cache when the session closed: passed"
