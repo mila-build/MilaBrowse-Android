@@ -260,6 +260,12 @@ capture_keyboard_response() {
     KEYBOARD_RESPONSE_FAILED=true
   fi
 
+  # This first screenshot only supplies a readable image path for the frame
+  # analyzer. The authoritative pixel confirmation is taken after the dwell
+  # below, once the complete keyboard animation has settled.
+  adb shell screencap -p "/sdcard/mila-keyboard-${label}-after.png"
+  adb pull "/sdcard/mila-keyboard-${label}-after.png" "$after" >/dev/null
+
   # Take surface state immediately after the drawn/visible signal so the bounded
   # FrameTracker history still contains the first presented frame.
   adb shell dumpsys SurfaceFlinger --list > "$layers_after" 2>&1 || true
