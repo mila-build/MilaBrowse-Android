@@ -28,9 +28,10 @@ def read_latency_sections(path: str) -> dict[str, list[int]]:
             values = line.split()
             if len(values) < 3 or not all(re.fullmatch(r"-?\d+", v) for v in values[:3]):
                 continue
-            # SurfaceFlinger --latency columns: desired-present, actual-present,
-            # frame-ready. Column 2 is the time the buffer was presented.
-            actual_present_ns = int(values[1])
+            # SurfaceFlinger --latency columns: frame-start, preceding-vsync,
+            # and the timestamp immediately after submission to hardware.
+            # Use column 3 as the first presentation timestamp.
+            actual_present_ns = int(values[2])
             if 0 < actual_present_ns < (1 << 63) - 1:
                 sections[current].append(actual_present_ns)
     return sections
@@ -73,7 +74,7 @@ def main() -> int:
     if not candidates:
         print(
             f"{args.label}: no post-tap actual-present frame was recorded on an "
-            "InputMethod/ImeContainer surface.",
+            "InputMethod surface.",
             file=sys.stderr,
         )
         return 1

@@ -13,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -158,20 +157,16 @@ private val MilaMuted = Color(0xFF687078)
 private val MilaStroke = Color(0xFFE4E9E7)
 
 /**
- * A swatch exposes its label and accessibility click action on one semantics node.
- * Pointer handling remains a normal in-app tap; Android accessibility uses the same
- * onClick action without a second, unlabeled clickable semantics node.
+ * Expose each gradient/palette swatch as one standard Compose button so touch,
+ * keyboard navigation and accessibility activation all invoke the same callback.
  */
 private fun Modifier.accessibleSwatch(label: String, onSelect: () -> Unit): Modifier =
-    pointerInput(label) {
-        detectTapGestures(onTap = { onSelect() })
-    }.semantics {
+    clickable(
+        onClickLabel = "Select $label",
+        role = Role.Button,
+        onClick = onSelect
+    ).semantics {
         contentDescription = label
-        role = Role.Button
-        onClick(label = "Select $label") {
-            onSelect()
-            true
-        }
     }
 
 private fun softenAccent(color: Color, amount: Float): Color {

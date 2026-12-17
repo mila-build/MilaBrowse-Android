@@ -2702,7 +2702,7 @@ class BrowserController(
     fun setToolbarGradient(value: Int) {
         val normalized = value.coerceIn(0, milaGradients.lastIndex)
         toolbarGradientIndex = normalized
-        updateActiveToolbarProfile { it.withToolbarPreferences(gradientIndex = normalized) }
+        updateActiveToolbarProfile { it.copy(toolbarGradientIndex = normalized) }
     }
     fun updateToolbarShowBack(value: Boolean) {
         toolbarShowBack = value
