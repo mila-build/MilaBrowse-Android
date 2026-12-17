@@ -21,7 +21,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: mila-v048-clean-build-${{ github.ref }}
+  group: mila-v049-clean-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -88,7 +88,7 @@ jobs:
           test -s "$APK"
           unzip -t "$APK" > rebuild-output/APK_ZIP_TEST.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > rebuild-output/APK_BADGING.txt
-          grep -q "package: name='com.milagro.browser' versionCode='50' versionName='0.48.0'" rebuild-output/APK_BADGING.txt
+          grep -q "package: name='com.milagro.browser' versionCode='51' versionName='0.49.0'" rebuild-output/APK_BADGING.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > rebuild-output/APK_SIGNATURE.txt
           sha256sum "$APK" > rebuild-output/APK_SHA256.txt
           RELEASE_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
@@ -101,13 +101,13 @@ jobs:
           unzip -t "$RELEASE_APK" > rebuild-output/release-apk-zip-test.txt
           sha256sum "$RELEASE_APK" > rebuild-output/release-apk-sha256.txt
           {
-            echo "# Mila Browse v0.48.0 build result"
+            echo "# Mila Browse v0.49.0 build result"
             echo
             echo "- Gradle assembleDebug: passed"
             echo "- Android Lint: passed"
             echo "- Unit test task: passed"
             echo "- Package: com.milagro.browser"
-            echo "- Version: 0.48.0 (versionCode 50)"
+            echo "- Version: 0.49.0 (versionCode 51)"
             echo "- Debug APK bytes: $(stat -c '%s' "$APK")"
             echo "- Unsigned release APK bytes: $RELEASE_SIZE_BYTES"
             echo "- Release APK size limit: 15,000,000 bytes"
@@ -119,7 +119,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.48.0-debug-build
+          name: MilaBrowse-v0.49.0-debug-build
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/app-release-unsigned.apk
@@ -147,7 +147,7 @@ jobs:
       - name: Download debug APK
         uses: actions/download-artifact@v7
         with:
-          name: MilaBrowse-v0.48.0-debug-build
+          name: MilaBrowse-v0.49.0-debug-build
           path: emulator-input
 
       - name: Enable KVM access
@@ -186,7 +186,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.48.0-API${{ matrix.api }}-emulator-evidence
+          name: MilaBrowse-v0.49.0-API${{ matrix.api }}-emulator-evidence
           path: rebuild-evidence/
           if-no-files-found: warn
           compression-level: 6
