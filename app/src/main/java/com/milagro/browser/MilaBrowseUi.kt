@@ -274,7 +274,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars)
                 .then(
-                    if (controller.webViewSupportsImeVisualViewport) Modifier
+                    if (controller.webViewSupportsImeVisualViewport &&
+                        controller.screen == MilaScreen.BROWSER
+                    ) Modifier
                     else Modifier.windowInsetsPadding(WindowInsets.ime)
                 )
             Box(modifier = browserRootModifier) {
