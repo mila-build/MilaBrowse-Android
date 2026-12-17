@@ -1107,6 +1107,8 @@ if [[ -z "$replace_spa_center" || -z "$push_spa_center" ]]; then
   replace_spa_center=""
   push_x=$((display_width * 225 / 1000))
   push_y=$((display_height * 307 / 1000))
+  replace_spa_x=$((display_width * 475 / 1000))
+  replace_spa_y=$((display_height * 307 / 1000))
 else
   read -r replace_spa_x replace_spa_y <<< "$replace_spa_center"
   read -r push_x push_y <<< "$push_spa_center"
