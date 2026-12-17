@@ -76,6 +76,8 @@ class BrowserController(
         activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     }
     private val webViews = LinkedHashMap<String, WebView>()
+    // Retain the exact opener relationship for each WebView-created popup.
+    private val popupOpenerTabIds = mutableMapOf<String, String>()
     private val pendingRestoredWebViewStates = mutableMapOf<String, Bundle>()
     private val restoredWebViewTabIds = mutableSetOf<String>()
     // Remember the selected tab independently for every profile so switching away
@@ -621,6 +623,8 @@ class BrowserController(
 
     fun closeTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        val popupOpenerId = popupOpenerTabIds.remove(tabId)
+        popupOpenerTabIds.entries.removeAll { it.value == tabId }
         tabCreationGate.reset()
         previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
         previewCaptureJobs.remove(tabId)?.cancel()
@@ -636,15 +640,18 @@ class BrowserController(
             }
             // Keep the active selection valid when the active private tab is closed.
             if (activeTabId == tabId) {
-                val next = tabs.first()
+                val next = popupOpenerId?.let { openerId -> tabs.firstOrNull { it.id == openerId } } ?: tabs.first()
                 activeTabId = next.id
+                activeProfileId = next.profileId
                 activeTabIdsByProfile[next.profileId] = next.id
             }
             return
         }
         if (tabs.isEmpty()) createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
         if (activeTabId == tabId) {
-            val next = tabs.firstOrNull { it.profileId == activeProfileId } ?: tabs.first()
+            val next = popupOpenerId?.let { openerId -> tabs.firstOrNull { it.id == openerId } }
+                ?: tabs.firstOrNull { it.profileId == activeProfileId }
+                ?: tabs.first()
             activeTabId = next.id
             activeProfileId = next.profileId
             activeTabIdsByProfile[next.profileId] = next.id
@@ -1067,8 +1074,30 @@ class BrowserController(
                 View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             }
             if (selected) {
+                // Re-activate the existing renderer after it was hidden behind a popup.
+                // Keep its document/history; request a fresh compositor frame instead.
+                if (!isNewWebView) view.onResume()
                 view.bringToFront()
                 view.requestLayout()
+                view.invalidate()
+                view.postInvalidateOnAnimation()
+                if (!isNewWebView) {
+                    view.postVisualStateCallback(
+                        android.os.SystemClock.uptimeMillis(),
+                        object : WebView.VisualStateCallback() {
+                            override fun onComplete(requestId: Long) {
+                                if (webViews[tab.id] !== view || activeTabId != tab.id) return
+                                view.invalidate()
+                                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                                    Log.d(
+                                        "MilaBrowseWebView",
+                                        "TAB_REACTIVATED_VISUAL_STATE_READY tab=${tab.id} url=${view.url} attached=${view.isAttachedToWindow} shown=${view.isShown} size=${view.width}x${view.height}"
+                                    )
+                                }
+                            }
+                        }
+                    )
+                }
             } else {
                 view.clearFocus()
             }
@@ -1325,6 +1354,7 @@ class BrowserController(
                     isPopup = true
                 )
                 tabs.add(0, popupTab)
+                popupOpenerTabIds[popupTab.id] = opener.id
                 activeTabId = popupTab.id
                 activeProfileId = popupTab.profileId
                 activeTabIdsByProfile[popupTab.profileId] = popupTab.id
@@ -1332,6 +1362,7 @@ class BrowserController(
                 val popupView = try {
                     obtainWebView(popupTab.id)
                 } catch (error: Throwable) {
+                    popupOpenerTabIds.remove(popupTab.id)
                     tabs.removeAll { it.id == popupTab.id }
                     activeTabId = opener.id
                     activeProfileId = opener.profileId
@@ -1364,9 +1395,12 @@ class BrowserController(
             override fun onCloseWindow(window: WebView) {
                 val popupId = webViews.entries.firstOrNull { it.value === window }?.key ?: return
                 if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-                    Log.d("MilaBrowseWindows", "CLOSE popupTab=$popupId url=${window.url}")
+                    Log.d("MilaBrowseWindows", "CLOSE_REQUEST popupTab=$popupId url=${window.url}")
                 }
-                closeTab(popupId)
+                // Defer WebView destruction until Chromium has unwound this callback.
+                Handler(Looper.getMainLooper()).post {
+                    if (tabs.any { it.id == popupId }) closeTab(popupId)
+                }
             }
 
             override fun onShowFileChooser(
@@ -1427,6 +1461,8 @@ class BrowserController(
     }
 
     fun destroyWebView(tabId: String, capturePreview: Boolean) {
+        popupOpenerTabIds.remove(tabId)
+        popupOpenerTabIds.entries.removeAll { it.value == tabId }
         cancelPendingCallbacksForTab(tabId)
         pendingWebViewLoads.remove(tabId)
         val view = webViews.remove(tabId) ?: return

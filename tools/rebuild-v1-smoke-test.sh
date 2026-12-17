@@ -1941,6 +1941,8 @@ echo "[9/10] Verify popup windows, profile storage isolation, and private-sessio
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/popup-launch.html' >/dev/null
 wait_for_saved_url "popup-launch.html" "popup-launch"
 dump_ui /sdcard/mila-popup-launch.xml "$OUT/popup-launch.xml"
+adb shell screencap -p /sdcard/mila-popup-launch-before.png
+adb pull /sdcard/mila-popup-launch-before.png "$OUT/popup-launch-before.png" >/dev/null
 tap_node "$OUT/popup-launch.xml" text "Open authentication popup"
 wait_for_saved_url "popup-target.html" "popup-target"
 wait_for_ui_text "OAUTH_POPUP_READY" "popup-target"
@@ -1951,15 +1953,29 @@ dump_ui /sdcard/mila-popup-target.xml "$OUT/popup-target.xml"
 tap_node "$OUT/popup-target.xml" text "Close popup"
 sleep 3
 dump_ui /sdcard/mila-popup-return.xml "$OUT/popup-return.xml"
-# The resumed opener WebView may expose its heading but omit the anchor node
-# from UiAutomator's accessibility tree after a popup-window transition.
-# Verify the opener's rendered page identity and persisted origin tab instead
-# of depending on that child link being enumerated by accessibility.
-grep -Fq 'Popup window test' "$OUT/popup-return.xml" || {
-  echo "Closing the authentication popup did not restore the Popup window test opener."
+adb shell screencap -p /sdcard/mila-popup-return.png
+adb pull /sdcard/mila-popup-return.png "$OUT/popup-return.png" >/dev/null
+grep -Fq 'text="Popup test"' "$OUT/popup-return.xml" || {
+  echo "Closing the authentication popup did not reselect its original opener tab."
   cat "$OUT/popup-return.xml"
   exit 1
 }
+python3 - "$OUT/popup-launch-before.png" "$OUT/popup-return.png" <<'PY'
+import sys
+import numpy as np
+from PIL import Image
+before = np.asarray(Image.open(sys.argv[1]).convert("RGB"))
+after = np.asarray(Image.open(sys.argv[2]).convert("RGB"))
+if before.shape != after.shape:
+    raise SystemExit(f"Popup opener screenshot dimensions changed: {before.shape} -> {after.shape}")
+top, bottom = int(before.shape[0] * 0.12), int(before.shape[0] * 0.94)
+before_page, after_page = before[top:bottom], after[top:bottom]
+before_ink = int(np.count_nonzero(np.max(before_page, axis=2) < 165))
+after_ink = int(np.count_nonzero(np.max(after_page, axis=2) < 165))
+print(f"Popup opener rendered pixels: before={before_ink}, after={after_ink}")
+if before_ink < 150 or after_ink < max(120, int(before_ink * 0.20)):
+    raise SystemExit("The opener tab was selected but its page content did not repaint after popup close.")
+PY
 wait_for_saved_url "popup-launch.html" "popup-return"
 
 # window.open() called from a timer has no user gesture. It must still open
