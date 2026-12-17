@@ -262,10 +262,13 @@ capture_keyboard_response() {
 
   : > "$latency_file"
   while IFS= read -r layer; do
-    # Direct input-method window buffers carry the keyboard UI. The animation
-    # leash and ImePlaceholder can exist before Gboard has rendered any keys.
-    [[ "$layer" == *"InputMethod#0"* ]] || continue
-    [[ "$layer" == *"ImePlaceholder"* || "$layer" == *"animation-leash"* ]] && continue
+    # Android can expose the first visible transition on the direct
+    # InputMethod surface or the ImeContainer/leash, depending on API level.
+    # Capture both, but never count ImePlaceholder as rendered keyboard UI.
+    if [[ "$layer" != *"InputMethod"* && "$layer" != *"ImeContainer#0"* ]]; then
+      continue
+    fi
+    [[ "$layer" == *"ImePlaceholder"* ]] && continue
     printf '=== %s ===\n' "$layer" >> "$latency_file"
     adb shell "dumpsys SurfaceFlinger --latency '$layer'" >> "$latency_file" 2>&1 || true
   done < "$layers_after"
