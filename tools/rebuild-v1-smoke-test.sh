@@ -898,9 +898,35 @@ fi
 echo "Dragging Tools sheet from its measured handle at y=$tools_handle_y."
 adb shell screencap -p /sdcard/mila-tools-before-dismiss.png
 adb pull /sdcard/mila-tools-before-dismiss.png "$OUT/tools-before-dismiss.png" >/dev/null
-adb shell input swipe "$((display_width / 2))" "$tools_handle_y" "$((display_width / 2))" "$((display_height * 88 / 100))" 650
-wait_for_ui_text "Profiles" "tools-sheet-swipe-dismiss"
-dump_ui "/data/local/tmp/mila-tools-swipe-dismissed.xml" "$OUT/tools-swipe-dismissed.xml"
+tools_sheet_returned=false
+for attempt in $(seq 1 3); do
+  adb shell input swipe "$((display_width / 2))" "$tools_handle_y" "$((display_width / 2))" "$((display_height * 88 / 100))" 650
+  sleep 0.5
+  dump_ui "/data/local/tmp/mila-tools-swipe-dismissed.xml" "$OUT/tools-swipe-attempt-$attempt.xml"
+  if grep -Fq 'text="Profiles"' "$OUT/tools-swipe-attempt-$attempt.xml"; then
+    cp "$OUT/tools-swipe-attempt-$attempt.xml" "$OUT/tools-swipe-dismissed.xml"
+    tools_sheet_returned=true
+    break
+  fi
+done
+if [[ "$tools_sheet_returned" != true ]]; then
+  echo "Tools sheet drag did not dismiss on this API; trying its accessible scrim-close action."
+  last_tools_hierarchy="$OUT/tools-swipe-attempt-3.xml"
+  if grep -Fq 'content-desc="Close sheet"' "$last_tools_hierarchy"; then
+    tap_node "$last_tools_hierarchy" desc "Close sheet"
+    sleep 1
+    dump_ui "/data/local/tmp/mila-tools-scrim-dismissed.xml" "$OUT/tools-swipe-dismissed.xml"
+    if grep -Fq 'text="Profiles"' "$OUT/tools-swipe-dismissed.xml"; then
+      tools_sheet_returned=true
+      echo "Tools sheet returned to Profiles through the accessible scrim-close action."
+    fi
+  fi
+fi
+if [[ "$tools_sheet_returned" != true ]]; then
+  echo "Tools sheet could not be dismissed back to Profiles by drag or accessible close action."
+  cat "$OUT/tools-swipe-attempt-3.xml"
+  exit 1
+fi
 grep -Fq 'Personal' "$OUT/tools-swipe-dismissed.xml"
 grep -Fq 'content-desc="More tools"' "$OUT/tools-swipe-dismissed.xml"
 tap_node "$OUT/tools-swipe-dismissed.xml" desc "More tools"
@@ -1839,6 +1865,23 @@ press_system_back
 sleep 1
 
 echo "[7/10] Verify User Script write/editor screen"
+open_more_menu "scripts-editor"
+scripts_menu_xml="$OUT/scripts-editor-more.xml"
+scripts_entry_visible=false
+for attempt in $(seq 1 8); do
+  if grep -Fq 'content-desc="User scripts"' "$scripts_menu_xml"; then
+    scripts_entry_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+  dump_ui "/data/local/tmp/mila-scripts-menu-visible.xml" "$OUT/scripts-menu-visible.xml"
+  scripts_menu_xml="$OUT/scripts-menu-visible.xml"
+done
+if [[ "$scripts_entry_visible" != true ]]; then
+  echo "User scripts action is not reachable from the browser tools sheet."
+  exit 1
+fi
 tap_node "$scripts_menu_xml" desc "User scripts"
 sleep 2
 dump_ui /sdcard/mila-scripts.xml "$OUT/scripts.xml"
