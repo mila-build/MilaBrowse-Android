@@ -100,19 +100,18 @@ jobs:
           find audit-output/apktool/smali -type f -name '*.smali' | wc -l \
             > audit-output/SMALI_FILE_COUNT.txt
 
-      - name: Search the decompiled app for browser, IME and delayed layout hooks
+      - name: Search the decompiled app for browser and navigation hooks
         shell: bash
         run: |
           set -euo pipefail
           SEARCH_ROOT="audit-output/jadx/sources"
           {
-            echo "# Decompiled WebView / IME / navigation symbol search"
+            echo "# Decompiled WebView / navigation symbol search"
             echo
             for pattern in \
               "visualViewport" \
               "innerHeight" \
               "safeDrawing" \
-              "imePadding" \
               "SOFT_INPUT_ADJUST_RESIZE" \
               "setSoftInputMode" \
               "onApplyWindowInsets" \
@@ -236,7 +235,7 @@ jobs:
           find candidate-audit/jadx/sources -type f -name '*.java' | wc -l > candidate-audit/JADX_SOURCE_COUNT.txt
           find candidate-audit/apktool/smali -type f -name '*.smali' | wc -l > candidate-audit/SMALI_FILE_COUNT.txt
 
-      - name: Inspect candidate browser, IME, popup and isolation call paths
+      - name: Inspect candidate browser, popup and isolation call paths
         shell: bash
         run: |
           set -euo pipefail
@@ -244,7 +243,7 @@ jobs:
           {
             echo "# v0.49.0 candidate binary symbol inspection"
             echo
-            for pattern in               "MilaBrowseInsets"               "imePadding"               "visualViewport"               "innerHeight"               "onPermissionRequestCanceled"               "onCreateWindow"               "onCloseWindow"               "WebViewTransport"               "setOnApplyWindowInsetsListener"               "downloadPrivateFile"               "mila-private-downloads"               "isCurrentPermissionRequestResult"               "restoreToolbarDefaults"; do
+            for pattern in               "MilaBrowseInsets"               "visualViewport"               "innerHeight"               "onPermissionRequestCanceled"               "onCreateWindow"               "onCloseWindow"               "WebViewTransport"               "downloadPrivateFile"               "mila-private-downloads"               "isCurrentPermissionRequestResult"               "restoreToolbarDefaults"; do
               echo "## $pattern"
               grep -RIn --include='*.java' -- "$pattern" "$ROOT" || true
               echo
