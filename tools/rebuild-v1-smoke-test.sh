@@ -1995,8 +1995,22 @@ adb shell screencap -p /sdcard/mila-popup-target.png
 adb pull /sdcard/mila-popup-target.png "$OUT/popup-target.png" >/dev/null
 assert_not_black_screen "$OUT/popup-target.png" "Authentication popup"
 dump_ui /sdcard/mila-popup-target.xml "$OUT/popup-target.xml"
-tap_node "$OUT/popup-target.xml" text "Close popup"
-sleep 3
+# Close the user-gesture popup through the browser's native tab grid. WebView's
+# accessibility tree does not reliably expose page buttons on every provider.
+open_tabs_from_toolbar "popup-close"
+popup_tabs="$OUT/popup-close-tabs.xml"
+popup_tab_count="$(grep -o 'content-desc="Close tab"' "$popup_tabs" | wc -l)"
+if (( popup_tab_count < 2 )); then
+  echo "The authentication popup was not present as a separate tab in its opener's profile."
+  exit 1
+fi
+tap_node "$popup_tabs" desc "Close tab"
+sleep 1
+dump_ui /sdcard/mila-popup-close-confirm.xml "$OUT/popup-close-confirm.xml"
+tap_node "$OUT/popup-close-confirm.xml" text "Close tab"
+sleep 2
+press_system_back
+sleep 1
 dump_ui /sdcard/mila-popup-return.xml "$OUT/popup-return.xml"
 adb shell screencap -p /sdcard/mila-popup-return.png
 adb pull /sdcard/mila-popup-return.png "$OUT/popup-return.png" >/dev/null
