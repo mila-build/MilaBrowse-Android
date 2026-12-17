@@ -6,13 +6,14 @@
   <title>Keyboard editor fixture</title>
   <style>
     * { box-sizing: border-box; }
-    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; font: 16px/1.5 system-ui, sans-serif; background: #f7f8fa; color: #202124; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow-x: hidden; overflow-y: auto; font: 16px/1.5 system-ui, sans-serif; background: #f7f8fa; color: #202124; }
     body { display: flex; align-items: center; justify-content: center; padding: 16px; }
     main { width: 100%; max-width: 720px; }
     .panel { width: 100%; min-height: 268px; padding: 14px; border: 1px solid #d6dbe3; border-radius: 18px; background: #fff; box-shadow: 0 4px 18px #0001; display: flex; flex-direction: column; justify-content: center; }
     #composer { display: block; width: 100%; height: 188px; min-height: 188px; padding: 13px; border: 1px solid #8b98a8; border-radius: 12px; outline: none; background: #fff; color: #202124; font: inherit; line-height: 1.5; resize: none; }
     #composer:focus { border: 2px solid #4285f4; }
     #status { min-height: 20px; margin-top: 6px; color: #176b38; font-size: 13px; }
+    #layout-status { min-height: 18px; color: #176b38; font-size: 12px; }
     #ready { min-height: 18px; font-size: 12px; }
     #probe { color: #64748b; font-size: 10px; }
   </style>
@@ -23,6 +24,7 @@
       <textarea id="composer" aria-label="Message composer" aria-multiline="true"
                 rows="5" placeholder="Type a message"></textarea>
       <div id="status" aria-live="polite"></div>
+      <div id="layout-status" aria-live="polite"></div>
       <div id="ready" aria-live="polite"></div>
       <div id="probe">Visual viewport and input-focus test</div>
     </section>
@@ -31,6 +33,7 @@
     (() => {
       const composer = document.getElementById("composer");
       const status = document.getElementById("status");
+      const layoutStatus = document.getElementById("layout-status");
       const ready = document.getElementById("ready");
       const probe = document.getElementById("probe");
 
@@ -83,14 +86,9 @@
           " editor=" + Math.round(rect.top) + ":" + Math.round(rect.bottom) +
           " focus=" + (document.activeElement === composer);
         if (document.activeElement === composer && !inputAccepted) {
-          if (keyboardObserved && closedViewportHeight === null &&
-              initialViewportHeight - viewportHeight() > 80) {
-            mark(layoutViewportShrankDuringIme
-              ? "COMPOSER_LAYOUT_VIEWPORT_SHRANK"
-              : "COMPOSER_LAYOUT_VIEWPORT_STABLE");
-          } else {
-            mark(visible ? "COMPOSER_IN_VIEWPORT" : "COMPOSER_OUT_OF_VIEWPORT");
-          }
+          // Keep visibility and viewport ownership as independent status markers.
+          // The smoke test needs to verify both, not have one overwrite the other.
+          mark(visible ? "COMPOSER_IN_VIEWPORT" : "COMPOSER_OUT_OF_VIEWPORT");
         }
       };
 
@@ -106,9 +104,9 @@
             initialLayoutViewportHeight - layoutViewportHeight() > closeTolerance ||
             initialDocumentViewportHeight - documentViewportHeight() > closeTolerance;
           if (layoutShrank) layoutViewportShrankDuringIme = true;
-          mark(layoutViewportShrankDuringIme
+          layoutStatus.textContent = layoutViewportShrankDuringIme
             ? "COMPOSER_LAYOUT_VIEWPORT_SHRANK"
-            : "COMPOSER_LAYOUT_VIEWPORT_STABLE");
+            : "COMPOSER_LAYOUT_VIEWPORT_STABLE";
         }
 
         if (keyboardObserved && closedViewportHeight === null) {
@@ -170,6 +168,10 @@
       });
 
       composer.addEventListener("focus", () => {
+        // Let a page scroll its focused editor above a docked keyboard. This
+        // exercises the browser's visible-document behavior instead of masking
+        // it with an unscrollable fixture body.
+        composer.scrollIntoView({ block: "center", behavior: "instant" });
         window.setTimeout(checkVisibility, 120);
         window.setTimeout(checkVisibility, 450);
         window.setTimeout(checkVisibility, 900);
