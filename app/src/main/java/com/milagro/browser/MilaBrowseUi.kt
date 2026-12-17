@@ -1442,8 +1442,7 @@ private fun HistoryScreen(controller: BrowserController) {
                         }
                     }
                 },
-                placeholder = { Text("Search title or address") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
+                placeholder = { Text("Search title or address") }
             )
             Spacer(Modifier.height(10.dp))
             if (visibleHistory.isEmpty()) {
