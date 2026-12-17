@@ -4,7 +4,7 @@ set -euo pipefail
 APK_PATH="${1:?Pass app-debug.apk}"
 # Covers in-app Google navigation and private browsing on the signed-release candidate.
 OUT="rebuild-evidence"
-IME_LATENCY_ACCEPTANCE_FAILED=false
+KEYBOARD_RESPONSE_FAILED=false
 mkdir -p "$OUT"
 
 finish() {
@@ -219,6 +219,95 @@ wait_for_keyboard_visible() {
   printf '%s\n' "$state" > "$OUT/input-method-state.txt"
   echo "The Android IME did not report a visible keyboard within 8 seconds."
   return 1
+}
+
+capture_keyboard_response() {
+  local label="$1" x="$2" y="$3"
+  local frames_remote="/sdcard/mila-keyboard-${label}-frames"
+  local frame_pid_remote="/sdcard/mila-keyboard-${label}-frames.pid"
+  local frames_local="$OUT/keyboard-${label}-frames"
+  local baseline="$OUT/keyboard-${label}-before.png"
+  local tap_uptime frame_pid finished=false
+
+  # Capture a real PNG for each sample on-device, with uptime timestamps
+  # immediately before and after screencap. This avoids the hosted emulator's
+  # screenrecord encoder, which can remain alive without ever opening its MP4.
+  adb shell screencap -p "/sdcard/mila-keyboard-${label}-before.png"
+  adb pull "/sdcard/mila-keyboard-${label}-before.png" "$baseline" >/dev/null
+  adb shell dumpsys SurfaceFlinger --list > "$OUT/surface-layers-${label}-before.txt" 2>&1 || true
+  adb shell dumpsys window windows > "$OUT/input-method-windows-${label}-before.txt" 2>&1 || true
+
+  adb shell "rm -rf '$frames_remote' '$frame_pid_remote'; mkdir -p '$frames_remote'; (i=0; while [ \$i -lt 100 ]; do num=\$(printf '%04d' \$i); set -- \$(cat /proc/uptime); before=\$1; screencap -p '$frames_remote'/frame-\$num.png >/dev/null 2>&1; set -- \$(cat /proc/uptime); after=\$1; echo \"\$i \$before \$after\" >> '$frames_remote'/timestamps.tsv; i=\$((i+1)); done) >/dev/null 2>&1 < /dev/null & echo \$! > '$frame_pid_remote'" >/dev/null
+
+  # Wait for two real frames before sending the tap; starting the shell loop
+  # alone does not prove that a screenshot has actually reached disk.
+  local ready=false
+  for attempt in $(seq 1 120); do
+    if adb shell test -s "$frames_remote/frame-0001.png" >/dev/null 2>&1; then
+      ready=true
+      break
+    fi
+    sleep 0.05
+  done
+  if [[ "$ready" != true ]]; then
+    echo "$label: on-device screencap sampler did not produce its first frames."
+    adb shell "ps -A | grep -E '[s]creencap|mila-keyboard-${label}-frames' || true" \
+      > "$OUT/keyboard-${label}-frame-sampler-startup-failure.txt" 2>&1 || true
+    KEYBOARD_RESPONSE_FAILED=true
+    # Preserve the functional path even when visual capture cannot start.
+    adb shell input tap "$x" "$y"
+    wait_for_keyboard_visible 6500 || true
+    return 0
+  fi
+
+  tap_uptime="$(adb shell "set -- \$(cat /proc/uptime); tap=\$1; log -t MilaKeyboardCapture TAP_UPTIME=\$tap; input tap '$x' '$y'; echo \$tap" | tr -d '\r' | tail -n 1)"
+  if [[ ! "$tap_uptime" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+    echo "$label: could not record monotonic tap timestamp."
+    KEYBOARD_RESPONSE_FAILED=true
+    adb shell input tap "$x" "$y"
+    wait_for_keyboard_visible 6500 || true
+    return 0
+  fi
+
+  echo "$label: waiting for Android's IME window while real-frame capture continues."
+  if ! wait_for_keyboard_visible 6500; then
+    echo "$label: IME visibility flag was not reported; the rendered-frame detector remains authoritative."
+  fi
+  adb shell dumpsys SurfaceFlinger --list > "$OUT/surface-layers-${label}-after.txt" 2>&1 || true
+  adb shell dumpsys window windows > "$OUT/input-method-windows-${label}-after.txt" 2>&1 || true
+
+  frame_pid="$(adb shell cat "$frame_pid_remote" 2>/dev/null | tr -d '\r' || true)"
+  if [[ "$frame_pid" =~ ^[0-9]+$ ]]; then
+    for attempt in $(seq 1 180); do
+      if ! adb shell kill -0 "$frame_pid" >/dev/null 2>&1; then
+        finished=true
+        break
+      fi
+      sleep 0.1
+    done
+    if [[ "$finished" != true ]]; then
+      echo "$label: stopping the frame sampler after its bounded capture window."
+      adb shell "kill -9 '$frame_pid' >/dev/null 2>&1 || true" >/dev/null 2>&1 || true
+    fi
+  fi
+
+  rm -rf "$frames_local"
+  if ! adb pull "$frames_remote" "$frames_local" >/dev/null 2>&1 ||
+     [[ ! -s "$frames_local/timestamps.tsv" ]]; then
+    echo "$label: timestamped screencap frames could not be pulled."
+    KEYBOARD_RESPONSE_FAILED=true
+    return 0
+  fi
+  echo "$tap_uptime" > "$OUT/keyboard-${label}-timestamps.txt"
+  if ! python3 tools/measure-keyboard-response-frames.py \
+      --frames-dir "$frames_local" \
+      --timestamps "$frames_local/timestamps.tsv" \
+      --baseline "$baseline" \
+      --tap-uptime "$tap_uptime" \
+      --label "$label" \
+      --max-ms 100; then
+    KEYBOARD_RESPONSE_FAILED=true
+  fi
 }
 
 read_mila_ime_latency_ms() {
@@ -938,19 +1027,10 @@ wait_for_ui_text "Search or enter address" "home-after-browser-tools"
 echo "[4/10] Verify keyboard, search submission and persisted page navigation"
 center="$(find_center "$OUT/home.xml" text "Search or enter address")"
 read -r sx sy <<< "$center"
-adb logcat -c
-adb shell input tap "$sx" "$sy"
-wait_for_keyboard_visible 6500
-# Preserve the first fully visible keyboard frame as screenshot evidence.
+capture_keyboard_response "new-tab-search" "$sx" "$sy"
+# Preserve the first visible keyboard frame as a separate screenshot artifact.
 adb shell screencap -p /sdcard/mila-keyboard-new-tab-visible.png
 adb pull /sdcard/mila-keyboard-new-tab-visible.png "$OUT/keyboard-new-tab-visible.png" >/dev/null
-new_tab_ime_ms="$(read_mila_ime_latency_ms "NEW_TAB_SEARCH" "$OUT/keyboard-new-tab-ime-metric.txt" || true)"
-if [[ "$new_tab_ime_ms" =~ ^[0-9]+$ ]]; then
-  assert_ime_latency_under_100ms "New Tab search" "$new_tab_ime_ms"
-else
-  echo "New Tab search keyboard latency was not recorded."
-  IME_LATENCY_ACCEPTANCE_FAILED=true
-fi
 search_url='http://127.0.0.1:8765/search-target.html'
 # The clean API 29 emulator's bundled Gboard performs a one-time language-model
 # unpack on its first activation. Its log showed a 2.5s InputConnection event
@@ -1169,40 +1249,19 @@ wait_for_ui_text "Mila Browser Render Check" "activity-restored-after-second-rot
 wait_for_saved_url "spa-route-from-replacestate" "activity-restored-after-second-rotation-url"
 adb shell settings put system accelerometer_rotation 1
 
-# Measure both address-editor activations from the Compose IME inset itself.
-# The host ADB keyboard check remains a watchdog and is not the latency metric.
+# Measure the cold and warm address-editor first visible keyboard frames.
 dump_ui "/sdcard/mila-search-toolbar-ready.xml" "$OUT/search-toolbar-ready.xml"
-adb logcat -c
-tap_node "$OUT/search-toolbar-ready.xml" desc "Address bar"
-{
-  echo "First address-editor keyboard activation:"
-  wait_for_keyboard_visible 6500
-} 2>&1 | tee "$OUT/keyboard-address-editor-init.txt"
+center="$(find_center "$OUT/search-toolbar-ready.xml" desc "Address bar")"
+read -r address_x address_y <<< "$center"
+capture_keyboard_response "address-cold" "$address_x" "$address_y"
 adb shell screencap -p /sdcard/mila-keyboard-address-cold-visible.png
 adb pull /sdcard/mila-keyboard-address-cold-visible.png "$OUT/keyboard-address-cold-visible.png" >/dev/null
-address_cold_ime_ms="$(read_mila_ime_latency_ms "ADDRESS_EDITOR" "$OUT/keyboard-address-cold-ime-metric.txt" || true)"
-if [[ "$address_cold_ime_ms" =~ ^[0-9]+$ ]]; then
-  assert_ime_latency_under_100ms "First address editor" "$address_cold_ime_ms"
-else
-  echo "First address-editor keyboard latency was not recorded."
-  IME_LATENCY_ACCEPTANCE_FAILED=true
-fi
 press_system_back
 sleep 1
 dump_ui "/sdcard/mila-search-toolbar-warm.xml" "$OUT/search-toolbar-warm.xml"
-adb logcat -c
-tap_node "$OUT/search-toolbar-warm.xml" desc "Address bar"
-{
-  echo "Warm address-editor keyboard activation:"
-  wait_for_keyboard_visible 5000
-} 2>&1 | tee "$OUT/keyboard-address-editor-warm.txt"
-address_warm_ime_ms="$(read_mila_ime_latency_ms "ADDRESS_EDITOR" "$OUT/keyboard-address-warm-ime-metric.txt" || true)"
-if [[ "$address_warm_ime_ms" =~ ^[0-9]+$ ]]; then
-  assert_ime_latency_under_100ms "Warm address editor" "$address_warm_ime_ms"
-else
-  echo "Warm address-editor keyboard latency was not recorded."
-  IME_LATENCY_ACCEPTANCE_FAILED=true
-fi
+center="$(find_center "$OUT/search-toolbar-warm.xml" desc "Address bar")"
+read -r address_x address_y <<< "$center"
+capture_keyboard_response "address-warm" "$address_x" "$address_y"
 press_system_back
 sleep 1
 
@@ -1239,8 +1298,7 @@ else
   exit 1
 fi
 read -r composer_x composer_y <<< "$composer_center"
-adb shell input tap "$composer_x" "$composer_y"
-wait_for_keyboard_visible 6500
+capture_keyboard_response "web-composer" "$composer_x" "$composer_y"
 wait_for_ui_text "COMPOSER_IN_VIEWPORT" "web-composer-visible"
 type_text_in_chunks 'mila-composer-accepted'
 wait_for_ui_text "COMPOSER_TEXT_ACCEPTED" "web-composer-input"
@@ -2142,23 +2200,14 @@ fi
   echo "- Closing the IME restored the WebView visual viewport to its original height: passed"
   echo "- The WebView visual viewport and page surface remained stable for five minutes after IME dismissal; no delayed stale keyboard-sized layout: passed"
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
-  COLD_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-init.txt" 2>/dev/null | tail -n 1)"
-  WARM_ADDRESS_KEYBOARD_MS="$(sed -n 's/.*Software keyboard shown in \([0-9][0-9]*\)ms.*/\1/p' "$OUT/keyboard-address-editor-warm.txt" 2>/dev/null | tail -n 1)"
-  if [[ "$COLD_ADDRESS_KEYBOARD_MS" =~ ^[0-9]+$ ]]; then
-    echo "- First address-editor keyboard activation (system IME visible): ${COLD_ADDRESS_KEYBOARD_MS}ms"
-  else
-    echo "- First address-editor keyboard activation (system IME visible): not recorded"
-    IME_LATENCY_ACCEPTANCE_FAILED=true
-  fi
-  if [[ "$WARM_ADDRESS_KEYBOARD_MS" =~ ^[0-9]+$ ]]; then
-    echo "- Warm keyboard re-open on the same address editor (system IME visible): ${WARM_ADDRESS_KEYBOARD_MS}ms"
-  else
-    echo "- Warm keyboard re-open on the same address editor (system IME visible): not recorded"
-    IME_LATENCY_ACCEPTANCE_FAILED=true
-  fi
-  echo "- App-side New Tab focus-to-IME-inset: ${new_tab_ime_ms:-not recorded}ms (required 1-100ms)"
-  echo "- App-side first address-editor focus-to-IME-inset: ${address_cold_ime_ms:-not recorded}ms (required 1-100ms)"
-  echo "- App-side warm address-editor focus-to-IME-inset: ${address_warm_ime_ms:-not recorded}ms (required 1-100ms)"
+  for label in new-tab-search address-cold address-warm web-composer; do
+    metric_file="$OUT/keyboard-${label}-frame-metric.txt"
+    if [[ -s "$metric_file" ]]; then
+      echo "- ${label} rendered keyboard frame: $(tr '\n' ' ' < "$metric_file")"
+    else
+      echo "- ${label} rendered keyboard frame: no measurement recorded"
+    fi
+  done
   echo "- Tab counter opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
   echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
   echo "- Customizations contains appearance, palettes, toolbar and browser-layout controls: passed"
@@ -2201,16 +2250,16 @@ fi
     echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Customizations, popup and userscript."
   fi
   echo "- Fatal exception in Mila Browse logcat: none"
-  if [[ "$IME_LATENCY_ACCEPTANCE_FAILED" == true ]]; then
-    echo "- Keyboard focus-to-IME-inset target of 1-100ms: NOT MET; see measured values above."
+  if [[ "$KEYBOARD_RESPONSE_FAILED" == true ]]; then
+    echo "- First rendered keyboard toolbar frame target of 1-100ms: NOT MET; see real-frame analysis files."
   else
-    echo "- Keyboard focus-to-IME-inset target of 1-100ms: passed on all three measured activations."
+    echo "- First rendered keyboard toolbar frame target of 1-100ms: passed for all four captured inputs."
   fi
   echo
   echo "Scope: emulator acceptance checks. Real-account Google/ChatGPT OAuth, long-duration performance, physical-device keyboard latency, permission prompts and provider-specific download behavior still require supported-device verification."
 } > "$OUT/EMULATOR_TEST_REPORT.md"
 
-if [[ "$IME_LATENCY_ACCEPTANCE_FAILED" == true ]]; then
-  echo "Browser functional checks completed, but one or more app-side keyboard metrics missed the 1-100ms requirement."
+if [[ "$KEYBOARD_RESPONSE_FAILED" == true ]]; then
+  echo "Browser functional checks completed, but one or more rendered keyboard frames missed the 1-100ms requirement or could not be measured."
   exit 1
 fi
