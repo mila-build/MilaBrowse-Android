@@ -2040,6 +2040,9 @@ private fun SettingChoice(
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
                 DropdownMenuItem(
+                    modifier = Modifier.semantics(mergeDescendants = true) {
+                        contentDescription = "$title option $option"
+                    },
                     text = { Text(option) },
                     leadingIcon = if (option == current) {
                         { Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
