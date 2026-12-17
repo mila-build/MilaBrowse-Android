@@ -29,17 +29,26 @@ for attempt in $(seq 1 "$max_attempts"); do
     exit 0
   fi
 
-  if (( attempt < max_attempts )) &&
-      grep -Fq "Plugin [id:" "$attempt_log" &&
-      grep -Fq "org.jetbrains.kotlin.plugin.compose" "$attempt_log" &&
-      grep -Fq "2.5.0" "$attempt_log" &&
-      grep -Fq "was not found" "$attempt_log"; then
-    echo "Transient Kotlin Compose 2.5.0 plugin marker resolution failure; retrying in 12 seconds." | tee -a "$aggregate_log"
+  retryable_plugin_marker_failure=false
+  if grep -Fq "Plugin [id:" "$attempt_log" && grep -Fq "was not found" "$attempt_log"; then
+    if grep -Fq "org.jetbrains.kotlin.plugin.compose" "$attempt_log" &&
+       grep -Fq "2.5.0" "$attempt_log"; then
+      retryable_plugin_marker_failure=true
+      retryable_plugin_name="Kotlin Compose 2.5.0"
+    elif grep -Fq "com.android.application" "$attempt_log" &&
+         grep -Fq "9.5.0" "$attempt_log"; then
+      retryable_plugin_marker_failure=true
+      retryable_plugin_name="Android Gradle Plugin 9.5.0"
+    fi
+  fi
+
+  if (( attempt < max_attempts )) && [[ "$retryable_plugin_marker_failure" == true ]]; then
+    echo "Transient ${retryable_plugin_name} plugin marker resolution failure; retrying in 12 seconds." | tee -a "$aggregate_log"
     sleep 12
     continue
   fi
 
-  echo "Gradle failed with exit code ${gradle_status}; this was not the retryable Kotlin Compose plugin marker failure." | tee -a "$aggregate_log"
+  echo "Gradle failed with exit code ${gradle_status}; this was not a recognized transient plugin marker failure." | tee -a "$aggregate_log"
   exit "$gradle_status"
 done
 
