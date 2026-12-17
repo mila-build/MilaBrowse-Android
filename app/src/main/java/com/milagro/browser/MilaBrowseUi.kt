@@ -485,8 +485,8 @@ private fun AddressToolbar(controller: BrowserController) {
             ?: "Search or type URL"
     }
     val context = LocalContext.current
-    // Keep a native EditText attached to the toolbar so the platform InputConnection
-    // exists before the tap, without waiting for a conditional Compose text field.
+    // Keep a native EditText attached to the toolbar so its platform input
+    // connection can be created directly on first focus, without Compose text bridging.
     val addressTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val addressHintColor = MilaMuted.toArgb()
     val addressInput = remember(tab.id) {
