@@ -2110,7 +2110,28 @@ if ! grep -Fq 'http://127.0.0.1:8765' "$OUT/history-management.xml"; then
   echo "History did not list the fixture pages visited by this profile."
   exit 1
 fi
-tap_node "$OUT/history-management.xml" text "Clear"
+history_remove_count() {
+  python3 - "$1" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+print(sum(1 for node in root.iter("node") if node.attrib.get("content-desc") == "Remove"))
+PY
+}
+remove_before="$(history_remove_count "$OUT/history-management.xml")"
+if (( remove_before < 1 )); then
+  echo "History entries did not expose individual Remove actions."
+  exit 1
+fi
+tap_node "$OUT/history-management.xml" desc "Remove"
+sleep 1
+dump_ui "/data/local/tmp/mila-history-after-single-remove.xml" "$OUT/history-after-single-remove.xml"
+remove_after="$(history_remove_count "$OUT/history-after-single-remove.xml")"
+if (( remove_after != remove_before - 1 )); then
+  echo "Removing one History entry changed the wrong number of visible rows: before=$remove_before after=$remove_after"
+  exit 1
+fi
+tap_node "$OUT/history-after-single-remove.xml" text "Clear"
 wait_for_ui_text "Clear this profile's history?" "history-clear-confirmation"
 dump_ui "/data/local/tmp/mila-history-clear-confirmation.xml" "$OUT/history-clear-confirmation.xml"
 tap_node "$OUT/history-clear-confirmation.xml" text "Clear history"
