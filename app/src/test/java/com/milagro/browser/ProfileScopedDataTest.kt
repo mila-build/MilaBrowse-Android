@@ -59,6 +59,20 @@ class ProfileScopedDataTest {
     }
 
     @Test
+    fun historySearchMatchesTitlesAndUrlsCaseInsensitively() {
+        val history = listOf(
+            MilaHistoryItem("h1", "personal", "Android Documentation", "https://developer.android.com", 1L),
+            MilaHistoryItem("h2", "personal", "Compose guide", "https://example.test/compose", 2L),
+            MilaHistoryItem("h3", "personal", "Shopping", "https://shop.example.test", 3L)
+        )
+
+        assertEquals(listOf("h1"), filterHistoryItems(history, "ANDROID").map { it.id })
+        assertEquals(listOf("h2"), filterHistoryItems(history, "EXAMPLE.TEST/COMPOSE").map { it.id })
+        assertEquals(listOf("h1", "h2", "h3"), filterHistoryItems(history, "  ").map { it.id })
+        assertEquals(emptyList<MilaHistoryItem>(), filterHistoryItems(history, "missing").map { it })
+    }
+
+    @Test
     fun scriptsStayProfileScopedUnlessExplicitlyGlobal() {
         val scripts = listOf(
             MilaUserScript("s1", "personal", "Personal", "https://personal.example/*", "1"),
