@@ -2125,38 +2125,41 @@ wait_for_saved_url "storage-check.html" "owner-storage-check"
 wait_for_ui_text "PERSONAL_STORAGE_INTACT" "owner-storage-after-private"
 fi
 
-# Exercise the new History management UI on the active profile. The emulator has
-# already visited several fixture pages, so clearing should produce the empty
-# state without changing bookmarks, downloads or any other profile's data.
+# Add a unique, newest History entry so its deletion can be verified even
+# when LazyColumn keeps the same number of visible rows after removing an item.
 echo "Verify profile-scoped History deletion and clear confirmation"
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/history-delete-fixture.html' >/dev/null
+wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "history-delete-fixture"
+sleep 2
 open_more_menu "history-management"
 ensure_menu_item_reachable "$OUT/history-management-more.xml" "History" "/sdcard/mila-history-management-menu-scroll.xml"
 tap_node "$OUT/history-management-more.xml" desc "History"
 wait_for_ui_text "Recent pages from this profile" "history-management-screen"
 dump_ui "/data/local/tmp/mila-history-management.xml" "$OUT/history-management.xml"
-if ! grep -Fq 'http://127.0.0.1:8765' "$OUT/history-management.xml"; then
-  echo "History did not list the fixture pages visited by this profile."
+if ! grep -Fq 'history-delete-fixture.html' "$OUT/history-management.xml"; then
+  echo "History did not record the unique deletion fixture page."
   exit 1
 fi
-history_remove_count() {
-  python3 - "$1" <<'PY'
-import sys
-import xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-print(sum(1 for node in root.iter("node") if node.attrib.get("content-desc") == "Remove"))
-PY
-}
-remove_before="$(history_remove_count "$OUT/history-management.xml")"
-if (( remove_before < 1 )); then
+if ! grep -Fq 'content-desc="Remove"' "$OUT/history-management.xml"; then
   echo "History entries did not expose individual Remove actions."
   exit 1
 fi
+# recordHistory inserts the latest visit at index zero, so the first Remove
+# action belongs to the unique fixture page that was just opened.
 tap_node "$OUT/history-management.xml" desc "Remove"
-sleep 1
-dump_ui "/data/local/tmp/mila-history-after-single-remove.xml" "$OUT/history-after-single-remove.xml"
-remove_after="$(history_remove_count "$OUT/history-after-single-remove.xml")"
-if (( remove_after != remove_before - 1 )); then
-  echo "Removing one History entry changed the wrong number of visible rows: before=$remove_before after=$remove_after"
+for attempt in $(seq 1 12); do
+  dump_ui "/data/local/tmp/mila-history-after-single-remove.xml" "$OUT/history-after-single-remove.xml"
+  if ! grep -Fq 'history-delete-fixture.html' "$OUT/history-after-single-remove.xml"; then
+    break
+  fi
+  sleep 1
+done
+if grep -Fq 'history-delete-fixture.html' "$OUT/history-after-single-remove.xml"; then
+  echo "Removing the unique History entry did not remove that specific page."
+  exit 1
+fi
+if ! grep -Fq 'http://127.0.0.1:8765' "$OUT/history-after-single-remove.xml"; then
+  echo "Removing one entry unexpectedly removed the rest of this profile's history."
   exit 1
 fi
 tap_node "$OUT/history-after-single-remove.xml" text "Clear"
