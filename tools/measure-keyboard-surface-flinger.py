@@ -28,10 +28,9 @@ def read_latency_sections(path: str) -> dict[str, list[int]]:
             values = line.split()
             if len(values) < 3 or not all(re.fullmatch(r"-?\d+", v) for v in values[:3]):
                 continue
-            # SurfaceFlinger --latency columns: frame-start, preceding-vsync,
-            # and the timestamp immediately after submission to hardware.
-            # Use column 3 as the first presentation timestamp.
-            actual_present_ns = int(values[2])
+            # FrameTracker::dump columns: desired-present, actual-present, frame-ready.
+            # actualPresentTime is the timestamp at which the frame became visible.
+            actual_present_ns = int(values[1])
             if 0 < actual_present_ns < (1 << 63) - 1:
                 sections[current].append(actual_present_ns)
     return sections
