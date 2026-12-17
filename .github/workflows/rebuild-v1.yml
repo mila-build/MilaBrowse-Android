@@ -2,7 +2,7 @@ name: Mila Browse clean source rebuild and emulator tests
 
 on:
   pull_request:
-    branches: [main, rebuild/dec-2026-browser-foundation]
+    branches: [main, rebuild/dec-2026-browser-foundation, release/v0.49.0]
     paths:
       - "app/**"
       - "settings.gradle.kts"
@@ -125,7 +125,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
         api: [31, 36]
     steps:
