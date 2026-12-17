@@ -512,6 +512,7 @@ private fun AddressToolbar(controller: BrowserController) {
             editingAddress = false
             addressInput.clearFocus()
             focusManager.clearFocus()
+            controller.prepareActivePageForInputAfterBrowserEditor()
         }
     )
     val submitAddress = {
@@ -520,11 +521,13 @@ private fun AddressToolbar(controller: BrowserController) {
         editingAddress = false
         addressInput.clearFocus()
         focusManager.clearFocus()
+        controller.prepareActivePageForInputAfterBrowserEditor()
     }
     BackHandler(enabled = editingAddress) {
         editingAddress = false
         addressInput.clearFocus()
         focusManager.clearFocus()
+        controller.prepareActivePageForInputAfterBrowserEditor()
     }
 
     val compactToolbar = controller.activeToolbarDensity == "Compact"
