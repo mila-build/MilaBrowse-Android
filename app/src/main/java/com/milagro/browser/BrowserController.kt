@@ -63,146 +63,12 @@ private const val MAX_WEBVIEW_STATE_PER_TAB_BYTES = 32 * 1024
 private const val MAX_SAVED_WEBVIEW_STATE_BYTES = 384 * 1024
 private const val MAX_SAVED_WEBVIEW_TABS = 12
 
-/**
- * Keep the selected WebView in the native focus chain before its first pointer
- * event is delivered to Chromium. HTML editors can then request their Android
- * InputConnection without waiting for the WebView itself to become focused.
- *
- * This does not create or display a second editor/keyboard: Chromium still owns
- * the page editor and Android's installed IME remains the only keyboard.
- */
-private class MilaBrowserWebView(
-    context: Context,
-    private val traceTabId: String
-) : WebView(context) {
-    private val traceEnabled =
-        (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-
-    private var lastTouchDownUptimeMs = 0L
-
-    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
-        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
-            // MotionEvent.eventTime and SurfaceFlinger's actual-present timestamps use
-            // the Android uptime/monotonic clock. Record the event as received by the
-            // app, rather than the earlier ADB shell command start.
-            lastTouchDownUptimeMs = event.eventTime
-            if (isFocusable && isFocusableInTouchMode && !hasFocus()) {
-                val accepted = requestFocus()
-                trace(
-                    "WEBVIEW_TOUCH_DOWN_FOCUS tab=$traceTabId accepted=$accepted " +
-                        "touchEventUptimeMs=$lastTouchDownUptimeMs " +
-                        "windowFocus=${hasWindowFocus()} attached=${isAttachedToWindow}"
-                )
-            } else {
-                trace(
-                    "WEBVIEW_TOUCH_DOWN tab=$traceTabId hasFocus=${hasFocus()} " +
-                        "touchEventUptimeMs=$lastTouchDownUptimeMs " +
-                        "windowFocus=${hasWindowFocus()}"
-                )
-            }
-        }
-        return super.dispatchTouchEvent(event)
-    }
-
-    override fun onFocusChanged(
-        gainFocus: Boolean,
-        direction: Int,
-        previouslyFocusedRect: android.graphics.Rect?
-    ) {
-        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
-        trace(
-            "WEBVIEW_VIEW_FOCUS tab=$traceTabId gained=$gainFocus " +
-                "sinceTouchMs=${if (lastTouchDownUptimeMs == 0L) -1L else android.os.SystemClock.uptimeMillis() - lastTouchDownUptimeMs}"
-        )
-    }
-
-    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
-        super.onWindowFocusChanged(hasWindowFocus)
-        trace("WEBVIEW_WINDOW_FOCUS tab=$traceTabId focused=$hasWindowFocus")
-    }
-
-    /**
-     * Give the active page's native WebView view focus while the document is idle,
-     * before a user taps a web editor. Do not steal focus from Mila's address or
-     * New Tab editors, and do not disturb an HTML element that already has focus.
-     */
-    fun prepareForPageInput(nativeBrowserEditorFocused: Boolean): Boolean {
-        if (!isAttachedToWindow || !isShown || !isFocusable || !isFocusableInTouchMode) {
-            trace(
-                "WEBVIEW_PAGE_INPUT_NOT_PREPARED tab=$traceTabId attached=$isAttachedToWindow " +
-                    "shown=$isShown focusable=$isFocusable touchFocusable=$isFocusableInTouchMode"
-            )
-            return false
-        }
-        if (nativeBrowserEditorFocused) {
-            trace("WEBVIEW_PAGE_INPUT_FOCUS_SKIPPED tab=$traceTabId reason=native-editor")
-            return false
-        }
-        if (onCheckIsTextEditor()) {
-            trace("WEBVIEW_PAGE_INPUT_FOCUS_SKIPPED tab=$traceTabId reason=page-editor-already-focused")
-            return false
-        }
-        if (hasFocus()) {
-            trace("WEBVIEW_PAGE_INPUT_READY tab=$traceTabId alreadyFocused=true")
-            return true
-        }
-        val accepted = requestFocus()
-        trace(
-            "WEBVIEW_PAGE_INPUT_READY tab=$traceTabId alreadyFocused=false accepted=$accepted " +
-                "windowFocus=${hasWindowFocus()}"
-        )
-        return accepted
-    }
-
-    override fun onCheckIsTextEditor(): Boolean {
-        val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
-        val isTextEditor = super.onCheckIsTextEditor()
-        val elapsedMs = (android.os.SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000.0
-        trace(
-            "WEBVIEW_TEXT_EDITOR_CHECK tab=$traceTabId editor=$isTextEditor " +
-                "checkMs=${"%.3f".format(java.util.Locale.US, elapsedMs)} " +
-                "sinceTouchMs=${if (lastTouchDownUptimeMs == 0L) -1L else android.os.SystemClock.uptimeMillis() - lastTouchDownUptimeMs} " +
-                "touchEventUptimeMs=$lastTouchDownUptimeMs"
-        )
-        return isTextEditor
-    }
-
-    override fun onCreateInputConnection(
-        outAttrs: android.view.inputmethod.EditorInfo
-    ): android.view.inputmethod.InputConnection? {
-        val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
-        trace(
-            "WEBVIEW_INPUT_CONNECTION_BEGIN tab=$traceTabId " +
-                "viewFocus=${hasFocus()} windowFocus=${hasWindowFocus()} " +
-                "imeOptions=${outAttrs.imeOptions} inputType=${outAttrs.inputType}"
-        )
-        val connection = super.onCreateInputConnection(outAttrs)
-        val elapsedMs = (android.os.SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000.0
-        trace(
-            "WEBVIEW_INPUT_CONNECTION_READY tab=$traceTabId present=${connection != null} " +
-                "createMs=${"%.3f".format(java.util.Locale.US, elapsedMs)} " +
-                "sinceTouchMs=${if (lastTouchDownUptimeMs == 0L) -1L else android.os.SystemClock.uptimeMillis() - lastTouchDownUptimeMs}"
-        )
-        return connection
-    }
-
-    private fun trace(message: String) {
-        if (traceEnabled) Log.d("MilaBrowseIme", message)
-    }
-}
-
 class BrowserController(
     val activity: ComponentActivity,
     val privateMode: Boolean = false,
     private val privateScriptsJson: String? = null,
     private val openFilePicker: (Intent) -> Unit = {}
 ) {
-    // M139+ WebView adjusts the web page's visual viewport for the IME without
-    // forcing Compose to shorten the browser root or the WebView's layout viewport.
-    val webViewProviderVersionName: String? = WebView.getCurrentWebViewPackage()?.versionName
-    val webViewSupportsImeVisualViewport: Boolean =
-        supportsNativeWebViewImeVisualViewport(webViewProviderVersionName)
-
     private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
     // Regular profiles share Android DownloadManager. Private Mode never enqueues
     // into this system queue; it has an in-memory session queue and private cache.
@@ -347,13 +213,6 @@ class BrowserController(
         get() = activeTab?.let { webViews[it.id] }
 
     init {
-        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-            Log.i(
-                "MilaBrowseIme",
-                "WebView provider=${webViewProviderVersionName ?: "unknown"}; " +
-                    "native visual-viewport IME=${webViewSupportsImeVisualViewport}"
-            )
-        }
         profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         if (privateMode) {
             // Presentation preferences are shared with regular browsing; only website
@@ -968,10 +827,8 @@ class BrowserController(
         }
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
         screen = MilaScreen.BROWSER
-        // Do not construct a WebView from the keyboard callback. If this tab already
-        // owns a WebView, schedule the load against its attached UI surface. Otherwise
-        // BrowserScreen's AndroidView factory will create it and onWebViewAttached()
-        // will dispatch the URL stored on the tab.
+        // If this tab already owns a WebView, schedule the navigation on its attached surface.
+        // Otherwise BrowserScreen creates it and onWebViewAttached() dispatches the saved URL.
         webViews[tab.id]?.let { view -> loadUrlWhenAttached(tab.id, view, target) }
     }
 
@@ -1053,8 +910,7 @@ class BrowserController(
 
     /**
      * Called by BrowserScreen after AndroidView creates this tab's WebView.
-     * WebView construction is deliberately separate from the search/keyboard
-     * callback; the initial URL is delivered only once the view is attached.
+     * WebView construction is deliberately separate from navigation; the initial URL is delivered only once the view is attached.
      */
     fun onWebViewAttached(tabId: String, view: WebView) {
         val loadCurrentTab = {
@@ -1252,7 +1108,7 @@ class BrowserController(
     fun obtainWebView(tabId: String): WebView {
         webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
-        var view: WebView = MilaBrowserWebView(activity, tabId)
+        var view: WebView = WebView(activity)
         if (privateMode && !privateCacheClearedForSession) {
             // The private process has its own data directory. Clear any cached
             // resources from a prior session before the first page can navigate.
@@ -1280,7 +1136,7 @@ class BrowserController(
                         throw IllegalStateException("The selected profile's isolated WebView store could not be opened", error)
                     }
                     // A failed named-profile selection must never reuse the destroyed view.
-                    view = MilaBrowserWebView(activity, tabId)
+                    view = WebView(activity)
                 }
             } else if (tab.profileId != "personal" &&
                 profiles.none { it.id == tab.profileId && it.isDefault }
@@ -1398,16 +1254,6 @@ class BrowserController(
                         override fun onComplete(requestId: Long) {
                             if (webViews[tabId] !== view) return
                             view.invalidate()
-                            if (
-                                activeTabId == tabId &&
-                                screen == MilaScreen.BROWSER &&
-                                sheet == MilaSheet.NONE
-                            ) {
-                                val focusedNativeView = activity.window.decorView.findFocus()
-                                val nativeBrowserEditorFocused =
-                                    focusedNativeView is android.widget.EditText && focusedNativeView !== view
-                                (view as? MilaBrowserWebView)?.prepareForPageInput(nativeBrowserEditorFocused)
-                            }
                             if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                                 val provider = WebView.getCurrentWebViewPackage()
                                 Log.d(
@@ -1574,7 +1420,7 @@ class BrowserController(
         webViews[tabId] = view
         // Initial URL delivery is owned exclusively by onWebViewAttached().
         // Keeping navigation out of construction prevents duplicate loads and keeps
-        // WebView creation separate from the keyboard/search event path.
+        // WebView creation separate from the navigation event path.
         // Ordinary tab switches keep this same instance and its live page state.
         pendingRestoredWebViewStates.remove(tabId)?.let { savedState ->
             try {
@@ -1604,31 +1450,6 @@ class BrowserController(
             }
         }
         return view
-    }
-
-    /**
-     * Restore the selected page's native view focus after a Mila-owned editor
-     * (the address bar) is dismissed. Run after the focus change has settled so
-     * we never steal focus back from a still-active browser editor.
-     */
-    fun prepareActivePageForInputAfterBrowserEditor() {
-        if (screen != MilaScreen.BROWSER || sheet != MilaSheet.NONE) return
-        val tabId = activeTabId
-        val page = webViews[tabId] as? MilaBrowserWebView ?: return
-        activity.window.decorView.post {
-            if (
-                screen != MilaScreen.BROWSER ||
-                sheet != MilaSheet.NONE ||
-                activeTabId != tabId ||
-                webViews[tabId] !== page
-            ) {
-                return@post
-            }
-            val focusedView = activity.window.decorView.findFocus()
-            val nativeEditorFocused =
-                focusedView is android.widget.EditText && focusedView !== page
-            page.prepareForPageInput(nativeEditorFocused)
-        }
     }
 
     fun setWebSurfaceColor(color: Int) {
