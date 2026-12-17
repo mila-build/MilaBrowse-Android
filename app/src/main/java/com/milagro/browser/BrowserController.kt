@@ -82,16 +82,21 @@ private class MilaBrowserWebView(
 
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
-            lastTouchDownUptimeMs = android.os.SystemClock.uptimeMillis()
+            // MotionEvent.eventTime and SurfaceFlinger's actual-present timestamps use
+            // the Android uptime/monotonic clock. Record the event as received by the
+            // app, rather than the earlier ADB shell command start.
+            lastTouchDownUptimeMs = event.eventTime
             if (isFocusable && isFocusableInTouchMode && !hasFocus()) {
                 val accepted = requestFocus()
                 trace(
                     "WEBVIEW_TOUCH_DOWN_FOCUS tab=$traceTabId accepted=$accepted " +
+                        "touchEventUptimeMs=$lastTouchDownUptimeMs " +
                         "windowFocus=${hasWindowFocus()} attached=${isAttachedToWindow}"
                 )
             } else {
                 trace(
                     "WEBVIEW_TOUCH_DOWN tab=$traceTabId hasFocus=${hasFocus()} " +
+                        "touchEventUptimeMs=$lastTouchDownUptimeMs " +
                         "windowFocus=${hasWindowFocus()}"
                 )
             }
@@ -114,6 +119,19 @@ private class MilaBrowserWebView(
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
         trace("WEBVIEW_WINDOW_FOCUS tab=$traceTabId focused=$hasWindowFocus")
+    }
+
+    override fun onCheckIsTextEditor(): Boolean {
+        val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
+        val isTextEditor = super.onCheckIsTextEditor()
+        val elapsedMs = (android.os.SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000.0
+        trace(
+            "WEBVIEW_TEXT_EDITOR_CHECK tab=$traceTabId editor=$isTextEditor " +
+                "checkMs=${"%.3f".format(java.util.Locale.US, elapsedMs)} " +
+                "sinceTouchMs=${if (lastTouchDownUptimeMs == 0L) -1L else android.os.SystemClock.uptimeMillis() - lastTouchDownUptimeMs} " +
+                "touchEventUptimeMs=$lastTouchDownUptimeMs"
+        )
+        return isTextEditor
     }
 
     override fun onCreateInputConnection(
