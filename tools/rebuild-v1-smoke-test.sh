@@ -1951,7 +1951,16 @@ dump_ui /sdcard/mila-popup-target.xml "$OUT/popup-target.xml"
 tap_node "$OUT/popup-target.xml" text "Close popup"
 sleep 3
 dump_ui /sdcard/mila-popup-return.xml "$OUT/popup-return.xml"
-grep -q 'Open authentication popup' "$OUT/popup-return.xml"
+# The resumed opener WebView may expose its heading but omit the anchor node
+# from UiAutomator's accessibility tree after a popup-window transition.
+# Verify the opener's rendered page identity and persisted origin tab instead
+# of depending on that child link being enumerated by accessibility.
+grep -Fq 'Popup window test' "$OUT/popup-return.xml" || {
+  echo "Closing the authentication popup did not restore the Popup window test opener."
+  cat "$OUT/popup-return.xml"
+  exit 1
+}
+wait_for_saved_url "popup-launch.html" "popup-return"
 
 # window.open() called from a timer has no user gesture. It must still open
 # as a visible profile-scoped tab while the Pop-up windows setting is enabled.
