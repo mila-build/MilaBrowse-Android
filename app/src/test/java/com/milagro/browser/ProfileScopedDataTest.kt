@@ -44,6 +44,21 @@ class ProfileScopedDataTest {
     }
 
     @Test
+    fun historyRemovalAndClearOnlyAffectTheSelectedProfile() {
+        val history = listOf(
+            MilaHistoryItem("h1", "personal", "Personal one", "https://one.example", 1L),
+            MilaHistoryItem("h2", "work", "Work page", "https://work.example", 2L),
+            MilaHistoryItem("h3", "personal", "Personal two", "https://two.example", 3L)
+        )
+
+        val withoutOneVisit = withoutHistoryEntryForProfile(history, "h1", "personal")
+        assertEquals(listOf("h2", "h3"), withoutOneVisit.map { it.id })
+        assertEquals(listOf("h1"), withoutHistoryForProfile(history, "work").map { it.id })
+        assertEquals(emptyList<MilaHistoryItem>(), withoutHistoryForProfile(history, "personal"))
+        assertEquals(history, historyForProfile(history, "personal") + historyForProfile(history, "work").sortedBy { it.visitedAt })
+    }
+
+    @Test
     fun scriptsStayProfileScopedUnlessExplicitlyGlobal() {
         val scripts = listOf(
             MilaUserScript("s1", "personal", "Personal", "https://personal.example/*", "1"),
