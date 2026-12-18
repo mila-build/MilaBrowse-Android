@@ -2,6 +2,8 @@ package com.milagro.browser
 
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -30,6 +32,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.content.FileProvider
 import android.util.Log
 import androidx.activity.ComponentActivity
+import com.milagro.browser.browser.PrivateBrowserActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -145,6 +148,7 @@ class BrowserController(
     var profileIsolationAvailable by mutableStateOf(true)
         private set
     var findText by mutableStateOf("")
+    var pageContextMenu by mutableStateOf<MilaPageContextMenu?>(null)
     var scriptEditorId by mutableStateOf<String?>(null)
     var isScriptEditorOpen by mutableStateOf(false)
     var pendingCloseTabId by mutableStateOf<String?>(null)
@@ -208,6 +212,7 @@ class BrowserController(
             screen != MilaScreen.BROWSER ||
             isScriptEditorOpen ||
             privateMode ||
+            popupOpenerTabIds.containsKey(activeTabId) ||
             activeTab?.canGoBack == true
 
     val currentWebView: WebView?
@@ -646,6 +651,10 @@ class BrowserController(
 
     fun closeTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (pageContextMenu?.tabId == tabId) {
+            pageContextMenu = null
+            if (sheet == MilaSheet.PAGE_CONTEXT_MENU) sheet = MilaSheet.NONE
+        }
         val popupOpenerId = popupOpenerTabIds.remove(tabId)
         popupOpenerTabIds.entries.removeAll { it.value == tabId }
         tabCreationGate.reset()
@@ -699,6 +708,110 @@ class BrowserController(
         tabs.clear()
         tabs.addAll(reordered)
         persistTabs()
+    }
+
+    private fun createRelatedTab(openerTabId: String, url: String, background: Boolean): String? {
+        val opener = tabs.firstOrNull { it.id == openerTabId } ?: return null
+        if (!isHttpOrHttpsUrl(url)) return null
+        val newId = UUID.randomUUID().toString()
+        val tab = BrowserTab(
+            id = newId,
+            profileId = opener.profileId,
+            webProfileName = opener.webProfileName,
+            url = url,
+            title = fallbackPageTitle(url),
+            isPrivate = privateMode,
+            isPopup = background
+        )
+        tabs.add(0, tab)
+        popupOpenerTabIds[newId] = openerTabId
+        if (!background) {
+            activeTabId = newId
+            activeProfileId = opener.profileId
+            activeTabIdsByProfile[opener.profileId] = newId
+            screen = MilaScreen.BROWSER
+        }
+        if (!privateMode) persistTabs()
+        return newId
+    }
+
+    fun dismissPageContextMenu() {
+        pageContextMenu = null
+        if (sheet == MilaSheet.PAGE_CONTEXT_MENU) sheet = MilaSheet.NONE
+    }
+
+    private fun contextMenuTarget(): Pair<MilaPageContextMenu, String>? {
+        val data = pageContextMenu ?: return null
+        val owner = tabs.firstOrNull { it.id == data.tabId } ?: return null
+        val url = data.linkUrl ?: data.imageUrl ?: data.videoUrl ?: return null
+        return data to url
+    }
+
+    fun openContextInCurrentTab() {
+        val target = contextMenuTarget() ?: return
+        dismissPageContextMenu()
+        selectTab(target.first.tabId)
+        navigate(target.second)
+    }
+
+    fun openContextInNewTab(background: Boolean = false) {
+        val target = contextMenuTarget() ?: return
+        dismissPageContextMenu()
+        createRelatedTab(target.first.tabId, target.second, background)
+    }
+
+    fun openContextInPrivate() {
+        val target = contextMenuTarget() ?: return
+        dismissPageContextMenu()
+        try {
+            activity.startActivity(
+                Intent(activity, PrivateBrowserActivity::class.java)
+                    .putExtra("start_url", target.second)
+            )
+        } catch (_: Throwable) {
+            toastText = "Private tab couldn't be opened"
+        }
+    }
+
+    fun copyContextTextOrLink(copyText: Boolean = false) {
+        val target = contextMenuTarget() ?: return
+        val text = if (copyText) target.first.linkLabel?.takeIf { it.isNotBlank() } ?: target.second else target.second
+        runCatching {
+            val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText(if (copyText) "Page text" else "Link", text))
+            toastText = if (copyText) "Text copied" else "Link copied"
+        }.onFailure { toastText = "Couldn't copy this item" }
+        dismissPageContextMenu()
+    }
+
+    fun shareContextLink() {
+        val target = contextMenuTarget() ?: return
+        dismissPageContextMenu()
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, target.second)
+            }
+            activity.startActivity(Intent.createChooser(intent, "Share link"))
+        }.onFailure { toastText = "Couldn't share this link" }
+    }
+
+    fun downloadContextResource(kind: String) {
+        val data = pageContextMenu ?: return
+        val owner = tabs.firstOrNull { it.id == data.tabId } ?: return
+        val url = when (kind) {
+            "Video" -> data.videoUrl
+            "Image" -> data.imageUrl
+            else -> data.linkUrl ?: data.imageUrl ?: data.videoUrl
+        }?.takeIf { isHttpOrHttpsUrl(it) } ?: return
+        val mime = when (kind) {
+            "Video" -> "video/*"
+            "Image" -> "image/*"
+            else -> null
+        }
+        val userAgent = webViews[owner.id]?.settings?.userAgentString
+        dismissPageContextMenu()
+        startDownload(owner.id, url, userAgent, null, mime)
     }
 
     fun switchProfile(profileId: String) {
@@ -935,6 +1048,7 @@ class BrowserController(
 
     fun handleBack(): Boolean {
         when (sheet) {
+            MilaSheet.PAGE_CONTEXT_MENU -> { dismissPageContextMenu(); return true }
             MilaSheet.SITE_PERMISSION -> { denySitePermission(); return true }
             MilaSheet.CLOSE_TAB -> { cancelCloseTab(); return true }
             MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU -> {
@@ -959,12 +1073,17 @@ class BrowserController(
             }
             MilaScreen.BROWSER -> Unit
         }
+        if (goBack()) return true
+        val openerId = popupOpenerTabIds[activeTabId]
+        if (openerId != null) {
+            closeTab(activeTabId)
+            return true
+        }
         if (privateMode) {
-            if (goBack()) return true
             exitPrivateMode()
             return true
         }
-        return goBack()
+        return false
     }
 
     /**
@@ -1304,7 +1423,20 @@ class BrowserController(
                 if (!request.isForMainFrame) return false
                 // Keep all web pages in the active Mila WebView profile. This preserves
                 // that profile's cookies and storage without spoofing browser identity.
-                if (isHttpOrHttpsUrl(uri.toString())) return false
+                if (isHttpOrHttpsUrl(uri.toString())) {
+                    if (shouldOpenHttpLinkInNewTab(
+                            currentUrl = view.url,
+                            destinationUrl = uri.toString(),
+                            hasUserGesture = request.hasGesture(),
+                            isRedirect = request.isRedirect,
+                            method = request.method
+                        )
+                    ) {
+                        createRelatedTab(tabId, uri.toString(), background = false)
+                        return true
+                    }
+                    return false
+                }
                 if (scheme in setOf("mailto", "tel", "sms", "geo", "market")) {
                     try { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                     catch (_: ActivityNotFoundException) { toastText = "No app can open this link" }
@@ -1526,6 +1658,56 @@ class BrowserController(
         })
         view.setFindListener { _, numberOfMatches, done ->
             if (done) toastText = "$numberOfMatches matches"
+        }
+        var lastLongPressX = 0f
+        var lastLongPressY = 0f
+        view.setOnTouchListener { _, event ->
+            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN ||
+                event.actionMasked == android.view.MotionEvent.ACTION_MOVE
+            ) {
+                lastLongPressX = event.x
+                lastLongPressY = event.y
+            }
+            false
+        }
+        view.setOnLongClickListener {
+            val safeScale = view.scale.takeIf { it > 0f } ?: 1f
+            val cssX = (lastLongPressX / safeScale).coerceAtLeast(0f)
+            val cssY = (lastLongPressY / safeScale).coerceAtLeast(0f)
+            val probe = """
+                (function(){
+                  const e = document.elementFromPoint($cssX, $cssY);
+                  const a = e && (e.closest ? e.closest('a[href]') : null);
+                  const img = e && (e.closest ? e.closest('img') : null);
+                  const video = e && (e.closest ? e.closest('video') : null);
+                  return JSON.stringify({
+                    link: a ? a.href : (e && e.href ? e.href : null),
+                    image: img ? (img.currentSrc || img.src) : null,
+                    video: video ? (video.currentSrc || video.src || video.poster) : null,
+                    label: a ? (a.innerText || a.getAttribute('aria-label') || '') :
+                      (e ? (e.innerText || e.getAttribute('aria-label') || e.alt || '') : '')
+                  });
+                })();
+            """.trimIndent()
+            view.evaluateJavascript(probe) { encoded ->
+                if (webViews[tabId] !== view || activeTabId != tabId) return@evaluateJavascript
+                runCatching {
+                    val jsonText = org.json.JSONTokener(encoded ?: "null").nextValue() as? String
+                    val json = JSONObject(jsonText ?: "{}")
+                    val data = MilaPageContextMenu(
+                        tabId = tabId,
+                        linkUrl = json.optString("link").takeUnless { it.isBlank() || it == "null" },
+                        imageUrl = json.optString("image").takeUnless { it.isBlank() || it == "null" },
+                        videoUrl = json.optString("video").takeUnless { it.isBlank() || it == "null" },
+                        linkLabel = json.optString("label").takeUnless { it.isBlank() || it == "null" }
+                    )
+                    if (data.hasLink || data.hasImage || data.hasVideo) {
+                        pageContextMenu = data
+                        sheet = MilaSheet.PAGE_CONTEXT_MENU
+                    }
+                }
+            }
+            true
         }
         // Publish the configured WebView before restoreState can trigger provider
         // callbacks. Tab callbacks and the attach-time restore gate resolve ownership
