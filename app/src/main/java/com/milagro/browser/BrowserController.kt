@@ -2884,12 +2884,15 @@ class BrowserController(
         } else null
         val cameraUri = pendingCameraCaptureUri
         val cameraFile = pendingCameraCaptureFile
-        val result = when {
-            !successful -> null
-            !selectedUris.isNullOrEmpty() -> selectedUris
-            cameraUri != null && cameraFile?.isFile == true && cameraFile.length() > 0L -> arrayOf(cameraUri)
-            else -> null
+        val verifiedCameraUri = cameraUri.takeIf {
+            cameraFile?.isFile == true && cameraFile.length() > 0L
         }
+        val result = resolveFileChooserUris(
+            ownerTabAlive = ownerIsAlive,
+            successful = resultCode == android.app.Activity.RESULT_OK,
+            selectedUris = selectedUris?.toList(),
+            cameraUri = verifiedCameraUri
+        )?.toTypedArray()
         clearPendingCameraCapture(deleteFile = result == null)
         runCatching { callback.onReceiveValue(result) }
     }
