@@ -680,6 +680,7 @@ switch_profile_from_toolbar() {
 
 open_private_mode_from_personal() {
   open_more_menu "personal-tools-private"
+  ensure_menu_item_reachable "$OUT/personal-tools-private-more.xml" "Private browsing" "/sdcard/mila-personal-tools-private-scroll.xml"
   tap_node "$OUT/personal-tools-private-more.xml" desc "Private browsing"
   sleep 5
   local private_top
