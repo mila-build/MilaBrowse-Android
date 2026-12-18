@@ -304,9 +304,9 @@ PY
 
 assert_toolbar_safe_area() {
   local xml="$1" density
-  density="$(adb shell wm density | awk -F': ' '/Physical density/ {print $2; exit}' | tr -d '\\r')"
+  density="$(adb shell wm density | awk -F': ' '/Physical density/ {print $2; exit}' | tr -d '\r')"
   if [[ ! "$density" =~ ^[0-9]+$ ]]; then
-    density="$(adb shell wm density | awk -F': ' '/Override density/ {print $2; exit}' | tr -d '\\r')"
+    density="$(adb shell wm density | awk -F': ' '/Override density/ {print $2; exit}' | tr -d '\r')"
   fi
   [[ "$density" =~ ^[0-9]+$ ]] || density=420
   python3 - "$xml" "$density" <<'PY'
@@ -316,7 +316,7 @@ node = next((n for n in root.iter("node")
              if n.attrib.get("content-desc") == "Browser toolbar"), None)
 if node is None:
     raise SystemExit("The browser toolbar is missing its accessibility bounds marker.")
-bounds = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+bounds = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
 if len(bounds) != 4:
     raise SystemExit("The browser toolbar has no valid screen bounds.")
 density = int(sys.argv[2])
@@ -1265,7 +1265,7 @@ if ! grep -Fq 'Mila Browser Render Check' "$OUT/tabs-first-tabs.xml"; then
 fi
 live_preview_ready=false
 for attempt in $(seq 1 15); do
-  if grep -Fq "content-desc=\\"Preview of $live_tab_state\\"" "$OUT/tabs-first-tabs.xml"; then
+  if grep -Fq "content-desc=\"Preview of $live_tab_state\"" "$OUT/tabs-first-tabs.xml"; then
     live_preview_ready=true
     break
   fi
@@ -1378,7 +1378,7 @@ press_system_back
 sleep 1
 
 echo "Verify Settings opens in place without restarting or reloading the live page"
-browser_pid_before="$(adb shell pidof com.milagro.browser | tr -d '\\r')"
+browser_pid_before="$(adb shell pidof com.milagro.browser | tr -d '\r')"
 open_more_menu "settings-live-navigation"
 settings_live_menu="$OUT/settings-live-navigation-more.xml"
 settings_live_visible=false
@@ -1403,7 +1403,7 @@ tap_node "$OUT/settings-live-open.xml" desc "Back"
 wait_for_ui_text "$live_tab_state" "page-after-settings"
 wait_for_ui_text "TAB_DOCUMENT_LIVE_$live_tab_state" "document-after-settings"
 assert_browser_activity "Browser after Settings"
-browser_pid_after="$(adb shell pidof com.milagro.browser | tr -d '\\r')"
+browser_pid_after="$(adb shell pidof com.milagro.browser | tr -d '\r')"
 if [[ -z "$browser_pid_before" || "$browser_pid_before" != "$browser_pid_after" ]]; then
   echo "Opening Settings restarted the browser process: before=$browser_pid_before after=$browser_pid_after"
   exit 1
