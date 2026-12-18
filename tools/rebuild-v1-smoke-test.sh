@@ -2339,6 +2339,33 @@ tap_node "$OUT/translation-picker.xml" text "Close"
 press_system_back
 wait_for_ui_text "Address bar" "translation-picker-returned"
 
+echo "Verify Recently Closed restores WebView back/forward history"
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/recently-closed-history.html' >/dev/null
+wait_for_saved_url "recently-closed-history.html" "recent-closed-base-page"
+wait_for_ui_text "RECENT_CLOSED_BASE_MARKER" "recent-closed-base-marker"
+dump_ui "/data/local/tmp/mila-recent-closed-base.xml" "$OUT/recent-closed-base.xml"
+tap_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
+wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "recent-closed-follow-up"
+tap_node "$OUT/title-toolbar.xml" desc "Tabs"
+wait_for_ui_text "Profiles" "recent-closed-tabs-sheet"
+dump_ui "/data/local/tmp/mila-recent-closed-tabs.xml" "$OUT/recent-closed-tabs.xml"
+tap_node "$OUT/recent-closed-tabs.xml" desc "Close tab"
+wait_for_ui_text "Closed" "recently-closed-filter"
+dump_ui "/data/local/tmp/mila-recently-closed-filter.xml" "$OUT/recently-closed-filter.xml"
+tap_node "$OUT/recently-closed-filter.xml" text "Closed"
+wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "recently-closed-item"
+dump_ui "/data/local/tmp/mila-recently-closed-item.xml" "$OUT/recently-closed-item.xml"
+tap_node "$OUT/recently-closed-item.xml" text "MILA_HISTORY_DELETE_FIXTURE"
+wait_for_ui_text "Address bar" "recently-closed-restored-browser"
+wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "recently-closed-restored-page"
+open_more_menu "recently-closed-back-menu"
+if ! grep -Fq 'text="Back"' "$OUT/recently-closed-back-menu-more.xml"; then
+  echo "Reopened tab did not expose its restored Back action."
+  exit 1
+fi
+tap_node "$OUT/recently-closed-back-menu-more.xml" text "Back"
+wait_for_ui_text "RECENT_CLOSED_BASE_MARKER" "recently-closed-back-restored"
+
 echo "[11/11] Check crash log and save report"
 timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat.txt"
 if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser'; then
