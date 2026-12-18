@@ -838,8 +838,11 @@ private fun TabPreviewCard(
                             bitmap!!,
                             contentDescription = "Preview of ${tab.title}",
                             modifier = Modifier.fillMaxSize(),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            alignment = Alignment.TopCenter
+                            // Preserve the whole WebView viewport. Cropping a portrait
+                            // page into this wide two-column card hides its lower and side
+                            // content, making the tab preview look incomplete.
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            alignment = Alignment.Center
                         )
                     } else if (tab.url == "about:blank") {
                         // A newly opened tab gets a recognizable Mila start-page
