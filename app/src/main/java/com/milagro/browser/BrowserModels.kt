@@ -341,11 +341,11 @@ internal fun localOmniboxSuggestions(
     if (needle.length < 2 || limit <= 0) return emptyList()
     data class Candidate(val suggestion: MilaOmniboxSuggestion, val score: Int, val recency: Long)
     val candidates = buildList {
-        history.forEach { item ->
+        history.forEachIndexed { index, item ->
             if (item.title.contains(needle, true) || item.url.contains(needle, true)) {
                 val score = (if (item.title.startsWith(needle, true)) 100 else 0) +
                     (if (item.url.startsWith(needle, true)) 80 else 0) + 20
-                add(Candidate(MilaOmniboxSuggestion(item.title, item.url, "History"), score, item.visitedAt))
+                add(Candidate(MilaOmniboxSuggestion(item.title, item.url, "History"), score, -index.toLong()))
             }
         }
         bookmarks.forEach { item ->
