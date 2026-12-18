@@ -2633,18 +2633,29 @@ class BrowserController(
         toastText = "Folder ready"
     }
 
-    fun importBookmarkHtml(content: String) {
+    fun importBookmarkHtml(content: String, targetProfileId: String = activeProfileId) {
         if (privateMode) return
-        val imported = parseBookmarkHtml(content, activeProfileId)
-        if (imported.isEmpty()) {
-            toastText = "No valid web bookmarks found"
+        if (profiles.none { it.id == targetProfileId }) {
+            toastText = "The selected bookmark profile no longer exists"
             return
         }
-        val existingUrls = bookmarks.filter { it.profileId == activeProfileId }.map { it.url }.toSet()
-        val unique = imported.filterNot { it.url in existingUrls }
-        bookmarks.addAll(0, unique)
-        persistBookmarks()
-        toastText = "${unique.size} bookmarks imported"
+        val imported = parseBookmarkHtml(content, targetProfileId)
+        if (imported.isEmpty()) {
+            toastText = "No valid web bookmarks found; saved bookmarks were left unchanged"
+            return
+        }
+        val existing = bookmarks.filter { it.profileId == targetProfileId }
+        val unique = uniqueBookmarksForImport(imported, existing)
+        if (unique.isNotEmpty()) {
+            bookmarks.addAll(0, unique)
+            persistBookmarks()
+        }
+        val skipped = imported.size - unique.size
+        toastText = if (unique.isEmpty()) {
+            "All ${skipped} imported bookmarks were duplicates"
+        } else {
+            "${unique.size} bookmarks imported; ${skipped} duplicates skipped"
+        }
     }
 
     fun shareBookmarkExport() {
