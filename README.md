@@ -2,9 +2,9 @@
 
 **Package:** `com.milagro.browser`  
 **Reference baseline:** signed v0.42.0 APK (version code 44)  
-**Current release candidate:** v0.49.0 (version code 51)  
+**Current release candidate:** v0.50.0 (version code 52)  
 **Default branch:** `main`  
-**Current implementation:** Major browser UI rebuild candidate v0.49.0
+**Current implementation:** Major browser UI rebuild candidate v0.50.0
 
 ## Source status
 
@@ -38,7 +38,7 @@ Key source files:
 
 The clean-source workflow is `.github/workflows/rebuild-v1.yml`. It runs Gradle compilation, Android lint, JVM unit tests, then emulator smoke tests on Android API 31 and 36. It checks rendered screenshots, address/search entry and navigation, the More bottom sheet and Settings entry, tab-grid/document-retention behavior, the anchored profile dropdown, user-gesture and timer-created popups, script execution, profile storage separation when supported, private-session cleanup and crash logs.
 
-**Release validation status (December 17, 2026):** v0.48.0 is already publicly released. v0.49.0 (version code 51) is the next candidate. It must pass Gradle compilation, Android lint, JVM unit tests, independent Android API 31 and API 36 emulator acceptance, APK size/integrity checks, and signing-certificate verification before the protected workflow can publish it.
+**Release validation status (December 18, 2026):** v0.49.0 is already publicly released. v0.50.0 (version code 52) is the next candidate and includes the toolbar, complete tab previews, no-reload in-app navigation and independent toolbar overflow fixes. It must pass Gradle compilation, Android lint, JVM unit tests, independent Android API 31 and API 36 emulator acceptance, APK size/integrity checks, and signing-certificate verification before the protected workflow can publish it.
 
 ## Release and signing
 
@@ -46,7 +46,7 @@ The original production signing key was not recovered from the reference APK and
 
 A new signing identity is not automatically compatible with an installation signed by a different certificate. Back up important app data and confirm the signing certificate of the installed app before attempting an update. Do not claim an in-place update for older installations unless the certificate fingerprints match.
 
-A release-signed v0.49.0 APK will be produced only after the v0.49.0 build, lint, unit tests, API 31/API 36 emulator checks and signing-certificate verification pass.
+A release-signed v0.50.0 APK will be produced only after the v0.50.0 build, lint, unit tests, API 31/API 36 emulator checks and signing-certificate verification pass.
 
 ## Remaining verification priorities
 
