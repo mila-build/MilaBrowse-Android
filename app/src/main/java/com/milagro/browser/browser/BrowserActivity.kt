@@ -268,7 +268,9 @@ class PrivateBrowserActivity : ComponentActivity() {
         val close = Button(this).apply {
             text = "Close private mode"
             setOnClickListener {
-                privateStartupHandler.removeCallbacks(privateStartupTimeout)
+                ++privateStartupGeneration
+                privateStartupTimeout?.let(privateStartupHandler::removeCallbacks)
+                privateStartupTimeout = null
                 finish()
             }
         }
