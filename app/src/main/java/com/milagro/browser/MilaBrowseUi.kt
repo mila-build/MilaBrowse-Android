@@ -874,6 +874,12 @@ private fun TabPreviewCard(
     onClick: () -> Unit,
     onClose: () -> Unit,
     isCurrent: Boolean = false,
+    isPinned: Boolean = false,
+    groupName: String? = null,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onToggleSelection: () -> Unit = {},
+    onTogglePin: () -> Unit = {},
     dragModifier: Modifier = Modifier
 ) {
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, tab.thumbnailPath, showPreview) {
@@ -894,8 +900,11 @@ private fun TabPreviewCard(
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().then(dragModifier).then(
-            if (isCurrent) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp))
-            else Modifier
+            if (isCurrent || isSelected) Modifier.border(
+                2.dp,
+                if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                RoundedCornerShape(20.dp)
+            ) else Modifier
         ),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -993,6 +1002,23 @@ private fun TabPreviewCard(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = if (previewSize == "Compact") 12.sp else 13.sp
                     )
+                    if (selectionMode) {
+                        Checkbox(
+                            checked = isSelected,
+                            onCheckedChange = { onToggleSelection() },
+                            modifier = Modifier.size(32.dp)
+                        )
+                    } else if (isPinned) {
+                        Icon(Icons.Default.Bookmark, contentDescription = "Pinned tab", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                    }
+                    if (groupName != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(groupName, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp), fontSize = 8.sp)
+                        }
+                    }
                     if (isCurrent) {
                         Surface(
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
@@ -1009,10 +1035,14 @@ private fun TabPreviewCard(
                     }
                 }
             }
-            IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)) {
+            IconButton(onClick = if (selectionMode) onToggleSelection else onClose, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)) {
                 Box(Modifier.size(30.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f), CircleShape),
                     contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Close, "Close tab", modifier = Modifier.size(15.dp))
+                    Icon(
+                        if (selectionMode && isSelected) Icons.Default.Check else Icons.Default.Close,
+                        if (selectionMode) "Toggle selected tab" else "Close tab",
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
             }
         }
@@ -2317,8 +2347,23 @@ private fun ToolIconAction(
 @Composable
 private fun ProfilesSheet(controller: BrowserController) {
     var deleteConfirmation by remember { mutableStateOf<BrowserProfile?>(null) }
+    var groupDialogVisible by rememberSaveable { mutableStateOf(false) }
+    var groupNameDraft by rememberSaveable { mutableStateOf("") }
+    var tabSearchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedGroup by rememberSaveable { mutableStateOf("All") }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var showRecentlyClosed by rememberSaveable { mutableStateOf(false) }
+    val selectedTabIds = remember { mutableStateListOf<String>() }
     val activeProfile = controller.activeProfile
     val profileTabs = controller.tabsForCurrentProfile()
+    val recentlyClosed = controller.recentlyClosedForCurrentProfile()
+    val groupNames = profileTabs.mapNotNull { it.groupName }.distinct().sorted()
+    val orderedProfileTabs = orderPinnedTabsFirst(profileTabs, controller.activeProfileId)
+    val visibleTabs = if (showRecentlyClosed) {
+        recentlyClosed.filter { tabSearchQuery.isBlank() || tab.title.contains(tabSearchQuery, true) || tab.url.contains(tabSearchQuery, true) }
+    } else {
+        filterBrowserTabs(orderedProfileTabs, tabSearchQuery, selectedGroup.takeIf { it != "All" })
+    }
     val profileBounds = remember { mutableMapOf<String, Rect>() }
     val tabBounds = remember { mutableMapOf<String, Rect>() }
 
@@ -2420,6 +2465,70 @@ private fun ProfilesSheet(controller: BrowserController) {
             }
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            OutlinedTextField(
+                value = tabSearchQuery,
+                onValueChange = { tabSearchQuery = it },
+                modifier = Modifier.weight(1f).height(48.dp),
+                singleLine = true,
+                placeholder = { Text(if (showRecentlyClosed) "Search closed tabs" else "Search tabs", fontSize = 12.sp) },
+                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(17.dp)) },
+                textStyle = MaterialTheme.typography.bodySmall,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp)
+            )
+            IconButton(
+                onClick = {
+                    selectionMode = !selectionMode
+                    selectedTabIds.clear()
+                    showRecentlyClosed = false
+                },
+                enabled = !controller.privateMode && !showRecentlyClosed
+            ) {
+                Icon(Icons.Default.Checklist, contentDescription = "Select multiple tabs")
+            }
+            TextButton(
+                onClick = {
+                    showRecentlyClosed = !showRecentlyClosed
+                    selectedTabIds.clear()
+                    selectionMode = false
+                    selectedGroup = "All"
+                },
+                enabled = !controller.privateMode
+            ) {
+                Text(if (showRecentlyClosed) "Open" else "Closed", fontSize = 10.sp)
+            }
+        }
+        if (!showRecentlyClosed && groupNames.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                (listOf("All") + groupNames).forEach { group ->
+                    FilterChip(
+                        selected = selectedGroup == group,
+                        onClick = { selectedGroup = group },
+                        label = { Text(group, fontSize = 10.sp) }
+                    )
+                }
+            }
+        }
+        if (selectionMode && selectedTabIds.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("${selectedTabIds.size}", fontSize = 11.sp, color = MilaMuted)
+                TextButton(onClick = { groupDialogVisible = true }) { Text("Group", fontSize = 10.sp) }
+                TextButton(onClick = { controller.bookmarkTabs(selectedTabIds); selectedTabIds.clear() }, enabled = !controller.privateMode) { Text("Save", fontSize = 10.sp) }
+                TextButton(onClick = { controller.shareTabs(selectedTabIds); selectedTabIds.clear() }) { Text("Share", fontSize = 10.sp) }
+                TextButton(onClick = { controller.closeTabs(selectedTabIds); selectedTabIds.clear(); selectionMode = false }) { Text("Close", fontSize = 10.sp) }
+            }
+        }
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxWidth().weight(1f),
@@ -2427,28 +2536,76 @@ private fun ProfilesSheet(controller: BrowserController) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            gridItems(profileTabs, key = { it.id }) { tab ->
+            gridItems(visibleTabs, key = { it.id }) { tab ->
+                val recentlyClosedItem = showRecentlyClosed
                 TabPreviewCard(
                     tab = tab,
-                    showPreview = controller.showTabPreviews,
+                    showPreview = !recentlyClosedItem && controller.showTabPreviews,
                     previewSize = controller.activeTabPreviewSize,
-                    onClick = { controller.selectTab(tab.id) },
-                    onClose = { controller.requestCloseTab(tab.id) },
-                    isCurrent = tab.id == controller.activeTabId,
-                    dragModifier = Modifier.longPressReorderTarget(tab.id, tabBounds) { fromId, toId ->
-                        controller.moveTabWithinProfile(controller.activeProfileId, fromId, toId)
-                    }
+                    onClick = {
+                        if (recentlyClosedItem) {
+                            controller.reopenRecentlyClosedTab(tab.id)
+                            showRecentlyClosed = false
+                        } else if (selectionMode) {
+                            if (tab.id in selectedTabIds) selectedTabIds.remove(tab.id) else selectedTabIds.add(tab.id)
+                        } else {
+                            controller.selectTab(tab.id)
+                        }
+                    },
+                    onClose = {
+                        if (recentlyClosedItem) controller.reopenRecentlyClosedTab(tab.id)
+                        else controller.requestCloseTab(tab.id)
+                    },
+                    isCurrent = !recentlyClosedItem && tab.id == controller.activeTabId,
+                    isPinned = !recentlyClosedItem && tab.isPinned,
+                    groupName = if (recentlyClosedItem) "Closed" else tab.groupName,
+                    selectionMode = selectionMode,
+                    isSelected = tab.id in selectedTabIds,
+                    onToggleSelection = {
+                        if (tab.id in selectedTabIds) selectedTabIds.remove(tab.id) else selectedTabIds.add(tab.id)
+                    },
+                    onTogglePin = { if (!recentlyClosedItem) controller.togglePinTab(tab.id) },
+                    dragModifier = if (recentlyClosedItem) Modifier else
+                        Modifier.longPressReorderTarget(tab.id, tabBounds) { fromId, toId ->
+                            controller.moveTabWithinProfile(controller.activeProfileId, fromId, toId)
+                        }
                 )
             }
-            item(key = "new-tab") {
-                AddTabCard(previewSize = controller.activeTabPreviewSize, onClick = {
-                    controller.sheet = MilaSheet.NONE
-                    controller.createTab(profileId = controller.activeProfileId)
-                })
+            if (!showRecentlyClosed && tabSearchQuery.isBlank() && selectedGroup == "All") {
+                item(key = "new-tab") {
+                    AddTabCard(previewSize = controller.activeTabPreviewSize, onClick = {
+                        controller.sheet = MilaSheet.NONE
+                        controller.createTab(profileId = controller.activeProfileId)
+                    })
+                }
             }
         }
     }
 
+    if (groupDialogVisible) {
+        AlertDialog(
+            onDismissRequest = { groupDialogVisible = false },
+            title = { Text("Create tab group") },
+            text = {
+                OutlinedTextField(
+                    value = groupNameDraft,
+                    onValueChange = { groupNameDraft = it.take(32) },
+                    singleLine = true,
+                    label = { Text("Group name") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    controller.setTabGroup(selectedTabIds, groupNameDraft)
+                    groupDialogVisible = false
+                    groupNameDraft = ""
+                    selectedTabIds.clear()
+                    selectionMode = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { groupDialogVisible = false }) { Text("Cancel") } }
+        )
+    }
     deleteConfirmation?.let { profile ->
         AlertDialog(
             onDismissRequest = { deleteConfirmation = null },
