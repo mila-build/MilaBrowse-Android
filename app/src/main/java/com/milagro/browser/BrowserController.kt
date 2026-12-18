@@ -3139,7 +3139,11 @@ class BrowserController(
             persistOfflinePages()
         }
         if (clearSiteData && !canClearSiteData) {
-            toastText = "History, downloads and saved pages were cleared. Update Android System WebView to clear cookies and site data."
+            toastText = if (clearHistory || clearDownloads || clearOfflinePages) {
+                "Other selected data was cleared; update Android System WebView to clear site data"
+            } else {
+                "Update Android System WebView to clear cookies and site data"
+            }
         } else if (clearSiteData) {
             try {
                 val storage = if (profileIsolationAvailable) {
