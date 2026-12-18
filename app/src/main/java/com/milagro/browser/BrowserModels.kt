@@ -264,8 +264,14 @@ data class MilaSitePermission(
     val updatedAt: Long
 )
 
+data class MilaReaderDocument(
+    val title: String,
+    val url: String,
+    val text: String
+)
+
 enum class MilaScreen {
-    BROWSER, SETTINGS, CUSTOMIZATIONS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS, SITE_PERMISSIONS
+    BROWSER, SETTINGS, CUSTOMIZATIONS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS, SITE_PERMISSIONS, READER
 }
 
 data class MilaPageContextMenu(
