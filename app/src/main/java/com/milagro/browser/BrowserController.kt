@@ -3358,7 +3358,7 @@ class BrowserController(
                 }
 
                 val rangeHeader = connection.getHeaderField("Content-Range")
-                val rangeStart = contentRangeStart(rangeHeader)
+                val rangeStart = contentRangeStart(rangeHeader, offset)
                 if (responseCode == 206 && offset > 0L && rangeStart != offset) {
                     partial.delete()
                     throw IOException("Download server returned an invalid byte range")
