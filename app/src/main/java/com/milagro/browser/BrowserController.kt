@@ -740,28 +740,33 @@ class BrowserController(
         if (sheet == MilaSheet.PAGE_CONTEXT_MENU) sheet = MilaSheet.NONE
     }
 
-    private fun contextMenuTarget(): Pair<MilaPageContextMenu, String>? {
+    private fun contextMenuTarget(kind: String? = null): Pair<MilaPageContextMenu, String>? {
         val data = pageContextMenu ?: return null
-        val owner = tabs.firstOrNull { it.id == data.tabId } ?: return null
-        val url = data.linkUrl ?: data.imageUrl ?: data.videoUrl ?: return null
+        if (tabs.none { it.id == data.tabId }) return null
+        val url = when (kind) {
+            "Link" -> data.linkUrl
+            "Video" -> data.videoUrl
+            "Image" -> data.imageUrl
+            else -> data.linkUrl ?: data.imageUrl ?: data.videoUrl
+        }?.takeIf { it.isNotBlank() } ?: return null
         return data to url
     }
 
-    fun openContextInCurrentTab() {
-        val target = contextMenuTarget() ?: return
+    fun openContextInCurrentTab(kind: String? = null) {
+        val target = contextMenuTarget(kind) ?: return
         dismissPageContextMenu()
         selectTab(target.first.tabId)
         navigate(target.second)
     }
 
-    fun openContextInNewTab(background: Boolean = false) {
-        val target = contextMenuTarget() ?: return
+    fun openContextInNewTab(background: Boolean = false, kind: String? = null) {
+        val target = contextMenuTarget(kind) ?: return
         dismissPageContextMenu()
         createRelatedTab(target.first.tabId, target.second, background)
     }
 
-    fun openContextInPrivate() {
-        val target = contextMenuTarget() ?: return
+    fun openContextInPrivate(kind: String? = null) {
+        val target = contextMenuTarget(kind) ?: return
         dismissPageContextMenu()
         try {
             activity.startActivity(
@@ -773,9 +778,13 @@ class BrowserController(
         }
     }
 
-    fun copyContextTextOrLink(copyText: Boolean = false) {
-        val target = contextMenuTarget() ?: return
-        val text = if (copyText) target.first.linkLabel?.takeIf { it.isNotBlank() } ?: target.second else target.second
+    fun copyContextTextOrLink(copyText: Boolean = false, kind: String? = null) {
+        val target = contextMenuTarget(kind) ?: return
+        val text = if (copyText) {
+            target.first.selectedText?.takeIf { it.isNotBlank() }
+                ?: target.first.linkLabel?.takeIf { it.isNotBlank() }
+                ?: target.second
+        } else target.second
         runCatching {
             val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText(if (copyText) "Page text" else "Link", text))
@@ -784,8 +793,8 @@ class BrowserController(
         dismissPageContextMenu()
     }
 
-    fun shareContextLink() {
-        val target = contextMenuTarget() ?: return
+    fun shareContextLink(kind: String? = null) {
+        val target = contextMenuTarget(kind) ?: return
         dismissPageContextMenu()
         runCatching {
             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -1684,6 +1693,7 @@ class BrowserController(
                     link: a ? a.href : (e && e.href ? e.href : null),
                     image: img ? (img.currentSrc || img.src) : null,
                     video: video ? (video.currentSrc || video.src || video.poster) : null,
+                    selection: window.getSelection ? String(window.getSelection()) : '',
                     label: a ? (a.innerText || a.getAttribute('aria-label') || '') :
                       (e ? (e.innerText || e.getAttribute('aria-label') || e.alt || '') : '')
                   });
@@ -1699,7 +1709,8 @@ class BrowserController(
                         linkUrl = json.optString("link").takeUnless { it.isBlank() || it == "null" },
                         imageUrl = json.optString("image").takeUnless { it.isBlank() || it == "null" },
                         videoUrl = json.optString("video").takeUnless { it.isBlank() || it == "null" },
-                        linkLabel = json.optString("label").takeUnless { it.isBlank() || it == "null" }
+                        linkLabel = json.optString("label").takeUnless { it.isBlank() || it == "null" },
+                        selectedText = json.optString("selection").takeUnless { it.isBlank() || it == "null" }
                     )
                     if (data.hasLink || data.hasImage || data.hasVideo) {
                         pageContextMenu = data
