@@ -104,6 +104,24 @@ internal fun sitePermissionDecisionForProfile(
     it.profileId == profileId && it.origin == origin && it.permission == permission
 }?.allowed
 
+internal fun downloadFileNameFromDisposition(disposition: String?, fallbackName: String?): String? {
+    if (disposition.isNullOrBlank()) return fallbackName?.takeIf { it.isNotBlank() }
+    val encodedName = Regex(
+        """(?i)(?:^|;)\\s*filename\\*\\s*=\\s*UTF-8''([^;]+)"""
+    ).find(disposition)?.groupValues?.getOrNull(1)?.trim()
+    if (!encodedName.isNullOrBlank()) {
+        val decoded = runCatching {
+            java.net.URLDecoder.decode(encodedName.trim('"'), Charsets.UTF_8.name())
+        }.getOrNull()
+        if (!decoded.isNullOrBlank()) return decoded
+    }
+    val quotedName = Regex("""(?i)(?:^|;)\\s*filename\\s*=\\s*"([^"]*)"""")
+        .find(disposition)?.groupValues?.getOrNull(1)?.trim()
+    val bareName = Regex("""(?i)(?:^|;)\\s*filename\\s*=\\s*([^;]+)""")
+        .find(disposition)?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\\'')
+    return (quotedName ?: bareName)?.takeIf { it.isNotBlank() } ?: fallbackName
+}
+
 internal fun safeDownloadFileName(rawName: String?): String {
     val normalizedName = rawName.orEmpty().replace(92.toChar(), '/')
     val leafName = normalizedName.substringAfterLast('/')
