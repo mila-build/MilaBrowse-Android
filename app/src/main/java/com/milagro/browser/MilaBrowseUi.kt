@@ -819,18 +819,23 @@ private fun TabPreviewCard(
             }
         } else null
     }
-    val cardHeight = when (previewSize) { "Spacious" -> 204.dp; "Comfortable" -> 180.dp; else -> 154.dp }
     val imageHeight = when (previewSize) { "Spacious" -> 150.dp; "Comfortable" -> 126.dp; else -> 104.dp }
     val contentPadding = if (previewSize == "Compact") 9.dp else 13.dp
+    // Real page previews retain the full captured viewport ratio. Keeping them
+    // inside the old shallow landscape slot either crops the page or leaves
+    // large empty side bands when ContentScale.Fit is used.
+    val previewContainerModifier = bitmap?.let {
+        Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height.toFloat())
+    } ?: Modifier.fillMaxWidth().height(imageHeight)
     Card(
-        onClick = onClick, modifier = Modifier.fillMaxWidth().height(cardHeight),
+        onClick = onClick, modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Box {
             Column {
-                Box(Modifier.fillMaxWidth().height(imageHeight)
+                Box(previewContainerModifier
                     .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)) {
                     if (bitmap != null) {
@@ -838,9 +843,8 @@ private fun TabPreviewCard(
                             bitmap!!,
                             contentDescription = "Preview of ${tab.title}",
                             modifier = Modifier.fillMaxSize(),
-                            // Preserve the whole WebView viewport. Cropping a portrait
-                            // page into this wide two-column card hides its lower and side
-                            // content, making the tab preview look incomplete.
+                            // The image box matches the captured viewport ratio, so Fit
+                            // displays every pixel without empty bands or cropped content.
                             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                             alignment = Alignment.Center
                         )
