@@ -162,6 +162,7 @@ class BrowserController(
     var searchSuggestionsEnabled by mutableStateOf(true)
     var webCacheEnabled by mutableStateOf(true)
     var motionAnimationsEnabled by mutableStateOf(true)
+    var swipeToRefreshEnabled by mutableStateOf(true)
     var darkMode by mutableStateOf(false)
     var dynamicPalette by mutableStateOf(false)
     var showTabPreviews by mutableStateOf(true)
@@ -2373,6 +2374,7 @@ class BrowserController(
                     val deltaX = kotlin.math.abs(event.x - refreshDownX)
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (
+                        swipeToRefreshEnabled &&
                         tabId == activeTabId &&
                         refreshStartedAtTop &&
                         view.scrollY <= 0 &&
@@ -4136,6 +4138,7 @@ class BrowserController(
         searchSuggestionsEnabled = prefs.getBoolean("searchSuggestionsEnabled", true)
         webCacheEnabled = prefs.getBoolean("webCacheEnabled", true)
         motionAnimationsEnabled = prefs.getBoolean("motionAnimationsEnabled", true)
+        swipeToRefreshEnabled = prefs.getBoolean("swipeToRefreshEnabled", true)
         contentBlockerEnabled = prefs.getBoolean("contentBlockerEnabled", false)
         reducedMotionEnabled = prefs.getBoolean("reducedMotionEnabled", false)
         reduceBlurEnabled = prefs.getBoolean("reduceBlurEnabled", false)
@@ -4398,6 +4401,11 @@ class BrowserController(
         persistSetting("motionAnimationsEnabled", value)
     }
 
+    fun updateSwipeToRefreshEnabled(value: Boolean) {
+        swipeToRefreshEnabled = value
+        persistSetting("swipeToRefreshEnabled", value)
+    }
+
     /** Fetch suggestions only from the explicitly selected provider and only while enabled. */
     suspend fun remoteSearchSuggestions(query: String): List<String> {
         val clean = query.trim()
@@ -4501,6 +4509,18 @@ class BrowserController(
 
     fun restoreToolbarDefaults() {
         toolbarDensity = "Compact"
+        toolbarPosition = "Bottom"
+        addressLabelMode = "Domain"
+        searchSuggestionsEnabled = true
+        webCacheEnabled = true
+        motionAnimationsEnabled = true
+        swipeToRefreshEnabled = true
+        persistSetting("toolbarPosition", toolbarPosition)
+        persistSetting("addressLabelMode", addressLabelMode)
+        persistSetting("searchSuggestionsEnabled", searchSuggestionsEnabled)
+        persistSetting("webCacheEnabled", webCacheEnabled)
+        persistSetting("motionAnimationsEnabled", motionAnimationsEnabled)
+        persistSetting("swipeToRefreshEnabled", swipeToRefreshEnabled)
         toolbarGradientIndex = 0
         toolbarShowBack = true
         toolbarShowPageIcon = true
