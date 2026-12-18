@@ -162,3 +162,12 @@ class BrowserBacklogModelTest {
         assertFalse(desktop.contains("Android"))
         assertFalse(desktop.contains("Mobile"))
     }
+
+    @Test
+    fun contentRangeMustBeginAtRequestedOffset() {
+        assertEquals(4096L, contentRangeStart("bytes 4096-8191/16384"))
+        assertEquals(0L, contentRangeStart("bytes 0-1023/1024"))
+        assertEquals(null, contentRangeStart("bytes */1024"))
+        assertEquals(null, contentRangeStart("bytes 2048-4095/16384"))
+        assertEquals(null, contentRangeStart(null))
+    }
