@@ -60,6 +60,11 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
@@ -1914,9 +1919,17 @@ private fun ProfileMoreToolsContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 rowGroups.forEach { group ->
+                    val groupIcon = when (group) {
+                        "Sites" -> Icons.Default.Web
+                        "Scripts" -> Icons.Default.Code
+                        "Privacy" -> Icons.Default.Security
+                        "Saved" -> Icons.Default.BookmarkBorder
+                        else -> Icons.Default.History
+                    }
                     FilterChip(
                         selected = expandedGroup == group,
                         onClick = { expandedGroup = if (expandedGroup == group) "" else group },
+                        leadingIcon = { Icon(groupIcon, null, modifier = Modifier.size(15.dp)) },
                         label = { Text(group, fontSize = 12.sp) }
                     )
                 }
@@ -2224,9 +2237,9 @@ private fun PageContextMenuSheet(controller: BrowserController) {
             "Link" -> {
                 ContextMenuActionRow(
                     actions = listOf(
-                        ContextMenuAction("Open", Icons.Default.OpenInNew) { controller.openContextInCurrentTab() },
+                        ContextMenuAction("Open", Icons.Default.OpenInBrowser) { controller.openContextInCurrentTab() },
                         ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab() },
-                        ContextMenuAction("Background", Icons.Default.Launch) { controller.openContextInNewTab(background = true) },
+                        ContextMenuAction("Background", Icons.Default.OpenInBrowser) { controller.openContextInNewTab(background = true) },
                         ContextMenuAction("Private", Icons.Default.VisibilityOff) { controller.openContextInPrivate() }
                     )
                 )
