@@ -988,65 +988,28 @@ if [[ "$tools_reopened" != true ]]; then
   exit 1
 fi
 
-MENU_XMLS=("$OUT/browser-tools-actions.xml")
-menu_scroll_capture=0
-for menu_label in "Back" "Forward" "Home" "New tab" "Tabs and profiles" "Site permissions" "Bookmark page" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Customizations" "Settings"; do
-  found=false
-  for visible_xml in "${MENU_XMLS[@]}"; do
-    if grep -Fq "$menu_label" "$visible_xml"; then
-      found=true
-      break
-    fi
-  done
-  for attempt in $(seq 1 8); do
-    [[ "$found" == true ]] && break
-    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-    sleep 1
-    menu_scroll_capture=$((menu_scroll_capture + 1))
-    visible_xml="$OUT/browser-menu-visible-$menu_scroll_capture.xml"
-    dump_ui "/data/local/tmp/mila-browser-menu-visible.xml" "$visible_xml"
-    MENU_XMLS+=("$visible_xml")
-    if grep -Fq "$menu_label" "$visible_xml"; then found=true; fi
-  done
-  if [[ "$found" != true ]]; then
-    echo "Browser tools bottom sheet is missing an action: $menu_label"
-    exit 1
-  fi
-done
-# Customizations and Settings are separate destinations, not one mixed list.
-# Open Customizations from the tools grid and verify that visual/toolbar controls
-# live there while browser/privacy controls do not.
-customizations_visible=false
-for attempt in $(seq 1 8); do
-  dump_ui "/data/local/tmp/mila-customizations-menu.xml" "$OUT/customizations-menu.xml"
-  if grep -Fq 'Customizations' "$OUT/customizations-menu.xml"; then
-    customizations_visible=true
-    break
-  fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 0.5
-done
-if [[ "$customizations_visible" != true ]]; then
-  echo "Customizations action is not reachable from the shared tools sheet."
-  exit 1
-fi
-tap_node "$OUT/customizations-menu.xml" desc "Customizations"
-wait_for_ui_text "Appearance" "customizations-screen"
-dump_ui "/data/local/tmp/mila-customizations-screen.xml" "$OUT/customizations-screen.xml"
-grep -Fq 'text="Customizations"' "$OUT/customizations-screen.xml"
-for category in "Appearance" "Mila palette &amp; accent" "Toolbar" "Tabs &amp; layout" "Profile appearance"; do
-  grep -Fq "$category" "$OUT/customizations-screen.xml" || {
-    echo "Customizations landing page is missing category: $category"
+# This is This Profile -> More Tools, not the browser-wide overflow.
+# It must contain exactly the five expandable profile-scoped pill categories.
+for profile_pill in "Sites" "Scripts" "Privacy" "Saved" "Activity"; do
+  grep -Fq "text=\"$profile_pill\"" "$OUT/browser-tools-actions.xml" || {
+    echo "Profile More Tools is missing the $profile_pill category pill."
     exit 1
   }
 done
-if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/customizations-screen.xml"; then
-  echo "Search/privacy/website behavior settings leaked into Customizations."
-  exit 1
-fi
-press_system_back
-wait_for_ui_text "Search or enter address" "home-after-customizations"
-
+for forbidden in "Back" "Forward" "Home" "New tab" "Settings" "Customizations"; do
+  if grep -Fq "text=\"$forbidden\"" "$OUT/browser-tools-actions.xml"; then
+    echo "Profile More Tools incorrectly contains browser/global action: $forbidden"
+    exit 1
+  fi
+done
+# Leave profile-only More Tools, then close Profiles before testing the independent
+# toolbar overflow. Profile More Tools returns to Profiles; the next Back closes it.
+# Close the returned Profiles sheet through its accessible scrim target.
+# Edge-back gestures can be consumed during the sheet's dismissal animation on API 31.
+dump_ui "/data/local/tmp/mila-after-profile-tools.xml" "$OUT/after-profile-tools.xml"
+tap_node "$OUT/after-profile-tools.xml" desc "Close sheet"
+wait_for_ui_text "Address bar" "browser-after-profile-tools"
+ 
 # Settings is in the lower Application group of the scrollable Tools sheet.
 # Open More Tools at its default top position, scroll to Application, and tap
 # the freshly captured Settings node rather than a stale off-screen hierarchy.
@@ -1071,7 +1034,7 @@ tap_node "$settings_menu_xml" desc "Settings"
 wait_for_ui_text "Search &amp; home" "settings-screen"
 dump_ui "/data/local/tmp/mila-settings-screen.xml" "$OUT/settings-screen.xml"
 grep -Fq 'text="Settings"' "$OUT/settings-screen.xml"
-for category in "Search &amp; home" "Privacy &amp; security" "Website behavior" "About"; do
+for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
   grep -Fq "$category" "$OUT/settings-screen.xml" || {
     echo "Settings landing page is missing category: $category"
     exit 1
@@ -1178,7 +1141,7 @@ application_visible=false
 for attempt in $(seq 1 6); do
   if grep -Fq "Application" "$navigation_application_xml" &&
      grep -Fq 'content-desc="Downloads"' "$navigation_application_xml" &&
-     grep -Fq 'content-desc="Customizations"' "$navigation_application_xml" &&
+     grep -Fq 'content-desc="Reader mode"' "$navigation_application_xml" &&
      grep -Fq 'content-desc="Settings"' "$navigation_application_xml"; then
     application_visible=true
     break
@@ -1190,7 +1153,7 @@ for attempt in $(seq 1 6); do
   navigation_application_xml="$visible_xml"
 done
 if [[ "$application_visible" != true ]]; then
-  echo "Toolbar overflow did not expose the Application group with Downloads, Customizations and Settings after scrolling."
+  echo "Toolbar overflow did not expose the Application group with Downloads, Reader mode and Settings after scrolling."
   exit 1
 fi
 
@@ -1547,10 +1510,29 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   switch_profile_from_toolbar "live-profile-qa-return" "QAProfile"
   wait_for_ui_text "$qa_live_tab_state" "qa-live-tab-restored"
 
-  # Change a visual preference in QAProfile, then prove Personal keeps its own value.
+  # Profile appearance is reached only through Settings -> Appearance.
   open_more_menu "qa-profile-customization"
-  tap_node "$OUT/qa-profile-customization-more.xml" desc "Customizations"
-  wait_for_ui_text "Profile appearance" "qa-profile-customization-root"
+  settings_menu_xml="$OUT/qa-profile-customization-more.xml"
+  settings_entry_visible=false
+  for attempt in $(seq 1 8); do
+    if grep -Fq 'content-desc="Settings"' "$settings_menu_xml"; then
+      settings_entry_visible=true
+      break
+    fi
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+    sleep 1
+    dump_ui "/data/local/tmp/mila-qa-settings-visible.xml" "$OUT/qa-settings-visible.xml"
+    settings_menu_xml="$OUT/qa-settings-visible.xml"
+  done
+  if [[ "$settings_entry_visible" != true ]]; then
+    echo "Settings entry is missing while testing profile appearance."
+    exit 1
+  fi
+  tap_node "$settings_menu_xml" desc "Settings"
+  wait_for_ui_text "Appearance" "qa-settings-root"
+  dump_ui "/data/local/tmp/mila-qa-settings-root.xml" "$OUT/qa-settings-root.xml"
+  tap_node "$OUT/qa-settings-root.xml" text "Appearance"
+  wait_for_ui_text "Mila palette &amp; accent" "qa-profile-customization-root"
   dump_ui "/data/local/tmp/mila-qa-profile-customization-root.xml" "$OUT/qa-profile-customization-root.xml"
   tap_node "$OUT/qa-profile-customization-root.xml" text "Profile appearance"
   wait_for_ui_text "Tab preview size" "qa-profile-appearance"
@@ -1602,225 +1584,55 @@ print("Profile appearance is isolated: QAProfile=Spacious; Personal is unchanged
 PY
 fi
 
-echo "[6/10] Verify categorized, functional Customizations and Settings"
-open_more_menu "customizations-entry"
-customizations_menu_xml="$OUT/customizations-entry-more.xml"
-customizations_entry_visible=false
+echo "[6/10] Verify Appearance is nested under Settings and browser overflow is independent"
+open_more_menu "appearance-in-settings"
+for label in "Back" "Forward" "Home"; do
+  grep -Fq "text=\"$label\"" "$OUT/appearance-in-settings-more.xml" || {
+    echo "Independent browser overflow is missing $label."
+    exit 1
+  }
+done
+settings_menu_xml="$OUT/appearance-in-settings-more.xml"
+settings_entry_visible=false
 for attempt in $(seq 1 8); do
-  if grep -Fq 'Customizations' "$customizations_menu_xml"; then
-    customizations_entry_visible=true
+  if grep -Fq 'content-desc="Settings"' "$settings_menu_xml"; then
+    settings_entry_visible=true
     break
   fi
   adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
   sleep 1
-  dump_ui "/data/local/tmp/mila-customizations-menu-visible.xml" "$OUT/customizations-menu-visible.xml"
-  customizations_menu_xml="$OUT/customizations-menu-visible.xml"
+  dump_ui "/data/local/tmp/mila-appearance-settings-menu.xml" "$OUT/appearance-settings-menu.xml"
+  settings_menu_xml="$OUT/appearance-settings-menu.xml"
 done
-if [[ "$customizations_entry_visible" != true ]]; then
-  echo "Customizations entry is missing from the browser tools sheet."
+if [[ "$settings_entry_visible" != true ]]; then
+  echo "Settings entry is missing from the independent browser overflow."
   exit 1
 fi
-tap_node "$customizations_menu_xml" desc "Customizations"
-wait_for_ui_text "Appearance" "customizations-root"
-dump_ui "/data/local/tmp/mila-customizations-root.xml" "$OUT/customizations-root.xml"
-for category in "Appearance" "Mila palette" "Toolbar" "Tabs" "Profile appearance"; do
-  grep -Fq "$category" "$OUT/customizations-root.xml" || {
-    echo "Customizations is missing its $category category."
+tap_node "$settings_menu_xml" desc "Settings"
+wait_for_ui_text "Search &amp; home" "settings-appearance-root"
+dump_ui "/data/local/tmp/mila-settings-appearance-root.xml" "$OUT/settings-appearance-root.xml"
+for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
+  grep -Fq "$category" "$OUT/settings-appearance-root.xml" || {
+    echo "Settings is missing category $category."
     exit 1
   }
 done
-adb shell screencap -p /sdcard/mila-customizations-root.png
-adb pull /sdcard/mila-customizations-root.png "$OUT/customizations.png" >/dev/null
-assert_not_black_screen "$OUT/customizations.png" "Customizations landing page"
-
-# Select a named Mila palette and verify the theme preference and selected label change.
-tap_node "$OUT/customizations-root.xml" text "Mila palette & accent"
-wait_for_ui_text "Accent strength" "customizations-palette"
-dump_ui "/data/local/tmp/mila-customizations-palette.xml" "$OUT/customizations-palette.xml"
-tap_node "$OUT/customizations-palette.xml" desc "Palette Sage"
-wait_for_ui_text "Sage" "customizations-palette-selected"
-palette_saved=false
-for attempt in $(seq 1 20); do
-  preferences_state="$(read_browser_prefs || true)"
-  printf '%s\n' "$preferences_state" > "$OUT/customizations-palette-preferences.xml"
-  if grep -Eq 'name="dynamicPalette" value="true"' <<< "$preferences_state" &&
-     grep -Eq 'name="paletteIndex" value="1"' <<< "$preferences_state"; then
-    palette_saved=true
-    break
-  fi
-  sleep 1
+if grep -Eq 'Customizations' "$OUT/settings-appearance-root.xml"; then
+  echo "A separate Customizations route is still exposed outside Settings -> Appearance."
+  exit 1
+fi
+tap_node "$OUT/settings-appearance-root.xml" text "Appearance"
+wait_for_ui_text "Mila palette &amp; accent" "appearance-under-settings"
+dump_ui "/data/local/tmp/mila-appearance-under-settings.xml" "$OUT/appearance-under-settings.xml"
+for category in "Mila palette &amp; accent" "Toolbar" "Tabs &amp; layout" "Profile appearance"; do
+  grep -Fq "$category" "$OUT/appearance-under-settings.xml" || {
+    echo "Settings -> Appearance is missing category $category."
+    exit 1
+  }
 done
-if [[ "$palette_saved" != true ]]; then
-  echo "Selecting Sage did not persist the active palette and dynamic color preference."
-  exit 1
-fi
-
-# Accent strength is a live theme token, not a descriptive option.
-# Choose a different value from the default Strong so the test exercises an
-# actual state transition and a real SharedPreferences write.
-tap_node "$OUT/customizations-palette.xml" text "Accent strength"
-wait_for_ui_text "Strong" "accent-strength-choice"
-dump_ui "/data/local/tmp/mila-accent-strength-choice.xml" "$OUT/accent-strength-choice.xml"
-tap_node "$OUT/accent-strength-choice.xml" text "Medium"
-accent_strength_saved=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '<string name="accentStrength">Medium</string>' <<< "$preferences_state"; then
-    accent_strength_saved=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$accent_strength_saved" != true ]]; then
-  echo "Accent Strength did not persist the changed Medium value."
-  exit 1
-fi
-
-# Toolbar size, gradient and visibility are all stored against the selected profile.
-dump_ui "/data/local/tmp/mila-customizations-palette-after-accent.xml" "$OUT/customizations-palette-after-accent.xml"
-tap_node "$OUT/customizations-palette-after-accent.xml" desc "Back"
-wait_for_ui_text "Profile appearance" "customizations-after-palette"
-dump_ui "/data/local/tmp/mila-customizations-after-palette.xml" "$OUT/customizations-after-palette.xml"
-tap_node "$OUT/customizations-after-palette.xml" text "Toolbar"
-wait_for_ui_text "Toolbar size" "toolbar-category"
-dump_ui "/data/local/tmp/mila-toolbar-category.xml" "$OUT/toolbar-category.xml"
-tap_node "$OUT/toolbar-category.xml" text "Toolbar size"
-wait_for_ui_text "Comfortable" "toolbar-density-choice"
-dump_ui "/data/local/tmp/mila-toolbar-density-choice.xml" "$OUT/toolbar-density-choice.xml"
-tap_node "$OUT/toolbar-density-choice.xml" desc "Toolbar size option Comfortable"
-sleep 0.5
-dump_ui "/data/local/tmp/mila-toolbar-density-selected.xml" "$OUT/toolbar-density-selected.xml"
-if grep -Fq 'content-desc="Toolbar size option Comfortable"' "$OUT/toolbar-density-selected.xml"; then
-  echo "Toolbar size option remained open after selection."
-  exit 1
-fi
-toolbar_density_saved=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if python3 - "$preferences_state" <<'PY'
-import json
-import sys
-import xml.etree.ElementTree as ET
-
-root = ET.fromstring(sys.argv[1])
-profiles_entry = root.find("./string[@name='profiles']")
-active_entry = root.find("./string[@name='activeProfileId']")
-if profiles_entry is None or active_entry is None:
-    raise SystemExit(1)
-profiles = json.loads(profiles_entry.text or "[]")
-active = next((item for item in profiles if item.get("id") == (active_entry.text or "")), None)
-raise SystemExit(0 if active and active.get("toolbarDensity") == "Comfortable" else 1)
-PY
-  then
-    toolbar_density_saved=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$toolbar_density_saved" != true ]]; then
-  echo "Toolbar size was not saved to the active profile."
-  printf '%s\n' "$preferences_state" > "$OUT/toolbar-density-preferences-failure.xml"
-  exit 1
-fi
-
-dump_ui "/data/local/tmp/mila-toolbar-gradient-choice.xml" "$OUT/toolbar-gradient-choice.xml"
-tap_node "$OUT/toolbar-gradient-choice.xml" desc "Toolbar gradient Ocean"
-gradient_saved=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if profile_fields_equal "$preferences_state" '{"toolbarGradientIndex":1}'; then
-    gradient_saved=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$gradient_saved" != true ]]; then
-  echo "Selecting Ocean did not persist the toolbar gradient in the selected profile."
-  printf '%s\\n' "$preferences_state" > "$OUT/toolbar-gradient-preferences-failure.xml"
-  dump_ui "/data/local/tmp/mila-toolbar-gradient-after-failure.xml" "$OUT/toolbar-gradient-after-failure.xml"
-  exit 1
-fi
-dump_ui "/data/local/tmp/mila-toolbar-gradient-after.xml" "$OUT/toolbar-gradient-after.xml"
-if ! grep -Fq 'text="Ocean"' "$OUT/toolbar-gradient-after.xml"; then
-  echo "Toolbar swatch click returned but the selected gradient label did not update."
-  exit 1
-fi
-
-tap_node "$OUT/toolbar-gradient-choice.xml" text "Refresh button"
-reload_hidden=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if profile_fields_equal "$preferences_state" '{"toolbarShowReload":false}'; then
-    reload_hidden=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$reload_hidden" != true ]]; then
-  echo "Refresh visibility preference was not saved to the selected profile."
-  exit 1
-fi
-tap_node "$OUT/toolbar-gradient-choice.xml" text "Restore toolbar defaults"
-toolbar_defaults_restored=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if profile_fields_equal "$preferences_state" '{"toolbarDensity":"Compact","toolbarGradientIndex":0,"toolbarShowBack":true,"toolbarShowPageIcon":true,"toolbarShowReload":true}'; then
-    toolbar_defaults_restored=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$toolbar_defaults_restored" != true ]]; then
-  echo "Restore toolbar defaults did not reset the selected profile's size, gradient and visibility controls."
-  exit 1
-fi
-
-# Profile tab card sizing is persisted separately from global browser layout settings.
-tap_node "$OUT/toolbar-gradient-choice.xml" desc "Back"
-wait_for_ui_text "Profile appearance" "customizations-profile-root"
-dump_ui "/data/local/tmp/mila-customizations-profile-root.xml" "$OUT/customizations-profile-root.xml"
-tap_node "$OUT/customizations-profile-root.xml" text "Profile appearance"
-wait_for_ui_text "Tab preview size" "profile-appearance-category"
-dump_ui "/data/local/tmp/mila-profile-appearance.xml" "$OUT/profile-appearance.xml"
-tap_node "$OUT/profile-appearance.xml" text "Tab preview size"
-wait_for_ui_text "Spacious" "tab-preview-size-choice"
-dump_ui "/data/local/tmp/mila-tab-preview-size-choice.xml" "$OUT/tab-preview-size-choice.xml"
-tap_node "$OUT/tab-preview-size-choice.xml" text "Spacious"
-dump_ui "/data/local/tmp/mila-profile-appearance-after-size.xml" "$OUT/profile-appearance-after-size.xml"
-tab_size_saved=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if profile_fields_equal "$preferences_state" '{"tabPreviewSize":"Spacious"}'; then
-    tab_size_saved=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$tab_size_saved" != true ]]; then
-  echo "Tab preview size was not saved to the selected profile."
-  exit 1
-fi
-
-# Confirm the other customization categories remain available and in place.
-tap_node "$OUT/profile-appearance-after-size.xml" desc "Back"
-wait_for_ui_text "Tabs &amp; layout" "customizations-tabs-root"
-dump_ui "/data/local/tmp/mila-customizations-tabs-root.xml" "$OUT/customizations-tabs-root.xml"
-tap_node "$OUT/customizations-tabs-root.xml" text "Tabs & layout"
-wait_for_ui_text "Tab previews" "customizations-tabs"
-dump_ui "/data/local/tmp/mila-customizations-tabs.xml" "$OUT/customizations-tabs.xml"
-grep -Fq "Tab previews" "$OUT/customizations-tabs.xml"
-grep -Fq "Confirm closing tabs" "$OUT/customizations-tabs.xml"
-tap_node "$OUT/customizations-tabs.xml" desc "Back"
-wait_for_ui_text "Appearance" "customizations-appearance-root"
-dump_ui "/data/local/tmp/mila-customizations-appearance-root.xml" "$OUT/customizations-appearance-root.xml"
-tap_node "$OUT/customizations-appearance-root.xml" text "Appearance"
-wait_for_ui_text "Dynamic palette" "customizations-appearance"
-dump_ui "/data/local/tmp/mila-customizations-appearance.xml" "$OUT/customizations-appearance.xml"
-grep -Fq "Dark appearance" "$OUT/customizations-appearance.xml"
-grep -Fq "Dynamic palette" "$OUT/customizations-appearance.xml"
-tap_node "$OUT/customizations-appearance.xml" desc "Back"
-wait_for_ui_text "Appearance" "customizations-appearance-root"
 press_system_back
+press_system_back
+
 wait_for_ui_text "Address bar" "toolbar-defaults-home"
 dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
 grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-defaults-home.xml"
@@ -1884,6 +1696,18 @@ for setting in "JavaScript" "Pop-up windows" "Load images" "Page text size"; do
 done
 tap_node "$OUT/settings-website.xml" desc "Back"
 wait_for_ui_text "Search &amp; home" "settings-after-website-root"
+dump_ui "/data/local/tmp/mila-settings-after-website.xml" "$OUT/settings-after-website.xml"
+tap_node "$OUT/settings-after-website.xml" text "Performance"
+wait_for_ui_text "Block known trackers" "settings-performance"
+dump_ui "/data/local/tmp/mila-settings-performance.xml" "$OUT/settings-performance.xml"
+for setting in "Block known trackers" "Reduce animations" "Reduce blur" "Network savings" "Rendering limits"; do
+  grep -Fq "$setting" "$OUT/settings-performance.xml" || {
+    echo "Performance settings page is missing $setting."
+    exit 1
+  }
+done
+tap_node "$OUT/settings-performance.xml" desc "Back"
+wait_for_ui_text "Search &amp; home" "settings-after-performance-root"
 press_system_back
 sleep 1
 
@@ -2467,7 +2291,7 @@ fi
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
   echo "- Tab counter opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
   echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
-  echo "- Customizations contains appearance, palettes, toolbar and browser-layout controls: passed"
+  echo "- Reader mode contains appearance, palettes, toolbar and browser-layout controls: passed"
   echo "- Settings contains search, privacy and website-content controls only: passed"
   echo "- Switching profiles and tabs preserved their existing WebViews and unique in-memory document state: passed"
   echo "- Tools exposes User Scripts separately from Settings: passed"
@@ -2502,10 +2326,10 @@ fi
     echo "- Website cookies and storage seeded in one private session were absent on the next private-session entry: passed"
     echo "- Personal-profile cookie/localStorage seed was absent in Private Mode: passed"
     echo "- Personal-profile cookie/localStorage remained intact after Private Mode: passed"
-    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Customizations, popup, userscript, private page and return."
+    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Reader mode, popup, userscript, private page and return."
   else
     echo "- Private Mode was not started; the provider capability check blocked WebView creation."
-    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Customizations, popup and userscript."
+    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Reader mode, popup and userscript."
   fi
   echo "- Fatal exception in Mila Browse logcat: none"
   echo

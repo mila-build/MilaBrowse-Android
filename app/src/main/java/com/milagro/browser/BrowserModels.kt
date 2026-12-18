@@ -1,6 +1,7 @@
 package com.milagro.browser
 
 import kotlin.math.roundToInt
+import java.util.UUID
 
 data class BrowserProfile(
     val id: String,
@@ -14,7 +15,9 @@ data class BrowserProfile(
     val toolbarGradientIndex: Int = -1,
     val toolbarShowBack: Boolean? = null,
     val toolbarShowPageIcon: Boolean? = null,
-    val toolbarShowReload: Boolean? = null
+    val toolbarShowReload: Boolean? = null,
+    val iconKey: String = "person",
+    val desktopSite: Boolean = false
 )
 
 /** Apply toolbar presentation preferences to the owning profile. */
@@ -103,6 +106,24 @@ internal fun sitePermissionDecisionForProfile(
     it.profileId == profileId && it.origin == origin && it.permission == permission
 }?.allowed
 
+internal fun downloadFileNameFromDisposition(disposition: String?, fallbackName: String?): String? {
+    if (disposition.isNullOrBlank()) return fallbackName?.takeIf { it.isNotBlank() }
+    val encodedName = Regex(
+        """(?i)(?:^|;)\s*filename\*\s*=\s*UTF-8''([^;]+)"""
+    ).find(disposition)?.groupValues?.getOrNull(1)?.trim()
+    if (!encodedName.isNullOrBlank()) {
+        val decoded = runCatching {
+            java.net.URLDecoder.decode(encodedName.trim('"'), Charsets.UTF_8.name())
+        }.getOrNull()
+        if (!decoded.isNullOrBlank()) return decoded
+    }
+    val quotedName = Regex("""(?i)(?:^|;)\s*filename\s*=\s*"([^"]*)""")
+        .find(disposition)?.groupValues?.getOrNull(1)?.trim()
+    val bareName = Regex("""(?i)(?:^|;)\s*filename\s*=\s*([^;]+)""")
+        .find(disposition)?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\'')
+    return (quotedName ?: bareName)?.takeIf { it.isNotBlank() } ?: fallbackName
+}
+
 internal fun safeDownloadFileName(rawName: String?): String {
     val normalizedName = rawName.orEmpty().replace(92.toChar(), '/')
     val leafName = normalizedName.substringAfterLast('/')
@@ -158,7 +179,10 @@ data class BrowserTab(
     val errorMessage: String? = null,
     val thumbnailPath: String? = null,
     val webViewGeneration: Int = 0,
-    val isPopup: Boolean = false
+    val isPopup: Boolean = false,
+    val isPinned: Boolean = false,
+    val groupName: String? = null,
+    val desktopSite: Boolean = false
 )
 
 /**
@@ -186,7 +210,8 @@ data class MilaBookmark(
     val id: String,
     val profileId: String,
     val title: String,
-    val url: String
+    val url: String,
+    val folder: String = "General"
 )
 
 data class MilaHistoryItem(
@@ -204,7 +229,9 @@ data class MilaUserScript(
     val matchPattern: String,
     val source: String,
     val enabled: Boolean = true,
-    val allowPrivate: Boolean = false
+    val allowPrivate: Boolean = false,
+    /** Original userscript metadata block is retained verbatim when imported. */
+    val metadataHeader: String = ""
 )
 
 data class MilaDownload(
@@ -212,8 +239,76 @@ data class MilaDownload(
     val title: String,
     val url: String,
     val status: String,
-    val profileId: String = "personal"
-)
+    val profileId: String = "personal",
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = -1L,
+    val mimeType: String? = null
+) {
+    val progressPercent: Int?
+        get() = downloadProgressPercent(downloadedBytes, totalBytes)
+}
+
+internal fun exportBookmarkHtml(items: List<MilaBookmark>): String = buildString {
+    appendLine("<!DOCTYPE NETSCAPE-Bookmark-file-1>")
+    appendLine("<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">")
+    appendLine("<TITLE>Mila Browse Bookmarks</TITLE>")
+    appendLine("<H1>Mila Browse Bookmarks</H1>")
+    appendLine("<DL><p>")
+    items.forEach { item ->
+        val folder = item.folder.ifBlank { "General" }.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+        val title = item.title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        val url = item.url.replace("&", "&amp;").replace("\"", "&quot;")
+        appendLine("  <DT><A HREF=\"$url\" DATA-MILA-FOLDER=\"$folder\">$title</A>")
+    }
+    appendLine("</DL><p>")
+}
+
+internal fun parseBookmarkHtml(content: String, profileId: String): List<MilaBookmark> {
+    if (content.length > 2_000_000) return emptyList()
+    val anchor = Regex("""(?is)<a\b([^>]*)>(.*?)</a>""")
+    val href = Regex("""(?is)\bhref\s*=\s*["']([^"']+)["']""")
+    val folder = Regex("""(?is)data-mila-folder\s*=\s*["']([^"']*)["']""")
+    fun decode(value: String): String = value
+        .replace("&amp;", "&", ignoreCase = true)
+        .replace("&quot;", "\"", ignoreCase = true)
+        .replace("&#39;", "'", ignoreCase = true)
+        .replace("&lt;", "<", ignoreCase = true)
+        .replace("&gt;", ">", ignoreCase = true)
+        .replace(Regex("(?is)<[^>]+>"), "")
+        .trim()
+    return anchor.findAll(content).mapNotNull { match ->
+        val hrefValue = href.find(match.groupValues[1])?.groupValues?.getOrNull(1)?.let(::decode) ?: return@mapNotNull null
+        val uri = runCatching { java.net.URI(hrefValue) }.getOrNull() ?: return@mapNotNull null
+        if (uri.scheme?.lowercase() !in setOf("http", "https") || uri.host.isNullOrBlank()) return@mapNotNull null
+        val title = decode(match.groupValues[2]).ifBlank { uri.host }
+        val folderName = folder.find(match.groupValues[1])?.groupValues?.getOrNull(1)?.let(::decode)
+            ?.takeIf { it.isNotBlank() } ?: "Imported"
+        MilaBookmark(UUID.randomUUID().toString(), profileId, title, uri.toASCIIString(), folderName)
+    }.toList()
+}
+
+internal fun desktopSiteUserAgent(mobileUserAgent: String): String {
+    val chromeToken = Regex("""Chrome/[0-9.]+""").find(mobileUserAgent)?.value
+        ?: "Chrome/120.0.0.0"
+    return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chromeToken Safari/537.36"
+}
+
+internal fun contentRangeStart(contentRange: String?, expectedOffset: Long? = null): Long? {
+    if (contentRange.isNullOrBlank()) return null
+    val start = Regex("""(?i)^bytes\s+(\d+)-\d+/(?:\d+|\*)$""")
+        .matchEntire(contentRange.trim())
+        ?.groupValues?.getOrNull(1)
+        ?.toLongOrNull()
+        ?: return null
+    if (expectedOffset != null && start != expectedOffset) return null
+    return start
+}
+
+internal fun downloadProgressPercent(downloadedBytes: Long, totalBytes: Long): Int? {
+    if (totalBytes <= 0L) return null
+    return ((downloadedBytes.coerceAtLeast(0L).toDouble() / totalBytes.toDouble()) * 100.0)
+        .toInt().coerceIn(0, 100)
+}
 
 data class MilaSitePermission(
     val id: String,
@@ -224,12 +319,87 @@ data class MilaSitePermission(
     val updatedAt: Long
 )
 
+data class MilaOfflinePage(
+    val id: String,
+    val profileId: String,
+    val title: String,
+    val url: String,
+    val contentPath: String,
+    val savedAt: Long
+)
+
+data class MilaOmniboxSuggestion(
+    val title: String,
+    val url: String,
+    val source: String
+)
+
+internal fun localOmniboxSuggestions(
+    query: String,
+    history: List<MilaHistoryItem>,
+    bookmarks: List<MilaBookmark>,
+    tabs: List<BrowserTab>,
+    limit: Int = 6
+): List<MilaOmniboxSuggestion> {
+    val needle = query.trim().lowercase()
+    if (needle.length < 2 || limit <= 0) return emptyList()
+    data class Candidate(val suggestion: MilaOmniboxSuggestion, val score: Int, val recency: Long)
+    val candidates = buildList {
+        history.forEachIndexed { index, item ->
+            if (item.title.contains(needle, true) || item.url.contains(needle, true)) {
+                val score = (if (item.title.startsWith(needle, true)) 100 else 0) +
+                    (if (item.url.startsWith(needle, true)) 80 else 0) + 20
+                add(Candidate(MilaOmniboxSuggestion(item.title, item.url, "History"), score, -index.toLong()))
+            }
+        }
+        bookmarks.forEach { item ->
+            if (item.title.contains(needle, true) || item.url.contains(needle, true)) {
+                val score = (if (item.title.startsWith(needle, true)) 100 else 0) +
+                    (if (item.url.startsWith(needle, true)) 80 else 0) + 40
+                add(Candidate(MilaOmniboxSuggestion(item.title, item.url, "Bookmark"), score, Long.MAX_VALUE))
+            }
+        }
+        tabs.forEach { item ->
+            if (item.title.contains(needle, true) || item.url.contains(needle, true)) {
+                val score = (if (item.title.startsWith(needle, true)) 100 else 0) +
+                    (if (item.url.startsWith(needle, true)) 80 else 0) + 30
+                add(Candidate(MilaOmniboxSuggestion(item.title, item.url, "Open tab"), score, Long.MAX_VALUE))
+            }
+        }
+    }
+    val seen = mutableSetOf<String>()
+    return candidates.sortedWith(compareByDescending<Candidate> { it.score }.thenByDescending { it.recency })
+        .filter { seen.add(it.suggestion.url) }
+        .take(limit)
+        .map { it.suggestion }
+}
+
+data class MilaReaderDocument(
+    val title: String,
+    val url: String,
+    val text: String
+)
+
 enum class MilaScreen {
-    BROWSER, SETTINGS, CUSTOMIZATIONS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS, SITE_PERMISSIONS
+    BROWSER, SETTINGS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS, SITE_PERMISSIONS, READER, READING_LIST
+}
+
+data class MilaPageContextMenu(
+    val tabId: String,
+    val linkUrl: String? = null,
+    val imageUrl: String? = null,
+    val videoUrl: String? = null,
+    val linkLabel: String? = null,
+    val selectedText: String? = null
+) {
+    val hasLink: Boolean get() = !linkUrl.isNullOrBlank()
+    val hasImage: Boolean get() = !imageUrl.isNullOrBlank()
+    val hasVideo: Boolean get() = !videoUrl.isNullOrBlank()
 }
 
 enum class MilaSheet {
-    NONE, PROFILES, PROFILE_TOOLS, BROWSER_MENU, SITE_INFO, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB
+    NONE, PROFILES, PROFILE_TOOLS, BROWSER_MENU, SITE_INFO, SITE_PERMISSION,
+    PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB, PAGE_CONTEXT_MENU
 }
 
 /**
@@ -247,6 +417,36 @@ internal fun shouldAllowPopupWindows(popupsEnabled: Boolean): Boolean = popupsEn
 /** User-clicked target=_blank links are tabs; only unsolicited windows obey the popup setting. */
 internal fun shouldOpenWindowInNewTab(popupsEnabled: Boolean, isUserGesture: Boolean): Boolean =
     isUserGesture || popupsEnabled
+
+/**
+ * Cross-origin, user-initiated GET links open in a new tab. Same-origin navigation,
+ * form submissions, redirects and programmatic loads remain in the current tab.
+ */
+internal fun shouldOpenHttpLinkInNewTab(
+    currentUrl: String?,
+    destinationUrl: String,
+    hasUserGesture: Boolean,
+    isRedirect: Boolean,
+    method: String = "GET"
+): Boolean {
+    if (!hasUserGesture || isRedirect || !method.equals("GET", ignoreCase = true)) return false
+    val current = runCatching { java.net.URI(currentUrl.orEmpty()) }.getOrNull() ?: return false
+    val destination = runCatching { java.net.URI(destinationUrl) }.getOrNull() ?: return false
+    val isHttp = setOf("http", "https")
+    if (current.scheme?.lowercase() !in isHttp || destination.scheme?.lowercase() !in isHttp) return false
+    if (current.host.isNullOrBlank() || destination.host.isNullOrBlank()) return false
+    val sameOrigin = current.scheme.equals(destination.scheme, ignoreCase = true) &&
+        current.host.equals(destination.host, ignoreCase = true) &&
+        effectivePort(current) == effectivePort(destination)
+    return !sameOrigin
+}
+
+private fun effectivePort(uri: java.net.URI): Int = when {
+    uri.port >= 0 -> uri.port
+    uri.scheme.equals("https", ignoreCase = true) -> 443
+    uri.scheme.equals("http", ignoreCase = true) -> 80
+    else -> -1
+}
 
 /**
  * Resolve omnibox input as an explicit supported URI, a host address, or a search query.
@@ -487,3 +687,144 @@ internal fun isValidUserScriptMatchPattern(rawPattern: String): Boolean {
     val samplePath = pathPattern.replace("*", "mila-probe")
     return matchesUserScriptPattern(pattern, "$sampleScheme://$sampleHost$samplePath")
 }
+
+
+/**
+ * Reorder one profile without allowing the permanent Personal/default profile
+ * to be moved away from the first position.
+ */
+internal fun reorderProfiles(
+    items: List<BrowserProfile>,
+    draggedId: String,
+    targetId: String
+): List<BrowserProfile> {
+    if (draggedId == targetId) return items
+    val fromIndex = items.indexOfFirst { it.id == draggedId }
+    val targetIndex = items.indexOfFirst { it.id == targetId }
+    if (fromIndex < 0 || targetIndex < 0) return items
+    val dragged = items[fromIndex]
+    if (dragged.isDefault || dragged.id == "personal") return items
+
+    val result = items.toMutableList()
+    result.removeAt(fromIndex)
+    val currentTargetIndex = result.indexOfFirst { it.id == targetId }
+    if (currentTargetIndex < 0) return items
+    val target = result[currentTargetIndex]
+    val insertionIndex = if (target.isDefault || target.id == "personal") {
+        (result.indexOfFirst { it.isDefault || it.id == "personal" } + 1).coerceAtLeast(0)
+    } else if (fromIndex < targetIndex) {
+        currentTargetIndex + 1
+    } else {
+        currentTargetIndex
+    }
+    result.add(insertionIndex.coerceIn(0, result.size), dragged)
+    return result
+}
+
+/** Reorder tabs only inside the selected profile; other profiles retain their relative order. */
+internal fun reorderTabsWithinProfile(
+    items: List<BrowserTab>,
+    profileId: String,
+    draggedId: String,
+    targetId: String
+): List<BrowserTab> {
+    if (draggedId == targetId) return items
+    val fromIndex = items.indexOfFirst { it.id == draggedId && it.profileId == profileId }
+    val targetIndex = items.indexOfFirst { it.id == targetId && it.profileId == profileId }
+    if (fromIndex < 0 || targetIndex < 0) return items
+
+    val dragged = items[fromIndex]
+    val result = items.toMutableList()
+    result.removeAt(fromIndex)
+    val currentTargetIndex = result.indexOfFirst { it.id == targetId && it.profileId == profileId }
+    if (currentTargetIndex < 0) return items
+    val insertionIndex = if (fromIndex < targetIndex) currentTargetIndex + 1 else currentTargetIndex
+    result.add(insertionIndex.coerceIn(0, result.size), dragged)
+    return result
+}
+
+internal fun isSupportedUserScriptFileName(fileName: String): Boolean {
+    val name = fileName.trim().lowercase()
+    // A userscript is JavaScript source, but users commonly save text source
+    // with editor-specific or generic text extensions. The picker MIME filter
+    // and NUL-byte check in the import flow provide the second safety gate.
+    val textExtensions = setOf(
+        ".js", ".mjs", ".cjs", ".user.js", ".javascript", ".txt", ".text",
+        ".ts", ".tsx", ".jsx", ".json", ".html", ".htm", ".css", ".xml",
+        ".svg", ".md", ".markdown", ".csv", ".yaml", ".yml", ".toml",
+        ".ini", ".conf", ".cfg", ".properties", ".sh", ".py", ".php",
+        ".rb", ".go", ".rs", ".java", ".kt"
+    )
+    return textExtensions.any(name::endsWith)
+}
+
+internal fun isTextMimeType(mimeType: String?): Boolean {
+    val mime = mimeType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    return mime.startsWith("text/") ||
+        mime in setOf(
+            "application/javascript",
+            "application/x-javascript",
+            "application/json",
+            "application/ld+json",
+            "application/xml",
+            "application/xhtml+xml",
+            "application/yaml",
+            "application/x-yaml",
+            "application/toml"
+        ) ||
+        mime.endsWith("+json") ||
+        mime.endsWith("+xml")
+}
+
+internal data class UserScriptImportMetadata(
+    val name: String?,
+    val matchPattern: String?,
+    val header: String
+)
+
+/** Read the standard userscript header while preserving it verbatim for later edits/exports. */
+internal fun parseUserScriptImportMetadata(content: String, fileName: String): UserScriptImportMetadata {
+    val start = content.indexOf("// ==UserScript==")
+    val endMarker = "// ==/UserScript=="
+    val end = if (start >= 0) content.indexOf(endMarker, start) else -1
+    val header = if (start >= 0 && end >= start) content.substring(start, end + endMarker.length) else ""
+    fun directive(name: String): String? = Regex(
+        "(?m)^\\s*//\\s*@${Regex.escape(name)}\\s+(.+?)\\s*$",
+        RegexOption.IGNORE_CASE
+    ).find(header)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+
+    val fallbackName = fileName.substringAfterLast('/').substringBeforeLast('.')
+        .ifBlank { "Imported script" }
+    return UserScriptImportMetadata(
+        name = directive("name") ?: fallbackName,
+        matchPattern = directive("match") ?: directive("include"),
+        header = header
+    )
+}
+
+internal fun orderPinnedTabsFirst(tabs: List<BrowserTab>, profileId: String): List<BrowserTab> {
+    val otherProfiles = tabs.filterNot { it.profileId == profileId }
+    val owned = tabs.filter { it.profileId == profileId }
+    val orderedOwned = owned.filter { it.isPinned } + owned.filterNot { it.isPinned }
+    // Keep the relative order of every other profile untouched, then order only
+    // this profile's tabs with its pinned tabs at the front.
+    return otherProfiles + orderedOwned
+}
+
+internal fun filterBrowserTabs(
+    tabs: List<BrowserTab>,
+    query: String,
+    groupName: String? = null
+): List<BrowserTab> {
+    val normalizedQuery = query.trim()
+    return tabs.filter { tab ->
+        val matchesQuery = normalizedQuery.isBlank() ||
+            tab.title.contains(normalizedQuery, ignoreCase = true) ||
+            tab.url.contains(normalizedQuery, ignoreCase = true)
+        val matchesGroup = groupName == null || tab.groupName == groupName
+        matchesQuery && matchesGroup
+    }
+}
+
+internal fun normalizeTabGroupName(value: String?): String? =
+    value?.trim()?.replace(Regex("\\s+"), " ")?.take(32)?.takeIf { it.isNotBlank() }

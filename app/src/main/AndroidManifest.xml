@@ -24,11 +24,32 @@
         <activity
             android:name=".browser.PrivateBrowserActivity"
             android:configChanges="orientation|screenSize|uiMode"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
             android:exported="false"
             android:launchMode="singleTask"
             android:process=":private"
             />
 
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.upload-capture"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/web_upload_paths" />
+        </provider>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.private-upload-capture"
+            android:process=":private"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/web_upload_paths" />
+        </provider>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.private-downloads"
@@ -43,6 +64,8 @@
         <activity
             android:name=".browser.BrowserActivity"
             android:theme="@style/Theme.MilaBrowse.Launcher"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
             android:exported="true"
             android:launchMode="singleTask"            >
             <intent-filter>

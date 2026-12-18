@@ -77,6 +77,11 @@ class BrowserActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onUserLeaveHint() {
+        controller?.enterPictureInPictureIfPlaying()
+        super.onUserLeaveHint()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         controller?.onActivityWindowFocusChanged(hasFocus)
@@ -336,6 +341,11 @@ class PrivateBrowserActivity : ComponentActivity() {
     override fun onPause() {
         controller?.onActivityPaused()
         super.onPause()
+    }
+
+    override fun onUserLeaveHint() {
+        controller?.enterPictureInPictureIfPlaying()
+        super.onUserLeaveHint()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
