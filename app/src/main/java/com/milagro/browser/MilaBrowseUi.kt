@@ -1959,6 +1959,12 @@ private fun BrowserMenuSheet(
                         }
                     }
                 }
+                item(key = "tool-translate") {
+                    ToolIconAction("Translate", Icons.Default.Translate) { controller.openTranslation("en") }
+                }
+                item(key = "tool-add-home") {
+                    ToolIconAction("Add to Home", Icons.Default.AddToHomeScreen) { controller.addCurrentPageToHomeScreen() }
+                }
                 item(key = "tool-reader") {
                     ToolIconAction("Reader mode", Icons.Default.Article) { controller.openReaderMode() }
                 }
