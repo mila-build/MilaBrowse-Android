@@ -3187,6 +3187,37 @@ private fun PageContextMenuSheet(controller: BrowserController) {
                 )
             }
         }
+        val previewTarget = when (expandedGroup) {
+            "Link" -> context.linkUrl ?: context.imageUrl
+            "Video" -> context.videoUrl
+            "Image" -> context.imageUrl
+            else -> context.linkUrl ?: context.videoUrl ?: context.imageUrl
+        }
+        if (!previewTarget.isNullOrBlank()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Column(Modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
+                    Text(
+                        context.linkLabel?.takeIf { it.isNotBlank() }
+                            ?: Uri.parse(previewTarget).host.orEmpty().ifBlank { "Selected page item" },
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        previewTarget,
+                        fontSize = 10.sp,
+                        color = MilaMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
         val linkTarget = context.linkUrl ?: context.imageUrl ?: context.videoUrl
         when (expandedGroup) {
             "Link" -> {
