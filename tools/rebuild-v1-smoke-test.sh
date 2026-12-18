@@ -1617,7 +1617,7 @@ if [[ "$settings_live_visible" != true ]]; then
   exit 1
 fi
 tap_node "$settings_live_menu" desc "Settings"
-wait_for_ui_text "Application-wide browser settings" "settings-live-open"
+wait_for_ui_text "Search &amp; home" "settings-live-open"
 assert_browser_activity "Settings in-app destination"
 dump_ui "/data/local/tmp/mila-settings-live-open.xml" "$OUT/settings-live-open.xml"
 tap_node "$OUT/settings-live-open.xml" desc "Back"
