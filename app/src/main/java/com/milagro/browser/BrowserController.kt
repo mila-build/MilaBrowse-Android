@@ -61,6 +61,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 private const val WEB_VIEW_STATES_KEY = "mila_webview_states"
 private const val MAX_WEBVIEW_STATE_PER_TAB_BYTES = 32 * 1024
@@ -109,7 +111,7 @@ class BrowserController(
     private val privateDownloadMimeTypes = mutableMapOf<Long, String>()
     private val privateDownloadJobs = mutableMapOf<Long, Job>()
     private val privateDownloadConnections = ConcurrentHashMap<Long, HttpURLConnection>()
-    private val privateDownloadPauseRequests = mutableSetOf<Long>()
+    private val privateDownloadPauseRequests = ConcurrentHashMap.newKeySet<Long>()
     private var nextPrivateDownloadId = -1L
 
     val profiles = mutableStateListOf<BrowserProfile>()
@@ -2487,6 +2489,7 @@ class BrowserController(
     private fun clearPrivateDownloadStorage() {
         privateDownloadJobs.values.toList().forEach { it.cancel() }
         privateDownloadJobs.clear()
+        privateDownloadPauseRequests.clear()
         privateDownloadConnections.values.toList().forEach { connection ->
             try { connection.disconnect() } catch (_: Throwable) { }
         }
@@ -2817,11 +2820,15 @@ class BrowserController(
 
     fun removeDownload(item: MilaDownload) {
         if (privateMode) {
+            privateDownloadPauseRequests.remove(item.id)
             privateDownloadJobs.remove(item.id)?.cancel()
             privateDownloadConnections.remove(item.id)?.let {
                 try { it.disconnect() } catch (_: Throwable) { }
             }
-            privateDownloadFiles.remove(item.id)?.delete()
+            privateDownloadFiles.remove(item.id)?.let { destination ->
+                destination.delete()
+                partialDownloadFile(destination).delete()
+            }
             privateDownloadMimeTypes.remove(item.id)
             downloads.removeAll { it.id == item.id }
             toastText = "Private download removed"
