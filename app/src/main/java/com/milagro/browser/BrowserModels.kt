@@ -248,6 +248,20 @@ data class MilaDownload(
         get() = downloadProgressPercent(downloadedBytes, totalBytes)
 }
 
+internal fun downloadsForProfile(items: List<MilaDownload>, profileId: String): List<MilaDownload> =
+    items.filter { it.profileId == profileId }
+
+/** Bulk-close candidates are always constrained to the selected profile/session. */
+internal fun tabIdsToCloseForBulkAction(
+    tabs: List<BrowserTab>,
+    profileId: String,
+    privateMode: Boolean,
+    keepIds: Set<String> = emptySet()
+): List<String> = tabs.asSequence()
+    .filter { it.profileId == profileId && it.isPrivate == privateMode && it.id !in keepIds }
+    .map { it.id }
+    .toList()
+
 internal fun exportBookmarkHtml(items: List<MilaBookmark>): String = buildString {
     appendLine("<!DOCTYPE NETSCAPE-Bookmark-file-1>")
     appendLine("<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">")
