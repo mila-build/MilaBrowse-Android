@@ -1476,6 +1476,7 @@ class BrowserController(
         prefs.edit().remove("bookmarkFolders:$id").apply()
         persistBookmarks()
         persistHistory()
+        persistRecentlyClosedTabs()
         persistScripts()
         persistSitePermissions()
         persistDownloadProfileIds()
