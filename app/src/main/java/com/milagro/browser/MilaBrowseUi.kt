@@ -2560,13 +2560,22 @@ private fun BrowserMenuSheet(
                     ToolIconAction("Translate", Icons.Default.Translate) { showTranslationPicker = true }
                 }
                 item(key = "tool-add-home") {
-                    ToolIconAction("Add to Home", Icons.Default.AddToHomeScreen) { controller.addCurrentPageToHomeScreen() }
+                    ToolIconAction("Add to Home", Icons.Default.AddToHomeScreen) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.addCurrentPageToHomeScreen()
+                    }
                 }
                 item(key = "tool-reader") {
-                    ToolIconAction("Reader mode", Icons.Default.Article) { controller.openReaderMode() }
+                    ToolIconAction("Reader mode", Icons.Default.Article) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.openReaderMode()
+                    }
                 }
                 item(key = "tool-save-offline") {
-                    ToolIconAction("Save offline", Icons.Default.Download) { controller.saveCurrentPageOffline() }
+                    ToolIconAction("Save offline", Icons.Default.Download) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.saveCurrentPageOffline()
+                    }
                 }
                 if (!controller.privateMode) {
                     item(key = "tool-reading-list") {
@@ -2654,6 +2663,7 @@ private fun BrowserMenuSheet(
                                     selected = false,
                                     onClick = {
                                         showTranslationPicker = false
+                                        controller.sheet = MilaSheet.NONE
                                         controller.openTranslation(code)
                                     },
                                     label = { Text(label, fontSize = 11.sp) }
