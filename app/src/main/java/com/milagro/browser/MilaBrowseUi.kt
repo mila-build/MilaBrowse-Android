@@ -16,6 +16,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.Image
@@ -353,7 +361,21 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 .navigationBarsPadding()
             Box(modifier = browserRootModifier) {
                 BrowserScreen(controller)
-                if (controller.screen != MilaScreen.BROWSER) {
+                val enterScreen = if (controller.reducedMotionEnabled) {
+                    EnterTransition.None
+                } else {
+                    fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 36 }
+                }
+                val exitScreen = if (controller.reducedMotionEnabled) {
+                    ExitTransition.None
+                } else {
+                    fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 48 }
+                }
+                AnimatedVisibility(
+                    visible = controller.screen != MilaScreen.BROWSER,
+                    enter = enterScreen,
+                    exit = exitScreen
+                ) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = scheme.background
