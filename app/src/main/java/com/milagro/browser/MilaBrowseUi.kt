@@ -1104,12 +1104,10 @@ private fun TabPreviewCard(
     }
     val imageHeight = when (previewSize) { "Spacious" -> 150.dp; "Comfortable" -> 126.dp; else -> 104.dp }
     val contentPadding = if (previewSize == "Compact") 9.dp else 13.dp
-    // Real page previews retain the full captured viewport ratio. Keeping them
-    // inside the old shallow landscape slot either crops the page or leaves
-    // large empty side bands when ContentScale.Fit is used.
-    val previewContainerModifier = bitmap?.let {
-        Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height.toFloat())
-    } ?: Modifier.fillMaxWidth().height(imageHeight)
+    // Keep every card inside the same compact preview slot. The stored image
+    // still captures the full viewport; the grid crops it to a predictable card
+    // height so long portrait screenshots cannot stretch the tab layout.
+    val previewContainerModifier = Modifier.fillMaxWidth().height(imageHeight)
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().animateContentSize().then(dragModifier).then(
@@ -1133,10 +1131,10 @@ private fun TabPreviewCard(
                             bitmap!!,
                             contentDescription = "Preview of ${tab.title}",
                             modifier = Modifier.fillMaxSize(),
-                            // The image box matches the captured viewport ratio, so Fit
-                            // displays every pixel without empty bands or cropped content.
-                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                            alignment = Alignment.Center
+                            // A consistent crop keeps the tab grid compact while
+                            // showing the latest visible portion of the saved screen.
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            alignment = Alignment.TopCenter
                         )
                     } else if (tab.url == "about:blank") {
                         // A newly opened tab gets a recognizable Mila start-page
