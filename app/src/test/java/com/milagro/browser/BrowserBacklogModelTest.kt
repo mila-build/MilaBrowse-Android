@@ -33,7 +33,7 @@ class BrowserBacklogModelTest {
     @Test
     fun toolbarPreviewCardFootprintUsesOneFixedImageHeightAndRatio() {
         assertEquals(104, TAB_PREVIEW_IMAGE_HEIGHT_DP)
-        assertEquals(1.55f, TAB_PREVIEW_IMAGE_ASPECT_RATIO)
+        assertEquals(1.55f, TAB_PREVIEW_IMAGE_ASPECT_RATIO, 0f)
     }
 
     @Test
