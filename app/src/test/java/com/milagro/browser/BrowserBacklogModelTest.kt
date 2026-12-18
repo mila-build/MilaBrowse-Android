@@ -151,3 +151,14 @@ class BrowserBacklogModelTest {
         assertEquals("file.bin", downloadFileNameFromDisposition(null, "file.bin"))
     }
 }
+
+    @Test
+    fun desktopSiteUserAgentRemovesMobileIdentityAndRetainsChromeVersion() {
+        val desktop = desktopSiteUserAgent(
+            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36"
+        )
+        assertTrue(desktop.contains("X11; Linux x86_64"))
+        assertTrue(desktop.contains("Chrome/142.0.0.0"))
+        assertFalse(desktop.contains("Android"))
+        assertFalse(desktop.contains("Mobile"))
+    }
