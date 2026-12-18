@@ -19,7 +19,7 @@ finish() {
   fi
   if [[ "$rc" -ne 0 && ! -s "$OUT/EMULATOR_TEST_REPORT.md" ]]; then
     {
-      echo "# Mila Browse v0.49.0 emulator test failed"
+      echo "# Mila Browse v0.50.0 emulator test failed"
       echo
       echo "- Exit code: $rc"
       echo "- Review the Actions step output, adb-devices.txt and logcat.txt."
@@ -111,6 +111,7 @@ wait_for_ui_text() {
   local label="$2"
   local max_attempts="${3:-30}"
   local xml="$OUT/wait-$label.xml"
+  local attempt
   for attempt in $(seq 1 "$max_attempts"); do
     dump_ui "/sdcard/mila-wait.xml" "$xml"
     if grep -Eiq 'isn.t responding|is not responding' "$xml" && grep -Fq 'text="Wait"' "$xml"; then
@@ -133,6 +134,8 @@ wait_for_ui_text() {
 # match is unsafe for addresses: "hhttp://..." contains "http://..." but is
 # a different host and must never be submitted as a passing navigation test.
 wait_for_focused_edit_text_exact() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local expected="$1"
   local label="$2"
   local xml="$OUT/exact-$label.xml"
@@ -173,6 +176,8 @@ PY
 }
 
 wait_for_google_signin_content() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local xml="$OUT/google-auth-page.xml"
   for attempt in $(seq 1 25); do
     dump_ui "/sdcard/mila-google-auth-content.xml" "$xml"
@@ -302,6 +307,69 @@ if dark_pixels < 120 or len(color_bins) < 8:
 PY
 }
 
+assert_toolbar_safe_area() {
+  local xml="$1" density
+  density="$(adb shell wm density | awk -F': ' '/Physical density/ {print $2; exit}' | tr -d '\r')"
+  if [[ ! "$density" =~ ^[0-9]+$ ]]; then
+    density="$(adb shell wm density | awk -F': ' '/Override density/ {print $2; exit}' | tr -d '\r')"
+  fi
+  [[ "$density" =~ ^[0-9]+$ ]] || density=420
+  python3 - "$xml" "$density" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+node = next((n for n in root.iter("node")
+             if n.attrib.get("content-desc") == "Browser toolbar"), None)
+if node is None:
+    raise SystemExit("The browser toolbar is missing its accessibility bounds marker.")
+bounds = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
+if len(bounds) != 4:
+    raise SystemExit("The browser toolbar has no valid screen bounds.")
+density = int(sys.argv[2])
+minimum_top = round(24 * density / 160)
+print(f"Toolbar top={bounds[1]}px; Android status-bar safe-area minimum={minimum_top}px.")
+if bounds[1] < minimum_top:
+    raise SystemExit("Browser toolbar overlaps the Android status bar.")
+PY
+}
+
+assert_tab_preview_bitmap() {
+  local marker="$1" label="$2" prefs thumbnail relative
+  prefs="$(read_browser_prefs)"
+  thumbnail="$(python3 - "$prefs" "$marker" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+entry = root.find("./string[@name='tabs']")
+if entry is None:
+    raise SystemExit("The profile tab list is missing from preferences.")
+tabs = json.loads(entry.text or "[]")
+tab = next((item for item in tabs
+            if sys.argv[2] in item.get("title", "")
+            or "tab-live-target.html" in item.get("url", "")), None)
+if tab is None or not tab.get("thumbnail"):
+    raise SystemExit("The active WebView has not persisted a tab preview thumbnail.")
+path = tab["thumbnail"]
+if "/files/" not in path:
+    raise SystemExit("Unexpected preview path: " + path)
+print("files/" + path.split("/files/", 1)[1])
+PY
+)"
+  relative="$thumbnail"
+  adb exec-out run-as com.milagro.browser cat "$relative" > "$OUT/$label-preview.jpg"
+  python3 - "$OUT/$label-preview.jpg" <<'PY'
+from PIL import Image
+import sys
+image = Image.open(sys.argv[1]).convert("RGB")
+if image.width != 360:
+    raise SystemExit(f"Unexpected preview width: {image.width}px")
+if image.height <= 300:
+    raise SystemExit(f"Preview only captured {image.height}px of the viewport; expected an aspect-aware full viewport.")
+colors = {(r // 32, g // 32, b // 32) for r, g, b in image.getdata()}
+print(f"Saved tab screenshot: {image.width}x{image.height}; {len(colors)} color buckets.")
+if len(colors) < 5:
+    raise SystemExit("Tab screenshot is too uniform to be a useful page preview.")
+PY
+}
+
 find_center() {
   local xml="$1" mode="$2" value="$3"
   python3 - "$xml" "$mode" "$value" <<'PY'
@@ -338,6 +406,8 @@ tap_node() {
 # before tapping. The More sheet can initially expose its final grid row only
 # partially on tall devices, where its accessibility bounds extend under nav.
 ensure_menu_item_reachable() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local xml="$1" label="$2" remote="$3"
   local center y
   for attempt in $(seq 1 8); do
@@ -396,22 +466,53 @@ type_text_in_chunks() {
   done
 }
 
-# All toolbar navigation is exercised through accessible controls, never fixed coordinates.
+# Open the toolbar's three-dot overflow directly. This must not route through
+# Profiles and must expose a close action rather than "Back to profiles".
 open_more_menu() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local label="$1"
-  open_profile_menu "$label"
-  tap_node "$OUT/$label-profile-menu.xml" desc "More tools"
-  sleep 1
-  dump_ui "/data/local/tmp/mila-$label-more.xml" "$OUT/$label-more.xml"
+  local state_xml="$OUT/$label-toolbar.xml"
+  local more_xml="$OUT/$label-more.xml"
+  for attempt in $(seq 1 20); do
+    dump_ui "/data/local/tmp/mila-$label-toolbar.xml" "$state_xml"
+    if grep -Fq 'content-desc="Close more tools"' "$state_xml"; then
+      cp "$state_xml" "$more_xml"
+      if grep -Fq 'content-desc="Back to profiles"' "$more_xml"; then
+        echo "The toolbar's independent More tools menu incorrectly offers Back to profiles."
+        return 1
+      fi
+      return 0
+    fi
+    if grep -Fq 'content-desc="More tools"' "$state_xml"; then
+      tap_node "$state_xml" desc "More tools"
+    fi
+    sleep 0.5
+  done
+  echo "The independent toolbar overflow did not open for $label."
+  cat "$state_xml"
+  return 1
 }
 
 open_tabs_from_toolbar() {
   local label="$1"
+  local profile_xml="$OUT/$label-profile-menu.xml"
+  local tabs_xml="$OUT/$label-tabs.xml"
   open_profile_menu "$label"
-  cp "$OUT/$label-profile-menu.xml" "$OUT/$label-tabs.xml"
+  if [[ ! -s "$profile_xml" ]]; then
+    echo "Profiles tab-grid capture is missing for $label."
+    return 1
+  fi
+  cp "$profile_xml" "$tabs_xml"
+  if [[ ! -s "$tabs_xml" ]]; then
+    echo "Profiles tab-grid copy was not created for $label."
+    return 1
+  fi
 }
 
 tap_new_tab_from_profile_sheet() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local xml_path="$1" label="$2"
   for attempt in $(seq 1 8); do
     if grep -Fq 'content-desc="New tab"' "$xml_path"; then
@@ -427,6 +528,8 @@ tap_new_tab_from_profile_sheet() {
 }
 
 open_profile_menu() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local label="$1"
   local toolbar_xml="$OUT/$label-profile-toolbar.xml"
   # After a WebView popup closes, Android 16 can persist the restored opener
@@ -516,6 +619,8 @@ PY
 }
 
 wait_for_saved_url() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local needle="$1" label="$2" state=""
   for attempt in $(seq 1 30); do
     state="$(read_browser_prefs || true)"
@@ -531,7 +636,49 @@ wait_for_saved_url() {
   return 1
 }
 
+# Verify the exact active tab's persisted URL instead of searching the entire
+# UI hierarchy for a second WebView DOM child. WebView 91 on Android 12 can
+# temporarily collapse virtual child nodes after an overlay closes while the
+# original page title/token and the same live document remain intact.
+wait_for_active_tab_url_contains() {
+  local needle="$1" label="$2" state=""
+  local attempt
+  for attempt in $(seq 1 30); do
+    state="$(read_browser_prefs || true)"
+    if python3 - "$state" "$needle" >/dev/null 2>&1 <<'PY'
+import sys
+import json
+import xml.etree.ElementTree as ET
+
+try:
+    root = ET.fromstring(sys.argv[1])
+    def value(name):
+        node = root.find(f"./string[@name='{name}']")
+        return node.text if node is not None and node.text else ""
+    tabs = json.loads(value("tabs") or "[]")
+    active_id = value("activeTabId")
+    active_tab = next((tab for tab in tabs if tab.get("id") == active_id), None)
+    if active_tab is None:
+        raise SystemExit(1)
+    raise SystemExit(0 if sys.argv[2] in (active_tab.get("url") or "") else 1)
+except (ET.ParseError, json.JSONDecodeError, TypeError, ValueError):
+    raise SystemExit(1)
+PY
+    then
+      printf '%s\n' "$state" > "$OUT/$label-preferences.xml"
+      echo "$label persisted on the active tab URL."
+      return 0
+    fi
+    sleep 1
+  done
+  printf '%s\n' "$state" > "$OUT/$label-preferences.xml"
+  echo "Timed out waiting for $label on the active tab URL."
+  return 1
+}
+
 wait_for_bookmark() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local expected_url="$1" label="$2" state=""
   for attempt in $(seq 1 30); do
     state="$(read_browser_prefs || true)"
@@ -555,6 +702,8 @@ PY
 }
 
 assert_browser_activity() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local label="$1" top="" focus=""
   for attempt in $(seq 1 30); do
     top="$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity|ResumedActivity|mFocusedActivity' | tail -n 1 || true)"
@@ -668,6 +817,11 @@ print("Brand/search positions after retry:",nodes)
 raise SystemExit("New Tab search field is not below the Mila Browse header.")
 PY
 fi
+assert_toolbar_safe_area "$OUT/home.xml"
+grep -Fq 'content-desc="Back"' "$OUT/home.xml" || {
+  echo "The toolbar is missing the configured Back button."
+  exit 1
+}
 python3 - "$OUT/home.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET, re
 root=ET.parse(sys.argv[1]).getroot()
@@ -954,10 +1108,29 @@ wait_for_ui_text "Search &amp; home" "settings-root-after-privacy"
 press_system_back
 wait_for_ui_text "Search or enter address" "home-after-settings"
 
-# System Back from More Tools returns to Profiles; a second Back closes the hub.
-open_tabs_from_toolbar "tools-back-navigation"
+# The three-dot menu is independent: system Back and its close button both
+# return directly to the browser, never through the Profiles sheet.
+open_more_menu "toolbar-overflow-back-navigation"
+grep -Fq 'content-desc="Close more tools"' "$OUT/toolbar-overflow-back-navigation-more.xml"
+if grep -Fq 'content-desc="Back to profiles"' "$OUT/toolbar-overflow-back-navigation-more.xml"; then
+  echo "Independent toolbar overflow incorrectly points back to Profiles."
+  exit 1
+fi
 press_system_back
-wait_for_ui_text "Search or enter address" "home-after-browser-tools"
+wait_for_ui_text "Search or enter address" "home-after-browser-tools-back"
+dump_ui "/data/local/tmp/mila-toolbar-overflow-back-return.xml" "$OUT/toolbar-overflow-back-return.xml"
+if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/toolbar-overflow-back-return.xml"; then
+  echo "System Back from the toolbar overflow incorrectly opened Profiles."
+  exit 1
+fi
+open_more_menu "toolbar-overflow-close-button"
+tap_node "$OUT/toolbar-overflow-close-button-more.xml" desc "Close more tools"
+wait_for_ui_text "Search or enter address" "home-after-browser-tools-close"
+dump_ui "/data/local/tmp/mila-toolbar-overflow-close-return.xml" "$OUT/toolbar-overflow-close-return.xml"
+if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/toolbar-overflow-close-return.xml"; then
+  echo "Close more tools returned to Profiles instead of the browser."
+  exit 1
+fi
 
 echo "[4/10] Verify search submission and persisted page navigation"
 search_url='http://127.0.0.1:8765/search-target.html'
@@ -1021,12 +1194,14 @@ if [[ "$application_visible" != true ]]; then
   exit 1
 fi
 
-# More Tools overlays the Profiles sheet. Return through both internal states so
-# the toolbar is visible again before the next helper taps its Tabs control.
-press_system_back
-wait_for_ui_text "Edit profile" "navigation-overflow-returned-to-profiles"
+# The independent toolbar overflow closes in one step and never exposes Profiles.
 press_system_back
 wait_for_ui_text "Mila Browser Render Check" "navigation-overflow-returned-to-browser"
+dump_ui "/data/local/tmp/mila-navigation-overflow-returned.xml" "$OUT/navigation-overflow-returned.xml"
+if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/navigation-overflow-returned.xml"; then
+  echo "The independent three-dot menu created an unexpected Profiles step."
+  exit 1
+fi
 
 echo "Verify current-page bookmarking uses the active profile store"
 open_more_menu "bookmark-current-page"
@@ -1195,6 +1370,20 @@ if ! grep -Fq 'Mila Browser Render Check' "$OUT/tabs-first-tabs.xml"; then
   echo "The tab preview does not display the loaded document title."
   exit 1
 fi
+live_preview_ready=false
+for attempt in $(seq 1 15); do
+  if grep -Fq "content-desc=\"Preview of $live_tab_state\"" "$OUT/tabs-first-tabs.xml"; then
+    live_preview_ready=true
+    break
+  fi
+  sleep 1
+  dump_ui "/data/local/tmp/mila-tabs-preview-ready.xml" "$OUT/tabs-first-tabs.xml"
+done
+if [[ "$live_preview_ready" != true ]]; then
+  echo "The tab grid did not load a screenshot for the live page preview."
+  exit 1
+fi
+assert_tab_preview_bitmap "$live_tab_state" "live-tab"
 cp "$OUT/tabs-first-tabs.xml" "$OUT/tabs-1.xml"
 for attempt in 1 2; do
   tap_new_tab_from_profile_sheet "$OUT/tabs-1.xml" "tabs-add-$attempt"
@@ -1294,6 +1483,42 @@ tap_node "$OUT/profile-menu-personal-profile-menu.xml" text "Personal"
 sleep 2
 press_system_back
 sleep 1
+
+echo "Verify Settings opens in place without restarting or reloading the live page"
+browser_pid_before="$(adb shell pidof com.milagro.browser | tr -d '\r')"
+open_more_menu "settings-live-navigation"
+settings_live_menu="$OUT/settings-live-navigation-more.xml"
+settings_live_visible=false
+for attempt in $(seq 1 8); do
+  if grep -Fq 'content-desc="Settings"' "$settings_live_menu"; then
+    settings_live_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+  dump_ui "/data/local/tmp/mila-settings-live-menu.xml" "$settings_live_menu"
+done
+if [[ "$settings_live_visible" != true ]]; then
+  echo "Settings is not reachable from the browser tools sheet."
+  exit 1
+fi
+tap_node "$settings_live_menu" desc "Settings"
+wait_for_ui_text "Application-wide browser settings" "settings-live-open"
+assert_browser_activity "Settings in-app destination"
+dump_ui "/data/local/tmp/mila-settings-live-open.xml" "$OUT/settings-live-open.xml"
+tap_node "$OUT/settings-live-open.xml" desc "Back"
+wait_for_ui_text "$live_tab_state" "page-after-settings"
+# Android 12/WebView 91 may omit virtual DOM children after the Settings overlay
+# closes. The preserved one-time page token and exact active-tab SPA URL prove
+# the same live document returned; do not require that hidden child node.
+wait_for_active_tab_url_contains "live=$live_tab_state" "document-after-settings"
+assert_browser_activity "Browser after Settings"
+browser_pid_after="$(adb shell pidof com.milagro.browser | tr -d '\r')"
+if [[ -z "$browser_pid_before" || "$browser_pid_before" != "$browser_pid_after" ]]; then
+  echo "Opening Settings restarted the browser process: before=$browser_pid_before after=$browser_pid_after"
+  exit 1
+fi
+echo "Settings returned to the exact live WebView document without process restart."
 
 if [[ "$PROFILE_CREATED" == true ]]; then
   # Put a live page in the named profile, switch away and back, and compare its
@@ -2224,7 +2449,7 @@ if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser';
   exit 1
 fi
 {
-  echo "# Mila Browse v0.49.0 Android emulator smoke tests"
+  echo "# Mila Browse v0.50.0 Android emulator smoke tests"
   echo
   echo "- Debug APK install via Android PackageManager: passed"
   echo "- New Tab logo/header with search below brand: passed"
