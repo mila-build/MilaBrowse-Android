@@ -249,6 +249,14 @@ internal fun desktopSiteUserAgent(mobileUserAgent: String): String {
     return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chromeToken Safari/537.36"
 }
 
+internal fun contentRangeStart(contentRange: String?): Long? {
+    if (contentRange.isNullOrBlank()) return null
+    return Regex("""(?i)^bytes\\s+(\\d+)-\\d+/(?:\\d+|\\*)$""")
+        .matchEntire(contentRange.trim())
+        ?.groupValues?.getOrNull(1)
+        ?.toLongOrNull()
+}
+
 internal fun downloadProgressPercent(downloadedBytes: Long, totalBytes: Long): Int? {
     if (totalBytes <= 0L) return null
     return ((downloadedBytes.coerceAtLeast(0L).toDouble() / totalBytes.toDouble()) * 100.0)
