@@ -1436,6 +1436,13 @@ class BrowserController(
 
     fun switchProfile(profileId: String) {
         if (privateMode) return
+        if (profileId != activeProfileId && showTabPreviews) {
+            val outgoingTab = tabs.firstOrNull { it.id == activeTabId && it.profileId == activeProfileId }
+            val outgoingView = webViews[activeTabId]
+            if (outgoingTab != null && outgoingView != null) {
+                capturePreview(outgoingView, outgoingTab)
+            }
+        }
         val targetProfile = profiles.firstOrNull { it.id == profileId } ?: return
         if (!canOpenIsolatedProfile(targetProfile, profileIsolationAvailable)) {
             toastText = "This Android System WebView cannot open isolated profiles. Update WebView and try again."
