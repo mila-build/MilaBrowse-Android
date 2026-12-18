@@ -749,7 +749,7 @@ class BrowserController(
                                 File(removed.contentPath).delete()
                             }
                             persistOfflinePages()
-                            toastText = "Article text saved offline"
+                            toastText = "Article text saved offline; images and interactive content are not stored"
                         }
                     }.onFailure {
                         output.delete()
