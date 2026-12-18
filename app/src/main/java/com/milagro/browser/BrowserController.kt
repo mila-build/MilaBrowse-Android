@@ -1100,7 +1100,10 @@ class BrowserController(
             view.isFocusableInTouchMode = selected
             view.isClickable = selected
             view.importantForAccessibility = if (selected) {
-                View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                // A live WebView is the active content surface. Explicitly mark it
+                // important so older System WebView providers do not let a parent
+                // overlay suppress the page's virtual accessibility descendants.
+                View.IMPORTANT_FOR_ACCESSIBILITY_YES
             } else {
                 View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             }
