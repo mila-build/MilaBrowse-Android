@@ -231,6 +231,48 @@ class BrowserBacklogModelTest {
     }
 
     @Test
+    fun standardNetscapeBookmarkImportPreservesNestedFoldersAndSelectedProfile() {
+        val html = """
+            <!DOCTYPE NETSCAPE-Bookmark-file-1>
+            <DL><p>
+              <DT><H3>Work &amp; Admin</H3>
+              <DL><p>
+                <DT><A HREF="https://example.com/work">Work Home</A>
+                <DT><H3>Reports</H3>
+                <DL><p>
+                  <DT><A HREF="https://example.com/report">Monthly Report</A>
+                </DL><p>
+              </DL><p>
+            </DL><p>
+        """.trimIndent()
+
+        val imported = parseBookmarkHtml(html, "work")
+
+        assertEquals(2, imported.size)
+        assertEquals(listOf("work", "work"), imported.map { it.profileId })
+        assertEquals("Work & Admin", imported.first().folder)
+        assertEquals("Work & Admin / Reports", imported.last().folder)
+        assertEquals("Monthly Report", imported.last().title)
+    }
+
+    @Test
+    fun bookmarkImportDeduplicationSkipsExistingAndRepeatedUrlsWithoutChangingSourceOrder() {
+        val existing = listOf(
+            MilaBookmark("existing", "work", "Already saved", "https://example.com/existing")
+        )
+        val imported = listOf(
+            MilaBookmark("1", "work", "First", "https://example.com/first"),
+            MilaBookmark("2", "work", "Existing duplicate", "https://example.com/existing"),
+            MilaBookmark("3", "work", "Repeated first", "https://example.com/first"),
+            MilaBookmark("4", "work", "Second", "https://example.com/second")
+        )
+
+        val unique = uniqueBookmarksForImport(imported, existing)
+
+        assertEquals(listOf("1", "4"), unique.map { it.id })
+    }
+
+    @Test
     fun pinnedTabsSortFirstWithoutReorderingOtherProfiles() {
         val tabs = listOf(
             BrowserTab("a1", "a", "a"),
