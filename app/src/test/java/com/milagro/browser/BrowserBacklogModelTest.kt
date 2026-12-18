@@ -171,3 +171,20 @@ class BrowserBacklogModelTest {
         assertEquals(null, contentRangeStart("bytes 2048-4095/16384"))
         assertEquals(null, contentRangeStart(null))
     }
+
+    @Test
+    fun bookmarkHtmlExportAndImportPreserveFolderAndRejectNonWebUrls() {
+        val input = listOf(
+            MilaBookmark("1", "personal", "Example & News", "https://example.com/?a=1&b=2", "Reading")
+        )
+        val html = exportBookmarkHtml(input)
+        val imported = parseBookmarkHtml(
+            html + """<a href="javascript:alert(1)">unsafe</a><a href="file:///secret">local</a>""",
+            "work"
+        )
+        assertEquals(1, imported.size)
+        assertEquals("work", imported.single().profileId)
+        assertEquals("Reading", imported.single().folder)
+        assertEquals("Example & News", imported.single().title)
+        assertEquals("https://example.com/?a=1&b=2", imported.single().url)
+    }
