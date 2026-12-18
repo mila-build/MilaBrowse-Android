@@ -2006,7 +2006,7 @@ private fun BrowserMenuSheet(
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
-                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 430.dp),
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 6.dp)
@@ -2243,17 +2243,29 @@ private fun ToolIconAction(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(1f)
+            .heightIn(min = 78.dp)
             .semantics { contentDescription = label },
         shape = RoundedCornerShape(17.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.fillMaxSize().padding(vertical = 7.dp, horizontal = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
             Icon(
                 icon,
                 contentDescription = null,
-                modifier = Modifier.size(27.dp),
+                modifier = Modifier.size(25.dp),
                 tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(5.dp))
+            Text(
+                label,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
