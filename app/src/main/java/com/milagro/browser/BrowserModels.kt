@@ -309,7 +309,9 @@ internal fun parseBookmarkHtml(content: String, profileId: String): List<MilaBoo
         val token = tokenMatch.value
         when {
             token.startsWith("<H3", ignoreCase = true) -> {
-                pendingFolder = decode(token.substringAfter('>').substringBeforeLast("</H3>", ""))
+                val heading = Regex("""(?is)^<h3\\b[^>]*>(.*?)</h3>$""")
+                    .matchEntire(token)?.groupValues?.getOrNull(1).orEmpty()
+                pendingFolder = decode(heading)
                     .take(80)
                     .takeIf { it.isNotBlank() }
             }
@@ -322,8 +324,10 @@ internal fun parseBookmarkHtml(content: String, profileId: String): List<MilaBoo
                 pendingFolder = null
             }
             token.startsWith("<A", ignoreCase = true) -> {
-                val attributes = token.substringAfter("<A", "").substringBefore('>')
-                val body = token.substringAfter('>').substringBeforeLast("</A>", "")
+                val anchorParts = Regex("""(?is)^<a\\b([^>]*)>(.*?)</a>$""").matchEntire(token)
+                    ?: return@forEach
+                val attributes = anchorParts.groupValues[1]
+                val body = anchorParts.groupValues[2]
                 val hrefValue = href.find(attributes)?.groupValues?.getOrNull(1)?.let(::decode)
                     ?: return@forEach
                 val uri = runCatching { java.net.URI(hrefValue) }.getOrNull() ?: return@forEach
