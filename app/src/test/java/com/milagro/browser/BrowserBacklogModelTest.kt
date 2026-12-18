@@ -51,8 +51,16 @@ class BrowserBacklogModelTest {
 
     @Test
     fun scriptImportAcceptsSupportedTextExtensionsButNotBinaryArchives() {
-        listOf("custom.js", "module.mjs", "legacy.cjs", "script.user.js", "script.javascript", "script.txt")
-            .forEach { assertTrue(isSupportedUserScriptFileName(it)) }
+        listOf(
+            "custom.js", "module.mjs", "legacy.cjs", "script.user.js",
+            "script.javascript", "script.txt", "module.ts", "module.tsx",
+            "page.html", "theme.css", "data.json", "guide.md", "config.yaml",
+            "config.toml", "source.kt"
+        ).forEach { assertTrue(isSupportedUserScriptFileName(it)) }
+        assertTrue(isTextMimeType("text/plain"))
+        assertTrue(isTextMimeType("application/json"))
+        assertTrue(isTextMimeType("application/vnd.example+json"))
+        assertFalse(isTextMimeType("application/pdf"))
         assertFalse(isSupportedUserScriptFileName("script.zip"))
         assertFalse(isSupportedUserScriptFileName("photo.png"))
     }
