@@ -251,7 +251,7 @@ internal fun desktopSiteUserAgent(mobileUserAgent: String): String {
 
 internal fun contentRangeStart(contentRange: String?): Long? {
     if (contentRange.isNullOrBlank()) return null
-    return Regex("""(?i)^bytes\\s+(\\d+)-\\d+/(?:\\d+|\\*)$""")
+    return Regex("""(?i)^bytes\s+(\d+)-\d+/(?:\d+|\*)$""")
         .matchEntire(contentRange.trim())
         ?.groupValues?.getOrNull(1)
         ?.toLongOrNull()
