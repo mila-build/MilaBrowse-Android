@@ -206,7 +206,8 @@ data class MilaBookmark(
     val id: String,
     val profileId: String,
     val title: String,
-    val url: String
+    val url: String,
+    val folder: String = "General"
 )
 
 data class MilaHistoryItem(
@@ -241,6 +242,45 @@ data class MilaDownload(
 ) {
     val progressPercent: Int?
         get() = downloadProgressPercent(downloadedBytes, totalBytes)
+}
+
+internal fun exportBookmarkHtml(items: List<MilaBookmark>): String = buildString {
+    appendLine("<!DOCTYPE NETSCAPE-Bookmark-file-1>")
+    appendLine("<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">")
+    appendLine("<TITLE>Mila Browse Bookmarks</TITLE>")
+    appendLine("<H1>Mila Browse Bookmarks</H1>")
+    appendLine("<DL><p>")
+    items.forEach { item ->
+        val folder = item.folder.ifBlank { "General" }.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+        val title = item.title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        val url = item.url.replace("&", "&amp;").replace("\"", "&quot;")
+        appendLine("  <DT><A HREF=\"$url\" DATA-MILA-FOLDER=\"$folder\">$title</A>")
+    }
+    appendLine("</DL><p>")
+}
+
+internal fun parseBookmarkHtml(content: String, profileId: String): List<MilaBookmark> {
+    if (content.length > 2_000_000) return emptyList()
+    val anchor = Regex("""(?is)<a\\b([^>]*)>(.*?)</a>""")
+    val href = Regex("""(?is)\\bhref\\s*=\\s*["']([^"']+)["']""")
+    val folder = Regex("""(?is)data-mila-folder\\s*=\\s*["']([^"']*)["']""")
+    fun decode(value: String): String = value
+        .replace("&amp;", "&", ignoreCase = true)
+        .replace("&quot;", "\"", ignoreCase = true)
+        .replace("&#39;", "'", ignoreCase = true)
+        .replace("&lt;", "<", ignoreCase = true)
+        .replace("&gt;", ">", ignoreCase = true)
+        .replace(Regex("(?is)<[^>]+>"), "")
+        .trim()
+    return anchor.findAll(content).mapNotNull { match ->
+        val hrefValue = href.find(match.groupValues[1])?.groupValues?.getOrNull(1)?.let(::decode) ?: return@mapNotNull null
+        val uri = runCatching { java.net.URI(hrefValue) }.getOrNull() ?: return@mapNotNull null
+        if (uri.scheme?.lowercase() !in setOf("http", "https") || uri.host.isNullOrBlank()) return@mapNotNull null
+        val title = decode(match.groupValues[2]).ifBlank { uri.host }
+        val folderName = folder.find(match.groupValues[1])?.groupValues?.getOrNull(1)?.let(::decode)
+            ?.takeIf { it.isNotBlank() } ?: "Imported"
+        MilaBookmark(UUID.randomUUID().toString(), profileId, title, uri.toASCIIString(), folderName)
+    }.toList()
 }
 
 internal fun desktopSiteUserAgent(mobileUserAgent: String): String {
