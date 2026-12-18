@@ -17,7 +17,7 @@ class BrowserBacklogModelTest {
         val moved = reorderProfiles(profiles, draggedId = "study", targetId = "work")
 
         assertEquals(listOf("personal", "study", "work"), moved.map { it.id })
-        assertEquals(profiles, reorderProfiles(moved, "missing", "work"))
+        assertEquals(moved, reorderProfiles(moved, "missing", "work"))
     }
 
     @Test
@@ -83,7 +83,6 @@ class BrowserBacklogModelTest {
         assertEquals(null, parsed.matchPattern)
         assertEquals("", parsed.header)
     }
-}
 
     @Test
     fun crossOriginUserGetLinkOpensInNewTabButSameOriginStaysCurrent() {
@@ -129,3 +128,4 @@ class BrowserBacklogModelTest {
         assertTrue(linkedImage.hasImage)
         assertTrue(video.hasVideo)
     }
+}
