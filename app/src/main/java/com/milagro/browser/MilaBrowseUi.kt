@@ -145,6 +145,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -1688,24 +1689,79 @@ private fun DownloadsScreen(controller: BrowserController) {
     val downloads = controller.downloadsForCurrentProfile()
     val scopeLabel = if (controller.privateMode) "Private session only"
         else "This profile: ${controller.activeProfile?.name ?: "Personal"}"
+    LaunchedEffect(controller.screen) {
+        while (controller.screen == MilaScreen.DOWNLOADS) {
+            controller.refreshDownloadProgress()
+            delay(900)
+        }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader("Downloads", scopeLabel) { controller.navigateToScreen(MilaScreen.BROWSER) }
         if (downloads.isEmpty()) {
-            EmptyState("No downloads", "Downloads will appear here", Icons.Default.Download) { controller.navigateToScreen(MilaScreen.BROWSER) }
+            EmptyState("No downloads", "Downloads will appear here", Icons.Default.Download) {
+                controller.navigateToScreen(MilaScreen.BROWSER)
+            }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 items(downloads, key = { it.id }) { item ->
-                    PageListRow(
-                        item.title,
-                        item.status + " · " + Uri.parse(item.url).host.orEmpty(),
-                        Icons.Default.Download,
-                        onClick = { controller.openDownload(item) },
-                        onDelete = { controller.removeDownload(item) }
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PageListRow(
+                            item.title,
+                            item.status + " · " + Uri.parse(item.url).host.orEmpty(),
+                            Icons.Default.Download,
+                            onClick = { controller.openDownload(item) },
+                            onDelete = { controller.removeDownload(item) }
+                        )
+                        item.progressPercent?.let { percent ->
+                            LinearProgressIndicator(
+                                progress = { percent / 100f },
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+                            )
+                            Text(
+                                "$percent% · ${formatDownloadBytes(item.downloadedBytes)} / ${formatDownloadBytes(item.totalBytes)}",
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                fontSize = 10.sp,
+                                color = MilaMuted
+                            )
+                        } ?: if (item.status == "Downloading") {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+                        } else Unit
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (controller.canPauseDownload(item)) {
+                                TextButton(onClick = { controller.pauseDownload(item) }) { Text("Pause") }
+                            }
+                            if (controller.canResumeDownload(item)) {
+                                TextButton(onClick = { controller.resumeDownload(item) }) { Text("Resume") }
+                            }
+                            if (item.status == "Failed" || item.status == "Cancelled") {
+                                TextButton(onClick = { controller.retryDownload(item) }) { Text("Retry") }
+                            }
+                            if (!controller.privateMode && item.status == "Paused") {
+                                Text("Android will resume this download automatically", fontSize = 10.sp, color = MilaMuted)
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+private fun formatDownloadBytes(bytes: Long): String {
+    if (bytes < 0L) return "Unknown"
+    if (bytes < 1024L) return "${bytes} B"
+    val units = listOf("KB", "MB", "GB", "TB")
+    var amount = bytes.toDouble()
+    var unitIndex = -1
+    do {
+        amount /= 1024.0
+        unitIndex++
+    } while (amount >= 1024.0 && unitIndex < units.lastIndex)
+    return String.format(java.util.Locale.ROOT, "%.1f %s", amount, units[unitIndex])
 }
 
 @Composable
