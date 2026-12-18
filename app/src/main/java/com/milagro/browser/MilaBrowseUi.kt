@@ -2138,7 +2138,7 @@ private fun HistoryScreen(controller: BrowserController) {
 private fun ReadingListScreen(controller: BrowserController) {
     val pages = controller.offlinePagesForCurrentProfile()
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Reading list", "Offline article text for this profile") {
+        ScreenHeader("Reading list", "Offline reading stores extracted article text only. Embedded images, video, scripts and interactive page features are not archived.") {
             controller.navigateToScreen(MilaScreen.BROWSER)
         }
         if (pages.isEmpty()) {
@@ -2230,8 +2230,11 @@ private fun ReaderModeScreen(controller: BrowserController) {
 @Composable
 private fun DownloadsScreen(controller: BrowserController) {
     val downloads = controller.downloadsForCurrentProfile()
-    val scopeLabel = if (controller.privateMode) "Private session only"
-        else "This profile: ${controller.activeProfile?.name ?: "Personal"}"
+    val scopeLabel = if (controller.privateMode) {
+        "Private transfers use an isolated in-app queue with pause and resume."
+    } else {
+        "This profile: ${controller.activeProfile?.name ?: "Personal"}. Standard transfers use Android DownloadManager; manual in-app pause/resume is not exposed by that API."
+    }
     LaunchedEffect(controller.screen) {
         while (controller.screen == MilaScreen.DOWNLOADS) {
             controller.refreshDownloadProgress()
