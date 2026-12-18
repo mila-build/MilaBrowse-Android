@@ -402,6 +402,7 @@ enum class MilaScreen {
 
 data class MilaPageContextMenu(
     val tabId: String,
+    val contextId: String = UUID.randomUUID().toString(),
     val linkUrl: String? = null,
     val imageUrl: String? = null,
     val videoUrl: String? = null,
