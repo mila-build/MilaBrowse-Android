@@ -1,6 +1,7 @@
 package com.milagro.browser
 
 import kotlin.math.roundToInt
+import java.util.UUID
 
 data class BrowserProfile(
     val id: String,
@@ -261,9 +262,9 @@ internal fun exportBookmarkHtml(items: List<MilaBookmark>): String = buildString
 
 internal fun parseBookmarkHtml(content: String, profileId: String): List<MilaBookmark> {
     if (content.length > 2_000_000) return emptyList()
-    val anchor = Regex("""(?is)<a\\b([^>]*)>(.*?)</a>""")
-    val href = Regex("""(?is)\\bhref\\s*=\\s*["']([^"']+)["']""")
-    val folder = Regex("""(?is)data-mila-folder\\s*=\\s*["']([^"']*)["']""")
+    val anchor = Regex("""(?is)<a\b([^>]*)>(.*?)</a>""")
+    val href = Regex("""(?is)\bhref\s*=\s*["']([^"']+)["']""")
+    val folder = Regex("""(?is)data-mila-folder\s*=\s*["']([^"']*)["']""")
     fun decode(value: String): String = value
         .replace("&amp;", "&", ignoreCase = true)
         .replace("&quot;", "\"", ignoreCase = true)
