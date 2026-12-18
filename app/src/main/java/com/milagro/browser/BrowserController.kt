@@ -6,6 +6,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -469,6 +472,50 @@ class BrowserController(
     fun navigateToScreen(target: MilaScreen) {
         screen = target
         if (target == MilaScreen.DOWNLOADS && !privateMode) refreshDownloadsFromSystem()
+    }
+
+    fun addCurrentPageToHomeScreen() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) {
+            toastText = "Home screen shortcuts require Android 8 or newer"
+            return
+        }
+        val tab = activeTab ?: return
+        if (!isHttpOrHttpsUrl(tab.url)) {
+            toastText = "Only web pages can be added to the Home screen"
+            return
+        }
+        runCatching {
+            val shortcutManager = activity.getSystemService(ShortcutManager::class.java)
+                ?: throw IllegalStateException("Shortcuts are unavailable")
+            if (!shortcutManager.isRequestPinShortcutSupported) {
+                throw IllegalStateException("This launcher doesn't support pinned shortcuts")
+            }
+            val title = tab.title.ifBlank { Uri.parse(tab.url).host ?: "Mila page" }.trim()
+            val launchIntent = Intent(activity, com.milagro.browser.browser.BrowserActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                data = Uri.parse(tab.url)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            val shortcut = ShortcutInfo.Builder(activity, "mila-page-" + UUID.randomUUID())
+                .setShortLabel(title.take(25))
+                .setLongLabel(title.take(80))
+                .setIntent(launchIntent)
+                .setIcon(Icon.createWithResource(activity, activity.applicationInfo.icon))
+                .build()
+            if (!shortcutManager.requestPinShortcut(shortcut, null)) {
+                throw IllegalStateException("Launcher declined the shortcut")
+            }
+            toastText = "Home screen shortcut requested"
+        }.onFailure { toastText = it.message ?: "Couldn't add this page to Home" }
+    }
+
+    fun openTranslation(languageCode: String = "en") {
+        val tab = activeTab ?: return
+        if (!isHttpOrHttpsUrl(tab.url)) return
+        val safeLanguage = languageCode.takeIf { it.matches(Regex("[a-z]{2,3}")) } ?: "en"
+        val translateUrl = "https://translate.google.com/translate?sl=auto&tl=$safeLanguage&u=" +
+            java.net.URLEncoder.encode(tab.url, Charsets.UTF_8.name())
+        createRelatedTab(tab.id, translateUrl, background = false)
     }
 
     fun shareCurrentPage() {
