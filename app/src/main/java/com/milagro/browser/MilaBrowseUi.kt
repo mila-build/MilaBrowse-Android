@@ -770,6 +770,10 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
                         }
                     }
+                    IconButton(onClick = controller::goHome, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Outlined.Home, contentDescription = "Home",
+                            tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+                    }
 
                     Surface(
                         modifier = Modifier.weight(1f).height(40.dp)
