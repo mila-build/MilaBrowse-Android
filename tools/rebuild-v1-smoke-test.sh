@@ -109,8 +109,9 @@ dump_ui() {
 wait_for_ui_text() {
   local needle="$1"
   local label="$2"
+  local max_attempts="${3:-30}"
   local xml="$OUT/wait-$label.xml"
-  for attempt in $(seq 1 30); do
+  for attempt in $(seq 1 "$max_attempts"); do
     dump_ui "/sdcard/mila-wait.xml" "$xml"
     if grep -Eiq 'isn.t responding|is not responding' "$xml" && grep -Fq 'text="Wait"' "$xml"; then
       echo "$label: transient Android launcher/system ANR dialog detected; waiting for system UI."
@@ -1772,8 +1773,21 @@ start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.ac
   echo "The timer-popup launch intent returned nonzero; verifying that the resumed BrowserActivity received it."
 }
 wait_for_saved_url "popup-script-launch.html" "popup-script-launch"
+wait_for_ui_text "Delayed popup test" "popup-script-launch-page"
+dump_ui /sdcard/mila-popup-script-launch-visible.xml "$OUT/popup-script-launch-visible.xml"
+if grep -Fq 'content-desc="Close sheet"' "$OUT/popup-script-launch-visible.xml"; then
+  echo "An Android navigation intent left a Profiles or Tools sheet covering the new page."
+  exit 1
+fi
+if ! grep -Fq 'class="android.webkit.WebView"' "$OUT/popup-script-launch-visible.xml"; then
+  echo "The incoming popup-fixture URL was saved but its WebView was not visible."
+  exit 1
+fi
 wait_for_saved_url "popup-target.html" "popup-script-target"
-wait_for_ui_text "OAUTH_POPUP_READY" "popup-script-target"
+# Android 16 emulators can be substantially slower after the full browser/UI suite;
+# still require the actual target page marker, but give the timer-created popup a
+# bounded 60-second window to finish attaching and rendering.
+wait_for_ui_text "OAUTH_POPUP_READY" "popup-script-target" 60
 adb shell screencap -p /sdcard/mila-popup-script-target.png
 adb pull /sdcard/mila-popup-script-target.png "$OUT/popup-script-target.png" >/dev/null
 assert_not_black_screen "$OUT/popup-script-target.png" "Timer-created JavaScript popup"
