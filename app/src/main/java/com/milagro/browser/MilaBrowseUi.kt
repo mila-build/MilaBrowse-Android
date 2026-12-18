@@ -1482,7 +1482,7 @@ private fun SettingsScreen(controller: BrowserController) {
                     SettingHelpAction(
                         "Device autofill & passkeys",
                         Icons.Default.Security,
-                        "Web forms can use the device's selected Android Autofill provider when the installed WebView and provider recognize the fields. Mila does not store passwords. WebView passkeys require the site to publish a Digital Asset Links association for the app; that cannot be enabled for arbitrary third-party websites."
+                        "Web forms can use the device's selected Android Autofill provider when the installed WebView and provider recognize the fields. Mila does not store passwords. Passkeys use the Android credential provider through WebView where supported. Each website must publish a Digital Asset Links association for Mila's package and signing certificate; otherwise the site must use its normal sign-in fallback."
                     )
                 }
                 "Site permissions" -> {
