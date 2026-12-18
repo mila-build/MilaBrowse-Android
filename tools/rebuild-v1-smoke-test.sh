@@ -1651,9 +1651,9 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   switch_profile_from_toolbar "live-profile-qa-return" "QAProfile"
   wait_for_ui_text "$qa_live_tab_state" "qa-live-tab-restored"
 
-  # Profile appearance is reached only through Settings -> Appearance.
-  open_more_menu "qa-profile-customization"
-  settings_menu_xml="$OUT/qa-profile-customization-more.xml"
+  # Tab-card size is one shared browser preference across every profile.
+  open_more_menu "qa-tab-card-customization"
+  settings_menu_xml="$OUT/qa-tab-card-customization-more.xml"
   settings_entry_visible=false
   for attempt in $(seq 1 8); do
     if grep -Fq 'content-desc="Settings"' "$settings_menu_xml"; then
@@ -1662,68 +1662,65 @@ if [[ "$PROFILE_CREATED" == true ]]; then
     fi
     adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
     sleep 1
-    dump_ui "/data/local/tmp/mila-qa-settings-visible.xml" "$OUT/qa-settings-visible.xml"
-    settings_menu_xml="$OUT/qa-settings-visible.xml"
+    dump_ui "/data/local/tmp/mila-qa-tab-settings-visible.xml" "$OUT/qa-tab-settings-visible.xml"
+    settings_menu_xml="$OUT/qa-tab-settings-visible.xml"
   done
   if [[ "$settings_entry_visible" != true ]]; then
-    echo "Settings entry is missing while testing profile appearance."
+    echo "Settings entry is missing while testing the shared tab-card preference."
     exit 1
   fi
   tap_node "$settings_menu_xml" desc "Settings"
-  wait_for_ui_text "Appearance" "qa-settings-root"
-  dump_ui "/data/local/tmp/mila-qa-settings-root.xml" "$OUT/qa-settings-root.xml"
-  tap_node "$OUT/qa-settings-root.xml" text "Appearance"
-  wait_for_ui_text "Mila palette &amp; accent" "qa-profile-customization-root"
-  dump_ui "/data/local/tmp/mila-qa-profile-customization-root.xml" "$OUT/qa-profile-customization-root.xml"
-  tap_node "$OUT/qa-profile-customization-root.xml" text "Profile appearance"
-  wait_for_ui_text "Tab preview size" "qa-profile-appearance"
-  dump_ui "/data/local/tmp/mila-qa-profile-appearance.xml" "$OUT/qa-profile-appearance.xml"
-  tap_node "$OUT/qa-profile-appearance.xml" text "Tab preview size"
-  wait_for_ui_text "Spacious" "qa-profile-tab-size-choice"
-  dump_ui "/data/local/tmp/mila-qa-profile-tab-size-choice.xml" "$OUT/qa-profile-tab-size-choice.xml"
-  tap_node "$OUT/qa-profile-tab-size-choice.xml" text "Spacious"
-  profile_appearance_saved=false
+  wait_for_ui_text "Appearance" "qa-tab-settings-root"
+  dump_ui "/data/local/tmp/mila-qa-tab-settings-root.xml" "$OUT/qa-tab-settings-root.xml"
+  tap_node "$OUT/qa-tab-settings-root.xml" text "Appearance"
+  wait_for_ui_text "Tabs &amp; layout" "qa-tab-layout-category"
+  dump_ui "/data/local/tmp/mila-qa-tab-layout-category.xml" "$OUT/qa-tab-layout-category.xml"
+  tap_node "$OUT/qa-tab-layout-category.xml" text "Tabs & layout"
+  wait_for_ui_text "Tab card size" "qa-tab-card-size"
+  dump_ui "/data/local/tmp/mila-qa-tab-card-size.xml" "$OUT/qa-tab-card-size.xml"
+  tap_node "$OUT/qa-tab-card-size.xml" text "Tab card size"
+  wait_for_ui_text "Spacious" "qa-tab-card-size-choice"
+  dump_ui "/data/local/tmp/mila-qa-tab-card-size-choice.xml" "$OUT/qa-tab-card-size-choice.xml"
+  tap_node "$OUT/qa-tab-card-size-choice.xml" text "Spacious"
+
+  shared_tab_size_saved=false
   for attempt in $(seq 1 15); do
     preferences_state="$(read_browser_prefs || true)"
-    printf '%s\n' "$preferences_state" > "$OUT/profile-appearance-preferences.xml"
-    if python3 - "$OUT/profile-appearance-preferences.xml" <<'PY'
-import json, sys, xml.etree.ElementTree as ET
+    printf '%s\\n' "$preferences_state" > "$OUT/shared-tab-card-preferences.xml"
+    if python3 - "$OUT/shared-tab-card-preferences.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-node = next((n for n in root.findall("string") if n.attrib.get("name") == "profiles"), None)
-profiles = json.loads(node.text or "[]") if node is not None else []
-qa = next((p for p in profiles if p.get("name") == "QAProfile"), None)
-raise SystemExit(0 if qa and qa.get("tabPreviewSize") == "Spacious" else 1)
+node = next((n for n in root.findall("string") if n.attrib.get("name") == "tabPreviewSize"), None)
+raise SystemExit(0 if node is not None and (node.text or "") == "Spacious" else 1)
 PY
     then
-      profile_appearance_saved=true
+      shared_tab_size_saved=true
       break
     fi
     sleep 1
   done
-  if [[ "$profile_appearance_saved" != true ]]; then
-    echo "QAProfile tab preview size did not persist independently."
+  if [[ "$shared_tab_size_saved" != true ]]; then
+    echo "Shared tab-card size did not persist in browser preferences."
     exit 1
   fi
-  tap_node "$OUT/qa-profile-tab-size-choice.xml" desc "Back"
+
+  # Return to Browser, switch to Personal, and confirm the same global value
+  # remains selected instead of using a profile-specific layout.
+  press_system_back
+  press_system_back
   press_system_back
   switch_profile_from_toolbar "live-profile-personal-return" "Personal"
   wait_for_ui_text "$live_tab_state" "personal-live-tab-restored-again"
   preferences_state="$(read_browser_prefs || true)"
-  printf '%s\n' "$preferences_state" > "$OUT/profile-appearance-isolation.xml"
-  python3 - "$OUT/profile-appearance-isolation.xml" <<'PY'
-import json, sys, xml.etree.ElementTree as ET
+  printf '%s\\n' "$preferences_state" > "$OUT/shared-tab-card-profile-check.xml"
+  python3 - "$OUT/shared-tab-card-profile-check.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-node = next((n for n in root.findall("string") if n.attrib.get("name") == "profiles"), None)
-profiles = json.loads(node.text or "[]") if node is not None else []
-qa = next((p for p in profiles if p.get("name") == "QAProfile"), None)
-personal = next((p for p in profiles if p.get("id") == "personal"), None)
-if not qa or qa.get("tabPreviewSize") != "Spacious":
-    raise SystemExit("QAProfile visual setting did not survive profile switching.")
-if personal and personal.get("tabPreviewSize") == "Spacious":
-    raise SystemExit("QAProfile visual setting leaked into Personal.")
-print("Profile appearance is isolated: QAProfile=Spacious; Personal is unchanged.")
-PY
-fi
+node = next((n for n in root.findall("string") if n.attrib.get("name") == "tabPreviewSize"), None)
+if node is None or (node.text or "") != "Spacious":
+    raise SystemExit("Global tab-card size did not survive switching to Personal.")
+print("Tab-card size is shared across QAProfile and Personal.")
+PYfi
 
 echo "[6/10] Verify Appearance is nested under Settings and browser overflow is independent"
 open_more_menu "appearance-in-settings"
