@@ -3,6 +3,8 @@ package com.milagro.browser
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.text.InputType
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.widget.EditText
 import android.provider.OpenableColumns
@@ -112,6 +114,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -539,6 +542,8 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
 private fun AddressToolbar(controller: BrowserController) {
     val tab = controller.activeTab ?: return
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
+    var addressQuery by rememberSaveable(tab.id) { mutableStateOf("") }
+    val suggestions = if (editingAddress) controller.localOmniboxSuggestions(addressQuery) else emptyList()
     val focusManager = LocalFocusManager.current
     val addressDisplayText = if (tab.url == "about:blank") {
         ""
@@ -568,6 +573,25 @@ private fun AddressToolbar(controller: BrowserController) {
             setText(addressDisplayText)
         }
     }
+    DisposableEffect(addressInput) {
+        val watcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                addressQuery = s?.toString().orEmpty()
+            }
+        }
+        addressInput.addTextChangedListener(watcher)
+        onDispose { addressInput.removeTextChangedListener(watcher) }
+    }
+    val chooseSuggestion: (MilaOmniboxSuggestion) -> Unit = { suggestion ->
+        val existing = controller.tabsForCurrentProfile().firstOrNull { it.url == suggestion.url }
+        if (existing != null) controller.selectTab(existing.id) else controller.navigate(suggestion.url)
+        editingAddress = false
+        addressQuery = ""
+        addressInput.clearFocus()
+        focusManager.clearFocus()
+    }
     val beginAddressEditing = {
         if (!editingAddress) {
             addressInput.setText(tab.url.takeUnless { it == "about:blank" }.orEmpty())
@@ -579,11 +603,13 @@ private fun AddressToolbar(controller: BrowserController) {
         val input = addressInput.text.toString()
         if (input.isNotBlank()) controller.navigate(input)
         editingAddress = false
+        addressQuery = ""
         addressInput.clearFocus()
         focusManager.clearFocus()
     }
     BackHandler(enabled = editingAddress) {
         editingAddress = false
+        addressQuery = ""
         addressInput.clearFocus()
         focusManager.clearFocus()
     }
@@ -743,6 +769,40 @@ private fun AddressToolbar(controller: BrowserController) {
             Box(
                 Modifier.fillMaxWidth().height(2.dp).background(gradientBrush)
             )
+            if (editingAddress && suggestions.isNotEmpty()) {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 220.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                ) {
+                    suggestions.forEach { suggestion ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { chooseSuggestion(suggestion) }
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            Icon(
+                                when (suggestion.source) {
+                                    "Bookmark" -> Icons.Default.BookmarkBorder
+                                    "Open tab" -> Icons.Default.Tab
+                                    else -> Icons.Default.History
+                                },
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(suggestion.title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(suggestion.url, fontSize = 10.sp, color = MilaMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text(suggestion.source, fontSize = 9.sp, color = MilaMuted)
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1342,6 +1402,7 @@ private fun SettingsScreen(controller: BrowserController) {
                     SectionTitle("Website content")
                     SettingSwitch("JavaScript", null, controller.websiteJavaScriptEnabled, onChange = controller::updateWebsiteJavaScriptEnabled, helpText = "Allow websites to execute JavaScript. Some sites may not work when disabled.")
                     SettingSwitch("Pop-up windows", null, controller.popupsEnabled, onChange = controller::updatePopupsEnabled, helpText = "Allow websites to request opening additional windows and tabs.")
+                    SettingSwitch("Load images", null, controller.imagesEnabled, onChange = controller::updateImagesEnabled, helpText = "Allow ordinary page images to load. Turning this off blocks all network images, so it is not used as a Data Saver mode.")
                     SettingChoice("Page text size",
                         "${controller.pageTextSize}%",
                         listOf("80%", "90%", "100%", "110%", "125%", "150%")
@@ -1351,13 +1412,6 @@ private fun SettingsScreen(controller: BrowserController) {
                 }
                 "Performance" -> {
                     SectionTitle("Page performance")
-                    SettingSwitch(
-                        "Data saver",
-                        null,
-                        !controller.imagesEnabled,
-                        onChange = { controller.updateImagesEnabled(!it) },
-                        helpText = "Reduces local network use by disabling remote page images. It does not compress pages or block video and other media."
-                    )
                     SettingSwitch(
                         "Block known trackers",
                         null,
@@ -1379,11 +1433,16 @@ private fun SettingsScreen(controller: BrowserController) {
                         onChange = controller::updateReduceBlur,
                         helpText = "Removes CSS backdrop blur on pages to reduce some visual effects."
                     )
-                    SettingAction(
-                        "WebView rendering limits",
-                        "WebView has no reliable public toggle for WebGL, GIF-only blocking or an app-controlled page frame rate.",
-                        Icons.Default.Info
-                    ) { controller.notifyToast("Those rendering controls are not exposed by the Android WebView API.") }
+                    SettingHelpAction(
+                        "Network savings",
+                        Icons.Default.Info,
+                        "Mila does not route pages through a compression proxy. Blocking known tracker hosts can reduce some third-party requests; ordinary images stay enabled."
+                    )
+                    SettingHelpAction(
+                        "Rendering limits",
+                        Icons.Default.Tune,
+                        "Android WebView does not expose reliable public switches for WebGL, GIF-only blocking or an app-controlled compositor frame-rate cap. No false disable state is shown."
+                    )
                 }
                 "About" -> {
                     SectionTitle("Application")
@@ -1572,7 +1631,7 @@ private fun ScriptsScreen(controller: BrowserController) {
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader(if (controller.isScriptEditorOpen) "User script" else "User scripts", "JavaScript runs in matching pages with the permissions of the page") {
+        ScreenHeader(if (controller.isScriptEditorOpen) "User script" else "User scripts", "") {
             if (controller.isScriptEditorOpen) {
                 controller.isScriptEditorOpen = false
                 controller.scriptEditorId = null
@@ -2812,6 +2871,7 @@ private fun PageContextMenuSheet(controller: BrowserController) {
             "Video" -> {
                 ContextMenuActionRow(
                     actions = listOf(
+                        ContextMenuAction("Play", Icons.Default.PlayArrow) { controller.playContextVideo() },
                         ContextMenuAction("Open", Icons.Default.OpenInBrowser) { controller.openContextInCurrentTab("Video") },
                         ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab(kind = "Video") },
                         ContextMenuAction("Background", Icons.Default.OpenInBrowser) { controller.openContextInNewTab(background = true, kind = "Video") },
@@ -2831,6 +2891,8 @@ private fun PageContextMenuSheet(controller: BrowserController) {
                     actions = listOf(
                         ContextMenuAction("Open", Icons.Default.OpenInBrowser) { controller.openContextInCurrentTab("Image") },
                         ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab(kind = "Image") },
+                        ContextMenuAction("Background", Icons.Default.OpenInBrowser) { controller.openContextInNewTab(background = true, kind = "Image") },
+                        ContextMenuAction("Private", Icons.Default.VisibilityOff) { controller.openContextInPrivate("Image") },
                         ContextMenuAction("Copy link", Icons.Default.ContentCopy) { controller.copyContextTextOrLink(kind = "Image") },
                         ContextMenuAction("Share", Icons.Default.Share) { controller.shareContextLink("Image") },
                         ContextMenuAction("Download", Icons.Default.Download) { controller.downloadContextResource("Image") }
@@ -3143,6 +3205,32 @@ private fun SettingAction(title: String, subtitle: String?, icon: ImageVector, o
             if (!subtitle.isNullOrBlank()) Text(subtitle, color = MilaMuted, fontSize = 11.sp)
         }
         Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = MilaMuted, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun SettingHelpAction(title: String, icon: ImageVector, helpText: String) {
+    var showHelp by rememberSaveable(title) { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        IconButton(onClick = { showHelp = true }) {
+            Icon(Icons.Default.HelpOutline, contentDescription = "$title help", modifier = Modifier.size(18.dp))
+        }
+    }
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text(title) },
+            text = { Text(helpText) },
+            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
+        )
     }
 }
 
