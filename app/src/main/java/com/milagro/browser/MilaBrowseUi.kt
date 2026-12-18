@@ -2685,6 +2685,15 @@ private fun ProfileMoreToolsContent(
 ) {
     val groups = listOf("Sites", "Scripts", "Privacy", "Saved", "Activity")
     var expandedGroup by rememberSaveable { mutableStateOf("Sites") }
+    var categoryHelp by rememberSaveable { mutableStateOf<String?>(null) }
+    val categoryHelpText = when (categoryHelp) {
+        "Sites" -> "Open details for the current website, including its security and connection information."
+        "Scripts" -> "Import, write, edit and control user scripts for this browser profile."
+        "Privacy" -> "Review saved site permissions for this profile and remove individual grants."
+        "Saved" -> "Open this profile's bookmarks and offline reading list, or save the current page."
+        "Activity" -> "View this profile's browsing history and downloads."
+        else -> ""
+    }
     Column(
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -2703,12 +2712,24 @@ private fun ProfileMoreToolsContent(
                         "Saved" -> Icons.Default.BookmarkBorder
                         else -> Icons.Default.History
                     }
-                    FilterChip(
-                        selected = expandedGroup == group,
-                        onClick = { expandedGroup = if (expandedGroup == group) "" else group },
-                        leadingIcon = { Icon(groupIcon, null, modifier = Modifier.size(15.dp)) },
-                        label = { Text(group, fontSize = 12.sp) }
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FilterChip(
+                            selected = expandedGroup == group,
+                            onClick = { expandedGroup = if (expandedGroup == group) "" else group },
+                            leadingIcon = { Icon(groupIcon, null, modifier = Modifier.size(15.dp)) },
+                            label = { Text(group, fontSize = 12.sp) }
+                        )
+                        IconButton(
+                            onClick = { categoryHelp = group },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.HelpOutline,
+                                contentDescription = "$group help",
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -2732,6 +2753,14 @@ private fun ProfileMoreToolsContent(
                 actions.forEach { action -> ProfileToolActionRow(action.first, action.second, action.third) }
             }
         }
+    }
+    if (categoryHelp != null) {
+        AlertDialog(
+            onDismissRequest = { categoryHelp = null },
+            title = { Text(categoryHelp.orEmpty()) },
+            text = { Text(categoryHelpText) },
+            confirmButton = { TextButton(onClick = { categoryHelp = null }) { Text("OK") } }
+        )
     }
 }
 
