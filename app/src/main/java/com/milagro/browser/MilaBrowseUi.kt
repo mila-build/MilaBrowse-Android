@@ -1927,8 +1927,12 @@ private fun BookmarksScreen(controller: BrowserController) {
     val folders = controller.bookmarkFoldersForCurrentProfile
     var selectedFolder by rememberSaveable { mutableStateOf("All") }
     var query by rememberSaveable { mutableStateOf("") }
+    var sortMode by rememberSaveable { mutableStateOf("Recent") }
     var showNewFolder by rememberSaveable { mutableStateOf(false) }
     var newFolderName by rememberSaveable { mutableStateOf("") }
+    var editingBookmark by remember { mutableStateOf<MilaBookmark?>(null) }
+    var editTitle by rememberSaveable { mutableStateOf("") }
+    var editUrl by rememberSaveable { mutableStateOf("") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             runCatching {
@@ -1955,6 +1959,7 @@ private fun BookmarksScreen(controller: BrowserController) {
         (selectedFolder == "All" || bookmark.folder == selectedFolder) &&
             (query.isBlank() || bookmark.title.contains(query, true) || bookmark.url.contains(query, true))
     }
+    val orderedVisible = if (sortMode == "A–Z") visible.sortedBy { it.title.lowercase() } else visible
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader(
             "Bookmarks",
@@ -1993,14 +1998,26 @@ private fun BookmarksScreen(controller: BrowserController) {
                     )
                 }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(
+                    selected = sortMode == "Recent",
+                    onClick = { sortMode = "Recent" },
+                    label = { Text("Recent", fontSize = 11.sp) }
+                )
+                FilterChip(
+                    selected = sortMode == "A–Z",
+                    onClick = { sortMode = "A–Z" },
+                    label = { Text("A–Z", fontSize = 11.sp) }
+                )
+            }
         }
         if (bookmarks.isEmpty()) {
             EmptyState("No bookmarks", "Saved pages will appear here", Icons.Default.BookmarkBorder)
-        } else if (visible.isEmpty()) {
+        } else if (orderedVisible.isEmpty()) {
             EmptyState("No matching bookmarks", "Try another folder or search term", Icons.Default.Search)
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(visible, key = { it.id }) { item ->
+                items(orderedVisible, key = { it.id }) { item ->
                     var menuExpanded by rememberSaveable(item.id) { mutableStateOf(false) }
                     PageListRow(
                         item.title,
@@ -2011,15 +2028,26 @@ private fun BookmarksScreen(controller: BrowserController) {
                         trailingContent = {
                             Box {
                                 IconButton(onClick = { menuExpanded = true }) {
-                                    Icon(Icons.Default.Folder, contentDescription = "Move to folder")
+                                    Icon(Icons.Default.MoreVert, contentDescription = "Bookmark actions")
                                 }
                                 DropdownMenu(
                                     expanded = menuExpanded,
                                     onDismissRequest = { menuExpanded = false }
                                 ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Edit") },
+                                        leadingIcon = { Icon(Icons.Default.Edit, null) },
+                                        onClick = {
+                                            editTitle = item.title
+                                            editUrl = item.url
+                                            editingBookmark = item
+                                            menuExpanded = false
+                                        }
+                                    )
                                     folders.forEach { folder ->
                                         DropdownMenuItem(
-                                            text = { Text(folder) },
+                                            text = { Text("Move to $folder") },
+                                            leadingIcon = { Icon(Icons.Default.Folder, null) },
                                             onClick = {
                                                 controller.moveBookmarkToFolder(item.id, folder)
                                                 menuExpanded = false
@@ -2055,6 +2083,36 @@ private fun BookmarksScreen(controller: BrowserController) {
                 }) { Text("Create") }
             },
             dismissButton = { TextButton(onClick = { showNewFolder = false }) { Text("Cancel") } }
+        )
+    }
+    val currentEditingBookmark = editingBookmark
+    if (currentEditingBookmark != null) {
+        AlertDialog(
+            onDismissRequest = { editingBookmark = null },
+            title = { Text("Edit bookmark") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editTitle,
+                        onValueChange = { editTitle = it.take(120) },
+                        singleLine = true,
+                        label = { Text("Title") }
+                    )
+                    OutlinedTextField(
+                        value = editUrl,
+                        onValueChange = { editUrl = it.take(2048) },
+                        singleLine = true,
+                        label = { Text("Web address") }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    controller.updateBookmark(currentEditingBookmark.id, editTitle, editUrl)
+                    editingBookmark = null
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editingBookmark = null }) { Text("Cancel") } }
         )
     }
 }
@@ -2140,25 +2198,62 @@ private fun HistoryScreen(controller: BrowserController) {
 @Composable
 private fun ReadingListScreen(controller: BrowserController) {
     val pages = controller.offlinePagesForCurrentProfile()
+    var renamePageId by rememberSaveable { mutableStateOf<String?>(null) }
+    var renameTitle by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Reading list", "Offline reading stores extracted article text only. Embedded images, video, scripts and interactive page features are not archived.") {
-            controller.navigateToScreen(MilaScreen.BROWSER)
-        }
+        ScreenHeader(
+            "Reading list",
+            "Offline reading stores extracted article text only. Embedded images, video, scripts and interactive page features are not archived."
+        ) { controller.navigateToScreen(MilaScreen.BROWSER) }
         if (pages.isEmpty()) {
             EmptyState("No offline articles", "Use Save offline from the browser tools on a readable page", Icons.Default.Article)
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(pages, key = { it.id }) { page ->
-                    PageListRow(
-                        page.title,
-                        "Offline text · ${Uri.parse(page.url).host.orEmpty()}",
-                        Icons.Default.Article,
-                        onClick = { controller.openOfflinePage(page.id) },
-                        onDelete = { controller.removeOfflinePage(page.id) }
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            PageListRow(
+                                page.title,
+                                "Offline text · ${Uri.parse(page.url).host.orEmpty()}",
+                                Icons.Default.Article,
+                                onClick = { controller.openOfflinePage(page.id) },
+                                onDelete = { controller.removeOfflinePage(page.id) }
+                            )
+                        }
+                        IconButton(onClick = { controller.shareOfflinePage(page.id) }) {
+                            Icon(Icons.Default.Share, contentDescription = "Share offline article")
+                        }
+                        IconButton(onClick = {
+                            renamePageId = page.id
+                            renameTitle = page.title
+                        }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Rename offline article")
+                        }
+                    }
                 }
             }
         }
+    }
+    if (renamePageId != null) {
+        AlertDialog(
+            onDismissRequest = { renamePageId = null },
+            title = { Text("Rename saved article") },
+            text = {
+                OutlinedTextField(
+                    value = renameTitle,
+                    onValueChange = { renameTitle = it.take(120) },
+                    singleLine = true,
+                    label = { Text("Title") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    renamePageId?.let { controller.renameOfflinePage(it, renameTitle) }
+                    renamePageId = null
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { renamePageId = null }) { Text("Cancel") } }
+        )
     }
 }
 
