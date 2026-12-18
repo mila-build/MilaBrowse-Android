@@ -15,6 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.Image
@@ -133,6 +134,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -459,10 +461,10 @@ private fun BrowserScreen(controller: BrowserController) {
     val isNewTab = tab == null || (tab.url == "about:blank" && !tab.isPopup)
     val isBrowserScreen = controller.screen == MilaScreen.BROWSER
     val openTabs = controller.tabs.toList()
+    val toolbarOnTop = controller.toolbarPosition == "Top"
+    val toolbarOnBottom = controller.toolbarPosition == "Bottom"
+    val floatingToolbar = controller.toolbarPosition == "Split floating"
 
-    // When an in-app destination such as Settings covers the WebView, older
-    // System WebView providers can retain stale virtual accessibility nodes.
-    // Refresh the existing page after Browser becomes visible again; never reload it.
     LaunchedEffect(controller.screen, tab?.id) {
         if (controller.screen == MilaScreen.BROWSER && !isNewTab) {
             controller.refreshActiveWebViewAfterOverlay()
@@ -470,10 +472,10 @@ private fun BrowserScreen(controller: BrowserController) {
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (isBrowserScreen) {
-            key(tab?.id ?: "no-active-tab") {
-                AddressToolbar(controller)
-            }
+        if (isBrowserScreen && toolbarOnTop) {
+            key(tab?.id ?: "no-active-tab") { AddressToolbar(controller) }
+        }
+        if (isBrowserScreen && toolbarOnTop) {
             if (!isNewTab && tab?.loading == true) {
                 LinearProgressIndicator(
                     progress = { (tab.progress / 100f).coerceIn(0f, 1f) },
@@ -487,14 +489,10 @@ private fun BrowserScreen(controller: BrowserController) {
         }
 
         Box(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .background(MaterialTheme.colorScheme.background)
+            Modifier.fillMaxWidth().weight(1f).background(MaterialTheme.colorScheme.background)
         ) {
-            // This AndroidView is deliberately stable: it is never keyed to a tab.
-            // Each open WebView remains attached to this one host while selection
-            // changes only which existing view is brought to the front.
+            // Keep every tab's WebView in one stable host. Inactive pages remain
+            // attached and alive so their document and scroll state are not reloaded.
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
@@ -508,14 +506,7 @@ private fun BrowserScreen(controller: BrowserController) {
                     }
                 },
                 update = { host ->
-                    // Keep every child attached, but let Compose overlays/new-tab
-                    // content draw above the WebView surface when the browser is not
-                    // the active full-screen destination.
-                    // Keep the live WebView composited while settings/library screens sit
-            // above BrowserScreen. Only hide it for the Compose-owned New Tab page.
-            // Fading a resumed WebView out and back in can expose a blank compositor
-            // frame that users experience as a reload.
-            host.alpha = if (isNewTab) 0f else 1f
+                    host.alpha = if (isNewTab) 0f else 1f
                     controller.bindWebViewHost(host, tab?.id.orEmpty(), openTabs)
                 }
             )
@@ -543,6 +534,37 @@ private fun BrowserScreen(controller: BrowserController) {
                     }
                 }
             }
+
+            if (floatingToolbar && isBrowserScreen) {
+                if (!isNewTab && tab?.loading == true) {
+                    LinearProgressIndicator(
+                        progress = { (tab.progress / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.Transparent
+                    )
+                }
+                key(tab?.id ?: "no-active-tab") {
+                    AddressToolbar(
+                        controller = controller,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).zIndex(1f)
+                    )
+                }
+            }
+        }
+
+        if (isBrowserScreen && toolbarOnBottom) {
+            if (!isNewTab && tab?.loading == true) {
+                LinearProgressIndicator(
+                    progress = { (tab.progress / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(2.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color.Transparent
+                )
+            } else {
+                Spacer(Modifier.height(2.dp))
+            }
+            key(tab?.id ?: "no-active-tab") { AddressToolbar(controller) }
         }
     }
 }
@@ -592,24 +614,46 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
     }
 }
 
+private fun toolbarAddressDisplayText(tab: BrowserTab, mode: String): String {
+    if (tab.url == "about:blank") return ""
+    val host = runCatching { Uri.parse(tab.url).host }
+        .getOrNull()?.lowercase()?.removePrefix("www.")?.trimEnd('.')
+        ?.takeIf { it.isNotBlank() }
+    val title = tab.title.takeIf { it.isNotBlank() && it != tab.url }
+    return when (mode) {
+        "Page title" -> title ?: host ?: "Search or type URL"
+        "Subdomain" -> host ?: title ?: "Search or type URL"
+        else -> {
+            if (host == null) title ?: "Search or type URL"
+            else {
+                val labels = host.split('.').filter { it.isNotBlank() }
+                val multiLabelSuffixes = setOf(
+                    "co.uk", "org.uk", "gov.uk", "ac.uk",
+                    "com.au", "net.au", "org.au", "co.in",
+                    "com.ng", "com.br", "co.jp", "co.nz", "com.sg"
+                )
+                val suffix = labels.takeLast(2).joinToString(".")
+                val count = if (labels.size >= 3 && suffix in multiLabelSuffixes) 3 else 2
+                labels.takeLast(count.coerceAtMost(labels.size)).joinToString(".")
+            }
+        }
+    }
+}
+
 @Composable
-private fun AddressToolbar(controller: BrowserController) {
+private fun AddressToolbar(controller: BrowserController, modifier: Modifier = Modifier) {
     val tab = controller.activeTab ?: return
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
     var addressQuery by rememberSaveable(tab.id) { mutableStateOf("") }
+    var searchEngineMenuExpanded by rememberSaveable(tab.id) { mutableStateOf(false) }
     val suggestions = if (editingAddress) controller.localOmniboxSuggestions(addressQuery) else emptyList()
     val focusManager = LocalFocusManager.current
-    val addressDisplayText = if (tab.url == "about:blank") {
-        ""
-    } else {
-        tab.title.takeIf { it.isNotBlank() && it != tab.url }
-            ?: Uri.parse(tab.url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
-            ?: "Search or type URL"
-    }
+    val addressDisplayText = toolbarAddressDisplayText(tab, controller.addressDisplayMode)
     val context = LocalContext.current
-    // Use a platform EditText for address entry; Android owns text input and focus behavior.
     val addressTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val addressHintColor = MilaMuted.toArgb()
+    var swipeStartX = 0f
+    var swipeStartY = 0f
     val addressInput = remember(tab.id) {
         EditText(context).apply {
             setSingleLine(true)
@@ -641,9 +685,7 @@ private fun AddressToolbar(controller: BrowserController) {
         val watcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
-                addressQuery = s?.toString().orEmpty()
-            }
+            override fun afterTextChanged(s: Editable?) { addressQuery = s?.toString().orEmpty() }
         }
         addressInput.addTextChangedListener(watcher)
         onDispose { addressInput.removeTextChangedListener(watcher) }
@@ -668,217 +710,240 @@ private fun AddressToolbar(controller: BrowserController) {
         if (input.isNotBlank()) controller.navigate(input)
         editingAddress = false
         addressQuery = ""
+        searchEngineMenuExpanded = false
         addressInput.clearFocus()
         focusManager.clearFocus()
     }
     BackHandler(enabled = editingAddress) {
         editingAddress = false
         addressQuery = ""
+        searchEngineMenuExpanded = false
         addressInput.clearFocus()
         focusManager.clearFocus()
     }
 
     val compactToolbar = controller.activeToolbarDensity == "Compact"
-    val gradient = milaGradients[controller.activeToolbarGradientIndex]
-    val gradientBrush = Brush.horizontalGradient(
-        listOf(Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()))
-    )
+    val splitFloating = controller.toolbarPosition == "Split floating"
+    val toolbarHeight = if (compactToolbar) 48.dp else 56.dp
+    val engineOptions = listOf("Google", "Bing", "DuckDuckGo", "Brave")
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 5.dp)
-            .semantics { contentDescription = "Browser toolbar" },
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 2.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
+    Row(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (splitFloating) 8.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .height(if (compactToolbar) 48.dp else 56.dp)
-                    .padding(start = 7.dp, end = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+        if (splitFloating && controller.activeToolbarShowBack) {
+            Surface(
+                modifier = Modifier.size(width = 46.dp, height = toolbarHeight).animateContentSize(),
+                shape = RoundedCornerShape(17.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                shadowElevation = 6.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
             ) {
-                // Keep the familiar Home shortcut from the existing Mila toolbar,
-                // while exposing Back as a separate browser-navigation control.
-                IconButton(onClick = controller::goHome, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        Icons.Outlined.Home,
-                        contentDescription = "Home",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                if (controller.activeToolbarShowBack) {
-                    IconButton(
-                        onClick = controller::goBack,
-                        enabled = tab.canGoBack,
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            "Back",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp)
-                        )
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    IconButton(onClick = controller::goBack, enabled = tab.canGoBack, modifier = Modifier.size(42.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface)
                     }
-                }
-
-                Surface(
-                    modifier = Modifier.weight(1f).height(40.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable(enabled = !editingAddress) {
-                            beginAddressEditing()
-                            addressInput.requestFocus()
-                        }
-                        .semantics { contentDescription = "Address bar" },
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 10.dp, end = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (tab.url == "about:blank") {
-                        SearchEngineMark(controller.searchEngine)
-                    } else if (controller.activeToolbarShowPageIcon) {
-                        Icon(
-                            if (tab.url.startsWith("https://")) Icons.Default.Lock else Icons.Default.Web,
-                            contentDescription = "Page identity",
-                            tint = Color(gradient.startColor.toInt()),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    AndroidView(
-                        factory = { addressInput },
-                        modifier = Modifier.weight(1f).heightIn(min = 32.dp),
-                        update = { view ->
-                            view.setTextColor(addressTextColor)
-                            view.setHintTextColor(addressHintColor)
-                            view.hint = "Search or type URL"
-                            view.isCursorVisible = editingAddress
-                            view.isLongClickable = editingAddress
-                            view.setOnTouchListener { _, event ->
-                                if (event.action == android.view.MotionEvent.ACTION_DOWN && !editingAddress) {
-                                    // Prepare the URI before the native EditText handles ACTION_DOWN.
-                                    beginAddressEditing()
-                                }
-                                false
-                            }
-                            view.setOnFocusChangeListener { _, hasFocus ->
-                                if (hasFocus && !editingAddress) beginAddressEditing()
-                                if (!hasFocus && editingAddress) editingAddress = false
-                            }
-                            view.setOnEditorActionListener { _, _, _ ->
-                                submitAddress()
-                                true
-                            }
-                            if (!editingAddress && !view.hasFocus() &&
-                                view.text.toString() != addressDisplayText
-                            ) {
-                                view.setText(addressDisplayText)
-                                view.setSelection(view.text.length)
-                            }
-                        }
-                    )
-                    if (editingAddress) {
-                        IconButton(
-                            onClick = {
-                                val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a search or web address")
-                                }
-                                runCatching { voiceLauncher.launch(speechIntent) }
-                                    .onFailure {
-                                        Toast.makeText(context, "Voice input isn't available on this device", Toast.LENGTH_SHORT).show()
-                                    }
-                            },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(Icons.Default.Mic, contentDescription = "Voice input", modifier = Modifier.size(17.dp))
-                        }
-                        IconButton(onClick = submitAddress, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, "Go", modifier = Modifier.size(17.dp))
-                        }
-                    } else {
-                        Icon(
-                            Icons.Default.ExpandMore,
-                            contentDescription = "Address options",
-                            tint = MilaMuted,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    }
-                }
-
-                if (controller.activeToolbarShowReload && !editingAddress && tab.url != "about:blank") {
-                    IconButton(onClick = controller::reload, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Default.Refresh, "Reload", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                    }
-                }
-
-                Surface(
-                    modifier = Modifier.width(42.dp).height(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { controller.openProfiles() }
-                        .semantics { contentDescription = "Tabs" },
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(10.dp),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.3.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
-                    )
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            controller.tabsForCurrentProfile().size.toString(),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-
-                IconButton(onClick = controller::openBrowserMenu, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Default.MoreVert, "More tools", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
                 }
             }
-            Box(
-                Modifier.fillMaxWidth().height(2.dp).background(gradientBrush)
-            )
-            if (editingAddress && suggestions.isNotEmpty()) {
-                Column(
-                    Modifier.fillMaxWidth().heightIn(max = 220.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
+        }
+
+        Surface(
+            modifier = Modifier.weight(1f).animateContentSize()
+                .semantics { contentDescription = "Browser toolbar" },
+            shape = RoundedCornerShape(if (splitFloating) 26.dp else 28.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            shadowElevation = if (splitFloating) 6.dp else 2.dp,
+            border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(toolbarHeight).padding(start = 7.dp, end = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    suggestions.forEach { suggestion ->
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { chooseSuggestion(suggestion) }
-                                .padding(horizontal = 10.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(9.dp)
-                        ) {
-                            Icon(
-                                when (suggestion.source) {
-                                    "Bookmark" -> Icons.Default.BookmarkBorder
-                                    "Open tab" -> Icons.Default.Tab
-                                    else -> Icons.Default.History
-                                },
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(suggestion.title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(suggestion.url, fontSize = 10.sp, color = MilaMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!splitFloating && controller.activeToolbarShowBack) {
+                        IconButton(onClick = controller::goBack, enabled = tab.canGoBack, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
+                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier.weight(1f).height(40.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(enabled = !editingAddress) {
+                                beginAddressEditing()
+                                addressInput.requestFocus()
                             }
-                            Text(suggestion.source, fontSize = 9.sp, color = MilaMuted)
+                            .semantics { contentDescription = "Address bar" },
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f),
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(start = 5.dp, end = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            if (editingAddress || tab.url == "about:blank") {
+                                Box {
+                                    IconButton(onClick = { searchEngineMenuExpanded = true }, modifier = Modifier.size(32.dp)) {
+                                        SearchEngineMark(controller.searchEngine)
+                                    }
+                                    DropdownMenu(
+                                        expanded = searchEngineMenuExpanded,
+                                        onDismissRequest = { searchEngineMenuExpanded = false }
+                                    ) {
+                                        engineOptions.forEach { engine ->
+                                            DropdownMenuItem(
+                                                text = { Text(engine) },
+                                                leadingIcon = { SearchEngineMark(engine) },
+                                                onClick = {
+                                                    controller.updateSearchEngine(engine)
+                                                    searchEngineMenuExpanded = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (controller.activeToolbarShowPageIcon) {
+                                val favicon = remember(tab.id, controller.pageFaviconRevision) {
+                                    controller.pageFaviconForTab(tab.id)
+                                }
+                                if (favicon != null) {
+                                    Image(bitmap = favicon.asImageBitmap(), contentDescription = "Website icon",
+                                        modifier = Modifier.size(19.dp).clip(CircleShape))
+                                } else {
+                                    Icon(
+                                        if (tab.url.startsWith("https://")) Icons.Default.Lock else Icons.Default.Web,
+                                        contentDescription = "Website icon",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(2.dp))
+                            }
+
+                            AndroidView(
+                                factory = { addressInput },
+                                modifier = Modifier.weight(1f).heightIn(min = 32.dp),
+                                update = { view ->
+                                    view.setTextColor(addressTextColor)
+                                    view.setHintTextColor(addressHintColor)
+                                    view.hint = "Search or enter address"
+                                    view.isCursorVisible = editingAddress
+                                    view.isLongClickable = editingAddress
+                                    view.setOnTouchListener { _, event ->
+                                        when (event.actionMasked) {
+                                            android.view.MotionEvent.ACTION_DOWN -> {
+                                                swipeStartX = event.rawX
+                                                swipeStartY = event.rawY
+                                                if (!editingAddress) beginAddressEditing()
+                                            }
+                                            android.view.MotionEvent.ACTION_UP -> {
+                                                val distance = kotlin.math.abs(event.rawX - swipeStartX) +
+                                                    kotlin.math.abs(event.rawY - swipeStartY)
+                                                if (editingAddress && !view.hasSelection() &&
+                                                    distance >= 34f * context.resources.displayMetrics.density
+                                                ) {
+                                                    editingAddress = false
+                                                    searchEngineMenuExpanded = false
+                                                    view.clearFocus()
+                                                    focusManager.clearFocus()
+                                                }
+                                            }
+                                        }
+                                        false
+                                    }
+                                    view.setOnFocusChangeListener { _, hasFocus ->
+                                        if (hasFocus && !editingAddress) beginAddressEditing()
+                                        if (!hasFocus && editingAddress) {
+                                            editingAddress = false
+                                            searchEngineMenuExpanded = false
+                                        }
+                                    }
+                                    view.setOnEditorActionListener { _, _, _ -> submitAddress(); true }
+                                    if (!editingAddress && !view.hasFocus() &&
+                                        view.text.toString() != addressDisplayText
+                                    ) {
+                                        view.setText(addressDisplayText)
+                                        view.setSelection(view.text.length)
+                                    }
+                                }
+                            )
+
+                            if (editingAddress) {
+                                IconButton(
+                                    onClick = {
+                                        val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a search or web address")
+                                        }
+                                        runCatching { voiceLauncher.launch(speechIntent) }
+                                            .onFailure {
+                                                Toast.makeText(context, "Voice input isn't available on this device", Toast.LENGTH_SHORT).show()
+                                            }
+                                    },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(Icons.Default.Mic, contentDescription = "Voice input", modifier = Modifier.size(17.dp))
+                                }
+                                IconButton(onClick = submitAddress, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Go",
+                                        modifier = Modifier.size(17.dp))
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier.width(40.dp).height(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { controller.openProfiles() }
+                            .semantics { contentDescription = "Tabs" },
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(controller.tabsForCurrentProfile().size.toString(),
+                                color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    IconButton(onClick = controller::openBrowserMenu, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Browser menu",
+                            tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                    }
+                }
+
+                if (editingAddress && suggestions.isNotEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp)
+                    ) {
+                        suggestions.forEach { suggestion ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .clickable { chooseSuggestion(suggestion) }
+                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                Icon(
+                                    when (suggestion.source) {
+                                        "Bookmark" -> Icons.Default.BookmarkBorder
+                                        "Open tab" -> Icons.Default.Tab
+                                        else -> Icons.Default.History
+                                    },
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(suggestion.title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(suggestion.url, fontSize = 10.sp, color = MilaMuted,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
                         }
                     }
                 }
