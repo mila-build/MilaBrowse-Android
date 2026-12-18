@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recently Closed History Fixture</title></head>
+<body>
+  <main>
+    <article>
+      <h1>RECENT_CLOSED_BASE_MARKER</h1>
+      <p>This first page creates an actual WebView navigation history entry for the recently closed tab restore test. The browser must preserve this page in the back-forward list when the second page is opened and the tab is closed. Reopening the tab should restore the previous page entry when the WebView provider supports saved navigation state.</p>
+      <p>Open the follow-up page, close the active tab from the tab grid, and reopen it from Recently Closed. The Back action should return to this page rather than closing the browser or leaving the user at a freshly loaded copy of the most recent address.</p>
+      <p><a href="/history-delete-fixture.html">Open follow-up page</a></p>
+    </article>
+  </main>
+</body>
+</html>
