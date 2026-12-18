@@ -620,7 +620,22 @@ class BrowserController(
 
     fun removeSitePermission(id: String) {
         if (privateMode) return
-        if (sitePermissions.removeAll { it.id == id }) persistSitePermissions()
+        val item = sitePermissions.firstOrNull {
+            it.id == id && it.profileId == activeProfileId
+        } ?: return
+        // GeolocationPermissions exposes an origin-level revoke API. Camera and
+        // microphone have no equivalent public per-origin WebView revoke method;
+        // deleting Mila's saved allow means the next request prompts again.
+        if (item.permission == "Location") {
+            runCatching { GeolocationPermissions.getInstance().clear(item.origin) }
+        }
+        sitePermissions.removeAll { it.id == id && it.profileId == activeProfileId }
+        persistSitePermissions()
+        toastText = if (item.permission == "Location") {
+            "Location decision removed for this profile and origin"
+        } else {
+            "Saved site decision removed; Android app permission remains in system Settings"
+        }
     }
 
     fun openSitePermissions() {
