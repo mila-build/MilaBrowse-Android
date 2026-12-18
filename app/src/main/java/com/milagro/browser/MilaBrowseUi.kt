@@ -669,7 +669,21 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
     var addressQuery by rememberSaveable(tab.id) { mutableStateOf("") }
     var searchEngineMenuExpanded by rememberSaveable(tab.id) { mutableStateOf(false) }
-    val suggestions = if (editingAddress) controller.localOmniboxSuggestions(addressQuery) else emptyList()
+    val suggestions = if (editingAddress) {
+        buildList {
+            controller.localOmniboxSuggestions(addressQuery).forEach(::add)
+            addressQuery.trim().takeIf { it.isNotBlank() }?.let { query ->
+                add(
+                    0,
+                    MilaOmniboxSuggestion(
+                        title = "Search with ${controller.searchEngine}",
+                        url = query,
+                        source = "Search"
+                    )
+                )
+            }
+        }
+    } else emptyList()
     val focusManager = LocalFocusManager.current
     val addressDisplayText = toolbarAddressDisplayText(tab, controller.addressDisplayMode)
     val context = LocalContext.current
@@ -965,16 +979,27 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
-                                Icon(
-                                    when (suggestion.source) {
-                                        "Bookmark" -> Icons.Default.BookmarkBorder
-                                        "Open tab" -> Icons.Default.Tab
-                                        else -> Icons.Default.History
-                                    },
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(17.dp)
-                                )
+                                when (suggestion.source) {
+                                    "Search" -> SearchEngineMark(controller.searchEngine)
+                                    "Bookmark" -> Icon(
+                                        Icons.Default.BookmarkBorder,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    "Open tab" -> Icon(
+                                        Icons.Default.Tab,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    else -> Icon(
+                                        Icons.Default.History,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                     Text(suggestion.title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(suggestion.url, fontSize = 10.sp, color = MilaMuted,
