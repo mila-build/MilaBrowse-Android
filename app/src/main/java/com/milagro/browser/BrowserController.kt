@@ -779,6 +779,42 @@ class BrowserController(
         }
     }
 
+    fun renameOfflinePage(id: String, title: String) {
+        if (privateMode) return
+        val index = offlinePages.indexOfFirst { it.id == id && it.profileId == activeProfileId }
+        if (index < 0) return
+        val cleanTitle = title.trim().take(120)
+        if (cleanTitle.isBlank()) {
+            toastText = "Enter a title"
+            return
+        }
+        offlinePages[index] = offlinePages[index].copy(title = cleanTitle)
+        persistOfflinePages()
+        toastText = "Saved article renamed"
+    }
+
+    fun shareOfflinePage(id: String) {
+        if (privateMode) return
+        val page = offlinePagesForCurrentProfile().firstOrNull { it.id == id } ?: return
+        ioScope.launch {
+            val content = runCatching { File(page.contentPath).readText(Charsets.UTF_8) }.getOrNull()
+            withContext(Dispatchers.Main) {
+                if (content.isNullOrBlank()) {
+                    toastText = "Offline article text is unavailable"
+                    return@withContext
+                }
+                runCatching {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, page.title)
+                        putExtra(Intent.EXTRA_TEXT, page.title + "\n" + page.url + "\n\n" + content)
+                    }
+                    activity.startActivity(Intent.createChooser(send, "Share offline article"))
+                }.onFailure { toastText = "Couldn't share this saved article" }
+            }
+        }
+    }
+
     fun removeOfflinePage(id: String) {
         if (privateMode) return
         val index = offlinePages.indexOfFirst { it.id == id && it.profileId == activeProfileId }
@@ -2544,8 +2580,27 @@ class BrowserController(
     }
 
     fun removeBookmark(id: String) {
-        bookmarks.removeAll { it.id == id }
+        val removed = bookmarks.removeAll { it.id == id && it.profileId == activeProfileId }
+        if (removed) persistBookmarks()
+    }
+
+    fun updateBookmark(id: String, title: String, url: String) {
+        if (privateMode) return
+        val index = bookmarks.indexOfFirst { it.id == id && it.profileId == activeProfileId }
+        if (index < 0) return
+        val cleanTitle = title.trim().take(120)
+        val cleanUrl = url.trim()
+        if (cleanTitle.isBlank() || !isHttpOrHttpsUrl(cleanUrl)) {
+            toastText = "Enter a title and a valid web address"
+            return
+        }
+        if (bookmarks.any { it.profileId == activeProfileId && it.id != id && it.url == cleanUrl }) {
+            toastText = "This page is already bookmarked in this profile"
+            return
+        }
+        bookmarks[index] = bookmarks[index].copy(title = cleanTitle, url = cleanUrl)
         persistBookmarks()
+        toastText = "Bookmark updated"
     }
     val bookmarkFoldersForCurrentProfile: List<String>
         get() {
