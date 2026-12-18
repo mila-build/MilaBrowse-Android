@@ -462,7 +462,9 @@ type_text_in_chunks() {
 # Open the toolbar's three-dot overflow directly. This must not route through
 # Profiles and must expose a close action rather than "Back to profiles".
 open_more_menu() {
-  local label="$1" state_xml="$OUT/$label-toolbar.xml" more_xml="$OUT/$label-more.xml"
+  local label="$1"
+  local state_xml="$OUT/$label-toolbar.xml"
+  local more_xml="$OUT/$label-more.xml"
   for attempt in $(seq 1 20); do
     dump_ui "/data/local/tmp/mila-$label-toolbar.xml" "$state_xml"
     if grep -Fq 'content-desc="Close more tools"' "$state_xml"; then
