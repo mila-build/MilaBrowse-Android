@@ -42,6 +42,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import com.milagro.browser.browser.PrivateBrowserActivity
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -1084,7 +1085,7 @@ class BrowserController(
         if (!privateMode && tab.url != "about:blank") {
             recentlyClosedTabs.add(0, tab.copy(
                 thumbnailPath = null,
-                isLoading = false,
+                loading = false,
                 canGoBack = false,
                 canGoForward = false
             ))
@@ -1587,7 +1588,7 @@ class BrowserController(
         when (screen) {
             MilaScreen.SCRIPTS, MilaScreen.SETTINGS, MilaScreen.CUSTOMIZATIONS,
             MilaScreen.BOOKMARKS, MilaScreen.HISTORY, MilaScreen.DOWNLOADS,
-            MilaScreen.SITE_PERMISSIONS -> {
+            MilaScreen.SITE_PERMISSIONS, MilaScreen.READER, MilaScreen.READING_LIST -> {
                 screen = MilaScreen.BROWSER
                 return true
             }
