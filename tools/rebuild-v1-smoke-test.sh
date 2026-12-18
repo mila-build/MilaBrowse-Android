@@ -1480,7 +1480,7 @@ then
   grep -Fq 'content-desc="Teal"' "$OUT/profile-icon-picker.xml"
   tap_node "$OUT/profile-icon-picker.xml" text "Code"
   dump_ui "/data/local/tmp/mila-profile-icon-color-expanded.xml" "$OUT/profile-icon-color-expanded.xml"
-  tap_node "$OUT/profile-icon-color-expanded.xml" desc "Teal"
+  tap_node "$OUT/profile-icon-color-expanded.xml" desc "Profile color Teal"
   dump_ui "/data/local/tmp/mila-profile-editor-ready.xml" "$OUT/profile-editor-ready.xml"
   save_center="$(find_center "$OUT/profile-editor-ready.xml" text "Save")"
   read -r svx svy <<< "$save_center"
