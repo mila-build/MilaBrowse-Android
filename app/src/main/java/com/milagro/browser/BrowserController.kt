@@ -3082,13 +3082,14 @@ class BrowserController(
         }
         val profile = activeProfile ?: return
         val profileId = profile.id
-        if (clearSiteData && !WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
-            toastText = "This Android System WebView cannot clear all website data safely"
-            return
-        }
-
+        val canClearSiteData = WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)
         if (clearHistory) {
             history.removeAll { it.profileId == profileId }
+            webViews.forEach { (tabId, view) ->
+                if (tabs.firstOrNull { it.id == tabId }?.profileId == profileId) {
+                    runCatching { view.clearHistory() }
+                }
+            }
             persistHistory()
         }
         if (clearDownloads) {
@@ -3103,7 +3104,9 @@ class BrowserController(
             }
             persistOfflinePages()
         }
-        if (clearSiteData) {
+        if (clearSiteData && !canClearSiteData) {
+            toastText = "History, downloads and saved pages were cleared. Update Android System WebView to clear cookies and site data."
+        } else if (clearSiteData) {
             try {
                 val storage = if (profileIsolationAvailable) {
                     ProfileStore.getInstance().getProfile(profile.webProfileName)?.webStorage
