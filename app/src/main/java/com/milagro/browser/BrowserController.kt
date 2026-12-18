@@ -1147,6 +1147,49 @@ class BrowserController(
         }
     }
 
+    /**
+     * Refresh the existing active page after an in-app Compose destination has
+     * covered it. This is especially important for older System WebView providers,
+     * which can retain an incomplete virtual accessibility subtree across overlays.
+     * The WebView instance, document, scroll position and navigation history are kept.
+     */
+    fun refreshActiveWebViewAfterOverlay() {
+        val tabId = activeTabId
+        val view = webViews[tabId] ?: return
+        view.post {
+            if (webViews[tabId] !== view || activeTabId != tabId || screen != MilaScreen.BROWSER) {
+                return@post
+            }
+            view.onResume()
+            view.requestLayout()
+            view.invalidate()
+            view.postInvalidateOnAnimation()
+            view.postVisualStateCallback(
+                android.os.SystemClock.uptimeMillis(),
+                object : WebView.VisualStateCallback() {
+                    override fun onComplete(requestId: Long) {
+                        if (webViews[tabId] !== view || activeTabId != tabId || screen != MilaScreen.BROWSER) {
+                            return
+                        }
+                        view.sendAccessibilityEvent(
+                            android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                        )
+                        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                            Log.d(
+                                "MilaBrowseWebView",
+                                "OVERLAY_RETURN_VISUAL_STATE_READY tab=" + tabId +
+                                    " url=" + view.url +
+                                    " attached=" + view.isAttachedToWindow +
+                                    " shown=" + view.isShown +
+                                    " size=" + view.width + "x" + view.height
+                            )
+                        }
+                    }
+                }
+            )
+        }
+    }
+
     fun obtainWebView(tabId: String): WebView {
         webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")
