@@ -3119,6 +3119,11 @@ class BrowserController(
                     runCatching { view.clearHistory() }
                 }
             }
+            recentlyClosedTabs.filter { it.profileId == profileId }.forEach {
+                deleteRecentlyClosedWebViewState(it.webViewStatePath)
+            }
+            recentlyClosedTabs.removeAll { it.profileId == profileId }
+            persistRecentlyClosedTabs()
             persistHistory()
         }
         if (clearDownloads) {
