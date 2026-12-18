@@ -2451,7 +2451,7 @@ tap_node "$reader_menu_xml" desc "Reader mode"
 wait_for_ui_text "READER_FIXTURE_MARKER" "reader-mode-content"
 dump_ui "/data/local/tmp/mila-reader-mode.xml" "$OUT/reader-mode.xml"
 for noise in "READER_NAV_NOISE" "READER_AD_NOISE" "READER_FORM_NOISE"; do
-  if grep -Fq "text=\\"$noise\\"" "$OUT/reader-mode.xml"; then
+  if grep -Fq "text=\"$noise\"" "$OUT/reader-mode.xml"; then
     echo "Reader Mode retained clutter or form content: $noise"
     exit 1
   fi
