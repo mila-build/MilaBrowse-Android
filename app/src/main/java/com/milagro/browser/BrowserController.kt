@@ -55,6 +55,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -108,6 +109,7 @@ class BrowserController(
     private val privateDownloadMimeTypes = mutableMapOf<Long, String>()
     private val privateDownloadJobs = mutableMapOf<Long, Job>()
     private val privateDownloadConnections = ConcurrentHashMap<Long, HttpURLConnection>()
+    private val privateDownloadPauseRequests = mutableSetOf<Long>()
     private var nextPrivateDownloadId = -1L
 
     val profiles = mutableStateListOf<BrowserProfile>()
@@ -431,6 +433,10 @@ class BrowserController(
     /** Normal downloads are profile-owned; Private entries remain session-local. */
     fun downloadsForCurrentProfile(): List<MilaDownload> =
         if (privateMode) downloads.toList() else downloadsForProfile(downloads, activeProfileId)
+
+    fun refreshDownloadProgress() {
+        if (!privateMode) refreshDownloadsFromSystem()
+    }
 
     fun sitePermissionsForCurrentProfile(): List<MilaSitePermission> =
         if (privateMode) emptyList() else sitePermissionsForProfile(sitePermissions, activeProfileId)
@@ -2508,9 +2514,29 @@ class BrowserController(
         val id = nextPrivateDownloadId--
         val destination = File(directory, UUID.randomUUID().toString() + "-" + name)
         privateDownloadFiles[id] = destination
-        downloads.add(0, MilaDownload(id, name, url, "Downloading", "private"))
+        downloads.add(0, MilaDownload(
+            id = id,
+            title = name,
+            url = url,
+            status = "Downloading",
+            profileId = "private",
+            mimeType = mimeType
+        ))
         screen = MilaScreen.DOWNLOADS
+        launchPrivateDownloadTransfer(id, url, userAgent, mimeType, destination)
+    }
 
+    private fun launchPrivateDownloadTransfer(
+        id: Long,
+        url: String,
+        userAgent: String?,
+        mimeType: String?,
+        destination: File
+    ) {
+        if (privateDownloadJobs[id]?.isActive == true) return
+        privateDownloadPauseRequests.remove(id)
+        val rowIndex = downloads.indexOfFirst { it.id == id }
+        if (rowIndex >= 0) downloads[rowIndex] = downloads[rowIndex].copy(status = "Downloading")
         privateDownloadJobs[id] = ioScope.launch {
             try {
                 val resolvedMimeType = downloadPrivateFile(
@@ -2522,43 +2548,70 @@ class BrowserController(
                 )
                 withContext(Dispatchers.Main) {
                     privateDownloadJobs.remove(id)
+                    privateDownloadMimeTypes[id] = resolvedMimeType
                     val index = downloads.indexOfFirst { it.id == id }
                     if (index >= 0) {
-                        privateDownloadMimeTypes[id] = resolvedMimeType
-                        downloads[index] = downloads[index].copy(status = "Complete")
+                        downloads[index] = downloads[index].copy(
+                            status = "Complete",
+                            downloadedBytes = destination.length(),
+                            totalBytes = destination.length(),
+                            mimeType = resolvedMimeType
+                        )
                     } else {
                         privateDownloadFiles.remove(id)?.delete()
                     }
                 }
             } catch (cancelled: CancellationException) {
-                destination.delete()
+                withContext(NonCancellable + Dispatchers.Main) {
+                    privateDownloadJobs.remove(id)
+                    val index = downloads.indexOfFirst { it.id == id }
+                    val wasPaused = privateDownloadPauseRequests.remove(id)
+                    if (index >= 0 && wasPaused) {
+                        val partial = partialDownloadFile(destination)
+                        downloads[index] = downloads[index].copy(
+                            status = "Paused",
+                            downloadedBytes = partial.length()
+                        )
+                    }
+                }
                 throw cancelled
-            } catch (_: Throwable) {
-                destination.delete()
+            } catch (error: Throwable) {
+                val pausedByDisconnect = privateDownloadPauseRequests.remove(id)
                 withContext(Dispatchers.Main) {
                     privateDownloadJobs.remove(id)
-                    privateDownloadMimeTypes.remove(id)
                     val index = downloads.indexOfFirst { it.id == id }
-                    if (index >= 0) downloads[index] = downloads[index].copy(status = "Failed")
-                    toastText = "Private download failed"
+                    if (index >= 0) {
+                        val bytes = partialDownloadFile(destination).length()
+                        downloads[index] = downloads[index].copy(
+                            status = if (pausedByDisconnect) "Paused" else "Failed",
+                            downloadedBytes = bytes
+                        )
+                    }
+                    if (!pausedByDisconnect) toastText = "Private download failed"
                 }
             }
         }
     }
 
+    private fun partialDownloadFile(destination: File): File =
+        File(destination.parentFile, destination.name + ".part")
+
     /**
-     * A private download is fetched inside the :private process, with that process's
-     * WebView cookie jar. Redirects are followed manually so credentials are read
-     * for each destination URL rather than forwarding a copied Cookie header.
+     * Private downloads stay in the :private process and cache. Range requests
+     * resume a paused partial file; redirects are followed manually so cookies
+     * are obtained for the destination URL rather than forwarded across origins.
      */
-    private fun downloadPrivateFile(
+    private suspend fun downloadPrivateFile(
         id: Long,
         url: String,
         userAgent: String?,
         fallbackMimeType: String?,
-        destination: File
+        destination: File,
+        forceRestart: Boolean = false
     ): String {
         var currentUrl = URL(url)
+        val partial = partialDownloadFile(destination)
+        if (forceRestart) partial.delete()
         for (redirectCount in 0..5) {
             val scheme = currentUrl.protocol.lowercase()
             if (scheme != "http" && scheme != "https") {
@@ -2575,6 +2628,10 @@ class BrowserController(
                 if (!userAgent.isNullOrBlank()) {
                     connection.setRequestProperty("User-Agent", userAgent)
                 }
+                val offset = partial.length()
+                if (offset > 0L && !forceRestart) {
+                    connection.setRequestProperty("Range", "bytes=$offset-")
+                }
                 val cookies = CookieManager.getInstance().getCookie(currentUrl.toExternalForm())
                 if (!cookies.isNullOrBlank()) {
                     connection.setRequestProperty("Cookie", cookies)
@@ -2587,18 +2644,66 @@ class BrowserController(
                     currentUrl = URL(currentUrl, location)
                     continue
                 }
+                if (responseCode == 416 && offset > 0L && !forceRestart) {
+                    partial.delete()
+                    connection.disconnect()
+                    return downloadPrivateFile(
+                        id, url, userAgent, fallbackMimeType, destination, forceRestart = true
+                    )
+                }
                 if (responseCode !in 200..299) {
                     throw IOException("Private download server returned HTTP $responseCode")
                 }
 
+                val append = responseCode == 206 && offset > 0L
+                val actualOffset = if (append) offset else 0L
+                val contentLength = connection.contentLengthLong
+                val totalBytes = connection.getHeaderField("Content-Range")
+                    ?.substringAfterLast('/')
+                    ?.toLongOrNull()
+                    ?: if (contentLength >= 0L) actualOffset + contentLength else -1L
                 val responseMimeType = connection.contentType
                     ?.substringBefore(';')
                     ?.trim()
                     ?.takeIf { it.isNotBlank() }
+                var bytesWritten = actualOffset
+                var lastUpdateAt = android.os.SystemClock.elapsedRealtime()
+                var lastUpdateBytes = bytesWritten
                 connection.inputStream.use { input ->
-                    FileOutputStream(destination).use { output ->
-                        input.copyTo(output)
+                    FileOutputStream(partial, append).use { output ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            bytesWritten += read
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (bytesWritten - lastUpdateBytes >= 128 * 1024L || now - lastUpdateAt >= 300L) {
+                                withContext(Dispatchers.Main) {
+                                    val index = downloads.indexOfFirst { it.id == id }
+                                    if (index >= 0) {
+                                        downloads[index] = downloads[index].copy(
+                                            status = "Downloading",
+                                            downloadedBytes = bytesWritten,
+                                            totalBytes = totalBytes,
+                                            mimeType = responseMimeType ?: fallbackMimeType
+                                        )
+                                    }
+                                }
+                                lastUpdateAt = now
+                                lastUpdateBytes = bytesWritten
+                            }
+                        }
                     }
+                }
+                destination.parentFile?.mkdirs()
+                if (destination.exists() && !destination.delete()) {
+                    throw IOException("Couldn't replace the existing download file")
+                }
+                if (!partial.renameTo(destination)) {
+                    partial.copyTo(destination, overwrite = true)
+                    partial.delete()
                 }
                 return responseMimeType
                     ?: fallbackMimeType?.takeIf { it.isNotBlank() }
@@ -2610,6 +2715,56 @@ class BrowserController(
             }
         }
         throw IOException("Private download exceeded the redirect limit")
+    }
+
+    fun canPauseDownload(item: MilaDownload): Boolean =
+        privateMode && item.id < 0L && item.status == "Downloading"
+
+    fun canResumeDownload(item: MilaDownload): Boolean =
+        privateMode && item.id < 0L && item.status == "Paused"
+
+    fun pauseDownload(item: MilaDownload) {
+        if (!privateMode) {
+            toastText = "Android manages pausing and resuming standard downloads automatically"
+            return
+        }
+        if (!canPauseDownload(item)) return
+        privateDownloadPauseRequests.add(item.id)
+        privateDownloadConnections.remove(item.id)?.let { connection ->
+            runCatching { connection.disconnect() }
+        }
+        privateDownloadJobs[item.id]?.cancel(CancellationException("Paused by user"))
+    }
+
+    fun resumeDownload(item: MilaDownload) {
+        if (!privateMode || !canResumeDownload(item)) return
+        val destination = privateDownloadFiles[item.id] ?: return
+        launchPrivateDownloadTransfer(item.id, item.url, null, item.mimeType, destination)
+    }
+
+    fun retryDownload(item: MilaDownload) {
+        if (item.status !in setOf("Failed", "Cancelled")) return
+        if (privateMode) {
+            val destination = privateDownloadFiles[item.id]
+            if (destination != null) {
+                launchPrivateDownloadTransfer(item.id, item.url, null, item.mimeType, destination)
+            } else {
+                startPrivateDownload(item.url, null, item.mimeType)
+            }
+            return
+        }
+        val sourceTab = tabs.firstOrNull { it.profileId == item.profileId }
+        if (sourceTab != null) {
+            startDownload(
+                sourceTab.id,
+                item.url,
+                webViews[sourceTab.id]?.settings?.userAgentString,
+                null,
+                item.mimeType
+            )
+        } else {
+            toastText = "Open a tab in this profile before retrying this download"
+        }
     }
 
     fun openDownload(item: MilaDownload) {
@@ -2764,6 +2919,8 @@ class BrowserController(
                 val urlColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_URI)
                 val statusColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
                 val modifiedColumn = cursor.getColumnIndex(DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP)
+                val downloadedColumn = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                val totalColumn = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
                 while (cursor.moveToNext()) {
                     val status = when (cursor.getInt(statusColumn)) {
                         DownloadManager.STATUS_PENDING -> "Queued"
@@ -2775,12 +2932,17 @@ class BrowserController(
                     }
                     val id = cursor.getLong(idColumn)
                     val profileId = downloadProfileIds[id] ?: defaultProfileId
+                    val downloadedBytes = if (downloadedColumn >= 0) cursor.getLong(downloadedColumn) else 0L
+                    val totalBytes = if (totalColumn >= 0) cursor.getLong(totalColumn) else -1L
                     val item = MilaDownload(
-                        id,
-                        cursor.getString(titleColumn).orEmpty(),
-                        cursor.getString(urlColumn).orEmpty(),
-                        status,
-                        profileId
+                        id = id,
+                        title = cursor.getString(titleColumn).orEmpty(),
+                        url = cursor.getString(urlColumn).orEmpty(),
+                        status = status,
+                        profileId = profileId,
+                        downloadedBytes = downloadedBytes,
+                        totalBytes = totalBytes,
+                        mimeType = runCatching { downloadManager.getMimeTypeForDownloadedFile(id) }.getOrNull()
                     )
                     val modifiedAt = if (modifiedColumn >= 0) cursor.getLong(modifiedColumn) else 0L
                     rows.add(modifiedAt to item)
