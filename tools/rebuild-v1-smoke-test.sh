@@ -459,13 +459,29 @@ type_text_in_chunks() {
   done
 }
 
-# All toolbar navigation is exercised through accessible controls, never fixed coordinates.
+# Open the toolbar's three-dot overflow directly. This must not route through
+# Profiles and must expose a close action rather than "Back to profiles".
 open_more_menu() {
-  local label="$1"
-  open_profile_menu "$label"
-  tap_node "$OUT/$label-profile-menu.xml" desc "More tools"
-  sleep 1
-  dump_ui "/data/local/tmp/mila-$label-more.xml" "$OUT/$label-more.xml"
+  local label="$1" toolbar_xml="$OUT/$label-toolbar.xml"
+  for attempt in $(seq 1 20); do
+    dump_ui "/data/local/tmp/mila-$label-toolbar.xml" "$toolbar_xml"
+    if grep -Fq 'content-desc="More tools"' "$toolbar_xml"; then
+      tap_node "$toolbar_xml" desc "More tools"
+      sleep 0.5
+      dump_ui "/data/local/tmp/mila-$label-more.xml" "$OUT/$label-more.xml"
+      if grep -Fq 'content-desc="Close more tools"' "$OUT/$label-more.xml"; then
+        if grep -Fq 'content-desc="Back to profiles"' "$OUT/$label-more.xml"; then
+          echo "The toolbar's independent More tools menu incorrectly offers Back to profiles."
+          return 1
+        fi
+        return 0
+      fi
+    fi
+    sleep 0.5
+  done
+  echo "The independent toolbar overflow did not open for $label."
+  cat "$toolbar_xml"
+  return 1
 }
 
 open_tabs_from_toolbar() {
@@ -1022,10 +1038,29 @@ wait_for_ui_text "Search &amp; home" "settings-root-after-privacy"
 press_system_back
 wait_for_ui_text "Search or enter address" "home-after-settings"
 
-# System Back from More Tools returns to Profiles; a second Back closes the hub.
-open_tabs_from_toolbar "tools-back-navigation"
+# The three-dot menu is independent: system Back and its close button both
+# return directly to the browser, never through the Profiles sheet.
+open_more_menu "toolbar-overflow-back-navigation"
+grep -Fq 'content-desc="Close more tools"' "$OUT/toolbar-overflow-back-navigation-more.xml"
+if grep -Fq 'content-desc="Back to profiles"' "$OUT/toolbar-overflow-back-navigation-more.xml"; then
+  echo "Independent toolbar overflow incorrectly points back to Profiles."
+  exit 1
+fi
 press_system_back
-wait_for_ui_text "Search or enter address" "home-after-browser-tools"
+wait_for_ui_text "Search or enter address" "home-after-browser-tools-back"
+dump_ui "/data/local/tmp/mila-toolbar-overflow-back-return.xml" "$OUT/toolbar-overflow-back-return.xml"
+if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/toolbar-overflow-back-return.xml"; then
+  echo "System Back from the toolbar overflow incorrectly opened Profiles."
+  exit 1
+fi
+open_more_menu "toolbar-overflow-close-button"
+tap_node "$OUT/toolbar-overflow-close-button-more.xml" desc "Close more tools"
+wait_for_ui_text "Search or enter address" "home-after-browser-tools-close"
+dump_ui "/data/local/tmp/mila-toolbar-overflow-close-return.xml" "$OUT/toolbar-overflow-close-return.xml"
+if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/toolbar-overflow-close-return.xml"; then
+  echo "Close more tools returned to Profiles instead of the browser."
+  exit 1
+fi
 
 echo "[4/10] Verify search submission and persisted page navigation"
 search_url='http://127.0.0.1:8765/search-target.html'
@@ -1089,12 +1124,14 @@ if [[ "$application_visible" != true ]]; then
   exit 1
 fi
 
-# More Tools overlays the Profiles sheet. Return through both internal states so
-# the toolbar is visible again before the next helper taps its Tabs control.
-press_system_back
-wait_for_ui_text "Edit profile" "navigation-overflow-returned-to-profiles"
+# The independent toolbar overflow closes in one step and never exposes Profiles.
 press_system_back
 wait_for_ui_text "Mila Browser Render Check" "navigation-overflow-returned-to-browser"
+dump_ui "/data/local/tmp/mila-navigation-overflow-returned.xml" "$OUT/navigation-overflow-returned.xml"
+if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/navigation-overflow-returned.xml"; then
+  echo "The independent three-dot menu created an unexpected Profiles step."
+  exit 1
+fi
 
 echo "Verify current-page bookmarking uses the active profile store"
 open_more_menu "bookmark-current-page"
