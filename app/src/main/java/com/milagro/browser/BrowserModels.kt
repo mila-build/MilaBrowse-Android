@@ -267,20 +267,32 @@ internal fun exportBookmarkHtml(items: List<MilaBookmark>): String = buildString
     appendLine("<TITLE>Mila Browse Bookmarks</TITLE>")
     appendLine("<H1>Mila Browse Bookmarks</H1>")
     appendLine("<DL><p>")
-    items.forEach { item ->
-        val folder = item.folder.ifBlank { "General" }.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
-        val title = item.title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        val url = item.url.replace("&", "&amp;").replace("\"", "&quot;")
-        appendLine("  <DT><A HREF=\"$url\" DATA-MILA-FOLDER=\"$folder\">$title</A>")
+    items.groupBy { it.folder.ifBlank { "General" } }.forEach { (folderName, folderItems) ->
+        val folder = folderName
+            .replace("&", "&amp;")
+            .replace("\"", "&quot;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+        appendLine("  <DT><H3>$folder</H3>")
+        appendLine("  <DL><p>")
+        folderItems.forEach { item ->
+            val title = item.title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            val url = item.url.replace("&", "&amp;").replace("\"", "&quot;")
+            // The folder attribute keeps imports from earlier Mila versions lossless;
+            // nested H3/DL structure remains standard Netscape bookmark HTML.
+            appendLine("    <DT><A HREF=\"$url\" DATA-MILA-FOLDER=\"$folder\">$title</A>")
+        }
+        appendLine("  </DL><p>")
     }
     appendLine("</DL><p>")
 }
 
 internal fun parseBookmarkHtml(content: String, profileId: String): List<MilaBookmark> {
     if (content.length > 2_000_000) return emptyList()
-    val anchor = Regex("""(?is)<a\b([^>]*)>(.*?)</a>""")
-    val href = Regex("""(?is)\bhref\s*=\s*["']([^"']+)["']""")
-    val folder = Regex("""(?is)data-mila-folder\s*=\s*["']([^"']*)["']""")
+    val href = Regex("""(?is)\\bhref\\s*=\\s*["']([^"']+)["']""")
+    val milaFolder = Regex("""(?is)data-mila-folder\\s*=\\s*["']([^"']*)["']""")
+    val tokens = Regex("""(?is)</?DL\\b[^>]*>|<H3\\b[^>]*>.*?</H3>|<A\\b[^>]*>.*?</A>""")
+
     fun decode(value: String): String = value
         .replace("&amp;", "&", ignoreCase = true)
         .replace("&quot;", "\"", ignoreCase = true)
@@ -289,15 +301,63 @@ internal fun parseBookmarkHtml(content: String, profileId: String): List<MilaBoo
         .replace("&gt;", ">", ignoreCase = true)
         .replace(Regex("(?is)<[^>]+>"), "")
         .trim()
-    return anchor.findAll(content).mapNotNull { match ->
-        val hrefValue = href.find(match.groupValues[1])?.groupValues?.getOrNull(1)?.let(::decode) ?: return@mapNotNull null
-        val uri = runCatching { java.net.URI(hrefValue) }.getOrNull() ?: return@mapNotNull null
-        if (uri.scheme?.lowercase() !in setOf("http", "https") || uri.host.isNullOrBlank()) return@mapNotNull null
-        val title = decode(match.groupValues[2]).ifBlank { uri.host }
-        val folderName = folder.find(match.groupValues[1])?.groupValues?.getOrNull(1)?.let(::decode)
-            ?.takeIf { it.isNotBlank() } ?: "Imported"
-        MilaBookmark(UUID.randomUUID().toString(), profileId, title, uri.toASCIIString(), folderName)
-    }.toList()
+
+    val folderStack = mutableListOf<String>()
+    var pendingFolder: String? = null
+    val result = mutableListOf<MilaBookmark>()
+    tokens.findAll(content).forEach { tokenMatch ->
+        val token = tokenMatch.value
+        when {
+            token.startsWith("<H3", ignoreCase = true) -> {
+                pendingFolder = decode(token.substringAfter('>').substringBeforeLast("</H3>", ""))
+                    .take(80)
+                    .takeIf { it.isNotBlank() }
+            }
+            token.startsWith("<DL", ignoreCase = true) -> {
+                pendingFolder?.let(folderStack::add)
+                pendingFolder = null
+            }
+            token.startsWith("</DL", ignoreCase = true) -> {
+                if (folderStack.isNotEmpty()) folderStack.removeAt(folderStack.lastIndex)
+                pendingFolder = null
+            }
+            token.startsWith("<A", ignoreCase = true) -> {
+                val attributes = token.substringAfter("<A", "").substringBefore('>')
+                val body = token.substringAfter('>').substringBeforeLast("</A>", "")
+                val hrefValue = href.find(attributes)?.groupValues?.getOrNull(1)?.let(::decode)
+                    ?: return@forEach
+                val uri = runCatching { java.net.URI(hrefValue) }.getOrNull() ?: return@forEach
+                if (uri.scheme?.lowercase() !in setOf("http", "https") || uri.host.isNullOrBlank()) {
+                    return@forEach
+                }
+                val title = decode(body).ifBlank { uri.host }
+                val explicitFolder = milaFolder.find(attributes)?.groupValues?.getOrNull(1)?.let(::decode)
+                    ?.takeIf { it.isNotBlank() }
+                val folderName = explicitFolder
+                    ?: folderStack.joinToString(" / ").takeIf { it.isNotBlank() }
+                    ?: "Imported"
+                result.add(
+                    MilaBookmark(
+                        id = UUID.randomUUID().toString(),
+                        profileId = profileId,
+                        title = title.take(120),
+                        url = uri.toASCIIString(),
+                        folder = folderName.take(120)
+                    )
+                )
+            }
+        }
+    }
+    return result
+}
+
+/** Preserve source order while excluding duplicates already saved or repeated in the import file. */
+internal fun uniqueBookmarksForImport(
+    imported: List<MilaBookmark>,
+    existing: List<MilaBookmark>
+): List<MilaBookmark> {
+    val seen = existing.mapTo(mutableSetOf()) { it.url }
+    return imported.filter { seen.add(it.url) }
 }
 
 internal fun desktopSiteUserAgent(mobileUserAgent: String): String {
