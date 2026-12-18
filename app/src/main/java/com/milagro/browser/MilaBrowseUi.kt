@@ -115,7 +115,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Brush
@@ -1905,7 +1904,7 @@ private fun ProfileMoreToolsContent(
     val groups = listOf("Sites", "Scripts", "Privacy", "Saved", "Activity")
     var expandedGroup by rememberSaveable { mutableStateOf("Sites") }
     Column(
-        Modifier.fillMaxWidth().weight(1f, fill = false),
+        Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         groups.chunked(3).forEach { rowGroups ->
@@ -2161,12 +2160,163 @@ private fun SharedSheetContent(
         MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
         MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
         MilaSheet.FIND_IN_PAGE -> FindSheet(controller)
+        MilaSheet.PAGE_CONTEXT_MENU -> PageContextMenuSheet(controller)
         MilaSheet.PROFILE_EDITOR -> ProfileEditorSheet(controller)
         MilaSheet.NONE -> Unit
     }
 }
 
 
+
+@Composable
+private fun PageContextMenuSheet(controller: BrowserController) {
+    val context = controller.pageContextMenu
+    var expandedGroup by rememberSaveable(context?.tabId) {
+        mutableStateOf(
+            when {
+                context?.hasLink == true -> "Link"
+                context?.hasVideo == true -> "Video"
+                context?.hasImage == true -> "Image"
+                else -> ""
+            }
+        )
+    }
+    if (context == null) {
+        LaunchedEffect(Unit) { controller.dismissPageContextMenu() }
+        return
+    }
+    val groups = buildList {
+        if (context.hasLink) add("Link")
+        if (context.hasVideo) add("Video")
+        if (context.hasImage) add("Image")
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Open item", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+            IconButton(onClick = controller::dismissPageContextMenu) {
+                Icon(Icons.Default.Close, contentDescription = "Close context menu")
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            groups.forEach { group ->
+                val icon = when (group) {
+                    "Link" -> Icons.Default.Link
+                    "Video" -> Icons.Default.PlayArrow
+                    else -> Icons.Default.Image
+                }
+                FilterChip(
+                    selected = expandedGroup == group,
+                    onClick = { expandedGroup = if (expandedGroup == group) "" else group },
+                    leadingIcon = { Icon(icon, null, modifier = Modifier.size(15.dp)) },
+                    label = { Text(group, fontSize = 12.sp) }
+                )
+            }
+        }
+        val linkTarget = context.linkUrl ?: context.imageUrl ?: context.videoUrl
+        when (expandedGroup) {
+            "Link" -> {
+                ContextMenuActionRow(
+                    actions = listOf(
+                        ContextMenuAction("Open", Icons.Default.OpenInNew) { controller.openContextInCurrentTab() },
+                        ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab() },
+                        ContextMenuAction("Background", Icons.Default.Launch) { controller.openContextInNewTab(background = true) },
+                        ContextMenuAction("Private", Icons.Default.VisibilityOff) { controller.openContextInPrivate() }
+                    )
+                )
+                ContextMenuActionRow(
+                    actions = listOfNotNull(
+                        context.linkLabel?.takeIf { it.isNotBlank() }?.let {
+                            ContextMenuAction("Copy text", Icons.Default.ContentCopy) {
+                                controller.copyContextTextOrLink(copyText = true)
+                            }
+                        },
+                        ContextMenuAction("Copy link", Icons.Default.ContentCopy) {
+                            controller.copyContextTextOrLink()
+                        },
+                        ContextMenuAction("Share", Icons.Default.Share) { controller.shareContextLink() },
+                        ContextMenuAction("Download", Icons.Default.Download) { controller.downloadContextResource("Link") }
+                    )
+                )
+            }
+            "Video" -> {
+                ContextMenuActionRow(
+                    actions = listOf(
+                        ContextMenuAction("Open", Icons.Default.OpenInNew) { controller.openContextInCurrentTab() },
+                        ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab() },
+                        ContextMenuAction("Background", Icons.Default.Launch) { controller.openContextInNewTab(background = true) },
+                        ContextMenuAction("Private", Icons.Default.VisibilityOff) { controller.openContextInPrivate() }
+                    )
+                )
+                ContextMenuActionRow(
+                    actions = listOf(
+                        ContextMenuAction("Copy link", Icons.Default.ContentCopy) { controller.copyContextTextOrLink() },
+                        ContextMenuAction("Share", Icons.Default.Share) { controller.shareContextLink() },
+                        ContextMenuAction("Download", Icons.Default.Download) { controller.downloadContextResource("Video") }
+                    )
+                )
+            }
+            "Image" -> {
+                ContextMenuActionRow(
+                    actions = listOf(
+                        ContextMenuAction("Open", Icons.Default.OpenInNew) { controller.openContextInCurrentTab() },
+                        ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab() },
+                        ContextMenuAction("Copy link", Icons.Default.ContentCopy) { controller.copyContextTextOrLink() },
+                        ContextMenuAction("Share", Icons.Default.Share) { controller.shareContextLink() },
+                        ContextMenuAction("Download", Icons.Default.Download) { controller.downloadContextResource("Image") }
+                    )
+                )
+            }
+            else -> Text("Choose Link, Video or Image", color = MilaMuted, fontSize = 12.sp)
+        }
+        if (linkTarget.isNullOrBlank()) {
+            Text("This item is no longer available.", color = MilaMuted, fontSize = 11.sp)
+        }
+    }
+}
+
+private data class ContextMenuAction(
+    val label: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit
+)
+
+@Composable
+private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
+    actions.chunked(3).forEach { rowActions ->
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            rowActions.forEach { action ->
+                Card(
+                    onClick = action.onClick,
+                    modifier = Modifier.weight(1f).heightIn(min = 50.dp)
+                        .semantics { contentDescription = action.label },
+                    shape = RoundedCornerShape(13.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(action.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                        Text(action.label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            repeat(3 - rowActions.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
 
 @Composable
 private fun SiteInfoSheet(controller: BrowserController) {
