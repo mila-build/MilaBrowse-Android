@@ -387,6 +387,21 @@ internal fun downloadProgressPercent(downloadedBytes: Long, totalBytes: Long): I
         .toInt().coerceIn(0, 100)
 }
 
+/**
+ * Select file URIs for one WebView file-chooser callback. A cancelled request,
+ * a closed/replaced owner tab, or an empty picker result must return null; a
+ * camera URI is accepted only when the caller has verified its output file.
+ */
+internal fun <T> resolveFileChooserUris(
+    ownerTabAlive: Boolean,
+    successful: Boolean,
+    selectedUris: List<T>?,
+    cameraUri: T?
+): List<T>? {
+    if (!ownerTabAlive || !successful) return null
+    return selectedUris?.takeIf { it.isNotEmpty() } ?: cameraUri?.let(::listOf)
+}
+
 data class MilaSitePermission(
     val id: String,
     val profileId: String,
