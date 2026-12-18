@@ -307,9 +307,10 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         MilaSheet.SITE_PERMISSION -> controller.denySitePermission()
                         MilaSheet.CLOSE_TAB -> controller.cancelCloseTab()
                         MilaSheet.PROFILE_EDITOR -> controller.cancelProfileEditor()
-                        // Dismissing the Tools grid backs out to Profiles, matching
-                        // handleBack(); dismissing Profiles itself closes the sheet.
-                        MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU -> controller.sheet = MilaSheet.PROFILES
+                        // Only the Tools panel opened from Profiles returns there.
+                        // The toolbar's independent three-dot menu closes to Browser.
+                        MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU ->
+                            controller.sheet = toolsExitDestination(controller.sheet)
                         else -> controller.sheet = MilaSheet.NONE
                     }
                 },
@@ -1612,6 +1613,7 @@ private fun BrowserMenuSheet(
 ) {
     val canBack = controller.activeTab?.canGoBack == true
     val canForward = controller.activeTab?.canGoForward == true
+    val openedFromProfiles = controller.sheet == MilaSheet.PROFILE_TOOLS
     Column(
         Modifier.fillMaxWidth().heightIn(max = 520.dp)
             .padding(horizontal = 14.dp).padding(bottom = 18.dp)
@@ -1620,8 +1622,13 @@ private fun BrowserMenuSheet(
             modifier = Modifier.fillMaxWidth().height(44.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { controller.sheet = MilaSheet.PROFILES }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to profiles")
+            IconButton(
+                onClick = { controller.sheet = toolsExitDestination(controller.sheet) }
+            ) {
+                Icon(
+                    if (openedFromProfiles) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
+                    contentDescription = if (openedFromProfiles) "Back to profiles" else "Close more tools"
+                )
             }
             Text("More tools", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         }
