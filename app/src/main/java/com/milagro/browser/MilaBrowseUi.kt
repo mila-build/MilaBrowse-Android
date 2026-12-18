@@ -1,6 +1,9 @@
 package com.milagro.browser
 
 import android.graphics.BitmapFactory
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
 import android.net.Uri
 import android.text.InputType
 import android.text.Editable
@@ -76,6 +79,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
@@ -157,6 +161,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 private val MilaBackground = Color(0xFFF8FAF8)
 private val MilaSurface = Color(0xFFFFFFFF)
@@ -573,6 +578,16 @@ private fun AddressToolbar(controller: BrowserController) {
             setText(addressDisplayText)
         }
     }
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) {
+                addressInput.setText(spoken)
+                addressInput.setSelection(addressInput.text.length)
+                editingAddress = true
+            }
+        }
+    }
     DisposableEffect(addressInput) {
         val watcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -721,6 +736,22 @@ private fun AddressToolbar(controller: BrowserController) {
                         }
                     )
                     if (editingAddress) {
+                        IconButton(
+                            onClick = {
+                                val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a search or web address")
+                                }
+                                runCatching { voiceLauncher.launch(speechIntent) }
+                                    .onFailure {
+                                        Toast.makeText(context, "Voice input isn't available on this device", Toast.LENGTH_SHORT).show()
+                                    }
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Default.Mic, contentDescription = "Voice input", modifier = Modifier.size(17.dp))
+                        }
                         IconButton(onClick = submitAddress, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, "Go", modifier = Modifier.size(17.dp))
                         }
@@ -1298,6 +1329,11 @@ private fun SettingsCategoryRow(
 private fun SettingsScreen(controller: BrowserController) {
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by rememberSaveable { mutableStateOf("") }
+    var showClearData by rememberSaveable { mutableStateOf(false) }
+    var clearHistory by rememberSaveable { mutableStateOf(true) }
+    var clearSiteData by rememberSaveable { mutableStateOf(true) }
+    var clearDownloads by rememberSaveable { mutableStateOf(false) }
+    var clearOfflinePages by rememberSaveable { mutableStateOf(false) }
     fun returnFromCategory() {
         category = if (category == "Site permissions") "Privacy & security" else null
     }
@@ -1307,7 +1343,7 @@ private fun SettingsScreen(controller: BrowserController) {
         return
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader(category ?: "Settings", if (category == null) "Application-wide browser settings" else "Settings") {
+        ScreenHeader(category ?: "Settings", "") {
             if (category == null) controller.navigateToScreen(MilaScreen.BROWSER) else returnFromCategory()
         }
         Column(
@@ -1386,9 +1422,21 @@ private fun SettingsScreen(controller: BrowserController) {
                     SettingSwitch("Third-party cookies", null, controller.thirdPartyCookiesEnabled, onChange = controller::updateThirdPartyCookiesEnabled, helpText = "Allow or block third-party cookies for this profile.")
                     SettingAction(
                         "Site permissions",
-                        "Camera, microphone and location remembered for this profile",
+                        null,
                         Icons.Default.Security
                     ) { category = "Site permissions" }
+                    if (!controller.privateMode) {
+                        SettingActionHelpRow(
+                            "Clear browsing data",
+                            Icons.Default.Delete,
+                            "Choose which data to remove from " + (controller.activeProfile?.name ?: "this profile") + ". Site data clearing includes cookies, cache and website storage. Download removal also deletes downloaded files."
+                        ) { showClearData = true }
+                    }
+                    SettingHelpAction(
+                        "Device autofill & passkeys",
+                        Icons.Default.Security,
+                        "Web forms can use the device's selected Android Autofill provider when the installed WebView and provider recognize the fields. Mila does not store passwords. WebView passkeys require the site to publish a Digital Asset Links association for the app; that cannot be enabled for arbitrary third-party websites."
+                    )
                 }
                 "Site permissions" -> {
                     Text(
@@ -1452,6 +1500,48 @@ private fun SettingsScreen(controller: BrowserController) {
                 }
             }
         }
+    }
+    if (showClearData) {
+        AlertDialog(
+            onDismissRequest = { showClearData = false },
+            title = { Text("Clear browsing data") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(controller.activeProfile?.name ?: "This profile", color = MilaMuted, fontSize = 11.sp)
+                    Row(Modifier.fillMaxWidth().clickable { clearHistory = !clearHistory }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(clearHistory, onCheckedChange = { clearHistory = it })
+                        Text("History", fontSize = 13.sp)
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { clearSiteData = !clearSiteData }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(clearSiteData, onCheckedChange = { clearSiteData = it })
+                        Text("Cookies, cache & site data", fontSize = 13.sp)
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { clearDownloads = !clearDownloads }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(clearDownloads, onCheckedChange = { clearDownloads = it })
+                        Text("Downloaded files", fontSize = 13.sp)
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { clearOfflinePages = !clearOfflinePages }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(clearOfflinePages, onCheckedChange = { clearOfflinePages = it })
+                        Text("Offline reading list", fontSize = 13.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = clearHistory || clearSiteData || clearDownloads || clearOfflinePages,
+                    onClick = {
+                        showClearData = false
+                        controller.clearCurrentProfileBrowsingData(
+                            clearHistory = clearHistory,
+                            clearSiteData = clearSiteData,
+                            clearDownloads = clearDownloads,
+                            clearOfflinePages = clearOfflinePages
+                        )
+                    }
+                ) { Text("Clear selected") }
+            },
+            dismissButton = { TextButton(onClick = { showClearData = false }) { Text("Cancel") } }
+        )
     }
 }
 
@@ -2021,27 +2111,68 @@ private fun ReadingListScreen(controller: BrowserController) {
 @Composable
 private fun ReaderModeScreen(controller: BrowserController) {
     val article = controller.readerDocument
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        ScreenHeader("Reader mode", article?.url.orEmpty()) {
+    var fontScale by rememberSaveable(article?.url) { mutableIntStateOf(100) }
+    var lineSpacing by rememberSaveable(article?.url) { mutableIntStateOf(150) }
+    var readerTheme by rememberSaveable(article?.url) { mutableStateOf("Light") }
+    var showHelp by rememberSaveable(article?.url) { mutableStateOf(false) }
+    val dark = readerTheme == "Dark"
+    val pageBackground = if (dark) Color(0xFF151719) else Color(0xFFF8F6F0)
+    val pageText = if (dark) Color(0xFFE8EAED) else Color(0xFF25282A)
+    Column(Modifier.fillMaxSize().background(pageBackground).padding(horizontal = 20.dp)) {
+        ScreenHeader("Reader mode", "") {
             controller.readerDocument = null
             controller.navigateToScreen(MilaScreen.BROWSER)
         }
         if (article == null) {
             EmptyState("No article", "This page has no readable content", Icons.Default.Article)
         } else {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = { fontScale = (fontScale - 10).coerceAtLeast(80) }) { Text("A−", fontSize = 12.sp) }
+                Text("$fontScale%", fontSize = 10.sp, color = pageText)
+                TextButton(onClick = { fontScale = (fontScale + 10).coerceAtMost(180) }) { Text("A+", fontSize = 12.sp) }
+                TextButton(onClick = {
+                    lineSpacing = when (lineSpacing) {
+                        130 -> 150
+                        150 -> 175
+                        175 -> 200
+                        else -> 130
+                    }
+                }) { Text("Line $lineSpacing%", fontSize = 10.sp) }
+                TextButton(onClick = { readerTheme = if (dark) "Light" else "Dark" }) { Text(readerTheme, fontSize = 10.sp) }
+                IconButton(onClick = { showHelp = true }) {
+                    Icon(Icons.Default.HelpOutline, contentDescription = "Reader controls help", modifier = Modifier.size(18.dp))
+                }
+            }
             Text(
                 article.title,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
+                color = pageText,
                 modifier = Modifier.padding(bottom = 14.dp)
             )
             Text(
                 article.text,
-                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp),
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 18.sp * (fontScale / 100f),
+                    lineHeight = (18.sp * (fontScale / 100f)) * (lineSpacing / 100f)
+                ),
+                color = pageText,
+                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                     .padding(bottom = 30.dp)
             )
         }
+    }
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text("Reader controls") },
+            text = { Text("A− and A+ change text size. Line cycles line spacing. Light and Dark change the reading surface. These settings affect the reader view only.") },
+            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
+        )
     }
 }
 
@@ -2169,6 +2300,7 @@ private fun BrowserMenuSheet(
     val canForward = controller.activeTab?.canGoForward == true
     val openedFromProfiles = controller.sheet == MilaSheet.PROFILE_TOOLS
     var showHelp by rememberSaveable { mutableStateOf(false) }
+    var showTranslationPicker by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().heightIn(max = 520.dp)
             .padding(horizontal = 14.dp).padding(bottom = 18.dp)
@@ -2273,7 +2405,7 @@ private fun BrowserMenuSheet(
                     }
                 }
                 item(key = "tool-translate") {
-                    ToolIconAction("Translate", Icons.Default.Translate) { controller.openTranslation("en") }
+                    ToolIconAction("Translate", Icons.Default.Translate) { showTranslationPicker = true }
                 }
                 item(key = "tool-add-home") {
                     ToolIconAction("Add to Home", Icons.Default.AddToHomeScreen) { controller.addCurrentPageToHomeScreen() }
@@ -2352,6 +2484,36 @@ private fun BrowserMenuSheet(
             confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
         )
     }
+    if (showTranslationPicker) {
+        AlertDialog(
+            onDismissRequest = { showTranslationPicker = false },
+            title = { Text("Translate page") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Choose a language. Google Translate opens in a new tab and uses the network.", fontSize = 12.sp, color = MilaMuted)
+                    listOf(
+                        "English" to "en", "Spanish" to "es", "French" to "fr",
+                        "German" to "de", "Portuguese" to "pt", "Hindi" to "hi",
+                        "Japanese" to "ja", "Chinese" to "zh"
+                    ).chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { (label, code) ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        showTranslationPicker = false
+                                        controller.openTranslation(code)
+                                    },
+                                    label = { Text(label, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showTranslationPicker = false }) { Text("Close") } }
+        )
+    }
 }
 
 @Composable
@@ -2394,6 +2556,7 @@ private fun ProfileMoreToolsContent(
             "Privacy" -> listOf(Triple("Permissions", Icons.Default.Security) { onNavigateToScreen(MilaScreen.SITE_PERMISSIONS) })
             "Saved" -> listOf(
                 Triple("Bookmarks", Icons.Default.Bookmark) { onNavigateToScreen(MilaScreen.BOOKMARKS) },
+                Triple("Reading list", Icons.Default.Article) { onNavigateToScreen(MilaScreen.READING_LIST) },
                 Triple("Bookmark page", Icons.Default.BookmarkBorder) { controller.sheet = MilaSheet.NONE; controller.addBookmark() }
             )
             "Activity" -> listOf(
@@ -2498,6 +2661,7 @@ private fun ProfilesSheet(controller: BrowserController) {
     var selectedGroup by rememberSaveable { mutableStateOf("All") }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var showRecentlyClosed by rememberSaveable { mutableStateOf(false) }
+    var bulkCloseAction by rememberSaveable { mutableStateOf("") }
     val selectedTabIds = remember { mutableStateListOf<String>() }
     val activeProfile = controller.activeProfile
     val profileTabs = controller.tabsForCurrentProfile()
@@ -2671,6 +2835,10 @@ private fun ProfilesSheet(controller: BrowserController) {
                 TextButton(onClick = { controller.bookmarkTabs(selectedTabIds); selectedTabIds.clear() }, enabled = !controller.privateMode) { Text("Save", fontSize = 10.sp) }
                 TextButton(onClick = { controller.shareTabs(selectedTabIds); selectedTabIds.clear() }) { Text("Share", fontSize = 10.sp) }
                 TextButton(onClick = { controller.closeTabs(selectedTabIds); selectedTabIds.clear(); selectionMode = false }) { Text("Close", fontSize = 10.sp) }
+                if (!controller.privateMode) {
+                    TextButton(onClick = { bulkCloseAction = "others" }) { Text("Others", fontSize = 10.sp) }
+                    TextButton(onClick = { bulkCloseAction = "all" }) { Text("All", fontSize = 10.sp) }
+                }
             }
         }
         LazyVerticalGrid(
@@ -2727,6 +2895,30 @@ private fun ProfilesSheet(controller: BrowserController) {
         }
     }
 
+    if (bulkCloseAction.isNotBlank()) {
+        val closingOthers = bulkCloseAction == "others"
+        AlertDialog(
+            onDismissRequest = { bulkCloseAction = "" },
+            title = { Text(if (closingOthers) "Close other tabs?" else "Close all tabs in this profile?") },
+            text = {
+                Text(
+                    if (closingOthers) "Tabs selected above will stay open. All other tabs in this profile will close."
+                    else "Every tab in this profile will close. A new blank tab will remain."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val keep = selectedTabIds.toList()
+                    if (closingOthers) controller.closeOtherTabs(keep)
+                    else controller.closeAllTabsInCurrentProfile()
+                    selectedTabIds.clear()
+                    selectionMode = false
+                    bulkCloseAction = ""
+                }) { Text("Close tabs") }
+            },
+            dismissButton = { TextButton(onClick = { bulkCloseAction = "" }) { Text("Cancel") } }
+        )
+    }
     if (groupDialogVisible) {
         AlertDialog(
             onDismissRequest = { groupDialogVisible = false },
@@ -3206,6 +3398,40 @@ private fun SettingAction(title: String, subtitle: String?, icon: ImageVector, o
             if (!subtitle.isNullOrBlank()) Text(subtitle, color = MilaMuted, fontSize = 11.sp)
         }
         Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = MilaMuted, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun SettingActionHelpRow(
+    title: String,
+    icon: ImageVector,
+    helpText: String,
+    onClick: () -> Unit
+) {
+    var showHelp by rememberSaveable(title) { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(title, Modifier.weight(1f).clickable(onClick = onClick), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        IconButton(onClick = onClick) {
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = title, modifier = Modifier.size(18.dp))
+        }
+        IconButton(onClick = { showHelp = true }) {
+            Icon(Icons.Default.HelpOutline, contentDescription = "$title help", modifier = Modifier.size(18.dp))
+        }
+    }
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text(title) },
+            text = { Text(helpText) },
+            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
+        )
     }
 }
 
