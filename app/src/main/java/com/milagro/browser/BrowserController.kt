@@ -68,6 +68,7 @@ private const val WEB_VIEW_STATES_KEY = "mila_webview_states"
 private const val MAX_WEBVIEW_STATE_PER_TAB_BYTES = 32 * 1024
 private const val MAX_SAVED_WEBVIEW_STATE_BYTES = 384 * 1024
 private const val MAX_SAVED_WEBVIEW_TABS = 12
+private const val MAX_PRIVATE_DOWNLOAD_CONCURRENCY = 3
 
 class BrowserController(
     val activity: ComponentActivity,
@@ -112,6 +113,9 @@ class BrowserController(
     private val privateDownloadJobs = mutableMapOf<Long, Job>()
     private val privateDownloadConnections = ConcurrentHashMap<Long, HttpURLConnection>()
     private val privateDownloadPauseRequests = ConcurrentHashMap.newKeySet<Long>()
+    private val privateDownloadQueue = mutableListOf<Long>()
+    private val privateDownloadUserAgents = mutableMapOf<Long, String?>()
+    private val privateDownloadRequestedMimeTypes = mutableMapOf<Long, String?>()
     private var nextPrivateDownloadId = -1L
 
     val profiles = mutableStateListOf<BrowserProfile>()
@@ -2490,6 +2494,9 @@ class BrowserController(
         privateDownloadJobs.values.toList().forEach { it.cancel() }
         privateDownloadJobs.clear()
         privateDownloadPauseRequests.clear()
+        privateDownloadQueue.clear()
+        privateDownloadUserAgents.clear()
+        privateDownloadRequestedMimeTypes.clear()
         privateDownloadConnections.values.toList().forEach { connection ->
             try { connection.disconnect() } catch (_: Throwable) { }
         }
@@ -2521,12 +2528,42 @@ class BrowserController(
             id = id,
             title = name,
             url = url,
-            status = "Downloading",
+            status = "Queued",
             profileId = "private",
             mimeType = mimeType
         ))
+        privateDownloadUserAgents[id] = userAgent
+        privateDownloadRequestedMimeTypes[id] = mimeType
+        privateDownloadQueue.add(id)
         screen = MilaScreen.DOWNLOADS
-        launchPrivateDownloadTransfer(id, url, userAgent, mimeType, destination)
+        pumpPrivateDownloadQueue()
+    }
+
+    private fun pumpPrivateDownloadQueue() {
+        while (privateDownloadJobs.values.count { it.isActive } < MAX_PRIVATE_DOWNLOAD_CONCURRENCY &&
+            privateDownloadQueue.isNotEmpty()
+        ) {
+            val id = privateDownloadQueue.removeAt(0)
+            val item = downloads.firstOrNull { it.id == id } ?: continue
+            if (item.status != "Queued") continue
+            val destination = privateDownloadFiles[id] ?: continue
+            launchPrivateDownloadTransfer(
+                id = id,
+                url = item.url,
+                userAgent = privateDownloadUserAgents[id],
+                mimeType = privateDownloadRequestedMimeTypes[id],
+                destination = destination
+            )
+        }
+    }
+
+    private fun queuePrivateDownload(id: Long) {
+        val item = downloads.firstOrNull { it.id == id } ?: return
+        if (item.status == "Downloading" || privateDownloadQueue.contains(id)) return
+        if (!privateDownloadQueue.contains(id)) privateDownloadQueue.add(id)
+        val index = downloads.indexOfFirst { it.id == id }
+        if (index >= 0) downloads[index] = downloads[index].copy(status = "Queued")
+        pumpPrivateDownloadQueue()
     }
 
     private fun launchPrivateDownloadTransfer(
@@ -2562,7 +2599,11 @@ class BrowserController(
                         )
                     } else {
                         privateDownloadFiles.remove(id)?.delete()
+                        partialDownloadFile(destination).delete()
                     }
+                    privateDownloadUserAgents.remove(id)
+                    privateDownloadRequestedMimeTypes.remove(id)
+                    pumpPrivateDownloadQueue()
                 }
             } catch (cancelled: CancellationException) {
                 withContext(NonCancellable + Dispatchers.Main) {
@@ -2576,11 +2617,12 @@ class BrowserController(
                             downloadedBytes = partial.length()
                         )
                     }
+                    pumpPrivateDownloadQueue()
                 }
                 throw cancelled
             } catch (error: Throwable) {
                 val pausedByDisconnect = privateDownloadPauseRequests.remove(id)
-                withContext(Dispatchers.Main) {
+                withContext(NonCancellable + Dispatchers.Main) {
                     privateDownloadJobs.remove(id)
                     val index = downloads.indexOfFirst { it.id == id }
                     if (index >= 0) {
@@ -2591,6 +2633,7 @@ class BrowserController(
                         )
                     }
                     if (!pausedByDisconnect) toastText = "Private download failed"
+                    pumpPrivateDownloadQueue()
                 }
             }
         }
@@ -2721,7 +2764,7 @@ class BrowserController(
     }
 
     fun canPauseDownload(item: MilaDownload): Boolean =
-        privateMode && item.id < 0L && item.status == "Downloading"
+        privateMode && item.id < 0L && item.status in setOf("Downloading", "Queued")
 
     fun canResumeDownload(item: MilaDownload): Boolean =
         privateMode && item.id < 0L && item.status == "Paused"
@@ -2732,6 +2775,11 @@ class BrowserController(
             return
         }
         if (!canPauseDownload(item)) return
+        if (privateDownloadQueue.remove(item.id)) {
+            val index = downloads.indexOfFirst { it.id == item.id }
+            if (index >= 0) downloads[index] = downloads[index].copy(status = "Paused")
+            return
+        }
         privateDownloadPauseRequests.add(item.id)
         privateDownloadConnections.remove(item.id)?.let { connection ->
             runCatching { connection.disconnect() }
@@ -2741,8 +2789,10 @@ class BrowserController(
 
     fun resumeDownload(item: MilaDownload) {
         if (!privateMode || !canResumeDownload(item)) return
-        val destination = privateDownloadFiles[item.id] ?: return
-        launchPrivateDownloadTransfer(item.id, item.url, null, item.mimeType, destination)
+        if (privateDownloadFiles[item.id] == null) return
+        privateDownloadUserAgents.putIfAbsent(item.id, null)
+        privateDownloadRequestedMimeTypes.putIfAbsent(item.id, item.mimeType)
+        queuePrivateDownload(item.id)
     }
 
     fun retryDownload(item: MilaDownload) {
@@ -2750,7 +2800,8 @@ class BrowserController(
         if (privateMode) {
             val destination = privateDownloadFiles[item.id]
             if (destination != null) {
-                launchPrivateDownloadTransfer(item.id, item.url, null, item.mimeType, destination)
+                privateDownloadRequestedMimeTypes[item.id] = item.mimeType
+                queuePrivateDownload(item.id)
             } else {
                 startPrivateDownload(item.url, null, item.mimeType)
             }
@@ -2820,7 +2871,10 @@ class BrowserController(
 
     fun removeDownload(item: MilaDownload) {
         if (privateMode) {
+            privateDownloadQueue.remove(item.id)
             privateDownloadPauseRequests.remove(item.id)
+            privateDownloadUserAgents.remove(item.id)
+            privateDownloadRequestedMimeTypes.remove(item.id)
             privateDownloadJobs.remove(item.id)?.cancel()
             privateDownloadConnections.remove(item.id)?.let {
                 try { it.disconnect() } catch (_: Throwable) { }
@@ -2831,6 +2885,7 @@ class BrowserController(
             }
             privateDownloadMimeTypes.remove(item.id)
             downloads.removeAll { it.id == item.id }
+            pumpPrivateDownloadQueue()
             toastText = "Private download removed"
             return
         }
