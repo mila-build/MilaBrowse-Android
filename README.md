@@ -51,4 +51,4 @@ The emulator matrix covers API 31 and API 36. CI evidence is retained on each wo
 
 ## Contributing
 
-Keep browser state profile-scoped, preserve live WebView instances during ordinary tab/profile switches, and avoid app-level keyboard or viewport workarounds. Android owns text input and window insets. Do not add a UI toggle for a WebView capability unless the installed provider exposes a real, testable API for it. All user-facing surfaces should default to recognizable icons and short labels, with explanatory copy behind a compact question-mark help control.
+Keep browser state profile-scoped, preserve live WebView instances during ordinary tab/profile switches, and let Android own text input and window insets; avoid app-level viewport workarounds. Do not add a UI toggle for a WebView capability unless the installed provider exposes a real, testable API for it. All user-facing surfaces should default to recognizable icons and short labels, with explanatory copy behind a compact question-mark help control.
