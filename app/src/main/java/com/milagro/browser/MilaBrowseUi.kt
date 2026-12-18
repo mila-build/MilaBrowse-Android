@@ -837,7 +837,13 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
                                 update = { view ->
                                     view.setTextColor(addressTextColor)
                                     view.setHintTextColor(addressHintColor)
-                                    view.hint = "Search or enter address"
+                                    // Keep the compact toolbar's placeholder distinct from
+                                    // the New Tab page's larger search field.
+                                    view.hint = if (tab.url == "about:blank") {
+                                        "Search or type URL"
+                                    } else {
+                                        "Search or enter address"
+                                    }
                                     view.isCursorVisible = editingAddress
                                     view.isLongClickable = editingAddress
                                     view.setOnTouchListener { _, event ->
