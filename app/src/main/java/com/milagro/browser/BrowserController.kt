@@ -185,6 +185,8 @@ class BrowserController(
     var findActiveMatchIndex by mutableIntStateOf(0)
     var pageContextMenu by mutableStateOf<MilaPageContextMenu?>(null)
     var readerDocument by mutableStateOf<MilaReaderDocument?>(null)
+    val offlinePages = mutableStateListOf<MilaOfflinePage>()
+    private var offlinePagesLoaded = false
     var scriptEditorId by mutableStateOf<String?>(null)
     var isScriptEditorOpen by mutableStateOf(false)
     var pendingCloseTabId by mutableStateOf<String?>(null)
@@ -640,6 +642,155 @@ class BrowserController(
         val translateUrl = "https://translate.google.com/translate?sl=auto&tl=$safeLanguage&u=" +
             java.net.URLEncoder.encode(tab.url, Charsets.UTF_8.name())
         createRelatedTab(tab.id, translateUrl, background = false)
+    }
+
+    fun localOmniboxSuggestions(query: String): List<MilaOmniboxSuggestion> =
+        localOmniboxSuggestions(
+            query = query,
+            history = if (privateMode) emptyList() else historyForCurrentProfile(),
+            bookmarks = if (privateMode) emptyList() else bookmarksForCurrentProfile(),
+            tabs = tabsForCurrentProfile()
+        )
+
+    fun offlinePagesForCurrentProfile(): List<MilaOfflinePage> {
+        if (!privateMode && !offlinePagesLoaded) loadOfflinePages()
+        if (privateMode) return emptyList()
+        return offlinePages.filter { it.profileId == activeProfileId }
+    }
+
+    fun saveCurrentPageOffline() {
+        if (privateMode) {
+            toastText = "Offline pages are not saved from Private Mode"
+            return
+        }
+        val tab = activeTab ?: return
+        val view = webViews[tab.id]
+        if (view == null || !isHttpOrHttpsUrl(tab.url)) {
+            toastText = "Open a web page before saving it offline"
+            return
+        }
+        val extraction = """
+            (function() {
+              const clean = n => n ? (n.innerText || n.textContent || '') : '';
+              const article = document.querySelector('article,[role="main"],main');
+              const candidate = article && clean(article).trim().length > 400
+                ? article : (document.body || document.documentElement);
+              return JSON.stringify({
+                title: document.title || '',
+                text: clean(candidate).replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 300000)
+              });
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(extraction) { encoded ->
+            if (privateMode || activeTabId != tab.id || webViews[tab.id] !== view) return@evaluateJavascript
+            runCatching {
+                val jsonText = org.json.JSONTokener(encoded ?: "null").nextValue() as? String
+                    ?: throw IllegalStateException("No page text returned")
+                val json = JSONObject(jsonText)
+                val content = json.optString("text").trim()
+                if (content.isBlank()) throw IllegalStateException("No readable text found")
+                val title = json.optString("title").takeIf { it.isNotBlank() } ?: tab.title
+                val id = UUID.randomUUID().toString()
+                val profileFolder = tab.profileId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                val directory = File(activity.filesDir, "offline_reading/$profileFolder")
+                val output = File(directory, "$id.txt")
+                ioScope.launch {
+                    runCatching {
+                        if (!directory.exists() && !directory.mkdirs()) {
+                            throw IOException("Offline storage is unavailable")
+                        }
+                        output.writeText(content, Charsets.UTF_8)
+                        withContext(Dispatchers.Main) {
+                            offlinePages.add(0, MilaOfflinePage(
+                                id = id,
+                                profileId = tab.profileId,
+                                title = title,
+                                url = tab.url,
+                                contentPath = output.absolutePath,
+                                savedAt = System.currentTimeMillis()
+                            ))
+                            while (offlinePages.size > 100) {
+                                val removed = offlinePages.removeAt(offlinePages.lastIndex)
+                                File(removed.contentPath).delete()
+                            }
+                            persistOfflinePages()
+                            toastText = "Article text saved offline"
+                        }
+                    }.onFailure {
+                        output.delete()
+                        withContext(Dispatchers.Main) { toastText = "Couldn't save this page offline" }
+                    }
+                }
+            }.onFailure { toastText = "This page has no readable text" }
+        }
+    }
+
+    fun openOfflinePage(id: String) {
+        if (privateMode) return
+        val page = offlinePagesForCurrentProfile().firstOrNull { it.id == id } ?: return
+        ioScope.launch {
+            val content = runCatching { File(page.contentPath).readText(Charsets.UTF_8) }.getOrNull()
+            withContext(Dispatchers.Main) {
+                if (content.isNullOrBlank()) {
+                    toastText = "Offline page file is missing"
+                    offlinePages.removeAll { it.id == id }
+                    persistOfflinePages()
+                    return@withContext
+                }
+                readerDocument = MilaReaderDocument(page.title, page.url, content)
+                screen = MilaScreen.READER
+            }
+        }
+    }
+
+    fun removeOfflinePage(id: String) {
+        if (privateMode) return
+        val index = offlinePages.indexOfFirst { it.id == id && it.profileId == activeProfileId }
+        if (index < 0) return
+        val page = offlinePages.removeAt(index)
+        File(page.contentPath).delete()
+        persistOfflinePages()
+    }
+
+    private fun persistOfflinePages() {
+        if (privateMode) return
+        val json = JSONArray()
+        offlinePages.take(100).forEach { page ->
+            json.put(JSONObject()
+                .put("id", page.id)
+                .put("profile", page.profileId)
+                .put("title", page.title)
+                .put("url", page.url)
+                .put("path", page.contentPath)
+                .put("savedAt", page.savedAt))
+        }
+        prefs.edit().putString("offlinePages", json.toString()).apply()
+    }
+
+    private fun loadOfflinePages() {
+        offlinePages.clear()
+        runCatching {
+            val json = JSONArray(prefs.getString("offlinePages", "[]"))
+            for (index in 0 until json.length().coerceAtMost(100)) {
+                val item = json.getJSONObject(index)
+                val profileId = item.optString("profile")
+                val path = item.optString("path")
+                if (profiles.none { it.id == profileId } || path.isBlank()) continue
+                val file = File(path)
+                if (!file.isFile || !file.canonicalPath.startsWith(activity.filesDir.canonicalPath)) continue
+                val url = item.optString("url")
+                if (!isHttpOrHttpsUrl(url)) continue
+                offlinePages.add(MilaOfflinePage(
+                    id = item.optString("id", UUID.randomUUID().toString()),
+                    profileId = profileId,
+                    title = item.optString("title", file.nameWithoutExtension),
+                    url = url,
+                    contentPath = file.absolutePath,
+                    savedAt = item.optLong("savedAt", 0L)
+                ))
+            }
+        }
+        offlinePagesLoaded = true
     }
 
     fun shareCurrentPage() {
