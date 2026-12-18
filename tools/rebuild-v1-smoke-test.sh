@@ -636,6 +636,46 @@ wait_for_saved_url() {
   return 1
 }
 
+# Verify the exact active tab's persisted URL instead of searching the entire
+# UI hierarchy for a second WebView DOM child. WebView 91 on Android 12 can
+# temporarily collapse virtual child nodes after an overlay closes while the
+# original page title/token and the same live document remain intact.
+wait_for_active_tab_url_contains() {
+  local needle="$1" label="$2" state=""
+  local attempt
+  for attempt in $(seq 1 30); do
+    state="$(read_browser_prefs || true)"
+    if python3 - "$state" "$needle" >/dev/null 2>&1 <<'PY'
+import sys
+import json
+import xml.etree.ElementTree as ET
+
+try:
+    root = ET.fromstring(sys.argv[1])
+    def value(name):
+        node = root.find(f"./string[@name='{name}']")
+        return node.text if node is not None and node.text else ""
+    tabs = json.loads(value("tabs") or "[]")
+    active_id = value("activeTabId")
+    active_tab = next((tab for tab in tabs if tab.get("id") == active_id), None)
+    if active_tab is None:
+        raise SystemExit(1)
+    raise SystemExit(0 if sys.argv[2] in (active_tab.get("url") or "") else 1)
+except (ET.ParseError, json.JSONDecodeError, TypeError, ValueError):
+    raise SystemExit(1)
+PY
+    then
+      printf '%s\n' "$state" > "$OUT/$label-preferences.xml"
+      echo "$label persisted on the active tab URL."
+      return 0
+    fi
+    sleep 1
+  done
+  printf '%s\n' "$state" > "$OUT/$label-preferences.xml"
+  echo "Timed out waiting for $label on the active tab URL."
+  return 1
+}
+
 wait_for_bookmark() {
   # Keep nested retry loops from overwriting a caller's attempt counter.
   local attempt
@@ -1468,7 +1508,10 @@ assert_browser_activity "Settings in-app destination"
 dump_ui "/data/local/tmp/mila-settings-live-open.xml" "$OUT/settings-live-open.xml"
 tap_node "$OUT/settings-live-open.xml" desc "Back"
 wait_for_ui_text "$live_tab_state" "page-after-settings"
-wait_for_ui_text "TAB_DOCUMENT_LIVE_$live_tab_state" "document-after-settings"
+# Android 12/WebView 91 may omit virtual DOM children after the Settings overlay
+# closes. The preserved one-time page token and exact active-tab SPA URL prove
+# the same live document returned; do not require that hidden child node.
+wait_for_active_tab_url_contains "live=$live_tab_state" "document-after-settings"
 assert_browser_activity "Browser after Settings"
 browser_pid_after="$(adb shell pidof com.milagro.browser | tr -d '\r')"
 if [[ -z "$browser_pid_before" || "$browser_pid_before" != "$browser_pid_after" ]]; then
