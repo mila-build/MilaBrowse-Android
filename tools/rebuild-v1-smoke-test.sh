@@ -1314,7 +1314,7 @@ fi
 wait_for_ui_text "TAB_STATE_" "history-target-loaded"
 wait_for_saved_url "tab-live-target.html" "history-target-url"
 open_more_menu "history-roundtrip-back"
-tap_node "$OUT/history-roundtrip-back-more.xml" desc "Back"
+tap_node "$OUT/history-roundtrip-back-more.xml" text "Back"
 wait_for_saved_url "spa-route-from-replacestate" "history-back-url"
 wait_for_ui_text "Mila Browser Render Check" "history-back-title"
 open_more_menu "history-roundtrip-forward"
