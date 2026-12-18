@@ -1889,6 +1889,15 @@ private fun BrowserMenuSheet(
                         controller.createTab()
                     }
                 }
+                item(key = "tool-desktop-site") {
+                    ToolIconAction(
+                        if (controller.activeDesktopSite) "Mobile site" else "Desktop site",
+                        Icons.Default.Web
+                    ) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.updateDesktopSite(!controller.activeDesktopSite)
+                    }
+                }
                 item(key = "tool-tabs-profiles") {
                     ToolIconAction("Tabs and profiles", Icons.Default.Tab) { controller.openProfiles() }
                 }
