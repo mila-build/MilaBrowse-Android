@@ -623,18 +623,34 @@ class BrowserController(
         val item = sitePermissions.firstOrNull {
             it.id == id && it.profileId == activeProfileId
         } ?: return
-        // GeolocationPermissions exposes an origin-level revoke API. Camera and
-        // microphone have no equivalent public per-origin WebView revoke method;
-        // deleting Mila's saved allow means the next request prompts again.
-        if (item.permission == "Location") {
-            runCatching { GeolocationPermissions.getInstance().clear(item.origin) }
-        }
+        // Revoke the WebView geolocation decision in the owning profile store.
+        // The global singleton is safe only for the default Personal profile;
+        // using it for a secondary profile could clear another profile's grant.
+        val locationRevoked = if (item.permission == "Location") {
+            runCatching {
+                val owner = profiles.firstOrNull { it.id == item.profileId }
+                    ?: throw IllegalStateException("The permission profile no longer exists")
+                val permissions = if (profileIsolationAvailable) {
+                    ProfileStore.getInstance().getProfile(owner.webProfileName)?.geolocationPermissions
+                        ?: throw IllegalStateException("The profile geolocation store is unavailable")
+                } else {
+                    if (owner.id != "personal" && !owner.isDefault) {
+                        throw IllegalStateException("Isolated profile geolocation is unavailable")
+                    }
+                    GeolocationPermissions.getInstance()
+                }
+                permissions.clear(item.origin)
+            }.isSuccess
+        } else false
         sitePermissions.removeAll { it.id == id && it.profileId == activeProfileId }
         persistSitePermissions()
-        toastText = if (item.permission == "Location") {
-            "Location decision removed for this profile and origin"
-        } else {
-            "Saved site decision removed; Android app permission remains in system Settings"
+        toastText = when {
+            item.permission == "Location" && locationRevoked ->
+                "Location decision removed for this profile and origin"
+            item.permission == "Location" ->
+                "Saved Mila location decision removed; this WebView could not revoke its stored origin permission"
+            else ->
+                "Saved site decision removed; Android app permission remains in system Settings"
         }
     }
 
