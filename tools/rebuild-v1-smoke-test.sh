@@ -133,6 +133,8 @@ wait_for_ui_text() {
 # match is unsafe for addresses: "hhttp://..." contains "http://..." but is
 # a different host and must never be submitted as a passing navigation test.
 wait_for_focused_edit_text_exact() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local expected="$1"
   local label="$2"
   local xml="$OUT/exact-$label.xml"
@@ -173,6 +175,8 @@ PY
 }
 
 wait_for_google_signin_content() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local xml="$OUT/google-auth-page.xml"
   for attempt in $(seq 1 25); do
     dump_ui "/sdcard/mila-google-auth-content.xml" "$xml"
@@ -401,6 +405,8 @@ tap_node() {
 # before tapping. The More sheet can initially expose its final grid row only
 # partially on tall devices, where its accessibility bounds extend under nav.
 ensure_menu_item_reachable() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local xml="$1" label="$2" remote="$3"
   local center y
   for attempt in $(seq 1 8); do
@@ -462,6 +468,8 @@ type_text_in_chunks() {
 # Open the toolbar's three-dot overflow directly. This must not route through
 # Profiles and must expose a close action rather than "Back to profiles".
 open_more_menu() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local label="$1"
   local state_xml="$OUT/$label-toolbar.xml"
   local more_xml="$OUT/$label-more.xml"
@@ -487,11 +495,23 @@ open_more_menu() {
 
 open_tabs_from_toolbar() {
   local label="$1"
+  local profile_xml="$OUT/$label-profile-menu.xml"
+  local tabs_xml="$OUT/$label-tabs.xml"
   open_profile_menu "$label"
-  cp "$OUT/$label-profile-menu.xml" "$OUT/$label-tabs.xml"
+  if [[ ! -s "$profile_xml" ]]; then
+    echo "Profiles tab-grid capture is missing for $label."
+    return 1
+  fi
+  cp "$profile_xml" "$tabs_xml"
+  if [[ ! -s "$tabs_xml" ]]; then
+    echo "Profiles tab-grid copy was not created for $label."
+    return 1
+  fi
 }
 
 tap_new_tab_from_profile_sheet() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local xml_path="$1" label="$2"
   for attempt in $(seq 1 8); do
     if grep -Fq 'content-desc="New tab"' "$xml_path"; then
@@ -507,6 +527,8 @@ tap_new_tab_from_profile_sheet() {
 }
 
 open_profile_menu() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local label="$1"
   local toolbar_xml="$OUT/$label-profile-toolbar.xml"
   # After a WebView popup closes, Android 16 can persist the restored opener
@@ -596,6 +618,8 @@ PY
 }
 
 wait_for_saved_url() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local needle="$1" label="$2" state=""
   for attempt in $(seq 1 30); do
     state="$(read_browser_prefs || true)"
@@ -612,6 +636,8 @@ wait_for_saved_url() {
 }
 
 wait_for_bookmark() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local expected_url="$1" label="$2" state=""
   for attempt in $(seq 1 30); do
     state="$(read_browser_prefs || true)"
@@ -635,6 +661,8 @@ PY
 }
 
 assert_browser_activity() {
+  # Keep nested retry loops from overwriting a caller's attempt counter.
+  local attempt
   local label="$1" top="" focus=""
   for attempt in $(seq 1 30); do
     top="$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity|ResumedActivity|mFocusedActivity' | tail -n 1 || true)"
