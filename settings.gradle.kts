@@ -4,8 +4,13 @@ pluginManagement {
     // official Compose Gradle plugin artifact and the Kotlin-matched version.
     resolutionStrategy {
         eachPlugin {
-            if (requested.id.id == "org.jetbrains.kotlin.plugin.compose" && requested.version != null) {
-                useModule("org.jetbrains.kotlin:compose-compiler-gradle-plugin:${requested.version}")
+            if (requested.version != null) {
+                when (requested.id.id) {
+                    "com.android.application" ->
+                        useModule("com.android.tools.build:gradle:${requested.version}")
+                    "org.jetbrains.kotlin.plugin.compose" ->
+                        useModule("org.jetbrains.kotlin:compose-compiler-gradle-plugin:${requested.version}")
+                }
             }
         }
     }
