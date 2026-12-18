@@ -26,6 +26,7 @@ import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.ValueCallback
 import android.webkit.PermissionRequest
 import android.webkit.GeolocationPermissions
@@ -49,6 +50,7 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.ByteArrayInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -74,6 +76,16 @@ private const val MAX_WEBVIEW_STATE_PER_TAB_BYTES = 32 * 1024
 private const val MAX_SAVED_WEBVIEW_STATE_BYTES = 384 * 1024
 private const val MAX_SAVED_WEBVIEW_TABS = 12
 private const val MAX_PRIVATE_DOWNLOAD_CONCURRENCY = 3
+private val TRACKER_HOST_SUFFIXES = setOf(
+    "google-analytics.com",
+    "googletagmanager.com",
+    "doubleclick.net",
+    "googlesyndication.com",
+    "connect.facebook.net",
+    "analytics.tiktok.com",
+    "clarity.ms",
+    "bat.bing.com"
+)
 
 class BrowserController(
     val activity: ComponentActivity,
@@ -157,6 +169,9 @@ class BrowserController(
     var thirdPartyCookiesEnabled by mutableStateOf(true)
     var popupsEnabled by mutableStateOf(true)
     var imagesEnabled by mutableStateOf(true)
+    var contentBlockerEnabled by mutableStateOf(false)
+    var reducedMotionEnabled by mutableStateOf(false)
+    var reduceBlurEnabled by mutableStateOf(false)
     var pageTextSize by mutableStateOf(100)
     var toastText by mutableStateOf("")
         private set
@@ -1579,6 +1594,13 @@ class BrowserController(
         profileCookieManager.setAcceptThirdPartyCookies(view, thirdPartyCookiesEnabled)
 
         view.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (contentBlockerEnabled && !request.isForMainFrame && isBlockedTrackerHost(request.url.host)) {
+                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
@@ -1641,6 +1663,7 @@ class BrowserController(
 
             override fun onPageFinished(view: WebView, url: String?) {
                 val current = url ?: view.url ?: return
+                applyReducedVisualEffects(view)
                 val title = view.title?.takeIf { it.isNotBlank() && it != current }
                     ?: fallbackPageTitle(current)
                 updateTab(tabId) {
@@ -3279,6 +3302,9 @@ class BrowserController(
             }
         }
         searchEngine = prefs.getString("searchEngine", "Google") ?: "Google"
+        contentBlockerEnabled = prefs.getBoolean("contentBlockerEnabled", false)
+        reducedMotionEnabled = prefs.getBoolean("reducedMotionEnabled", false)
+        reduceBlurEnabled = prefs.getBoolean("reduceBlurEnabled", false)
         darkMode = prefs.getBoolean("darkMode", false)
         webSurfaceColor = if (darkMode) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
         dynamicPalette = prefs.getBoolean("dynamicPalette", false)
@@ -3630,6 +3656,46 @@ class BrowserController(
         imagesEnabled = value
         webViews.values.forEach { it.settings.loadsImagesAutomatically = value }
         persistSetting("imagesEnabled", value)
+    }
+
+    private fun isBlockedTrackerHost(hostValue: String?): Boolean {
+        val host = hostValue?.lowercase()?.trimEnd('.') ?: return false
+        return TRACKER_HOST_SUFFIXES.any { host == it || host.endsWith(".$it") }
+    }
+
+    private fun applyReducedVisualEffects(view: WebView) {
+        val css = buildString {
+            if (reducedMotionEnabled) {
+                append("*{animation-duration:0.001ms!important;animation-iteration-count:1!important;transition-duration:0.001ms!important;scroll-behavior:auto!important}")
+            }
+            if (reduceBlurEnabled) {
+                append("*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}")
+            }
+        }
+        val script = if (css.isBlank()) {
+            "document.getElementById('mila-reduced-effects')?.remove();"
+        } else {
+            "(()=>{let s=document.getElementById('mila-reduced-effects');if(!s){s=document.createElement('style');s.id='mila-reduced-effects';(document.head||document.documentElement).appendChild(s);}s.textContent=${JSONObject.quote(css)};})();"
+        }
+        view.evaluateJavascript(script, null)
+    }
+
+    fun updateContentBlocker(value: Boolean) {
+        contentBlockerEnabled = value
+        persistSetting("contentBlockerEnabled", value)
+        webViews.values.forEach { view -> if (view.url?.startsWith("http") == true) view.reload() }
+    }
+
+    fun updateReducedMotion(value: Boolean) {
+        reducedMotionEnabled = value
+        persistSetting("reducedMotionEnabled", value)
+        webViews.values.forEach(::applyReducedVisualEffects)
+    }
+
+    fun updateReduceBlur(value: Boolean) {
+        reduceBlurEnabled = value
+        persistSetting("reduceBlurEnabled", value)
+        webViews.values.forEach(::applyReducedVisualEffects)
     }
 
     fun updatePageTextSize(value: Int) {
