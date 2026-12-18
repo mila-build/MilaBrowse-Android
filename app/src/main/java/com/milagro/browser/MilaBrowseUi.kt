@@ -1439,10 +1439,10 @@ private fun SettingsScreen(controller: BrowserController) {
                         ) { category = "Website behavior" }
                     }
                     if ("Performance".contains(filter, ignoreCase = true) ||
-                        "Data saver content blocking animation blur".contains(filter, ignoreCase = true)) {
+                        "Network savings tracker blocking animation blur".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
                             "Performance",
-                            "Data saver, tracker blocking and reduced effects",
+                            "Network savings, tracker blocking and reduced effects",
                             Icons.Default.Tune
                         ) { category = "Performance" }
                     }
