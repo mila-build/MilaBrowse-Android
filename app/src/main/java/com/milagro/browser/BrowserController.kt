@@ -3218,15 +3218,27 @@ class BrowserController(
             startPrivateDownload(url, userAgent, mimeType, disposition)
             return
         }
+        val sourceTab = tabs.firstOrNull { it.id == tabId } ?: return
+        val cookies = cookieManagerForTab(tabId)?.getCookie(url)
+        enqueueProfileDownload(sourceTab.profileId, url, userAgent, disposition, mimeType, cookies)
+    }
+
+    private fun enqueueProfileDownload(
+        profileId: String,
+        url: String,
+        userAgent: String?,
+        disposition: String?,
+        mimeType: String?,
+        cookies: String?
+    ) {
+        if (privateMode || profiles.none { it.id == profileId } || !isHttpOrHttpsUrl(url)) return
         try {
-            val sourceTab = tabs.firstOrNull { it.id == tabId } ?: return
-            val profileId = sourceTab.profileId
             val name = safeDownloadFileName(
                 downloadFileNameFromDisposition(disposition, Uri.parse(url).lastPathSegment)
             )
             val storedFileName = UUID.randomUUID().toString() + "-" + name
-            // DownloadManager remains the transfer engine, while destination and
-            // in-app visibility are scoped to the originating Mila profile.
+            // Android DownloadManager owns standard transfers and system retries;
+            // Mila scopes destination and in-app visibility to the source profile.
             val downloadsRoot = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
                 ?: throw IllegalStateException("Download storage is unavailable")
             val profileFolderName = "profile-" + profileId.replace(Regex("[^A-Za-z0-9_-]"), "_")
@@ -3236,24 +3248,27 @@ class BrowserController(
             }
             val request = DownloadManager.Request(Uri.parse(url))
                 .setMimeType(mimeType)
-                .addRequestHeader("User-Agent", userAgent.orEmpty())
                 .setTitle(name)
                 .setDescription("Downloading with Mila Browse")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, "$profileFolderName/$storedFileName")
-            val cookies = cookieManagerForTab(tabId)?.getCookie(url)
-            if (!cookies.isNullOrBlank()) {
-                request.addRequestHeader("Cookie", cookies)
-            }
+                .setDestinationInExternalFilesDir(
+                    activity,
+                    Environment.DIRECTORY_DOWNLOADS,
+                    "$profileFolderName/$storedFileName"
+                )
+            if (!userAgent.isNullOrBlank()) request.addRequestHeader("User-Agent", userAgent)
+            if (!cookies.isNullOrBlank()) request.addRequestHeader("Cookie", cookies)
             val id = downloadManager.enqueue(request)
             downloadProfileIds[id] = profileId
             persistDownloadProfileIds()
             refreshDownloadsFromSystem()
             if (downloads.none { it.id == id }) {
-                downloads.add(0, MilaDownload(id, name, url, "Queued", profileId))
+                downloads.add(0, MilaDownload(id, name, url, "Queued", profileId, mimeType = mimeType))
             }
             screen = MilaScreen.DOWNLOADS
-        } catch (_: Throwable) { toastText = "Download couldn't start" }
+        } catch (_: Throwable) {
+            toastText = "Download couldn't start"
+        }
     }
 
     private fun privateDownloadDirectory(): File =
@@ -3586,18 +3601,17 @@ class BrowserController(
             }
             return
         }
-        val sourceTab = tabs.firstOrNull { it.profileId == item.profileId }
-        if (sourceTab != null) {
-            startDownload(
-                sourceTab.id,
-                item.url,
-                webViews[sourceTab.id]?.settings?.userAgentString,
-                null,
-                item.mimeType
-            )
-        } else {
-            toastText = "Open a tab in this profile before retrying this download"
+        if (profiles.none { it.id == item.profileId }) {
+            toastText = "The original download profile no longer exists"
+            return
         }
+        val sourceTab = tabs.firstOrNull { it.profileId == item.profileId }
+        val userAgent = sourceTab?.let { webViews[it.id]?.settings?.userAgentString }
+        val cookies = sourceTab?.let { cookieManagerForTab(it.id)?.getCookie(item.url) }
+        // Remove the failed row/file before queuing its replacement so retry does
+        // not leave duplicate Failed and Queued records in the profile manager.
+        removeDownload(item)
+        enqueueProfileDownload(item.profileId, item.url, userAgent, null, item.mimeType, cookies)
     }
 
     fun openDownload(item: MilaDownload) {
