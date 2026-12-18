@@ -2536,7 +2536,10 @@ private fun SitePermissionsContent(controller: BrowserController) {
 private fun SitePermissionsScreen(controller: BrowserController) {
     val profileName = controller.activeProfile?.name ?: "Personal"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
-        ScreenHeader("Site permissions", "Saved for $profileName") {
+        ScreenHeader(
+            "Site permissions",
+            "Saved for $profileName. Remove a row to clear Mila's saved decision; Location is cleared by origin in WebView. Camera and microphone are Android app-level permissions and must be revoked in system Settings."
+        ) {
             controller.navigateToScreen(MilaScreen.BROWSER)
         }
         SitePermissionsContent(controller)
