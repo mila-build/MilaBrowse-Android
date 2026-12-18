@@ -2090,6 +2090,28 @@ private fun BrowserMenuSheet(
                 }
             }
         }
+        if (!openedFromProfiles) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (controller.activeToolbarShowBack) {
+                    CompactNavigationAction("Back", Icons.AutoMirrored.Filled.ArrowBack, Modifier.weight(1f)) {
+                        controller.sheet = MilaSheet.NONE
+                        if (canBack) controller.goBack()
+                    }
+                }
+                CompactNavigationAction("Forward", Icons.AutoMirrored.Filled.ArrowForward, Modifier.weight(1f)) {
+                    controller.sheet = MilaSheet.NONE
+                    if (canForward) controller.goForward()
+                }
+                CompactNavigationAction("Home", Icons.Default.Home, Modifier.weight(1f)) {
+                    controller.sheet = MilaSheet.NONE
+                    controller.goHome()
+                }
+            }
+        }
         if (openedFromProfiles) {
             ProfileMoreToolsContent(controller, onNavigateToScreen)
         } else {
@@ -2100,29 +2122,6 @@ private fun BrowserMenuSheet(
                 verticalArrangement = Arrangement.spacedBy(9.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 6.dp)
             ) {
-                item(key = "tools-navigation-heading", span = { GridItemSpan(maxLineSpan) }) {
-                    SectionTitle("Navigation")
-                }
-                if (controller.activeToolbarShowBack) {
-                    item(key = "tool-back") {
-                        ToolIconAction("Back", Icons.AutoMirrored.Filled.ArrowBack) {
-                            controller.sheet = MilaSheet.NONE
-                            if (canBack) controller.goBack()
-                        }
-                    }
-                }
-                item(key = "tool-forward") {
-                    ToolIconAction("Forward", Icons.AutoMirrored.Filled.ArrowForward) {
-                        controller.sheet = MilaSheet.NONE
-                        if (canForward) controller.goForward()
-                    }
-                }
-                item(key = "tool-home") {
-                    ToolIconAction("Home", Icons.Default.Home) {
-                        controller.sheet = MilaSheet.NONE
-                        controller.goHome()
-                    }
-                }
                 item(key = "tools-profile-heading", span = { GridItemSpan(maxLineSpan) }) {
                     SectionTitle(if (controller.privateMode) "Private session" else "This profile")
                 }
@@ -2319,6 +2318,27 @@ private fun ProfileToolActionRow(label: String, icon: ImageVector, onClick: () -
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
             Text(label, fontWeight = FontWeight.Medium, fontSize = 13.sp)
         }
+    }
+}
+
+@Composable
+private fun CompactNavigationAction(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier.heightIn(min = 58.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 5.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+        Text(label, fontSize = 10.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
