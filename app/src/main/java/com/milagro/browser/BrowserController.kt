@@ -481,10 +481,37 @@ class BrowserController(
     }
 
     fun closeTabs(tabIds: Collection<String>) {
-        val ids = tabIds.toList().filter { id ->
+        val ids = tabIds.toSet().filter { id ->
             tabs.any { it.id == id && it.profileId == activeProfileId && it.isPrivate == privateMode }
         }
         ids.forEach(::closeTab)
+    }
+
+    fun closeOtherTabs(keepTabIds: Collection<String>) {
+        val profileId = activeProfileId
+        val keep = keepTabIds.toSet()
+        val ids = tabIdsToCloseForBulkAction(tabs.toList(), profileId, privateMode, keep)
+        closeTabs(ids)
+        val surviving = tabs.firstOrNull { it.profileId == profileId && it.isPrivate == privateMode && it.id in keep }
+        if (surviving != null && activeTabId != surviving.id) selectTab(surviving.id)
+    }
+
+    fun closeAllTabsInCurrentProfile() {
+        if (privateMode) {
+            val ids = tabIdsToCloseForBulkAction(tabs.toList(), activeProfileId, true)
+            closeTabs(ids)
+            return
+        }
+        val profileId = activeProfileId
+        val ids = tabIdsToCloseForBulkAction(tabs.toList(), profileId, false)
+        closeTabs(ids)
+        val remaining = tabs.firstOrNull { it.profileId == profileId && !it.isPrivate }
+        if (remaining != null) {
+            if (activeProfileId != profileId || activeTabId != remaining.id) selectTab(remaining.id)
+        } else {
+            activeProfileId = profileId
+            createTab(profileId = profileId)
+        }
     }
 
     fun bookmarkTabs(tabIds: Collection<String>) {
@@ -1924,6 +1951,10 @@ class BrowserController(
                 throw IllegalStateException("This Android System WebView does not support isolated profiles")
             }
         }
+        // WebView exposes HTML form fields as virtual autofill children. Mark the
+        // renderer eligible so the user's installed Android Autofill provider can
+        // fill supported forms; Mila never stores passwords itself.
+        view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
         val originalUa = view.settings.userAgentString.orEmpty()
         originalUserAgents[tabId] = originalUa
         val desktopEnabled = tab.desktopSite
@@ -3037,6 +3068,62 @@ class BrowserController(
 
     private companion object {
         const val WEB_PERMISSION_REQUEST = 7419
+    }
+
+    fun clearCurrentProfileBrowsingData(
+        clearHistory: Boolean,
+        clearSiteData: Boolean,
+        clearDownloads: Boolean,
+        clearOfflinePages: Boolean
+    ) {
+        if (privateMode) {
+            toastText = "Private browsing data is cleared when the session ends"
+            return
+        }
+        val profile = activeProfile ?: return
+        val profileId = profile.id
+        if (clearSiteData && !WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+            toastText = "This Android System WebView cannot clear all website data safely"
+            return
+        }
+
+        if (clearHistory) {
+            history.removeAll { it.profileId == profileId }
+            persistHistory()
+        }
+        if (clearDownloads) {
+            // DownloadManager.remove deletes the downloaded file as well as the
+            // queue entry. Scope the snapshot before removing records individually.
+            downloadsForCurrentProfile().toList().forEach(::removeDownload)
+        }
+        if (clearOfflinePages) {
+            offlinePagesForCurrentProfile().toList().forEach { page ->
+                File(page.contentPath).delete()
+                offlinePages.removeAll { it.id == page.id && it.profileId == profileId }
+            }
+            persistOfflinePages()
+        }
+        if (clearSiteData) {
+            try {
+                val storage = if (profileIsolationAvailable) {
+                    ProfileStore.getInstance().getProfile(profile.webProfileName)?.webStorage
+                        ?: throw IllegalStateException("The selected profile storage is unavailable")
+                } else {
+                    val isDefault = profile.id == "personal" || profile.isDefault
+                    if (!isDefault) {
+                        throw IllegalStateException("Isolated profile storage is unavailable")
+                    }
+                    WebStorage.getInstance()
+                }
+                WebStorageCompat.deleteBrowsingData(storage) {
+                    toastText = "Selected browsing data cleared for " + profile.name
+                }
+            } catch (_: Throwable) {
+                toastText = "Website data could not be cleared for " + profile.name
+            }
+        } else {
+            toastText = "Selected browsing data cleared for " + profile.name
+        }
     }
 
     fun clearCurrentSiteData() {
