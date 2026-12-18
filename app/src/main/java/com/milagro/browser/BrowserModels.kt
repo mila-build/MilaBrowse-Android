@@ -14,7 +14,8 @@ data class BrowserProfile(
     val toolbarGradientIndex: Int = -1,
     val toolbarShowBack: Boolean? = null,
     val toolbarShowPageIcon: Boolean? = null,
-    val toolbarShowReload: Boolean? = null
+    val toolbarShowReload: Boolean? = null,
+    val iconKey: String = "person"
 )
 
 /** Apply toolbar presentation preferences to the owning profile. */
@@ -204,7 +205,9 @@ data class MilaUserScript(
     val matchPattern: String,
     val source: String,
     val enabled: Boolean = true,
-    val allowPrivate: Boolean = false
+    val allowPrivate: Boolean = false,
+    /** Original userscript metadata block is retained verbatim when imported. */
+    val metadataHeader: String = ""
 )
 
 data class MilaDownload(
@@ -486,4 +489,95 @@ internal fun isValidUserScriptMatchPattern(rawPattern: String): Boolean {
     val pathPattern = if (pathStart >= 0) remainder.substring(pathStart) else "/*"
     val samplePath = pathPattern.replace("*", "mila-probe")
     return matchesUserScriptPattern(pattern, "$sampleScheme://$sampleHost$samplePath")
+}
+
+
+/**
+ * Reorder one profile without allowing the permanent Personal/default profile
+ * to be moved away from the first position.
+ */
+internal fun reorderProfiles(
+    items: List<BrowserProfile>,
+    draggedId: String,
+    targetId: String
+): List<BrowserProfile> {
+    if (draggedId == targetId) return items
+    val fromIndex = items.indexOfFirst { it.id == draggedId }
+    val targetIndex = items.indexOfFirst { it.id == targetId }
+    if (fromIndex < 0 || targetIndex < 0) return items
+    val dragged = items[fromIndex]
+    if (dragged.isDefault || dragged.id == "personal") return items
+
+    val result = items.toMutableList()
+    result.removeAt(fromIndex)
+    val currentTargetIndex = result.indexOfFirst { it.id == targetId }
+    if (currentTargetIndex < 0) return items
+    val target = result[currentTargetIndex]
+    val insertionIndex = if (target.isDefault || target.id == "personal") {
+        (result.indexOfFirst { it.isDefault || it.id == "personal" } + 1).coerceAtLeast(0)
+    } else if (fromIndex < targetIndex) {
+        currentTargetIndex + 1
+    } else {
+        currentTargetIndex
+    }
+    result.add(insertionIndex.coerceIn(0, result.size), dragged)
+    return result
+}
+
+/** Reorder tabs only inside the selected profile; other profiles retain their relative order. */
+internal fun reorderTabsWithinProfile(
+    items: List<BrowserTab>,
+    profileId: String,
+    draggedId: String,
+    targetId: String
+): List<BrowserTab> {
+    if (draggedId == targetId) return items
+    val fromIndex = items.indexOfFirst { it.id == draggedId && it.profileId == profileId }
+    val targetIndex = items.indexOfFirst { it.id == targetId && it.profileId == profileId }
+    if (fromIndex < 0 || targetIndex < 0) return items
+
+    val dragged = items[fromIndex]
+    val result = items.toMutableList()
+    result.removeAt(fromIndex)
+    val currentTargetIndex = result.indexOfFirst { it.id == targetId && it.profileId == profileId }
+    if (currentTargetIndex < 0) return items
+    val insertionIndex = if (fromIndex < targetIndex) currentTargetIndex + 1 else currentTargetIndex
+    result.add(insertionIndex.coerceIn(0, result.size), dragged)
+    return result
+}
+
+internal fun isSupportedUserScriptFileName(fileName: String): Boolean {
+    val name = fileName.trim().lowercase()
+    return name.endsWith(".js") ||
+        name.endsWith(".mjs") ||
+        name.endsWith(".cjs") ||
+        name.endsWith(".user.js") ||
+        name.endsWith(".javascript") ||
+        name.endsWith(".txt")
+}
+
+internal data class UserScriptImportMetadata(
+    val name: String?,
+    val matchPattern: String?,
+    val header: String
+)
+
+/** Read the standard userscript header while preserving it verbatim for later edits/exports. */
+internal fun parseUserScriptImportMetadata(content: String, fileName: String): UserScriptImportMetadata {
+    val start = content.indexOf("// ==UserScript==")
+    val endMarker = "// ==/UserScript=="
+    val end = if (start >= 0) content.indexOf(endMarker, start) else -1
+    val header = if (start >= 0 && end >= start) content.substring(start, end + endMarker.length) else ""
+    fun directive(name: String): String? = Regex(
+        "(?m)^\\s*//\\s*@${Regex.escape(name)}\\s+(.+?)\\s*$",
+        RegexOption.IGNORE_CASE
+    ).find(header)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+
+    val fallbackName = fileName.substringAfterLast('/').substringBeforeLast('.')
+        .ifBlank { "Imported script" }
+    return UserScriptImportMetadata(
+        name = directive("name") ?: fallbackName,
+        matchPattern = directive("match") ?: directive("include"),
+        header = header
+    )
 }
