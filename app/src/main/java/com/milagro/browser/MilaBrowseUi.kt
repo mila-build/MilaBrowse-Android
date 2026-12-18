@@ -2472,6 +2472,20 @@ private fun SiteInfoSheet(controller: BrowserController) {
         HorizontalDivider(color = MilaStroke)
         Text("Address", fontSize = 12.sp, color = MilaMuted)
         Text(url, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (secure) {
+            val certificate = controller.activeTlsCertificate
+            if (certificate != null) {
+                HorizontalDivider(color = MilaStroke)
+                Text("Certificate", fontSize = 12.sp, color = MilaMuted)
+                Text("Issued to · ${certificate.issuedTo?.dName.orEmpty()}", fontSize = 12.sp)
+                Text("Issued by · ${certificate.issuedBy?.dName.orEmpty()}", fontSize = 12.sp)
+                certificate.validNotAfterDate?.let {
+                    Text("Valid until · ${java.text.DateFormat.getDateInstance().format(it)}", fontSize = 12.sp)
+                }
+            } else {
+                Text("TLS certificate details are unavailable from this WebView provider.", fontSize = 11.sp, color = MilaMuted)
+            }
+        }
         SettingAction("Clear this site's data", "Cookies and local storage for this origin", Icons.Default.Delete) { controller.clearCurrentSiteData() }
     }
 }
@@ -2539,7 +2553,28 @@ private fun FindSheet(controller: BrowserController) {
             singleLine = true,
             label = { Text("Text to find") }
         )
-        Button(onClick = { controller.findOnPage(query); controller.sheet = MilaSheet.NONE }, modifier = Modifier.fillMaxWidth()) { Text("Find") }
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                if (controller.findMatchCount == 0) "0 matches"
+                else "${controller.findActiveMatchIndex} of ${controller.findMatchCount}",
+                modifier = Modifier.weight(1f),
+                fontSize = 12.sp,
+                color = MilaMuted
+            )
+            IconButton(onClick = controller::findPrevious, enabled = controller.findMatchCount > 0) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous match")
+            }
+            IconButton(onClick = controller::findNext, enabled = controller.findMatchCount > 0) {
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next match")
+            }
+            TextButton(onClick = { controller.findOnPage(query); controller.sheet = MilaSheet.NONE }) {
+                Text("Find")
+            }
+        }
     }
 }
 
