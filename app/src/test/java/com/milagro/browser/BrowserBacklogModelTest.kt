@@ -160,6 +160,15 @@ class BrowserBacklogModelTest {
     }
 
     @Test
+    fun desktopSiteModeIsOwnedByEachTab() {
+        val desktop = BrowserTab("desktop", "p", "p", desktopSite = true)
+        val mobile = BrowserTab("mobile", "p", "p")
+        assertTrue(desktop.desktopSite)
+        assertFalse(mobile.desktopSite)
+        assertFalse(desktop.copy(desktopSite = false).desktopSite)
+    }
+
+    @Test
     fun desktopSiteUserAgentRemovesMobileIdentityAndRetainsChromeVersion() {
         val desktop = desktopSiteUserAgent(
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36"
