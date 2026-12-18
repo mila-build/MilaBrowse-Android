@@ -1481,7 +1481,7 @@ then
   wait_for_ui_text "Code" "profile-icon-picker"
   dump_ui "/data/local/tmp/mila-profile-icon-picker.xml" "$OUT/profile-icon-picker.xml"
   grep -Fq 'text="Code"' "$OUT/profile-icon-picker.xml"
-  grep -Fq 'content-desc="Teal"' "$OUT/profile-icon-picker.xml"
+  grep -Fq 'content-desc="Profile color Teal"' "$OUT/profile-icon-picker.xml"
   tap_node "$OUT/profile-icon-picker.xml" text "Code"
   dump_ui "/data/local/tmp/mila-profile-icon-color-expanded.xml" "$OUT/profile-icon-color-expanded.xml"
   tap_node "$OUT/profile-icon-color-expanded.xml" desc "Profile color Teal"
