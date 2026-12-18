@@ -1,5 +1,7 @@
 package com.milagro.browser
 
+import kotlin.math.roundToInt
+
 data class BrowserProfile(
     val id: String,
     val name: String,
@@ -115,6 +117,24 @@ internal fun safeDownloadFileName(rawName: String?): String {
 internal fun normalizeStoredScriptProfile(profileId: String, privateMode: Boolean, defaultProfileId: String): String =
     if (!privateMode && profileId == "global") defaultProfileId else profileId
 
+
+/**
+ * Return a thumbnail canvas that preserves the source WebView viewport aspect ratio.
+ * Capturing the full viewport avoids a fixed-height bitmap clipping different devices.
+ */
+internal fun tabPreviewBitmapDimensions(
+    viewWidth: Int,
+    viewHeight: Int,
+    targetWidth: Int = 360
+): Pair<Int, Int> {
+    val width = targetWidth.coerceAtLeast(1)
+    val sourceWidth = viewWidth.coerceAtLeast(1)
+    val sourceHeight = viewHeight.coerceAtLeast(1)
+    val height = (width.toDouble() * sourceHeight / sourceWidth)
+        .roundToInt()
+        .coerceAtLeast(1)
+    return width to height
+}
 
 /** Keep blank start pages and unopened background tabs lightweight until selected. */
 internal fun shouldMaterializeWebViewForTab(
