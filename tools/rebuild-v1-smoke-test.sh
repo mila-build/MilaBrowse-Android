@@ -1685,7 +1685,20 @@ wait_for_ui_text "Safe Browsing" "settings-privacy"
 dump_ui "/data/local/tmp/mila-settings-privacy.xml" "$OUT/settings-privacy.xml"
 grep -Fq "Safe Browsing" "$OUT/settings-privacy.xml"
 grep -Fq "Third-party cookies" "$OUT/settings-privacy.xml"
-tap_node "$OUT/settings-privacy.xml" desc "Back"
+grep -Fq "Device autofill &amp; passkeys" "$OUT/settings-privacy.xml"
+tap_node "$OUT/settings-privacy.xml" text "Clear browsing data"
+wait_for_ui_text "Downloaded files" "settings-clear-data"
+dump_ui "/data/local/tmp/mila-settings-clear-data.xml" "$OUT/settings-clear-data.xml"
+for item in "History" "Cookies, cache &amp; site data" "Downloaded files" "Offline reading list"; do
+  grep -Fq "$item" "$OUT/settings-clear-data.xml" || {
+    echo "Clear browsing data is missing $item."
+    exit 1
+  }
+done
+tap_node "$OUT/settings-clear-data.xml" text "Cancel"
+wait_for_ui_text "Safe Browsing" "settings-privacy-after-clear-dismiss"
+dump_ui "/data/local/tmp/mila-settings-privacy-after-clear.xml" "$OUT/settings-privacy-after-clear.xml"
+tap_node "$OUT/settings-privacy-after-clear.xml" desc "Back"
 wait_for_ui_text "Website behavior" "settings-website-root"
 dump_ui "/data/local/tmp/mila-settings-website-root.xml" "$OUT/settings-website-root.xml"
 tap_node "$OUT/settings-website-root.xml" text "Website behavior"
