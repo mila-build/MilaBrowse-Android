@@ -129,3 +129,12 @@ class BrowserBacklogModelTest {
         assertTrue(linkedImage.hasImage)
         assertTrue(video.hasVideo)
     }
+
+    @Test
+    fun downloadProgressIsBoundedAndUnknownWhenLengthIsUnavailable() {
+        assertEquals(50, downloadProgressPercent(50, 100))
+        assertEquals(100, downloadProgressPercent(150, 100))
+        assertEquals(0, downloadProgressPercent(-10, 100))
+        assertEquals(null, downloadProgressPercent(20, -1))
+        assertEquals(null, downloadProgressPercent(20, 0))
+    }
