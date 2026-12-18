@@ -1003,6 +1003,10 @@ for profile_pill in "Sites" "Scripts" "Privacy" "Saved" "Activity"; do
     echo "Profile More Tools is missing the $profile_pill category pill."
     exit 1
   }
+  grep -Fq "content-desc=\"$profile_pill help\"" "$OUT/browser-tools-actions.xml" || {
+    echo "Profile More Tools is missing the contextual help button for $profile_pill."
+    exit 1
+  }
 done
 for forbidden in "Back" "Forward" "Home" "New tab" "Settings" "Customizations"; do
   if grep -Fq "text=\"$forbidden\"" "$OUT/browser-tools-actions.xml"; then
