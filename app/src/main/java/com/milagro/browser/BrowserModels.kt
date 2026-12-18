@@ -600,7 +600,7 @@ val milaPalettes = listOf(
 
 
 /**
- * Resolves an accent color from a profile to the palette index displayed in Customizations.
+ * Resolves an accent color from a profile to the palette index displayed in Settings → Appearance.
  * Unknown legacy colors fall back to the persisted global palette selection.
  */
 internal fun paletteIndexForAccent(accent: Int, fallback: Int = 0): Int {
