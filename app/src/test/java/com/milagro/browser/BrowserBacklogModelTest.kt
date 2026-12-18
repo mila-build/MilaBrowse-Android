@@ -84,3 +84,48 @@ class BrowserBacklogModelTest {
         assertEquals("", parsed.header)
     }
 }
+
+    @Test
+    fun crossOriginUserGetLinkOpensInNewTabButSameOriginStaysCurrent() {
+        assertTrue(shouldOpenHttpLinkInNewTab(
+            "https://example.com/start", "https://other.example/path",
+            hasUserGesture = true, isRedirect = false
+        ))
+        assertFalse(shouldOpenHttpLinkInNewTab(
+            "https://example.com/start", "https://example.com/next",
+            hasUserGesture = true, isRedirect = false
+        ))
+    }
+
+    @Test
+    fun backgroundOrRedirectOrNonGetNavigationDoesNotBecomeNewTab() {
+        assertFalse(shouldOpenHttpLinkInNewTab(
+            "https://example.com", "https://other.example",
+            hasUserGesture = false, isRedirect = false
+        ))
+        assertFalse(shouldOpenHttpLinkInNewTab(
+            "https://example.com", "https://other.example",
+            hasUserGesture = true, isRedirect = true
+        ))
+        assertFalse(shouldOpenHttpLinkInNewTab(
+            "https://example.com", "https://other.example",
+            hasUserGesture = true, isRedirect = false, method = "POST"
+        ))
+    }
+
+    @Test
+    fun contextMenuReportsOnlyAvailableActionGroups() {
+        val link = MilaPageContextMenu("tab", linkUrl = "https://example.com")
+        val linkedImage = MilaPageContextMenu(
+            "tab", linkUrl = "https://example.com/page",
+            imageUrl = "https://example.com/image.png"
+        )
+        val video = MilaPageContextMenu("tab", videoUrl = "https://example.com/video.mp4")
+
+        assertTrue(link.hasLink)
+        assertFalse(link.hasImage)
+        assertFalse(link.hasVideo)
+        assertTrue(linkedImage.hasLink)
+        assertTrue(linkedImage.hasImage)
+        assertTrue(video.hasVideo)
+    }
