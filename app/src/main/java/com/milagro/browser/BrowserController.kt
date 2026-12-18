@@ -169,7 +169,7 @@ class BrowserController(
     var toolbarDensity by mutableStateOf("Compact")
     var tabPreviewSize by mutableStateOf("Compact")
     var toolbarPosition by mutableStateOf("Top")
-    var addressDisplayMode by mutableStateOf("Domain")
+    var addressDisplayMode by mutableStateOf("Page title")
     var pageCacheEnabled by mutableStateOf(true)
     var swipeToRefreshEnabled by mutableStateOf(true)
     var toolbarGradientIndex by mutableStateOf(0)
@@ -4193,8 +4193,8 @@ class BrowserController(
         tabPreviewSize = prefs.getString("tabPreviewSize", "Compact") ?: "Compact"
         toolbarPosition = prefs.getString("toolbarPosition", "Top")
             ?.takeIf { it in setOf("Top", "Bottom", "Split floating") } ?: "Top"
-        addressDisplayMode = prefs.getString("addressDisplayMode", "Domain")
-            ?.takeIf { it in setOf("Page title", "Domain", "Subdomain") } ?: "Domain"
+        addressDisplayMode = prefs.getString("addressDisplayMode", "Page title")
+            ?.takeIf { it in setOf("Page title", "Domain", "Subdomain") } ?: "Page title"
         pageCacheEnabled = prefs.getBoolean("pageCacheEnabled", true)
         swipeToRefreshEnabled = prefs.getBoolean("swipeToRefreshEnabled", true)
         toolbarGradientIndex = prefs.getInt("toolbarGradientIndex", 0).coerceIn(0, milaGradients.lastIndex)
@@ -4449,7 +4449,7 @@ class BrowserController(
         persistSetting("toolbarPosition", normalized)
     }
     fun updateAddressDisplayMode(value: String) {
-        val normalized = value.takeIf { it in setOf("Page title", "Domain", "Subdomain") } ?: "Domain"
+        val normalized = value.takeIf { it in setOf("Page title", "Domain", "Subdomain") } ?: "Page title"
         addressDisplayMode = normalized
         persistSetting("addressDisplayMode", normalized)
     }
@@ -4503,7 +4503,7 @@ class BrowserController(
     fun restoreToolbarDefaults() {
         toolbarDensity = "Compact"
         toolbarPosition = "Top"
-        addressDisplayMode = "Domain"
+        addressDisplayMode = "Page title"
         toolbarGradientIndex = 0
         toolbarShowBack = true
         toolbarShowPageIcon = true
