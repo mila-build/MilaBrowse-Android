@@ -157,6 +157,11 @@ class BrowserController(
     var screen by mutableStateOf(MilaScreen.BROWSER)
     var sheet by mutableStateOf(MilaSheet.NONE)
     var searchEngine by mutableStateOf("Google")
+    var toolbarPosition by mutableStateOf("Bottom")
+    var addressLabelMode by mutableStateOf("Domain")
+    var searchSuggestionsEnabled by mutableStateOf(true)
+    var webCacheEnabled by mutableStateOf(true)
+    var motionAnimationsEnabled by mutableStateOf(true)
     var darkMode by mutableStateOf(false)
     var dynamicPalette by mutableStateOf(false)
     var showTabPreviews by mutableStateOf(true)
@@ -971,6 +976,7 @@ class BrowserController(
         if (!privateMode || privateExitStarted) return
         privateExitStarted = true
         clearPrivateDownloadStorage()
+        File(activity.cacheDir, "mila-private-favicons").deleteRecursively()
         downloads.clear()
         webViews.values.toList().forEach { view ->
             try {
@@ -1107,6 +1113,14 @@ class BrowserController(
                         )
                     }
                 }
+            }
+        }
+        val outgoingTab = activeTab
+        if (outgoingTab != null && outgoingTab.id != tab.id && !privateMode && showTabPreviews) {
+            webViews[outgoingTab.id]?.let { outgoingView ->
+                // Snapshot the exact last-visible viewport before bringing the next
+                // WebView forward. This does not pause, detach or reload the page.
+                capturePreview(outgoingView, outgoingTab)
             }
         }
         activeTabIdsByProfile[activeProfileId] = activeTabId
@@ -2051,6 +2065,11 @@ class BrowserController(
             allowContentAccess = true
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             safeBrowsingEnabled = this@BrowserController.safeBrowsingEnabled
+            cacheMode = if (this@BrowserController.webCacheEnabled) {
+                android.webkit.WebSettings.LOAD_DEFAULT
+            } else {
+                android.webkit.WebSettings.LOAD_NO_CACHE
+            }
         }
 
         // CookieManager.getInstance() addresses only WebView's default profile.
@@ -2214,6 +2233,10 @@ class BrowserController(
                     ?: fallbackPageTitle(current)
                 updateTab(tabId) { it.copy(title = displayTitle) }
             }
+
+            override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
+                if (icon != null && view != null && webViews[tabId] === view) persistTabFavicon(tabId, icon)
+            }
             override fun onPermissionRequest(request: PermissionRequest) {
                 handleWebPermissionRequest(tabId, request)
             }
@@ -2327,12 +2350,43 @@ class BrowserController(
         }
         var lastLongPressX = 0f
         var lastLongPressY = 0f
+        var refreshDownY = 0f
+        var refreshDownX = 0f
+        var refreshStartedAtTop = false
+        var lastPullRefreshAt = 0L
+        val pullRefreshThreshold = 88f * activity.resources.displayMetrics.density
         view.setOnTouchListener { _, event ->
-            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN ||
-                event.actionMasked == android.view.MotionEvent.ACTION_MOVE
-            ) {
-                lastLongPressX = event.x
-                lastLongPressY = event.y
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    lastLongPressX = event.x
+                    lastLongPressY = event.y
+                    refreshDownY = event.y
+                    refreshDownX = event.x
+                    refreshStartedAtTop = view.scrollY <= 0
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    lastLongPressX = event.x
+                    lastLongPressY = event.y
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    val deltaY = event.y - refreshDownY
+                    val deltaX = kotlin.math.abs(event.x - refreshDownX)
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (
+                        tabId == activeTabId &&
+                        refreshStartedAtTop &&
+                        view.scrollY <= 0 &&
+                        deltaY >= pullRefreshThreshold &&
+                        deltaX < pullRefreshThreshold * 0.7f &&
+                        now - lastPullRefreshAt >= 1100L &&
+                        isHttpOrHttpsUrl(view.url.orEmpty())
+                    ) {
+                        lastPullRefreshAt = now
+                        view.reload()
+                    }
+                    refreshStartedAtTop = false
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> refreshStartedAtTop = false
             }
             false
         }
@@ -2444,6 +2498,39 @@ class BrowserController(
             (view.parent as? android.view.ViewGroup)?.removeView(view)
             view.destroy()
         } catch (_: Throwable) { }
+    }
+
+    private fun persistTabFavicon(tabId: String, icon: Bitmap) {
+        if (tabs.none { it.id == tabId }) return
+        val directory = if (privateMode) {
+            File(activity.cacheDir, "mila-private-favicons")
+        } else {
+            File(activity.filesDir, "mila-favicons")
+        }
+        val file = File(directory, "$tabId.png")
+        val temporary = File(directory, "$tabId.tmp")
+        val source = runCatching { Bitmap.createScaledBitmap(icon, 48, 48, true) }.getOrNull() ?: return
+        ioScope.launch {
+            try {
+                if (!directory.exists() && !directory.mkdirs()) return@launch
+                val encoded = FileOutputStream(temporary).use { source.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                if (!encoded) return@launch
+                if (file.exists() && !file.delete()) return@launch
+                if (!temporary.renameTo(file)) return@launch
+                withContext(Dispatchers.Main) {
+                    if (tabs.any { it.id == tabId }) {
+                        updateTab(tabId) { it.copy(faviconPath = file.absolutePath) }
+                    } else {
+                        file.delete()
+                    }
+                }
+            } catch (_: Throwable) {
+                temporary.delete()
+            } finally {
+                temporary.delete()
+                if (source !== icon) source.recycle()
+            }
+        }
     }
 
     private fun capturePreview(view: WebView, tab: BrowserTab) {
@@ -2565,6 +2652,7 @@ class BrowserController(
             previous.title != updated.title ||
             previous.profileId != updated.profileId ||
             previous.thumbnailPath != updated.thumbnailPath ||
+            previous.faviconPath != updated.faviconPath ||
             previous.isPinned != updated.isPinned ||
             previous.groupName != updated.groupName ||
             previous.desktopSite != updated.desktopSite
@@ -3826,6 +3914,7 @@ class BrowserController(
         tabs.filterNot { it.isPrivate }.forEach { t ->
             array.put(JSONObject().put("id", t.id).put("profile", t.profileId).put("web", t.webProfileName)
                 .put("url", t.url).put("title", t.title).put("thumbnail", t.thumbnailPath ?: "")
+                .put("favicon", t.faviconPath ?: "")
                 .put("pinned", t.isPinned).put("group", t.groupName ?: "").put("desktopSite", t.desktopSite))
         }
         val activeMap = JSONObject()
@@ -4042,6 +4131,11 @@ class BrowserController(
             }
         }
         searchEngine = prefs.getString("searchEngine", "Google") ?: "Google"
+        toolbarPosition = normalizeToolbarPlacement(prefs.getString("toolbarPosition", "Bottom") ?: "Bottom")
+        addressLabelMode = prefs.getString("addressLabelMode", "Domain")?.takeIf { it in setOf("Title", "Domain", "Subdomain") } ?: "Domain"
+        searchSuggestionsEnabled = prefs.getBoolean("searchSuggestionsEnabled", true)
+        webCacheEnabled = prefs.getBoolean("webCacheEnabled", true)
+        motionAnimationsEnabled = prefs.getBoolean("motionAnimationsEnabled", true)
         contentBlockerEnabled = prefs.getBoolean("contentBlockerEnabled", false)
         reducedMotionEnabled = prefs.getBoolean("reducedMotionEnabled", false)
         reduceBlurEnabled = prefs.getBoolean("reduceBlurEnabled", false)
@@ -4126,6 +4220,7 @@ class BrowserController(
                 tabs.add(BrowserTab(o.getString("id"), profile, o.optString("web", webNameFor(profile)),
                     o.optString("url", "about:blank"), o.optString("title", "New tab"),
                     thumbnailPath = o.optString("thumbnail").ifBlank { null },
+                    faviconPath = o.optString("favicon").ifBlank { null },
                     isPinned = o.optBoolean("pinned", false),
                     groupName = normalizeTabGroupName(o.optString("group").ifBlank { null }),
                     desktopSite = o.optBoolean("desktopSite", profiles.firstOrNull { it.id == profile }?.desktopSite == true)
@@ -4272,6 +4367,77 @@ class BrowserController(
             if (isHttpOrHttpsUrl(view.url.orEmpty())) view.reload()
         }
         toastText = if (value) "Desktop site enabled for this tab" else "Mobile site enabled for this tab"
+    }
+
+    fun updateToolbarPosition(value: String) {
+        toolbarPosition = normalizeToolbarPlacement(value)
+        persistSetting("toolbarPosition", toolbarPosition)
+    }
+
+    fun updateAddressLabelMode(value: String) {
+        addressLabelMode = value.takeIf { it in setOf("Title", "Domain", "Subdomain") } ?: "Domain"
+        persistSetting("addressLabelMode", addressLabelMode)
+    }
+
+    fun updateSearchSuggestionsEnabled(value: Boolean) {
+        searchSuggestionsEnabled = value
+        persistSetting("searchSuggestionsEnabled", value)
+    }
+
+    fun updateWebCacheEnabled(value: Boolean) {
+        webCacheEnabled = value
+        webViews.values.forEach { view ->
+            view.settings.cacheMode = if (value) android.webkit.WebSettings.LOAD_DEFAULT
+            else android.webkit.WebSettings.LOAD_NO_CACHE
+        }
+        persistSetting("webCacheEnabled", value)
+    }
+
+    fun updateMotionAnimationsEnabled(value: Boolean) {
+        motionAnimationsEnabled = value
+        persistSetting("motionAnimationsEnabled", value)
+    }
+
+    /** Fetch suggestions only from the explicitly selected provider and only while enabled. */
+    suspend fun remoteSearchSuggestions(query: String): List<String> {
+        val clean = query.trim()
+        if (privateMode || !searchSuggestionsEnabled || clean.length < 2) return emptyList()
+        val endpoint = when (searchEngine) {
+            "Google" -> "https://suggestqueries.google.com/complete/search?client=firefox&q="
+            "Bing" -> "https://api.bing.com/osjson.aspx?query="
+            "DuckDuckGo" -> "https://duckduckgo.com/ac/?type=list&q="
+            else -> return emptyList()
+        }
+        return withContext(Dispatchers.IO) {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = URL(endpoint + Uri.encode(clean)).openConnection() as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 1800
+                connection.readTimeout = 1800
+                connection.setRequestProperty("Accept", "application/json")
+                connection.setRequestProperty("User-Agent", "MilaBrowse Android")
+                val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().take(48_000) }
+                when (searchEngine) {
+                    "DuckDuckGo" -> {
+                        val items = JSONArray(body)
+                        (0 until items.length()).mapNotNull { index ->
+                            items.optJSONObject(index)?.optString("phrase")?.takeIf { it.isNotBlank() }
+                        }
+                    }
+                    else -> {
+                        val items = JSONArray(body).optJSONArray(1) ?: JSONArray()
+                        (0 until items.length()).mapNotNull { index ->
+                            items.optString(index).takeIf { it.isNotBlank() }
+                        }
+                    }
+                }.distinct().filterNot { it.equals(clean, ignoreCase = true) }.take(5)
+            } catch (_: Throwable) {
+                emptyList()
+            } finally {
+                connection?.disconnect()
+            }
+        }
     }
 
     fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
