@@ -315,6 +315,61 @@ data class MilaSitePermission(
     val updatedAt: Long
 )
 
+data class MilaOfflinePage(
+    val id: String,
+    val profileId: String,
+    val title: String,
+    val url: String,
+    val contentPath: String,
+    val savedAt: Long
+)
+
+data class MilaOmniboxSuggestion(
+    val title: String,
+    val url: String,
+    val source: String
+)
+
+internal fun localOmniboxSuggestions(
+    query: String,
+    history: List<MilaHistoryItem>,
+    bookmarks: List<MilaBookmark>,
+    tabs: List<BrowserTab>,
+    limit: Int = 6
+): List<MilaOmniboxSuggestion> {
+    val needle = query.trim().lowercase()
+    if (needle.length < 2 || limit <= 0) return emptyList()
+    data class Candidate(val suggestion: MilaOmniboxSuggestion, val score: Int, val recency: Long)
+    val candidates = buildList {
+        history.forEach { item ->
+            if (item.title.contains(needle, true) || item.url.contains(needle, true)) {
+                val score = (if (item.title.startsWith(needle, true)) 100 else 0) +
+                    (if (item.url.startsWith(needle, true)) 80 else 0) + 20
+                add(Candidate(MilaOmniboxSuggestion(item.title, item.url, "History"), score, item.visitedAt))
+            }
+        }
+        bookmarks.forEach { item ->
+            if (item.title.contains(needle, true) || item.url.contains(needle, true)) {
+                val score = (if (item.title.startsWith(needle, true)) 100 else 0) +
+                    (if (item.url.startsWith(needle, true)) 80 else 0) + 40
+                add(Candidate(MilaOmniboxSuggestion(item.title, item.url, "Bookmark"), score, Long.MAX_VALUE))
+            }
+        }
+        tabs.forEach { item ->
+            if (item.title.contains(needle, true) || item.url.contains(needle, true)) {
+                val score = (if (item.title.startsWith(needle, true)) 100 else 0) +
+                    (if (item.url.startsWith(needle, true)) 80 else 0) + 30
+                add(Candidate(MilaOmniboxSuggestion(item.title, item.url, "Open tab"), score, Long.MAX_VALUE))
+            }
+        }
+    }
+    val seen = mutableSetOf<String>()
+    return candidates.sortedWith(compareByDescending<Candidate> { it.score }.thenByDescending { it.recency })
+        .filter { seen.add(it.suggestion.url) }
+        .take(limit)
+        .map { it.suggestion }
+}
+
 data class MilaReaderDocument(
     val title: String,
     val url: String,
