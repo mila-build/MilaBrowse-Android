@@ -127,6 +127,7 @@ class BrowserController(
     val profiles = mutableStateListOf<BrowserProfile>()
     val tabs = mutableStateListOf<BrowserTab>()
     val bookmarks = mutableStateListOf<MilaBookmark>()
+    var bookmarkFoldersRevision by mutableIntStateOf(0)
     val history = mutableStateListOf<MilaHistoryItem>()
     val scripts = mutableStateListOf<MilaUserScript>()
     val downloads = mutableStateListOf<MilaDownload>()
@@ -1080,6 +1081,7 @@ class BrowserController(
             ?.let { File(it, profileFolderName).deleteRecursively() }
         downloads.removeAll { it.profileId == id }
         profiles.removeAll { it.id == id }
+        prefs.edit().remove("bookmarkFolders:$id").apply()
         persistBookmarks()
         persistHistory()
         persistScripts()
@@ -2075,6 +2077,7 @@ class BrowserController(
     }
     val bookmarkFoldersForCurrentProfile: List<String>
         get() {
+            bookmarkFoldersRevision
             val saved = prefs.getStringSet("bookmarkFolders:$activeProfileId", emptySet()).orEmpty()
             return (saved + bookmarksForCurrentProfile().map { it.folder.ifBlank { "General" } } + "General")
                 .filter { it.isNotBlank() }.distinct().sorted()
@@ -2098,6 +2101,7 @@ class BrowserController(
         val folders = prefs.getStringSet(key, emptySet()).orEmpty().toMutableSet()
         folders.add(normalized)
         prefs.edit().putStringSet(key, folders).apply()
+        bookmarkFoldersRevision++
         toastText = "Folder ready"
     }
 
