@@ -5,6 +5,37 @@ import org.junit.Test
 
 class ProfileScopedDataTest {
     @Test
+    fun profileActiveTabMapWinsOverStaleLegacyActiveTabId() {
+        val tabs = listOf(
+            BrowserTab("new", "personal", "mila_profile_personal", "https://new.example"),
+            BrowserTab("old", "personal", "mila_profile_personal", "https://old.example"),
+            BrowserTab("work", "work", "mila_profile_work", "https://work.example"),
+            BrowserTab("private", "personal", "private", "https://private.example", isPrivate = true)
+        )
+
+        assertEquals(
+            "new",
+            restoreActiveTabForProfile(tabs, "personal", "new", "old")?.id
+        )
+        assertEquals(
+            "old",
+            restoreActiveTabForProfile(tabs, "personal", null, "old")?.id
+        )
+        assertEquals(
+            "new",
+            restoreActiveTabForProfile(tabs, "personal", "missing", "private")?.id
+        )
+        assertEquals(
+            "work",
+            restoreActiveTabForProfile(tabs, "work", null, "old")?.id
+        )
+        assertEquals(
+            null,
+            restoreActiveTabForProfile(tabs, "missing", null, null)
+        )
+    }
+
+    @Test
     fun bookmarksAndHistoryOnlyReturnRecordsForTheActiveProfile() {
         val bookmarks = listOf(
             MilaBookmark("p1", "personal", "Personal page", "https://personal.example"),
