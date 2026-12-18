@@ -365,7 +365,18 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 .navigationBarsPadding()
             Box(modifier = browserRootModifier) {
                 BrowserScreen(controller)
-                if (controller.screen != MilaScreen.BROWSER) {
+                AnimatedVisibility(
+                    visible = controller.screen != MilaScreen.BROWSER,
+                    modifier = Modifier.fillMaxSize(),
+                    enter = if (controller.motionAnimationsEnabled) {
+                        fadeIn(androidx.compose.animation.core.tween(170)) +
+                            slideInVertically(androidx.compose.animation.core.tween(190)) { it / 28 }
+                    } else androidx.compose.animation.EnterTransition.None,
+                    exit = if (controller.motionAnimationsEnabled) {
+                        fadeOut(androidx.compose.animation.core.tween(110)) +
+                            slideOutVertically(androidx.compose.animation.core.tween(130)) { -it / 36 }
+                    } else androidx.compose.animation.ExitTransition.None
+                ) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = scheme.background
@@ -1530,6 +1541,14 @@ private fun SettingsScreen(controller: BrowserController) {
                             Icons.Default.Tune
                         ) { category = "Appearance" }
                     }
+                    if ("Customizations".contains(filter, ignoreCase = true) ||
+                        "Floating toolbar address label search suggestions cache swipe refresh motion".contains(filter, ignoreCase = true)) {
+                        SettingsCategoryRow(
+                            "Customizations",
+                            "Floating toolbar position, address display and browsing controls",
+                            Icons.Default.Tune
+                        ) { category = "Customizations" }
+                    }
                     if ("Search & home".contains(filter, ignoreCase = true) ||
                         "Search engine".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
@@ -1570,6 +1589,70 @@ private fun SettingsScreen(controller: BrowserController) {
                             Icons.Default.Info
                         ) { category = "About" }
                     }
+                }
+                "Customizations" -> {
+                    SectionTitle("Floating toolbar")
+                    SettingChoice(
+                        "Toolbar position",
+                        controller.toolbarPosition,
+                        listOf("Top", "Bottom", "Split"),
+                        helpText = "Top keeps the floating address and action pill above the page. Bottom places it below the page. Split keeps the address pill above and the compact actions pill below."
+                    ) { controller.updateToolbarPosition(it) }
+                    SettingChoice(
+                        "Address label",
+                        controller.addressLabelMode,
+                        listOf("Title", "Domain", "Subdomain"),
+                        helpText = "Choose what the collapsed address bar shows. Editing always reveals the full URL."
+                    ) { controller.updateAddressLabelMode(it) }
+                    SettingChoice(
+                        "Toolbar size",
+                        controller.activeToolbarDensity,
+                        listOf("Compact", "Comfortable"),
+                        helpText = "Adjust only the floating pill height and button touch areas; tabs keep one consistent preview layout."
+                    ) { controller.updateToolbarDensity(it) }
+                    SettingSwitch(
+                        "Website icon",
+                        null,
+                        controller.activeToolbarShowPageIcon,
+                        onChange = controller::updateToolbarShowPageIcon,
+                        helpText = "Show the page's favicon in the normal address bar. The icon is captured by WebView when the site supplies one."
+                    )
+                    SectionTitle("Search and page loading")
+                    SettingSwitch(
+                        "Search suggestions",
+                        null,
+                        controller.searchSuggestionsEnabled,
+                        onChange = controller::updateSearchSuggestionsEnabled,
+                        helpText = "Combine local tabs/bookmarks/history with suggestions from the selected search provider while typing. Typed queries are sent to that provider only while this is enabled. Private Mode uses local suggestions only."
+                    )
+                    SettingSwitch(
+                        "Website cache",
+                        null,
+                        controller.webCacheEnabled,
+                        onChange = controller::updateWebCacheEnabled,
+                        helpText = "Use Android System WebView's normal HTTP cache for faster repeat visits. This does not clear or share cookies between profiles. Clear browsing data removes site cache when the WebView provider supports it."
+                    )
+                    SettingSwitch(
+                        "Swipe to refresh",
+                        null,
+                        controller.swipeToRefreshEnabled,
+                        onChange = controller::updateSwipeToRefreshEnabled,
+                        helpText = "Pull down from the top of a page to reload it. Normal scrolling remains unchanged unless the page is already at scroll position zero."
+                    )
+                    SectionTitle("Motion")
+                    SettingSwitch(
+                        "App transitions",
+                        null,
+                        controller.motionAnimationsEnabled,
+                        onChange = controller::updateMotionAnimationsEnabled,
+                        helpText = "Enable compact Material-style fades and short slides for app screens and toolbar suggestions. Disable this for immediate transitions."
+                    )
+                    SettingAction(
+                        "Restore customization defaults",
+                        null,
+                        Icons.Default.Refresh,
+                        onClick = controller::restoreToolbarDefaults
+                    )
                 }
                 "Search & home" -> {
                     SectionTitle("Search")
