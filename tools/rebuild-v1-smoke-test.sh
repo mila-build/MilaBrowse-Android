@@ -2450,6 +2450,12 @@ ensure_menu_item_reachable "$reader_menu_xml" "Reader mode" "/sdcard/mila-reader
 tap_node "$reader_menu_xml" desc "Reader mode"
 wait_for_ui_text "READER_FIXTURE_MARKER" "reader-mode-content"
 dump_ui "/data/local/tmp/mila-reader-mode.xml" "$OUT/reader-mode.xml"
+for noise in "READER_NAV_NOISE" "READER_AD_NOISE" "READER_FORM_NOISE"; do
+  if grep -Fq "text=\\"$noise\\"" "$OUT/reader-mode.xml"; then
+    echo "Reader Mode retained clutter or form content: $noise"
+    exit 1
+  fi
+done
 for control in "A−" "100%" "A+" "Line 150%" "Light"; do
   grep -Fq "text=\"$control\"" "$OUT/reader-mode.xml" || {
     echo "Reader Mode is missing its $control appearance control."
@@ -2461,6 +2467,7 @@ wait_for_ui_text "Reader controls" "reader-mode-help"
 press_system_back
 tap_node "$OUT/reader-mode.xml" desc "Back"
 wait_for_ui_text "Address bar" "reader-mode-returned"
+wait_for_ui_text "READER_NAV_NOISE" "reader-original-dom-unchanged"
 open_more_menu "save-offline"
 offline_menu_xml="$OUT/save-offline-more.xml"
 ensure_menu_item_reachable "$offline_menu_xml" "Save offline" "/sdcard/mila-save-offline-menu-scroll.xml"
@@ -2592,7 +2599,7 @@ fi
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
   echo "- Tab counter opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
   echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
-  echo "- Reader Mode offers adjustable text size, line spacing, light/dark appearance and contextual help: passed"
+  echo "- Reader Mode extracts cloned article text, strips page chrome/forms without mutating the original DOM, and exposes text/spacing/theme controls: passed"
   echo "- Settings contains search, privacy and website-content controls only: passed"
   echo "- Privacy controls clear selected history, site data, downloads and offline pages within the active profile: passed"
   echo "- Native Android Autofill is enabled for WebView form fields; passkeys require compatible first-party Digital Asset Links: passed"
