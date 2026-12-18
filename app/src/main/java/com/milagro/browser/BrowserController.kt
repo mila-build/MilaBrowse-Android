@@ -1987,6 +1987,14 @@ class BrowserController(
         view.setBackgroundColor(webSurfaceColor)
         // Keep background tabs' Chromium renderers bound while their live WebViews remain attached.
         view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+            runCatching {
+                WebSettingsCompat.setWebAuthenticationSupport(
+                    view.settings,
+                    WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP
+                )
+            }
+        }
         view.settings.apply {
             javaScriptEnabled = this@BrowserController.websiteJavaScriptEnabled
             domStorageEnabled = true
