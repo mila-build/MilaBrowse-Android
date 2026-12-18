@@ -111,6 +111,7 @@ wait_for_ui_text() {
   local label="$2"
   local max_attempts="${3:-30}"
   local xml="$OUT/wait-$label.xml"
+  local attempt
   for attempt in $(seq 1 "$max_attempts"); do
     dump_ui "/sdcard/mila-wait.xml" "$xml"
     if grep -Eiq 'isn.t responding|is not responding' "$xml" && grep -Fq 'text="Wait"' "$xml"; then
