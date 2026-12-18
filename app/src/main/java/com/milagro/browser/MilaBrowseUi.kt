@@ -2698,7 +2698,7 @@ private fun ProfileMoreToolsContent(
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        groups.chunked(3).forEach { rowGroups ->
+        groups.chunked(2).forEach { rowGroups ->
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
