@@ -4,11 +4,37 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Tab state check</title>
+  <style>
+    :root { color-scheme: light; font-family: Arial, sans-serif; }
+    body { margin: 0; background: #f1f5fb; color: #152238; }
+    main { padding: 16px; }
+    .preview-banner {
+      min-height: 150px; padding: 18px; border-radius: 18px;
+      color: white; background: linear-gradient(120deg,#215bd8,#7b4be7 58%,#dc4c93);
+      box-shadow: 0 4px 16px #17243b33;
+    }
+    h1 { margin: 0 0 12px; font-size: 22px; overflow-wrap: anywhere; }
+    .preview-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-top: 14px; }
+    .tile { min-height: 74px; padding: 12px; border-radius: 13px; background: white; }
+    .tile:nth-child(2) { border-top: 7px solid #16a36a; }
+    .tile:nth-child(3) { border-top: 7px solid #ed842a; }
+    .tile:nth-child(4) { border-top: 7px solid #8b5cf6; }
+    .tile:nth-child(5) { border-top: 7px solid #0b9bad; }
+    p { line-height: 1.45; }
+  </style>
 </head>
 <body>
   <main>
-    <h1 id="state">TAB_STATE_PENDING</h1>
-    <p>This document keeps a unique in-memory token so the browser can detect an unintended reload.</p>
+    <header class="preview-banner">
+      <h1 id="state">TAB_STATE_PENDING</h1>
+      <p>This document keeps a unique in-memory token so the browser can detect an unintended reload.</p>
+    </header>
+    <section class="preview-grid">
+      <article class="tile">Viewport preview</article>
+      <article class="tile">Page content</article>
+      <article class="tile">Live document</article>
+      <article class="tile">Navigation state</article>
+    </section>
     <p id="document-state">TAB_DOCUMENT_LIVE</p>
   </main>
   <script>
