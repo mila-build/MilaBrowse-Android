@@ -42,8 +42,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.key
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -483,8 +481,7 @@ private fun AddressToolbar(controller: BrowserController) {
             ?: "Search or type URL"
     }
     val context = LocalContext.current
-    // Keep a native EditText attached to the toolbar so its platform input
-    // connection can be created directly on first focus, without Compose text bridging.
+    // Use a platform EditText for address entry; Android owns text input and focus behavior.
     val addressTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val addressHintColor = MilaMuted.toArgb()
     val addressInput = remember(tab.id) {
@@ -1364,10 +1361,6 @@ private fun ScriptsScreen(controller: BrowserController) {
                 OutlinedTextField(
                     value = controller.scriptDraftCode,
                     onValueChange = { controller.scriptDraftCode = it },
-                    keyboardOptions = KeyboardOptions(
-                        autoCorrectEnabled = false,
-                        capitalization = KeyboardCapitalization.None
-                    ),
                     label = { Text("JavaScript") },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 260.dp),
                     minLines = 14,
