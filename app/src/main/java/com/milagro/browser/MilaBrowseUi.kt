@@ -2191,6 +2191,7 @@ private fun BrowserMenuSheet(
             }
         }
         if (!openedFromProfiles) {
+            SectionTitle("Navigation")
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

@@ -1004,8 +1004,10 @@ for forbidden in "Back" "Forward" "Home" "New tab" "Settings" "Customizations"; 
 done
 # Leave profile-only More Tools, then close Profiles before testing the independent
 # toolbar overflow. Profile More Tools returns to Profiles; the next Back closes it.
-press_system_back
-press_system_back
+# Close the returned Profiles sheet through its accessible scrim target.
+# Edge-back gestures can be consumed during the sheet's dismissal animation on API 31.
+dump_ui "/data/local/tmp/mila-after-profile-tools.xml" "$OUT/after-profile-tools.xml"
+tap_node "$OUT/after-profile-tools.xml" desc "Close sheet"
 wait_for_ui_text "Address bar" "browser-after-profile-tools"
  
 # Settings is in the lower Application group of the scrollable Tools sheet.
