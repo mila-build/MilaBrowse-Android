@@ -15,6 +15,7 @@ import android.graphics.Canvas
 import android.net.Uri
 import android.print.PrintAttributes
 import android.print.PrintManager
+import android.provider.MediaStore
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
@@ -198,6 +199,8 @@ class BrowserController(
     var profileDraftIconKey by mutableStateOf("person")
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var fileChooserTabId: String? = null
+    private var pendingCameraCaptureUri: Uri? = null
+    private var pendingCameraCaptureFile: File? = null
     private var pendingPermissionRequest: PermissionRequest? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var pendingGeoOrigin: String? = null
@@ -2306,9 +2309,14 @@ class BrowserController(
         fileChooserCallback = callback
         fileChooserTabId = tabId
         return try {
-            openFilePicker(params.createIntent())
+            val documentIntent = params.createIntent().apply {
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            openFilePicker(buildUploadChooserIntent(documentIntent, params.isCaptureEnabled))
             true
         } catch (_: Throwable) {
+            clearPendingCameraCapture(deleteFile = true)
             if (fileChooserCallback === callback) {
                 fileChooserCallback = null
                 fileChooserTabId = null
@@ -2319,6 +2327,36 @@ class BrowserController(
         }
     }
 
+    private fun buildUploadChooserIntent(documentIntent: Intent, captureEnabled: Boolean): Intent {
+        if (!captureEnabled) return documentIntent
+        val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        if (cameraIntent.resolveActivity(activity.packageManager) == null) return documentIntent
+        val captureDirectory = File(activity.cacheDir, "web_upload_camera")
+        if (!captureDirectory.exists() && !captureDirectory.mkdirs()) return documentIntent
+        val captureFile = File(captureDirectory, "capture-${UUID.randomUUID()}.jpg")
+        val authority = if (privateMode) {
+            "${activity.packageName}.private-upload-capture"
+        } else {
+            "${activity.packageName}.upload-capture"
+        }
+        val captureUri = FileProvider.getUriForFile(activity, authority, captureFile)
+        cameraIntent.putExtra(MediaStore.EXTRA_OUTPUT, captureUri)
+        cameraIntent.clipData = ClipData.newUri(activity.contentResolver, "Camera capture", captureUri)
+        cameraIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        pendingCameraCaptureUri = captureUri
+        pendingCameraCaptureFile = captureFile
+        return Intent.createChooser(documentIntent, "Choose file").apply {
+            putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cameraIntent))
+        }
+    }
+
+    private fun clearPendingCameraCapture(deleteFile: Boolean) {
+        val file = pendingCameraCaptureFile
+        pendingCameraCaptureUri = null
+        pendingCameraCaptureFile = null
+        if (deleteFile) file?.delete()
+    }
+
     fun onFilePickerResult(resultCode: Int, data: Intent?) {
         val callback = fileChooserCallback ?: return
         val ownerTabId = fileChooserTabId
@@ -2327,9 +2365,19 @@ class BrowserController(
         val ownerIsAlive = ownerTabId != null &&
             tabs.any { it.id == ownerTabId } &&
             webViews.containsKey(ownerTabId)
-        val result = if (ownerIsAlive && resultCode == android.app.Activity.RESULT_OK) {
+        val successful = ownerIsAlive && resultCode == android.app.Activity.RESULT_OK
+        val selectedUris = if (successful) {
             WebChromeClient.FileChooserParams.parseResult(resultCode, data)
         } else null
+        val cameraUri = pendingCameraCaptureUri
+        val cameraFile = pendingCameraCaptureFile
+        val result = when {
+            !successful -> null
+            !selectedUris.isNullOrEmpty() -> selectedUris
+            cameraUri != null && cameraFile?.isFile == true && cameraFile.length() > 0L -> arrayOf(cameraUri)
+            else -> null
+        }
+        clearPendingCameraCapture(deleteFile = result == null)
         runCatching { callback.onReceiveValue(result) }
     }
 
@@ -2339,6 +2387,7 @@ class BrowserController(
         val callback = fileChooserCallback
         fileChooserCallback = null
         fileChooserTabId = null
+        clearPendingCameraCapture(deleteFile = true)
         runCatching { callback?.onReceiveValue(null) }
     }
 
