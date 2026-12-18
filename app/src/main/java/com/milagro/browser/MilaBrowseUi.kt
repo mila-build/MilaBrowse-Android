@@ -345,6 +345,15 @@ private fun BrowserScreen(controller: BrowserController) {
     val isBrowserScreen = controller.screen == MilaScreen.BROWSER
     val openTabs = controller.tabs.toList()
 
+    // When an in-app destination such as Settings covers the WebView, older
+    // System WebView providers can retain stale virtual accessibility nodes.
+    // Refresh the existing page after Browser becomes visible again; never reload it.
+    LaunchedEffect(controller.screen, tab?.id) {
+        if (controller.screen == MilaScreen.BROWSER && !isNewTab) {
+            controller.refreshActiveWebViewAfterOverlay()
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (isBrowserScreen) {
             key(tab?.id ?: "no-active-tab") {
