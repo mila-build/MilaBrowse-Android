@@ -340,6 +340,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                             MilaScreen.HISTORY -> HistoryScreen(controller)
                             MilaScreen.DOWNLOADS -> DownloadsScreen(controller)
                             MilaScreen.SITE_PERMISSIONS -> SitePermissionsScreen(controller)
+                            MilaScreen.READER -> ReaderModeScreen(controller)
                         }
                     }
                 }
@@ -1703,6 +1704,33 @@ private fun HistoryScreen(controller: BrowserController) {
 }
 
 @Composable
+private fun ReaderModeScreen(controller: BrowserController) {
+    val article = controller.readerDocument
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        ScreenHeader("Reader mode", article?.url.orEmpty()) {
+            controller.readerDocument = null
+            controller.navigateToScreen(MilaScreen.BROWSER)
+        }
+        if (article == null) {
+            EmptyState("No article", "This page has no readable content", Icons.Default.Article)
+        } else {
+            Text(
+                article.title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(bottom = 14.dp)
+            )
+            Text(
+                article.text,
+                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(bottom = 30.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun DownloadsScreen(controller: BrowserController) {
     val downloads = controller.downloadsForCurrentProfile()
     val scopeLabel = if (controller.privateMode) "Private session only"
@@ -1927,6 +1955,21 @@ private fun BrowserMenuSheet(
                         ToolIconAction("User scripts", Icons.Default.Code) {
                             onNavigateToScreen(MilaScreen.SCRIPTS)
                         }
+                    }
+                }
+                item(key = "tool-reader") {
+                    ToolIconAction("Reader mode", Icons.Default.Article) { controller.openReaderMode() }
+                }
+                item(key = "tool-share") {
+                    ToolIconAction("Share page", Icons.Default.Share) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.shareCurrentPage()
+                    }
+                }
+                item(key = "tool-save-pdf") {
+                    ToolIconAction("Save as PDF", Icons.Default.PictureAsPdf) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.saveCurrentPageAsPdf()
                     }
                 }
                 item(key = "tool-find") {
