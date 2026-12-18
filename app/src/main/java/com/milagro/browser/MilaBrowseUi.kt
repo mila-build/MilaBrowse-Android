@@ -1261,8 +1261,8 @@ private fun SettingsScreen(controller: BrowserController, startAtAppearance: Boo
                 }
                 "Privacy & security" -> {
                     SectionTitle("Privacy and security")
-                    SettingSwitch("Safe Browsing", null, controller.safeBrowsingEnabled, onChange = controller::updateSafeBrowsingEnabled)
-                    SettingSwitch("Third-party cookies", null, controller.thirdPartyCookiesEnabled, onChange = controller::updateThirdPartyCookiesEnabled)
+                    SettingSwitch("Safe Browsing", null, controller.safeBrowsingEnabled, onChange = controller::updateSafeBrowsingEnabled, helpText = "Enable WebView Safe Browsing checks where supported by the installed provider.")
+                    SettingSwitch("Third-party cookies", null, controller.thirdPartyCookiesEnabled, onChange = controller::updateThirdPartyCookiesEnabled, helpText = "Allow or block third-party cookies for this profile.")
                     SettingAction(
                         "Site permissions",
                         "Camera, microphone and location remembered for this profile",
@@ -1279,9 +1279,9 @@ private fun SettingsScreen(controller: BrowserController, startAtAppearance: Boo
                 }
                 "Website behavior" -> {
                     SectionTitle("Website content")
-                    SettingSwitch("JavaScript", null, controller.websiteJavaScriptEnabled, onChange = controller::updateWebsiteJavaScriptEnabled)
-                    SettingSwitch("Pop-up windows", null, controller.popupsEnabled, onChange = controller::updatePopupsEnabled)
-                    SettingSwitch("Load images", null, controller.imagesEnabled, onChange = controller::updateImagesEnabled)
+                    SettingSwitch("JavaScript", null, controller.websiteJavaScriptEnabled, onChange = controller::updateWebsiteJavaScriptEnabled, helpText = "Allow websites to execute JavaScript. Some sites may not work when disabled.")
+                    SettingSwitch("Pop-up windows", null, controller.popupsEnabled, onChange = controller::updatePopupsEnabled, helpText = "Allow websites to request opening additional windows and tabs.")
+                    SettingSwitch("Load images", null, controller.imagesEnabled, onChange = controller::updateImagesEnabled, helpText = "Load remote page images. Disabling this can make some pages harder to use.")
                     SettingChoice("Page text size",
                         "${controller.pageTextSize}%",
                         listOf("80%", "90%", "100%", "110%", "125%", "150%")
@@ -1337,8 +1337,8 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                 }
                 "Appearance" -> {
                     SectionTitle("Appearance")
-                    SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode)
-                    SettingSwitch("Dynamic palette", null, controller.dynamicPalette, onChange = controller::updateDynamicPalette)
+                    SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode, helpText = "Use the dark app theme for Mila Browse surfaces.")
+                    SettingSwitch("Dynamic palette", null, controller.dynamicPalette, onChange = controller::updateDynamicPalette, helpText = "Let Android's dynamic colors influence the browser palette where supported.")
                 }
                 "Mila palette & accent" -> {
                     SectionTitle("Mila palette")
@@ -1387,9 +1387,9 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                         controller.activeToolbarDensity,
                         listOf("Compact", "Comfortable")
                     ) { controller.updateToolbarDensity(it) }
-                    SettingSwitch("Back button in tools", null, controller.activeToolbarShowBack, onChange = controller::updateToolbarShowBack)
-                    SettingSwitch("Page identity icon", null, controller.activeToolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon)
-                    SettingSwitch("Refresh button", null, controller.activeToolbarShowReload, onChange = controller::updateToolbarShowReload)
+                    SettingSwitch("Back button in tools", null, controller.activeToolbarShowBack, onChange = controller::updateToolbarShowBack, helpText = "Show the Back action in the toolbar overflow when it is available.")
+                    SettingSwitch("Page identity icon", null, controller.activeToolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon, helpText = "Show the current page's site identity icon in the toolbar.")
+                    SettingSwitch("Refresh button", null, controller.activeToolbarShowReload, onChange = controller::updateToolbarShowReload, helpText = "Show the Reload action in the browser toolbar.")
                     SettingAction("Restore toolbar defaults", null, Icons.Default.Refresh, onClick = controller::restoreToolbarDefaults)
 
                     SectionTitle("Toolbar gradient")
@@ -1415,8 +1415,8 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                 }
                 "Tabs & layout" -> {
                     SectionTitle("Browser layout")
-                    SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
-                    SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
+                    SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews, helpText = "Show visual previews for open tabs.")
+                    SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose, helpText = "Ask before closing a tab so accidental closes can be cancelled.")
                 }
                 "Profile appearance" -> {
                     SectionTitle("Current profile")
@@ -2532,8 +2532,10 @@ private fun SettingSwitch(
     subtitle: String?,
     checked: Boolean,
     enabled: Boolean = true,
-    onChange: (Boolean) -> Unit
+    onChange: (Boolean) -> Unit,
+    helpText: String? = subtitle
 ) {
+    var showHelp by rememberSaveable(title) { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2548,6 +2550,19 @@ private fun SettingSwitch(
             if (!subtitle.isNullOrBlank()) Text(subtitle, color = MilaMuted, fontSize = 11.sp)
         }
         Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+        if (!helpText.isNullOrBlank()) {
+            IconButton(onClick = { showHelp = true }) {
+                Icon(Icons.Default.HelpOutline, contentDescription = "$title help", modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+    if (showHelp && !helpText.isNullOrBlank()) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text(title) },
+            text = { Text(helpText) },
+            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
+        )
     }
 }
 
