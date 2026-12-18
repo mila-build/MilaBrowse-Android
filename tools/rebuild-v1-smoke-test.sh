@@ -1352,7 +1352,17 @@ sleep 3
 assert_browser_activity "After landscape-to-portrait Activity recreation"
 wait_for_ui_text "Mila Browser Render Check" "activity-restored-after-second-rotation"
 wait_for_saved_url "spa-route-from-replacestate" "activity-restored-after-second-rotation-url"
-adb shell settings put system accelerometer_rotation 1
+# Keep the emulator pinned in portrait for the remaining tab/profile checks.
+# Re-enabling sensor rotation here allows Android 12 emulators to rotate during
+# the tab-grid interaction. That legitimately recreates BrowserActivity and
+# restores WebView navigation state (which reloads the page), invalidating the
+# following assertion that a tab switch preserves the same in-memory document.
+# The earlier explicit portrait/landscape rotation test already covered Activity
+# recreation and history restoration; the remaining checks must isolate tab
+# switching from another configuration change.
+if [[ "$(adb shell settings get system accelerometer_rotation | tr -d '\r')" != "0" ]]; then
+  adb shell settings put system accelerometer_rotation 0
+fi
 
 
 echo "[5/10] Verify profile and tab switching preserve live pages"
