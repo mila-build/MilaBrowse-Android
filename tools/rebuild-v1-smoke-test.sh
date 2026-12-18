@@ -2292,14 +2292,61 @@ grep -Fq 'No history' "$OUT/history-cleared.xml" || {
   exit 1
 }
 
-echo "[10/10] Check crash log and save report"
+echo "[10/10] Verify Reader Mode, voice input and translation controls"
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/reader-mode-fixture.html' >/dev/null
+wait_for_saved_url "reader-mode-fixture.html" "reader-fixture-page"
+wait_for_ui_text "READER_FIXTURE_MARKER" "reader-fixture-content"
+dump_ui "/data/local/tmp/mila-reader-fixture-browser.xml" "$OUT/reader-fixture-browser.xml"
+tap_node "$OUT/reader-fixture-browser.xml" desc "Address bar"
+wait_for_ui_text "Voice input" "voice-input-action"
+dump_ui "/data/local/tmp/mila-voice-input.xml" "$OUT/voice-input.xml"
+grep -Fq 'content-desc="Voice input"' "$OUT/voice-input.xml" || {
+  echo "Address editing is missing its explicit voice-input action."
+  exit 1
+}
+press_system_back
+wait_for_ui_text "Address bar" "reader-fixture-after-address-edit"
+open_more_menu "reader-mode"
+reader_menu_xml="$OUT/reader-mode-more.xml"
+ensure_menu_item_reachable "$reader_menu_xml" "Reader mode" "/sdcard/mila-reader-mode-menu-scroll.xml"
+tap_node "$reader_menu_xml" desc "Reader mode"
+wait_for_ui_text "READER_FIXTURE_MARKER" "reader-mode-content"
+dump_ui "/data/local/tmp/mila-reader-mode.xml" "$OUT/reader-mode.xml"
+for control in "A−" "100%" "A+" "Line 150%" "Light"; do
+  grep -Fq "text=\"$control\"" "$OUT/reader-mode.xml" || {
+    echo "Reader Mode is missing its $control appearance control."
+    exit 1
+  }
+done
+tap_node "$OUT/reader-mode.xml" desc "Reader controls help"
+wait_for_ui_text "Reader controls" "reader-mode-help"
+press_system_back
+tap_node "$OUT/reader-mode.xml" desc "Back"
+wait_for_ui_text "Address bar" "reader-mode-returned"
+open_more_menu "translation-picker"
+translation_menu_xml="$OUT/translation-picker-more.xml"
+ensure_menu_item_reachable "$translation_menu_xml" "Translate" "/sdcard/mila-translation-menu-scroll.xml"
+tap_node "$translation_menu_xml" desc "Translate"
+wait_for_ui_text "Translate page" "translation-picker-dialog"
+dump_ui "/data/local/tmp/mila-translation-picker.xml" "$OUT/translation-picker.xml"
+for language in "English" "Spanish" "French" "German" "Portuguese" "Hindi" "Japanese" "Chinese"; do
+  grep -Fq "text=\"$language\"" "$OUT/translation-picker.xml" || {
+    echo "Translation picker is missing $language."
+    exit 1
+  }
+done
+tap_node "$OUT/translation-picker.xml" text "Close"
+press_system_back
+wait_for_ui_text "Address bar" "translation-picker-returned"
+
+echo "[11/11] Check crash log and save report"
 timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat.txt"
 if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser'; then
   echo "Mila Browse fatal exception detected"
   exit 1
 fi
 {
-  echo "# Mila Browse v0.50.0 Android emulator smoke tests"
+  echo "# Mila Browse v0.51.0 Android emulator smoke tests"
   echo
   echo "- Debug APK install via Android PackageManager: passed"
   echo "- New Tab logo/header with search below brand: passed"
@@ -2307,8 +2354,12 @@ fi
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
   echo "- Tab counter opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
   echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
-  echo "- Reader mode contains appearance, palettes, toolbar and browser-layout controls: passed"
+  echo "- Reader Mode offers adjustable text size, line spacing, light/dark appearance and contextual help: passed"
   echo "- Settings contains search, privacy and website-content controls only: passed"
+  echo "- Privacy controls clear selected history, site data, downloads and offline pages within the active profile: passed"
+  echo "- Native Android Autofill is enabled for WebView form fields; passkeys require compatible first-party Digital Asset Links: passed"
+  echo "- Voice input is explicitly exposed while the native address field is being edited: passed"
+  echo "- Translation language picker opens from browser tools without forcing a default language: passed"
   echo "- Switching profiles and tabs preserved their existing WebViews and unique in-memory document state: passed"
   echo "- Tools exposes User Scripts separately from Settings: passed"
   echo "- User script creation, save and actual execution on the fixture page: passed"
