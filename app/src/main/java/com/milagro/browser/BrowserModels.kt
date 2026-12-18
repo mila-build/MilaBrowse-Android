@@ -292,12 +292,15 @@ internal fun desktopSiteUserAgent(mobileUserAgent: String): String {
     return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chromeToken Safari/537.36"
 }
 
-internal fun contentRangeStart(contentRange: String?): Long? {
+internal fun contentRangeStart(contentRange: String?, expectedOffset: Long? = null): Long? {
     if (contentRange.isNullOrBlank()) return null
-    return Regex("""(?i)^bytes\s+(\d+)-\d+/(?:\d+|\*)$""")
+    val start = Regex("""(?i)^bytes\s+(\d+)-\d+/(?:\d+|\*)$""")
         .matchEntire(contentRange.trim())
         ?.groupValues?.getOrNull(1)
         ?.toLongOrNull()
+        ?: return null
+    if (expectedOffset != null && start != expectedOffset) return null
+    return start
 }
 
 internal fun downloadProgressPercent(downloadedBytes: Long, totalBytes: Long): Int? {
