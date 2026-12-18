@@ -2893,7 +2893,11 @@ class BrowserController(
             selectedUris = selectedUris?.toList(),
             cameraUri = verifiedCameraUri
         )?.toTypedArray()
-        clearPendingCameraCapture(deleteFile = result == null)
+        val cameraOutputWasSelected = verifiedCameraUri != null && result?.contains(verifiedCameraUri) == true
+        // Keep the captured file only when the WebView actually received that
+        // camera URI. A normal document selection or cancellation must remove
+        // the unused cache file immediately.
+        clearPendingCameraCapture(deleteFile = !cameraOutputWasSelected)
         runCatching { callback.onReceiveValue(result) }
     }
 
