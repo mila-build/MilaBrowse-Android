@@ -1686,7 +1686,7 @@ dump_ui "/data/local/tmp/mila-settings-website-root.xml" "$OUT/settings-website-
 tap_node "$OUT/settings-website-root.xml" text "Website behavior"
 wait_for_ui_text "Pop-up windows" "settings-website"
 dump_ui "/data/local/tmp/mila-settings-website.xml" "$OUT/settings-website.xml"
-for setting in "JavaScript" "Pop-up windows" "Page text size"; do
+for setting in "JavaScript" "Pop-up windows" "Load images" "Page text size"; do
   grep -Fq "$setting" "$OUT/settings-website.xml" || {
     echo "Website behavior settings page is missing $setting."
     exit 1
@@ -1696,9 +1696,9 @@ tap_node "$OUT/settings-website.xml" desc "Back"
 wait_for_ui_text "Search &amp; home" "settings-after-website-root"
 dump_ui "/data/local/tmp/mila-settings-after-website.xml" "$OUT/settings-after-website.xml"
 tap_node "$OUT/settings-after-website.xml" text "Performance"
-wait_for_ui_text "Data saver" "settings-performance"
+wait_for_ui_text "Block known trackers" "settings-performance"
 dump_ui "/data/local/tmp/mila-settings-performance.xml" "$OUT/settings-performance.xml"
-for setting in "Data saver" "Block known trackers" "Reduce animations" "Reduce blur"; do
+for setting in "Block known trackers" "Reduce animations" "Reduce blur" "Network savings" "Rendering limits"; do
   grep -Fq "$setting" "$OUT/settings-performance.xml" || {
     echo "Performance settings page is missing $setting."
     exit 1
