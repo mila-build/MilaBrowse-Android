@@ -2864,7 +2864,13 @@ class BrowserController(
                     throw IOException("Private download server returned HTTP $responseCode")
                 }
 
-                val append = responseCode == 206 && offset > 0L
+                val rangeHeader = connection.getHeaderField("Content-Range")
+                val rangeStart = contentRangeStart(rangeHeader)
+                if (responseCode == 206 && offset > 0L && rangeStart != offset) {
+                    partial.delete()
+                    throw IOException("Download server returned an invalid byte range")
+                }
+                val append = responseCode == 206 && offset > 0L && rangeStart == offset
                 val actualOffset = if (append) offset else 0L
                 val contentLength = connection.contentLengthLong
                 val totalBytes = connection.getHeaderField("Content-Range")
