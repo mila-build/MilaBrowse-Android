@@ -250,9 +250,6 @@ data class MilaDownload(
         get() = downloadProgressPercent(downloadedBytes, totalBytes)
 }
 
-internal fun downloadsForProfile(items: List<MilaDownload>, profileId: String): List<MilaDownload> =
-    items.filter { it.profileId == profileId }
-
 /** Bulk-close candidates are always constrained to the selected profile/session. */
 internal fun tabIdsToCloseForBulkAction(
     tabs: List<BrowserTab>,
