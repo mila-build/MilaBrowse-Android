@@ -1419,6 +1419,13 @@ class BrowserController(
         activeTabIdsByProfile.remove(id)
         bookmarks.removeAll { it.profileId == id }
         history.removeAll { it.profileId == id }
+        recentlyClosedTabs.filter { it.profileId == id }.forEach {
+            deleteRecentlyClosedWebViewState(it.webViewStatePath)
+        }
+        recentlyClosedTabs.removeAll { it.profileId == id }
+        offlinePages.filter { it.profileId == id }.forEach { File(it.contentPath).delete() }
+        offlinePages.removeAll { it.profileId == id }
+        persistOfflinePages()
         scripts.removeAll { it.profileId == id }
         sitePermissions.removeAll { it.profileId == id }
         val ownedDownloadIds = downloadProfileIds.filterValues { it == id }.keys.toLongArray()
