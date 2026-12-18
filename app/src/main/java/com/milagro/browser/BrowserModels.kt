@@ -179,7 +179,9 @@ data class BrowserTab(
     val errorMessage: String? = null,
     val thumbnailPath: String? = null,
     val webViewGeneration: Int = 0,
-    val isPopup: Boolean = false
+    val isPopup: Boolean = false,
+    val isPinned: Boolean = false,
+    val groupName: String? = null
 )
 
 /**
@@ -717,3 +719,28 @@ internal fun parseUserScriptImportMetadata(content: String, fileName: String): U
         header = header
     )
 }
+
+internal fun orderPinnedTabsFirst(tabs: List<BrowserTab>, profileId: String): List<BrowserTab> {
+    val owned = tabs.filter { it.profileId == profileId }
+    val ordered = owned.filter { it.isPinned } + owned.filterNot { it.isPinned }
+    val iterator = ordered.iterator()
+    return tabs.map { tab -> if (tab.profileId == profileId) iterator.next() else tab }
+}
+
+internal fun filterBrowserTabs(
+    tabs: List<BrowserTab>,
+    query: String,
+    groupName: String? = null
+): List<BrowserTab> {
+    val normalizedQuery = query.trim()
+    return tabs.filter { tab ->
+        val matchesQuery = normalizedQuery.isBlank() ||
+            tab.title.contains(normalizedQuery, ignoreCase = true) ||
+            tab.url.contains(normalizedQuery, ignoreCase = true)
+        val matchesGroup = groupName == null || tab.groupName == groupName
+        matchesQuery && matchesGroup
+    }
+}
+
+internal fun normalizeTabGroupName(value: String?): String? =
+    value?.trim()?.replace(Regex("\\s+"), " ")?.take(32)?.takeIf { it.isNotBlank() }
