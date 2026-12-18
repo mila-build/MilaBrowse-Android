@@ -1695,7 +1695,7 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                     ) { category = "Toolbar" }
                     SettingsCategoryRow(
                         "Tabs & layout",
-                        "${if (controller.showTabPreviews) "Previews on" else "Previews off"} · tab-close confirmation",
+                        "${controller.tabPreviewSize} cards · ${if (controller.showTabPreviews) "previews on" else "previews off"}",
                         Icons.Default.Tab
                     ) { category = "Tabs & layout" }
                 }
@@ -1791,7 +1791,11 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                 }
                 "Tabs & layout" -> {
                     SectionTitle("Browser layout")
-                    SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews, helpText = "Show visual previews for open tabs.")
+                    SettingChoice("Tab card size", controller.tabPreviewSize,
+                        listOf("Compact", "Comfortable", "Spacious"),
+                        helpText = "One shared dp size is used by all open tabs and all profiles. Compact is the default."
+                    ) { controller.updateTabPreviewSize(it) }
+                    SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews, helpText = "Capture the last visible page screen for each tab.")
                     SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose, helpText = "Ask before closing a tab so accidental closes can be cancelled.")
                 }
                 // All profiles share the same compact tab-card dp dimensions.
@@ -3222,7 +3226,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                 TabPreviewCard(
                     tab = tab,
                     showPreview = !recentlyClosedItem && controller.showTabPreviews,
-                    previewSize = "Compact",
+                    previewSize = controller.tabPreviewSize,
                     onClick = {
                         if (recentlyClosedItem) {
                             controller.reopenRecentlyClosedTab(tab.id)
@@ -3255,7 +3259,7 @@ private fun ProfilesSheet(controller: BrowserController) {
             }
             if (!showRecentlyClosed && tabSearchQuery.isBlank() && selectedGroup == "All") {
                 item(key = "new-tab") {
-                    AddTabCard(previewSize = "Compact", onClick = {
+                    AddTabCard(previewSize = controller.tabPreviewSize, onClick = {
                         controller.sheet = MilaSheet.NONE
                         controller.createTab(profileId = controller.activeProfileId)
                     })
