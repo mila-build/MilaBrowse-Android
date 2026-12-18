@@ -231,8 +231,21 @@ enum class MilaScreen {
     BROWSER, SETTINGS, CUSTOMIZATIONS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS, SITE_PERMISSIONS
 }
 
+data class MilaPageContextMenu(
+    val tabId: String,
+    val linkUrl: String? = null,
+    val imageUrl: String? = null,
+    val videoUrl: String? = null,
+    val linkLabel: String? = null
+) {
+    val hasLink: Boolean get() = !linkUrl.isNullOrBlank()
+    val hasImage: Boolean get() = !imageUrl.isNullOrBlank()
+    val hasVideo: Boolean get() = !videoUrl.isNullOrBlank()
+}
+
 enum class MilaSheet {
-    NONE, PROFILES, PROFILE_TOOLS, BROWSER_MENU, SITE_INFO, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB
+    NONE, PROFILES, PROFILE_TOOLS, BROWSER_MENU, SITE_INFO, SITE_PERMISSION,
+    PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB, PAGE_CONTEXT_MENU
 }
 
 /**
@@ -250,6 +263,36 @@ internal fun shouldAllowPopupWindows(popupsEnabled: Boolean): Boolean = popupsEn
 /** User-clicked target=_blank links are tabs; only unsolicited windows obey the popup setting. */
 internal fun shouldOpenWindowInNewTab(popupsEnabled: Boolean, isUserGesture: Boolean): Boolean =
     isUserGesture || popupsEnabled
+
+/**
+ * Cross-origin, user-initiated GET links open in a new tab. Same-origin navigation,
+ * form submissions, redirects and programmatic loads remain in the current tab.
+ */
+internal fun shouldOpenHttpLinkInNewTab(
+    currentUrl: String?,
+    destinationUrl: String,
+    hasUserGesture: Boolean,
+    isRedirect: Boolean,
+    method: String = "GET"
+): Boolean {
+    if (!hasUserGesture || isRedirect || !method.equals("GET", ignoreCase = true)) return false
+    val current = runCatching { java.net.URI(currentUrl.orEmpty()) }.getOrNull() ?: return false
+    val destination = runCatching { java.net.URI(destinationUrl) }.getOrNull() ?: return false
+    val isHttp = setOf("http", "https")
+    if (current.scheme?.lowercase() !in isHttp || destination.scheme?.lowercase() !in isHttp) return false
+    if (current.host.isNullOrBlank() || destination.host.isNullOrBlank()) return false
+    val sameOrigin = current.scheme.equals(destination.scheme, ignoreCase = true) &&
+        current.host.equals(destination.host, ignoreCase = true) &&
+        effectivePort(current) == effectivePort(destination)
+    return !sameOrigin
+}
+
+private fun effectivePort(uri: java.net.URI): Int = when {
+    uri.port >= 0 -> uri.port
+    uri.scheme.equals("https", ignoreCase = true) -> 443
+    uri.scheme.equals("http", ignoreCase = true) -> 80
+    else -> -1
+}
 
 /**
  * Resolve omnibox input as an explicit supported URI, a host address, or a search query.
