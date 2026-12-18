@@ -569,7 +569,7 @@ private fun BrowserScreen(controller: BrowserController) {
                 key(tab?.id ?: "no-active-tab") {
                     AddressToolbar(
                         controller = controller,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).zIndex(1f)
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 11.dp).zIndex(1f)
                     )
                 }
             }
@@ -773,7 +773,7 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
     val engineOptions = listOf("Google", "Bing", "DuckDuckGo", "Brave")
 
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(if (splitFloating) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
