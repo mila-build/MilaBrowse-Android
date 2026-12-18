@@ -877,6 +877,7 @@ private fun TabPreviewCard(
     isPinned: Boolean = false,
     groupName: String? = null,
     selectionMode: Boolean = false,
+    isRecentlyClosed: Boolean = false,
     isSelected: Boolean = false,
     onToggleSelection: () -> Unit = {},
     onTogglePin: () -> Unit = {},
@@ -1008,8 +1009,15 @@ private fun TabPreviewCard(
                             onCheckedChange = { onToggleSelection() },
                             modifier = Modifier.size(32.dp)
                         )
-                    } else if (isPinned) {
-                        Icon(Icons.Default.Bookmark, contentDescription = "Pinned tab", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                    } else {
+                        IconButton(onClick = onTogglePin, modifier = Modifier.size(26.dp)) {
+                            Icon(
+                                if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                contentDescription = if (isPinned) "Unpin tab" else "Pin tab",
+                                tint = if (isPinned) MaterialTheme.colorScheme.primary else MilaMuted,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                     }
                     if (groupName != null) {
                         Surface(
@@ -1039,8 +1047,16 @@ private fun TabPreviewCard(
                 Box(Modifier.size(30.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f), CircleShape),
                     contentAlignment = Alignment.Center) {
                     Icon(
-                        if (selectionMode && isSelected) Icons.Default.Check else Icons.Default.Close,
-                        if (selectionMode) "Toggle selected tab" else "Close tab",
+                        when {
+                            selectionMode && isSelected -> Icons.Default.Check
+                            isRecentlyClosed -> Icons.Default.History
+                            else -> Icons.Default.Close
+                        },
+                        when {
+                            selectionMode -> "Toggle selected tab"
+                            isRecentlyClosed -> "Restore closed tab"
+                            else -> "Close tab"
+                        },
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -2478,7 +2494,6 @@ private fun ProfilesSheet(controller: BrowserController) {
                 placeholder = { Text(if (showRecentlyClosed) "Search closed tabs" else "Search tabs", fontSize = 12.sp) },
                 leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(17.dp)) },
                 textStyle = MaterialTheme.typography.bodySmall,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp)
             )
             IconButton(
                 onClick = {
@@ -2560,6 +2575,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                     isPinned = !recentlyClosedItem && tab.isPinned,
                     groupName = if (recentlyClosedItem) "Closed" else tab.groupName,
                     selectionMode = selectionMode,
+                    isRecentlyClosed = recentlyClosedItem,
                     isSelected = tab.id in selectedTabIds,
                     onToggleSelection = {
                         if (tab.id in selectedTabIds) selectedTabIds.remove(tab.id) else selectedTabIds.add(tab.id)
