@@ -428,10 +428,23 @@ tap_new_tab_from_profile_sheet() {
 
 open_profile_menu() {
   local label="$1"
-  dump_ui "/data/local/tmp/mila-$label-profile-toolbar.xml" "$OUT/$label-profile-toolbar.xml"
-  tap_node "$OUT/$label-profile-toolbar.xml" desc "Tabs"
-  sleep 1
-  dump_ui "/data/local/tmp/mila-$label-profile-menu.xml" "$OUT/$label-profile-menu.xml"
+  local toolbar_xml="$OUT/$label-profile-toolbar.xml"
+  # After a WebView popup closes, Android 16 can persist the restored opener
+  # before Compose has republished the browser toolbar's accessibility nodes.
+  # Wait for the actual Tabs control instead of tapping a one-off stale tree.
+  for attempt in $(seq 1 20); do
+    dump_ui "/data/local/tmp/mila-$label-profile-toolbar.xml" "$toolbar_xml"
+    if grep -Fq 'content-desc="Tabs"' "$toolbar_xml"; then
+      tap_node "$toolbar_xml" desc "Tabs"
+      sleep 1
+      dump_ui "/data/local/tmp/mila-$label-profile-menu.xml" "$OUT/$label-profile-menu.xml"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "The browser Tabs toolbar control did not become accessible after 20 UI snapshots ($label)."
+  cat "$toolbar_xml"
+  return 1
 }
 
 switch_profile_from_toolbar() {
