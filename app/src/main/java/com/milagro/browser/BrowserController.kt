@@ -934,7 +934,7 @@ class BrowserController(
                 node.querySelectorAll(
                   'script,style,noscript,nav,header,footer,aside,iframe,form,button,input,select,textarea,[role="navigation"],[aria-hidden="true"]'
                 ).forEach(element => element.remove());
-                return clean(node).replace(/\\n{3,}/g, '\\n\\n').trim();
+                return clean(node).replace(/\n{3,}/g, '\n\n').trim();
               };
               if (document.querySelector('input[type="password"]')) {
                 return JSON.stringify({ ok: false, title: document.title || '', text: '' });
