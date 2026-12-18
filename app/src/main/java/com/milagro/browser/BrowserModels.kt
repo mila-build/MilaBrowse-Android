@@ -802,10 +802,12 @@ internal fun parseUserScriptImportMetadata(content: String, fileName: String): U
 }
 
 internal fun orderPinnedTabsFirst(tabs: List<BrowserTab>, profileId: String): List<BrowserTab> {
+    val otherProfiles = tabs.filterNot { it.profileId == profileId }
     val owned = tabs.filter { it.profileId == profileId }
-    val ordered = owned.filter { it.isPinned } + owned.filterNot { it.isPinned }
-    val iterator = ordered.iterator()
-    return tabs.map { tab -> if (tab.profileId == profileId) iterator.next() else tab }
+    val orderedOwned = owned.filter { it.isPinned } + owned.filterNot { it.isPinned }
+    // Keep the relative order of every other profile untouched, then order only
+    // this profile's tabs with its pinned tabs at the front.
+    return otherProfiles + orderedOwned
 }
 
 internal fun filterBrowserTabs(
