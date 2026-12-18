@@ -107,7 +107,7 @@ internal fun sitePermissionDecisionForProfile(
 internal fun downloadFileNameFromDisposition(disposition: String?, fallbackName: String?): String? {
     if (disposition.isNullOrBlank()) return fallbackName?.takeIf { it.isNotBlank() }
     val encodedName = Regex(
-        """(?i)(?:^|;)\\s*filename\\*\\s*=\\s*UTF-8''([^;]+)"""
+        """(?i)(?:^|;)\s*filename\*\s*=\s*UTF-8''([^;]+)"""
     ).find(disposition)?.groupValues?.getOrNull(1)?.trim()
     if (!encodedName.isNullOrBlank()) {
         val decoded = runCatching {
@@ -115,10 +115,10 @@ internal fun downloadFileNameFromDisposition(disposition: String?, fallbackName:
         }.getOrNull()
         if (!decoded.isNullOrBlank()) return decoded
     }
-    val quotedName = Regex("""(?i)(?:^|;)\\s*filename\\s*=\\s*"([^"]*)"""")
+    val quotedName = Regex("""(?i)(?:^|;)\s*filename\s*=\s*"([^"]*)""")
         .find(disposition)?.groupValues?.getOrNull(1)?.trim()
-    val bareName = Regex("""(?i)(?:^|;)\\s*filename\\s*=\\s*([^;]+)""")
-        .find(disposition)?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\\'')
+    val bareName = Regex("""(?i)(?:^|;)\s*filename\s*=\s*([^;]+)""")
+        .find(disposition)?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\'')
     return (quotedName ?: bareName)?.takeIf { it.isNotBlank() } ?: fallbackName
 }
 
