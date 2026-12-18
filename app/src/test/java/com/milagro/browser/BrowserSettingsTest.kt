@@ -7,6 +7,13 @@ import org.junit.Test
 
 class BrowserSettingsTest {
     @Test
+    fun exitingToolsReturnsToTheOriginOnlyWhenOpenedFromProfiles() {
+        assertEquals(MilaSheet.PROFILES, toolsExitDestination(MilaSheet.PROFILE_TOOLS))
+        assertEquals(MilaSheet.NONE, toolsExitDestination(MilaSheet.BROWSER_MENU))
+        assertEquals(MilaSheet.NONE, toolsExitDestination(MilaSheet.PROFILES))
+    }
+
+    @Test
     fun tabPreviewCanvasPreservesTheActualViewportAspectRatio() {
         assertEquals(360 to 699, tabPreviewBitmapDimensions(412, 800))
         assertEquals(360 to 160, tabPreviewBitmapDimensions(1080, 480))
