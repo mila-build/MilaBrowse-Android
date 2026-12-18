@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -1504,7 +1505,7 @@ private fun ScriptsScreen(controller: BrowserController) {
                     horizontalArrangement = Arrangement.End
                 ) {
                     IconButton(onClick = { showScriptHelp = !showScriptHelp }) {
-                        Icon(Icons.Default.Info, contentDescription = "Script editor help")
+                        Icon(Icons.Default.HelpOutline, contentDescription = "Script editor help")
                     }
                 }
                 if (showScriptHelp) {
@@ -1763,7 +1764,7 @@ private fun BrowserMenuSheet(
             Text("More tools", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
             if (openedFromProfiles) {
                 IconButton(onClick = { showHelp = true }) {
-                    Icon(Icons.Default.Info, contentDescription = "More tools help")
+                    Icon(Icons.Default.HelpOutline, contentDescription = "More tools help")
                 }
             }
         }
@@ -2074,7 +2075,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                     ) {
                         Icon(
                             profileGlyph(profile.iconKey),
-                            contentDescription = "undefined profile",
+                            contentDescription = profile.name + " profile",
                             tint = Color.White,
                             modifier = Modifier.size(19.dp)
                         )
