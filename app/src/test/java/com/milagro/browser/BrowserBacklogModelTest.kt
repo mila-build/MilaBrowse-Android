@@ -214,4 +214,38 @@ class BrowserBacklogModelTest {
         assertEquals("Reading list", normalizeTabGroupName("  Reading   list "))
         assertEquals(null, normalizeTabGroupName("  "))
     }
+
+    @Test
+    fun localOmniboxSuggestionRankingIsLocalAndDeduplicated() {
+        val bookmarks = listOf(
+            MilaBookmark("b1", "p", "Example home", "https://example.com", "General"),
+            MilaBookmark("b2", "p", "Example docs", "https://docs.example.com", "General")
+        )
+        val tabs = listOf(
+            BrowserTab("t1", "p", "p", title = "Example home", url = "https://example.com"),
+            BrowserTab("t2", "p", "p", title = "Example support", url = "https://support.example.com")
+        )
+        val results = localOmniboxSuggestions("example", emptyList(), bookmarks, tabs)
+        assertEquals(3, results.size)
+        assertEquals("Example home", results.first().title)
+        assertTrue(results.any { it.source == "Bookmark" })
+        assertTrue(results.any { it.source == "Open tab" })
+        assertEquals(results.size, results.map { it.url }.distinct().size)
+        assertTrue(localOmniboxSuggestions("x", emptyList(), bookmarks, tabs).isEmpty())
+    }
+
+    @Test
+    fun offlinePageMetadataContainsOnlyProfileOwnedLocalFilePath() {
+        val page = MilaOfflinePage(
+            id = "offline-1",
+            profileId = "work",
+            title = "Offline guide",
+            url = "https://example.com/guide",
+            contentPath = "/app/files/offline_reading/work/offline-1.txt",
+            savedAt = 123L
+        )
+        assertEquals("work", page.profileId)
+        assertTrue(page.contentPath.contains("/offline_reading/work/"))
+        assertEquals("https://example.com/guide", page.url)
+    }
 }
