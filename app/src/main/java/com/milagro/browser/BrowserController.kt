@@ -2618,13 +2618,13 @@ class BrowserController(
         toastText = "Saved"
     }
 
-    fun importScript(content: String, fileName: String) {
+    fun importScript(content: String, fileName: String, mimeType: String? = null) {
         if (content.length > 512_000) {
             toastText = "Script files must be 512 KB or smaller"
             return
         }
-        if (!isSupportedUserScriptFileName(fileName)) {
-            toastText = "Choose a JavaScript text file (.js, .mjs, .cjs, .javascript or .txt)"
+        if (!isSupportedUserScriptFileName(fileName) && !isTextMimeType(mimeType)) {
+            toastText = "Choose a text or JavaScript source file"
             return
         }
         val metadata = parseUserScriptImportMetadata(content, fileName)
