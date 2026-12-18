@@ -27,8 +27,8 @@ android {
         applicationId = "com.milagro.browser"
         minSdk = 26
         targetSdk = 37
-        versionCode = 52
-        versionName = "0.50.0"
+        versionCode = 53
+        versionName = "0.51.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -53,7 +53,12 @@ android {
 
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             if (releaseSigningConfigured) {
                 signingConfig = signingConfigs.getByName("release")
             }
