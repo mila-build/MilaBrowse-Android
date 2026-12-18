@@ -83,12 +83,14 @@ jobs:
           RELEASE_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           test -s "$RELEASE_APK"
           RELEASE_SIZE_BYTES="$(stat -c '%s' "$RELEASE_APK")"
+          RELEASE_SIZE_MIB="$(awk -v bytes="$RELEASE_SIZE_BYTES" 'BEGIN { printf "%.2f", bytes / 1048576 }')"
           if (( RELEASE_SIZE_BYTES >= 15000000 )); then
             echo "Release APK exceeds the 15,000,000-byte limit: $RELEASE_SIZE_BYTES bytes"
             exit 1
           fi
           unzip -t "$RELEASE_APK" > rebuild-output/release-apk-zip-test.txt
           printf '%s bytes\n' "$RELEASE_SIZE_BYTES" > rebuild-output/release-apk-size-bytes.txt
+          printf '%s MiB\n' "$RELEASE_SIZE_MIB" > rebuild-output/release-apk-size-mib.txt
           unzip -l "$RELEASE_APK" | awk 'NR > 3 && $1 ~ /^[0-9]+$/ { print $1 "\t" $4 }' | sort -nr | head -n 30 > rebuild-output/release-apk-largest-entries.txt
           sha256sum "$RELEASE_APK" > rebuild-output/release-apk-sha256.txt
           {
@@ -101,7 +103,8 @@ jobs:
             echo "- Version: 0.51.0 (versionCode 53)"
             echo "- Debug APK bytes: $(stat -c '%s' "$APK")"
             echo "- Unsigned release APK bytes: $RELEASE_SIZE_BYTES"
-            echo "- Release APK size limit: 15,000,000 bytes"
+            echo "- Unsigned release APK MiB: $RELEASE_SIZE_MIB"
+            echo "- Release APK size limit: strictly below 15,000,000 bytes"
             cat rebuild-output/APK_SHA256.txt
             cat rebuild-output/release-apk-sha256.txt
           } > rebuild-output/BUILD_REPORT.md
