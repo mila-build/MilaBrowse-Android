@@ -726,6 +726,10 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
     val compactToolbar = controller.activeToolbarDensity == "Compact"
     val splitFloating = controller.toolbarPosition == "Split floating"
     val toolbarHeight = if (compactToolbar) 48.dp else 56.dp
+    val selectedGradient = milaGradients[controller.activeToolbarGradientIndex]
+    val toolbarBorderBrush = Brush.horizontalGradient(
+        listOf(Color(selectedGradient.startColor.toInt()), Color(selectedGradient.endColor.toInt()))
+    )
     val engineOptions = listOf("Google", "Bing", "DuckDuckGo", "Brave")
 
     Row(
@@ -739,7 +743,7 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
                 shape = RoundedCornerShape(17.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
                 shadowElevation = 6.dp,
-                border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
+                border = androidx.compose.foundation.BorderStroke(1.dp, toolbarBorderBrush)
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     IconButton(onClick = controller::goBack, enabled = tab.canGoBack, modifier = Modifier.size(42.dp)) {
@@ -756,7 +760,7 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
             shape = RoundedCornerShape(if (splitFloating) 26.dp else 28.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
             shadowElevation = if (splitFloating) 6.dp else 2.dp,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
+            border = androidx.compose.foundation.BorderStroke(1.dp, toolbarBorderBrush)
         ) {
             Column {
                 Row(
