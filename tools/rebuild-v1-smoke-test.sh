@@ -402,6 +402,14 @@ tap_node() {
   adb shell input tap "$x" "$y"
 }
 
+long_press_node() {
+  local xml="$1" mode="$2" value="$3"
+  local center
+  center="$(find_center "$xml" "$mode" "$value")"
+  read -r x y <<< "$center"
+  adb shell input swipe "$x" "$y" "$x" "$y" 1100
+}
+
 # Ensure a tool card is fully above Android's bottom navigation/gesture area
 # before tapping. The More sheet can initially expose its final grid row only
 # partially on tall devices, where its accessibility bounds extend under nav.
@@ -2344,18 +2352,30 @@ start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.ac
 wait_for_saved_url "recently-closed-history.html" "recent-closed-base-page"
 wait_for_ui_text "RECENT_CLOSED_BASE_MARKER" "recent-closed-base-marker"
 dump_ui "/data/local/tmp/mila-recent-closed-base.xml" "$OUT/recent-closed-base.xml"
+long_press_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
+wait_for_ui_text "Open item" "context-popup"
+dump_ui "/data/local/tmp/mila-context-popup.xml" "$OUT/context-popup.xml"
+for action in "Open item" "Link" "New tab" "Background" "Private" "Copy link" "Download"; do
+  grep -Fq "text=\"$action\"" "$OUT/context-popup.xml" || {
+    echo "Anchored Link context popup is missing $action."
+    exit 1
+  }
+done
+press_system_back
+wait_for_ui_text "RECENT_CLOSED_BASE_MARKER" "context-popup-dismissed"
 tap_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
 wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "recent-closed-follow-up"
-tap_node "$OUT/title-toolbar.xml" desc "Tabs"
+dump_ui "/data/local/tmp/mila-recent-closed-toolbar.xml" "$OUT/recent-closed-toolbar.xml"
+tap_node "$OUT/recent-closed-toolbar.xml" desc "Tabs"
 wait_for_ui_text "Profiles" "recent-closed-tabs-sheet"
 dump_ui "/data/local/tmp/mila-recent-closed-tabs.xml" "$OUT/recent-closed-tabs.xml"
 tap_node "$OUT/recent-closed-tabs.xml" desc "Close tab"
 wait_for_ui_text "Closed" "recently-closed-filter"
 dump_ui "/data/local/tmp/mila-recently-closed-filter.xml" "$OUT/recently-closed-filter.xml"
 tap_node "$OUT/recently-closed-filter.xml" text "Closed"
-wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "recently-closed-item"
+wait_for_ui_text "Mila History Delete Fixture" "recently-closed-item"
 dump_ui "/data/local/tmp/mila-recently-closed-item.xml" "$OUT/recently-closed-item.xml"
-tap_node "$OUT/recently-closed-item.xml" text "MILA_HISTORY_DELETE_FIXTURE"
+tap_node "$OUT/recently-closed-item.xml" text "Mila History Delete Fixture"
 wait_for_ui_text "Address bar" "recently-closed-restored-browser"
 wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "recently-closed-restored-page"
 open_more_menu "recently-closed-back-menu"
