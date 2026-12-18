@@ -35,6 +35,7 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.View
+import android.view.ViewGroup
 import androidx.core.view.ViewCompat
 import androidx.core.content.FileProvider
 import android.util.Log
@@ -199,6 +200,13 @@ class BrowserController(
     var profileDraftIconKey by mutableStateOf("person")
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var fileChooserTabId: String? = null
+    private var fullscreenVideoView: View? = null
+    private var fullscreenVideoCallback: WebChromeClient.CustomViewCallback? = null
+    private var fullscreenVideoTabId: String? = null
+    private var originalDecorSystemUiVisibility = 0
+    private var hadFullscreenWindowFlag = false
+    var isFullscreenVideo by mutableStateOf(false)
+        private set
     private var pendingCameraCaptureUri: Uri? = null
     private var pendingCameraCaptureFile: File? = null
     private var pendingPermissionRequest: PermissionRequest? = null
@@ -249,6 +257,7 @@ class BrowserController(
             isScriptEditorOpen ||
             privateMode ||
             popupOpenerTabIds.containsKey(activeTabId) ||
+            isFullscreenVideo ||
             activeTab?.canGoBack == true
 
     val currentWebView: WebView?
@@ -1220,7 +1229,75 @@ class BrowserController(
         return true
     }
 
+    private fun showFullscreenVideo(
+        tabId: String,
+        customView: View,
+        callback: WebChromeClient.CustomViewCallback
+    ) {
+        if (fullscreenVideoView != null) {
+            runCatching { callback.onCustomViewHidden() }
+            return
+        }
+        val decor = activity.window.decorView
+        val root = decor as? ViewGroup
+        if (root == null) {
+            runCatching { callback.onCustomViewHidden() }
+            return
+        }
+        fullscreenVideoView = customView
+        fullscreenVideoCallback = callback
+        fullscreenVideoTabId = tabId
+        originalDecorSystemUiVisibility = decor.systemUiVisibility
+        hadFullscreenWindowFlag =
+            (activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0
+        activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        @Suppress("DEPRECATION")
+        run {
+            decor.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+        }
+        (customView.parent as? ViewGroup)?.removeView(customView)
+        customView.setBackgroundColor(android.graphics.Color.BLACK)
+        root.addView(
+            customView,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        customView.requestFocus()
+        isFullscreenVideo = true
+    }
+
+    fun hideFullscreenVideo() {
+        val view = fullscreenVideoView ?: return
+        fullscreenVideoView = null
+        fullscreenVideoTabId = null
+        val callback = fullscreenVideoCallback
+        fullscreenVideoCallback = null
+        (view.parent as? ViewGroup)?.removeView(view)
+        val decor = activity.window.decorView
+        @Suppress("DEPRECATION")
+        run { decor.systemUiVisibility = originalDecorSystemUiVisibility }
+        if (hadFullscreenWindowFlag) {
+            activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        } else {
+            activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
+        isFullscreenVideo = false
+        runCatching { callback?.onCustomViewHidden() }
+    }
+
     fun handleBack(): Boolean {
+        if (isFullscreenVideo) {
+            hideFullscreenVideo()
+            return true
+        }
         when (sheet) {
             MilaSheet.PAGE_CONTEXT_MENU -> { dismissPageContextMenu(); return true }
             MilaSheet.SITE_PERMISSION -> { denySitePermission(); return true }
@@ -1834,6 +1911,14 @@ class BrowserController(
                 }
             }
 
+            override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
+                showFullscreenVideo(tabId, view, callback)
+            }
+
+            override fun onHideCustomView() {
+                if (fullscreenVideoTabId == tabId) hideFullscreenVideo()
+            }
+
             override fun onShowFileChooser(
                 webView: WebView,
                 filePathCallback: ValueCallback<Array<Uri>>,
@@ -1946,6 +2031,7 @@ class BrowserController(
     }
 
     fun destroyWebView(tabId: String, capturePreview: Boolean) {
+        if (fullscreenVideoTabId == tabId) hideFullscreenVideo()
         popupOpenerTabIds.remove(tabId)
         popupOpenerTabIds.entries.removeAll { it.value == tabId }
         cancelPendingCallbacksForTab(tabId)
@@ -3756,6 +3842,7 @@ class BrowserController(
     fun dispose() {
         activityResumed = false
         activityHasWindowFocus = false
+        hideFullscreenVideo()
         previewCaptureJobs.values.toList().forEach { it.cancel() }
         previewCaptureJobs.clear()
         previewCaptureVersions.clear()
