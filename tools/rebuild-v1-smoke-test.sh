@@ -422,6 +422,24 @@ tap_node() {
   adb shell input tap "$x" "$y"
 }
 
+# ScreenHeader descriptions stay behind their compact question-mark icon.
+# Open that help surface instead of expecting explanatory copy in the collapsed UI.
+assert_screen_header_help() {
+  local screen_xml="$1" label="$2" title="$3" expected="$4"
+  local help_xml="$OUT/$label-header-help.xml"
+  tap_node "$screen_xml" desc "$title help"
+  sleep 0.4
+  dump_ui "/data/local/tmp/mila-$label-header-help.xml" "$help_xml"
+  grep -Fq "$expected" "$help_xml" || {
+    echo "$title help did not contain the expected description: $expected"
+    cat "$help_xml"
+    return 1
+  }
+  tap_node "$help_xml" text "OK"
+  sleep 0.75
+  dump_ui "/data/local/tmp/mila-$label-header-restored.xml" "$screen_xml"
+}
+
 # Scope text is intentionally behind the compact question-mark help control.
 # Open it before asserting profile/session ownership; do not expect hidden text
 # to be present in the collapsed screen hierarchy.
@@ -2428,8 +2446,9 @@ sleep 2
 open_more_menu "history-management"
 ensure_menu_item_reachable "$OUT/history-management-more.xml" "History" "/sdcard/mila-history-management-menu-scroll.xml"
 tap_node "$OUT/history-management-more.xml" desc "History"
-wait_for_ui_text "Recent pages from this profile" "history-management-screen"
+wait_for_ui_text "History" "history-management-screen"
 dump_ui "/data/local/tmp/mila-history-management.xml" "$OUT/history-management.xml"
+assert_screen_header_help "$OUT/history-management.xml" "history-management" "History" "Recent pages from this profile"
 if ! grep -Fq 'history-delete-fixture.html' "$OUT/history-management.xml"; then
   echo "History did not record the unique deletion fixture page."
   exit 1
