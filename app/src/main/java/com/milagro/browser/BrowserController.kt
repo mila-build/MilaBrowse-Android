@@ -10,6 +10,8 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
@@ -158,6 +160,7 @@ class BrowserController(
         private set
     var findText by mutableStateOf("")
     var pageContextMenu by mutableStateOf<MilaPageContextMenu?>(null)
+    var readerDocument by mutableStateOf<MilaReaderDocument?>(null)
     var scriptEditorId by mutableStateOf<String?>(null)
     var isScriptEditorOpen by mutableStateOf(false)
     var pendingCloseTabId by mutableStateOf<String?>(null)
@@ -464,6 +467,85 @@ class BrowserController(
     fun navigateToScreen(target: MilaScreen) {
         screen = target
         if (target == MilaScreen.DOWNLOADS && !privateMode) refreshDownloadsFromSystem()
+    }
+
+    fun shareCurrentPage() {
+        val tab = activeTab ?: return
+        val shareText = listOfNotNull(
+            tab.title.takeIf { it.isNotBlank() },
+            tab.url.takeIf { it.startsWith("http") }
+        ).joinToString("\n")
+        if (shareText.isBlank()) {
+            toastText = "This page cannot be shared yet"
+            return
+        }
+        runCatching {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, tab.title)
+                putExtra(Intent.EXTRA_TEXT, shareText)
+            }
+            activity.startActivity(Intent.createChooser(send, "Share page"))
+        }.onFailure { toastText = "Couldn't open Android sharing" }
+    }
+
+    fun saveCurrentPageAsPdf() {
+        val tab = activeTab ?: return
+        val view = webViews[tab.id]
+        if (view == null) {
+            toastText = "Open the page before saving it as PDF"
+            return
+        }
+        runCatching {
+            val printManager = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
+            val title = tab.title.ifBlank { "Mila Browse page" }.take(80)
+            val adapter = view.createPrintDocumentAdapter(title)
+            val attributes = PrintAttributes.Builder()
+                .setMediaSize(PrintAttributes.MediaSize.NA_LETTER)
+                .setResolution(PrintAttributes.Resolution("mila_pdf", "Mila Browse PDF", 300, 300))
+                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                .build()
+            printManager.print(title, adapter, attributes)
+        }.onFailure { toastText = "Android couldn't start PDF printing" }
+    }
+
+    fun openReaderMode() {
+        val tab = activeTab ?: return
+        val view = webViews[tab.id]
+        if (view == null) {
+            toastText = "Open the page before using Reader Mode"
+            return
+        }
+        val extraction = """
+            (function() {
+              const clean = node => node ? (node.innerText || node.textContent || '') : '';
+              const article = document.querySelector('article,[role="main"],main');
+              const candidate = article && clean(article).trim().length > 400
+                ? article : (document.body || document.documentElement);
+              return JSON.stringify({
+                title: document.title || '',
+                text: clean(candidate).replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 200000)
+              });
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(extraction) { encoded ->
+            if (tabs.none { it.id == tab.id } || webViews[tab.id] !== view) return@evaluateJavascript
+            runCatching {
+                val jsonText = org.json.JSONTokener(encoded ?: "null").nextValue() as? String
+                    ?: throw IllegalStateException("No reader text returned")
+                val json = JSONObject(jsonText)
+                val text = json.optString("text").trim()
+                if (text.isBlank()) throw IllegalStateException("No readable page text found")
+                readerDocument = MilaReaderDocument(
+                    title = json.optString("title").takeIf { it.isNotBlank() } ?: tab.title,
+                    url = tab.url,
+                    text = text
+                )
+                screen = MilaScreen.READER
+            }.onFailure {
+                toastText = "This page has no readable text"
+            }
+        }
     }
 
     fun openSiteInformation() {
