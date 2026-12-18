@@ -1274,6 +1274,18 @@ class BrowserController(
         isFullscreenVideo = true
     }
 
+    fun enterPictureInPictureIfPlaying() {
+        if (!isFullscreenVideo || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
+        runCatching {
+            val params = android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(android.util.Rational(16, 9))
+                .build()
+            activity.enterPictureInPictureMode(params)
+        }.onFailure {
+            toastText = "Picture-in-picture is unavailable on this device"
+        }
+    }
+
     fun hideFullscreenVideo() {
         val view = fullscreenVideoView ?: return
         fullscreenVideoView = null
