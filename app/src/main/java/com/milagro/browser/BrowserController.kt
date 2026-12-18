@@ -105,6 +105,8 @@ class BrowserController(
     }
     private val webViews = LinkedHashMap<String, WebView>()
     private val receivedPageFavicons = mutableMapOf<String, Bitmap>()
+    var pageFaviconRevision by mutableIntStateOf(0)
+        private set
     private val originalUserAgents = mutableMapOf<String, String>()
     // Retain the exact opener relationship for each WebView-created popup.
     private val popupOpenerTabIds = mutableMapOf<String, String>()
@@ -166,6 +168,10 @@ class BrowserController(
     var paletteIndex by mutableStateOf(0)
     var toolbarDensity by mutableStateOf("Compact")
     var tabPreviewSize by mutableStateOf("Compact")
+    var toolbarPosition by mutableStateOf("Top")
+    var addressDisplayMode by mutableStateOf("Domain")
+    var pageCacheEnabled by mutableStateOf(true)
+    var swipeToRefreshEnabled by mutableStateOf(true)
     var toolbarGradientIndex by mutableStateOf(0)
     var toolbarShowBack by mutableStateOf(true)
     var toolbarShowPageIcon by mutableStateOf(true)
@@ -268,6 +274,9 @@ class BrowserController(
 
     val currentWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
+
+    fun pageFaviconForTab(tabId: String): Bitmap? =
+        receivedPageFavicons[tabId]?.takeUnless { it.isRecycled }
 
     init {
         profileIsolationAvailable = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
@@ -1148,6 +1157,15 @@ class BrowserController(
 
     fun selectTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        // Save the visible viewport before changing selection. Background WebViews
+        // stay attached and alive; the thumbnail is a lightweight last-screen snapshot.
+        if (tabId != activeTabId && showTabPreviews && !privateMode) {
+            val previousTab = tabs.firstOrNull { it.id == activeTabId }
+            val previousView = webViews[activeTabId]
+            if (previousTab != null && previousView != null) {
+                capturePreview(previousView, previousTab)
+            }
+        }
         // Chromium can change the address without a full navigation callback
         // (for example history.replaceState(), hash routes and SPA routing).
         // Capture the live URL/title for the toolbar, but never reload the document.
@@ -2111,6 +2129,11 @@ class BrowserController(
             allowContentAccess = true
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             safeBrowsingEnabled = this@BrowserController.safeBrowsingEnabled
+            cacheMode = if (this@BrowserController.pageCacheEnabled) {
+                android.webkit.WebSettings.LOAD_DEFAULT
+            } else {
+                android.webkit.WebSettings.LOAD_NO_CACHE
+            }
         }
 
         // CookieManager.getInstance() addresses only WebView's default profile.
@@ -2281,6 +2304,7 @@ class BrowserController(
                 receivedPageFavicons.put(tabId, copy)?.let { previous ->
                     if (!previous.isRecycled) previous.recycle()
                 }
+                pageFaviconRevision++
             }
             override fun onPermissionRequest(request: PermissionRequest) {
                 handleWebPermissionRequest(tabId, request)
@@ -2395,13 +2419,34 @@ class BrowserController(
         }
         var lastLongPressX = 0f
         var lastLongPressY = 0f
+        var refreshStartY = 0f
+        var trackingRefreshGesture = false
+        val refreshThresholdPx = 68f * activity.resources.displayMetrics.density
         view.setOnTouchListener { _, event ->
-            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN ||
-                event.actionMasked == android.view.MotionEvent.ACTION_MOVE
-            ) {
-                lastLongPressX = event.x
-                lastLongPressY = event.y
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    lastLongPressX = event.x
+                    lastLongPressY = event.y
+                    refreshStartY = event.y
+                    trackingRefreshGesture = swipeToRefreshEnabled && !view.canScrollVertically(-1)
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    lastLongPressX = event.x
+                    lastLongPressY = event.y
+                    if (
+                        trackingRefreshGesture &&
+                        swipeToRefreshEnabled &&
+                        !view.canScrollVertically(-1) &&
+                        event.y - refreshStartY >= refreshThresholdPx
+                    ) {
+                        trackingRefreshGesture = false
+                        view.reload()
+                    }
+                }
+                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_CANCEL -> trackingRefreshGesture = false
             }
+            // Do not consume touch events: Chromium continues to own normal page scrolling.
             false
         }
         view.setOnLongClickListener {
@@ -2499,7 +2544,10 @@ class BrowserController(
         cancelPendingCallbacksForTab(tabId)
         pendingWebViewLoads.remove(tabId)
         val view = webViews.remove(tabId) ?: return
-        receivedPageFavicons.remove(tabId)?.let { if (!it.isRecycled) it.recycle() }
+        receivedPageFavicons.remove(tabId)?.let {
+            if (!it.isRecycled) it.recycle()
+            pageFaviconRevision++
+        }
         originalUserAgents.remove(tabId)
         restoredWebViewTabIds.remove(tabId)
         pendingRestoredWebViewStates.remove(tabId)
@@ -4141,6 +4189,12 @@ class BrowserController(
         paletteIndex = prefs.getInt("paletteIndex", 0).coerceIn(0, milaPalettes.lastIndex)
         toolbarDensity = prefs.getString("toolbarDensity", "Compact") ?: "Compact"
         tabPreviewSize = prefs.getString("tabPreviewSize", "Compact") ?: "Compact"
+        toolbarPosition = prefs.getString("toolbarPosition", "Top")
+            ?.takeIf { it in setOf("Top", "Bottom", "Split floating") } ?: "Top"
+        addressDisplayMode = prefs.getString("addressDisplayMode", "Domain")
+            ?.takeIf { it in setOf("Page title", "Domain", "Subdomain") } ?: "Domain"
+        pageCacheEnabled = prefs.getBoolean("pageCacheEnabled", true)
+        swipeToRefreshEnabled = prefs.getBoolean("swipeToRefreshEnabled", true)
         toolbarGradientIndex = prefs.getInt("toolbarGradientIndex", 0).coerceIn(0, milaGradients.lastIndex)
         toolbarShowBack = prefs.getBoolean("toolbarShowBack", true)
         toolbarShowPageIcon = prefs.getBoolean("toolbarShowPageIcon", true)
@@ -4382,7 +4436,31 @@ class BrowserController(
         }
         persistSetting("paletteIndex", paletteIndex)
     }
-    fun updateSearchEngine(value: String) { searchEngine = value; persistSetting("searchEngine", value) }
+    fun updateSearchEngine(value: String) {
+        val normalized = value.takeIf { it in setOf("Google", "Bing", "DuckDuckGo", "Brave") } ?: "Google"
+        searchEngine = normalized
+        persistSetting("searchEngine", normalized)
+    }
+    fun updateToolbarPosition(value: String) {
+        val normalized = value.takeIf { it in setOf("Top", "Bottom", "Split floating") } ?: "Top"
+        toolbarPosition = normalized
+        persistSetting("toolbarPosition", normalized)
+    }
+    fun updateAddressDisplayMode(value: String) {
+        val normalized = value.takeIf { it in setOf("Page title", "Domain", "Subdomain") } ?: "Domain"
+        addressDisplayMode = normalized
+        persistSetting("addressDisplayMode", normalized)
+    }
+    fun updatePageCacheEnabled(value: Boolean) {
+        pageCacheEnabled = value
+        val mode = if (value) android.webkit.WebSettings.LOAD_DEFAULT else android.webkit.WebSettings.LOAD_NO_CACHE
+        webViews.values.forEach { webView -> runCatching { webView.settings.cacheMode = mode } }
+        persistSetting("pageCacheEnabled", value)
+    }
+    fun updateSwipeToRefreshEnabled(value: Boolean) {
+        swipeToRefreshEnabled = value
+        persistSetting("swipeToRefreshEnabled", value)
+    }
     fun updateToolbarDensity(value: String) {
         val normalized = value.takeIf { it in setOf("Compact", "Comfortable") } ?: "Compact"
         toolbarDensity = normalized
@@ -4422,17 +4500,23 @@ class BrowserController(
 
     fun restoreToolbarDefaults() {
         toolbarDensity = "Compact"
+        toolbarPosition = "Top"
+        addressDisplayMode = "Domain"
         toolbarGradientIndex = 0
         toolbarShowBack = true
         toolbarShowPageIcon = true
-        toolbarShowReload = true
+        toolbarShowReload = false
+        persistSetting("toolbarPosition", toolbarPosition)
+        persistSetting("addressDisplayMode", addressDisplayMode)
+        updatePageCacheEnabled(true)
+        updateSwipeToRefreshEnabled(true)
         updateActiveToolbarProfile {
             it.copy(
                 toolbarDensity = "Compact",
                 toolbarGradientIndex = 0,
                 toolbarShowBack = true,
                 toolbarShowPageIcon = true,
-                toolbarShowReload = true
+                toolbarShowReload = false
             )
         }
     }
