@@ -1686,7 +1686,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   shared_tab_size_saved=false
   for attempt in $(seq 1 15); do
     preferences_state="$(read_browser_prefs || true)"
-    printf '%s\\n' "$preferences_state" > "$OUT/shared-tab-card-preferences.xml"
+    printf '%s\n' "$preferences_state" > "$OUT/shared-tab-card-preferences.xml"
     if python3 - "$OUT/shared-tab-card-preferences.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
@@ -1712,7 +1712,7 @@ PY
   switch_profile_from_toolbar "live-profile-personal-return" "Personal"
   wait_for_ui_text "$live_tab_state" "personal-live-tab-restored-again"
   preferences_state="$(read_browser_prefs || true)"
-  printf '%s\\n' "$preferences_state" > "$OUT/shared-tab-card-profile-check.xml"
+  printf '%s\n' "$preferences_state" > "$OUT/shared-tab-card-profile-check.xml"
   python3 - "$OUT/shared-tab-card-profile-check.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
