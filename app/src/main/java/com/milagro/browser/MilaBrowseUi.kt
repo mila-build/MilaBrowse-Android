@@ -3348,23 +3348,30 @@ private fun SettingChoice(
     title: String,
     current: String,
     options: List<String>,
+    helpText: String? = null,
     onSelect: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var showHelp by rememberSaveable(title) { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(15.dp))
                 .background(MaterialTheme.colorScheme.surface)
-                .clickable { expanded = true }
-                .padding(horizontal = 14.dp, vertical = 13.dp),
+                .padding(horizontal = 14.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(title, Modifier.weight(1f).clickable { expanded = true }, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Text(current, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
-            Spacer(Modifier.width(4.dp))
-            Icon(Icons.Default.ExpandMore, null, tint = MaterialTheme.colorScheme.primary)
+            IconButton(onClick = { expanded = true }) {
+                Icon(Icons.Default.ExpandMore, contentDescription = "$title options", tint = MaterialTheme.colorScheme.primary)
+            }
+            if (!helpText.isNullOrBlank()) {
+                IconButton(onClick = { showHelp = true }) {
+                    Icon(Icons.Default.HelpOutline, contentDescription = "$title help", modifier = Modifier.size(18.dp))
+                }
+            }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
@@ -3384,8 +3391,15 @@ private fun SettingChoice(
             }
         }
     }
+    if (showHelp && !helpText.isNullOrBlank()) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text(title) },
+            text = { Text(helpText) },
+            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
+        )
+    }
 }
-
 @Composable
 private fun SettingAction(title: String, subtitle: String?, icon: ImageVector, onClick: () -> Unit) {
     Row(
