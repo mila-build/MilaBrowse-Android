@@ -150,7 +150,6 @@ class BrowserBacklogModelTest {
         )
         assertEquals("file.bin", downloadFileNameFromDisposition(null, "file.bin"))
     }
-}
 
     @Test
     fun desktopSiteUserAgentRemovesMobileIdentityAndRetainsChromeVersion() {
@@ -187,7 +186,8 @@ class BrowserBacklogModelTest {
         assertEquals("Reading", imported.single().folder)
         assertEquals("Example & News", imported.single().title)
         assertEquals("https://example.com/?a=1&b=2", imported.single().url)
-    
+    }
+
     @Test
     fun pinnedTabsSortFirstWithoutReorderingOtherProfiles() {
         val tabs = listOf(
