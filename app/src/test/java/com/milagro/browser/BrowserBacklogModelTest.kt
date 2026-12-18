@@ -235,12 +235,12 @@ class BrowserBacklogModelTest {
         val html = """
             <!DOCTYPE NETSCAPE-Bookmark-file-1>
             <DL><p>
-              <DT><H3>Work &amp; Admin</H3>
+              <dt><h3>Work &amp; Admin</h3>
               <DL><p>
                 <DT><A HREF="https://example.com/work">Work Home</A>
                 <DT><H3>Reports</H3>
                 <DL><p>
-                  <DT><A HREF="https://example.com/report">Monthly Report</A>
+                  <DT><A HREF="https://example.com/report">Monthly Report</a>
                 </DL><p>
               </DL><p>
             </DL><p>
