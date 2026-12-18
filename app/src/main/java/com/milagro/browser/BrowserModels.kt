@@ -141,6 +141,27 @@ data class BrowserTab(
     val isPopup: Boolean = false
 )
 
+/**
+ * Restore the last selected tab for a profile. The per-profile map is newer
+ * than the legacy global activeTabId preference and must win when they differ.
+ */
+internal fun restoreActiveTabForProfile(
+    tabs: List<BrowserTab>,
+    profileId: String,
+    profileActiveTabId: String?,
+    legacyActiveTabId: String?
+): BrowserTab? {
+    fun findTab(id: String?): BrowserTab? =
+        id?.takeIf { it.isNotBlank() }?.let { candidate ->
+            tabs.firstOrNull { it.id == candidate && it.profileId == profileId && !it.isPrivate }
+        }
+
+    return findTab(profileActiveTabId)
+        ?: findTab(legacyActiveTabId)
+        ?: tabs.firstOrNull { it.profileId == profileId && !it.isPrivate }
+}
+
+
 data class MilaBookmark(
     val id: String,
     val profileId: String,
