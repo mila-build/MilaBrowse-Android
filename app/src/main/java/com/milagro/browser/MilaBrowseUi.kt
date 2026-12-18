@@ -911,7 +911,7 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
                         }
                     }
                     IconButton(onClick = controller::openBrowserMenu, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Browser menu",
+                        Icon(Icons.Default.MoreVert, contentDescription = "More tools",
                             tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                     }
                 }
