@@ -182,7 +182,9 @@ data class BrowserTab(
     val isPopup: Boolean = false,
     val isPinned: Boolean = false,
     val groupName: String? = null,
-    val desktopSite: Boolean = false
+    val desktopSite: Boolean = false,
+    /** Private app-file snapshot of WebView back/forward history for recently closed tabs. */
+    val webViewStatePath: String? = null
 )
 
 /**
