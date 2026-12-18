@@ -289,9 +289,9 @@ internal fun exportBookmarkHtml(items: List<MilaBookmark>): String = buildString
 
 internal fun parseBookmarkHtml(content: String, profileId: String): List<MilaBookmark> {
     if (content.length > 2_000_000) return emptyList()
-    val href = Regex("""(?is)\\bhref\\s*=\\s*["']([^"']+)["']""")
-    val milaFolder = Regex("""(?is)data-mila-folder\\s*=\\s*["']([^"']*)["']""")
-    val tokens = Regex("""(?is)</?DL\\b[^>]*>|<H3\\b[^>]*>.*?</H3>|<A\\b[^>]*>.*?</A>""")
+    val href = Regex("""(?is)\bhref\s*=\s*["']([^"']+)["']""")
+    val milaFolder = Regex("""(?is)data-mila-folder\s*=\s*["']([^"']*)["']""")
+    val tokens = Regex("""(?is)</?DL\b[^>]*>|<H3\b[^>]*>.*?</H3>|<A\b[^>]*>.*?</A>""")
 
     fun decode(value: String): String = value
         .replace("&amp;", "&", ignoreCase = true)
