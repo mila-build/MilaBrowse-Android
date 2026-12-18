@@ -824,8 +824,10 @@ private fun AddressToolbar(
                                     false
                                 }
                                 view.setOnFocusChangeListener { _, hasFocus ->
+                                    // Losing EditText focus is not an exit signal: tapping a
+                                    // search-engine menu or Android IME can move focus briefly.
+                                    // Page taps and BackHandler explicitly leave address editing.
                                     if (hasFocus && !editingAddress) onEditingAddressChange(true)
-                                    if (!hasFocus && editingAddress && !engineMenuExpanded) finishAddressEditing()
                                 }
                                 view.setOnEditorActionListener { _, _, _ -> submitAddress(); true }
                                 if (!editingAddress && !view.hasFocus() && view.text.toString() != displayText) {
