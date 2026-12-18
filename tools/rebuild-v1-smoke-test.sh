@@ -1346,7 +1346,7 @@ if [[ "$restore_state_logged" != true ]]; then
   exit 1
 fi
 open_more_menu "activity-restored-history-back"
-tap_node "$OUT/activity-restored-history-back-more.xml" desc "Back"
+tap_node "$OUT/activity-restored-history-back-more.xml" text "Back"
 wait_for_saved_url "spa-route-from-replacestate" "activity-restored-history-back-url"
 wait_for_ui_text "Mila Browser Render Check" "activity-restored-history-back-page"
 adb shell settings put system user_rotation 0
