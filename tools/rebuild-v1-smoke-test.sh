@@ -422,6 +422,51 @@ tap_node() {
   adb shell input tap "$x" "$y"
 }
 
+# Scope text is intentionally behind the compact question-mark help control.
+# Open it before asserting profile/session ownership; do not expect hidden text
+# to be present in the collapsed screen hierarchy.
+assert_download_scope_help() {
+  local screen_xml="$1" label="$2" expected="$3"
+  local help_xml="$OUT/$label-scope-help.xml"
+  tap_node "$screen_xml" desc "Downloads help"
+  sleep 0.4
+  dump_ui "/data/local/tmp/mila-$label-scope-help.xml" "$help_xml"
+  grep -Fq "$expected" "$help_xml" || {
+    echo "Downloads help did not identify the expected scope: $expected"
+    cat "$help_xml"
+    return 1
+  }
+  tap_node "$help_xml" text "OK"
+}
+
+# Wait for Compose's focused editor and the Android IME transition before
+# sending the first character. API 36 can otherwise drop that initial key.
+wait_for_focused_edit_text_ready() {
+  local label="$1" xml="$OUT/focused-$label.xml" attempt
+  for attempt in $(seq 1 12); do
+    dump_ui "/data/local/tmp/mila-focused-$label.xml" "$xml"
+    if python3 - "$xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+focused = [
+    node for node in root.iter("node")
+    if node.attrib.get("class") == "android.widget.EditText"
+    and node.attrib.get("focused") == "true"
+]
+raise SystemExit(0 if len(focused) == 1 else 1)
+PY
+    then
+      echo "$label editor focus confirmed; allowing the Android keyboard to settle."
+      sleep 1
+      return 0
+    fi
+    sleep 0.35
+  done
+  echo "Timed out waiting for the focused $label editor before typing."
+  cat "$xml"
+  return 1
+}
+
 # Compose and WebView accessibility can put the label on a non-clickable
 # child while the bounds/click action live on an ancestor container. Find the
 # nearest enabled clickable ancestor so tests activate the real action.
@@ -1900,6 +1945,7 @@ dump_ui "/data/local/tmp/mila-script-editor-pattern.xml" "$OUT/script-editor-pat
 center="$(find_center "$OUT/script-editor-pattern.xml" text "JavaScript")"
 read -r jx jy <<< "$center"
 adb shell input tap "$jx" "$jy"
+wait_for_focused_edit_text_ready "userscript-code"
 type_text_in_chunks 'document.body.innerHTML=12345'
 wait_for_focused_edit_text_exact 'document.body.innerHTML=12345' "userscript-code-entered"
 press_system_back
@@ -2107,10 +2153,7 @@ grep -q 'mila-download-test.txt' "$OUT/downloads-personal.xml" || {
   echo "The downloaded file is missing from the Personal Downloads screen."
   exit 1
 }
-grep -Fq 'This profile: Personal' "$OUT/downloads-personal.xml" || {
-  echo "Downloads screen does not identify the owning Personal profile."
-  exit 1
-}
+assert_download_scope_help "$OUT/downloads-personal.xml" "downloads-personal" "This profile: Personal"
 tap_node "$OUT/downloads-personal.xml" desc "Back"
 sleep 1
 dump_ui /sdcard/mila-browser-after-download.xml "$OUT/browser-after-download.xml"
@@ -2144,10 +2187,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
     echo "QAProfile should have an empty Downloads view before starting its own transfer."
     exit 1
   }
-  grep -Fq 'This profile: QAProfile' "$OUT/downloads-qa.xml" || {
-    echo "Downloads screen does not identify the QAProfile scope."
-    exit 1
-  }
+  assert_download_scope_help "$OUT/downloads-qa.xml" "downloads-qa" "This profile: QAProfile"
   tap_node "$OUT/downloads-qa.xml" desc "Back"
   sleep 1
   switch_profile_from_toolbar "switch-personal-download" "Personal"
@@ -2201,10 +2241,7 @@ ensure_menu_item_reachable "$OUT/private-download-menu-more.xml" "Downloads" "/s
 tap_node "$OUT/private-download-menu-more.xml" desc "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-private-downloads.xml" "$OUT/private-downloads.xml"
-grep -Fq 'Private session only' "$OUT/private-downloads.xml" || {
-  echo "Private Downloads screen does not identify its session-only scope."
-  exit 1
-}
+assert_download_scope_help "$OUT/private-downloads.xml" "private-downloads" "Private session only"
 if grep -q 'mila-download-test.txt' "$OUT/private-downloads.xml"; then
   echo "Private Mode exposed a Personal-profile DownloadManager entry."
   exit 1
@@ -2273,10 +2310,7 @@ tap_node "$OUT/private-download-target.xml" text "DOWNLOAD_FIXTURE"
 wait_for_ui_text "mila-download-test.txt" "private-download-created"
 # DownloadListener switches to the Downloads screen when the private transfer starts.
 dump_ui /sdcard/mila-private-downloads-created.xml "$OUT/private-downloads-created.xml"
-grep -Fq 'Private session only' "$OUT/private-downloads-created.xml" || {
-  echo "The private download opened a non-private Downloads queue."
-  exit 1
-}
+assert_download_scope_help "$OUT/private-downloads-created.xml" "private-downloads-created" "Private session only"
 private_download_count="$(grep -o 'mila-download-test.txt' "$OUT/private-downloads-created.xml" | wc -l | tr -d ' ')"
 if (( private_download_count != 1 )); then
   echo "Expected exactly one private-only download record; found $private_download_count."

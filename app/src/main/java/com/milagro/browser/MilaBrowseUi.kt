@@ -2571,7 +2571,7 @@ private fun ReaderModeScreen(controller: BrowserController) {
 private fun DownloadsScreen(controller: BrowserController) {
     val downloads = controller.downloadsForCurrentProfile()
     val scopeLabel = if (controller.privateMode) {
-        "Private transfers use an isolated in-app queue with pause and resume."
+        "Private session only. Transfers use an isolated in-app queue with pause and resume."
     } else {
         "This profile: ${controller.activeProfile?.name ?: "Personal"}. Standard transfers use Android DownloadManager; manual in-app pause/resume is not exposed by that API."
     }
