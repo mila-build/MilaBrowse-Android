@@ -741,12 +741,35 @@ internal fun reorderTabsWithinProfile(
 
 internal fun isSupportedUserScriptFileName(fileName: String): Boolean {
     val name = fileName.trim().lowercase()
-    return name.endsWith(".js") ||
-        name.endsWith(".mjs") ||
-        name.endsWith(".cjs") ||
-        name.endsWith(".user.js") ||
-        name.endsWith(".javascript") ||
-        name.endsWith(".txt")
+    // A userscript is JavaScript source, but users commonly save text source
+    // with editor-specific or generic text extensions. The picker MIME filter
+    // and NUL-byte check in the import flow provide the second safety gate.
+    val textExtensions = setOf(
+        ".js", ".mjs", ".cjs", ".user.js", ".javascript", ".txt", ".text",
+        ".ts", ".tsx", ".jsx", ".json", ".html", ".htm", ".css", ".xml",
+        ".svg", ".md", ".markdown", ".csv", ".yaml", ".yml", ".toml",
+        ".ini", ".conf", ".cfg", ".properties", ".sh", ".py", ".php",
+        ".rb", ".go", ".rs", ".java", ".kt"
+    )
+    return textExtensions.any(name::endsWith)
+}
+
+internal fun isTextMimeType(mimeType: String?): Boolean {
+    val mime = mimeType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    return mime.startsWith("text/") ||
+        mime in setOf(
+            "application/javascript",
+            "application/x-javascript",
+            "application/json",
+            "application/ld+json",
+            "application/xml",
+            "application/xhtml+xml",
+            "application/yaml",
+            "application/x-yaml",
+            "application/toml"
+        ) ||
+        mime.endsWith("+json") ||
+        mime.endsWith("+xml")
 }
 
 internal data class UserScriptImportMetadata(
