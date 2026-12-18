@@ -3269,20 +3269,29 @@ private fun ScreenHeader(
     onAction: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
+    var showHelp by rememberSaveable(title) { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-        Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 24.sp)
-            if (subtitle.isNotBlank()) {
-                Text(subtitle, color = MilaMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 24.sp)
+        if (subtitle.isNotBlank()) {
+            IconButton(onClick = { showHelp = true }) {
+                Icon(Icons.Default.HelpOutline, contentDescription = "$title help", modifier = Modifier.size(18.dp))
             }
         }
         if (actionLabel != null && onAction != null) {
             TextButton(onClick = onAction) { Text(actionLabel) }
         }
+    }
+    if (showHelp && subtitle.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text(title) },
+            text = { Text(subtitle) },
+            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
+        )
     }
 }
 
@@ -3316,10 +3325,7 @@ private fun SettingSwitch(
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            if (!subtitle.isNullOrBlank()) Text(subtitle, color = MilaMuted, fontSize = 11.sp)
-        }
+        Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
         Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
         if (!helpText.isNullOrBlank()) {
             IconButton(onClick = { showHelp = true }) {
