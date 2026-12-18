@@ -1248,6 +1248,14 @@ private fun SettingsScreen(controller: BrowserController, startAtAppearance: Boo
                             Icons.Default.Web
                         ) { category = "Website behavior" }
                     }
+                    if ("Performance".contains(filter, ignoreCase = true) ||
+                        "Data saver content blocking animation blur".contains(filter, ignoreCase = true)) {
+                        SettingsCategoryRow(
+                            "Performance",
+                            "Data saver, tracker blocking and reduced effects",
+                            Icons.Default.Speed
+                        ) { category = "Performance" }
+                    }
                     if ("About".contains(filter, ignoreCase = true) ||
                         "Version Mila Browse".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
@@ -1286,13 +1294,48 @@ private fun SettingsScreen(controller: BrowserController, startAtAppearance: Boo
                     SectionTitle("Website content")
                     SettingSwitch("JavaScript", null, controller.websiteJavaScriptEnabled, onChange = controller::updateWebsiteJavaScriptEnabled, helpText = "Allow websites to execute JavaScript. Some sites may not work when disabled.")
                     SettingSwitch("Pop-up windows", null, controller.popupsEnabled, onChange = controller::updatePopupsEnabled, helpText = "Allow websites to request opening additional windows and tabs.")
-                    SettingSwitch("Load images", null, controller.imagesEnabled, onChange = controller::updateImagesEnabled, helpText = "Load remote page images. Disabling this can make some pages harder to use.")
                     SettingChoice("Page text size",
                         "${controller.pageTextSize}%",
                         listOf("80%", "90%", "100%", "110%", "125%", "150%")
                     ) { value ->
                         controller.updatePageTextSize(value.removeSuffix("%").toIntOrNull() ?: 100)
                     }
+                }
+                "Performance" -> {
+                    SectionTitle("Page performance")
+                    SettingSwitch(
+                        "Data saver",
+                        null,
+                        !controller.imagesEnabled,
+                        onChange = { controller.updateImagesEnabled(!it) },
+                        helpText = "Reduces local network use by disabling remote page images. It does not compress pages or block video and other media."
+                    )
+                    SettingSwitch(
+                        "Block known trackers",
+                        null,
+                        controller.contentBlockerEnabled,
+                        onChange = controller::updateContentBlocker,
+                        helpText = "Blocks a small built-in list of common analytics and advertising request hosts. Some sites may lose embedded analytics or ad-supported content."
+                    )
+                    SettingSwitch(
+                        "Reduce animations",
+                        null,
+                        controller.reducedMotionEnabled,
+                        onChange = controller::updateReducedMotion,
+                        helpText = "Applies a local CSS rule to shorten CSS animation and transition durations. Script-driven animation may continue."
+                    )
+                    SettingSwitch(
+                        "Reduce blur",
+                        null,
+                        controller.reduceBlurEnabled,
+                        onChange = controller::updateReduceBlur,
+                        helpText = "Removes CSS backdrop blur on pages to reduce some visual effects."
+                    )
+                    SettingAction(
+                        "WebView rendering limits",
+                        "WebView has no reliable public toggle for WebGL, GIF-only blocking or an app-controlled page frame rate.",
+                        Icons.Default.Info
+                    ) { controller.notifyToast("Those rendering controls are not exposed by the Android WebView API.") }
                 }
                 "About" -> {
                     SectionTitle("Application")
