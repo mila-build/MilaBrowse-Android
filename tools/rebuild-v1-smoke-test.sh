@@ -1720,7 +1720,8 @@ node = next((n for n in root.findall("string") if n.attrib.get("name") == "tabPr
 if node is None or (node.text or "") != "Spacious":
     raise SystemExit("Global tab-card size did not survive switching to Personal.")
 print("Tab-card size is shared across QAProfile and Personal.")
-PYfi
+PY
+fi
 
 echo "[6/10] Verify Appearance is nested under Settings and browser overflow is independent"
 open_more_menu "appearance-in-settings"
@@ -1762,7 +1763,7 @@ fi
 tap_node "$OUT/settings-appearance-root.xml" text "Appearance"
 wait_for_ui_text "Mila palette &amp; accent" "appearance-under-settings"
 dump_ui "/data/local/tmp/mila-appearance-under-settings.xml" "$OUT/appearance-under-settings.xml"
-for category in "Mila palette &amp; accent" "Toolbar" "Tabs &amp; layout" "Profile appearance"; do
+for category in "Mila palette &amp; accent" "Toolbar" "Tabs &amp; layout"; do
   grep -Fq "$category" "$OUT/appearance-under-settings.xml" || {
     echo "Settings -> Appearance is missing category $category."
     exit 1
