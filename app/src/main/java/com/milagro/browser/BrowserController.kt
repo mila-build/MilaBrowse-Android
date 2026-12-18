@@ -237,9 +237,12 @@ class BrowserController(
             }
             if (profileIsolationAvailable) {
                 if (profiles.none { it.id == activeProfileId }) activeProfileId = profiles.first().id
-                val restoredTab = tabs.firstOrNull {
-                    it.id == activeTabId && it.profileId == activeProfileId && !it.isPrivate
-                } ?: tabs.firstOrNull { it.profileId == activeProfileId && !it.isPrivate }
+                val restoredTab = restoreActiveTabForProfile(
+                    tabs = tabs,
+                    profileId = activeProfileId,
+                    profileActiveTabId = activeTabIdsByProfile[activeProfileId],
+                    legacyActiveTabId = activeTabId
+                )
                 if (restoredTab != null) {
                     activeTabId = restoredTab.id
                 } else {
@@ -399,6 +402,25 @@ class BrowserController(
 
     fun historyForCurrentProfile(): List<MilaHistoryItem> =
         if (privateMode) emptyList() else historyForProfile(history, activeProfileId)
+
+    fun removeHistoryEntry(id: String) {
+        if (privateMode) return
+        val updated = withoutHistoryEntryForProfile(history, id, activeProfileId)
+        if (updated.size == history.size) return
+        history.clear()
+        history.addAll(updated)
+        persistHistory()
+    }
+
+    fun clearCurrentProfileHistory() {
+        if (privateMode) return
+        val updated = withoutHistoryForProfile(history, activeProfileId)
+        if (updated.size == history.size) return
+        history.clear()
+        history.addAll(updated)
+        persistHistory()
+        toastText = "History cleared for ${activeProfile?.name ?: "this profile"}"
+    }
 
     /** Normal downloads are profile-owned; Private entries remain session-local. */
     fun downloadsForCurrentProfile(): List<MilaDownload> =
@@ -802,6 +824,15 @@ class BrowserController(
     fun openIntentUrl(input: String) {
         val value = input.trim()
         if (value.isBlank()) return
+
+        // An external VIEW/SHARE intent must take the user back to the browser,
+        // not leave a Profiles/Tools/confirmation sheet covering the destination.
+        // Cancel any pending close confirmation rather than carrying it across
+        // navigation initiated by another app or Android's resolver.
+        sheet = MilaSheet.NONE
+        pendingCloseTabId = null
+        closeTabReturnsToProfiles = false
+
         val current = activeTab
         if (current == null || current.url == "about:blank") {
             navigate(value)
@@ -2404,6 +2435,10 @@ class BrowserController(
         prefs.edit()
             .putString("tabs", array.toString())
             .putString("profileActiveTabIds", activeMap.toString())
+            // Keep the legacy single-profile keys synchronized for safe migration
+            // and older builds, while the map remains authoritative per profile.
+            .putString("activeProfileId", activeProfileId)
+            .putString("activeTabId", activeTabId)
             .apply()
     }
 

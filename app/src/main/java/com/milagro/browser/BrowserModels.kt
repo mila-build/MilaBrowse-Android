@@ -58,6 +58,29 @@ internal fun bookmarksForProfile(items: List<MilaBookmark>, profileId: String): 
 internal fun historyForProfile(items: List<MilaHistoryItem>, profileId: String): List<MilaHistoryItem> =
     items.filter { it.profileId == profileId }
 
+/** Search the already profile-scoped history snapshot by page title or URL. */
+internal fun filterHistoryItems(items: List<MilaHistoryItem>, query: String): List<MilaHistoryItem> {
+    val normalized = query.trim()
+    if (normalized.isEmpty()) return items
+    return items.filter { item ->
+        item.title.contains(normalized, ignoreCase = true) ||
+            item.url.contains(normalized, ignoreCase = true)
+    }
+}
+
+/** Remove one visit only from the profile that owns it. */
+internal fun withoutHistoryEntryForProfile(
+    items: List<MilaHistoryItem>,
+    entryId: String,
+    profileId: String
+): List<MilaHistoryItem> = items.filterNot { it.id == entryId && it.profileId == profileId }
+
+/** Clear one profile's visits without disturbing any other profile's history. */
+internal fun withoutHistoryForProfile(
+    items: List<MilaHistoryItem>,
+    profileId: String
+): List<MilaHistoryItem> = items.filterNot { it.profileId == profileId }
+
 internal fun scriptsForProfile(items: List<MilaUserScript>, profileId: String): List<MilaUserScript> =
     items.filter { it.profileId == profileId }
 
@@ -117,6 +140,27 @@ data class BrowserTab(
     val webViewGeneration: Int = 0,
     val isPopup: Boolean = false
 )
+
+/**
+ * Restore the last selected tab for a profile. The per-profile map is newer
+ * than the legacy global activeTabId preference and must win when they differ.
+ */
+internal fun restoreActiveTabForProfile(
+    tabs: List<BrowserTab>,
+    profileId: String,
+    profileActiveTabId: String?,
+    legacyActiveTabId: String?
+): BrowserTab? {
+    fun findTab(id: String?): BrowserTab? =
+        id?.takeIf { it.isNotBlank() }?.let { candidate ->
+            tabs.firstOrNull { it.id == candidate && it.profileId == profileId && !it.isPrivate }
+        }
+
+    return findTab(profileActiveTabId)
+        ?: findTab(legacyActiveTabId)
+        ?: tabs.firstOrNull { it.profileId == profileId && !it.isPrivate }
+}
+
 
 data class MilaBookmark(
     val id: String,

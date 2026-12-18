@@ -109,8 +109,9 @@ dump_ui() {
 wait_for_ui_text() {
   local needle="$1"
   local label="$2"
+  local max_attempts="${3:-30}"
   local xml="$OUT/wait-$label.xml"
-  for attempt in $(seq 1 30); do
+  for attempt in $(seq 1 "$max_attempts"); do
     dump_ui "/sdcard/mila-wait.xml" "$xml"
     if grep -Eiq 'isn.t responding|is not responding' "$xml" && grep -Fq 'text="Wait"' "$xml"; then
       echo "$label: transient Android launcher/system ANR dialog detected; waiting for system UI."
@@ -1772,8 +1773,20 @@ start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.ac
   echo "The timer-popup launch intent returned nonzero; verifying that the resumed BrowserActivity received it."
 }
 wait_for_saved_url "popup-script-launch.html" "popup-script-launch"
+# The delayed window.open can switch the active tab to its popup before the
+# opener's document title is exposed in UiAutomator. Wait for the popup itself,
+# then assert the browser WebView is visible and no Compose sheet covers it.
 wait_for_saved_url "popup-target.html" "popup-script-target"
-wait_for_ui_text "OAUTH_POPUP_READY" "popup-script-target"
+wait_for_ui_text "OAUTH_POPUP_READY" "popup-script-target" 60
+dump_ui /sdcard/mila-popup-script-target-visible.xml "$OUT/popup-script-target-visible.xml"
+if grep -Fq 'content-desc="Close sheet"' "$OUT/popup-script-target-visible.xml"; then
+  echo "The timer-created popup is still covered by a Profiles or Tools sheet."
+  exit 1
+fi
+if ! grep -Fq 'class="android.webkit.WebView"' "$OUT/popup-script-target-visible.xml"; then
+  echo "The timer-created popup readiness marker was saved, but no WebView is visible."
+  exit 1
+fi
 adb shell screencap -p /sdcard/mila-popup-script-target.png
 adb pull /sdcard/mila-popup-script-target.png "$OUT/popup-script-target.png" >/dev/null
 assert_not_black_screen "$OUT/popup-script-target.png" "Timer-created JavaScript popup"
@@ -1879,6 +1892,7 @@ grep -Fq 'text="Mila Downloads Test"' "$OUT/browser-after-download.xml" || {
 if [[ "$PROFILE_CREATED" == true ]]; then
   switch_profile_from_toolbar "switch-qa-download" "QAProfile"
   open_more_menu "more-download-qa"
+  ensure_menu_item_reachable "$OUT/more-download-qa-more.xml" "Downloads" "/sdcard/mila-more-download-qa-scroll.xml"
   tap_node "$OUT/more-download-qa-more.xml" desc "Downloads"
   sleep 2
   dump_ui /sdcard/mila-downloads-qa.xml "$OUT/downloads-qa.xml"
@@ -2052,8 +2066,9 @@ if [[ "$private_preview_during_first" != "$private_preview_before" ]]; then
   diff -u <(printf '%s\n' "$private_preview_before") <(printf '%s\n' "$private_preview_during_first") || true
   exit 1
 fi
-dump_ui /sdcard/mila-private-close-toolbar.xml "$OUT/private-close-toolbar.xml"
-tap_node "$OUT/private-close-toolbar.xml" desc "Close private mode"
+open_more_menu "private-exit-menu"
+ensure_menu_item_reachable "$OUT/private-exit-menu-more.xml" "Close private mode" "/sdcard/mila-private-exit-menu-scroll.xml"
+tap_node "$OUT/private-exit-menu-more.xml" desc "Close private mode"
 sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'After explicit private close: %s\n' "$owner_top"
@@ -2073,6 +2088,7 @@ fi
 
 # Personal must still see exactly its original OS-managed download, not the private file.
 open_more_menu "private-personal-download-menu"
+ensure_menu_item_reachable "$OUT/private-personal-download-menu-more.xml" "Downloads" "/sdcard/mila-private-personal-download-scroll.xml"
 tap_node "$OUT/private-personal-download-menu-more.xml" desc "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-personal-downloads-after-private.xml" "$OUT/personal-downloads-after-private.xml"
@@ -2109,8 +2125,9 @@ if [[ "$private_preview_during_second" != "$private_preview_before_second" ]]; t
   diff -u <(printf '%s\n' "$private_preview_before_second") <(printf '%s\n' "$private_preview_during_second") || true
   exit 1
 fi
-dump_ui /sdcard/mila-private-second-close.xml "$OUT/private-second-close.xml"
-tap_node "$OUT/private-second-close.xml" desc "Close private mode"
+open_more_menu "private-second-exit-menu"
+ensure_menu_item_reachable "$OUT/private-second-exit-menu-more.xml" "Close private mode" "/sdcard/mila-private-second-exit-menu-scroll.xml"
+tap_node "$OUT/private-second-exit-menu-more.xml" desc "Close private mode"
 sleep 4
 owner_top="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
 printf 'After second private close: %s\n' "$owner_top"
@@ -2122,6 +2139,54 @@ start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.ac
 wait_for_saved_url "storage-check.html" "owner-storage-check"
 wait_for_ui_text "PERSONAL_STORAGE_INTACT" "owner-storage-after-private"
 fi
+
+# Add a unique, newest History entry so its deletion can be verified even
+# when LazyColumn keeps the same number of visible rows after removing an item.
+echo "Verify profile-scoped History deletion and clear confirmation"
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/history-delete-fixture.html' >/dev/null
+wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "history-delete-fixture"
+sleep 2
+open_more_menu "history-management"
+ensure_menu_item_reachable "$OUT/history-management-more.xml" "History" "/sdcard/mila-history-management-menu-scroll.xml"
+tap_node "$OUT/history-management-more.xml" desc "History"
+wait_for_ui_text "Recent pages from this profile" "history-management-screen"
+dump_ui "/data/local/tmp/mila-history-management.xml" "$OUT/history-management.xml"
+if ! grep -Fq 'history-delete-fixture.html' "$OUT/history-management.xml"; then
+  echo "History did not record the unique deletion fixture page."
+  exit 1
+fi
+if ! grep -Fq 'content-desc="Remove"' "$OUT/history-management.xml"; then
+  echo "History entries did not expose individual Remove actions."
+  exit 1
+fi
+# recordHistory inserts the latest visit at index zero, so the first Remove
+# action belongs to the unique fixture page that was just opened.
+tap_node "$OUT/history-management.xml" desc "Remove"
+for attempt in $(seq 1 12); do
+  dump_ui "/data/local/tmp/mila-history-after-single-remove.xml" "$OUT/history-after-single-remove.xml"
+  if ! grep -Fq 'history-delete-fixture.html' "$OUT/history-after-single-remove.xml"; then
+    break
+  fi
+  sleep 1
+done
+if grep -Fq 'history-delete-fixture.html' "$OUT/history-after-single-remove.xml"; then
+  echo "Removing the unique History entry did not remove that specific page."
+  exit 1
+fi
+if ! grep -Fq 'http://127.0.0.1:8765' "$OUT/history-after-single-remove.xml"; then
+  echo "Removing one entry unexpectedly removed the rest of this profile's history."
+  exit 1
+fi
+tap_node "$OUT/history-after-single-remove.xml" text "Clear"
+wait_for_ui_text "Clear this profile's history?" "history-clear-confirmation"
+dump_ui "/data/local/tmp/mila-history-clear-confirmation.xml" "$OUT/history-clear-confirmation.xml"
+tap_node "$OUT/history-clear-confirmation.xml" text "Clear history"
+wait_for_ui_text "No history" "history-cleared"
+dump_ui "/data/local/tmp/mila-history-cleared.xml" "$OUT/history-cleared.xml"
+grep -Fq 'No history' "$OUT/history-cleared.xml" || {
+  echo "Clearing the active profile did not return History to its empty state."
+  exit 1
+}
 
 echo "[10/10] Check crash log and save report"
 timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat.txt"
@@ -2145,6 +2210,7 @@ fi
   echo "- User script creation, save and actual execution on the fixture page: passed"
   echo "- Android DownloadManager retained per-profile download ownership and destinations: passed"
   echo "- In-app Downloads listing exposed only the selected profile's transfers: passed"
+  echo "- History entries could be cleared for the active profile with confirmation and the empty state verified: passed"
   if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
     echo "- Private Mode used a session-only in-memory Downloads queue, isolated from Personal: passed"
     echo "- Private download files were removed from the private cache when the session closed: passed"

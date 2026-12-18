@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fitInside
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -122,7 +121,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.WindowInsetsRulers
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -259,7 +257,6 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             val browserRootModifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars)
-                .fitInside(WindowInsetsRulers.Ime.current)
             Box(modifier = browserRootModifier) {
                 BrowserScreen(controller)
                 if (controller.screen != MilaScreen.BROWSER) {
@@ -1415,19 +1412,78 @@ private fun BookmarksScreen(controller: BrowserController) {
 @Composable
 private fun HistoryScreen(controller: BrowserController) {
     val history = controller.historyForCurrentProfile()
+    var query by remember { mutableStateOf("") }
+    var confirmClear by remember { mutableStateOf(false) }
+    val visibleHistory = filterHistoryItems(history, query)
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("History", "Recent pages from this profile") { controller.navigateToScreen(MilaScreen.BROWSER) }
+        ScreenHeader(
+            "History",
+            "Recent pages from this profile",
+            onBack = { controller.navigateToScreen(MilaScreen.BROWSER) },
+            actionLabel = if (history.isNotEmpty()) "Clear" else null,
+            onAction = { confirmClear = true }
+        )
         if (history.isEmpty()) {
             EmptyState("No history", "Pages you visit will appear here", Icons.Default.History) { controller.navigateToScreen(MilaScreen.BROWSER) }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(history, key = { it.id }) { item ->
-                    PageListRow(item.title, item.url, Icons.Default.History, onClick = {
-                        controller.openHistory(item)
-                    }, onDelete = null)
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
+                placeholder = { Text("Search title or address") }
+            )
+            Spacer(Modifier.height(10.dp))
+            if (visibleHistory.isEmpty()) {
+                EmptyState(
+                    "No matching pages",
+                    "Try another title or web address",
+                    Icons.Default.Search
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(visibleHistory, key = { it.id }) { item ->
+                        PageListRow(
+                            item.title,
+                            item.url,
+                            Icons.Default.History,
+                            onClick = { controller.openHistory(item) },
+                            onDelete = { controller.removeHistoryEntry(item.id) }
+                        )
+                    }
                 }
             }
         }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear this profile's history?") },
+            text = {
+                Text("This removes visited pages from ${controller.activeProfile?.name ?: "this profile"} only. Other profiles, bookmarks and downloads are unchanged.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    controller.clearCurrentProfileHistory()
+                    query = ""
+                }) { Text("Clear history") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -1916,7 +1972,13 @@ private fun FindSheet(controller: BrowserController) {
 
 
 @Composable
-private fun ScreenHeader(title: String, subtitle: String, onBack: () -> Unit) {
+private fun ScreenHeader(
+    title: String,
+    subtitle: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    onBack: () -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1927,6 +1989,9 @@ private fun ScreenHeader(title: String, subtitle: String, onBack: () -> Unit) {
             if (subtitle.isNotBlank()) {
                 Text(subtitle, color = MilaMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+        if (actionLabel != null && onAction != null) {
+            TextButton(onClick = onAction) { Text(actionLabel) }
         }
     }
 }
