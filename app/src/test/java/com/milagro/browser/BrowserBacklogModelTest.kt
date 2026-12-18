@@ -187,4 +187,31 @@ class BrowserBacklogModelTest {
         assertEquals("Reading", imported.single().folder)
         assertEquals("Example & News", imported.single().title)
         assertEquals("https://example.com/?a=1&b=2", imported.single().url)
+    
+    @Test
+    fun pinnedTabsSortFirstWithoutReorderingOtherProfiles() {
+        val tabs = listOf(
+            BrowserTab("a1", "a", "a"),
+            BrowserTab("b1", "b", "b"),
+            BrowserTab("a2", "a", "a", isPinned = true),
+            BrowserTab("a3", "a", "a", isPinned = true)
+        )
+        assertEquals(
+            listOf("b1", "a2", "a3", "a1"),
+            orderPinnedTabsFirst(tabs, "a").map { it.id }
+        )
     }
+
+    @Test
+    fun tabSearchAndGroupFilterAreCombinedAndCaseInsensitive() {
+        val tabs = listOf(
+            BrowserTab("a", "p", "p", title = "News Home", url = "https://news.example", groupName = "Read"),
+            BrowserTab("b", "p", "p", title = "Mail", url = "https://mail.example", groupName = "Work"),
+            BrowserTab("c", "p", "p", title = "News Archive", url = "https://archive.example", groupName = "Work")
+        )
+        assertEquals(listOf("a", "c"), filterBrowserTabs(tabs, "news").map { it.id })
+        assertEquals(listOf("c"), filterBrowserTabs(tabs, "news", "Work").map { it.id })
+        assertEquals("Reading list", normalizeTabGroupName("  Reading   list "))
+        assertEquals(null, normalizeTabGroupName("  "))
+    }
+}
