@@ -437,6 +437,8 @@ assert_download_scope_help() {
     return 1
   }
   tap_node "$help_xml" text "OK"
+  sleep 0.75
+  dump_ui "/data/local/tmp/mila-$label-scope-restored.xml" "$screen_xml"
 }
 
 # Wait for Compose's focused editor and the Android IME transition before
