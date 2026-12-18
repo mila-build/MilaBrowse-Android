@@ -116,6 +116,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -340,7 +341,6 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         when (controller.screen) {
                             MilaScreen.BROWSER -> Unit
                             MilaScreen.SETTINGS -> SettingsScreen(controller)
-                            MilaScreen.CUSTOMIZATIONS -> SettingsScreen(controller, startAtAppearance = true)
                             MilaScreen.SCRIPTS -> ScriptsScreen(controller)
                             MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
                             MilaScreen.HISTORY -> HistoryScreen(controller)
@@ -1236,8 +1236,8 @@ private fun SettingsCategoryRow(
 }
 
 @Composable
-private fun SettingsScreen(controller: BrowserController, startAtAppearance: Boolean = false) {
-    var category by rememberSaveable { mutableStateOf<String?>(if (startAtAppearance) "Appearance" else null) }
+private fun SettingsScreen(controller: BrowserController) {
+    var category by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by rememberSaveable { mutableStateOf("") }
     fun returnFromCategory() {
         category = if (category == "Site permissions") "Privacy & security" else null
