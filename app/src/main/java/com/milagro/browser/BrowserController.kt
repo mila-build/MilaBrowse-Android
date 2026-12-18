@@ -2447,13 +2447,15 @@ class BrowserController(
         mimeType: String?
     ) {
         if (privateMode) {
-            startPrivateDownload(url, userAgent, mimeType)
+            startPrivateDownload(url, userAgent, mimeType, disposition)
             return
         }
         try {
             val sourceTab = tabs.firstOrNull { it.id == tabId } ?: return
             val profileId = sourceTab.profileId
-            val name = safeDownloadFileName(Uri.parse(url).lastPathSegment)
+            val name = safeDownloadFileName(
+                downloadFileNameFromDisposition(disposition, Uri.parse(url).lastPathSegment)
+            )
             val storedFileName = UUID.randomUUID().toString() + "-" + name
             // DownloadManager remains the transfer engine, while destination and
             // in-app visibility are scoped to the originating Mila profile.
@@ -2509,13 +2511,16 @@ class BrowserController(
     private fun startPrivateDownload(
         url: String,
         userAgent: String?,
-        mimeType: String?
+        mimeType: String?,
+        disposition: String? = null
     ) {
         if (!isHttpOrHttpsUrl(url)) {
             toastText = "Private downloads support HTTP and HTTPS links only"
             return
         }
-        val name = safeDownloadFileName(Uri.parse(url).lastPathSegment)
+        val name = safeDownloadFileName(
+            downloadFileNameFromDisposition(disposition, Uri.parse(url).lastPathSegment)
+        )
         val directory = privateDownloadDirectory()
         if (!directory.exists() && !directory.mkdirs()) {
             toastText = "Private download storage is unavailable"
