@@ -557,6 +557,10 @@ class BrowserController(
         }
         createTabInternal(closed.profileId, closed.url, false, closed.webProfileName, closed.desktopSite)
         val newId = activeTabId
+        closed.webViewStatePath?.let(::loadRecentlyClosedWebViewState)?.let { savedState ->
+            pendingRestoredWebViewStates[newId] = savedState
+        }
+        deleteRecentlyClosedWebViewState(closed.webViewStatePath)
         updateTab(newId) { it.copy(
             title = closed.title,
             isPinned = closed.isPinned,
@@ -571,6 +575,8 @@ class BrowserController(
 
     fun clearRecentlyClosedForCurrentProfile() {
         if (privateMode) return
+        val removed = recentlyClosedTabs.filter { it.profileId == activeProfileId }
+        removed.forEach { deleteRecentlyClosedWebViewState(it.webViewStatePath) }
         recentlyClosedTabs.removeAll { it.profileId == activeProfileId }
         persistRecentlyClosedTabs()
     }
@@ -1112,13 +1118,17 @@ class BrowserController(
         previewCaptureJobs.remove(tabId)?.cancel()
         val previousPreview = tab.thumbnailPath?.let(::File)
         if (!privateMode && tab.url != "about:blank") {
+            val historyStatePath = saveRecentlyClosedWebViewState(tabId)
             recentlyClosedTabs.add(0, tab.copy(
                 thumbnailPath = null,
                 loading = false,
                 canGoBack = false,
-                canGoForward = false
+                canGoForward = false,
+                webViewStatePath = historyStatePath
             ))
-            while (recentlyClosedTabs.size > 20) recentlyClosedTabs.removeAt(recentlyClosedTabs.lastIndex)
+            while (recentlyClosedTabs.size > 20) {
+                deleteRecentlyClosedWebViewState(recentlyClosedTabs.removeAt(recentlyClosedTabs.lastIndex).webViewStatePath)
+            }
             persistRecentlyClosedTabs()
         }
         destroyWebView(tab.id, false)
@@ -3750,6 +3760,64 @@ class BrowserController(
             .apply()
     }
 
+    private fun recentlyClosedStateDirectory(): File =
+        File(activity.filesDir, "mila/recently-closed")
+
+    private fun isValidRecentlyClosedStatePath(path: String): Boolean = runCatching {
+        val root = recentlyClosedStateDirectory().canonicalFile
+        val candidate = File(path).canonicalFile
+        candidate.path.startsWith(root.path + File.separator) &&
+            candidate.isFile &&
+            candidate.length() in 1..MAX_WEBVIEW_STATE_PER_TAB_BYTES.toLong()
+    }.getOrDefault(false)
+
+    private fun saveRecentlyClosedWebViewState(tabId: String): String? {
+        val view = webViews[tabId] ?: return null
+        return runCatching {
+            val state = Bundle()
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.SAVE_STATE)) {
+                WebViewCompat.saveState(view, state, MAX_WEBVIEW_STATE_PER_TAB_BYTES, true)
+            } else {
+                view.saveState(state)
+            }
+            val parcel = Parcel.obtain()
+            val bytes = try {
+                parcel.writeBundle(state)
+                parcel.marshall()
+            } finally {
+                parcel.recycle()
+            }
+            if (bytes.isEmpty() || bytes.size > MAX_WEBVIEW_STATE_PER_TAB_BYTES) return null
+            val directory = recentlyClosedStateDirectory()
+            if (!directory.exists() && !directory.mkdirs()) return null
+            val file = File(directory, UUID.randomUUID().toString() + ".state")
+            file.writeBytes(bytes)
+            file.absolutePath
+        }.getOrNull()
+    }
+
+    private fun loadRecentlyClosedWebViewState(path: String): Bundle? {
+        if (!isValidRecentlyClosedStatePath(path)) return null
+        return runCatching {
+            val bytes = File(path).readBytes()
+            val parcel = Parcel.obtain()
+            try {
+                parcel.unmarshall(bytes, 0, bytes.size)
+                parcel.setDataPosition(0)
+                parcel.readBundle(activity.classLoader)?.apply { classLoader = activity.classLoader }
+            } finally {
+                parcel.recycle()
+            }
+        }.getOrNull()
+    }
+
+    private fun deleteRecentlyClosedWebViewState(path: String?) {
+        if (path.isNullOrBlank()) return
+        runCatching {
+            if (isValidRecentlyClosedStatePath(path)) File(path).delete()
+        }
+    }
+
     private fun persistRecentlyClosedTabs() {
         if (privateMode) return
         val array = JSONArray()
@@ -3762,7 +3830,8 @@ class BrowserController(
                     .put("url", tab.url)
                     .put("title", tab.title)
                     .put("pinned", tab.isPinned)
-                    .put("group", tab.groupName ?: "").put("desktopSite", tab.desktopSite))
+                    .put("group", tab.groupName ?: "").put("desktopSite", tab.desktopSite)
+                    .put("webViewStatePath", tab.webViewStatePath ?: ""))
             }
         }
         prefs.edit().putString("recentlyClosedTabs", array.toString()).apply()
@@ -3788,7 +3857,9 @@ class BrowserController(
                         title = item.optString("title", fallbackPageTitle(url)),
                         isPinned = item.optBoolean("pinned", false),
                         groupName = normalizeTabGroupName(item.optString("group").ifBlank { null }),
-                        desktopSite = item.optBoolean("desktopSite", profiles.firstOrNull { it.id == profileId }?.desktopSite == true)
+                        desktopSite = item.optBoolean("desktopSite", profiles.firstOrNull { it.id == profileId }?.desktopSite == true),
+                        webViewStatePath = item.optString("webViewStatePath").ifBlank { null }
+                            ?.takeIf(::isValidRecentlyClosedStatePath)
                     )
                 )
             }
