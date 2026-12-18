@@ -302,6 +302,69 @@ if dark_pixels < 120 or len(color_bins) < 8:
 PY
 }
 
+assert_toolbar_safe_area() {
+  local xml="$1" density
+  density="$(adb shell wm density | awk -F': ' '/Physical density/ {print $2; exit}' | tr -d '\\r')"
+  if [[ ! "$density" =~ ^[0-9]+$ ]]; then
+    density="$(adb shell wm density | awk -F': ' '/Override density/ {print $2; exit}' | tr -d '\\r')"
+  fi
+  [[ "$density" =~ ^[0-9]+$ ]] || density=420
+  python3 - "$xml" "$density" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+node = next((n for n in root.iter("node")
+             if n.attrib.get("content-desc") == "Browser toolbar"), None)
+if node is None:
+    raise SystemExit("The browser toolbar is missing its accessibility bounds marker.")
+bounds = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+if len(bounds) != 4:
+    raise SystemExit("The browser toolbar has no valid screen bounds.")
+density = int(sys.argv[2])
+minimum_top = round(24 * density / 160)
+print(f"Toolbar top={bounds[1]}px; Android status-bar safe-area minimum={minimum_top}px.")
+if bounds[1] < minimum_top:
+    raise SystemExit("Browser toolbar overlaps the Android status bar.")
+PY
+}
+
+assert_tab_preview_bitmap() {
+  local marker="$1" label="$2" prefs thumbnail relative
+  prefs="$(read_browser_prefs)"
+  thumbnail="$(python3 - "$prefs" "$marker" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+entry = root.find("./string[@name='tabs']")
+if entry is None:
+    raise SystemExit("The profile tab list is missing from preferences.")
+tabs = json.loads(entry.text or "[]")
+tab = next((item for item in tabs
+            if sys.argv[2] in item.get("title", "")
+            or "tab-live-target.html" in item.get("url", "")), None)
+if tab is None or not tab.get("thumbnail"):
+    raise SystemExit("The active WebView has not persisted a tab preview thumbnail.")
+path = tab["thumbnail"]
+if "/files/" not in path:
+    raise SystemExit("Unexpected preview path: " + path)
+print("files/" + path.split("/files/", 1)[1])
+PY
+)"
+  relative="$thumbnail"
+  adb exec-out run-as com.milagro.browser cat "$relative" > "$OUT/$label-preview.jpg"
+  python3 - "$OUT/$label-preview.jpg" <<'PY'
+from PIL import Image
+import sys
+image = Image.open(sys.argv[1]).convert("RGB")
+if image.width != 360:
+    raise SystemExit(f"Unexpected preview width: {image.width}px")
+if image.height <= 300:
+    raise SystemExit(f"Preview only captured {image.height}px of the viewport; expected an aspect-aware full viewport.")
+colors = {(r // 32, g // 32, b // 32) for r, g, b in image.getdata()}
+print(f"Saved tab screenshot: {image.width}x{image.height}; {len(colors)} color buckets.")
+if len(colors) < 5:
+    raise SystemExit("Tab screenshot is too uniform to be a useful page preview.")
+PY
+}
+
 find_center() {
   local xml="$1" mode="$2" value="$3"
   python3 - "$xml" "$mode" "$value" <<'PY'
@@ -668,6 +731,11 @@ print("Brand/search positions after retry:",nodes)
 raise SystemExit("New Tab search field is not below the Mila Browse header.")
 PY
 fi
+assert_toolbar_safe_area "$OUT/home.xml"
+grep -Fq 'content-desc="Back"' "$OUT/home.xml" || {
+  echo "The toolbar is missing the configured Back button."
+  exit 1
+}
 python3 - "$OUT/home.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET, re
 root=ET.parse(sys.argv[1]).getroot()
@@ -1195,6 +1263,20 @@ if ! grep -Fq 'Mila Browser Render Check' "$OUT/tabs-first-tabs.xml"; then
   echo "The tab preview does not display the loaded document title."
   exit 1
 fi
+live_preview_ready=false
+for attempt in $(seq 1 15); do
+  if grep -Fq "content-desc=\\"Preview of $live_tab_state\\"" "$OUT/tabs-first-tabs.xml"; then
+    live_preview_ready=true
+    break
+  fi
+  sleep 1
+  dump_ui "/data/local/tmp/mila-tabs-preview-ready.xml" "$OUT/tabs-first-tabs.xml"
+done
+if [[ "$live_preview_ready" != true ]]; then
+  echo "The tab grid did not load a screenshot for the live page preview."
+  exit 1
+fi
+assert_tab_preview_bitmap "$live_tab_state" "live-tab"
 cp "$OUT/tabs-first-tabs.xml" "$OUT/tabs-1.xml"
 for attempt in 1 2; do
   tap_new_tab_from_profile_sheet "$OUT/tabs-1.xml" "tabs-add-$attempt"
@@ -1294,6 +1376,39 @@ tap_node "$OUT/profile-menu-personal-profile-menu.xml" text "Personal"
 sleep 2
 press_system_back
 sleep 1
+
+echo "Verify Settings opens in place without restarting or reloading the live page"
+browser_pid_before="$(adb shell pidof com.milagro.browser | tr -d '\\r')"
+open_more_menu "settings-live-navigation"
+settings_live_menu="$OUT/settings-live-navigation-more.xml"
+settings_live_visible=false
+for attempt in $(seq 1 8); do
+  if grep -Fq 'content-desc="Settings"' "$settings_live_menu"; then
+    settings_live_visible=true
+    break
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+  dump_ui "/data/local/tmp/mila-settings-live-menu.xml" "$settings_live_menu"
+done
+if [[ "$settings_live_visible" != true ]]; then
+  echo "Settings is not reachable from the browser tools sheet."
+  exit 1
+fi
+tap_node "$settings_live_menu" desc "Settings"
+wait_for_ui_text "Application-wide browser settings" "settings-live-open"
+assert_browser_activity "Settings in-app destination"
+dump_ui "/data/local/tmp/mila-settings-live-open.xml" "$OUT/settings-live-open.xml"
+tap_node "$OUT/settings-live-open.xml" desc "Back"
+wait_for_ui_text "$live_tab_state" "page-after-settings"
+wait_for_ui_text "TAB_DOCUMENT_LIVE_$live_tab_state" "document-after-settings"
+assert_browser_activity "Browser after Settings"
+browser_pid_after="$(adb shell pidof com.milagro.browser | tr -d '\\r')"
+if [[ -z "$browser_pid_before" || "$browser_pid_before" != "$browser_pid_after" ]]; then
+  echo "Opening Settings restarted the browser process: before=$browser_pid_before after=$browser_pid_after"
+  exit 1
+fi
+echo "Settings returned to the exact live WebView document without process restart."
 
 if [[ "$PROFILE_CREATED" == true ]]; then
   # Put a live page in the named profile, switch away and back, and compare its
