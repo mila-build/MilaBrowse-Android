@@ -334,7 +334,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         when (controller.screen) {
                             MilaScreen.BROWSER -> Unit
                             MilaScreen.SETTINGS -> SettingsScreen(controller)
-                            MilaScreen.CUSTOMIZATIONS -> CustomizationsScreen(controller)
+                            MilaScreen.CUSTOMIZATIONS -> SettingsScreen(controller, startAtAppearance = true)
                             MilaScreen.SCRIPTS -> ScriptsScreen(controller)
                             MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
                             MilaScreen.HISTORY -> HistoryScreen(controller)
@@ -1150,6 +1150,7 @@ private fun SettingsCategoryRow(
     icon: ImageVector,
     onClick: () -> Unit
 ) {
+    var showHelp by rememberSaveable(title) { mutableStateOf(false) }
     Surface(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).clickable(onClick = onClick),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -1163,21 +1164,35 @@ private fun SettingsCategoryRow(
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                Text(summary, fontSize = 12.sp, color = MilaMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = { showHelp = true }) {
+                Icon(Icons.Default.HelpOutline, contentDescription = "$title help", modifier = Modifier.size(18.dp))
             }
             Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = MilaMuted, modifier = Modifier.size(17.dp))
         }
     }
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text(title) },
+            text = { Text(summary) },
+            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
+        )
+    }
 }
 
 @Composable
-private fun SettingsScreen(controller: BrowserController) {
-    var category by rememberSaveable { mutableStateOf<String?>(null) }
+private fun SettingsScreen(controller: BrowserController, startAtAppearance: Boolean = false) {
+    var category by rememberSaveable { mutableStateOf<String?>(if (startAtAppearance) "Appearance" else null) }
     var filter by rememberSaveable { mutableStateOf("") }
     fun returnFromCategory() {
         category = if (category == "Site permissions") "Privacy & security" else null
     }
     BackHandler(enabled = category != null && controller.sheet == MilaSheet.NONE) { returnFromCategory() }
+    if (category == "Appearance") {
+        AppearanceSettingsContent(controller, onBack = { category = null })
+        return
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader(category ?: "Settings", if (category == null) "Application-wide browser settings" else "Settings") {
             if (category == null) controller.navigateToScreen(MilaScreen.BROWSER) else returnFromCategory()
@@ -1196,6 +1211,14 @@ private fun SettingsScreen(controller: BrowserController) {
                         label = { Text("Search settings") },
                         placeholder = { Text("Find a setting") }
                     )
+                    if ("Appearance".contains(filter, ignoreCase = true) ||
+                        "Theme palette toolbar tabs layout".contains(filter, ignoreCase = true)) {
+                        SettingsCategoryRow(
+                            "Appearance",
+                            "Theme, palette, toolbar and tab layout",
+                            Icons.Default.Tune
+                        ) { category = "Appearance" }
+                    }
                     if ("Search & home".contains(filter, ignoreCase = true) ||
                         "Search engine".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
@@ -1278,12 +1301,12 @@ private fun SettingsScreen(controller: BrowserController) {
 }
 
 @Composable
-private fun CustomizationsScreen(controller: BrowserController) {
+private fun AppearanceSettingsContent(controller: BrowserController, onBack: () -> Unit) {
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = category != null && controller.sheet == MilaSheet.NONE) { category = null }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader(category ?: "Customizations", if (category == null) "Browser appearance and layout" else "Customizations") {
-            if (category == null) controller.navigateToScreen(MilaScreen.BROWSER) else category = null
+        ScreenHeader(category ?: "Appearance", "Settings · Appearance") {
+            if (category == null) onBack() else category = null
         }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -1291,11 +1314,6 @@ private fun CustomizationsScreen(controller: BrowserController) {
         ) {
             when (category) {
                 null -> {
-                    SettingsCategoryRow(
-                        "Appearance",
-                        "${if (controller.darkMode) "Dark" else "Light"} theme · ${if (controller.dynamicPalette) "Dynamic color on" else "Dynamic color off"}",
-                        Icons.Default.Tune
-                    ) { category = "Appearance" }
                     SettingsCategoryRow(
                         "Mila palette & accent",
                         "${milaPalettes[controller.activePaletteIndex].name} · ${controller.accentStrength} accent",
@@ -1933,11 +1951,6 @@ private fun BrowserMenuSheet(
                 item(key = "tool-downloads") {
                     ToolIconAction("Downloads", Icons.Default.Download) {
                         onNavigateToScreen(MilaScreen.DOWNLOADS)
-                    }
-                }
-                item(key = "tool-customizations") {
-                    ToolIconAction("Customizations", Icons.Default.Tune) {
-                        onNavigateToScreen(MilaScreen.CUSTOMIZATIONS)
                     }
                 }
                 item(key = "tool-settings") {
