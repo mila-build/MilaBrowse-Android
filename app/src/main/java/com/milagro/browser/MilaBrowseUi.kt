@@ -1933,6 +1933,17 @@ private fun BookmarksScreen(controller: BrowserController) {
     var editingBookmark by remember { mutableStateOf<MilaBookmark?>(null) }
     var editTitle by rememberSaveable { mutableStateOf("") }
     var editUrl by rememberSaveable { mutableStateOf("") }
+    var pendingBookmarkImport by rememberSaveable { mutableStateOf<String?>(null) }
+    var importTargetProfileId by rememberSaveable { mutableStateOf(controller.activeProfileId) }
+    val importableProfiles = controller.profiles.filterNot { it.id == "private" }
+    val importCandidates = remember(pendingBookmarkImport, importTargetProfileId) {
+        pendingBookmarkImport?.let { parseBookmarkHtml(it, importTargetProfileId) }.orEmpty()
+    }
+    val uniqueImportCandidates = uniqueBookmarksForImport(
+        importCandidates,
+        controller.bookmarks.filter { it.profileId == importTargetProfileId }
+    )
+    val duplicateImportCount = (importCandidates.size - uniqueImportCandidates.size).coerceAtLeast(0)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             runCatching {
@@ -1951,8 +1962,15 @@ private fun BookmarksScreen(controller: BrowserController) {
                     }
                     output.toString(Charsets.UTF_8.name())
                 }
-                controller.importBookmarkHtml(data)
-            }.onFailure { controller.notifyToast(it.message ?: "Couldn't import bookmarks") }
+                if (controller.privateMode) {
+                    controller.notifyToast("Bookmarks cannot be imported into Private Mode")
+                } else if (parseBookmarkHtml(data, controller.activeProfileId).isEmpty()) {
+                    controller.notifyToast("No valid web bookmarks found; saved bookmarks were left unchanged")
+                } else {
+                    importTargetProfileId = controller.activeProfileId
+                    pendingBookmarkImport = data
+                }
+            }.onFailure { controller.notifyToast(it.message ?: "Couldn't read bookmark file") }
         }
     }
     val visible = bookmarks.filter { bookmark ->
@@ -2083,6 +2101,88 @@ private fun BookmarksScreen(controller: BrowserController) {
                 }) { Text("Create") }
             },
             dismissButton = { TextButton(onClick = { showNewFolder = false }) { Text("Cancel") } }
+        )
+    }
+    val pendingImport = pendingBookmarkImport
+    if (pendingImport != null) {
+        AlertDialog(
+            onDismissRequest = { pendingBookmarkImport = null },
+            title = { Text("Preview bookmark import") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text(
+                        "Choose which profile receives these bookmarks. Nothing is saved until you confirm.",
+                        color = MilaMuted,
+                        fontSize = 12.sp
+                    )
+                    Text("Profile", fontWeight = FontWeight.Medium, fontSize = 12.sp)
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        importableProfiles.forEach { profile ->
+                            FilterChip(
+                                selected = importTargetProfileId == profile.id,
+                                onClick = { importTargetProfileId = profile.id },
+                                label = { Text(profile.name, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column {
+                            Text("${importCandidates.size}", fontWeight = FontWeight.SemiBold)
+                            Text("Valid", color = MilaMuted, fontSize = 10.sp)
+                        }
+                        Column {
+                            Text("${uniqueImportCandidates.size}", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                            Text("To import", color = MilaMuted, fontSize = 10.sp)
+                        }
+                        Column {
+                            Text("$duplicateImportCount", fontWeight = FontWeight.SemiBold)
+                            Text("Duplicates", color = MilaMuted, fontSize = 10.sp)
+                        }
+                    }
+                    HorizontalDivider(color = MilaStroke)
+                    Text("Preview", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    if (uniqueImportCandidates.isEmpty()) {
+                        Text(
+                            "There are no new bookmarks for this profile. Existing bookmarks will remain unchanged.",
+                            color = MilaMuted,
+                            fontSize = 12.sp
+                        )
+                    } else {
+                        Column(
+                            Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            uniqueImportCandidates.take(6).forEach { item ->
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(item.title, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(item.url, fontSize = 10.sp, color = MilaMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(item.folder, fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            if (uniqueImportCandidates.size > 6) {
+                                Text("+${uniqueImportCandidates.size - 6} more", fontSize = 10.sp, color = MilaMuted)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = uniqueImportCandidates.isNotEmpty() &&
+                        importableProfiles.any { it.id == importTargetProfileId },
+                    onClick = {
+                        controller.importBookmarkHtml(pendingImport, importTargetProfileId)
+                        selectedFolder = "All"
+                        pendingBookmarkImport = null
+                    }
+                ) { Text("Import ${uniqueImportCandidates.size}") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingBookmarkImport = null }) { Text("Cancel") }
+            }
         )
     }
     val currentEditingBookmark = editingBookmark
