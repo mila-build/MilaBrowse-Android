@@ -2,12 +2,20 @@ package com.milagro.browser
 
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.provider.MediaStore
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
@@ -19,6 +27,7 @@ import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.ValueCallback
 import android.webkit.PermissionRequest
 import android.webkit.GeolocationPermissions
@@ -26,10 +35,12 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.View
+import android.view.ViewGroup
 import androidx.core.view.ViewCompat
 import androidx.core.content.FileProvider
 import android.util.Log
 import androidx.activity.ComponentActivity
+import com.milagro.browser.browser.PrivateBrowserActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +52,7 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.ByteArrayInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -52,16 +64,30 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 private const val WEB_VIEW_STATES_KEY = "mila_webview_states"
 private const val MAX_WEBVIEW_STATE_PER_TAB_BYTES = 32 * 1024
 private const val MAX_SAVED_WEBVIEW_STATE_BYTES = 384 * 1024
 private const val MAX_SAVED_WEBVIEW_TABS = 12
+private const val MAX_PRIVATE_DOWNLOAD_CONCURRENCY = 3
+private val TRACKER_HOST_SUFFIXES = setOf(
+    "google-analytics.com",
+    "googletagmanager.com",
+    "doubleclick.net",
+    "googlesyndication.com",
+    "connect.facebook.net",
+    "analytics.tiktok.com",
+    "clarity.ms",
+    "bat.bing.com"
+)
 
 class BrowserController(
     val activity: ComponentActivity,
@@ -76,6 +102,7 @@ class BrowserController(
         activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     }
     private val webViews = LinkedHashMap<String, WebView>()
+    private val originalUserAgents = mutableMapOf<String, String>()
     // Retain the exact opener relationship for each WebView-created popup.
     private val popupOpenerTabIds = mutableMapOf<String, String>()
     private val pendingRestoredWebViewStates = mutableMapOf<String, Bundle>()
@@ -105,11 +132,17 @@ class BrowserController(
     private val privateDownloadMimeTypes = mutableMapOf<Long, String>()
     private val privateDownloadJobs = mutableMapOf<Long, Job>()
     private val privateDownloadConnections = ConcurrentHashMap<Long, HttpURLConnection>()
+    private val privateDownloadPauseRequests = ConcurrentHashMap.newKeySet<Long>()
+    private val privateDownloadQueue = mutableListOf<Long>()
+    private val privateDownloadUserAgents = mutableMapOf<Long, String?>()
+    private val privateDownloadRequestedMimeTypes = mutableMapOf<Long, String?>()
     private var nextPrivateDownloadId = -1L
 
     val profiles = mutableStateListOf<BrowserProfile>()
     val tabs = mutableStateListOf<BrowserTab>()
+    val recentlyClosedTabs = mutableStateListOf<BrowserTab>()
     val bookmarks = mutableStateListOf<MilaBookmark>()
+    var bookmarkFoldersRevision by mutableIntStateOf(0)
     val history = mutableStateListOf<MilaHistoryItem>()
     val scripts = mutableStateListOf<MilaUserScript>()
     val downloads = mutableStateListOf<MilaDownload>()
@@ -139,12 +172,19 @@ class BrowserController(
     var thirdPartyCookiesEnabled by mutableStateOf(true)
     var popupsEnabled by mutableStateOf(true)
     var imagesEnabled by mutableStateOf(true)
+    var contentBlockerEnabled by mutableStateOf(false)
+    var reducedMotionEnabled by mutableStateOf(false)
+    var reduceBlurEnabled by mutableStateOf(false)
     var pageTextSize by mutableStateOf(100)
     var toastText by mutableStateOf("")
         private set
     var profileIsolationAvailable by mutableStateOf(true)
         private set
     var findText by mutableStateOf("")
+    var findMatchCount by mutableIntStateOf(0)
+    var findActiveMatchIndex by mutableIntStateOf(0)
+    var pageContextMenu by mutableStateOf<MilaPageContextMenu?>(null)
+    var readerDocument by mutableStateOf<MilaReaderDocument?>(null)
     var scriptEditorId by mutableStateOf<String?>(null)
     var isScriptEditorOpen by mutableStateOf(false)
     var pendingCloseTabId by mutableStateOf<String?>(null)
@@ -158,8 +198,18 @@ class BrowserController(
     private var profileEditorReturnsToProfiles = false
     var profileDraftName by mutableStateOf("")
     var profileDraftAccent by mutableStateOf(0)
+    var profileDraftIconKey by mutableStateOf("person")
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var fileChooserTabId: String? = null
+    private var fullscreenVideoView: View? = null
+    private var fullscreenVideoCallback: WebChromeClient.CustomViewCallback? = null
+    private var fullscreenVideoTabId: String? = null
+    private var originalDecorSystemUiVisibility = 0
+    private var hadFullscreenWindowFlag = false
+    var isFullscreenVideo by mutableStateOf(false)
+        private set
+    private var pendingCameraCaptureUri: Uri? = null
+    private var pendingCameraCaptureFile: File? = null
     private var pendingPermissionRequest: PermissionRequest? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var pendingGeoOrigin: String? = null
@@ -207,6 +257,8 @@ class BrowserController(
             screen != MilaScreen.BROWSER ||
             isScriptEditorOpen ||
             privateMode ||
+            popupOpenerTabIds.containsKey(activeTabId) ||
+            isFullscreenVideo ||
             activeTab?.canGoBack == true
 
     val currentWebView: WebView?
@@ -230,6 +282,7 @@ class BrowserController(
             deletePendingProfileStores()
             loadProfiles()
             loadTabs()
+            loadRecentlyClosedTabs()
             cleanupOrphanedTabPreviews()
             loadCollections()
             if (profiles.none { it.id == "personal" || it.isDefault }) {
@@ -397,6 +450,100 @@ class BrowserController(
     fun tabsForProfile(profileId: String): List<BrowserTab> =
         tabs.filter { it.profileId == profileId && it.isPrivate == privateMode }
 
+    fun recentlyClosedForCurrentProfile(): List<BrowserTab> =
+        if (privateMode) emptyList() else recentlyClosedTabs.filter { it.profileId == activeProfileId }
+
+    fun togglePinTab(tabId: String) {
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        updateTab(tabId) { it.copy(isPinned = !it.isPinned) }
+        val ordered = orderPinnedTabsFirst(tabs.toList(), tab.profileId)
+        tabs.clear()
+        tabs.addAll(ordered)
+        persistTabs()
+    }
+
+    fun setTabGroup(tabIds: Collection<String>, name: String?) {
+        if (privateMode) return
+        val normalized = normalizeTabGroupName(name)
+        val validIds = tabIds.toSet()
+        if (validIds.isEmpty()) return
+        tabs.indices.forEach { index ->
+            val tab = tabs[index]
+            if (tab.profileId == activeProfileId && tab.id in validIds) {
+                tabs[index] = tab.copy(groupName = normalized)
+            }
+        }
+        persistTabs()
+        toastText = if (normalized == null) "Tab group removed" else "Tabs added to $normalized"
+    }
+
+    fun closeTabs(tabIds: Collection<String>) {
+        val ids = tabIds.toList().filter { id ->
+            tabs.any { it.id == id && it.profileId == activeProfileId && it.isPrivate == privateMode }
+        }
+        ids.forEach(::closeTab)
+    }
+
+    fun bookmarkTabs(tabIds: Collection<String>) {
+        if (privateMode) return
+        var added = 0
+        tabIds.toSet().forEach { id ->
+            val tab = tabs.firstOrNull { it.id == id && it.profileId == activeProfileId } ?: return@forEach
+            if (tab.url == "about:blank" || bookmarks.any { it.profileId == tab.profileId && it.url == tab.url }) {
+                return@forEach
+            }
+            bookmarks.add(0, MilaBookmark(UUID.randomUUID().toString(), tab.profileId, tab.title, tab.url, "General"))
+            added++
+        }
+        if (added > 0) {
+            persistBookmarks()
+            toastText = "$added tabs bookmarked"
+        }
+    }
+
+    fun shareTabs(tabIds: Collection<String>) {
+        val selected = tabIds.toSet()
+        val pages = tabs.filter { it.id in selected && it.profileId == activeProfileId && it.url.startsWith("http") }
+        if (pages.isEmpty()) return
+        runCatching {
+            val text = pages.joinToString("\n") { "${it.title}\n${it.url}" }
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "Mila Browse tabs")
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            activity.startActivity(Intent.createChooser(intent, "Share tabs"))
+        }.onFailure { toastText = "Couldn't share selected tabs" }
+    }
+
+    fun reopenRecentlyClosedTab(tabId: String) {
+        if (privateMode) return
+        val index = recentlyClosedTabs.indexOfFirst { it.id == tabId && it.profileId == activeProfileId }
+        if (index < 0) return
+        val closed = recentlyClosedTabs.removeAt(index)
+        if (profiles.none { it.id == closed.profileId }) {
+            persistRecentlyClosedTabs()
+            return
+        }
+        createTabInternal(closed.profileId, closed.url, false, closed.webProfileName)
+        val newId = activeTabId
+        updateTab(newId) { it.copy(
+            title = closed.title,
+            isPinned = closed.isPinned,
+            groupName = closed.groupName
+        ) }
+        persistRecentlyClosedTabs()
+        persistTabs()
+        screen = MilaScreen.BROWSER
+        sheet = MilaSheet.NONE
+    }
+
+    fun clearRecentlyClosedForCurrentProfile() {
+        if (privateMode) return
+        recentlyClosedTabs.removeAll { it.profileId == activeProfileId }
+        persistRecentlyClosedTabs()
+    }
+
     fun bookmarksForCurrentProfile(): List<MilaBookmark> =
         if (privateMode) emptyList() else bookmarksForProfile(bookmarks, activeProfileId)
 
@@ -426,6 +573,10 @@ class BrowserController(
     fun downloadsForCurrentProfile(): List<MilaDownload> =
         if (privateMode) downloads.toList() else downloadsForProfile(downloads, activeProfileId)
 
+    fun refreshDownloadProgress() {
+        if (!privateMode) refreshDownloadsFromSystem()
+    }
+
     fun sitePermissionsForCurrentProfile(): List<MilaSitePermission> =
         if (privateMode) emptyList() else sitePermissionsForProfile(sitePermissions, activeProfileId)
 
@@ -445,6 +596,129 @@ class BrowserController(
     fun navigateToScreen(target: MilaScreen) {
         screen = target
         if (target == MilaScreen.DOWNLOADS && !privateMode) refreshDownloadsFromSystem()
+    }
+
+    fun addCurrentPageToHomeScreen() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) {
+            toastText = "Home screen shortcuts require Android 8 or newer"
+            return
+        }
+        val tab = activeTab ?: return
+        if (!isHttpOrHttpsUrl(tab.url)) {
+            toastText = "Only web pages can be added to the Home screen"
+            return
+        }
+        runCatching {
+            val shortcutManager = activity.getSystemService(ShortcutManager::class.java)
+                ?: throw IllegalStateException("Shortcuts are unavailable")
+            if (!shortcutManager.isRequestPinShortcutSupported) {
+                throw IllegalStateException("This launcher doesn't support pinned shortcuts")
+            }
+            val title = tab.title.ifBlank { Uri.parse(tab.url).host ?: "Mila page" }.trim()
+            val launchIntent = Intent(activity, com.milagro.browser.browser.BrowserActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                data = Uri.parse(tab.url)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            val shortcut = ShortcutInfo.Builder(activity, "mila-page-" + UUID.randomUUID())
+                .setShortLabel(title.take(25))
+                .setLongLabel(title.take(80))
+                .setIntent(launchIntent)
+                .setIcon(Icon.createWithResource(activity, activity.applicationInfo.icon))
+                .build()
+            if (!shortcutManager.requestPinShortcut(shortcut, null)) {
+                throw IllegalStateException("Launcher declined the shortcut")
+            }
+            toastText = "Home screen shortcut requested"
+        }.onFailure { toastText = it.message ?: "Couldn't add this page to Home" }
+    }
+
+    fun openTranslation(languageCode: String = "en") {
+        val tab = activeTab ?: return
+        if (!isHttpOrHttpsUrl(tab.url)) return
+        val safeLanguage = languageCode.takeIf { it.matches(Regex("[a-z]{2,3}")) } ?: "en"
+        val translateUrl = "https://translate.google.com/translate?sl=auto&tl=$safeLanguage&u=" +
+            java.net.URLEncoder.encode(tab.url, Charsets.UTF_8.name())
+        createRelatedTab(tab.id, translateUrl, background = false)
+    }
+
+    fun shareCurrentPage() {
+        val tab = activeTab ?: return
+        val shareText = listOfNotNull(
+            tab.title.takeIf { it.isNotBlank() },
+            tab.url.takeIf { it.startsWith("http") }
+        ).joinToString("\n")
+        if (shareText.isBlank()) {
+            toastText = "This page cannot be shared yet"
+            return
+        }
+        runCatching {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, tab.title)
+                putExtra(Intent.EXTRA_TEXT, shareText)
+            }
+            activity.startActivity(Intent.createChooser(send, "Share page"))
+        }.onFailure { toastText = "Couldn't open Android sharing" }
+    }
+
+    fun saveCurrentPageAsPdf() {
+        val tab = activeTab ?: return
+        val view = webViews[tab.id]
+        if (view == null) {
+            toastText = "Open the page before saving it as PDF"
+            return
+        }
+        runCatching {
+            val printManager = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
+            val title = tab.title.ifBlank { "Mila Browse page" }.take(80)
+            val adapter = view.createPrintDocumentAdapter(title)
+            val attributes = PrintAttributes.Builder()
+                .setMediaSize(PrintAttributes.MediaSize.NA_LETTER)
+                .setResolution(PrintAttributes.Resolution("mila_pdf", "Mila Browse PDF", 300, 300))
+                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                .build()
+            printManager.print(title, adapter, attributes)
+        }.onFailure { toastText = "Android couldn't start PDF printing" }
+    }
+
+    fun openReaderMode() {
+        val tab = activeTab ?: return
+        val view = webViews[tab.id]
+        if (view == null) {
+            toastText = "Open the page before using Reader Mode"
+            return
+        }
+        val extraction = """
+            (function() {
+              const clean = node => node ? (node.innerText || node.textContent || '') : '';
+              const article = document.querySelector('article,[role="main"],main');
+              const candidate = article && clean(article).trim().length > 400
+                ? article : (document.body || document.documentElement);
+              return JSON.stringify({
+                title: document.title || '',
+                text: clean(candidate).replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 200000)
+              });
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(extraction) { encoded ->
+            if (tabs.none { it.id == tab.id } || webViews[tab.id] !== view) return@evaluateJavascript
+            runCatching {
+                val jsonText = org.json.JSONTokener(encoded ?: "null").nextValue() as? String
+                    ?: throw IllegalStateException("No reader text returned")
+                val json = JSONObject(jsonText)
+                val text = json.optString("text").trim()
+                if (text.isBlank()) throw IllegalStateException("No readable page text found")
+                readerDocument = MilaReaderDocument(
+                    title = json.optString("title").takeIf { it.isNotBlank() } ?: tab.title,
+                    url = tab.url,
+                    text = text
+                )
+                screen = MilaScreen.READER
+            }.onFailure {
+                toastText = "This page has no readable text"
+            }
+        }
     }
 
     fun openSiteInformation() {
@@ -485,6 +759,7 @@ class BrowserController(
                 view.destroy()
             } catch (_: Throwable) { }
         }
+        originalUserAgents.clear()
         webViews.clear()
 
         // A WebView provider callback must not be able to trap the user in Private Mode.
@@ -645,12 +920,26 @@ class BrowserController(
 
     fun closeTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (pageContextMenu?.tabId == tabId) {
+            pageContextMenu = null
+            if (sheet == MilaSheet.PAGE_CONTEXT_MENU) sheet = MilaSheet.NONE
+        }
         val popupOpenerId = popupOpenerTabIds.remove(tabId)
         popupOpenerTabIds.entries.removeAll { it.value == tabId }
         tabCreationGate.reset()
         previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
         previewCaptureJobs.remove(tabId)?.cancel()
         val previousPreview = tab.thumbnailPath?.let(::File)
+        if (!privateMode && tab.url != "about:blank") {
+            recentlyClosedTabs.add(0, tab.copy(
+                thumbnailPath = null,
+                isLoading = false,
+                canGoBack = false,
+                canGoForward = false
+            ))
+            while (recentlyClosedTabs.size > 20) recentlyClosedTabs.removeAt(recentlyClosedTabs.lastIndex)
+            persistRecentlyClosedTabs()
+        }
         destroyWebView(tab.id, false)
         tabs.removeAll { it.id == tabId }
         if (activeTabIdsByProfile[tab.profileId] == tabId) activeTabIdsByProfile.remove(tab.profileId)
@@ -682,6 +971,137 @@ class BrowserController(
         prefs.edit().putString("activeTabId", activeTabId).apply()
     }
 
+    fun moveProfile(draggedId: String, targetId: String) {
+        if (privateMode || draggedId == targetId) return
+        val reordered = reorderProfiles(profiles.toList(), draggedId, targetId)
+        if (reordered == profiles.toList()) return
+        profiles.clear()
+        profiles.addAll(reordered)
+        persistProfiles()
+    }
+
+    fun moveTabWithinProfile(profileId: String, draggedId: String, targetId: String) {
+        if (draggedId == targetId) return
+        val reordered = reorderTabsWithinProfile(tabs.toList(), profileId, draggedId, targetId)
+        if (reordered == tabs.toList()) return
+        tabs.clear()
+        tabs.addAll(reordered)
+        persistTabs()
+    }
+
+    private fun createRelatedTab(openerTabId: String, url: String, background: Boolean): String? {
+        val opener = tabs.firstOrNull { it.id == openerTabId } ?: return null
+        if (!isHttpOrHttpsUrl(url)) return null
+        val newId = UUID.randomUUID().toString()
+        val tab = BrowserTab(
+            id = newId,
+            profileId = opener.profileId,
+            webProfileName = opener.webProfileName,
+            url = url,
+            title = fallbackPageTitle(url),
+            isPrivate = privateMode,
+            isPopup = background
+        )
+        tabs.add(0, tab)
+        popupOpenerTabIds[newId] = openerTabId
+        if (!background) {
+            activeTabId = newId
+            activeProfileId = opener.profileId
+            activeTabIdsByProfile[opener.profileId] = newId
+            screen = MilaScreen.BROWSER
+        }
+        if (!privateMode) persistTabs()
+        return newId
+    }
+
+    fun dismissPageContextMenu() {
+        pageContextMenu = null
+        if (sheet == MilaSheet.PAGE_CONTEXT_MENU) sheet = MilaSheet.NONE
+    }
+
+    private fun contextMenuTarget(kind: String? = null): Pair<MilaPageContextMenu, String>? {
+        val data = pageContextMenu ?: return null
+        if (tabs.none { it.id == data.tabId }) return null
+        val url = when (kind) {
+            "Link" -> data.linkUrl
+            "Video" -> data.videoUrl
+            "Image" -> data.imageUrl
+            else -> data.linkUrl ?: data.imageUrl ?: data.videoUrl
+        }?.takeIf { it.isNotBlank() } ?: return null
+        return data to url
+    }
+
+    fun openContextInCurrentTab(kind: String? = null) {
+        val target = contextMenuTarget(kind) ?: return
+        dismissPageContextMenu()
+        selectTab(target.first.tabId)
+        navigate(target.second)
+    }
+
+    fun openContextInNewTab(background: Boolean = false, kind: String? = null) {
+        val target = contextMenuTarget(kind) ?: return
+        dismissPageContextMenu()
+        createRelatedTab(target.first.tabId, target.second, background)
+    }
+
+    fun openContextInPrivate(kind: String? = null) {
+        val target = contextMenuTarget(kind) ?: return
+        dismissPageContextMenu()
+        try {
+            activity.startActivity(
+                Intent(activity, PrivateBrowserActivity::class.java)
+                    .putExtra("start_url", target.second)
+            )
+        } catch (_: Throwable) {
+            toastText = "Private tab couldn't be opened"
+        }
+    }
+
+    fun copyContextTextOrLink(copyText: Boolean = false, kind: String? = null) {
+        val target = contextMenuTarget(kind) ?: return
+        val text = if (copyText) {
+            target.first.selectedText?.takeIf { it.isNotBlank() }
+                ?: target.first.linkLabel?.takeIf { it.isNotBlank() }
+                ?: target.second
+        } else target.second
+        runCatching {
+            val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText(if (copyText) "Page text" else "Link", text))
+            toastText = if (copyText) "Text copied" else "Link copied"
+        }.onFailure { toastText = "Couldn't copy this item" }
+        dismissPageContextMenu()
+    }
+
+    fun shareContextLink(kind: String? = null) {
+        val target = contextMenuTarget(kind) ?: return
+        dismissPageContextMenu()
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, target.second)
+            }
+            activity.startActivity(Intent.createChooser(intent, "Share link"))
+        }.onFailure { toastText = "Couldn't share this link" }
+    }
+
+    fun downloadContextResource(kind: String) {
+        val data = pageContextMenu ?: return
+        val owner = tabs.firstOrNull { it.id == data.tabId } ?: return
+        val url = when (kind) {
+            "Video" -> data.videoUrl
+            "Image" -> data.imageUrl
+            else -> data.linkUrl ?: data.imageUrl ?: data.videoUrl
+        }?.takeIf { isHttpOrHttpsUrl(it) } ?: return
+        val mime = when (kind) {
+            "Video" -> "video/*"
+            "Image" -> "image/*"
+            else -> null
+        }
+        val userAgent = webViews[owner.id]?.settings?.userAgentString
+        dismissPageContextMenu()
+        startDownload(owner.id, url, userAgent, null, mime)
+    }
+
     fun switchProfile(profileId: String) {
         if (privateMode) return
         val targetProfile = profiles.firstOrNull { it.id == profileId } ?: return
@@ -708,7 +1128,7 @@ class BrowserController(
         prefs.edit().putString("activeProfileId", profileId).putString("activeTabId", activeTabId).apply()
     }
 
-    fun createProfile(name: String, accent: Int) {
+    fun createProfile(name: String, accent: Int, iconKey: String = "person") {
         if (privateMode) return
         if (!profileIsolationAvailable || !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             profileIsolationAvailable = false
@@ -723,7 +1143,8 @@ class BrowserController(
             toolbarGradientIndex = activeToolbarGradientIndex,
             toolbarShowBack = activeToolbarShowBack,
             toolbarShowPageIcon = activeToolbarShowPageIcon,
-            toolbarShowReload = activeToolbarShowReload
+            toolbarShowReload = activeToolbarShowReload,
+            iconKey = iconKey
         ))
         persistProfiles()
         switchProfile(id)
@@ -737,14 +1158,15 @@ class BrowserController(
         profileDraftAccent = if (profile == null) activePaletteIndex else {
             paletteIndexForAccent(profile.accent, activePaletteIndex)
         }
+        profileDraftIconKey = profile?.iconKey ?: "person"
         sheet = MilaSheet.PROFILE_EDITOR
     }
 
     fun saveProfileDraft() {
         val color = milaPalettes[profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
         val id = profileEditorId
-        if (id == null) createProfile(profileDraftName, color)
-        else updateProfile(id, profileDraftName, color)
+        if (id == null) createProfile(profileDraftName, color, profileDraftIconKey)
+        else updateProfile(id, profileDraftName, color, profileDraftIconKey)
         profileEditorId = null
         sheet = if (profileEditorReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
         profileEditorReturnsToProfiles = false
@@ -756,10 +1178,14 @@ class BrowserController(
         profileEditorReturnsToProfiles = false
     }
 
-    fun updateProfile(id: String, name: String, accent: Int) {
+    fun updateProfile(id: String, name: String, accent: Int, iconKey: String? = null) {
         val index = profiles.indexOfFirst { it.id == id }
         if (index < 0) return
-        profiles[index] = profiles[index].copy(name = name.ifBlank { profiles[index].name }, accent = accent)
+        profiles[index] = profiles[index].copy(
+            name = name.ifBlank { profiles[index].name },
+            accent = accent,
+            iconKey = iconKey ?: profiles[index].iconKey
+        )
         persistProfiles()
     }
 
@@ -788,6 +1214,7 @@ class BrowserController(
             ?.let { File(it, profileFolderName).deleteRecursively() }
         downloads.removeAll { it.profileId == id }
         profiles.removeAll { it.id == id }
+        prefs.edit().remove("bookmarkFolders:$id").apply()
         persistBookmarks()
         persistHistory()
         persistScripts()
@@ -908,8 +1335,89 @@ class BrowserController(
         return true
     }
 
+    private fun showFullscreenVideo(
+        tabId: String,
+        customView: View,
+        callback: WebChromeClient.CustomViewCallback
+    ) {
+        if (fullscreenVideoView != null) {
+            runCatching { callback.onCustomViewHidden() }
+            return
+        }
+        val decor = activity.window.decorView
+        val root = decor as? ViewGroup
+        if (root == null) {
+            runCatching { callback.onCustomViewHidden() }
+            return
+        }
+        fullscreenVideoView = customView
+        fullscreenVideoCallback = callback
+        fullscreenVideoTabId = tabId
+        originalDecorSystemUiVisibility = decor.systemUiVisibility
+        hadFullscreenWindowFlag =
+            (activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0
+        activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        @Suppress("DEPRECATION")
+        run {
+            decor.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+        }
+        (customView.parent as? ViewGroup)?.removeView(customView)
+        customView.setBackgroundColor(android.graphics.Color.BLACK)
+        root.addView(
+            customView,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        customView.requestFocus()
+        isFullscreenVideo = true
+    }
+
+    fun enterPictureInPictureIfPlaying() {
+        if (!isFullscreenVideo || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
+        runCatching {
+            val params = android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(android.util.Rational(16, 9))
+                .build()
+            activity.enterPictureInPictureMode(params)
+        }.onFailure {
+            toastText = "Picture-in-picture is unavailable on this device"
+        }
+    }
+
+    fun hideFullscreenVideo() {
+        val view = fullscreenVideoView ?: return
+        fullscreenVideoView = null
+        fullscreenVideoTabId = null
+        val callback = fullscreenVideoCallback
+        fullscreenVideoCallback = null
+        (view.parent as? ViewGroup)?.removeView(view)
+        val decor = activity.window.decorView
+        @Suppress("DEPRECATION")
+        run { decor.systemUiVisibility = originalDecorSystemUiVisibility }
+        if (hadFullscreenWindowFlag) {
+            activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        } else {
+            activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
+        isFullscreenVideo = false
+        runCatching { callback?.onCustomViewHidden() }
+    }
+
     fun handleBack(): Boolean {
+        if (isFullscreenVideo) {
+            hideFullscreenVideo()
+            return true
+        }
         when (sheet) {
+            MilaSheet.PAGE_CONTEXT_MENU -> { dismissPageContextMenu(); return true }
             MilaSheet.SITE_PERMISSION -> { denySitePermission(); return true }
             MilaSheet.CLOSE_TAB -> { cancelCloseTab(); return true }
             MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU -> {
@@ -934,12 +1442,17 @@ class BrowserController(
             }
             MilaScreen.BROWSER -> Unit
         }
+        if (goBack()) return true
+        val openerId = popupOpenerTabIds[activeTabId]
+        if (openerId != null) {
+            closeTab(activeTabId)
+            return true
+        }
         if (privateMode) {
-            if (goBack()) return true
             exitPrivateMode()
             return true
         }
-        return goBack()
+        return false
     }
 
     /**
@@ -1233,6 +1746,12 @@ class BrowserController(
                 throw IllegalStateException("This Android System WebView does not support isolated profiles")
             }
         }
+        val originalUa = view.settings.userAgentString.orEmpty()
+        originalUserAgents[tabId] = originalUa
+        val desktopEnabled = profiles.firstOrNull { it.id == tab.profileId }?.desktopSite == true
+        view.settings.userAgentString = if (desktopEnabled) desktopSiteUserAgent(originalUa) else originalUa
+        view.settings.useWideViewPort = desktopEnabled
+        view.settings.loadWithOverviewMode = desktopEnabled
         // Chromium's WebView compositor can otherwise paint over sibling
         // Compose content in the same window while its surface is attached.
         // Give the WebView an explicit bounds outline so its surface stays clipped
@@ -1273,13 +1792,33 @@ class BrowserController(
         profileCookieManager.setAcceptThirdPartyCookies(view, thirdPartyCookiesEnabled)
 
         view.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (contentBlockerEnabled && !request.isForMainFrame && isBlockedTrackerHost(request.url.host)) {
+                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
                 if (!request.isForMainFrame) return false
                 // Keep all web pages in the active Mila WebView profile. This preserves
                 // that profile's cookies and storage without spoofing browser identity.
-                if (isHttpOrHttpsUrl(uri.toString())) return false
+                if (isHttpOrHttpsUrl(uri.toString())) {
+                    if (shouldOpenHttpLinkInNewTab(
+                            currentUrl = view.url,
+                            destinationUrl = uri.toString(),
+                            hasUserGesture = request.hasGesture(),
+                            isRedirect = request.isRedirect,
+                            method = request.method
+                        )
+                    ) {
+                        createRelatedTab(tabId, uri.toString(), background = false)
+                        return true
+                    }
+                    return false
+                }
                 if (scheme in setOf("mailto", "tel", "sms", "geo", "market")) {
                     try { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                     catch (_: ActivityNotFoundException) { toastText = "No app can open this link" }
@@ -1322,6 +1861,7 @@ class BrowserController(
 
             override fun onPageFinished(view: WebView, url: String?) {
                 val current = url ?: view.url ?: return
+                applyReducedVisualEffects(view)
                 val title = view.title?.takeIf { it.isNotBlank() && it != current }
                     ?: fallbackPageTitle(current)
                 updateTab(tabId) {
@@ -1375,6 +1915,7 @@ class BrowserController(
                 cancelPendingCallbacksForTab(tabId)
                 pendingWebViewLoads.remove(tabId)
                 if (webViews[tabId] === view) webViews.remove(tabId)
+                originalUserAgents.remove(tabId)
                 restoredWebViewTabIds.remove(tabId)
                 try {
                     (view.parent as? android.view.ViewGroup)?.removeView(view)
@@ -1488,6 +2029,14 @@ class BrowserController(
                 }
             }
 
+            override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
+                showFullscreenVideo(tabId, view, callback)
+            }
+
+            override fun onHideCustomView() {
+                if (fullscreenVideoTabId == tabId) hideFullscreenVideo()
+            }
+
             override fun onShowFileChooser(
                 webView: WebView,
                 filePathCallback: ValueCallback<Array<Uri>>,
@@ -1499,8 +2048,62 @@ class BrowserController(
         view.setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
             startDownload(tabId, url, userAgent, disposition, mimeType)
         })
-        view.setFindListener { _, numberOfMatches, done ->
-            if (done) toastText = "$numberOfMatches matches"
+        view.setFindListener { activeOrdinal, numberOfMatches, done ->
+            findActiveMatchIndex = if (numberOfMatches > 0) activeOrdinal + 1 else 0
+            findMatchCount = numberOfMatches
+            if (done && findText.isNotBlank()) toastText = "$numberOfMatches matches"
+        }
+        var lastLongPressX = 0f
+        var lastLongPressY = 0f
+        view.setOnTouchListener { _, event ->
+            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN ||
+                event.actionMasked == android.view.MotionEvent.ACTION_MOVE
+            ) {
+                lastLongPressX = event.x
+                lastLongPressY = event.y
+            }
+            false
+        }
+        view.setOnLongClickListener {
+            val safeScale = view.scale.takeIf { it > 0f } ?: 1f
+            val cssX = (lastLongPressX / safeScale).coerceAtLeast(0f)
+            val cssY = (lastLongPressY / safeScale).coerceAtLeast(0f)
+            val probe = """
+                (function(){
+                  const e = document.elementFromPoint($cssX, $cssY);
+                  const a = e && (e.closest ? e.closest('a[href]') : null);
+                  const img = e && (e.closest ? e.closest('img') : null);
+                  const video = e && (e.closest ? e.closest('video') : null);
+                  return JSON.stringify({
+                    link: a ? a.href : (e && e.href ? e.href : null),
+                    image: img ? (img.currentSrc || img.src) : null,
+                    video: video ? (video.currentSrc || video.src || video.poster) : null,
+                    selection: window.getSelection ? String(window.getSelection()) : '',
+                    label: a ? (a.innerText || a.getAttribute('aria-label') || '') :
+                      (e ? (e.innerText || e.getAttribute('aria-label') || e.alt || '') : '')
+                  });
+                })();
+            """.trimIndent()
+            view.evaluateJavascript(probe) { encoded ->
+                if (webViews[tabId] !== view || activeTabId != tabId) return@evaluateJavascript
+                runCatching {
+                    val jsonText = org.json.JSONTokener(encoded ?: "null").nextValue() as? String
+                    val json = JSONObject(jsonText ?: "{}")
+                    val data = MilaPageContextMenu(
+                        tabId = tabId,
+                        linkUrl = json.optString("link").takeUnless { it.isBlank() || it == "null" },
+                        imageUrl = json.optString("image").takeUnless { it.isBlank() || it == "null" },
+                        videoUrl = json.optString("video").takeUnless { it.isBlank() || it == "null" },
+                        linkLabel = json.optString("label").takeUnless { it.isBlank() || it == "null" },
+                        selectedText = json.optString("selection").takeUnless { it.isBlank() || it == "null" }
+                    )
+                    if (data.hasLink || data.hasImage || data.hasVideo) {
+                        pageContextMenu = data
+                        sheet = MilaSheet.PAGE_CONTEXT_MENU
+                    }
+                }
+            }
+            true
         }
         // Publish the configured WebView before restoreState can trigger provider
         // callbacks. Tab callbacks and the attach-time restore gate resolve ownership
@@ -1546,11 +2149,13 @@ class BrowserController(
     }
 
     fun destroyWebView(tabId: String, capturePreview: Boolean) {
+        if (fullscreenVideoTabId == tabId) hideFullscreenVideo()
         popupOpenerTabIds.remove(tabId)
         popupOpenerTabIds.entries.removeAll { it.value == tabId }
         cancelPendingCallbacksForTab(tabId)
         pendingWebViewLoads.remove(tabId)
         val view = webViews.remove(tabId) ?: return
+        originalUserAgents.remove(tabId)
         restoredWebViewTabIds.remove(tabId)
         pendingRestoredWebViewStates.remove(tabId)
         val tab = tabs.firstOrNull { it.id == tabId }
@@ -1683,7 +2288,9 @@ class BrowserController(
         val durableChange = previous.url != updated.url ||
             previous.title != updated.title ||
             previous.profileId != updated.profileId ||
-            previous.thumbnailPath != updated.thumbnailPath
+            previous.thumbnailPath != updated.thumbnailPath ||
+            previous.isPinned != updated.isPinned ||
+            previous.groupName != updated.groupName
         if (!privateMode && durableChange) persistTabs()
     }
 
@@ -1691,7 +2298,7 @@ class BrowserController(
         val tab = activeTab ?: return
         if (tab.url == "about:blank") return
         if (bookmarks.any { it.url == tab.url && it.profileId == tab.profileId }) return
-        bookmarks.add(0, MilaBookmark(UUID.randomUUID().toString(), tab.profileId, tab.title, tab.url))
+        bookmarks.add(0, MilaBookmark(UUID.randomUUID().toString(), tab.profileId, tab.title, tab.url, "General"))
         persistBookmarks()
         toastText = "Saved"
     }
@@ -1700,6 +2307,67 @@ class BrowserController(
         bookmarks.removeAll { it.id == id }
         persistBookmarks()
     }
+    val bookmarkFoldersForCurrentProfile: List<String>
+        get() {
+            bookmarkFoldersRevision
+            val saved = prefs.getStringSet("bookmarkFolders:$activeProfileId", emptySet()).orEmpty()
+            return (saved + bookmarksForCurrentProfile().map { it.folder.ifBlank { "General" } } + "General")
+                .filter { it.isNotBlank() }.distinct().sorted()
+        }
+
+    fun moveBookmarkToFolder(id: String, folder: String) {
+        if (privateMode) return
+        val normalized = folder.trim().take(40).ifBlank { "General" }
+        val index = bookmarks.indexOfFirst { it.id == id && it.profileId == activeProfileId }
+        if (index < 0) return
+        bookmarks[index] = bookmarks[index].copy(folder = normalized)
+        createBookmarkFolder(normalized)
+        persistBookmarks()
+    }
+
+    fun createBookmarkFolder(folder: String) {
+        if (privateMode) return
+        val normalized = folder.trim().take(40)
+        if (normalized.isBlank()) return
+        val key = "bookmarkFolders:$activeProfileId"
+        val folders = prefs.getStringSet(key, emptySet()).orEmpty().toMutableSet()
+        folders.add(normalized)
+        prefs.edit().putStringSet(key, folders).apply()
+        bookmarkFoldersRevision++
+        toastText = "Folder ready"
+    }
+
+    fun importBookmarkHtml(content: String) {
+        if (privateMode) return
+        val imported = parseBookmarkHtml(content, activeProfileId)
+        if (imported.isEmpty()) {
+            toastText = "No valid web bookmarks found"
+            return
+        }
+        val existingUrls = bookmarks.filter { it.profileId == activeProfileId }.map { it.url }.toSet()
+        val unique = imported.filterNot { it.url in existingUrls }
+        bookmarks.addAll(0, unique)
+        persistBookmarks()
+        toastText = "${unique.size} bookmarks imported"
+    }
+
+    fun shareBookmarkExport() {
+        if (privateMode) return
+        val content = exportBookmarkHtml(bookmarksForCurrentProfile())
+        if (bookmarksForCurrentProfile().isEmpty()) {
+            toastText = "No bookmarks to export"
+            return
+        }
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/html"
+                putExtra(Intent.EXTRA_SUBJECT, "Mila Browse bookmarks")
+                putExtra(Intent.EXTRA_TEXT, content)
+            }
+            activity.startActivity(Intent.createChooser(intent, "Export bookmarks"))
+        }.onFailure { toastText = "Couldn't export bookmarks" }
+    }
+
 
     fun openBookmark(bookmark: MilaBookmark) {
         if (privateMode) {
@@ -1800,11 +2468,28 @@ class BrowserController(
 
     fun importScript(content: String, fileName: String) {
         if (content.length > 512_000) {
-            toastText = "JavaScript file is larger than 512 KB"
+            toastText = "Script files must be 512 KB or smaller"
             return
         }
-        addUserScript(fileName.substringBeforeLast('.', fileName), "", content, enabled = false)
-        toastText = "Imported disabled. Edit the script to choose the sites where it can run."
+        if (!isSupportedUserScriptFileName(fileName)) {
+            toastText = "Choose a JavaScript text file (.js, .mjs, .cjs, .javascript or .txt)"
+            return
+        }
+        val metadata = parseUserScriptImportMetadata(content, fileName)
+        val requestedMatch = metadata.matchPattern?.takeIf { isValidUserScriptMatchPattern(it) }
+            ?: "*://*/*"
+        scripts.add(MilaUserScript(
+            id = UUID.randomUUID().toString(),
+            profileId = if (privateMode) "private" else activeProfileId,
+            name = metadata.name ?: "Imported script",
+            matchPattern = requestedMatch,
+            source = content,
+            enabled = false,
+            allowPrivate = false,
+            metadataHeader = metadata.header
+        ))
+        persistScripts()
+        toastText = "Imported"
     }
 
     private fun applyScripts(view: WebView, url: String, profileId: String) {
@@ -1830,9 +2515,14 @@ class BrowserController(
         fileChooserCallback = callback
         fileChooserTabId = tabId
         return try {
-            openFilePicker(params.createIntent())
+            val documentIntent = params.createIntent().apply {
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            openFilePicker(buildUploadChooserIntent(documentIntent, params.isCaptureEnabled))
             true
         } catch (_: Throwable) {
+            clearPendingCameraCapture(deleteFile = true)
             if (fileChooserCallback === callback) {
                 fileChooserCallback = null
                 fileChooserTabId = null
@@ -1843,6 +2533,36 @@ class BrowserController(
         }
     }
 
+    private fun buildUploadChooserIntent(documentIntent: Intent, captureEnabled: Boolean): Intent {
+        if (!captureEnabled) return documentIntent
+        val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        if (cameraIntent.resolveActivity(activity.packageManager) == null) return documentIntent
+        val captureDirectory = File(activity.cacheDir, "web_upload_camera")
+        if (!captureDirectory.exists() && !captureDirectory.mkdirs()) return documentIntent
+        val captureFile = File(captureDirectory, "capture-${UUID.randomUUID()}.jpg")
+        val authority = if (privateMode) {
+            "${activity.packageName}.private-upload-capture"
+        } else {
+            "${activity.packageName}.upload-capture"
+        }
+        val captureUri = FileProvider.getUriForFile(activity, authority, captureFile)
+        cameraIntent.putExtra(MediaStore.EXTRA_OUTPUT, captureUri)
+        cameraIntent.clipData = ClipData.newUri(activity.contentResolver, "Camera capture", captureUri)
+        cameraIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        pendingCameraCaptureUri = captureUri
+        pendingCameraCaptureFile = captureFile
+        return Intent.createChooser(documentIntent, "Choose file").apply {
+            putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cameraIntent))
+        }
+    }
+
+    private fun clearPendingCameraCapture(deleteFile: Boolean) {
+        val file = pendingCameraCaptureFile
+        pendingCameraCaptureUri = null
+        pendingCameraCaptureFile = null
+        if (deleteFile) file?.delete()
+    }
+
     fun onFilePickerResult(resultCode: Int, data: Intent?) {
         val callback = fileChooserCallback ?: return
         val ownerTabId = fileChooserTabId
@@ -1851,9 +2571,19 @@ class BrowserController(
         val ownerIsAlive = ownerTabId != null &&
             tabs.any { it.id == ownerTabId } &&
             webViews.containsKey(ownerTabId)
-        val result = if (ownerIsAlive && resultCode == android.app.Activity.RESULT_OK) {
+        val successful = ownerIsAlive && resultCode == android.app.Activity.RESULT_OK
+        val selectedUris = if (successful) {
             WebChromeClient.FileChooserParams.parseResult(resultCode, data)
         } else null
+        val cameraUri = pendingCameraCaptureUri
+        val cameraFile = pendingCameraCaptureFile
+        val result = when {
+            !successful -> null
+            !selectedUris.isNullOrEmpty() -> selectedUris
+            cameraUri != null && cameraFile?.isFile == true && cameraFile.length() > 0L -> arrayOf(cameraUri)
+            else -> null
+        }
+        clearPendingCameraCapture(deleteFile = result == null)
         runCatching { callback.onReceiveValue(result) }
     }
 
@@ -1863,6 +2593,7 @@ class BrowserController(
         val callback = fileChooserCallback
         fileChooserCallback = null
         fileChooserTabId = null
+        clearPendingCameraCapture(deleteFile = true)
         runCatching { callback?.onReceiveValue(null) }
     }
 
@@ -2166,13 +2897,28 @@ class BrowserController(
 
     fun findOnPage(query: String) {
         findText = query
+        findMatchCount = 0
+        findActiveMatchIndex = 0
         currentWebView?.findAllAsync(query)
+    }
+
+    fun findNext() {
+        if (findText.isNotBlank()) currentWebView?.findNext(true)
+    }
+
+    fun findPrevious() {
+        if (findText.isNotBlank()) currentWebView?.findNext(false)
     }
 
     fun clearFind() {
         currentWebView?.clearMatches()
         findText = ""
+        findMatchCount = 0
+        findActiveMatchIndex = 0
     }
+
+    val activeTlsCertificate: android.net.http.SslCertificate?
+        get() = activeTab?.let { webViews[it.id]?.certificate }
 
     private fun cookieManagerForTab(tabId: String): CookieManager? {
         if (privateMode) return CookieManager.getInstance()
@@ -2200,13 +2946,15 @@ class BrowserController(
         mimeType: String?
     ) {
         if (privateMode) {
-            startPrivateDownload(url, userAgent, mimeType)
+            startPrivateDownload(url, userAgent, mimeType, disposition)
             return
         }
         try {
             val sourceTab = tabs.firstOrNull { it.id == tabId } ?: return
             val profileId = sourceTab.profileId
-            val name = safeDownloadFileName(Uri.parse(url).lastPathSegment)
+            val name = safeDownloadFileName(
+                downloadFileNameFromDisposition(disposition, Uri.parse(url).lastPathSegment)
+            )
             val storedFileName = UUID.randomUUID().toString() + "-" + name
             // DownloadManager remains the transfer engine, while destination and
             // in-app visibility are scoped to the originating Mila profile.
@@ -2246,6 +2994,10 @@ class BrowserController(
     private fun clearPrivateDownloadStorage() {
         privateDownloadJobs.values.toList().forEach { it.cancel() }
         privateDownloadJobs.clear()
+        privateDownloadPauseRequests.clear()
+        privateDownloadQueue.clear()
+        privateDownloadUserAgents.clear()
+        privateDownloadRequestedMimeTypes.clear()
         privateDownloadConnections.values.toList().forEach { connection ->
             try { connection.disconnect() } catch (_: Throwable) { }
         }
@@ -2258,13 +3010,16 @@ class BrowserController(
     private fun startPrivateDownload(
         url: String,
         userAgent: String?,
-        mimeType: String?
+        mimeType: String?,
+        disposition: String? = null
     ) {
         if (!isHttpOrHttpsUrl(url)) {
             toastText = "Private downloads support HTTP and HTTPS links only"
             return
         }
-        val name = safeDownloadFileName(Uri.parse(url).lastPathSegment)
+        val name = safeDownloadFileName(
+            downloadFileNameFromDisposition(disposition, Uri.parse(url).lastPathSegment)
+        )
         val directory = privateDownloadDirectory()
         if (!directory.exists() && !directory.mkdirs()) {
             toastText = "Private download storage is unavailable"
@@ -2273,9 +3028,59 @@ class BrowserController(
         val id = nextPrivateDownloadId--
         val destination = File(directory, UUID.randomUUID().toString() + "-" + name)
         privateDownloadFiles[id] = destination
-        downloads.add(0, MilaDownload(id, name, url, "Downloading", "private"))
+        downloads.add(0, MilaDownload(
+            id = id,
+            title = name,
+            url = url,
+            status = "Queued",
+            profileId = "private",
+            mimeType = mimeType
+        ))
+        privateDownloadUserAgents[id] = userAgent
+        privateDownloadRequestedMimeTypes[id] = mimeType
+        privateDownloadQueue.add(id)
         screen = MilaScreen.DOWNLOADS
+        pumpPrivateDownloadQueue()
+    }
 
+    private fun pumpPrivateDownloadQueue() {
+        while (privateDownloadJobs.values.count { it.isActive } < MAX_PRIVATE_DOWNLOAD_CONCURRENCY &&
+            privateDownloadQueue.isNotEmpty()
+        ) {
+            val id = privateDownloadQueue.removeAt(0)
+            val item = downloads.firstOrNull { it.id == id } ?: continue
+            if (item.status != "Queued") continue
+            val destination = privateDownloadFiles[id] ?: continue
+            launchPrivateDownloadTransfer(
+                id = id,
+                url = item.url,
+                userAgent = privateDownloadUserAgents[id],
+                mimeType = privateDownloadRequestedMimeTypes[id],
+                destination = destination
+            )
+        }
+    }
+
+    private fun queuePrivateDownload(id: Long) {
+        val item = downloads.firstOrNull { it.id == id } ?: return
+        if (item.status == "Downloading" || privateDownloadQueue.contains(id)) return
+        if (!privateDownloadQueue.contains(id)) privateDownloadQueue.add(id)
+        val index = downloads.indexOfFirst { it.id == id }
+        if (index >= 0) downloads[index] = downloads[index].copy(status = "Queued")
+        pumpPrivateDownloadQueue()
+    }
+
+    private fun launchPrivateDownloadTransfer(
+        id: Long,
+        url: String,
+        userAgent: String?,
+        mimeType: String?,
+        destination: File
+    ) {
+        if (privateDownloadJobs[id]?.isActive == true) return
+        privateDownloadPauseRequests.remove(id)
+        val rowIndex = downloads.indexOfFirst { it.id == id }
+        if (rowIndex >= 0) downloads[rowIndex] = downloads[rowIndex].copy(status = "Downloading")
         privateDownloadJobs[id] = ioScope.launch {
             try {
                 val resolvedMimeType = downloadPrivateFile(
@@ -2287,43 +3092,76 @@ class BrowserController(
                 )
                 withContext(Dispatchers.Main) {
                     privateDownloadJobs.remove(id)
+                    privateDownloadMimeTypes[id] = resolvedMimeType
                     val index = downloads.indexOfFirst { it.id == id }
                     if (index >= 0) {
-                        privateDownloadMimeTypes[id] = resolvedMimeType
-                        downloads[index] = downloads[index].copy(status = "Complete")
+                        downloads[index] = downloads[index].copy(
+                            status = "Complete",
+                            downloadedBytes = destination.length(),
+                            totalBytes = destination.length(),
+                            mimeType = resolvedMimeType
+                        )
                     } else {
                         privateDownloadFiles.remove(id)?.delete()
+                        partialDownloadFile(destination).delete()
                     }
+                    privateDownloadUserAgents.remove(id)
+                    privateDownloadRequestedMimeTypes.remove(id)
+                    pumpPrivateDownloadQueue()
                 }
             } catch (cancelled: CancellationException) {
-                destination.delete()
-                throw cancelled
-            } catch (_: Throwable) {
-                destination.delete()
-                withContext(Dispatchers.Main) {
+                withContext(NonCancellable + Dispatchers.Main) {
                     privateDownloadJobs.remove(id)
-                    privateDownloadMimeTypes.remove(id)
                     val index = downloads.indexOfFirst { it.id == id }
-                    if (index >= 0) downloads[index] = downloads[index].copy(status = "Failed")
-                    toastText = "Private download failed"
+                    val wasPaused = privateDownloadPauseRequests.remove(id)
+                    if (index >= 0 && wasPaused) {
+                        val partial = partialDownloadFile(destination)
+                        downloads[index] = downloads[index].copy(
+                            status = "Paused",
+                            downloadedBytes = partial.length()
+                        )
+                    }
+                    pumpPrivateDownloadQueue()
+                }
+                throw cancelled
+            } catch (error: Throwable) {
+                val pausedByDisconnect = privateDownloadPauseRequests.remove(id)
+                withContext(NonCancellable + Dispatchers.Main) {
+                    privateDownloadJobs.remove(id)
+                    val index = downloads.indexOfFirst { it.id == id }
+                    if (index >= 0) {
+                        val bytes = partialDownloadFile(destination).length()
+                        downloads[index] = downloads[index].copy(
+                            status = if (pausedByDisconnect) "Paused" else "Failed",
+                            downloadedBytes = bytes
+                        )
+                    }
+                    if (!pausedByDisconnect) toastText = "Private download failed"
+                    pumpPrivateDownloadQueue()
                 }
             }
         }
     }
 
+    private fun partialDownloadFile(destination: File): File =
+        File(destination.parentFile, destination.name + ".part")
+
     /**
-     * A private download is fetched inside the :private process, with that process's
-     * WebView cookie jar. Redirects are followed manually so credentials are read
-     * for each destination URL rather than forwarding a copied Cookie header.
+     * Private downloads stay in the :private process and cache. Range requests
+     * resume a paused partial file; redirects are followed manually so cookies
+     * are obtained for the destination URL rather than forwarded across origins.
      */
-    private fun downloadPrivateFile(
+    private suspend fun downloadPrivateFile(
         id: Long,
         url: String,
         userAgent: String?,
         fallbackMimeType: String?,
-        destination: File
+        destination: File,
+        forceRestart: Boolean = false
     ): String {
         var currentUrl = URL(url)
+        val partial = partialDownloadFile(destination)
+        if (forceRestart) partial.delete()
         for (redirectCount in 0..5) {
             val scheme = currentUrl.protocol.lowercase()
             if (scheme != "http" && scheme != "https") {
@@ -2340,6 +3178,10 @@ class BrowserController(
                 if (!userAgent.isNullOrBlank()) {
                     connection.setRequestProperty("User-Agent", userAgent)
                 }
+                val offset = partial.length()
+                if (offset > 0L && !forceRestart) {
+                    connection.setRequestProperty("Range", "bytes=$offset-")
+                }
                 val cookies = CookieManager.getInstance().getCookie(currentUrl.toExternalForm())
                 if (!cookies.isNullOrBlank()) {
                     connection.setRequestProperty("Cookie", cookies)
@@ -2352,18 +3194,72 @@ class BrowserController(
                     currentUrl = URL(currentUrl, location)
                     continue
                 }
+                if (responseCode == 416 && offset > 0L && !forceRestart) {
+                    partial.delete()
+                    connection.disconnect()
+                    return downloadPrivateFile(
+                        id, url, userAgent, fallbackMimeType, destination, forceRestart = true
+                    )
+                }
                 if (responseCode !in 200..299) {
                     throw IOException("Private download server returned HTTP $responseCode")
                 }
 
+                val rangeHeader = connection.getHeaderField("Content-Range")
+                val rangeStart = contentRangeStart(rangeHeader)
+                if (responseCode == 206 && offset > 0L && rangeStart != offset) {
+                    partial.delete()
+                    throw IOException("Download server returned an invalid byte range")
+                }
+                val append = responseCode == 206 && offset > 0L && rangeStart == offset
+                val actualOffset = if (append) offset else 0L
+                val contentLength = connection.contentLengthLong
+                val totalBytes = connection.getHeaderField("Content-Range")
+                    ?.substringAfterLast('/')
+                    ?.toLongOrNull()
+                    ?: if (contentLength >= 0L) actualOffset + contentLength else -1L
                 val responseMimeType = connection.contentType
                     ?.substringBefore(';')
                     ?.trim()
                     ?.takeIf { it.isNotBlank() }
+                var bytesWritten = actualOffset
+                var lastUpdateAt = android.os.SystemClock.elapsedRealtime()
+                var lastUpdateBytes = bytesWritten
                 connection.inputStream.use { input ->
-                    FileOutputStream(destination).use { output ->
-                        input.copyTo(output)
+                    FileOutputStream(partial, append).use { output ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            bytesWritten += read
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (bytesWritten - lastUpdateBytes >= 128 * 1024L || now - lastUpdateAt >= 300L) {
+                                withContext(Dispatchers.Main) {
+                                    val index = downloads.indexOfFirst { it.id == id }
+                                    if (index >= 0) {
+                                        downloads[index] = downloads[index].copy(
+                                            status = "Downloading",
+                                            downloadedBytes = bytesWritten,
+                                            totalBytes = totalBytes,
+                                            mimeType = responseMimeType ?: fallbackMimeType
+                                        )
+                                    }
+                                }
+                                lastUpdateAt = now
+                                lastUpdateBytes = bytesWritten
+                            }
+                        }
                     }
+                }
+                destination.parentFile?.mkdirs()
+                if (destination.exists() && !destination.delete()) {
+                    throw IOException("Couldn't replace the existing download file")
+                }
+                if (!partial.renameTo(destination)) {
+                    partial.copyTo(destination, overwrite = true)
+                    partial.delete()
                 }
                 return responseMimeType
                     ?: fallbackMimeType?.takeIf { it.isNotBlank() }
@@ -2375,6 +3271,64 @@ class BrowserController(
             }
         }
         throw IOException("Private download exceeded the redirect limit")
+    }
+
+    fun canPauseDownload(item: MilaDownload): Boolean =
+        privateMode && item.id < 0L && item.status in setOf("Downloading", "Queued")
+
+    fun canResumeDownload(item: MilaDownload): Boolean =
+        privateMode && item.id < 0L && item.status == "Paused"
+
+    fun pauseDownload(item: MilaDownload) {
+        if (!privateMode) {
+            toastText = "Android manages pausing and resuming standard downloads automatically"
+            return
+        }
+        if (!canPauseDownload(item)) return
+        if (privateDownloadQueue.remove(item.id)) {
+            val index = downloads.indexOfFirst { it.id == item.id }
+            if (index >= 0) downloads[index] = downloads[index].copy(status = "Paused")
+            return
+        }
+        privateDownloadPauseRequests.add(item.id)
+        privateDownloadConnections.remove(item.id)?.let { connection ->
+            runCatching { connection.disconnect() }
+        }
+        privateDownloadJobs[item.id]?.cancel(CancellationException("Paused by user"))
+    }
+
+    fun resumeDownload(item: MilaDownload) {
+        if (!privateMode || !canResumeDownload(item)) return
+        if (privateDownloadFiles[item.id] == null) return
+        privateDownloadUserAgents.putIfAbsent(item.id, null)
+        privateDownloadRequestedMimeTypes.putIfAbsent(item.id, item.mimeType)
+        queuePrivateDownload(item.id)
+    }
+
+    fun retryDownload(item: MilaDownload) {
+        if (item.status !in setOf("Failed", "Cancelled")) return
+        if (privateMode) {
+            val destination = privateDownloadFiles[item.id]
+            if (destination != null) {
+                privateDownloadRequestedMimeTypes[item.id] = item.mimeType
+                queuePrivateDownload(item.id)
+            } else {
+                startPrivateDownload(item.url, null, item.mimeType)
+            }
+            return
+        }
+        val sourceTab = tabs.firstOrNull { it.profileId == item.profileId }
+        if (sourceTab != null) {
+            startDownload(
+                sourceTab.id,
+                item.url,
+                webViews[sourceTab.id]?.settings?.userAgentString,
+                null,
+                item.mimeType
+            )
+        } else {
+            toastText = "Open a tab in this profile before retrying this download"
+        }
     }
 
     fun openDownload(item: MilaDownload) {
@@ -2427,13 +3381,21 @@ class BrowserController(
 
     fun removeDownload(item: MilaDownload) {
         if (privateMode) {
+            privateDownloadQueue.remove(item.id)
+            privateDownloadPauseRequests.remove(item.id)
+            privateDownloadUserAgents.remove(item.id)
+            privateDownloadRequestedMimeTypes.remove(item.id)
             privateDownloadJobs.remove(item.id)?.cancel()
             privateDownloadConnections.remove(item.id)?.let {
                 try { it.disconnect() } catch (_: Throwable) { }
             }
-            privateDownloadFiles.remove(item.id)?.delete()
+            privateDownloadFiles.remove(item.id)?.let { destination ->
+                destination.delete()
+                partialDownloadFile(destination).delete()
+            }
             privateDownloadMimeTypes.remove(item.id)
             downloads.removeAll { it.id == item.id }
+            pumpPrivateDownloadQueue()
             toastText = "Private download removed"
             return
         }
@@ -2473,7 +3435,9 @@ class BrowserController(
                 .put("toolbarGradientIndex", p.toolbarGradientIndex)
                 .put("toolbarShowBack", p.toolbarShowBack ?: toolbarShowBack)
                 .put("toolbarShowPageIcon", p.toolbarShowPageIcon ?: toolbarShowPageIcon)
-                .put("toolbarShowReload", p.toolbarShowReload ?: toolbarShowReload))
+                .put("toolbarShowReload", p.toolbarShowReload ?: toolbarShowReload)
+                .put("icon", p.iconKey)
+                .put("desktopSite", p.desktopSite))
         }
         prefs.edit().putString("profiles", array.toString()).apply()
     }
@@ -2483,7 +3447,8 @@ class BrowserController(
         val array = JSONArray()
         tabs.filterNot { it.isPrivate }.forEach { t ->
             array.put(JSONObject().put("id", t.id).put("profile", t.profileId).put("web", t.webProfileName)
-                .put("url", t.url).put("title", t.title).put("thumbnail", t.thumbnailPath ?: ""))
+                .put("url", t.url).put("title", t.title).put("thumbnail", t.thumbnailPath ?: "")
+                .put("pinned", t.isPinned).put("group", t.groupName ?: ""))
         }
         val activeMap = JSONObject()
         activeTabIdsByProfile.forEach { (profileId, tabId) ->
@@ -2502,10 +3467,54 @@ class BrowserController(
             .apply()
     }
 
+    private fun persistRecentlyClosedTabs() {
+        if (privateMode) return
+        val array = JSONArray()
+        recentlyClosedTabs.take(20).forEach { tab ->
+            if (tab.url != "about:blank") {
+                array.put(JSONObject()
+                    .put("id", tab.id)
+                    .put("profile", tab.profileId)
+                    .put("web", tab.webProfileName)
+                    .put("url", tab.url)
+                    .put("title", tab.title)
+                    .put("pinned", tab.isPinned)
+                    .put("group", tab.groupName ?: ""))
+            }
+        }
+        prefs.edit().putString("recentlyClosedTabs", array.toString()).apply()
+    }
+
+    private fun loadRecentlyClosedTabs() {
+        if (privateMode) return
+        recentlyClosedTabs.clear()
+        runCatching {
+            val array = JSONArray(prefs.getString("recentlyClosedTabs", "[]"))
+            for (index in 0 until array.length().coerceAtMost(20)) {
+                val item = array.getJSONObject(index)
+                val profileId = item.optString("profile", activeProfileId)
+                if (profiles.none { it.id == profileId }) continue
+                val url = item.optString("url")
+                if (!isHttpOrHttpsUrl(url)) continue
+                recentlyClosedTabs.add(
+                    BrowserTab(
+                        id = item.optString("id", UUID.randomUUID().toString()),
+                        profileId = profileId,
+                        webProfileName = item.optString("web", webNameFor(profileId)),
+                        url = url,
+                        title = item.optString("title", fallbackPageTitle(url)),
+                        isPinned = item.optBoolean("pinned", false),
+                        groupName = normalizeTabGroupName(item.optString("group").ifBlank { null })
+                    )
+                )
+            }
+        }.onFailure { recentlyClosedTabs.clear() }
+    }
+
     private fun persistBookmarks() {
         if (privateMode) return
         val array = JSONArray()
-        bookmarks.forEach { b -> array.put(JSONObject().put("id", b.id).put("profile", b.profileId).put("title", b.title).put("url", b.url)) }
+        bookmarks.forEach { b -> array.put(JSONObject().put("id", b.id).put("profile", b.profileId).put("title", b.title).put("url", b.url).put("folder", b.folder)) }
         prefs.edit().putString("bookmarks", array.toString()).apply()
     }
 
@@ -2528,6 +3537,8 @@ class BrowserController(
                 val urlColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_URI)
                 val statusColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
                 val modifiedColumn = cursor.getColumnIndex(DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP)
+                val downloadedColumn = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                val totalColumn = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
                 while (cursor.moveToNext()) {
                     val status = when (cursor.getInt(statusColumn)) {
                         DownloadManager.STATUS_PENDING -> "Queued"
@@ -2539,12 +3550,17 @@ class BrowserController(
                     }
                     val id = cursor.getLong(idColumn)
                     val profileId = downloadProfileIds[id] ?: defaultProfileId
+                    val downloadedBytes = if (downloadedColumn >= 0) cursor.getLong(downloadedColumn) else 0L
+                    val totalBytes = if (totalColumn >= 0) cursor.getLong(totalColumn) else -1L
                     val item = MilaDownload(
-                        id,
-                        cursor.getString(titleColumn).orEmpty(),
-                        cursor.getString(urlColumn).orEmpty(),
-                        status,
-                        profileId
+                        id = id,
+                        title = cursor.getString(titleColumn).orEmpty(),
+                        url = cursor.getString(urlColumn).orEmpty(),
+                        status = status,
+                        profileId = profileId,
+                        downloadedBytes = downloadedBytes,
+                        totalBytes = totalBytes,
+                        mimeType = runCatching { downloadManager.getMimeTypeForDownloadedFile(id) }.getOrNull()
                     )
                     val modifiedAt = if (modifiedColumn >= 0) cursor.getLong(modifiedColumn) else 0L
                     rows.add(modifiedAt to item)
@@ -2562,7 +3578,8 @@ class BrowserController(
         val array = JSONArray()
         scripts.forEach { s ->
             array.put(JSONObject().put("id", s.id).put("profile", s.profileId).put("name", s.name)
-                .put("match", s.matchPattern).put("source", s.source).put("enabled", s.enabled).put("private", s.allowPrivate))
+                .put("match", s.matchPattern).put("source", s.source).put("enabled", s.enabled).put("private", s.allowPrivate)
+                .put("metadataHeader", s.metadataHeader))
         }
         prefs.edit().putString("scripts", array.toString()).apply()
     }
@@ -2585,6 +3602,9 @@ class BrowserController(
             }
         }
         searchEngine = prefs.getString("searchEngine", "Google") ?: "Google"
+        contentBlockerEnabled = prefs.getBoolean("contentBlockerEnabled", false)
+        reducedMotionEnabled = prefs.getBoolean("reducedMotionEnabled", false)
+        reduceBlurEnabled = prefs.getBoolean("reduceBlurEnabled", false)
         darkMode = prefs.getBoolean("darkMode", false)
         webSurfaceColor = if (darkMode) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
         dynamicPalette = prefs.getBoolean("dynamicPalette", false)
@@ -2649,7 +3669,9 @@ class BrowserController(
                     toolbarGradientIndex = o.optInt("toolbarGradientIndex", -1),
                     toolbarShowBack = if (o.has("toolbarShowBack")) o.optBoolean("toolbarShowBack") else null,
                     toolbarShowPageIcon = if (o.has("toolbarShowPageIcon")) o.optBoolean("toolbarShowPageIcon") else null,
-                    toolbarShowReload = if (o.has("toolbarShowReload")) o.optBoolean("toolbarShowReload") else null
+                    toolbarShowReload = if (o.has("toolbarShowReload")) o.optBoolean("toolbarShowReload") else null,
+                    iconKey = o.optString("icon", "person"),
+                    desktopSite = o.optBoolean("desktopSite", false)
                 ))
             }
         } catch (_: Throwable) { profiles.clear() }
@@ -2663,7 +3685,10 @@ class BrowserController(
                 val profile = o.optString("profile", activeProfileId)
                 tabs.add(BrowserTab(o.getString("id"), profile, o.optString("web", webNameFor(profile)),
                     o.optString("url", "about:blank"), o.optString("title", "New tab"),
-                    thumbnailPath = o.optString("thumbnail").ifBlank { null }))
+                    thumbnailPath = o.optString("thumbnail").ifBlank { null },
+                    isPinned = o.optBoolean("pinned", false),
+                    groupName = normalizeTabGroupName(o.optString("group").ifBlank { null })
+                ))
             }
         } catch (_: Throwable) { tabs.clear() }
     }
@@ -2674,7 +3699,7 @@ class BrowserController(
             val b = JSONArray(prefs.getString("bookmarks", "[]"))
             for (i in 0 until b.length()) {
                 val o = b.getJSONObject(i)
-                bookmarks.add(MilaBookmark(o.getString("id"), o.getString("profile"), o.getString("title"), o.getString("url")))
+                bookmarks.add(MilaBookmark(o.getString("id"), o.getString("profile"), o.getString("title"), o.getString("url"), o.optString("folder", "General")))
             }
             val h = JSONArray(prefs.getString("history", "[]"))
             for (i in 0 until h.length()) {
@@ -2740,7 +3765,8 @@ class BrowserController(
                 .put("match", item.matchPattern)
                 .put("source", item.source)
                 .put("enabled", true)
-                .put("private", true))
+                .put("private", true)
+                .put("metadataHeader", item.metadataHeader))
         }
         return payload.toString()
     }
@@ -2764,7 +3790,8 @@ class BrowserController(
                     item.optString("match", "*://*/*"),
                     item.getString("source"),
                     item.optBoolean("enabled", true),
-                    item.optBoolean("private", false)
+                    item.optBoolean("private", false),
+                    item.optString("metadataHeader", "")
                 ))
             }
         } catch (_: Throwable) { }
@@ -2786,6 +3813,29 @@ class BrowserController(
         webSurfaceColor = if (value) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
         persistSetting("darkMode", value)
     }
+    val activeDesktopSite: Boolean
+        get() = activeProfile?.desktopSite == true
+
+    fun updateDesktopSite(value: Boolean) {
+        val profile = activeProfile ?: return
+        if (profile.desktopSite == value) return
+        val index = profiles.indexOfFirst { it.id == profile.id }
+        if (index < 0) return
+        profiles[index] = profile.copy(desktopSite = value)
+        webViews.forEach { (tabId, view) ->
+            val tab = tabs.firstOrNull { it.id == tabId } ?: return@forEach
+            if (tab.profileId != profile.id) return@forEach
+            val original = originalUserAgents[tabId] ?: view.settings.userAgentString.orEmpty()
+            originalUserAgents[tabId] = original
+            view.settings.userAgentString = if (value) desktopSiteUserAgent(original) else original
+            view.settings.useWideViewPort = value
+            view.settings.loadWithOverviewMode = value
+            if (view.url?.startsWith("http") == true) view.reload()
+        }
+        persistProfiles()
+        toastText = if (value) "Desktop site enabled for ${profile.name}" else "Mobile site enabled for ${profile.name}"
+    }
+
     fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
     fun setPreviews(value: Boolean) { showTabPreviews = value; persistSetting("showTabPreviews", value) }
     fun setConfirmClose(value: Boolean) { confirmCloseTabs = value; persistSetting("confirmCloseTabs", value) }
@@ -2911,6 +3961,46 @@ class BrowserController(
         persistSetting("imagesEnabled", value)
     }
 
+    private fun isBlockedTrackerHost(hostValue: String?): Boolean {
+        val host = hostValue?.lowercase()?.trimEnd('.') ?: return false
+        return TRACKER_HOST_SUFFIXES.any { host == it || host.endsWith(".$it") }
+    }
+
+    private fun applyReducedVisualEffects(view: WebView) {
+        val css = buildString {
+            if (reducedMotionEnabled) {
+                append("*{animation-duration:0.001ms!important;animation-iteration-count:1!important;transition-duration:0.001ms!important;scroll-behavior:auto!important}")
+            }
+            if (reduceBlurEnabled) {
+                append("*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}")
+            }
+        }
+        val script = if (css.isBlank()) {
+            "document.getElementById('mila-reduced-effects')?.remove();"
+        } else {
+            "(()=>{let s=document.getElementById('mila-reduced-effects');if(!s){s=document.createElement('style');s.id='mila-reduced-effects';(document.head||document.documentElement).appendChild(s);}s.textContent=${JSONObject.quote(css)};})();"
+        }
+        view.evaluateJavascript(script, null)
+    }
+
+    fun updateContentBlocker(value: Boolean) {
+        contentBlockerEnabled = value
+        persistSetting("contentBlockerEnabled", value)
+        webViews.values.forEach { view -> if (view.url?.startsWith("http") == true) view.reload() }
+    }
+
+    fun updateReducedMotion(value: Boolean) {
+        reducedMotionEnabled = value
+        persistSetting("reducedMotionEnabled", value)
+        webViews.values.forEach(::applyReducedVisualEffects)
+    }
+
+    fun updateReduceBlur(value: Boolean) {
+        reduceBlurEnabled = value
+        persistSetting("reduceBlurEnabled", value)
+        webViews.values.forEach(::applyReducedVisualEffects)
+    }
+
     fun updatePageTextSize(value: Int) {
         pageTextSize = normalizePageTextSize(value)
         webViews.values.forEach { it.settings.textZoom = pageTextSize }
@@ -2920,6 +4010,7 @@ class BrowserController(
     fun dispose() {
         activityResumed = false
         activityHasWindowFocus = false
+        hideFullscreenVideo()
         previewCaptureJobs.values.toList().forEach { it.cancel() }
         previewCaptureJobs.clear()
         previewCaptureVersions.clear()
@@ -2940,6 +4031,7 @@ class BrowserController(
                 view.destroy()
             } catch (_: Throwable) { }
         }
+        originalUserAgents.clear()
         webViews.clear()
         pendingRestoredWebViewStates.clear()
         restoredWebViewTabIds.clear()

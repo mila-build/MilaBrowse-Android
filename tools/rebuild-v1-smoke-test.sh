@@ -990,7 +990,7 @@ fi
 
 MENU_XMLS=("$OUT/browser-tools-actions.xml")
 menu_scroll_capture=0
-for menu_label in "Back" "Forward" "Home" "New tab" "Tabs and profiles" "Site permissions" "Bookmark page" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Customizations" "Settings"; do
+for menu_label in "Back" "Forward" "Home" "New tab" "Tabs and profiles" "Site permissions" "Bookmark page" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Reader mode" "Settings"; do
   found=false
   for visible_xml in "${MENU_XMLS[@]}"; do
     if grep -Fq "$menu_label" "$visible_xml"; then
@@ -1013,13 +1013,13 @@ for menu_label in "Back" "Forward" "Home" "New tab" "Tabs and profiles" "Site pe
     exit 1
   fi
 done
-# Customizations and Settings are separate destinations, not one mixed list.
-# Open Customizations from the tools grid and verify that visual/toolbar controls
+# Reader mode and Settings are separate destinations, not one mixed list.
+# Open Reader mode from the tools grid and verify that visual/toolbar controls
 # live there while browser/privacy controls do not.
 customizations_visible=false
 for attempt in $(seq 1 8); do
   dump_ui "/data/local/tmp/mila-customizations-menu.xml" "$OUT/customizations-menu.xml"
-  if grep -Fq 'Customizations' "$OUT/customizations-menu.xml"; then
+  if grep -Fq 'Reader mode' "$OUT/customizations-menu.xml"; then
     customizations_visible=true
     break
   fi
@@ -1027,21 +1027,21 @@ for attempt in $(seq 1 8); do
   sleep 0.5
 done
 if [[ "$customizations_visible" != true ]]; then
-  echo "Customizations action is not reachable from the shared tools sheet."
+  echo "Reader mode action is not reachable from the shared tools sheet."
   exit 1
 fi
-tap_node "$OUT/customizations-menu.xml" desc "Customizations"
+tap_node "$OUT/customizations-menu.xml" desc "Reader mode"
 wait_for_ui_text "Appearance" "customizations-screen"
 dump_ui "/data/local/tmp/mila-customizations-screen.xml" "$OUT/customizations-screen.xml"
-grep -Fq 'text="Customizations"' "$OUT/customizations-screen.xml"
+grep -Fq 'text="Reader mode"' "$OUT/customizations-screen.xml"
 for category in "Appearance" "Mila palette &amp; accent" "Toolbar" "Tabs &amp; layout" "Profile appearance"; do
   grep -Fq "$category" "$OUT/customizations-screen.xml" || {
-    echo "Customizations landing page is missing category: $category"
+    echo "Reader mode landing page is missing category: $category"
     exit 1
   }
 done
 if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/customizations-screen.xml"; then
-  echo "Search/privacy/website behavior settings leaked into Customizations."
+  echo "Search/privacy/website behavior settings leaked into Reader mode."
   exit 1
 fi
 press_system_back
@@ -1178,7 +1178,7 @@ application_visible=false
 for attempt in $(seq 1 6); do
   if grep -Fq "Application" "$navigation_application_xml" &&
      grep -Fq 'content-desc="Downloads"' "$navigation_application_xml" &&
-     grep -Fq 'content-desc="Customizations"' "$navigation_application_xml" &&
+     grep -Fq 'content-desc="Reader mode"' "$navigation_application_xml" &&
      grep -Fq 'content-desc="Settings"' "$navigation_application_xml"; then
     application_visible=true
     break
@@ -1190,7 +1190,7 @@ for attempt in $(seq 1 6); do
   navigation_application_xml="$visible_xml"
 done
 if [[ "$application_visible" != true ]]; then
-  echo "Toolbar overflow did not expose the Application group with Downloads, Customizations and Settings after scrolling."
+  echo "Toolbar overflow did not expose the Application group with Downloads, Reader mode and Settings after scrolling."
   exit 1
 fi
 
@@ -1549,7 +1549,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
 
   # Change a visual preference in QAProfile, then prove Personal keeps its own value.
   open_more_menu "qa-profile-customization"
-  tap_node "$OUT/qa-profile-customization-more.xml" desc "Customizations"
+  tap_node "$OUT/qa-profile-customization-more.xml" desc "Reader mode"
   wait_for_ui_text "Profile appearance" "qa-profile-customization-root"
   dump_ui "/data/local/tmp/mila-qa-profile-customization-root.xml" "$OUT/qa-profile-customization-root.xml"
   tap_node "$OUT/qa-profile-customization-root.xml" text "Profile appearance"
@@ -1602,12 +1602,12 @@ print("Profile appearance is isolated: QAProfile=Spacious; Personal is unchanged
 PY
 fi
 
-echo "[6/10] Verify categorized, functional Customizations and Settings"
+echo "[6/10] Verify categorized, functional Reader mode and Settings"
 open_more_menu "customizations-entry"
 customizations_menu_xml="$OUT/customizations-entry-more.xml"
 customizations_entry_visible=false
 for attempt in $(seq 1 8); do
-  if grep -Fq 'Customizations' "$customizations_menu_xml"; then
+  if grep -Fq 'Reader mode' "$customizations_menu_xml"; then
     customizations_entry_visible=true
     break
   fi
@@ -1617,21 +1617,21 @@ for attempt in $(seq 1 8); do
   customizations_menu_xml="$OUT/customizations-menu-visible.xml"
 done
 if [[ "$customizations_entry_visible" != true ]]; then
-  echo "Customizations entry is missing from the browser tools sheet."
+  echo "Reader mode entry is missing from the browser tools sheet."
   exit 1
 fi
-tap_node "$customizations_menu_xml" desc "Customizations"
+tap_node "$customizations_menu_xml" desc "Reader mode"
 wait_for_ui_text "Appearance" "customizations-root"
 dump_ui "/data/local/tmp/mila-customizations-root.xml" "$OUT/customizations-root.xml"
 for category in "Appearance" "Mila palette" "Toolbar" "Tabs" "Profile appearance"; do
   grep -Fq "$category" "$OUT/customizations-root.xml" || {
-    echo "Customizations is missing its $category category."
+    echo "Reader mode is missing its $category category."
     exit 1
   }
 done
 adb shell screencap -p /sdcard/mila-customizations-root.png
 adb pull /sdcard/mila-customizations-root.png "$OUT/customizations.png" >/dev/null
-assert_not_black_screen "$OUT/customizations.png" "Customizations landing page"
+assert_not_black_screen "$OUT/customizations.png" "Reader mode landing page"
 
 # Select a named Mila palette and verify the theme preference and selected label change.
 tap_node "$OUT/customizations-root.xml" text "Mila palette & accent"
@@ -2467,7 +2467,7 @@ fi
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
   echo "- Tab counter opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
   echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
-  echo "- Customizations contains appearance, palettes, toolbar and browser-layout controls: passed"
+  echo "- Reader mode contains appearance, palettes, toolbar and browser-layout controls: passed"
   echo "- Settings contains search, privacy and website-content controls only: passed"
   echo "- Switching profiles and tabs preserved their existing WebViews and unique in-memory document state: passed"
   echo "- Tools exposes User Scripts separately from Settings: passed"
@@ -2502,10 +2502,10 @@ fi
     echo "- Website cookies and storage seeded in one private session were absent on the next private-session entry: passed"
     echo "- Personal-profile cookie/localStorage seed was absent in Private Mode: passed"
     echo "- Personal-profile cookie/localStorage remained intact after Private Mode: passed"
-    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Customizations, popup, userscript, private page and return."
+    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Reader mode, popup, userscript, private page and return."
   else
     echo "- Private Mode was not started; the provider capability check blocked WebView creation."
-    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Customizations, popup and userscript."
+    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Reader mode, popup and userscript."
   fi
   echo "- Fatal exception in Mila Browse logcat: none"
   echo

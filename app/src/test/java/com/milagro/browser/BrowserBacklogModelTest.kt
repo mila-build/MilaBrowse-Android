@@ -1,0 +1,217 @@
+package com.milagro.browser
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BrowserBacklogModelTest {
+    @Test
+    fun profileReorderKeepsPersonalPinnedAndPersistsNamedOrder() {
+        val profiles = listOf(
+            BrowserProfile("personal", "Personal", 1, "personal", isDefault = true),
+            BrowserProfile("work", "Work", 2, "work"),
+            BrowserProfile("study", "Study", 3, "study")
+        )
+
+        val moved = reorderProfiles(profiles, draggedId = "study", targetId = "work")
+
+        assertEquals(listOf("personal", "study", "work"), moved.map { it.id })
+        assertEquals(moved, reorderProfiles(moved, "missing", "work"))
+    }
+
+    @Test
+    fun defaultProfileCannotBeDraggedBelowOtherProfiles() {
+        val profiles = listOf(
+            BrowserProfile("personal", "Personal", 1, "personal", isDefault = true),
+            BrowserProfile("work", "Work", 2, "work")
+        )
+
+        assertEquals(profiles, reorderProfiles(profiles, "personal", "work"))
+        assertEquals(
+            listOf("personal", "work"),
+            reorderProfiles(profiles, "work", "personal").map { it.id }
+        )
+    }
+
+    @Test
+    fun tabReorderStaysInsideOwningProfile() {
+        val tabs = listOf(
+            BrowserTab("a1", "a", "a"),
+            BrowserTab("b1", "b", "b"),
+            BrowserTab("a2", "a", "a"),
+            BrowserTab("b2", "b", "b")
+        )
+
+        val moved = reorderTabsWithinProfile(tabs, "a", "a1", "a2")
+
+        assertEquals(listOf("b1", "a2", "a1", "b2"), moved.map { it.id })
+        assertEquals(tabs, reorderTabsWithinProfile(tabs, "a", "b1", "a2"))
+    }
+
+    @Test
+    fun scriptImportAcceptsSupportedTextExtensionsButNotBinaryArchives() {
+        listOf("custom.js", "module.mjs", "legacy.cjs", "script.user.js", "script.javascript", "script.txt")
+            .forEach { assertTrue(isSupportedUserScriptFileName(it)) }
+        assertFalse(isSupportedUserScriptFileName("script.zip"))
+        assertFalse(isSupportedUserScriptFileName("photo.png"))
+    }
+
+    @Test
+    fun userscriptHeaderIsPreservedAndMetadataIsReadWithoutASetupWizard() {
+        val source = """
+            // ==UserScript==
+            // @name        Reader helper
+            // @match       https://example.com/*
+            // @grant       none
+            // ==/UserScript==
+            document.documentElement.dataset.mila = "ready";
+        """.trimIndent()
+
+        val parsed = parseUserScriptImportMetadata(source, "reader.txt")
+
+        assertEquals("Reader helper", parsed.name)
+        assertEquals("https://example.com/*", parsed.matchPattern)
+        assertTrue(parsed.header.contains("@grant       none"))
+        assertTrue(parsed.header.endsWith("// ==/UserScript=="))
+    }
+
+    @Test
+    fun scriptWithoutHeaderGetsSafeDisabledImportDefaults() {
+        val parsed = parseUserScriptImportMetadata("console.log('hello')", "hello.js")
+        assertEquals("hello", parsed.name)
+        assertEquals(null, parsed.matchPattern)
+        assertEquals("", parsed.header)
+    }
+
+    @Test
+    fun crossOriginUserGetLinkOpensInNewTabButSameOriginStaysCurrent() {
+        assertTrue(shouldOpenHttpLinkInNewTab(
+            "https://example.com/start", "https://other.example/path",
+            hasUserGesture = true, isRedirect = false
+        ))
+        assertFalse(shouldOpenHttpLinkInNewTab(
+            "https://example.com/start", "https://example.com/next",
+            hasUserGesture = true, isRedirect = false
+        ))
+    }
+
+    @Test
+    fun backgroundOrRedirectOrNonGetNavigationDoesNotBecomeNewTab() {
+        assertFalse(shouldOpenHttpLinkInNewTab(
+            "https://example.com", "https://other.example",
+            hasUserGesture = false, isRedirect = false
+        ))
+        assertFalse(shouldOpenHttpLinkInNewTab(
+            "https://example.com", "https://other.example",
+            hasUserGesture = true, isRedirect = true
+        ))
+        assertFalse(shouldOpenHttpLinkInNewTab(
+            "https://example.com", "https://other.example",
+            hasUserGesture = true, isRedirect = false, method = "POST"
+        ))
+    }
+
+    @Test
+    fun contextMenuReportsOnlyAvailableActionGroups() {
+        val link = MilaPageContextMenu("tab", linkUrl = "https://example.com")
+        val linkedImage = MilaPageContextMenu(
+            "tab", linkUrl = "https://example.com/page",
+            imageUrl = "https://example.com/image.png"
+        )
+        val video = MilaPageContextMenu("tab", videoUrl = "https://example.com/video.mp4")
+
+        assertTrue(link.hasLink)
+        assertFalse(link.hasImage)
+        assertFalse(link.hasVideo)
+        assertTrue(linkedImage.hasLink)
+        assertTrue(linkedImage.hasImage)
+        assertTrue(video.hasVideo)
+    }
+
+    @Test
+    fun downloadProgressIsBoundedAndUnknownWhenLengthIsUnavailable() {
+        assertEquals(50, downloadProgressPercent(50, 100))
+        assertEquals(100, downloadProgressPercent(150, 100))
+        assertEquals(0, downloadProgressPercent(-10, 100))
+        assertEquals(null, downloadProgressPercent(20, -1))
+        assertEquals(null, downloadProgressPercent(20, 0))
+    }
+
+    @Test
+    fun downloadFileNamePrefersRfc5987AndFallsBackSafely() {
+        assertEquals(
+            "quarterly report.pdf",
+            downloadFileNameFromDisposition("attachment; filename*=UTF-8''quarterly%20report.pdf", "file.bin")
+        )
+        assertEquals(
+            "picture.png",
+            downloadFileNameFromDisposition("attachment; filename=\"picture.png\"", "file.bin")
+        )
+        assertEquals("file.bin", downloadFileNameFromDisposition(null, "file.bin"))
+    }
+}
+
+    @Test
+    fun desktopSiteUserAgentRemovesMobileIdentityAndRetainsChromeVersion() {
+        val desktop = desktopSiteUserAgent(
+            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36"
+        )
+        assertTrue(desktop.contains("X11; Linux x86_64"))
+        assertTrue(desktop.contains("Chrome/142.0.0.0"))
+        assertFalse(desktop.contains("Android"))
+        assertFalse(desktop.contains("Mobile"))
+    }
+
+    @Test
+    fun contentRangeMustBeginAtRequestedOffset() {
+        assertEquals(4096L, contentRangeStart("bytes 4096-8191/16384"))
+        assertEquals(0L, contentRangeStart("bytes 0-1023/1024"))
+        assertEquals(null, contentRangeStart("bytes */1024"))
+        assertEquals(null, contentRangeStart("bytes 2048-4095/16384"))
+        assertEquals(null, contentRangeStart(null))
+    }
+
+    @Test
+    fun bookmarkHtmlExportAndImportPreserveFolderAndRejectNonWebUrls() {
+        val input = listOf(
+            MilaBookmark("1", "personal", "Example & News", "https://example.com/?a=1&b=2", "Reading")
+        )
+        val html = exportBookmarkHtml(input)
+        val imported = parseBookmarkHtml(
+            html + """<a href="javascript:alert(1)">unsafe</a><a href="file:///secret">local</a>""",
+            "work"
+        )
+        assertEquals(1, imported.size)
+        assertEquals("work", imported.single().profileId)
+        assertEquals("Reading", imported.single().folder)
+        assertEquals("Example & News", imported.single().title)
+        assertEquals("https://example.com/?a=1&b=2", imported.single().url)
+    
+    @Test
+    fun pinnedTabsSortFirstWithoutReorderingOtherProfiles() {
+        val tabs = listOf(
+            BrowserTab("a1", "a", "a"),
+            BrowserTab("b1", "b", "b"),
+            BrowserTab("a2", "a", "a", isPinned = true),
+            BrowserTab("a3", "a", "a", isPinned = true)
+        )
+        assertEquals(
+            listOf("b1", "a2", "a3", "a1"),
+            orderPinnedTabsFirst(tabs, "a").map { it.id }
+        )
+    }
+
+    @Test
+    fun tabSearchAndGroupFilterAreCombinedAndCaseInsensitive() {
+        val tabs = listOf(
+            BrowserTab("a", "p", "p", title = "News Home", url = "https://news.example", groupName = "Read"),
+            BrowserTab("b", "p", "p", title = "Mail", url = "https://mail.example", groupName = "Work"),
+            BrowserTab("c", "p", "p", title = "News Archive", url = "https://archive.example", groupName = "Work")
+        )
+        assertEquals(listOf("a", "c"), filterBrowserTabs(tabs, "news").map { it.id })
+        assertEquals(listOf("c"), filterBrowserTabs(tabs, "news", "Work").map { it.id })
+        assertEquals("Reading list", normalizeTabGroupName("  Reading   list "))
+        assertEquals(null, normalizeTabGroupName("  "))
+    }
+}
