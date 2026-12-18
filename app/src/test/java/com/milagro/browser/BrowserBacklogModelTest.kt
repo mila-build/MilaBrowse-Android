@@ -160,6 +160,31 @@ class BrowserBacklogModelTest {
     }
 
     @Test
+    fun downloadAndBulkCloseHelpersRespectProfileAndPrivateBoundaries() {
+        val downloads = listOf(
+            MilaDownload(1L, "Personal file", "https://example.com/p", "Complete", profileId = "personal"),
+            MilaDownload(2L, "Work file", "https://example.com/w", "Complete", profileId = "work")
+        )
+        assertEquals(listOf(1L), downloadsForProfile(downloads, "personal").map { it.id })
+        assertEquals(listOf(2L), downloadsForProfile(downloads, "work").map { it.id })
+
+        val tabs = listOf(
+            BrowserTab("p1", "personal", "personal"),
+            BrowserTab("p2", "personal", "personal"),
+            BrowserTab("w1", "work", "work"),
+            BrowserTab("private", "private", "private", isPrivate = true)
+        )
+        assertEquals(
+            listOf("p2"),
+            tabIdsToCloseForBulkAction(tabs, "personal", privateMode = false, keepIds = setOf("p1"))
+        )
+        assertEquals(
+            listOf("private"),
+            tabIdsToCloseForBulkAction(tabs, "private", privateMode = true)
+        )
+    }
+
+    @Test
     fun desktopSiteModeIsOwnedByEachTab() {
         val desktop = BrowserTab("desktop", "p", "p", desktopSite = true)
         val mobile = BrowserTab("mobile", "p", "p")
