@@ -159,6 +159,8 @@ class BrowserController(
     var profileIsolationAvailable by mutableStateOf(true)
         private set
     var findText by mutableStateOf("")
+    var findMatchCount by mutableIntStateOf(0)
+    var findActiveMatchIndex by mutableIntStateOf(0)
     var pageContextMenu by mutableStateOf<MilaPageContextMenu?>(null)
     var readerDocument by mutableStateOf<MilaReaderDocument?>(null)
     var scriptEditorId by mutableStateOf<String?>(null)
@@ -1768,8 +1770,10 @@ class BrowserController(
         view.setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
             startDownload(tabId, url, userAgent, disposition, mimeType)
         })
-        view.setFindListener { _, numberOfMatches, done ->
-            if (done) toastText = "$numberOfMatches matches"
+        view.setFindListener { activeOrdinal, numberOfMatches, done ->
+            findActiveMatchIndex = if (numberOfMatches > 0) activeOrdinal + 1 else 0
+            findMatchCount = numberOfMatches
+            if (done && findText.isNotBlank()) toastText = "$numberOfMatches matches"
         }
         var lastLongPressX = 0f
         var lastLongPressY = 0f
@@ -2505,13 +2509,28 @@ class BrowserController(
 
     fun findOnPage(query: String) {
         findText = query
+        findMatchCount = 0
+        findActiveMatchIndex = 0
         currentWebView?.findAllAsync(query)
+    }
+
+    fun findNext() {
+        if (findText.isNotBlank()) currentWebView?.findNext(true)
+    }
+
+    fun findPrevious() {
+        if (findText.isNotBlank()) currentWebView?.findNext(false)
     }
 
     fun clearFind() {
         currentWebView?.clearMatches()
         findText = ""
+        findMatchCount = 0
+        findActiveMatchIndex = 0
     }
+
+    val activeTlsCertificate: android.net.http.SslCertificate?
+        get() = activeTab?.let { webViews[it.id]?.certificate }
 
     private fun cookieManagerForTab(tabId: String): CookieManager? {
         if (privateMode) return CookieManager.getInstance()
