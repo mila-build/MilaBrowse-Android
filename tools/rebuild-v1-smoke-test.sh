@@ -19,7 +19,7 @@ finish() {
   fi
   if [[ "$rc" -ne 0 && ! -s "$OUT/EMULATOR_TEST_REPORT.md" ]]; then
     {
-      echo "# Mila Browse v0.49.0 emulator test failed"
+      echo "# Mila Browse v0.50.0 emulator test failed"
       echo
       echo "- Exit code: $rc"
       echo "- Review the Actions step output, adb-devices.txt and logcat.txt."
@@ -2376,7 +2376,7 @@ if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser';
   exit 1
 fi
 {
-  echo "# Mila Browse v0.49.0 Android emulator smoke tests"
+  echo "# Mila Browse v0.50.0 Android emulator smoke tests"
   echo
   echo "- Debug APK install via Android PackageManager: passed"
   echo "- New Tab logo/header with search below brand: passed"
