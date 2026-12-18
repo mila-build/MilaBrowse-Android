@@ -181,7 +181,8 @@ data class BrowserTab(
     val webViewGeneration: Int = 0,
     val isPopup: Boolean = false,
     val isPinned: Boolean = false,
-    val groupName: String? = null
+    val groupName: String? = null,
+    val desktopSite: Boolean = false
 )
 
 /**

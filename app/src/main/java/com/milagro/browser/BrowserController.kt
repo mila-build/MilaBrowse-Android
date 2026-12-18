@@ -528,12 +528,13 @@ class BrowserController(
             persistRecentlyClosedTabs()
             return
         }
-        createTabInternal(closed.profileId, closed.url, false, closed.webProfileName)
+        createTabInternal(closed.profileId, closed.url, false, closed.webProfileName, closed.desktopSite)
         val newId = activeTabId
         updateTab(newId) { it.copy(
             title = closed.title,
             isPinned = closed.isPinned,
-            groupName = closed.groupName
+            groupName = closed.groupName,
+            desktopSite = closed.desktopSite
         ) }
         persistRecentlyClosedTabs()
         persistTabs()
@@ -1000,14 +1001,15 @@ class BrowserController(
         if (!privateMode) persistTabs()
     }
 
-    private fun createTabInternal(profileId: String, url: String, isPrivate: Boolean, webName: String) {
+    private fun createTabInternal(profileId: String, url: String, isPrivate: Boolean, webName: String, desktopSite: Boolean = false) {
         val tab = BrowserTab(
             id = UUID.randomUUID().toString(),
             profileId = profileId,
             webProfileName = webName,
             url = url,
             title = if (url == "about:blank") "New tab" else url,
-            isPrivate = isPrivate
+            isPrivate = isPrivate,
+            desktopSite = desktopSite
         )
         tabs.add(0, tab)
         activeTabId = tab.id
@@ -1152,7 +1154,8 @@ class BrowserController(
             url = url,
             title = fallbackPageTitle(url),
             isPrivate = privateMode,
-            isPopup = background
+            isPopup = background,
+            desktopSite = opener.desktopSite
         )
         tabs.add(0, tab)
         popupOpenerTabIds[newId] = openerTabId
@@ -1234,6 +1237,29 @@ class BrowserController(
             }
             activity.startActivity(Intent.createChooser(intent, "Share link"))
         }.onFailure { toastText = "Couldn't share this link" }
+    }
+
+    fun playContextVideo() {
+        val target = contextMenuTarget("Video") ?: return
+        val data = target.first
+        val view = webViews[data.tabId]
+        if (view == null) {
+            openContextInCurrentTab("Video")
+            return
+        }
+        val script = "(function(){const target=" + JSONObject.quote(target.second) +
+            ";const nodes=Array.from(document.querySelectorAll('video'));" +
+            "const video=nodes.find(v=>v.currentSrc===target||v.src===target||" +
+            "Array.from(v.querySelectorAll('source')).some(s=>s.src===target));" +
+            "if(!video)return false;try{video.controls=true;const p=video.play();if(p&&p.catch)p.catch(()=>{});return true;}" +
+            "catch(e){return false;}})();"
+        dismissPageContextMenu()
+        view.evaluateJavascript(script) { result ->
+            if (result != "true" && tabs.any { it.id == data.tabId }) {
+                selectTab(data.tabId)
+                navigate(target.second)
+            }
+        }
     }
 
     fun downloadContextResource(kind: String) {
@@ -1900,7 +1926,7 @@ class BrowserController(
         }
         val originalUa = view.settings.userAgentString.orEmpty()
         originalUserAgents[tabId] = originalUa
-        val desktopEnabled = profiles.firstOrNull { it.id == tab.profileId }?.desktopSite == true
+        val desktopEnabled = tab.desktopSite
         view.settings.userAgentString = if (desktopEnabled) desktopSiteUserAgent(originalUa) else originalUa
         view.settings.useWideViewPort = desktopEnabled
         view.settings.loadWithOverviewMode = desktopEnabled
@@ -2442,7 +2468,8 @@ class BrowserController(
             previous.profileId != updated.profileId ||
             previous.thumbnailPath != updated.thumbnailPath ||
             previous.isPinned != updated.isPinned ||
-            previous.groupName != updated.groupName
+            previous.groupName != updated.groupName ||
+            previous.desktopSite != updated.desktopSite
         if (!privateMode && durableChange) persistTabs()
     }
 
@@ -3600,7 +3627,7 @@ class BrowserController(
         tabs.filterNot { it.isPrivate }.forEach { t ->
             array.put(JSONObject().put("id", t.id).put("profile", t.profileId).put("web", t.webProfileName)
                 .put("url", t.url).put("title", t.title).put("thumbnail", t.thumbnailPath ?: "")
-                .put("pinned", t.isPinned).put("group", t.groupName ?: ""))
+                .put("pinned", t.isPinned).put("group", t.groupName ?: "").put("desktopSite", t.desktopSite))
         }
         val activeMap = JSONObject()
         activeTabIdsByProfile.forEach { (profileId, tabId) ->
@@ -3631,7 +3658,7 @@ class BrowserController(
                     .put("url", tab.url)
                     .put("title", tab.title)
                     .put("pinned", tab.isPinned)
-                    .put("group", tab.groupName ?: ""))
+                    .put("group", tab.groupName ?: "").put("desktopSite", tab.desktopSite))
             }
         }
         prefs.edit().putString("recentlyClosedTabs", array.toString()).apply()
@@ -3656,7 +3683,8 @@ class BrowserController(
                         url = url,
                         title = item.optString("title", fallbackPageTitle(url)),
                         isPinned = item.optBoolean("pinned", false),
-                        groupName = normalizeTabGroupName(item.optString("group").ifBlank { null })
+                        groupName = normalizeTabGroupName(item.optString("group").ifBlank { null }),
+                        desktopSite = item.optBoolean("desktopSite", profiles.firstOrNull { it.id == profileId }?.desktopSite == true)
                     )
                 )
             }
@@ -3839,7 +3867,8 @@ class BrowserController(
                     o.optString("url", "about:blank"), o.optString("title", "New tab"),
                     thumbnailPath = o.optString("thumbnail").ifBlank { null },
                     isPinned = o.optBoolean("pinned", false),
-                    groupName = normalizeTabGroupName(o.optString("group").ifBlank { null })
+                    groupName = normalizeTabGroupName(o.optString("group").ifBlank { null }),
+                    desktopSite = o.optBoolean("desktopSite", profiles.firstOrNull { it.id == profile }?.desktopSite == true)
                 ))
             }
         } catch (_: Throwable) { tabs.clear() }
@@ -3966,26 +3995,23 @@ class BrowserController(
         persistSetting("darkMode", value)
     }
     val activeDesktopSite: Boolean
-        get() = activeProfile?.desktopSite == true
+        get() = activeTab?.desktopSite == true
 
     fun updateDesktopSite(value: Boolean) {
-        val profile = activeProfile ?: return
-        if (profile.desktopSite == value) return
-        val index = profiles.indexOfFirst { it.id == profile.id }
-        if (index < 0) return
-        profiles[index] = profile.copy(desktopSite = value)
-        webViews.forEach { (tabId, view) ->
-            val tab = tabs.firstOrNull { it.id == tabId } ?: return@forEach
-            if (tab.profileId != profile.id) return@forEach
-            val original = originalUserAgents[tabId] ?: view.settings.userAgentString.orEmpty()
-            originalUserAgents[tabId] = original
+        val tab = activeTab ?: return
+        if (tab.desktopSite == value) return
+        updateTab(tab.id) { it.copy(desktopSite = value) }
+        val view = webViews[tab.id]
+        if (view != null) {
+            val original = originalUserAgents[tab.id] ?: view.settings.userAgentString.orEmpty()
+            originalUserAgents[tab.id] = original
             view.settings.userAgentString = if (value) desktopSiteUserAgent(original) else original
             view.settings.useWideViewPort = value
             view.settings.loadWithOverviewMode = value
-            if (view.url?.startsWith("http") == true) view.reload()
+            // Only this tab must re-request its page layout after a User-Agent change.
+            if (isHttpOrHttpsUrl(view.url.orEmpty())) view.reload()
         }
-        persistProfiles()
-        toastText = if (value) "Desktop site enabled for ${profile.name}" else "Mobile site enabled for ${profile.name}"
+        toastText = if (value) "Desktop site enabled for this tab" else "Mobile site enabled for this tab"
     }
 
     fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
@@ -4138,7 +4164,6 @@ class BrowserController(
     fun updateContentBlocker(value: Boolean) {
         contentBlockerEnabled = value
         persistSetting("contentBlockerEnabled", value)
-        webViews.values.forEach { view -> if (view.url?.startsWith("http") == true) view.reload() }
     }
 
     fun updateReducedMotion(value: Boolean) {
