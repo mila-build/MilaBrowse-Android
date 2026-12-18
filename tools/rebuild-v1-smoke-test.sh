@@ -1879,6 +1879,7 @@ grep -Fq 'text="Mila Downloads Test"' "$OUT/browser-after-download.xml" || {
 if [[ "$PROFILE_CREATED" == true ]]; then
   switch_profile_from_toolbar "switch-qa-download" "QAProfile"
   open_more_menu "more-download-qa"
+  ensure_menu_item_reachable "$OUT/more-download-qa-more.xml" "Downloads" "/sdcard/mila-more-download-qa-scroll.xml"
   tap_node "$OUT/more-download-qa-more.xml" desc "Downloads"
   sleep 2
   dump_ui /sdcard/mila-downloads-qa.xml "$OUT/downloads-qa.xml"
@@ -2074,6 +2075,7 @@ fi
 
 # Personal must still see exactly its original OS-managed download, not the private file.
 open_more_menu "private-personal-download-menu"
+ensure_menu_item_reachable "$OUT/private-personal-download-menu-more.xml" "Downloads" "/sdcard/mila-private-personal-download-scroll.xml"
 tap_node "$OUT/private-personal-download-menu-more.xml" desc "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-personal-downloads-after-private.xml" "$OUT/personal-downloads-after-private.xml"
