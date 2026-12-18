@@ -1413,7 +1413,8 @@ private fun SettingsScreen(controller: BrowserController) {
                     SectionTitle("Search")
                     SettingChoice("Search engine",
                         controller.searchEngine,
-                        listOf("Google", "Bing", "DuckDuckGo", "Brave")
+                        listOf("Google", "Bing", "DuckDuckGo", "Brave"),
+                        helpText = "Choose which search provider receives searches entered without a web address."
                     ) { controller.updateSearchEngine(it) }
                 }
                 "Privacy & security" -> {
@@ -1453,7 +1454,8 @@ private fun SettingsScreen(controller: BrowserController) {
                     SettingSwitch("Load images", null, controller.imagesEnabled, onChange = controller::updateImagesEnabled, helpText = "Allow ordinary page images to load. Turning this off blocks all network images, so it is not used as a Data Saver mode.")
                     SettingChoice("Page text size",
                         "${controller.pageTextSize}%",
-                        listOf("80%", "90%", "100%", "110%", "125%", "150%")
+                        listOf("80%", "90%", "100%", "110%", "125%", "150%"),
+                        helpText = "Changes the text scaling used by WebView pages without changing Android's system font size."
                     ) { value ->
                         controller.updatePageTextSize(value.removeSuffix("%").toIntOrNull() ?: 100)
                     }
@@ -1623,14 +1625,16 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                     )
                     SettingChoice("Accent strength",
                         controller.accentStrength,
-                        accentStrengthOptions
+                        accentStrengthOptions,
+                        helpText = "Adjust how strongly the selected profile accent appears across browser surfaces."
                     ) { controller.updateAccentStrength(it) }
                 }
                 "Toolbar" -> {
                     SectionTitle("Toolbar")
                     SettingChoice("Toolbar size",
                         controller.activeToolbarDensity,
-                        listOf("Compact", "Comfortable")
+                        listOf("Compact", "Comfortable"),
+                        helpText = "Choose the height and spacing of the browser toolbar."
                     ) { controller.updateToolbarDensity(it) }
                     SettingSwitch("Back button in tools", null, controller.activeToolbarShowBack, onChange = controller::updateToolbarShowBack, helpText = "Show the Back action in the toolbar overflow when it is available.")
                     SettingSwitch("Page identity icon", null, controller.activeToolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon, helpText = "Show the current page's site identity icon in the toolbar.")
@@ -1666,7 +1670,8 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                 "Profile appearance" -> {
                     SectionTitle("Current profile")
                     SettingChoice("Tab preview size", controller.activeTabPreviewSize,
-                        listOf("Compact", "Comfortable", "Spacious")
+                        listOf("Compact", "Comfortable", "Spacious"),
+                        helpText = "Choose how much space each tab preview uses in the tab grid."
                     ) { controller.updateTabPreviewSize(it) }
                 }
             }
@@ -3402,25 +3407,37 @@ private fun SettingChoice(
 }
 @Composable
 private fun SettingAction(title: String, subtitle: String?, icon: ImageVector, onClick: () -> Unit) {
+    var showHelp by rememberSaveable(title) { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(15.dp))
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            if (!subtitle.isNullOrBlank()) Text(subtitle, color = MilaMuted, fontSize = 11.sp)
+        Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        if (!subtitle.isNullOrBlank()) {
+            IconButton(onClick = { showHelp = true }) {
+                Icon(Icons.Default.HelpOutline, contentDescription = "$title help", modifier = Modifier.size(18.dp))
+            }
         }
-        Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = MilaMuted, modifier = Modifier.size(18.dp))
+        IconButton(onClick = onClick) {
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = title, tint = MilaMuted, modifier = Modifier.size(18.dp))
+        }
+    }
+    if (showHelp && !subtitle.isNullOrBlank()) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text(title) },
+            text = { Text(subtitle) },
+            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
+        )
     }
 }
-
 @Composable
 private fun SettingActionHelpRow(
     title: String,
