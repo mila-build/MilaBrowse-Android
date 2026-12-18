@@ -1407,36 +1407,41 @@ private fun CustomizationsScreen(controller: BrowserController) {
 @Composable
 private fun ScriptsScreen(controller: BrowserController) {
     val context = LocalContext.current
+    var showScriptHelp by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             try {
-                val input = context.contentResolver.openInputStream(uri)
-                    ?: throw IllegalStateException("The selected file could not be opened")
-                val output = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                var tooLarge = false
-                input.use { stream ->
-                    while (true) {
-                        val read = stream.read(buffer)
-                        if (read < 0) break
-                        if (output.size() + read > 512_000) {
-                            tooLarge = true
-                            break
-                        }
-                        output.write(buffer, 0, read)
-                    }
+                var displayName = "Imported script.txt"
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) displayName = cursor.getString(0) ?: displayName
                 }
-                if (tooLarge) {
-                    controller.notifyToast("JavaScript files must be 512 KB or smaller")
+                if (!isSupportedUserScriptFileName(displayName)) {
+                    controller.notifyToast("Choose a JavaScript text file (.js, .mjs, .cjs, .javascript or .txt)")
                 } else {
-                    var displayName = "Imported script.js"
-                    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                        if (cursor.moveToFirst()) displayName = cursor.getString(0) ?: displayName
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: throw IllegalStateException("The selected file could not be opened")
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var tooLarge = false
+                    input.use { stream ->
+                        while (true) {
+                            val read = stream.read(buffer)
+                            if (read < 0) break
+                            if (output.size() + read > 512_000) {
+                                tooLarge = true
+                                break
+                            }
+                            output.write(buffer, 0, read)
+                        }
                     }
-                    controller.importScript(output.toString(Charsets.UTF_8.name()), displayName)
+                    if (tooLarge) {
+                        controller.notifyToast("Script files must be 512 KB or smaller")
+                    } else {
+                        controller.importScript(output.toString(Charsets.UTF_8.name()), displayName)
+                    }
                 }
             } catch (_: Throwable) {
-                controller.notifyToast("Could not read JavaScript file")
+                controller.notifyToast("Could not read script file")
             }
         }
     }
@@ -1466,9 +1471,6 @@ private fun ScriptsScreen(controller: BrowserController) {
                         if (!isValidUserScriptMatchPattern(it)) controller.scriptDraftEnabled = false
                     },
                     label = { Text("Match pattern") },
-                    supportingText = {
-                        Text("Required. Use https://example.com/* or *://*.example.com/*. The all-sites pattern must be chosen explicitly.")
-                    },
                     isError = controller.scriptDraftMatch.isNotBlank() &&
                         !isValidUserScriptMatchPattern(controller.scriptDraftMatch),
                     singleLine = true,
@@ -1497,13 +1499,26 @@ private fun ScriptsScreen(controller: BrowserController) {
                     controller.scriptDraftAllowPrivate,
                     onChange = { controller.scriptDraftAllowPrivate = it }
                 )
-                Surface(color = Color(0xFFFFF2DA), shape = RoundedCornerShape(12.dp)) {
-                    Text(
-                        "New and imported scripts start disabled. Choose the exact sites where each script may run. Scripts can read and change matching pages; *://*/* runs on every HTTP(S) site. Google sign-in pages are excluded.",
-                        modifier = Modifier.padding(12.dp),
-                        color = Color(0xFF704D17),
-                        fontSize = 12.sp
-                    )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    IconButton(onClick = { showScriptHelp = !showScriptHelp }) {
+                        Icon(Icons.Default.Info, contentDescription = "Script editor help")
+                    }
+                }
+                if (showScriptHelp) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            "Use a site match such as https://example.com/* or *://*.example.com/*. Imported scripts keep their source and metadata and start disabled. Scripts can read and change matching pages.",
+                            modifier = Modifier.padding(12.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
                 Button(onClick = { controller.saveScriptDraft() }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Check, null)
@@ -1528,7 +1543,7 @@ private fun ScriptsScreen(controller: BrowserController) {
                 Spacer(Modifier.height(14.dp))
                 val scopedScripts = scriptsForProfile(controller.scripts, controller.activeProfileId)
                 if (scopedScripts.isEmpty()) {
-                    EmptyState("No user scripts", "Write JavaScript or import a .js file", Icons.Default.Code) { controller.openScriptEditor(null) }
+                    EmptyState("No user scripts", "Write or import a script", Icons.Default.Code) { controller.openScriptEditor(null) }
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
                         items(scopedScripts, key = { it.id }) { script ->
