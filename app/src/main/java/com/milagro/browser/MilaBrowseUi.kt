@@ -728,8 +728,12 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
         onDispose { addressInput.removeTextChangedListener(watcher) }
     }
     val chooseSuggestion: (MilaOmniboxSuggestion) -> Unit = { suggestion ->
-        val existing = controller.tabsForCurrentProfile().firstOrNull { it.url == suggestion.url }
-        if (existing != null) controller.selectTab(existing.id) else controller.navigate(suggestion.url)
+        if (suggestion.source == "Search") {
+            controller.navigate(suggestion.url)
+        } else {
+            val existing = controller.tabsForCurrentProfile().firstOrNull { it.url == suggestion.url }
+            if (existing != null) controller.selectTab(existing.id) else controller.navigate(suggestion.url)
+        }
         editingAddress = false
         addressQuery = ""
         addressInput.clearFocus()
