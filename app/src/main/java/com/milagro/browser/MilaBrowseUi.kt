@@ -398,7 +398,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 Surface(
                     modifier = Modifier.width(popupWidth).heightIn(max = 340.dp),
                     shape = RoundedCornerShape(18.dp),
-                    color = scheme.surface,
+                    color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 14.dp,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
                 ) {
