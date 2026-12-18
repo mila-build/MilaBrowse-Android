@@ -11,6 +11,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -113,10 +114,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
@@ -143,6 +148,45 @@ private val MilaSurface = Color(0xFFFFFFFF)
 private val MilaText = Color(0xFF202124)
 private val MilaMuted = Color(0xFF687078)
 private val MilaStroke = Color(0xFFE4E9E7)
+
+private val profileIconKeys = listOf("person", "folder", "bookmark", "code", "home", "tabs", "secure", "web")
+
+private fun profileGlyph(key: String): ImageVector = when (key) {
+    "folder" -> Icons.Default.Folder
+    "bookmark" -> Icons.Default.BookmarkBorder
+    "code" -> Icons.Default.Code
+    "home" -> Icons.Default.Home
+    "tabs" -> Icons.Default.Tab
+    "secure" -> Icons.Default.Security
+    "web" -> Icons.Default.Web
+    else -> Icons.Default.Person
+}
+
+private fun Modifier.longPressReorderTarget(
+    itemId: String,
+    bounds: MutableMap<String, Rect>,
+    onMove: (String, String) -> Unit
+): Modifier = this
+    .onGloballyPositioned { bounds[itemId] = it.boundsInRoot() }
+    .pointerInput(itemId) {
+        var pointerInRoot = Offset.Zero
+        var lastTarget = itemId
+        detectDragGesturesAfterLongPress(
+            onDragStart = { start ->
+                pointerInRoot = (bounds[itemId]?.topLeft ?: Offset.Zero) + start
+                lastTarget = itemId
+            },
+            onDrag = { change, dragAmount ->
+                change.consume()
+                pointerInRoot += dragAmount
+                val targetId = bounds.entries.firstOrNull { it.value.contains(pointerInRoot) }?.key
+                if (targetId != null && targetId != lastTarget) {
+                    onMove(itemId, targetId)
+                    lastTarget = targetId
+                }
+            }
+        )
+    }
 
 /**
  * Expose each gradient/palette swatch as one standard Compose button.
@@ -816,7 +860,9 @@ private fun TabPreviewCard(
     showPreview: Boolean,
     previewSize: String,
     onClick: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    isCurrent: Boolean = false,
+    dragModifier: Modifier = Modifier
 ) {
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, tab.thumbnailPath, showPreview) {
         value = if (showPreview && !tab.thumbnailPath.isNullOrBlank()) {
@@ -834,7 +880,11 @@ private fun TabPreviewCard(
         Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height.toFloat())
     } ?: Modifier.fillMaxWidth().height(imageHeight)
     Card(
-        onClick = onClick, modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().then(dragModifier).then(
+            if (isCurrent) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp))
+            else Modifier
+        ),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
@@ -918,9 +968,33 @@ private fun TabPreviewCard(
                     if (tab.loading) LinearProgressIndicator(progress = { tab.progress / 100f },
                         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp))
                 }
-                Column(Modifier.padding(start = contentPadding, end = contentPadding, top = 8.dp, bottom = 6.dp)) {
-                    Text(tab.title.ifBlank { "New tab" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold, fontSize = if (previewSize == "Compact") 12.sp else 13.sp)
+                Row(
+                    Modifier.fillMaxWidth().padding(start = contentPadding, end = contentPadding, top = 8.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        tab.title.ifBlank { "New tab" },
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = if (previewSize == "Compact") 12.sp else 13.sp
+                    )
+                    if (isCurrent) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(99.dp)
+                        ) {
+                            Text(
+                                "Current",
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             }
             IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)) {
@@ -952,6 +1026,8 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit) {
 
 @Composable
 private fun ProfileEditorSheet(controller: BrowserController) {
+    var selectorExpanded by rememberSaveable(controller.profileEditorId) { mutableStateOf(false) }
+
     Column(
         Modifier
             .fillMaxWidth()
@@ -973,8 +1049,37 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        Text("Color", fontWeight = FontWeight.Medium, fontSize = 13.sp)
-        milaPalettes.chunked(5).forEachIndexed { rowIndex, rowPalettes ->
+        FilterChip(
+            selected = selectorExpanded,
+            onClick = { selectorExpanded = !selectorExpanded },
+            label = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(profileGlyph(controller.profileDraftIconKey), null, modifier = Modifier.size(17.dp))
+                    Text("Icon & color")
+                }
+            }
+        )
+        if (selectorExpanded) {
+            Text("Icon", fontWeight = FontWeight.Medium, fontSize = 12.sp)
+            profileIconKeys.chunked(4).forEach { rowKeys ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    rowKeys.forEach { key ->
+                        FilterChip(
+                            selected = controller.profileDraftIconKey == key,
+                            onClick = { controller.profileDraftIconKey = key },
+                            label = { Text(key.replaceFirstChar { it.uppercase() }, fontSize = 10.sp) },
+                            leadingIcon = { Icon(profileGlyph(key), null, modifier = Modifier.size(15.dp)) }
+                        )
+                    }
+                }
+            }
+            Text("Color", fontWeight = FontWeight.Medium, fontSize = 12.sp)
+        }
+        if (selectorExpanded) milaPalettes.chunked(5).forEachIndexed { rowIndex, rowPalettes ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
@@ -1010,11 +1115,13 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        Text(
-            milaPalettes[controller.profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].name,
-            color = MilaMuted,
-            fontSize = 12.sp
-        )
+        if (selectorExpanded) {
+            Text(
+                milaPalettes[controller.profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].name,
+                color = MilaMuted,
+                fontSize = 11.sp
+            )
+        }
         Button(onClick = { controller.saveProfileDraft() }, modifier = Modifier.fillMaxWidth()) {
             Text("Save")
         }
@@ -1412,10 +1519,10 @@ private fun ScriptsScreen(controller: BrowserController) {
                         Spacer(Modifier.width(5.dp))
                         Text("Write")
                     }
-                    OutlinedButton(onClick = { picker.launch(arrayOf("text/javascript", "application/javascript", "text/plain", "application/x-javascript")) }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { picker.launch(arrayOf("text/*", "application/javascript", "application/x-javascript")) }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.Folder, null)
                         Spacer(Modifier.width(5.dp))
-                        Text("Import .js")
+                        Text("Import")
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -1623,6 +1730,7 @@ private fun BrowserMenuSheet(
     val canBack = controller.activeTab?.canGoBack == true
     val canForward = controller.activeTab?.canGoForward == true
     val openedFromProfiles = controller.sheet == MilaSheet.PROFILE_TOOLS
+    var showHelp by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().heightIn(max = 520.dp)
             .padding(horizontal = 14.dp).padding(bottom = 18.dp)
@@ -1631,133 +1739,214 @@ private fun BrowserMenuSheet(
             modifier = Modifier.fillMaxWidth().height(44.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
-                onClick = { controller.sheet = toolsExitDestination(controller.sheet) }
-            ) {
+            IconButton(onClick = { controller.sheet = toolsExitDestination(controller.sheet) }) {
                 Icon(
                     if (openedFromProfiles) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
                     contentDescription = if (openedFromProfiles) "Back to profiles" else "Close more tools"
                 )
             }
             Text("More tools", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+            if (openedFromProfiles) {
+                IconButton(onClick = { showHelp = true }) {
+                    Icon(Icons.Default.Info, contentDescription = "More tools help")
+                }
+            }
         }
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 6.dp)
+        if (openedFromProfiles) {
+            ProfileMoreToolsContent(controller, onNavigateToScreen)
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 6.dp)
+            ) {
+                item(key = "tools-navigation-heading", span = { GridItemSpan(maxLineSpan) }) {
+                    SectionTitle("Navigation")
+                }
+                if (controller.activeToolbarShowBack) {
+                    item(key = "tool-back") {
+                        ToolIconAction("Back", Icons.AutoMirrored.Filled.ArrowBack) {
+                            controller.sheet = MilaSheet.NONE
+                            if (canBack) controller.goBack()
+                        }
+                    }
+                }
+                item(key = "tool-forward") {
+                    ToolIconAction("Forward", Icons.AutoMirrored.Filled.ArrowForward) {
+                        controller.sheet = MilaSheet.NONE
+                        if (canForward) controller.goForward()
+                    }
+                }
+                item(key = "tool-home") {
+                    ToolIconAction("Home", Icons.Default.Home) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.goHome()
+                    }
+                }
+                item(key = "tools-profile-heading", span = { GridItemSpan(maxLineSpan) }) {
+                    SectionTitle(if (controller.privateMode) "Private session" else "This profile")
+                }
+                item(key = "tool-new-tab") {
+                    ToolIconAction("New tab", Icons.Default.Add) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.createTab()
+                    }
+                }
+                item(key = "tool-tabs-profiles") {
+                    ToolIconAction("Tabs and profiles", Icons.Default.Tab) { controller.openProfiles() }
+                }
+                if (!controller.privateMode) {
+                    item(key = "tool-site-permissions") {
+                        ToolIconAction("Site permissions", Icons.Default.Security) {
+                            onNavigateToScreen(MilaScreen.SITE_PERMISSIONS)
+                        }
+                    }
+                    item(key = "tool-bookmark-page") {
+                        ToolIconAction("Bookmark page", Icons.Default.Bookmark) {
+                            controller.sheet = MilaSheet.NONE
+                            controller.addBookmark()
+                        }
+                    }
+                    item(key = "tool-bookmarks") {
+                        ToolIconAction("Bookmarks", Icons.Default.Bookmark) {
+                            onNavigateToScreen(MilaScreen.BOOKMARKS)
+                        }
+                    }
+                    item(key = "tool-history") {
+                        ToolIconAction("History", Icons.Default.History) {
+                            onNavigateToScreen(MilaScreen.HISTORY)
+                        }
+                    }
+                    item(key = "tool-scripts") {
+                        ToolIconAction("User scripts", Icons.Default.Code) {
+                            onNavigateToScreen(MilaScreen.SCRIPTS)
+                        }
+                    }
+                }
+                item(key = "tool-find") {
+                    ToolIconAction("Find in page", Icons.Default.FindInPage) {
+                        controller.sheet = MilaSheet.FIND_IN_PAGE
+                    }
+                }
+                item(key = "tool-site-info") {
+                    ToolIconAction("Site information", Icons.Default.Security) {
+                        controller.openSiteInformation()
+                    }
+                }
+                if (controller.privateMode) {
+                    item(key = "tool-close-private") {
+                        ToolIconAction("Close private mode", Icons.Default.VisibilityOff) {
+                            controller.sheet = MilaSheet.NONE
+                            controller.exitPrivateMode()
+                        }
+                    }
+                } else {
+                    item(key = "tool-private") {
+                        ToolIconAction("Private browsing", Icons.Default.VisibilityOff) {
+                            controller.sheet = MilaSheet.NONE
+                            controller.openPrivateMode()
+                        }
+                    }
+                }
+                item(key = "tools-app-heading", span = { GridItemSpan(maxLineSpan) }) {
+                    SectionTitle("Application")
+                }
+                item(key = "tool-downloads") {
+                    ToolIconAction("Downloads", Icons.Default.Download) {
+                        onNavigateToScreen(MilaScreen.DOWNLOADS)
+                    }
+                }
+                item(key = "tool-customizations") {
+                    ToolIconAction("Customizations", Icons.Default.Tune) {
+                        onNavigateToScreen(MilaScreen.CUSTOMIZATIONS)
+                    }
+                }
+                item(key = "tool-settings") {
+                    ToolIconAction("Settings", Icons.Default.Settings) {
+                        onNavigateToScreen(MilaScreen.SETTINGS)
+                    }
+                }
+            }
+        }
+    }
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text("Profile tools") },
+            text = { Text("Open a pill to see tools for this profile. Browser-wide actions stay in the browser menu.") },
+            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
+        )
+    }
+}
+
+@Composable
+private fun ProfileMoreToolsContent(
+    controller: BrowserController,
+    onNavigateToScreen: (MilaScreen) -> Unit
+) {
+    val groups = listOf("Sites", "Scripts", "Privacy", "Saved", "Activity")
+    var expandedGroup by rememberSaveable { mutableStateOf("Sites") }
+    Column(
+        Modifier.fillMaxWidth().weight(1f, fill = false),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        groups.chunked(3).forEach { rowGroups ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                rowGroups.forEach { group ->
+                    FilterChip(
+                        selected = expandedGroup == group,
+                        onClick = { expandedGroup = if (expandedGroup == group) "" else group },
+                        label = { Text(group, fontSize = 12.sp) }
+                    )
+                }
+            }
+        }
+        val actions = when (expandedGroup) {
+            "Sites" -> listOf(Triple("Site info", Icons.Default.Info) { controller.openSiteInformation() })
+            "Scripts" -> listOf(Triple("Scripts", Icons.Default.Code) { onNavigateToScreen(MilaScreen.SCRIPTS) })
+            "Privacy" -> listOf(Triple("Permissions", Icons.Default.Security) { onNavigateToScreen(MilaScreen.SITE_PERMISSIONS) })
+            "Saved" -> listOf(
+                Triple("Bookmarks", Icons.Default.Bookmark) { onNavigateToScreen(MilaScreen.BOOKMARKS) },
+                Triple("Bookmark page", Icons.Default.BookmarkBorder) { controller.sheet = MilaSheet.NONE; controller.addBookmark() }
+            )
+            "Activity" -> listOf(
+                Triple("History", Icons.Default.History) { onNavigateToScreen(MilaScreen.HISTORY) },
+                Triple("Downloads", Icons.Default.Download) { onNavigateToScreen(MilaScreen.DOWNLOADS) }
+            )
+            else -> emptyList()
+        }
+        if (actions.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                actions.forEach { action -> ProfileToolActionRow(action.first, action.second, action.third) }
+            }
+        } else {
+            Text("Choose a category", color = MilaMuted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun ProfileToolActionRow(label: String, icon: ImageVector, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+            .semantics { contentDescription = label },
+        shape = RoundedCornerShape(15.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "tools-navigation-heading", span = { GridItemSpan(maxLineSpan) }) {
-                SectionTitle("Navigation")
-            }
-            if (controller.activeToolbarShowBack) {
-                item(key = "tool-back") {
-                    ToolIconAction("Back", Icons.AutoMirrored.Filled.ArrowBack) {
-                        controller.sheet = MilaSheet.NONE
-                        if (canBack) controller.goBack()
-                    }
-                }
-            }
-            item(key = "tool-forward") {
-                ToolIconAction("Forward", Icons.AutoMirrored.Filled.ArrowForward) {
-                    controller.sheet = MilaSheet.NONE
-                    if (canForward) controller.goForward()
-                }
-            }
-            item(key = "tool-home") {
-                ToolIconAction("Home", Icons.Default.Home) {
-                    controller.sheet = MilaSheet.NONE
-                    controller.goHome()
-                }
-            }
-
-            item(key = "tools-profile-heading", span = { GridItemSpan(maxLineSpan) }) {
-                SectionTitle(if (controller.privateMode) "Private session" else "This profile")
-            }
-            item(key = "tool-new-tab") {
-                ToolIconAction("New tab", Icons.Default.Add) {
-                    controller.sheet = MilaSheet.NONE
-                    controller.createTab()
-                }
-            }
-            item(key = "tool-tabs-profiles") {
-                ToolIconAction("Tabs and profiles", Icons.Default.Tab) {
-                    controller.openProfiles()
-                }
-            }
-            if (!controller.privateMode) {
-                item(key = "tool-site-permissions") {
-                    ToolIconAction("Site permissions", Icons.Default.Security) {
-                        onNavigateToScreen(MilaScreen.SITE_PERMISSIONS)
-                    }
-                }
-                item(key = "tool-bookmark-page") {
-                    ToolIconAction("Bookmark page", Icons.Default.Bookmark) {
-                        controller.sheet = MilaSheet.NONE
-                        controller.addBookmark()
-                    }
-                }
-                item(key = "tool-bookmarks") {
-                    ToolIconAction("Bookmarks", Icons.Default.Bookmark) {
-                        onNavigateToScreen(MilaScreen.BOOKMARKS)
-                    }
-                }
-                item(key = "tool-history") {
-                    ToolIconAction("History", Icons.Default.History) {
-                        onNavigateToScreen(MilaScreen.HISTORY)
-                    }
-                }
-                item(key = "tool-scripts") {
-                    ToolIconAction("User scripts", Icons.Default.Code) {
-                        onNavigateToScreen(MilaScreen.SCRIPTS)
-                    }
-                }
-            }
-            item(key = "tool-find") {
-                ToolIconAction("Find in page", Icons.Default.FindInPage) {
-                    controller.sheet = MilaSheet.FIND_IN_PAGE
-                }
-            }
-            item(key = "tool-site-info") {
-                ToolIconAction("Site information", Icons.Default.Security) {
-                    controller.openSiteInformation()
-                }
-            }
-            if (controller.privateMode) {
-                item(key = "tool-close-private") {
-                    ToolIconAction("Close private mode", Icons.Default.VisibilityOff) {
-                        controller.sheet = MilaSheet.NONE
-                        controller.exitPrivateMode()
-                    }
-                }
-            } else {
-                item(key = "tool-private") {
-                    ToolIconAction("Private browsing", Icons.Default.VisibilityOff) {
-                        controller.sheet = MilaSheet.NONE
-                        controller.openPrivateMode()
-                    }
-                }
-            }
-
-            item(key = "tools-app-heading", span = { GridItemSpan(maxLineSpan) }) {
-                SectionTitle("Application")
-            }
-            item(key = "tool-downloads") {
-                ToolIconAction("Downloads", Icons.Default.Download) {
-                    onNavigateToScreen(MilaScreen.DOWNLOADS)
-                }
-            }
-            item(key = "tool-customizations") {
-                ToolIconAction("Customizations", Icons.Default.Tune) {
-                    onNavigateToScreen(MilaScreen.CUSTOMIZATIONS)
-                }
-            }
-            item(key = "tool-settings") {
-                ToolIconAction("Settings", Icons.Default.Settings) {
-                    onNavigateToScreen(MilaScreen.SETTINGS)
-                }
-            }
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+            Text(label, fontWeight = FontWeight.Medium, fontSize = 13.sp)
         }
     }
 }
@@ -1793,6 +1982,8 @@ private fun ProfilesSheet(controller: BrowserController) {
     var deleteConfirmation by remember { mutableStateOf<BrowserProfile?>(null) }
     val activeProfile = controller.activeProfile
     val profileTabs = controller.tabsForCurrentProfile()
+    val profileBounds = remember { mutableMapOf<String, Rect>() }
+    val tabBounds = remember { mutableMapOf<String, Rect>() }
 
     Column(
         Modifier
@@ -1857,7 +2048,8 @@ private fun ProfilesSheet(controller: BrowserController) {
                         .clickable(enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable)) {
                             controller.switchProfile(profile.id)
                         }
-                        .padding(horizontal = 7.dp, vertical = 8.dp),
+                        .padding(horizontal = 7.dp, vertical = 8.dp)
+                        .longPressReorderTarget(profile.id, profileBounds, controller::moveProfile),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -1866,8 +2058,8 @@ private fun ProfilesSheet(controller: BrowserController) {
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Default.Person,
-                            contentDescription = null,
+                            profileGlyph(profile.iconKey),
+                            contentDescription = "undefined profile",
                             tint = Color.White,
                             modifier = Modifier.size(19.dp)
                         )
@@ -1904,7 +2096,11 @@ private fun ProfilesSheet(controller: BrowserController) {
                     showPreview = controller.showTabPreviews,
                     previewSize = controller.activeTabPreviewSize,
                     onClick = { controller.selectTab(tab.id) },
-                    onClose = { controller.requestCloseTab(tab.id) }
+                    onClose = { controller.requestCloseTab(tab.id) },
+                    isCurrent = tab.id == controller.activeTabId,
+                    dragModifier = Modifier.longPressReorderTarget(tab.id, tabBounds) { fromId, toId ->
+                        controller.moveTabWithinProfile(controller.activeProfileId, fromId, toId)
+                    }
                 )
             }
             item(key = "new-tab") {
