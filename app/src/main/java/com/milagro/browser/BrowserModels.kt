@@ -14,7 +14,8 @@ data class BrowserProfile(
     val toolbarGradientIndex: Int = -1,
     val toolbarShowBack: Boolean? = null,
     val toolbarShowPageIcon: Boolean? = null,
-    val toolbarShowReload: Boolean? = null
+    val toolbarShowReload: Boolean? = null,
+    val iconKey: String = "person"
 )
 
 /** Apply toolbar presentation preferences to the owning profile. */
@@ -204,7 +205,9 @@ data class MilaUserScript(
     val matchPattern: String,
     val source: String,
     val enabled: Boolean = true,
-    val allowPrivate: Boolean = false
+    val allowPrivate: Boolean = false,
+    /** Original userscript metadata block is retained verbatim when imported. */
+    val metadataHeader: String = ""
 )
 
 data class MilaDownload(
@@ -228,8 +231,22 @@ enum class MilaScreen {
     BROWSER, SETTINGS, CUSTOMIZATIONS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS, SITE_PERMISSIONS
 }
 
+data class MilaPageContextMenu(
+    val tabId: String,
+    val linkUrl: String? = null,
+    val imageUrl: String? = null,
+    val videoUrl: String? = null,
+    val linkLabel: String? = null,
+    val selectedText: String? = null
+) {
+    val hasLink: Boolean get() = !linkUrl.isNullOrBlank()
+    val hasImage: Boolean get() = !imageUrl.isNullOrBlank()
+    val hasVideo: Boolean get() = !videoUrl.isNullOrBlank()
+}
+
 enum class MilaSheet {
-    NONE, PROFILES, PROFILE_TOOLS, BROWSER_MENU, SITE_INFO, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB
+    NONE, PROFILES, PROFILE_TOOLS, BROWSER_MENU, SITE_INFO, SITE_PERMISSION,
+    PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB, PAGE_CONTEXT_MENU
 }
 
 /**
@@ -247,6 +264,36 @@ internal fun shouldAllowPopupWindows(popupsEnabled: Boolean): Boolean = popupsEn
 /** User-clicked target=_blank links are tabs; only unsolicited windows obey the popup setting. */
 internal fun shouldOpenWindowInNewTab(popupsEnabled: Boolean, isUserGesture: Boolean): Boolean =
     isUserGesture || popupsEnabled
+
+/**
+ * Cross-origin, user-initiated GET links open in a new tab. Same-origin navigation,
+ * form submissions, redirects and programmatic loads remain in the current tab.
+ */
+internal fun shouldOpenHttpLinkInNewTab(
+    currentUrl: String?,
+    destinationUrl: String,
+    hasUserGesture: Boolean,
+    isRedirect: Boolean,
+    method: String = "GET"
+): Boolean {
+    if (!hasUserGesture || isRedirect || !method.equals("GET", ignoreCase = true)) return false
+    val current = runCatching { java.net.URI(currentUrl.orEmpty()) }.getOrNull() ?: return false
+    val destination = runCatching { java.net.URI(destinationUrl) }.getOrNull() ?: return false
+    val isHttp = setOf("http", "https")
+    if (current.scheme?.lowercase() !in isHttp || destination.scheme?.lowercase() !in isHttp) return false
+    if (current.host.isNullOrBlank() || destination.host.isNullOrBlank()) return false
+    val sameOrigin = current.scheme.equals(destination.scheme, ignoreCase = true) &&
+        current.host.equals(destination.host, ignoreCase = true) &&
+        effectivePort(current) == effectivePort(destination)
+    return !sameOrigin
+}
+
+private fun effectivePort(uri: java.net.URI): Int = when {
+    uri.port >= 0 -> uri.port
+    uri.scheme.equals("https", ignoreCase = true) -> 443
+    uri.scheme.equals("http", ignoreCase = true) -> 80
+    else -> -1
+}
 
 /**
  * Resolve omnibox input as an explicit supported URI, a host address, or a search query.
@@ -486,4 +533,95 @@ internal fun isValidUserScriptMatchPattern(rawPattern: String): Boolean {
     val pathPattern = if (pathStart >= 0) remainder.substring(pathStart) else "/*"
     val samplePath = pathPattern.replace("*", "mila-probe")
     return matchesUserScriptPattern(pattern, "$sampleScheme://$sampleHost$samplePath")
+}
+
+
+/**
+ * Reorder one profile without allowing the permanent Personal/default profile
+ * to be moved away from the first position.
+ */
+internal fun reorderProfiles(
+    items: List<BrowserProfile>,
+    draggedId: String,
+    targetId: String
+): List<BrowserProfile> {
+    if (draggedId == targetId) return items
+    val fromIndex = items.indexOfFirst { it.id == draggedId }
+    val targetIndex = items.indexOfFirst { it.id == targetId }
+    if (fromIndex < 0 || targetIndex < 0) return items
+    val dragged = items[fromIndex]
+    if (dragged.isDefault || dragged.id == "personal") return items
+
+    val result = items.toMutableList()
+    result.removeAt(fromIndex)
+    val currentTargetIndex = result.indexOfFirst { it.id == targetId }
+    if (currentTargetIndex < 0) return items
+    val target = result[currentTargetIndex]
+    val insertionIndex = if (target.isDefault || target.id == "personal") {
+        (result.indexOfFirst { it.isDefault || it.id == "personal" } + 1).coerceAtLeast(0)
+    } else if (fromIndex < targetIndex) {
+        currentTargetIndex + 1
+    } else {
+        currentTargetIndex
+    }
+    result.add(insertionIndex.coerceIn(0, result.size), dragged)
+    return result
+}
+
+/** Reorder tabs only inside the selected profile; other profiles retain their relative order. */
+internal fun reorderTabsWithinProfile(
+    items: List<BrowserTab>,
+    profileId: String,
+    draggedId: String,
+    targetId: String
+): List<BrowserTab> {
+    if (draggedId == targetId) return items
+    val fromIndex = items.indexOfFirst { it.id == draggedId && it.profileId == profileId }
+    val targetIndex = items.indexOfFirst { it.id == targetId && it.profileId == profileId }
+    if (fromIndex < 0 || targetIndex < 0) return items
+
+    val dragged = items[fromIndex]
+    val result = items.toMutableList()
+    result.removeAt(fromIndex)
+    val currentTargetIndex = result.indexOfFirst { it.id == targetId && it.profileId == profileId }
+    if (currentTargetIndex < 0) return items
+    val insertionIndex = if (fromIndex < targetIndex) currentTargetIndex + 1 else currentTargetIndex
+    result.add(insertionIndex.coerceIn(0, result.size), dragged)
+    return result
+}
+
+internal fun isSupportedUserScriptFileName(fileName: String): Boolean {
+    val name = fileName.trim().lowercase()
+    return name.endsWith(".js") ||
+        name.endsWith(".mjs") ||
+        name.endsWith(".cjs") ||
+        name.endsWith(".user.js") ||
+        name.endsWith(".javascript") ||
+        name.endsWith(".txt")
+}
+
+internal data class UserScriptImportMetadata(
+    val name: String?,
+    val matchPattern: String?,
+    val header: String
+)
+
+/** Read the standard userscript header while preserving it verbatim for later edits/exports. */
+internal fun parseUserScriptImportMetadata(content: String, fileName: String): UserScriptImportMetadata {
+    val start = content.indexOf("// ==UserScript==")
+    val endMarker = "// ==/UserScript=="
+    val end = if (start >= 0) content.indexOf(endMarker, start) else -1
+    val header = if (start >= 0 && end >= start) content.substring(start, end + endMarker.length) else ""
+    fun directive(name: String): String? = Regex(
+        "(?m)^\\s*//\\s*@${Regex.escape(name)}\\s+(.+?)\\s*$",
+        RegexOption.IGNORE_CASE
+    ).find(header)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+
+    val fallbackName = fileName.substringAfterLast('/').substringBeforeLast('.')
+        .ifBlank { "Imported script" }
+    return UserScriptImportMetadata(
+        name = directive("name") ?: fallbackName,
+        matchPattern = directive("match") ?: directive("include"),
+        header = header
+    )
 }
