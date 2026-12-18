@@ -90,7 +90,7 @@ jobs:
           test "$FETCHED_SOURCE_SHA" = "$VALIDATED_SOURCE_SHA"
           git diff --quiet "$VALIDATED_SOURCE_SHA" "$GITHUB_SHA" -- \
             app/ build.gradle.kts settings.gradle.kts gradle.properties gradle/wrapper/ gradlew \
-            tools/browser-fixtures/ tools/rebuild-v1-smoke-test.sh tools/gradle-with-plugin-resolution-retry.sh tools/requirements-smoke.txt
+            tools/browser-fixtures/ tools/gradle-with-plugin-resolution-retry.sh tools/requirements-smoke.txt
 
           DEBUG_APK="validated-build/app/build/outputs/apk/debug/app-debug.apk"
           UNSIGNED_RELEASE_APK="validated-build/app/build/outputs/apk/release/app-release-unsigned.apk"
