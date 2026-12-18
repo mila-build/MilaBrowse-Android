@@ -2074,7 +2074,11 @@ class BrowserController(
         persistBookmarks()
     }
     val bookmarkFoldersForCurrentProfile: List<String>
-        get() = bookmarksForCurrentProfile().map { it.folder.ifBlank { "General" } }.distinct().sorted()
+        get() {
+            val saved = prefs.getStringSet("bookmarkFolders:$activeProfileId", emptySet()).orEmpty()
+            return (saved + bookmarksForCurrentProfile().map { it.folder.ifBlank { "General" } } + "General")
+                .filter { it.isNotBlank() }.distinct().sorted()
+        }
 
     fun moveBookmarkToFolder(id: String, folder: String) {
         if (privateMode) return
@@ -2082,6 +2086,7 @@ class BrowserController(
         val index = bookmarks.indexOfFirst { it.id == id && it.profileId == activeProfileId }
         if (index < 0) return
         bookmarks[index] = bookmarks[index].copy(folder = normalized)
+        createBookmarkFolder(normalized)
         persistBookmarks()
     }
 
@@ -2089,7 +2094,11 @@ class BrowserController(
         if (privateMode) return
         val normalized = folder.trim().take(40)
         if (normalized.isBlank()) return
-        toastText = "Folder ready: $normalized"
+        val key = "bookmarkFolders:$activeProfileId"
+        val folders = prefs.getStringSet(key, emptySet()).orEmpty().toMutableSet()
+        folders.add(normalized)
+        prefs.edit().putStringSet(key, folders).apply()
+        toastText = "Folder ready"
     }
 
     fun importBookmarkHtml(content: String) {
