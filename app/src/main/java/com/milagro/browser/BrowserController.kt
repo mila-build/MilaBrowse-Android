@@ -83,6 +83,7 @@ class BrowserController(
         activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     }
     private val webViews = LinkedHashMap<String, WebView>()
+    private val originalUserAgents = mutableMapOf<String, String>()
     // Retain the exact opener relationship for each WebView-created popup.
     private val popupOpenerTabIds = mutableMapOf<String, String>()
     private val pendingRestoredWebViewStates = mutableMapOf<String, Bundle>()
@@ -503,6 +504,7 @@ class BrowserController(
                 view.destroy()
             } catch (_: Throwable) { }
         }
+        originalUserAgents.clear()
         webViews.clear()
 
         // A WebView provider callback must not be able to trap the user in Private Mode.
@@ -1398,6 +1400,12 @@ class BrowserController(
                 throw IllegalStateException("This Android System WebView does not support isolated profiles")
             }
         }
+        val originalUa = view.settings.userAgentString.orEmpty()
+        originalUserAgents[tabId] = originalUa
+        val desktopEnabled = profiles.firstOrNull { it.id == tab.profileId }?.desktopSite == true
+        view.settings.userAgentString = if (desktopEnabled) desktopSiteUserAgent(originalUa) else originalUa
+        view.settings.useWideViewPort = desktopEnabled
+        view.settings.loadWithOverviewMode = desktopEnabled
         // Chromium's WebView compositor can otherwise paint over sibling
         // Compose content in the same window while its surface is attached.
         // Give the WebView an explicit bounds outline so its surface stays clipped
@@ -1553,6 +1561,7 @@ class BrowserController(
                 cancelPendingCallbacksForTab(tabId)
                 pendingWebViewLoads.remove(tabId)
                 if (webViews[tabId] === view) webViews.remove(tabId)
+                originalUserAgents.remove(tabId)
                 restoredWebViewTabIds.remove(tabId)
                 try {
                     (view.parent as? android.view.ViewGroup)?.removeView(view)
@@ -1781,6 +1790,7 @@ class BrowserController(
         cancelPendingCallbacksForTab(tabId)
         pendingWebViewLoads.remove(tabId)
         val view = webViews.remove(tabId) ?: return
+        originalUserAgents.remove(tabId)
         restoredWebViewTabIds.remove(tabId)
         pendingRestoredWebViewStates.remove(tabId)
         val tab = tabs.firstOrNull { it.id == tabId }
@@ -2931,7 +2941,8 @@ class BrowserController(
                 .put("toolbarShowBack", p.toolbarShowBack ?: toolbarShowBack)
                 .put("toolbarShowPageIcon", p.toolbarShowPageIcon ?: toolbarShowPageIcon)
                 .put("toolbarShowReload", p.toolbarShowReload ?: toolbarShowReload)
-                .put("icon", p.iconKey))
+                .put("icon", p.iconKey)
+                .put("desktopSite", p.desktopSite))
         }
         prefs.edit().putString("profiles", array.toString()).apply()
     }
@@ -3116,7 +3127,8 @@ class BrowserController(
                     toolbarShowBack = if (o.has("toolbarShowBack")) o.optBoolean("toolbarShowBack") else null,
                     toolbarShowPageIcon = if (o.has("toolbarShowPageIcon")) o.optBoolean("toolbarShowPageIcon") else null,
                     toolbarShowReload = if (o.has("toolbarShowReload")) o.optBoolean("toolbarShowReload") else null,
-                    iconKey = o.optString("icon", "person")
+                    iconKey = o.optString("icon", "person"),
+                    desktopSite = o.optBoolean("desktopSite", false)
                 ))
             }
         } catch (_: Throwable) { profiles.clear() }
@@ -3255,6 +3267,29 @@ class BrowserController(
         webSurfaceColor = if (value) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
         persistSetting("darkMode", value)
     }
+    val activeDesktopSite: Boolean
+        get() = activeProfile?.desktopSite == true
+
+    fun updateDesktopSite(value: Boolean) {
+        val profile = activeProfile ?: return
+        if (profile.desktopSite == value) return
+        val index = profiles.indexOfFirst { it.id == profile.id }
+        if (index < 0) return
+        profiles[index] = profile.copy(desktopSite = value)
+        webViews.forEach { (tabId, view) ->
+            val tab = tabs.firstOrNull { it.id == tabId } ?: return@forEach
+            if (tab.profileId != profile.id) return@forEach
+            val original = originalUserAgents[tabId] ?: view.settings.userAgentString.orEmpty()
+            originalUserAgents[tabId] = original
+            view.settings.userAgentString = if (value) desktopSiteUserAgent(original) else original
+            view.settings.useWideViewPort = value
+            view.settings.loadWithOverviewMode = value
+            if (view.url?.startsWith("http") == true) view.reload()
+        }
+        persistProfiles()
+        toastText = if (value) "Desktop site enabled for ${profile.name}" else "Mobile site enabled for ${profile.name}"
+    }
+
     fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
     fun setPreviews(value: Boolean) { showTabPreviews = value; persistSetting("showTabPreviews", value) }
     fun setConfirmClose(value: Boolean) { confirmCloseTabs = value; persistSetting("confirmCloseTabs", value) }
@@ -3409,6 +3444,7 @@ class BrowserController(
                 view.destroy()
             } catch (_: Throwable) { }
         }
+        originalUserAgents.clear()
         webViews.clear()
         pendingRestoredWebViewStates.clear()
         restoredWebViewTabIds.clear()
