@@ -215,8 +215,20 @@ data class MilaDownload(
     val title: String,
     val url: String,
     val status: String,
-    val profileId: String = "personal"
-)
+    val profileId: String = "personal",
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = -1L,
+    val mimeType: String? = null
+) {
+    val progressPercent: Int?
+        get() = downloadProgressPercent(downloadedBytes, totalBytes)
+}
+
+internal fun downloadProgressPercent(downloadedBytes: Long, totalBytes: Long): Int? {
+    if (totalBytes <= 0L) return null
+    return ((downloadedBytes.coerceAtLeast(0L).toDouble() / totalBytes.toDouble()) * 100.0)
+        .toInt().coerceIn(0, 100)
+}
 
 data class MilaSitePermission(
     val id: String,
