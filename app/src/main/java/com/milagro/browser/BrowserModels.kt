@@ -15,7 +15,8 @@ data class BrowserProfile(
     val toolbarShowBack: Boolean? = null,
     val toolbarShowPageIcon: Boolean? = null,
     val toolbarShowReload: Boolean? = null,
-    val iconKey: String = "person"
+    val iconKey: String = "person",
+    val desktopSite: Boolean = false
 )
 
 /** Apply toolbar presentation preferences to the owning profile. */
@@ -240,6 +241,12 @@ data class MilaDownload(
 ) {
     val progressPercent: Int?
         get() = downloadProgressPercent(downloadedBytes, totalBytes)
+}
+
+internal fun desktopSiteUserAgent(mobileUserAgent: String): String {
+    val chromeToken = Regex("""Chrome/[0-9.]+""").find(mobileUserAgent)?.value
+        ?: "Chrome/120.0.0.0"
+    return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chromeToken Safari/537.36"
 }
 
 internal fun downloadProgressPercent(downloadedBytes: Long, totalBytes: Long): Int? {
