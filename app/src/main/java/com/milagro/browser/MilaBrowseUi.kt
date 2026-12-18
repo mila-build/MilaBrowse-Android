@@ -547,6 +547,16 @@ private fun AddressToolbar(controller: BrowserController) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
+                // Keep the familiar Home shortcut from the existing Mila toolbar,
+                // while exposing Back as a separate browser-navigation control.
+                IconButton(onClick = controller::goHome, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        Icons.Outlined.Home,
+                        contentDescription = "Home",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
                 if (controller.activeToolbarShowBack) {
                     IconButton(
                         onClick = controller::goBack,
