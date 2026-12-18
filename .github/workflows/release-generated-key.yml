@@ -12,6 +12,17 @@ on:
       - "tools/rebuild-v1-smoke-test.sh"
       - "tools/gradle-with-plugin-resolution-retry.sh"
       - "tools/requirements-smoke.txt"
+  pull_request:
+    branches:
+      - release/v0.49.0
+    paths:
+      - "app/**"
+      - ".github/workflows/release-generated-key.yml"
+      - "gradlew"
+      - "gradle/wrapper/**"
+      - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/gradle-with-plugin-resolution-retry.sh"
+      - "tools/requirements-smoke.txt"
 
 permissions:
   contents: write
@@ -23,6 +34,7 @@ concurrency:
 
 jobs:
   cleanup-obsolete-signing-artifacts:
+    if: github.event_name == 'push'
     name: Remove old signing backup artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -194,6 +206,7 @@ jobs:
           retention-days: 30
 
   release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.49.0'
     name: Generate signing key, sign and publish APK
     needs: [validate, emulator]
     runs-on: ubuntu-latest
