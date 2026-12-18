@@ -116,7 +116,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -2333,8 +2332,6 @@ private fun ProfileMoreToolsContent(
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 actions.forEach { action -> ProfileToolActionRow(action.first, action.second, action.third) }
             }
-        } else {
-            Text("Choose a category", color = MilaMuted, fontSize = 12.sp)
         }
     }
 }
@@ -2434,7 +2431,7 @@ private fun ProfilesSheet(controller: BrowserController) {
     val groupNames = profileTabs.mapNotNull { it.groupName }.distinct().sorted()
     val orderedProfileTabs = orderPinnedTabsFirst(profileTabs, controller.activeProfileId)
     val visibleTabs = if (showRecentlyClosed) {
-        recentlyClosed.filter { tabSearchQuery.isBlank() || tab.title.contains(tabSearchQuery, true) || tab.url.contains(tabSearchQuery, true) }
+        recentlyClosed.filter { tab -> tabSearchQuery.isBlank() || tab.title.contains(tabSearchQuery, true) || tab.url.contains(tabSearchQuery, true) }
     } else {
         filterBrowserTabs(orderedProfileTabs, tabSearchQuery, selectedGroup.takeIf { it != "All" })
     }
