@@ -1773,21 +1773,20 @@ start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.ac
   echo "The timer-popup launch intent returned nonzero; verifying that the resumed BrowserActivity received it."
 }
 wait_for_saved_url "popup-script-launch.html" "popup-script-launch"
-wait_for_ui_text "Delayed popup test" "popup-script-launch-page"
-dump_ui /sdcard/mila-popup-script-launch-visible.xml "$OUT/popup-script-launch-visible.xml"
-if grep -Fq 'content-desc="Close sheet"' "$OUT/popup-script-launch-visible.xml"; then
-  echo "An Android navigation intent left a Profiles or Tools sheet covering the new page."
-  exit 1
-fi
-if ! grep -Fq 'class="android.webkit.WebView"' "$OUT/popup-script-launch-visible.xml"; then
-  echo "The incoming popup-fixture URL was saved but its WebView was not visible."
-  exit 1
-fi
+# The delayed window.open can switch the active tab to its popup before the
+# opener's document title is exposed in UiAutomator. Wait for the popup itself,
+# then assert the browser WebView is visible and no Compose sheet covers it.
 wait_for_saved_url "popup-target.html" "popup-script-target"
-# Android 16 emulators can be substantially slower after the full browser/UI suite;
-# still require the actual target page marker, but give the timer-created popup a
-# bounded 60-second window to finish attaching and rendering.
 wait_for_ui_text "OAUTH_POPUP_READY" "popup-script-target" 60
+dump_ui /sdcard/mila-popup-script-target-visible.xml "$OUT/popup-script-target-visible.xml"
+if grep -Fq 'content-desc="Close sheet"' "$OUT/popup-script-target-visible.xml"; then
+  echo "The timer-created popup is still covered by a Profiles or Tools sheet."
+  exit 1
+fi
+if ! grep -Fq 'class="android.webkit.WebView"' "$OUT/popup-script-target-visible.xml"; then
+  echo "The timer-created popup readiness marker was saved, but no WebView is visible."
+  exit 1
+fi
 adb shell screencap -p /sdcard/mila-popup-script-target.png
 adb pull /sdcard/mila-popup-script-target.png "$OUT/popup-script-target.png" >/dev/null
 assert_not_black_screen "$OUT/popup-script-target.png" "Timer-created JavaScript popup"
