@@ -821,6 +821,15 @@ class BrowserController(
     fun openIntentUrl(input: String) {
         val value = input.trim()
         if (value.isBlank()) return
+
+        // An external VIEW/SHARE intent must take the user back to the browser,
+        // not leave a Profiles/Tools/confirmation sheet covering the destination.
+        // Cancel any pending close confirmation rather than carrying it across
+        // navigation initiated by another app or Android's resolver.
+        sheet = MilaSheet.NONE
+        pendingCloseTabId = null
+        closeTabReturnsToProfiles = false
+
         val current = activeTab
         if (current == null || current.url == "about:blank") {
             navigate(value)
