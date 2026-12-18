@@ -138,3 +138,16 @@ class BrowserBacklogModelTest {
         assertEquals(null, downloadProgressPercent(20, -1))
         assertEquals(null, downloadProgressPercent(20, 0))
     }
+
+    @Test
+    fun downloadFileNamePrefersRfc5987AndFallsBackSafely() {
+        assertEquals(
+            "quarterly report.pdf",
+            downloadFileNameFromDisposition("attachment; filename*=UTF-8''quarterly%20report.pdf", "file.bin")
+        )
+        assertEquals(
+            "picture.png",
+            downloadFileNameFromDisposition("attachment; filename=\"picture.png\"", "file.bin")
+        )
+        assertEquals("file.bin", downloadFileNameFromDisposition(null, "file.bin"))
+    }
