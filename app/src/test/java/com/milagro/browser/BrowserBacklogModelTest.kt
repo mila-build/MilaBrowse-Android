@@ -7,6 +7,36 @@ import org.junit.Test
 
 class BrowserBacklogModelTest {
     @Test
+    fun floatingToolbarPlacementAndAddressLabelModesAreStable() {
+        assertEquals("Top", normalizeToolbarPlacement("Top"))
+        assertEquals("Bottom", normalizeToolbarPlacement("Bottom"))
+        assertEquals("Split", normalizeToolbarPlacement("Split"))
+        assertEquals("Bottom", normalizeToolbarPlacement("unexpected"))
+
+        assertEquals("Example article", addressBarDisplayText(
+            "https://shop.example.com/page", "Example article", "Title"
+        ))
+        assertEquals("example.com", addressBarDisplayText(
+            "https://shop.example.com/page", "Example article", "Domain"
+        ))
+        assertEquals("shop.example.com", addressBarDisplayText(
+            "https://shop.example.com/page", "Example article", "Subdomain"
+        ))
+        assertEquals("example.co.uk", addressBarDisplayText(
+            "https://news.example.co.uk/story", "News", "Domain"
+        ))
+        assertEquals("localhost", addressBarDisplayText(
+            "http://localhost:8765/test", "Local test", "Domain"
+        ))
+    }
+
+    @Test
+    fun toolbarPreviewCardFootprintUsesOneFixedImageHeightAndRatio() {
+        assertEquals(104, TAB_PREVIEW_IMAGE_HEIGHT_DP)
+        assertEquals(1.55f, TAB_PREVIEW_IMAGE_ASPECT_RATIO)
+    }
+
+    @Test
     fun profileReorderKeepsPersonalPinnedAndPersistsNamedOrder() {
         val profiles = listOf(
             BrowserProfile("personal", "Personal", 1, "personal", isDefault = true),
