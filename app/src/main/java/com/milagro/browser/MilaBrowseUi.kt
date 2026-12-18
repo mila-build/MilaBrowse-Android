@@ -1136,14 +1136,19 @@ private fun TabPreviewCard(
             }
         } else null
     }
-    val imageHeight = when (previewSize) { "Spacious" -> 150.dp; "Comfortable" -> 126.dp; else -> 104.dp }
-    val contentPadding = if (previewSize == "Compact") 9.dp else 13.dp
-    // Real page previews retain the full captured viewport ratio. Keeping them
-    // inside the old shallow landscape slot either crops the page or leaves
-    // large empty side bands when ContentScale.Fit is used.
-    val previewContainerModifier = bitmap?.let {
-        Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height.toFloat())
-    } ?: Modifier.fillMaxWidth().height(imageHeight)
+    val contentPadding = 9.dp
+    val favicon by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, tab.faviconPath, showPreview) {
+        value = if (showPreview && !tab.faviconPath.isNullOrBlank()) {
+            withContext(Dispatchers.IO) {
+                runCatching { BitmapFactory.decodeFile(tab.faviconPath)?.asImageBitmap() }.getOrNull()
+            }
+        } else null
+    }
+    // Every card uses one fixed dp footprint. Tall page screenshots are fitted
+    // inside this small preview window so tab rows never jump between layouts.
+    val previewContainerModifier = Modifier.fillMaxWidth()
+        .height(TAB_PREVIEW_IMAGE_HEIGHT_DP.dp)
+        .aspectRatio(TAB_PREVIEW_IMAGE_ASPECT_RATIO, matchHeightConstraintsFirst = false)
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().then(dragModifier).then(
@@ -1183,18 +1188,18 @@ private fun TabPreviewCard(
                             Image(
                                 painter = painterResource(id = R.drawable.mila_logo),
                                 contentDescription = "Mila Browse start page preview",
-                                modifier = Modifier.size(if (previewSize == "Compact") 30.dp else 40.dp)
+                                modifier = Modifier.size(30.dp)
                             )
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 "Mila Browse",
-                                fontSize = if (previewSize == "Compact") 9.sp else 10.sp,
+                                fontSize = 9.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(Modifier.height(5.dp))
                             Surface(
-                                modifier = Modifier.fillMaxWidth(0.82f).height(if (previewSize == "Compact") 17.dp else 20.dp),
+                                modifier = Modifier.fillMaxWidth(0.82f).height(17.dp),
                                 color = MaterialTheme.colorScheme.surface,
                                 shape = RoundedCornerShape(12.dp),
                                 border = androidx.compose.foundation.BorderStroke(0.7.dp, MilaStroke)
@@ -1208,7 +1213,7 @@ private fun TabPreviewCard(
                                     Text(
                                         "Search or type URL",
                                         color = MilaMuted,
-                                        fontSize = if (previewSize == "Compact") 7.sp else 8.sp,
+                                        fontSize = 7.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Clip
                                     )
@@ -1221,7 +1226,7 @@ private fun TabPreviewCard(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Surface(Modifier.size(if (previewSize == "Compact") 42.dp else 54.dp), shape = CircleShape,
+                            Surface(Modifier.size(42.dp), shape = CircleShape,
                                 color = MaterialTheme.colorScheme.surface) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(Icons.Default.Web, null,
@@ -1241,13 +1246,18 @@ private fun TabPreviewCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (favicon != null) {
+                        Image(favicon!!, contentDescription = "Website icon", modifier = Modifier.size(17.dp))
+                    } else {
+                        Icon(Icons.Default.Web, contentDescription = null, tint = MilaMuted, modifier = Modifier.size(16.dp))
+                    }
                     Text(
                         tab.title.ifBlank { "New tab" },
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = if (previewSize == "Compact") 12.sp else 13.sp
+                        fontSize = 12.sp
                     )
                     if (selectionMode) {
                         Checkbox(
@@ -1313,10 +1323,9 @@ private fun TabPreviewCard(
 
 @Composable
 private fun AddTabCard(previewSize: String, onClick: () -> Unit) {
-    val cardHeight = when (previewSize) { "Spacious" -> 204.dp; "Comfortable" -> 180.dp; else -> 154.dp }
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(cardHeight),
+        modifier = Modifier.fillMaxWidth().height(154.dp),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
