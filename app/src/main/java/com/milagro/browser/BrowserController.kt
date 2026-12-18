@@ -3887,8 +3887,8 @@ class BrowserController(
                         isPinned = item.optBoolean("pinned", false),
                         groupName = normalizeTabGroupName(item.optString("group").ifBlank { null }),
                         desktopSite = item.optBoolean("desktopSite", profiles.firstOrNull { it.id == profileId }?.desktopSite == true),
-                        webViewStatePath = item.optString("webViewStatePath").ifBlank { null }
-                            ?.takeIf(::isValidRecentlyClosedStatePath)
+                        webViewStatePath = item.optString("webViewStatePath")
+                            .takeIf { it.isNotBlank() && isValidRecentlyClosedStatePath(it) }
                     )
                 )
             }
