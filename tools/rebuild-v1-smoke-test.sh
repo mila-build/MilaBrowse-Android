@@ -130,6 +130,22 @@ wait_for_ui_text() {
   return 1
 }
 
+wait_for_android_file_picker() {
+  local label="$1" top=""
+  local attempt
+  for attempt in $(seq 1 25); do
+    top="$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
+    if grep -Eiq 'documentsui|photo.?picker|photopicker|filepicker' <<< "$top"; then
+      echo "$label Android file picker opened: $top"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "$label did not open an Android DocumentsUI/Photo Picker activity."
+  printf '%s\\n' "$top"
+  return 1
+}
+
 # Require the focused Compose editor to contain the exact value. A substring
 # match is unsafe for addresses: "hhttp://..." contains "http://..." but is
 # a different host and must never be submitted as a passing navigation test.
@@ -914,6 +930,10 @@ echo "[3/10] Verify Profiles opens the combined profile-and-tabs bottom sheet"
 open_profile_menu "browser-tools-sheet"
 grep -q 'Profiles' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -q 'Personal' "$OUT/browser-tools-sheet-profile-menu.xml"
+grep -Fq 'text="Current"' "$OUT/browser-tools-sheet-profile-menu.xml" || {
+  echo "The active tab is missing its visible Current indicator in the Profiles tab grid."
+  exit 1
+}
 grep -Fq 'content-desc="Mila Browse start page preview"' "$OUT/browser-tools-sheet-profile-menu.xml" || {
   echo "A newly opened about:blank tab does not show the Mila Browse start-page preview."
   exit 1
@@ -1551,6 +1571,21 @@ then
   dump_ui /sdcard/mila-profile-menu-created.xml "$OUT/profile-menu-created-profile-menu.xml"
   grep -q 'QAProfile' "$OUT/profile-menu-created-profile-menu.xml"
   grep -q 'Personal' "$OUT/profile-menu-created-profile-menu.xml"
+  profile_state="$(read_browser_prefs)"
+  python3 - "$profile_state" <<'PY'
+import sys, json, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+raw = root.find("./string[@name='profiles']")
+profiles = json.loads(raw.text if raw is not None and raw.text else "[]")
+qa = next((profile for profile in profiles if profile.get("name") == "QAProfile"), None)
+if qa is None:
+    raise SystemExit("QAProfile was not persisted.")
+if qa.get("icon") != "code":
+    raise SystemExit(f"QAProfile icon did not persist: {qa.get('icon')!r}")
+if qa.get("accent") != (0xFF0891B2 - 2**32):
+    raise SystemExit(f"QAProfile Teal accent did not persist: {qa.get('accent')!r}")
+print("QAProfile icon=code and coordinated Teal accent persisted in the profile store.")
+PY
   PROFILE_CREATED=true
 else
   PROFILE_CREATED=false
@@ -2464,6 +2499,29 @@ tap_node "$OUT/translation-picker.xml" text "Close"
 press_system_back
 wait_for_ui_text "Address bar" "translation-picker-returned"
 
+echo "Verify real WebView single and multiple upload choosers cancel and reopen cleanly"
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/upload-form.html' >/dev/null
+wait_for_ui_text "UPLOAD_FORM_READY" "upload-form-ready"
+dump_ui "/data/local/tmp/mila-upload-form.xml" "$OUT/upload-form.xml"
+tap_node "$OUT/upload-form.xml" text "Choose single upload"
+wait_for_android_file_picker "single-file chooser"
+press_system_back
+wait_for_ui_text "UPLOAD_FORM_READY" "upload-single-cancelled"
+dump_ui "/data/local/tmp/mila-upload-form-single-cancelled.xml" "$OUT/upload-form-single-cancelled.xml"
+grep -Fq 'text="NO_FILES_SELECTED"' "$OUT/upload-form-single-cancelled.xml" || {
+  echo "Cancelling the single-file picker changed the upload form selection."
+  exit 1
+}
+tap_node "$OUT/upload-form-single-cancelled.xml" text "Choose multiple uploads"
+wait_for_android_file_picker "multi-file chooser"
+press_system_back
+wait_for_ui_text "UPLOAD_FORM_READY" "upload-multiple-cancelled"
+dump_ui "/data/local/tmp/mila-upload-form-multiple-cancelled.xml" "$OUT/upload-form-multiple-cancelled.xml"
+grep -Fq 'text="NO_FILES_SELECTED"' "$OUT/upload-form-multiple-cancelled.xml" || {
+  echo "Cancelling the multi-file picker changed the upload form selection."
+  exit 1
+}
+
 echo "Verify Recently Closed restores WebView back/forward history"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/recently-closed-history.html' >/dev/null
 wait_for_saved_url "recently-closed-history.html" "recent-closed-base-page"
@@ -2550,6 +2608,9 @@ fi
   echo "- Reading List articles support profile-scoped rename, share, open and remove: passed"
   echo "- Profile editor icon/color pill exposes vector glyphs and coordinated palette swatches: passed"
   echo "- Long-press context popup shows a compact title/target URL preview: passed"
+  echo "- WebView single/multiple upload forms opened Android's picker and cancellation/reopen returned without a stuck callback: passed"
+  echo "- The active tab shows a Current pill in the Profiles tab grid: passed"
+  echo "- New profile icon and accent choices persisted in profile storage: passed"
   echo "- Cross-origin user links open a child tab; Android Back closes it and restores the exact opener document: passed"
   if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
     echo "- Private Mode used a session-only in-memory Downloads queue, isolated from Personal: passed"
