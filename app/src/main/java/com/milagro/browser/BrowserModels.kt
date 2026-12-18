@@ -165,6 +165,29 @@ internal fun shouldMaterializeWebViewForTab(
     url: String
 ): Boolean = hasExistingView || isPopup || (isSelected && url != "about:blank")
 
+internal fun normalizeToolbarPlacement(value: String): String =
+    value.takeIf { it in setOf("Top", "Bottom", "Split") } ?: "Bottom"
+
+/** Format the collapsed address label without changing the actual navigation URL. */
+internal fun addressBarDisplayText(url: String, title: String, mode: String): String {
+    if (url == "about:blank") return ""
+    val host = runCatching { java.net.URI(url).host?.lowercase()?.removePrefix("www.") }.getOrNull()
+        ?.takeIf { it.isNotBlank() }
+        ?: return title.takeIf { it.isNotBlank() && it != url } ?: url
+    val commonSecondLevel = setOf("co.uk", "org.uk", "com.au", "net.au", "co.nz", "com.br", "co.jp", "com.sg")
+    val labels = host.split('.')
+    val suffixSize = if (labels.size >= 3 && labels.takeLast(2).joinToString(".") in commonSecondLevel) 3 else 2
+    val registrable = if (labels.size > suffixSize) labels.takeLast(suffixSize).joinToString(".") else host
+    return when (mode) {
+        "Domain" -> registrable
+        "Subdomain" -> host
+        else -> title.takeIf { it.isNotBlank() && it != url } ?: registrable
+    }
+}
+
+internal const val TAB_PREVIEW_IMAGE_HEIGHT_DP = 104
+internal const val TAB_PREVIEW_IMAGE_ASPECT_RATIO = 1.55f
+
 data class BrowserTab(
     val id: String,
     val profileId: String,
@@ -178,6 +201,7 @@ data class BrowserTab(
     val canGoForward: Boolean = false,
     val errorMessage: String? = null,
     val thumbnailPath: String? = null,
+    val faviconPath: String? = null,
     val webViewGeneration: Int = 0,
     val isPopup: Boolean = false,
     val isPinned: Boolean = false,
