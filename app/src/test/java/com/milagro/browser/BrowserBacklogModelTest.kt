@@ -160,6 +160,52 @@ class BrowserBacklogModelTest {
     }
 
     @Test
+    fun fileChooserReturnsSelectedMultipleUrisAndNeverLeavesCancelledOwnerCallbacksAlive() {
+        assertEquals(
+            listOf("content://picker/one", "content://picker/two"),
+            resolveFileChooserUris(
+                ownerTabAlive = true,
+                successful = true,
+                selectedUris = listOf("content://picker/one", "content://picker/two"),
+                cameraUri = "content://camera/output"
+            )
+        )
+        assertEquals(
+            listOf("content://camera/output"),
+            resolveFileChooserUris<String>(
+                ownerTabAlive = true,
+                successful = true,
+                selectedUris = emptyList(),
+                cameraUri = "content://camera/output"
+            )
+        )
+        assertNull(
+            resolveFileChooserUris<String>(
+                ownerTabAlive = true,
+                successful = false,
+                selectedUris = listOf("content://picker/one"),
+                cameraUri = null
+            )
+        )
+        assertNull(
+            resolveFileChooserUris<String>(
+                ownerTabAlive = false,
+                successful = true,
+                selectedUris = listOf("content://picker/one"),
+                cameraUri = null
+            )
+        )
+        assertNull(
+            resolveFileChooserUris<String>(
+                ownerTabAlive = true,
+                successful = true,
+                selectedUris = emptyList(),
+                cameraUri = null
+            )
+        )
+    }
+
+    @Test
     fun downloadAndBulkCloseHelpersRespectProfileAndPrivateBoundaries() {
         val downloads = listOf(
             MilaDownload(1L, "Personal file", "https://example.com/p", "Complete", profileId = "personal"),
