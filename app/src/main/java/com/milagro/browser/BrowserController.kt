@@ -2808,8 +2808,14 @@ class BrowserController(
         }
     }
 
+    /** Toolbar/New Tab overflow: independent of Profiles and always closes to Browser. */
     fun openBrowserMenu() {
-        sheet = if (sheet == MilaSheet.PROFILES) MilaSheet.PROFILE_TOOLS else MilaSheet.BROWSER_MENU
+        sheet = MilaSheet.BROWSER_MENU
+    }
+
+    /** Nested More tools panel launched from the Profiles sheet. */
+    fun openProfileTools() {
+        sheet = MilaSheet.PROFILE_TOOLS
     }
 
     fun openProfiles() {
