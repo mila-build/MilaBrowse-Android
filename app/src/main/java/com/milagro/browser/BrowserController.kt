@@ -2315,13 +2315,17 @@ class BrowserController(
                 runCatching {
                     val jsonText = org.json.JSONTokener(encoded ?: "null").nextValue() as? String
                     val json = JSONObject(jsonText ?: "{}")
+                    val viewLocation = IntArray(2)
+                    view.getLocationInWindow(viewLocation)
                     val data = MilaPageContextMenu(
                         tabId = tabId,
                         linkUrl = json.optString("link").takeUnless { it.isBlank() || it == "null" },
                         imageUrl = json.optString("image").takeUnless { it.isBlank() || it == "null" },
                         videoUrl = json.optString("video").takeUnless { it.isBlank() || it == "null" },
                         linkLabel = json.optString("label").takeUnless { it.isBlank() || it == "null" },
-                        selectedText = json.optString("selection").takeUnless { it.isBlank() || it == "null" }
+                        selectedText = json.optString("selection").takeUnless { it.isBlank() || it == "null" },
+                        anchorX = viewLocation[0] + lastLongPressX.toInt(),
+                        anchorY = viewLocation[1] + lastLongPressY.toInt()
                     )
                     if (data.hasLink || data.hasImage || data.hasVideo) {
                         pageContextMenu = data
