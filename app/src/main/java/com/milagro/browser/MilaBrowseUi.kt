@@ -345,6 +345,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                             MilaScreen.DOWNLOADS -> DownloadsScreen(controller)
                             MilaScreen.SITE_PERMISSIONS -> SitePermissionsScreen(controller)
                             MilaScreen.READER -> ReaderModeScreen(controller)
+                            MilaScreen.READING_LIST -> ReadingListScreen(controller)
                         }
                     }
                 }
@@ -1919,6 +1920,31 @@ private fun HistoryScreen(controller: BrowserController) {
 }
 
 @Composable
+private fun ReadingListScreen(controller: BrowserController) {
+    val pages = controller.offlinePagesForCurrentProfile()
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        ScreenHeader("Reading list", "Offline article text for this profile") {
+            controller.navigateToScreen(MilaScreen.BROWSER)
+        }
+        if (pages.isEmpty()) {
+            EmptyState("No offline articles", "Use Save offline from the browser tools on a readable page", Icons.Default.Article)
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(pages, key = { it.id }) { page ->
+                    PageListRow(
+                        page.title,
+                        "Offline text · ${Uri.parse(page.url).host.orEmpty()}",
+                        Icons.Default.Article,
+                        onClick = { controller.openOfflinePage(page.id) },
+                        onDelete = { controller.removeOfflinePage(page.id) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ReaderModeScreen(controller: BrowserController) {
     val article = controller.readerDocument
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
@@ -2179,6 +2205,16 @@ private fun BrowserMenuSheet(
                 }
                 item(key = "tool-reader") {
                     ToolIconAction("Reader mode", Icons.Default.Article) { controller.openReaderMode() }
+                }
+                item(key = "tool-save-offline") {
+                    ToolIconAction("Save offline", Icons.Default.Download) { controller.saveCurrentPageOffline() }
+                }
+                if (!controller.privateMode) {
+                    item(key = "tool-reading-list") {
+                        ToolIconAction("Reading list", Icons.Default.BookmarkBorder) {
+                            onNavigateToScreen(MilaScreen.READING_LIST)
+                        }
+                    }
                 }
                 item(key = "tool-share") {
                     ToolIconAction("Share page", Icons.Default.Share) {
