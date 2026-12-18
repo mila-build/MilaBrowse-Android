@@ -1828,7 +1828,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                     onClick = { deleteConfirmation = activeProfile }
                 ) { Icon(Icons.Default.Delete, "Delete profile") }
             }
-            IconButton(onClick = controller::openBrowserMenu) {
+            IconButton(onClick = controller::openProfileTools) {
                 Icon(Icons.Default.MoreVert, "More tools")
             }
         }
