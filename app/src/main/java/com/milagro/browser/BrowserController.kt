@@ -140,6 +140,7 @@ class BrowserController(
 
     val profiles = mutableStateListOf<BrowserProfile>()
     val tabs = mutableStateListOf<BrowserTab>()
+    val recentlyClosedTabs = mutableStateListOf<BrowserTab>()
     val bookmarks = mutableStateListOf<MilaBookmark>()
     var bookmarkFoldersRevision by mutableIntStateOf(0)
     val history = mutableStateListOf<MilaHistoryItem>()
@@ -281,6 +282,7 @@ class BrowserController(
             deletePendingProfileStores()
             loadProfiles()
             loadTabs()
+            loadRecentlyClosedTabs()
             cleanupOrphanedTabPreviews()
             loadCollections()
             if (profiles.none { it.id == "personal" || it.isDefault }) {
@@ -447,6 +449,100 @@ class BrowserController(
 
     fun tabsForProfile(profileId: String): List<BrowserTab> =
         tabs.filter { it.profileId == profileId && it.isPrivate == privateMode }
+
+    fun recentlyClosedForCurrentProfile(): List<BrowserTab> =
+        if (privateMode) emptyList() else recentlyClosedTabs.filter { it.profileId == activeProfileId }
+
+    fun togglePinTab(tabId: String) {
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        updateTab(tabId) { it.copy(isPinned = !it.isPinned) }
+        val ordered = orderPinnedTabsFirst(tabs.toList(), tab.profileId)
+        tabs.clear()
+        tabs.addAll(ordered)
+        persistTabs()
+    }
+
+    fun setTabGroup(tabIds: Collection<String>, name: String?) {
+        if (privateMode) return
+        val normalized = normalizeTabGroupName(name)
+        val validIds = tabIds.toSet()
+        if (validIds.isEmpty()) return
+        tabs.indices.forEach { index ->
+            val tab = tabs[index]
+            if (tab.profileId == activeProfileId && tab.id in validIds) {
+                tabs[index] = tab.copy(groupName = normalized)
+            }
+        }
+        persistTabs()
+        toastText = if (normalized == null) "Tab group removed" else "Tabs added to $normalized"
+    }
+
+    fun closeTabs(tabIds: Collection<String>) {
+        val ids = tabIds.toList().filter { id ->
+            tabs.any { it.id == id && it.profileId == activeProfileId && it.isPrivate == privateMode }
+        }
+        ids.forEach(::closeTab)
+    }
+
+    fun bookmarkTabs(tabIds: Collection<String>) {
+        if (privateMode) return
+        var added = 0
+        tabIds.toSet().forEach { id ->
+            val tab = tabs.firstOrNull { it.id == id && it.profileId == activeProfileId } ?: return@forEach
+            if (tab.url == "about:blank" || bookmarks.any { it.profileId == tab.profileId && it.url == tab.url }) {
+                return@forEach
+            }
+            bookmarks.add(0, MilaBookmark(UUID.randomUUID().toString(), tab.profileId, tab.title, tab.url, "General"))
+            added++
+        }
+        if (added > 0) {
+            persistBookmarks()
+            toastText = "$added tabs bookmarked"
+        }
+    }
+
+    fun shareTabs(tabIds: Collection<String>) {
+        val selected = tabIds.toSet()
+        val pages = tabs.filter { it.id in selected && it.profileId == activeProfileId && it.url.startsWith("http") }
+        if (pages.isEmpty()) return
+        runCatching {
+            val text = pages.joinToString("\n") { "${it.title}\n${it.url}" }
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "Mila Browse tabs")
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            activity.startActivity(Intent.createChooser(intent, "Share tabs"))
+        }.onFailure { toastText = "Couldn't share selected tabs" }
+    }
+
+    fun reopenRecentlyClosedTab(tabId: String) {
+        if (privateMode) return
+        val index = recentlyClosedTabs.indexOfFirst { it.id == tabId && it.profileId == activeProfileId }
+        if (index < 0) return
+        val closed = recentlyClosedTabs.removeAt(index)
+        if (profiles.none { it.id == closed.profileId }) {
+            persistRecentlyClosedTabs()
+            return
+        }
+        createTabInternal(closed.profileId, closed.url, false, closed.webProfileName)
+        val newId = activeTabId
+        updateTab(newId) { it.copy(
+            title = closed.title,
+            isPinned = closed.isPinned,
+            groupName = closed.groupName
+        ) }
+        persistRecentlyClosedTabs()
+        persistTabs()
+        screen = MilaScreen.BROWSER
+        sheet = MilaSheet.NONE
+    }
+
+    fun clearRecentlyClosedForCurrentProfile() {
+        if (privateMode) return
+        recentlyClosedTabs.removeAll { it.profileId == activeProfileId }
+        persistRecentlyClosedTabs()
+    }
 
     fun bookmarksForCurrentProfile(): List<MilaBookmark> =
         if (privateMode) emptyList() else bookmarksForProfile(bookmarks, activeProfileId)
@@ -834,6 +930,16 @@ class BrowserController(
         previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
         previewCaptureJobs.remove(tabId)?.cancel()
         val previousPreview = tab.thumbnailPath?.let(::File)
+        if (!privateMode && tab.url != "about:blank") {
+            recentlyClosedTabs.add(0, tab.copy(
+                thumbnailPath = null,
+                isLoading = false,
+                canGoBack = false,
+                canGoForward = false
+            ))
+            while (recentlyClosedTabs.size > 20) recentlyClosedTabs.removeAt(recentlyClosedTabs.lastIndex)
+            persistRecentlyClosedTabs()
+        }
         destroyWebView(tab.id, false)
         tabs.removeAll { it.id == tabId }
         if (activeTabIdsByProfile[tab.profileId] == tabId) activeTabIdsByProfile.remove(tab.profileId)
@@ -2182,7 +2288,9 @@ class BrowserController(
         val durableChange = previous.url != updated.url ||
             previous.title != updated.title ||
             previous.profileId != updated.profileId ||
-            previous.thumbnailPath != updated.thumbnailPath
+            previous.thumbnailPath != updated.thumbnailPath ||
+            previous.isPinned != updated.isPinned ||
+            previous.groupName != updated.groupName
         if (!privateMode && durableChange) persistTabs()
     }
 
@@ -3339,7 +3447,8 @@ class BrowserController(
         val array = JSONArray()
         tabs.filterNot { it.isPrivate }.forEach { t ->
             array.put(JSONObject().put("id", t.id).put("profile", t.profileId).put("web", t.webProfileName)
-                .put("url", t.url).put("title", t.title).put("thumbnail", t.thumbnailPath ?: ""))
+                .put("url", t.url).put("title", t.title).put("thumbnail", t.thumbnailPath ?: "")
+                .put("pinned", t.isPinned).put("group", t.groupName ?: ""))
         }
         val activeMap = JSONObject()
         activeTabIdsByProfile.forEach { (profileId, tabId) ->
@@ -3356,6 +3465,50 @@ class BrowserController(
             .putString("activeProfileId", activeProfileId)
             .putString("activeTabId", activeTabId)
             .apply()
+    }
+
+    private fun persistRecentlyClosedTabs() {
+        if (privateMode) return
+        val array = JSONArray()
+        recentlyClosedTabs.take(20).forEach { tab ->
+            if (tab.url != "about:blank") {
+                array.put(JSONObject()
+                    .put("id", tab.id)
+                    .put("profile", tab.profileId)
+                    .put("web", tab.webProfileName)
+                    .put("url", tab.url)
+                    .put("title", tab.title)
+                    .put("pinned", tab.isPinned)
+                    .put("group", tab.groupName ?: ""))
+            }
+        }
+        prefs.edit().putString("recentlyClosedTabs", array.toString()).apply()
+    }
+
+    private fun loadRecentlyClosedTabs() {
+        if (privateMode) return
+        recentlyClosedTabs.clear()
+        runCatching {
+            val array = JSONArray(prefs.getString("recentlyClosedTabs", "[]"))
+            for (index in 0 until array.length().coerceAtMost(20)) {
+                val item = array.getJSONObject(index)
+                val profileId = item.optString("profile", activeProfileId)
+                if (profiles.none { it.id == profileId }) continue
+                val url = item.optString("url")
+                if (!isHttpOrHttpsUrl(url)) continue
+                recentlyClosedTabs.add(
+                    BrowserTab(
+                        id = item.optString("id", UUID.randomUUID().toString()),
+                        profileId = profileId,
+                        webProfileName = item.optString("web", webNameFor(profileId)),
+                        url = url,
+                        title = item.optString("title", fallbackPageTitle(url)),
+                        isPinned = item.optBoolean("pinned", false),
+                        groupName = normalizeTabGroupName(item.optString("group").ifBlank { null })
+                    )
+                )
+            }
+        }.onFailure { recentlyClosedTabs.clear() }
     }
 
     private fun persistBookmarks() {
@@ -3532,7 +3685,10 @@ class BrowserController(
                 val profile = o.optString("profile", activeProfileId)
                 tabs.add(BrowserTab(o.getString("id"), profile, o.optString("web", webNameFor(profile)),
                     o.optString("url", "about:blank"), o.optString("title", "New tab"),
-                    thumbnailPath = o.optString("thumbnail").ifBlank { null }))
+                    thumbnailPath = o.optString("thumbnail").ifBlank { null },
+                    isPinned = o.optBoolean("pinned", false),
+                    groupName = normalizeTabGroupName(o.optString("group").ifBlank { null })
+                ))
             }
         } catch (_: Throwable) { tabs.clear() }
     }
