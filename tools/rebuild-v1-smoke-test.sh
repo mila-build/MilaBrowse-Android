@@ -462,25 +462,24 @@ type_text_in_chunks() {
 # Open the toolbar's three-dot overflow directly. This must not route through
 # Profiles and must expose a close action rather than "Back to profiles".
 open_more_menu() {
-  local label="$1" toolbar_xml="$OUT/$label-toolbar.xml"
+  local label="$1" state_xml="$OUT/$label-toolbar.xml" more_xml="$OUT/$label-more.xml"
   for attempt in $(seq 1 20); do
-    dump_ui "/data/local/tmp/mila-$label-toolbar.xml" "$toolbar_xml"
-    if grep -Fq 'content-desc="More tools"' "$toolbar_xml"; then
-      tap_node "$toolbar_xml" desc "More tools"
-      sleep 0.5
-      dump_ui "/data/local/tmp/mila-$label-more.xml" "$OUT/$label-more.xml"
-      if grep -Fq 'content-desc="Close more tools"' "$OUT/$label-more.xml"; then
-        if grep -Fq 'content-desc="Back to profiles"' "$OUT/$label-more.xml"; then
-          echo "The toolbar's independent More tools menu incorrectly offers Back to profiles."
-          return 1
-        fi
-        return 0
+    dump_ui "/data/local/tmp/mila-$label-toolbar.xml" "$state_xml"
+    if grep -Fq 'content-desc="Close more tools"' "$state_xml"; then
+      cp "$state_xml" "$more_xml"
+      if grep -Fq 'content-desc="Back to profiles"' "$more_xml"; then
+        echo "The toolbar's independent More tools menu incorrectly offers Back to profiles."
+        return 1
       fi
+      return 0
+    fi
+    if grep -Fq 'content-desc="More tools"' "$state_xml"; then
+      tap_node "$state_xml" desc "More tools"
     fi
     sleep 0.5
   done
   echo "The independent toolbar overflow did not open for $label."
-  cat "$toolbar_xml"
+  cat "$state_xml"
   return 1
 }
 
