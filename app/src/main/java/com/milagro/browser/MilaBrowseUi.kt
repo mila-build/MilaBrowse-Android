@@ -1108,7 +1108,7 @@ private fun TabPreviewCard(
     } ?: Modifier.fillMaxWidth().height(imageHeight)
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().then(dragModifier).then(
+        modifier = Modifier.fillMaxWidth().animateContentSize().then(dragModifier).then(
             if (isCurrent || isSelected) Modifier.border(
                 2.dp,
                 if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
@@ -1278,7 +1278,7 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit) {
     val cardHeight = when (previewSize) { "Spacious" -> 204.dp; "Comfortable" -> 180.dp; else -> 154.dp }
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(cardHeight),
+        modifier = Modifier.fillMaxWidth().height(cardHeight).animateContentSize(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
