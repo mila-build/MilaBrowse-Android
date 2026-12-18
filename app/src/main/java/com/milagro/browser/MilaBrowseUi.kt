@@ -625,6 +625,7 @@ private fun toolbarAddressDisplayText(tab: BrowserTab, mode: String): String {
         "Subdomain" -> host ?: title ?: "Search or type URL"
         else -> {
             if (host == null) title ?: "Search or type URL"
+            else if (host.matches(Regex("""^\d{1,3}(?:\.\d{1,3}){3}$"""))) host
             else {
                 val labels = host.split('.').filter { it.isNotBlank() }
                 val multiLabelSuffixes = setOf(
@@ -652,8 +653,8 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
     val context = LocalContext.current
     val addressTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val addressHintColor = MilaMuted.toArgb()
-    var swipeStartX = 0f
-    var swipeStartY = 0f
+    var swipeStartX by remember(tab.id) { mutableStateOf(0f) }
+    var swipeStartY by remember(tab.id) { mutableStateOf(0f) }
     val addressInput = remember(tab.id) {
         EditText(context).apply {
             setSingleLine(true)
@@ -1410,7 +1411,7 @@ private fun SettingsCategoryRow(
 ) {
     var showHelp by rememberSaveable(title) { mutableStateOf(false) }
     Surface(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).animateContentSize().clickable(onClick = onClick),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         shape = RoundedCornerShape(15.dp)
     ) {
@@ -1577,6 +1578,13 @@ private fun SettingsScreen(controller: BrowserController) {
                 "Performance" -> {
                     SectionTitle("Page performance")
                     SettingSwitch(
+                        "Page cache",
+                        null,
+                        controller.pageCacheEnabled,
+                        onChange = controller::updatePageCacheEnabled,
+                        helpText = "Use Android WebView's managed cache to reuse permitted page resources and speed up repeat loads. Website cache headers and expiry rules still apply."
+                    )
+                    SettingSwitch(
                         "Block known trackers",
                         null,
                         controller.contentBlockerEnabled,
@@ -1690,11 +1698,6 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                         "${if (controller.showTabPreviews) "Previews on" else "Previews off"} · tab-close confirmation",
                         Icons.Default.Tab
                     ) { category = "Tabs & layout" }
-                    SettingsCategoryRow(
-                        "Profile appearance",
-                        "Current profile tab size: ${controller.activeTabPreviewSize}",
-                        Icons.Default.Person
-                    ) { category = "Profile appearance" }
                 }
                 "Appearance" -> {
                     SectionTitle("Appearance")
@@ -1745,14 +1748,24 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                 }
                 "Toolbar" -> {
                     SectionTitle("Toolbar")
+                    SettingChoice("Toolbar placement",
+                        controller.toolbarPosition,
+                        listOf("Top", "Bottom", "Split floating"),
+                        helpText = "Choose a docked top or bottom toolbar, or a split floating pill over the page."
+                    ) { controller.updateToolbarPosition(it) }
+                    SettingChoice("Address label",
+                        controller.addressDisplayMode,
+                        listOf("Page title", "Domain", "Subdomain"),
+                        helpText = "Choose whether the collapsed address shows the page title, main domain or full subdomain."
+                    ) { controller.updateAddressDisplayMode(it) }
                     SettingChoice("Toolbar size",
                         controller.activeToolbarDensity,
                         listOf("Compact", "Comfortable"),
                         helpText = "Choose the height and spacing of the browser toolbar."
                     ) { controller.updateToolbarDensity(it) }
-                    SettingSwitch("Back button in tools", null, controller.activeToolbarShowBack, onChange = controller::updateToolbarShowBack, helpText = "Show the Back action in the toolbar overflow when it is available.")
-                    SettingSwitch("Page identity icon", null, controller.activeToolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon, helpText = "Show the current page's site identity icon in the toolbar.")
-                    SettingSwitch("Refresh button", null, controller.activeToolbarShowReload, onChange = controller::updateToolbarShowReload, helpText = "Show the Reload action in the browser toolbar.")
+                    SettingSwitch("Back button", null, controller.activeToolbarShowBack, onChange = controller::updateToolbarShowBack, helpText = "Show or hide the Back action.")
+                    SettingSwitch("Website icon", null, controller.activeToolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon, helpText = "Show the current website favicon or a page identity icon.")
+                    SettingSwitch("Swipe to refresh", null, controller.swipeToRefreshEnabled, onChange = controller::updateSwipeToRefreshEnabled, helpText = "Pull down at the top of a webpage to reload it. Normal page scrolling remains with WebView.")
                     SettingAction("Restore toolbar defaults", null, Icons.Default.Refresh, onClick = controller::restoreToolbarDefaults)
 
                     SectionTitle("Toolbar gradient")
@@ -1781,13 +1794,8 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                     SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews, helpText = "Show visual previews for open tabs.")
                     SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose, helpText = "Ask before closing a tab so accidental closes can be cancelled.")
                 }
-                "Profile appearance" -> {
-                    SectionTitle("Current profile")
-                    SettingChoice("Tab preview size", controller.activeTabPreviewSize,
-                        listOf("Compact", "Comfortable", "Spacious"),
-                        helpText = "Choose how much space each tab preview uses in the tab grid."
-                    ) { controller.updateTabPreviewSize(it) }
-                }
+                // All profiles share the same compact tab-card dp dimensions.
+                "Profile appearance" -> Unit
             }
         }
     }
@@ -3214,7 +3222,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                 TabPreviewCard(
                     tab = tab,
                     showPreview = !recentlyClosedItem && controller.showTabPreviews,
-                    previewSize = controller.activeTabPreviewSize,
+                    previewSize = "Compact",
                     onClick = {
                         if (recentlyClosedItem) {
                             controller.reopenRecentlyClosedTab(tab.id)
@@ -3247,7 +3255,7 @@ private fun ProfilesSheet(controller: BrowserController) {
             }
             if (!showRecentlyClosed && tabSearchQuery.isBlank() && selectedGroup == "All") {
                 item(key = "new-tab") {
-                    AddTabCard(previewSize = controller.activeTabPreviewSize, onClick = {
+                    AddTabCard(previewSize = "Compact", onClick = {
                         controller.sheet = MilaSheet.NONE
                         controller.createTab(profileId = controller.activeProfileId)
                     })
