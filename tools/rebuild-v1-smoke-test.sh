@@ -397,8 +397,12 @@ PY
 tap_node() {
   local xml="$1" mode="$2" value="$3"
   local center
-  center="$(find_center "$xml" "$mode" "$value")"
+  center="$(find_center "$xml" "$mode" "$value")" || {
+    echo "Tap target missing: file=$xml selector=$mode:$value"
+    return 1
+  }
   read -r x y <<< "$center"
+  echo "Tap target: $mode=$value at $x,$y from $(basename "$xml")"
   adb shell input tap "$x" "$y"
 }
 
@@ -1313,8 +1317,16 @@ else
 fi
 wait_for_ui_text "TAB_STATE_" "history-target-loaded"
 wait_for_saved_url "tab-live-target.html" "history-target-url"
-open_more_menu "history-roundtrip-back"
-tap_node "$OUT/history-roundtrip-back-more.xml" text "Back"
+# Verify the real browser toolbar Back control against a fresh hierarchy. The
+# overflow's Navigation section repeats a plain "Back" text label and can be
+# omitted from UiAutomator's node tree on some WebView/Compose combinations.
+dump_ui "/data/local/tmp/mila-history-target-toolbar.xml" "$OUT/history-target-toolbar.xml"
+grep -Fq 'content-desc="Back"' "$OUT/history-target-toolbar.xml" || {
+  echo "The browser toolbar Back control is missing on the loaded target page."
+  cat "$OUT/history-target-toolbar.xml"
+  exit 1
+}
+tap_node "$OUT/history-target-toolbar.xml" desc "Back"
 wait_for_saved_url "spa-route-from-replacestate" "history-back-url"
 wait_for_ui_text "Mila Browser Render Check" "history-back-title"
 open_more_menu "history-roundtrip-forward"
