@@ -158,6 +158,7 @@ class BrowserController(
     private var profileEditorReturnsToProfiles = false
     var profileDraftName by mutableStateOf("")
     var profileDraftAccent by mutableStateOf(0)
+    var profileDraftIconKey by mutableStateOf("person")
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var fileChooserTabId: String? = null
     private var pendingPermissionRequest: PermissionRequest? = null
@@ -682,6 +683,24 @@ class BrowserController(
         prefs.edit().putString("activeTabId", activeTabId).apply()
     }
 
+    fun moveProfile(draggedId: String, targetId: String) {
+        if (privateMode || draggedId == targetId) return
+        val reordered = reorderProfiles(profiles.toList(), draggedId, targetId)
+        if (reordered == profiles.toList()) return
+        profiles.clear()
+        profiles.addAll(reordered)
+        persistProfiles()
+    }
+
+    fun moveTabWithinProfile(profileId: String, draggedId: String, targetId: String) {
+        if (draggedId == targetId) return
+        val reordered = reorderTabsWithinProfile(tabs.toList(), profileId, draggedId, targetId)
+        if (reordered == tabs.toList()) return
+        tabs.clear()
+        tabs.addAll(reordered)
+        persistTabs()
+    }
+
     fun switchProfile(profileId: String) {
         if (privateMode) return
         val targetProfile = profiles.firstOrNull { it.id == profileId } ?: return
@@ -708,7 +727,7 @@ class BrowserController(
         prefs.edit().putString("activeProfileId", profileId).putString("activeTabId", activeTabId).apply()
     }
 
-    fun createProfile(name: String, accent: Int) {
+    fun createProfile(name: String, accent: Int, iconKey: String = "person") {
         if (privateMode) return
         if (!profileIsolationAvailable || !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             profileIsolationAvailable = false
@@ -723,7 +742,8 @@ class BrowserController(
             toolbarGradientIndex = activeToolbarGradientIndex,
             toolbarShowBack = activeToolbarShowBack,
             toolbarShowPageIcon = activeToolbarShowPageIcon,
-            toolbarShowReload = activeToolbarShowReload
+            toolbarShowReload = activeToolbarShowReload,
+            iconKey = iconKey
         ))
         persistProfiles()
         switchProfile(id)
@@ -737,14 +757,15 @@ class BrowserController(
         profileDraftAccent = if (profile == null) activePaletteIndex else {
             paletteIndexForAccent(profile.accent, activePaletteIndex)
         }
+        profileDraftIconKey = profile?.iconKey ?: "person"
         sheet = MilaSheet.PROFILE_EDITOR
     }
 
     fun saveProfileDraft() {
         val color = milaPalettes[profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
         val id = profileEditorId
-        if (id == null) createProfile(profileDraftName, color)
-        else updateProfile(id, profileDraftName, color)
+        if (id == null) createProfile(profileDraftName, color, profileDraftIconKey)
+        else updateProfile(id, profileDraftName, color, profileDraftIconKey)
         profileEditorId = null
         sheet = if (profileEditorReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
         profileEditorReturnsToProfiles = false
@@ -756,10 +777,14 @@ class BrowserController(
         profileEditorReturnsToProfiles = false
     }
 
-    fun updateProfile(id: String, name: String, accent: Int) {
+    fun updateProfile(id: String, name: String, accent: Int, iconKey: String? = null) {
         val index = profiles.indexOfFirst { it.id == id }
         if (index < 0) return
-        profiles[index] = profiles[index].copy(name = name.ifBlank { profiles[index].name }, accent = accent)
+        profiles[index] = profiles[index].copy(
+            name = name.ifBlank { profiles[index].name },
+            accent = accent,
+            iconKey = iconKey ?: profiles[index].iconKey
+        )
         persistProfiles()
     }
 
@@ -1800,11 +1825,28 @@ class BrowserController(
 
     fun importScript(content: String, fileName: String) {
         if (content.length > 512_000) {
-            toastText = "JavaScript file is larger than 512 KB"
+            toastText = "Script files must be 512 KB or smaller"
             return
         }
-        addUserScript(fileName.substringBeforeLast('.', fileName), "", content, enabled = false)
-        toastText = "Imported disabled. Edit the script to choose the sites where it can run."
+        if (!isSupportedUserScriptFileName(fileName)) {
+            toastText = "Choose a JavaScript text file (.js, .mjs, .cjs, .javascript or .txt)"
+            return
+        }
+        val metadata = parseUserScriptImportMetadata(content, fileName)
+        val requestedMatch = metadata.matchPattern?.takeIf { isValidUserScriptMatchPattern(it) }
+            ?: "*://*/*"
+        scripts.add(MilaUserScript(
+            id = UUID.randomUUID().toString(),
+            profileId = if (privateMode) "private" else activeProfileId,
+            name = metadata.name ?: "Imported script",
+            matchPattern = requestedMatch,
+            source = content,
+            enabled = false,
+            allowPrivate = false,
+            metadataHeader = metadata.header
+        ))
+        persistScripts()
+        toastText = "Imported"
     }
 
     private fun applyScripts(view: WebView, url: String, profileId: String) {
@@ -2473,7 +2515,8 @@ class BrowserController(
                 .put("toolbarGradientIndex", p.toolbarGradientIndex)
                 .put("toolbarShowBack", p.toolbarShowBack ?: toolbarShowBack)
                 .put("toolbarShowPageIcon", p.toolbarShowPageIcon ?: toolbarShowPageIcon)
-                .put("toolbarShowReload", p.toolbarShowReload ?: toolbarShowReload))
+                .put("toolbarShowReload", p.toolbarShowReload ?: toolbarShowReload)
+                .put("icon", p.iconKey))
         }
         prefs.edit().putString("profiles", array.toString()).apply()
     }
@@ -2562,7 +2605,8 @@ class BrowserController(
         val array = JSONArray()
         scripts.forEach { s ->
             array.put(JSONObject().put("id", s.id).put("profile", s.profileId).put("name", s.name)
-                .put("match", s.matchPattern).put("source", s.source).put("enabled", s.enabled).put("private", s.allowPrivate))
+                .put("match", s.matchPattern).put("source", s.source).put("enabled", s.enabled).put("private", s.allowPrivate)
+                .put("metadataHeader", s.metadataHeader))
         }
         prefs.edit().putString("scripts", array.toString()).apply()
     }
@@ -2649,7 +2693,8 @@ class BrowserController(
                     toolbarGradientIndex = o.optInt("toolbarGradientIndex", -1),
                     toolbarShowBack = if (o.has("toolbarShowBack")) o.optBoolean("toolbarShowBack") else null,
                     toolbarShowPageIcon = if (o.has("toolbarShowPageIcon")) o.optBoolean("toolbarShowPageIcon") else null,
-                    toolbarShowReload = if (o.has("toolbarShowReload")) o.optBoolean("toolbarShowReload") else null
+                    toolbarShowReload = if (o.has("toolbarShowReload")) o.optBoolean("toolbarShowReload") else null,
+                    iconKey = o.optString("icon", "person")
                 ))
             }
         } catch (_: Throwable) { profiles.clear() }
@@ -2740,7 +2785,8 @@ class BrowserController(
                 .put("match", item.matchPattern)
                 .put("source", item.source)
                 .put("enabled", true)
-                .put("private", true))
+                .put("private", true)
+                .put("metadataHeader", item.metadataHeader))
         }
         return payload.toString()
     }
@@ -2764,7 +2810,8 @@ class BrowserController(
                     item.optString("match", "*://*/*"),
                     item.getString("source"),
                     item.optBoolean("enabled", true),
-                    item.optBoolean("private", false)
+                    item.optBoolean("private", false),
+                    item.optString("metadataHeader", "")
                 ))
             }
         } catch (_: Throwable) { }
