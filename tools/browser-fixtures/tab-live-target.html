@@ -26,9 +26,12 @@
 <body>
   <main>
     <header class="preview-banner">
-      <h1 id="state">TAB_STATE_PENDING</h1>
+      <!-- Keep both one-time identity markers in the same accessible text node.
+           Android System WebView 91 can omit sibling DOM nodes from UiAutomator
+           snapshots after a Compose overlay closes, even when the document survives. -->
+      <h1 id="state">TAB_STATE_PENDING TAB_DOCUMENT_LIVE</h1>
       <p>This document keeps a unique in-memory token so the browser can detect an unintended reload.</p>
-      <p id="document-state">TAB_DOCUMENT_LIVE</p>
+      <p id="document-state">LIVE_DOCUMENT_READY</p>
     </header>
     <section class="preview-grid">
       <article class="tile">Viewport preview</article>
@@ -42,8 +45,10 @@
       const token = "TAB_STATE_" + Date.now();
       const state = document.getElementById("state");
       const documentState = document.getElementById("document-state");
-      state.textContent = token;
-      documentState.textContent = "TAB_DOCUMENT_LIVE_" + token;
+      // A single heading lets older WebView providers expose both identity
+      // markers in one accessibility node without changing the document.
+      state.textContent = token + " TAB_DOCUMENT_LIVE_" + token;
+      documentState.textContent = "LIVE_DOCUMENT_READY";
       document.title = token;
       // Exercise an SPA-style address change without a document reload. Tab restoration
       // must preserve this exact document and its running timer when the toolbar is rebound.
