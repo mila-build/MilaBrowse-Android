@@ -406,6 +406,50 @@ tap_node() {
   adb shell input tap "$x" "$y"
 }
 
+# Compose and WebView accessibility can put the label on a non-clickable
+# child while the bounds/click action live on an ancestor container. Find the
+# nearest enabled clickable ancestor so tests activate the real action.
+tap_clickable_ancestor() {
+  local xml="$1" mode="$2" value="$3"
+  local center
+  center="$(python3 - "$xml" "$mode" "$value" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+mode, value = sys.argv[2], sys.argv[3]
+attribute = {"desc": "content-desc", "text": "text", "id": "resource-id"}.get(mode, "text")
+def valid_bounds(node):
+    values = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+    if len(values) != 4 or values[2] <= values[0] or values[3] <= values[1]:
+        return None
+    return ((values[0] + values[2]) // 2, (values[1] + values[3]) // 2)
+def visit(node, ancestors):
+    if node.attrib.get(attribute, "") == value:
+        for candidate in [node] + list(reversed(ancestors)):
+            if candidate.attrib.get("clickable") == "true" and candidate.attrib.get("enabled") == "true":
+                point = valid_bounds(candidate)
+                if point:
+                    print(*point)
+                    return True
+        point = valid_bounds(node)
+        if point:
+            print(*point)
+            return True
+    for child in list(node):
+        if visit(child, ancestors + [node]):
+            return True
+    return False
+if not visit(root, []):
+    raise SystemExit(f"Clickable action not found: {mode}={value}")
+PY
+)" || {
+    echo "Clickable action missing: file=$xml selector=$mode:$value"
+    return 1
+  }
+  read -r x y <<< "$center"
+  echo "Tap clickable ancestor: $mode=$value at $x,$y from $(basename "$xml")"
+  adb shell input tap "$x" "$y"
+}
+
 long_press_node() {
   local xml="$1" mode="$2" value="$3"
   local center
@@ -1317,20 +1361,22 @@ else
 fi
 wait_for_ui_text "TAB_STATE_" "history-target-loaded"
 wait_for_saved_url "tab-live-target.html" "history-target-url"
-# Verify the real browser toolbar Back control against a fresh hierarchy. The
-# overflow's Navigation section repeats a plain "Back" text label and can be
-# omitted from UiAutomator's node tree on some WebView/Compose combinations.
+# Verify the browser toolbar Back control. Depending on WebView/Compose
+# semantics the label may sit on a child while its clickable bounds are on the
+# parent button, so target the nearest actionable ancestor and allow text fallback.
 dump_ui "/data/local/tmp/mila-history-target-toolbar.xml" "$OUT/history-target-toolbar.xml"
-grep -Fq 'content-desc="Back"' "$OUT/history-target-toolbar.xml" || {
+if ! grep -Eq 'content-desc="Back"|text="Back"' "$OUT/history-target-toolbar.xml"; then
   echo "The browser toolbar Back control is missing on the loaded target page."
   cat "$OUT/history-target-toolbar.xml"
   exit 1
-}
-tap_node "$OUT/history-target-toolbar.xml" desc "Back"
+fi
+if ! tap_clickable_ancestor "$OUT/history-target-toolbar.xml" desc "Back"; then
+  tap_clickable_ancestor "$OUT/history-target-toolbar.xml" text "Back"
+fi
 wait_for_saved_url "spa-route-from-replacestate" "history-back-url"
 wait_for_ui_text "Mila Browser Render Check" "history-back-title"
 open_more_menu "history-roundtrip-forward"
-tap_node "$OUT/history-roundtrip-forward-more.xml" text "Forward"
+tap_clickable_ancestor "$OUT/history-roundtrip-forward-more.xml" text "Forward"
 wait_for_ui_text "TAB_STATE_" "history-forward-target"
 wait_for_saved_url "tab-live-target.html" "history-forward-url"
 
@@ -1358,7 +1404,7 @@ if [[ "$restore_state_logged" != true ]]; then
   exit 1
 fi
 open_more_menu "activity-restored-history-back"
-tap_node "$OUT/activity-restored-history-back-more.xml" text "Back"
+tap_clickable_ancestor "$OUT/activity-restored-history-back-more.xml" text "Back"
 wait_for_saved_url "spa-route-from-replacestate" "activity-restored-history-back-url"
 wait_for_ui_text "Mila Browser Render Check" "activity-restored-history-back-page"
 adb shell settings put system user_rotation 0
