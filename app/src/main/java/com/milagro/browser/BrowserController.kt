@@ -930,12 +930,34 @@ class BrowserController(
         val extraction = """
             (function() {
               const clean = node => node ? (node.innerText || node.textContent || '') : '';
-              const article = document.querySelector('article,[role="main"],main');
-              const candidate = article && clean(article).trim().length > 400
-                ? article : (document.body || document.documentElement);
+              const stripNoise = node => {
+                node.querySelectorAll(
+                  'script,style,noscript,nav,header,footer,aside,iframe,form,button,input,select,textarea,[role="navigation"],[aria-hidden="true"]'
+                ).forEach(element => element.remove());
+                return clean(node).replace(/\\n{3,}/g, '\\n\\n').trim();
+              };
+              if (document.querySelector('input[type="password"]')) {
+                return JSON.stringify({ ok: false, title: document.title || '', text: '' });
+              }
+              const candidates = Array.from(
+                document.querySelectorAll('article,[itemprop="articleBody"],[role="main"],main')
+              );
+              let bestText = '';
+              for (const candidate of candidates) {
+                const text = stripNoise(candidate.cloneNode(true));
+                if (text.length > bestText.length) bestText = text;
+              }
+              if (bestText.length < 350) {
+                if (document.forms.length > 0 || document.querySelector('input,select,textarea')) {
+                  return JSON.stringify({ ok: false, title: document.title || '', text: '' });
+                }
+                const body = document.body || document.documentElement;
+                bestText = body ? stripNoise(body.cloneNode(true)) : '';
+              }
               return JSON.stringify({
+                ok: bestText.length >= 250,
                 title: document.title || '',
-                text: clean(candidate).replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 200000)
+                text: bestText.slice(0, 200000)
               });
             })();
         """.trimIndent()
@@ -946,7 +968,9 @@ class BrowserController(
                     ?: throw IllegalStateException("No reader text returned")
                 val json = JSONObject(jsonText)
                 val text = json.optString("text").trim()
-                if (text.isBlank()) throw IllegalStateException("No readable page text found")
+                if (!json.optBoolean("ok", text.length >= 250) || text.isBlank()) {
+                    throw IllegalStateException("This page is interactive or has no substantial article text")
+                }
                 readerDocument = MilaReaderDocument(
                     title = json.optString("title").takeIf { it.isNotBlank() } ?: tab.title,
                     url = tab.url,
@@ -954,7 +978,7 @@ class BrowserController(
                 )
                 screen = MilaScreen.READER
             }.onFailure {
-                toastText = "This page has no readable text"
+                toastText = "Reader Mode isn't available for login, form or short-content pages"
             }
         }
     }
