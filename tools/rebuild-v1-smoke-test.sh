@@ -1330,7 +1330,7 @@ tap_node "$OUT/history-target-toolbar.xml" desc "Back"
 wait_for_saved_url "spa-route-from-replacestate" "history-back-url"
 wait_for_ui_text "Mila Browser Render Check" "history-back-title"
 open_more_menu "history-roundtrip-forward"
-tap_node "$OUT/history-roundtrip-forward-more.xml" desc "Forward"
+tap_node "$OUT/history-roundtrip-forward-more.xml" text "Forward"
 wait_for_ui_text "TAB_STATE_" "history-forward-target"
 wait_for_saved_url "tab-live-target.html" "history-forward-url"
 
