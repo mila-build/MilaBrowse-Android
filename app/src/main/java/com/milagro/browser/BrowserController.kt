@@ -2064,7 +2064,7 @@ class BrowserController(
         val tab = activeTab ?: return
         if (tab.url == "about:blank") return
         if (bookmarks.any { it.url == tab.url && it.profileId == tab.profileId }) return
-        bookmarks.add(0, MilaBookmark(UUID.randomUUID().toString(), tab.profileId, tab.title, tab.url))
+        bookmarks.add(0, MilaBookmark(UUID.randomUUID().toString(), tab.profileId, tab.title, tab.url, "General"))
         persistBookmarks()
         toastText = "Saved"
     }
@@ -2073,6 +2073,56 @@ class BrowserController(
         bookmarks.removeAll { it.id == id }
         persistBookmarks()
     }
+    val bookmarkFoldersForCurrentProfile: List<String>
+        get() = bookmarksForCurrentProfile().map { it.folder.ifBlank { "General" } }.distinct().sorted()
+
+    fun moveBookmarkToFolder(id: String, folder: String) {
+        if (privateMode) return
+        val normalized = folder.trim().take(40).ifBlank { "General" }
+        val index = bookmarks.indexOfFirst { it.id == id && it.profileId == activeProfileId }
+        if (index < 0) return
+        bookmarks[index] = bookmarks[index].copy(folder = normalized)
+        persistBookmarks()
+    }
+
+    fun createBookmarkFolder(folder: String) {
+        if (privateMode) return
+        val normalized = folder.trim().take(40)
+        if (normalized.isBlank()) return
+        toastText = "Folder ready: $normalized"
+    }
+
+    fun importBookmarkHtml(content: String) {
+        if (privateMode) return
+        val imported = parseBookmarkHtml(content, activeProfileId)
+        if (imported.isEmpty()) {
+            toastText = "No valid web bookmarks found"
+            return
+        }
+        val existingUrls = bookmarks.filter { it.profileId == activeProfileId }.map { it.url }.toSet()
+        val unique = imported.filterNot { it.url in existingUrls }
+        bookmarks.addAll(0, unique)
+        persistBookmarks()
+        toastText = "${unique.size} bookmarks imported"
+    }
+
+    fun shareBookmarkExport() {
+        if (privateMode) return
+        val content = exportBookmarkHtml(bookmarksForCurrentProfile())
+        if (bookmarksForCurrentProfile().isEmpty()) {
+            toastText = "No bookmarks to export"
+            return
+        }
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/html"
+                putExtra(Intent.EXTRA_SUBJECT, "Mila Browse bookmarks")
+                putExtra(Intent.EXTRA_TEXT, content)
+            }
+            activity.startActivity(Intent.createChooser(intent, "Export bookmarks"))
+        }.onFailure { toastText = "Couldn't export bookmarks" }
+    }
+
 
     fun openBookmark(bookmark: MilaBookmark) {
         if (privateMode) {
@@ -3128,7 +3178,7 @@ class BrowserController(
     private fun persistBookmarks() {
         if (privateMode) return
         val array = JSONArray()
-        bookmarks.forEach { b -> array.put(JSONObject().put("id", b.id).put("profile", b.profileId).put("title", b.title).put("url", b.url)) }
+        bookmarks.forEach { b -> array.put(JSONObject().put("id", b.id).put("profile", b.profileId).put("title", b.title).put("url", b.url).put("folder", b.folder)) }
         prefs.edit().putString("bookmarks", array.toString()).apply()
     }
 
@@ -3307,7 +3357,7 @@ class BrowserController(
             val b = JSONArray(prefs.getString("bookmarks", "[]"))
             for (i in 0 until b.length()) {
                 val o = b.getJSONObject(i)
-                bookmarks.add(MilaBookmark(o.getString("id"), o.getString("profile"), o.getString("title"), o.getString("url")))
+                bookmarks.add(MilaBookmark(o.getString("id"), o.getString("profile"), o.getString("title"), o.getString("url"), o.optString("folder", "General")))
             }
             val h = JSONArray(prefs.getString("history", "[]"))
             for (i in 0 until h.length()) {
