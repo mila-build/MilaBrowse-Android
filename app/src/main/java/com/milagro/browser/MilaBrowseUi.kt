@@ -1536,8 +1536,9 @@ private fun ScriptsScreen(controller: BrowserController) {
                 context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) displayName = cursor.getString(0) ?: displayName
                 }
-                if (!isSupportedUserScriptFileName(displayName)) {
-                    controller.notifyToast("Choose a JavaScript text file (.js, .mjs, .cjs, .javascript or .txt)")
+                val mimeType = context.contentResolver.getType(uri)
+                if (!isSupportedUserScriptFileName(displayName) && !isTextMimeType(mimeType)) {
+                    controller.notifyToast("Choose a text or JavaScript source file")
                 } else {
                     val input = context.contentResolver.openInputStream(uri)
                         ?: throw IllegalStateException("The selected file could not be opened")
@@ -1555,10 +1556,14 @@ private fun ScriptsScreen(controller: BrowserController) {
                             output.write(buffer, 0, read)
                         }
                     }
+                    val sourceBytes = output.toByteArray()
+                    val looksBinary = sourceBytes.any { it == 0.toByte() }
                     if (tooLarge) {
                         controller.notifyToast("Script files must be 512 KB or smaller")
+                    } else if (looksBinary) {
+                        controller.notifyToast("The selected file is binary, not text source")
                     } else {
-                        controller.importScript(output.toString(Charsets.UTF_8.name()), displayName)
+                        controller.importScript(output.toString(Charsets.UTF_8.name()), displayName, mimeType)
                     }
                 }
             } catch (_: Throwable) {
@@ -1655,7 +1660,16 @@ private fun ScriptsScreen(controller: BrowserController) {
                         Spacer(Modifier.width(5.dp))
                         Text("Write")
                     }
-                    OutlinedButton(onClick = { picker.launch(arrayOf("text/*", "application/javascript", "application/x-javascript")) }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { picker.launch(arrayOf(
+                            "text/*",
+                            "application/javascript",
+                            "application/x-javascript",
+                            "application/json",
+                            "application/xml",
+                            "application/yaml",
+                            "application/x-yaml",
+                            "application/toml"
+                        )) }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.Folder, null)
                         Spacer(Modifier.width(5.dp))
                         Text("Import")
