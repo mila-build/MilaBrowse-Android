@@ -418,7 +418,7 @@ root = ET.parse(sys.argv[1]).getroot()
 mode, value = sys.argv[2], sys.argv[3]
 attribute = {"desc": "content-desc", "text": "text", "id": "resource-id"}.get(mode, "text")
 def valid_bounds(node):
-    values = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+    values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
     if len(values) != 4 or values[2] <= values[0] or values[3] <= values[1]:
         return None
     return ((values[0] + values[2]) // 2, (values[1] + values[3]) // 2)
