@@ -221,10 +221,16 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetScope = rememberCoroutineScope()
+    var suppressToolsSheetReturn by remember { mutableStateOf(false) }
     val navigateFromToolsSheet: (MilaScreen) -> Unit = { destination ->
         sheetScope.launch {
-            sheetState.hide()
-            controller.sheet = MilaSheet.NONE
+            suppressToolsSheetReturn = true
+            try {
+                if (sheetState.isVisible) sheetState.hide()
+            } finally {
+                controller.sheet = MilaSheet.NONE
+                suppressToolsSheetReturn = false
+            }
             controller.navigateToScreen(destination)
         }
     }
@@ -236,7 +242,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         // ModalBottomSheet keeps its state object after a swipe hides it. When
         // the shared Tools surface returns to Profiles, explicitly show that
         // same sheet again; otherwise the overlay stays invisibly dismissed.
-        if (wasToolsSheet && controller.sheet == MilaSheet.PROFILES && !sheetState.isVisible) {
+        if (wasToolsSheet && controller.sheet == MilaSheet.PROFILES &&
+            !sheetState.isVisible && !suppressToolsSheetReturn
+        ) {
             sheetState.show()
         }
     }
@@ -293,7 +301,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         if (controller.sheet != MilaSheet.NONE) {
             ModalBottomSheet(
                 onDismissRequest = {
-                    when (controller.sheet) {
+                    if (suppressToolsSheetReturn) {
+                        controller.sheet = MilaSheet.NONE
+                    } else when (controller.sheet) {
                         MilaSheet.SITE_PERMISSION -> controller.denySitePermission()
                         MilaSheet.CLOSE_TAB -> controller.cancelCloseTab()
                         MilaSheet.PROFILE_EDITOR -> controller.cancelProfileEditor()
