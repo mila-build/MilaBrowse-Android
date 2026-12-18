@@ -1933,7 +1933,9 @@ private fun BookmarksScreen(controller: BrowserController) {
     var editingBookmark by remember { mutableStateOf<MilaBookmark?>(null) }
     var editTitle by rememberSaveable { mutableStateOf("") }
     var editUrl by rememberSaveable { mutableStateOf("") }
-    var pendingBookmarkImport by rememberSaveable { mutableStateOf<String?>(null) }
+    // Imported HTML can be up to 2 MB. Keep it in memory rather than
+    // serializing it into Android's saved-instance-state Bundle.
+    var pendingBookmarkImport by remember { mutableStateOf<String?>(null) }
     var importTargetProfileId by rememberSaveable { mutableStateOf(controller.activeProfileId) }
     val importableProfiles = controller.profiles.filterNot { it.id == "private" }
     val importCandidates = remember(pendingBookmarkImport, importTargetProfileId) {
