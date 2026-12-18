@@ -232,6 +232,16 @@ enum class MilaSheet {
     NONE, PROFILES, PROFILE_TOOLS, BROWSER_MENU, SITE_INFO, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB
 }
 
+/**
+ * Profiles owns its nested Tools panel, so exiting that panel returns to Profiles.
+ * The toolbar's three-dot menu is independent and closes straight to the browser.
+ */
+internal fun toolsExitDestination(sheet: MilaSheet): MilaSheet = when (sheet) {
+    MilaSheet.PROFILE_TOOLS -> MilaSheet.PROFILES
+    MilaSheet.BROWSER_MENU -> MilaSheet.NONE
+    else -> MilaSheet.NONE
+}
+
 internal fun shouldAllowPopupWindows(popupsEnabled: Boolean): Boolean = popupsEnabled
 
 /** User-clicked target=_blank links are tabs; only unsolicited windows obey the popup setting. */
