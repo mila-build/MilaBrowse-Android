@@ -63,62 +63,60 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
           test -s "$ANDROID_HOME/platforms/android-37.1/android.jar"
 
-      - name: Download previously validated clean-source build
-        uses: actions/download-artifact@v7
-        with:
-          name: MilaBrowse-v0.49.0-debug-build
-          github-token: ${{ github.token }}
-          repository: ${{ github.repository }}
-          run-id: 50200160287
-          path: validated-build
-
-      - name: Verify validated source and prebuilt APKs
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Download and verify Gradle 9.6.0
         shell: bash
         run: |
           set -euo pipefail
-          VALIDATED_RUN_ID="50200160287"
-          VALIDATED_SOURCE_SHA="ffe471a614fd35c21b5b3b0bc5dae600754dcbb7"
-          RUN_HEAD_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${VALIDATED_RUN_ID}" --jq '.head_sha')"
-          RUN_CONCLUSION="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${VALIDATED_RUN_ID}" --jq '.conclusion')"
-          test "$RUN_HEAD_SHA" = "$VALIDATED_SOURCE_SHA"
-          test "$RUN_CONCLUSION" = "success"
+          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip -o "$RUNNER_TEMP/gradle-9.6.0-bin.zip"
+          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip.sha256 -o "$RUNNER_TEMP/gradle-9.6.0.sha256"
+          expected="$(tr -d '[:space:]' < "$RUNNER_TEMP/gradle-9.6.0.sha256")"
+          if [[ ! "$expected" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "Unexpected Gradle checksum format."
+            cat "$RUNNER_TEMP/gradle-9.6.0.sha256"
+            exit 1
+          fi
+          echo "$expected  $RUNNER_TEMP/gradle-9.6.0-bin.zip" | sha256sum --check -
+          unzip -q "$RUNNER_TEMP/gradle-9.6.0-bin.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-9.6.0/bin" >> "$GITHUB_PATH"
 
-          git fetch --no-tags --depth=1 origin "refs/pull/32/head:refs/remotes/origin/mila-v049-validated-pr"
-          FETCHED_SOURCE_SHA="$(git rev-parse refs/remotes/origin/mila-v049-validated-pr)"
-          test "$FETCHED_SOURCE_SHA" = "$VALIDATED_SOURCE_SHA"
-          git diff --quiet "$VALIDATED_SOURCE_SHA" "$GITHUB_SHA" -- \
-            app/ build.gradle.kts settings.gradle.kts gradle.properties gradle/wrapper/ gradlew \
-            tools/browser-fixtures/ tools/gradle-with-plugin-resolution-retry.sh tools/requirements-smoke.txt
+      - name: Build current release source, lint and run unit tests
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-validation
+          bash tools/gradle-with-plugin-resolution-retry.sh release-validation/gradle-build.log :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest
 
-          DEBUG_APK="validated-build/app/build/outputs/apk/debug/app-debug.apk"
-          UNSIGNED_RELEASE_APK="validated-build/app/build/outputs/apk/release/app-release-unsigned.apk"
+          DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+          UNSIGNED_RELEASE_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           test -s "$DEBUG_APK"
           test -s "$UNSIGNED_RELEASE_APK"
-          mkdir -p app/build/outputs/apk/debug app/build/outputs/apk/release release-validation
-          cp "$DEBUG_APK" app/build/outputs/apk/debug/app-debug.apk
-          cp "$UNSIGNED_RELEASE_APK" app/build/outputs/apk/release/app-release-unsigned.apk
-
-          unzip -t app/build/outputs/apk/debug/app-debug.apk > release-validation/debug-apk-zip-test.txt
-          unzip -t app/build/outputs/apk/release/app-release-unsigned.apk > release-validation/unsigned-release-apk-zip-test.txt
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk > release-validation/debug-apk-badging.txt
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging app/build/outputs/apk/release/app-release-unsigned.apk > release-validation/release-apk-badging.txt
+          unzip -t "$DEBUG_APK" > release-validation/debug-apk-zip-test.txt
+          unzip -t "$UNSIGNED_RELEASE_APK" > release-validation/unsigned-release-apk-zip-test.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$DEBUG_APK" > release-validation/debug-apk-badging.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$UNSIGNED_RELEASE_APK" > release-validation/release-apk-badging.txt
           grep -q "package: name='com.milagro.browser' versionCode='51' versionName='0.49.0'" release-validation/debug-apk-badging.txt
           grep -q "package: name='com.milagro.browser' versionCode='51' versionName='0.49.0'" release-validation/release-apk-badging.txt
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk > release-validation/debug-apk-signature.txt
-          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 app/build/outputs/apk/release/app-release-unsigned.apk > release-validation/unsigned-release-apk-alignment.txt
-          RELEASE_SIZE_BYTES="$(stat -c '%s' app/build/outputs/apk/release/app-release-unsigned.apk)"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$DEBUG_APK" > release-validation/debug-apk-signature.txt
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$UNSIGNED_RELEASE_APK" > release-validation/unsigned-release-apk-alignment.txt
+          RELEASE_SIZE_BYTES="$(stat -c '%s' "$UNSIGNED_RELEASE_APK")"
           if (( RELEASE_SIZE_BYTES > 15000000 )); then
             echo "Unsigned release APK exceeds the 15,000,000-byte limit: $RELEASE_SIZE_BYTES bytes"
             exit 1
           fi
-          sha256sum app/build/outputs/apk/debug/app-debug.apk > release-validation/debug-apk-sha256.txt
-          sha256sum app/build/outputs/apk/release/app-release-unsigned.apk > release-validation/unsigned-release-apk-sha256.txt
-          printf '%s\n' "Validated build run: ${VALIDATED_RUN_ID}" "Validated source: ${VALIDATED_SOURCE_SHA}" "Release source/build tree match: passed" > release-validation/BUILD_SOURCE.txt
-          cp -a validated-build/rebuild-output release-validation/pr-build-evidence
-          cp -a validated-build/app/build/reports release-validation/lint-reports
-          cp -a validated-build/app/build/test-results release-validation/unit-test-results
+          sha256sum "$DEBUG_APK" > release-validation/debug-apk-sha256.txt
+          sha256sum "$UNSIGNED_RELEASE_APK" > release-validation/unsigned-release-apk-sha256.txt
+          {
+            echo "Build source commit: $GITHUB_SHA"
+            echo "Gradle assembleDebug: passed"
+            echo "Gradle assembleRelease: passed"
+            echo "Android lint: passed"
+            echo "JVM unit tests: passed"
+            echo "APK package/version validation: passed"
+            echo "Unsigned release APK bytes: $RELEASE_SIZE_BYTES"
+          } > release-validation/BUILD_SOURCE.txt
+          cp -a app/build/reports release-validation/lint-reports
+          cp -a app/build/test-results release-validation/unit-test-results
 
       - name: Upload validated debug APK
         uses: actions/upload-artifact@v7
