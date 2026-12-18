@@ -1614,18 +1614,140 @@ private fun ScriptsScreen(controller: BrowserController) {
 
 @Composable
 private fun BookmarksScreen(controller: BrowserController) {
+    val context = LocalContext.current
     val bookmarks = controller.bookmarksForCurrentProfile()
+    val folders = controller.bookmarkFoldersForCurrentProfile
+    var selectedFolder by rememberSaveable { mutableStateOf("All") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var showNewFolder by rememberSaveable { mutableStateOf(false) }
+    var newFolderName by rememberSaveable { mutableStateOf("") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                val stream = context.contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Couldn't open this bookmark file")
+                val data = stream.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (output.size() + count > 2_000_000) {
+                            throw IllegalArgumentException("Bookmark files must be 2 MB or smaller")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toString(Charsets.UTF_8.name())
+                }
+                controller.importBookmarkHtml(data)
+            }.onFailure { controller.notifyToast(it.message ?: "Couldn't import bookmarks") }
+        }
+    }
+    val visible = bookmarks.filter { bookmark ->
+        (selectedFolder == "All" || bookmark.folder == selectedFolder) &&
+            (query.isBlank() || bookmark.title.contains(query, true) || bookmark.url.contains(query, true))
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Bookmarks", "Saved pages for this profile") { controller.navigateToScreen(MilaScreen.BROWSER) }
-        if (bookmarks.isEmpty()) {
-            EmptyState("No bookmarks", "Saved pages will appear here", Icons.Default.BookmarkBorder) { controller.navigateToScreen(MilaScreen.BROWSER) }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(bookmarks, key = { it.id }) { item ->
-                    PageListRow(item.title, item.url, Icons.Default.Bookmark, onClick = { controller.openBookmark(item) }, onDelete = { controller.removeBookmark(item.id) })
+        ScreenHeader(
+            "Bookmarks",
+            "Saved pages for this profile",
+            actionLabel = if (bookmarks.isNotEmpty()) "Export" else null,
+            onAction = controller::shareBookmarkExport
+        ) { controller.navigateToScreen(MilaScreen.BROWSER) }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(onClick = { showNewFolder = true }) { Text("New folder", fontSize = 11.sp) }
+            OutlinedButton(onClick = { picker.launch(arrayOf("text/html", "text/*", "application/x-netscape-bookmark")) }) {
+                Text("Import", fontSize = 11.sp)
+            }
+        }
+        if (bookmarks.isNotEmpty()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("Search bookmarks") },
+                leadingIcon = { Icon(Icons.Default.Search, null) }
+            )
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                (listOf("All") + folders).distinct().forEach { folder ->
+                    FilterChip(
+                        selected = selectedFolder == folder,
+                        onClick = { selectedFolder = folder },
+                        label = { Text(folder, fontSize = 11.sp) }
+                    )
                 }
             }
         }
+        if (bookmarks.isEmpty()) {
+            EmptyState("No bookmarks", "Saved pages will appear here", Icons.Default.BookmarkBorder)
+        } else if (visible.isEmpty()) {
+            EmptyState("No matching bookmarks", "Try another folder or search term", Icons.Default.Search)
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(visible, key = { it.id }) { item ->
+                    var menuExpanded by rememberSaveable(item.id) { mutableStateOf(false) }
+                    PageListRow(
+                        item.title,
+                        item.url,
+                        Icons.Default.Bookmark,
+                        onClick = { controller.openBookmark(item) },
+                        onDelete = { controller.removeBookmark(item.id) },
+                        trailingContent = {
+                            Box {
+                                IconButton(onClick = { menuExpanded = true }) {
+                                    Icon(Icons.Default.Folder, contentDescription = "Move to folder")
+                                }
+                                DropdownMenu(
+                                    expanded = menuExpanded,
+                                    onDismissRequest = { menuExpanded = false }
+                                ) {
+                                    folders.forEach { folder ->
+                                        DropdownMenuItem(
+                                            text = { Text(folder) },
+                                            onClick = {
+                                                controller.moveBookmarkToFolder(item.id, folder)
+                                                menuExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+    if (showNewFolder) {
+        AlertDialog(
+            onDismissRequest = { showNewFolder = false },
+            title = { Text("New bookmark folder") },
+            text = {
+                OutlinedTextField(
+                    value = newFolderName,
+                    onValueChange = { newFolderName = it.take(40) },
+                    singleLine = true,
+                    label = { Text("Folder name") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    controller.createBookmarkFolder(newFolderName)
+                    selectedFolder = newFolderName.trim().ifBlank { "All" }
+                    showNewFolder = false
+                    newFolderName = ""
+                }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { showNewFolder = false }) { Text("Cancel") } }
+        )
     }
 }
 
@@ -2733,7 +2855,8 @@ private fun PageListRow(
     url: String,
     icon: ImageVector,
     onClick: () -> Unit,
-    onDelete: (() -> Unit)?
+    onDelete: (() -> Unit)?,
+    trailingContent: (@Composable () -> Unit)? = null
 ) {
     Card(onClick = onClick, shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2743,6 +2866,7 @@ private fun PageListRow(
                 Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(url, fontSize = 11.sp, color = MilaMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            trailingContent?.invoke()
             if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Remove") }
         }
     }
