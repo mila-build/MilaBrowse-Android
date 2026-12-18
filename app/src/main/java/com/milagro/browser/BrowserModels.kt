@@ -406,7 +406,9 @@ data class MilaPageContextMenu(
     val imageUrl: String? = null,
     val videoUrl: String? = null,
     val linkLabel: String? = null,
-    val selectedText: String? = null
+    val selectedText: String? = null,
+    val anchorX: Int = 0,
+    val anchorY: Int = 0
 ) {
     val hasLink: Boolean get() = !linkUrl.isNullOrBlank()
     val hasImage: Boolean get() = !imageUrl.isNullOrBlank()
