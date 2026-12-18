@@ -3038,7 +3038,7 @@ private fun SharedSheetContent(
 @Composable
 private fun PageContextMenuSheet(controller: BrowserController) {
     val context = controller.pageContextMenu
-    var expandedGroup by rememberSaveable(context?.tabId) {
+    var expandedGroup by rememberSaveable(context?.contextId) {
         mutableStateOf(
             when {
                 context?.hasLink == true -> "Link"
