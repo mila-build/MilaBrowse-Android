@@ -1535,12 +1535,15 @@ class BrowserController(
             )
         }
 
-        val previewWidth = 360
-        val previewHeight = (previewWidth / 1.35f).toInt()
+        // Capture the actual WebView viewport at a fixed thumbnail width. A
+        // hard-coded canvas height clipped tall devices and left uncaptured space
+        // on unusual viewport sizes (split screen, rotation and accessibility zoom).
+        val (previewWidth, previewHeight) = tabPreviewBitmapDimensions(view.width, view.height)
         val scale = previewWidth.toFloat() / view.width.toFloat()
         val bitmap = try {
             Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.RGB_565).also { preview ->
                 val canvas = Canvas(preview)
+                canvas.drawColor(webSurfaceColor)
                 canvas.scale(scale, scale)
                 view.draw(canvas)
             }
