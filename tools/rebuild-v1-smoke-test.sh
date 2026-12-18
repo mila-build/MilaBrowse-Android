@@ -2232,6 +2232,9 @@ wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "private-storage"
 # Private Mode has a separate in-memory Downloads queue. It must not see
 # the existing Personal DownloadManager entry.
 open_more_menu "private-download-menu"
+# Downloads is near the bottom of the lazy More tools grid. Scroll it into the
+# accessibility tree before asserting that Private Mode exposes the action.
+ensure_menu_item_reachable "$OUT/private-download-menu-more.xml" "Downloads" "/sdcard/mila-private-download-menu-scroll.xml"
 if ! grep -Fq 'content-desc="Downloads"' "$OUT/private-download-menu-more.xml"; then
   echo "Private Mode More menu does not expose Downloads."
   exit 1
@@ -2240,7 +2243,6 @@ if grep -Eq 'content-desc="Bookmarks"|content-desc="History"|text="Personal"' "$
   echo "Private Mode More menu exposed Personal profile/library navigation."
   exit 1
 fi
-ensure_menu_item_reachable "$OUT/private-download-menu-more.xml" "Downloads" "/sdcard/mila-private-download-menu-scroll.xml"
 tap_node "$OUT/private-download-menu-more.xml" desc "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-private-downloads.xml" "$OUT/private-downloads.xml"
