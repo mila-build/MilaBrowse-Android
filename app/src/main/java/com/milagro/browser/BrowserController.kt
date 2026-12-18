@@ -104,6 +104,7 @@ class BrowserController(
         activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     }
     private val webViews = LinkedHashMap<String, WebView>()
+    private val receivedPageFavicons = mutableMapOf<String, Bitmap>()
     private val originalUserAgents = mutableMapOf<String, String>()
     // Retain the exact opener relationship for each WebView-created popup.
     private val popupOpenerTabIds = mutableMapOf<String, String>()
@@ -689,11 +690,15 @@ class BrowserController(
                 data = Uri.parse(tab.url)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
+            val shortcutIcon = receivedPageFavicons[tab.id]
+                ?.takeUnless { it.isRecycled }
+                ?.let { favicon -> runCatching { Icon.createWithBitmap(favicon.copy(Bitmap.Config.ARGB_8888, false)) }.getOrNull() }
+                ?: Icon.createWithResource(activity, activity.applicationInfo.icon)
             val shortcut = ShortcutInfo.Builder(activity, "mila-page-" + UUID.randomUUID())
                 .setShortLabel(title.take(25))
                 .setLongLabel(title.take(80))
                 .setIntent(launchIntent)
-                .setIcon(Icon.createWithResource(activity, activity.applicationInfo.icon))
+                .setIcon(shortcutIcon)
                 .build()
             if (!shortcutManager.requestPinShortcut(shortcut, null)) {
                 throw IllegalStateException("Launcher declined the shortcut")
@@ -2269,6 +2274,14 @@ class BrowserController(
                     ?: fallbackPageTitle(current)
                 updateTab(tabId) { it.copy(title = displayTitle) }
             }
+
+            override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
+                if (icon == null || icon.isRecycled || webViews[tabId] !== view) return
+                val copy = runCatching { icon.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return
+                receivedPageFavicons.put(tabId, copy)?.let { previous ->
+                    if (!previous.isRecycled) previous.recycle()
+                }
+            }
             override fun onPermissionRequest(request: PermissionRequest) {
                 handleWebPermissionRequest(tabId, request)
             }
@@ -2486,6 +2499,7 @@ class BrowserController(
         cancelPendingCallbacksForTab(tabId)
         pendingWebViewLoads.remove(tabId)
         val view = webViews.remove(tabId) ?: return
+        receivedPageFavicons.remove(tabId)?.let { if (!it.isRecycled) it.recycle() }
         originalUserAgents.remove(tabId)
         restoredWebViewTabIds.remove(tabId)
         pendingRestoredWebViewStates.remove(tabId)
