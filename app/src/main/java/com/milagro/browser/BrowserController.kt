@@ -1119,6 +1119,14 @@ class BrowserController(
                             override fun onComplete(requestId: Long) {
                                 if (webViews[tab.id] !== view || activeTabId != tab.id) return
                                 view.invalidate()
+                                // A WebView's virtual accessibility descendants can remain
+                                // suppressed after this view was hidden behind another tab.
+                                // Re-notify Android after Chromium has produced its first
+                                // reactivated frame so TalkBack and UIAutomator see the live DOM
+                                // again. This does not navigate or recreate the page.
+                                view.sendAccessibilityEvent(
+                                    android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                                )
                                 if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                                     Log.d(
                                         "MilaBrowseWebView",
