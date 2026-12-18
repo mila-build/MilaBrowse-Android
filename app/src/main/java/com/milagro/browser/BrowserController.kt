@@ -237,9 +237,12 @@ class BrowserController(
             }
             if (profileIsolationAvailable) {
                 if (profiles.none { it.id == activeProfileId }) activeProfileId = profiles.first().id
-                val restoredTab = tabs.firstOrNull {
-                    it.id == activeTabId && it.profileId == activeProfileId && !it.isPrivate
-                } ?: tabs.firstOrNull { it.profileId == activeProfileId && !it.isPrivate }
+                val restoredTab = restoreActiveTabForProfile(
+                    tabs = tabs,
+                    profileId = activeProfileId,
+                    profileActiveTabId = activeTabIdsByProfile[activeProfileId],
+                    legacyActiveTabId = activeTabId
+                )
                 if (restoredTab != null) {
                     activeTabId = restoredTab.id
                 } else {
@@ -2432,6 +2435,10 @@ class BrowserController(
         prefs.edit()
             .putString("tabs", array.toString())
             .putString("profileActiveTabIds", activeMap.toString())
+            // Keep the legacy single-profile keys synchronized for safe migration
+            // and older builds, while the map remains authoritative per profile.
+            .putString("activeProfileId", activeProfileId)
+            .putString("activeTabId", activeTabId)
             .apply()
     }
 
