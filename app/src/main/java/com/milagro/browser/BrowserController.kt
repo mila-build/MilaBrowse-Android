@@ -249,8 +249,10 @@ class BrowserController(
 
     val activeToolbarDensity: String
         get() = activeProfile?.toolbarDensity?.takeIf { it.isNotBlank() } ?: toolbarDensity
+    // Tab-card dimensions are a single browser-wide preference, not per-profile.
+    // This keeps every tab card aligned when profiles are switched.
     val activeTabPreviewSize: String
-        get() = activeProfile?.tabPreviewSize?.takeIf { it.isNotBlank() } ?: tabPreviewSize
+        get() = tabPreviewSize
     val activeToolbarGradientIndex: Int
         get() = (activeProfile?.toolbarGradientIndex?.takeIf { it >= 0 } ?: toolbarGradientIndex)
             .coerceIn(0, milaGradients.lastIndex)
@@ -4469,7 +4471,7 @@ class BrowserController(
     fun updateTabPreviewSize(value: String) {
         val normalized = value.takeIf { it in setOf("Compact", "Comfortable", "Spacious") } ?: "Compact"
         tabPreviewSize = normalized
-        updateActiveToolbarProfile { it.copy(tabPreviewSize = normalized) }
+        persistSetting("tabPreviewSize", normalized)
     }
     private fun updateActiveToolbarProfile(transform: (BrowserProfile) -> BrowserProfile) {
         val index = profiles.indexOfFirst { it.id == activeProfileId }
