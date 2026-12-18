@@ -112,8 +112,6 @@ jobs:
               "visualViewport" \
               "innerHeight" \
               "safeDrawing" \
-              "SOFT_INPUT_ADJUST_RESIZE" \
-              "setSoftInputMode" \
               "onApplyWindowInsets" \
               "postDelayed" \
               "evaluateJavascript" \
