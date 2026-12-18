@@ -352,6 +352,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         controller.sheet = MilaSheet.NONE
                     } else when (controller.sheet) {
                         MilaSheet.SITE_PERMISSION -> controller.denySitePermission()
+                        MilaSheet.PAGE_CONTEXT_MENU -> controller.dismissPageContextMenu()
                         MilaSheet.CLOSE_TAB -> controller.cancelCloseTab()
                         MilaSheet.PROFILE_EDITOR -> controller.cancelProfileEditor()
                         // Only the Tools panel opened from Profiles returns there.
@@ -2261,16 +2262,16 @@ private fun PageContextMenuSheet(controller: BrowserController) {
             "Video" -> {
                 ContextMenuActionRow(
                     actions = listOf(
-                        ContextMenuAction("Open", Icons.Default.OpenInNew) { controller.openContextInCurrentTab() },
-                        ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab() },
-                        ContextMenuAction("Background", Icons.Default.Launch) { controller.openContextInNewTab(background = true) },
-                        ContextMenuAction("Private", Icons.Default.VisibilityOff) { controller.openContextInPrivate() }
+                        ContextMenuAction("Open", Icons.Default.OpenInBrowser) { controller.openContextInCurrentTab("Video") },
+                        ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab(kind = "Video") },
+                        ContextMenuAction("Background", Icons.Default.OpenInBrowser) { controller.openContextInNewTab(background = true, kind = "Video") },
+                        ContextMenuAction("Private", Icons.Default.VisibilityOff) { controller.openContextInPrivate("Video") }
                     )
                 )
                 ContextMenuActionRow(
                     actions = listOf(
-                        ContextMenuAction("Copy link", Icons.Default.ContentCopy) { controller.copyContextTextOrLink() },
-                        ContextMenuAction("Share", Icons.Default.Share) { controller.shareContextLink() },
+                        ContextMenuAction("Copy link", Icons.Default.ContentCopy) { controller.copyContextTextOrLink(kind = "Video") },
+                        ContextMenuAction("Share", Icons.Default.Share) { controller.shareContextLink("Video") },
                         ContextMenuAction("Download", Icons.Default.Download) { controller.downloadContextResource("Video") }
                     )
                 )
@@ -2278,10 +2279,10 @@ private fun PageContextMenuSheet(controller: BrowserController) {
             "Image" -> {
                 ContextMenuActionRow(
                     actions = listOf(
-                        ContextMenuAction("Open", Icons.Default.OpenInNew) { controller.openContextInCurrentTab() },
-                        ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab() },
-                        ContextMenuAction("Copy link", Icons.Default.ContentCopy) { controller.copyContextTextOrLink() },
-                        ContextMenuAction("Share", Icons.Default.Share) { controller.shareContextLink() },
+                        ContextMenuAction("Open", Icons.Default.OpenInBrowser) { controller.openContextInCurrentTab("Image") },
+                        ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab(kind = "Image") },
+                        ContextMenuAction("Copy link", Icons.Default.ContentCopy) { controller.copyContextTextOrLink(kind = "Image") },
+                        ContextMenuAction("Share", Icons.Default.Share) { controller.shareContextLink("Image") },
                         ContextMenuAction("Download", Icons.Default.Download) { controller.downloadContextResource("Image") }
                     )
                 )
