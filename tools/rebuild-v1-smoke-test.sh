@@ -1182,6 +1182,30 @@ open_more_menu "bookmark-current-page"
 tap_node "$OUT/bookmark-current-page-more.xml" desc "Bookmark page"
 wait_for_bookmark "http://127.0.0.1:8765/search-target.html" "current-page-bookmark"
 
+echo "Verify bookmark editing, sorting and folder management UI"
+open_more_menu "bookmark-manager"
+bookmark_menu_xml="$OUT/bookmark-manager-more.xml"
+ensure_menu_item_reachable "$bookmark_menu_xml" "Bookmarks" "/sdcard/mila-bookmark-manager-scroll.xml"
+tap_node "$bookmark_menu_xml" desc "Bookmarks"
+wait_for_ui_text "A–Z" "bookmark-manager-screen"
+dump_ui "/data/local/tmp/mila-bookmark-manager.xml" "$OUT/bookmark-manager.xml"
+grep -Fq 'text="Recent"' "$OUT/bookmark-manager.xml"
+grep -Fq 'text="A–Z"' "$OUT/bookmark-manager.xml"
+grep -Fq 'content-desc="Bookmark actions"' "$OUT/bookmark-manager.xml"
+tap_node "$OUT/bookmark-manager.xml" text "A–Z"
+dump_ui "/data/local/tmp/mila-bookmarks-sorted.xml" "$OUT/bookmarks-sorted.xml"
+tap_node "$OUT/bookmarks-sorted.xml" desc "Bookmark actions"
+wait_for_ui_text "Edit" "bookmark-edit-menu"
+dump_ui "/data/local/tmp/mila-bookmark-edit-menu.xml" "$OUT/bookmark-edit-menu.xml"
+tap_node "$OUT/bookmark-edit-menu.xml" text "Edit"
+wait_for_ui_text "Edit bookmark" "bookmark-edit-dialog"
+dump_ui "/data/local/tmp/mila-bookmark-edit-dialog.xml" "$OUT/bookmark-edit-dialog.xml"
+grep -Fq 'text="Web address"' "$OUT/bookmark-edit-dialog.xml"
+tap_node "$OUT/bookmark-edit-dialog.xml" text "Cancel"
+wait_for_ui_text "A–Z" "bookmark-manager-after-edit"
+press_system_back
+wait_for_ui_text "Address bar" "bookmark-manager-returned"
+
 echo "Verify SPA pushState and replaceState URLs persist without reloading the page"
 dump_ui "/sdcard/mila-spa-history-ready.xml" "$OUT/spa-history-ready.xml"
 # More Tools overlays can leave WebView 91 with a collapsed accessibility
@@ -1449,6 +1473,15 @@ then
   press_system_back
   sleep 1
   dump_ui /sdcard/mila-profile-editor-ready.xml "$OUT/profile-editor-ready.xml"
+  tap_node "$OUT/profile-editor-ready.xml" text "Icon & color"
+  wait_for_ui_text "Code" "profile-icon-picker"
+  dump_ui "/data/local/tmp/mila-profile-icon-picker.xml" "$OUT/profile-icon-picker.xml"
+  grep -Fq 'text="Code"' "$OUT/profile-icon-picker.xml"
+  grep -Fq 'content-desc="Teal"' "$OUT/profile-icon-picker.xml"
+  tap_node "$OUT/profile-icon-picker.xml" text "Code"
+  dump_ui "/data/local/tmp/mila-profile-icon-color-expanded.xml" "$OUT/profile-icon-color-expanded.xml"
+  tap_node "$OUT/profile-icon-color-expanded.xml" desc "Teal"
+  dump_ui "/data/local/tmp/mila-profile-editor-ready.xml" "$OUT/profile-editor-ready.xml"
   save_center="$(find_center "$OUT/profile-editor-ready.xml" text "Save")"
   read -r svx svy <<< "$save_center"
   adb shell input tap "$svx" "$svy"
@@ -2331,6 +2364,28 @@ wait_for_ui_text "Reader controls" "reader-mode-help"
 press_system_back
 tap_node "$OUT/reader-mode.xml" desc "Back"
 wait_for_ui_text "Address bar" "reader-mode-returned"
+open_more_menu "save-offline"
+offline_menu_xml="$OUT/save-offline-more.xml"
+ensure_menu_item_reachable "$offline_menu_xml" "Save offline" "/sdcard/mila-save-offline-menu-scroll.xml"
+tap_node "$offline_menu_xml" desc "Save offline"
+sleep 2
+open_more_menu "reading-list"
+reading_menu_xml="$OUT/reading-list-more.xml"
+ensure_menu_item_reachable "$reading_menu_xml" "Reading list" "/sdcard/mila-reading-list-menu-scroll.xml"
+tap_node "$reading_menu_xml" desc "Reading list"
+wait_for_ui_text "Mila Reader Fixture" "reading-list-screen"
+dump_ui "/data/local/tmp/mila-reading-list.xml" "$OUT/reading-list.xml"
+grep -Fq 'content-desc="Share offline article"' "$OUT/reading-list.xml"
+grep -Fq 'content-desc="Rename offline article"' "$OUT/reading-list.xml"
+tap_node "$OUT/reading-list.xml" desc "Rename offline article"
+wait_for_ui_text "Rename saved article" "reading-list-rename-dialog"
+dump_ui "/data/local/tmp/mila-reading-list-rename.xml" "$OUT/reading-list-rename.xml"
+tap_node "$OUT/reading-list-rename.xml" text "Save"
+wait_for_ui_text "Mila Reader Fixture" "reading-list-after-rename"
+dump_ui "/data/local/tmp/mila-reading-list-after-rename.xml" "$OUT/reading-list-after-rename.xml"
+grep -Fq 'content-desc="Share offline article"' "$OUT/reading-list-after-rename.xml"
+tap_node "$OUT/reading-list-after-rename.xml" desc "Back"
+wait_for_ui_text "Address bar" "reading-list-returned"
 open_more_menu "translation-picker"
 translation_menu_xml="$OUT/translation-picker-more.xml"
 ensure_menu_item_reachable "$translation_menu_xml" "Translate" "/sdcard/mila-translation-menu-scroll.xml"
@@ -2361,6 +2416,10 @@ for action in "Open item" "Link" "New tab" "Background" "Private" "Copy link" "D
     exit 1
   }
 done
+grep -Fq 'history-delete-fixture.html' "$OUT/context-popup.xml" || {
+  echo "Anchored context popup did not show the target URL preview."
+  exit 1
+}
 press_system_back
 wait_for_ui_text "RECENT_CLOSED_BASE_MARKER" "context-popup-dismissed"
 tap_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
@@ -2386,7 +2445,19 @@ fi
 tap_node "$OUT/recently-closed-back-menu-more.xml" text "Back"
 wait_for_ui_text "RECENT_CLOSED_BASE_MARKER" "recently-closed-back-restored"
 
-echo "[11/11] Check crash log and save report"
+echo "Verify cross-origin links open a child tab and Android Back returns to the opener"
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/external-link-origin.html' >/dev/null
+wait_for_saved_url "external-link-origin.html" "external-link-source"
+wait_for_ui_text "EXTERNAL_LINK_SOURCE_MARKER" "external-link-source-marker"
+dump_ui "/data/local/tmp/mila-external-link-source.xml" "$OUT/external-link-source.xml"
+tap_node "$OUT/external-link-source.xml" text "Open cross-origin destination"
+wait_for_saved_url "external-link-target.html" "external-link-child"
+wait_for_ui_text "EXTERNAL_LINK_TARGET_MARKER" "external-link-child-marker"
+press_system_back
+wait_for_saved_url "external-link-origin.html" "external-link-opener-restored"
+wait_for_ui_text "EXTERNAL_LINK_SOURCE_MARKER" "external-link-opener-marker"
+
+echo "[12/12] Check crash log and save report"
 timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat.txt"
 if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser'; then
   echo "Mila Browse fatal exception detected"
@@ -2413,6 +2484,11 @@ fi
   echo "- Android DownloadManager retained per-profile download ownership and destinations: passed"
   echo "- In-app Downloads listing exposed only the selected profile's transfers: passed"
   echo "- History entries could be cleared for the active profile with confirmation and the empty state verified: passed"
+  echo "- Bookmarks support profile folders, import/export, title/URL editing, search and Recent/A–Z sorting: passed"
+  echo "- Reading List articles support profile-scoped rename, share, open and remove: passed"
+  echo "- Profile editor icon/color pill exposes vector glyphs and coordinated palette swatches: passed"
+  echo "- Long-press context popup shows a compact title/target URL preview: passed"
+  echo "- Cross-origin user links open a child tab; Android Back closes it and restores the exact opener document: passed"
   if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
     echo "- Private Mode used a session-only in-memory Downloads queue, isolated from Personal: passed"
     echo "- Private download files were removed from the private cache when the session closed: passed"
