@@ -1690,6 +1690,7 @@ center="$(find_center "$OUT/script-editor-pattern.xml" text "JavaScript")"
 read -r jx jy <<< "$center"
 adb shell input tap "$jx" "$jy"
 type_text_in_chunks 'document.body.innerHTML=12345'
+wait_for_focused_edit_text_exact 'document.body.innerHTML=12345' "userscript-code-entered"
 press_system_back
 sleep 1
 display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
@@ -1700,7 +1701,22 @@ sleep 1
 dump_ui /data/local/tmp/mila-script-editor-ready.xml "$OUT/script-editor-ready.xml"
 tap_node "$OUT/script-editor-ready.xml" text "Enabled"
 sleep 1
-dump_ui "/data/local/tmp/mila-script-editor-enabled.xml" "$OUT/script-editor-enabled.xml"
+save_button_visible=false
+for attempt in $(seq 1 8); do
+  dump_ui "/data/local/tmp/mila-script-editor-enabled.xml" "$OUT/script-editor-enabled.xml"
+  if grep -Fq 'text="Save script"' "$OUT/script-editor-enabled.xml"; then
+    save_button_visible=true
+    break
+  fi
+  # Start inside the editor's scroll container, not on the Enabled switch row.
+  adb shell input swipe "$((display_width / 2))" "$((display_height * 3 / 4))" "$((display_width / 2))" "$((display_height / 4))" 450
+  sleep 0.5
+done
+if [[ "$save_button_visible" != true ]]; then
+  echo "Save script did not become visible after scrolling the editor."
+  cat "$OUT/script-editor-enabled.xml"
+  exit 1
+fi
 tap_node "$OUT/script-editor-enabled.xml" text "Save script"
 sleep 2
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/userscript-target.html' >/dev/null
