@@ -7,6 +7,26 @@ import org.junit.Test
 
 class BrowserSettingsTest {
     @Test
+    fun exitingToolsReturnsToTheOriginOnlyWhenOpenedFromProfiles() {
+        assertEquals(MilaSheet.PROFILES, toolsExitDestination(MilaSheet.PROFILE_TOOLS))
+        assertEquals(MilaSheet.NONE, toolsExitDestination(MilaSheet.BROWSER_MENU))
+        assertEquals(MilaSheet.NONE, toolsExitDestination(MilaSheet.PROFILES))
+    }
+
+    @Test
+    fun tabPreviewCanvasPreservesTheActualViewportAspectRatio() {
+        assertEquals(360 to 699, tabPreviewBitmapDimensions(412, 800))
+        assertEquals(360 to 160, tabPreviewBitmapDimensions(1080, 480))
+        assertEquals(360 to 360, tabPreviewBitmapDimensions(360, 360))
+    }
+
+    @Test
+    fun tabPreviewCanvasNeverCreatesAnEmptyDimension() {
+        assertEquals(360 to 1, tabPreviewBitmapDimensions(400, 1))
+        assertEquals(1 to 1, tabPreviewBitmapDimensions(0, 0, targetWidth = 0))
+    }
+
+    @Test
     fun pageTextSizeIsClampedToSupportedBounds() {
         assertEquals(80, normalizePageTextSize(10))
         assertEquals(80, normalizePageTextSize(80))

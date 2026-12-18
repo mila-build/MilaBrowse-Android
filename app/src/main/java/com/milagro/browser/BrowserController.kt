@@ -912,7 +912,10 @@ class BrowserController(
         when (sheet) {
             MilaSheet.SITE_PERMISSION -> { denySitePermission(); return true }
             MilaSheet.CLOSE_TAB -> { cancelCloseTab(); return true }
-            MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU -> { sheet = MilaSheet.PROFILES; return true }
+            MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU -> {
+                sheet = toolsExitDestination(sheet)
+                return true
+            }
             MilaSheet.PROFILE_EDITOR -> { cancelProfileEditor(); return true }
             MilaSheet.NONE -> Unit
             else -> { sheet = MilaSheet.NONE; return true }
@@ -1097,7 +1100,10 @@ class BrowserController(
             view.isFocusableInTouchMode = selected
             view.isClickable = selected
             view.importantForAccessibility = if (selected) {
-                View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                // A live WebView is the active content surface. Explicitly mark it
+                // important so older System WebView providers do not let a parent
+                // overlay suppress the page's virtual accessibility descendants.
+                View.IMPORTANT_FOR_ACCESSIBILITY_YES
             } else {
                 View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             }
@@ -1116,6 +1122,14 @@ class BrowserController(
                             override fun onComplete(requestId: Long) {
                                 if (webViews[tab.id] !== view || activeTabId != tab.id) return
                                 view.invalidate()
+                                // A WebView's virtual accessibility descendants can remain
+                                // suppressed after this view was hidden behind another tab.
+                                // Re-notify Android after Chromium has produced its first
+                                // reactivated frame so TalkBack and UIAutomator see the live DOM
+                                // again. This does not navigate or recreate the page.
+                                view.sendAccessibilityEvent(
+                                    android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                                )
                                 if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                                     Log.d(
                                         "MilaBrowseWebView",
@@ -1133,6 +1147,49 @@ class BrowserController(
             // Existing views may have a newer URL from history.replaceState(), fragments,
             // client-side routing or redirects; reloading them here destroys live page state.
             if (isNewWebView) onWebViewAttached(tab.id, view)
+        }
+    }
+
+    /**
+     * Refresh the existing active page after an in-app Compose destination has
+     * covered it. This is especially important for older System WebView providers,
+     * which can retain an incomplete virtual accessibility subtree across overlays.
+     * The WebView instance, document, scroll position and navigation history are kept.
+     */
+    fun refreshActiveWebViewAfterOverlay() {
+        val tabId = activeTabId
+        val view = webViews[tabId] ?: return
+        view.post {
+            if (webViews[tabId] !== view || activeTabId != tabId || screen != MilaScreen.BROWSER) {
+                return@post
+            }
+            view.onResume()
+            view.requestLayout()
+            view.invalidate()
+            view.postInvalidateOnAnimation()
+            view.postVisualStateCallback(
+                android.os.SystemClock.uptimeMillis(),
+                object : WebView.VisualStateCallback() {
+                    override fun onComplete(requestId: Long) {
+                        if (webViews[tabId] !== view || activeTabId != tabId || screen != MilaScreen.BROWSER) {
+                            return
+                        }
+                        view.sendAccessibilityEvent(
+                            android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                        )
+                        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                            Log.d(
+                                "MilaBrowseWebView",
+                                "OVERLAY_RETURN_VISUAL_STATE_READY tab=" + tabId +
+                                    " url=" + view.url +
+                                    " attached=" + view.isAttachedToWindow +
+                                    " shown=" + view.isShown +
+                                    " size=" + view.width + "x" + view.height
+                            )
+                        }
+                    }
+                }
+            )
         }
     }
 
@@ -1535,12 +1592,15 @@ class BrowserController(
             )
         }
 
-        val previewWidth = 360
-        val previewHeight = (previewWidth / 1.35f).toInt()
+        // Capture the actual WebView viewport at a fixed thumbnail width. A
+        // hard-coded canvas height clipped tall devices and left uncaptured space
+        // on unusual viewport sizes (split screen, rotation and accessibility zoom).
+        val (previewWidth, previewHeight) = tabPreviewBitmapDimensions(view.width, view.height)
         val scale = previewWidth.toFloat() / view.width.toFloat()
         val bitmap = try {
             Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.RGB_565).also { preview ->
                 val canvas = Canvas(preview)
+                canvas.drawColor(webSurfaceColor)
                 canvas.scale(scale, scale)
                 view.draw(canvas)
             }
@@ -2802,8 +2862,14 @@ class BrowserController(
         }
     }
 
+    /** Toolbar/New Tab overflow: independent of Profiles and always closes to Browser. */
     fun openBrowserMenu() {
-        sheet = if (sheet == MilaSheet.PROFILES) MilaSheet.PROFILE_TOOLS else MilaSheet.BROWSER_MENU
+        sheet = MilaSheet.BROWSER_MENU
+    }
+
+    /** Nested More tools panel launched from the Profiles sheet. */
+    fun openProfileTools() {
+        sheet = MilaSheet.PROFILE_TOOLS
     }
 
     fun openProfiles() {

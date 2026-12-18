@@ -2,9 +2,9 @@
 
 **Package:** `com.milagro.browser`  
 **Reference baseline:** signed v0.42.0 APK (version code 44)  
-**Current release candidate:** v0.49.0 (version code 51)  
+**Current release candidate:** v0.50.0 (version code 52)  
 **Default branch:** `main`  
-**Current implementation:** Major browser UI rebuild candidate v0.49.0
+**Current implementation:** Major browser UI rebuild candidate v0.50.0
 
 ## Source status
 
@@ -21,7 +21,7 @@ The v0.42.0 APK remains an immutable reference input. Its package is `com.milagr
 - Live tab WebViews remain stored with their tab records instead of being destroyed by a small in-memory cache limit. Switching between tabs or opening Settings no longer forces an avoidable page reload.
 - Private browsing runs in its own `:private` Android process and WebView data directory. It uses the same presentation/search preferences as regular browsing while keeping website data, tabs, history and scripts isolated. A full provider data-clear operation must complete before its first WebView is created. Startup and exit now have bounded failure paths; the app offers a Close action while cleanup is pending and retries cleanup before another private session is opened.
 - Profile-specific browser data and profile accent colors use the same tab and browser UI. Twenty palettes are defined.
-- The toolbar's More button and the New Tab More action open the same browser-tools bottom sheet. It contains tab management, bookmarks/history, downloads, scripts, page tools, private browsing and a direct Settings entry. There is no separate full-screen Tools destination.
+- The toolbar's three-dot button opens an independent browser-tools sheet that closes directly to the browser. The Profiles sheet has its own More tools entry, which returns to Profiles when dismissed or backed out. Both surfaces share the same browser action grid without forcing the toolbar route through Profiles.
 - Settings is the single preferences destination: search, privacy/security, website content, appearance, compact palette, accent strength, toolbar item visibility and browser layout are grouped there. Profile selection and editing use the profile icon's anchored menu and editor sheet. The page-title address display switches into URL editing only when tapped; the toolbar's More button opens a bottom tools/settings sheet.
 - Android file-picker callbacks and origin-scoped camera, microphone and location permission handling are connected to the browser controller.
 
@@ -38,7 +38,7 @@ Key source files:
 
 The clean-source workflow is `.github/workflows/rebuild-v1.yml`. It runs Gradle compilation, Android lint, JVM unit tests, then emulator smoke tests on Android API 31 and 36. It checks rendered screenshots, address/search entry and navigation, the More bottom sheet and Settings entry, tab-grid/document-retention behavior, the anchored profile dropdown, user-gesture and timer-created popups, script execution, profile storage separation when supported, private-session cleanup and crash logs.
 
-**Release validation status (December 17, 2026):** v0.48.0 is already publicly released. v0.49.0 (version code 51) is the next candidate. It must pass Gradle compilation, Android lint, JVM unit tests, independent Android API 31 and API 36 emulator acceptance, APK size/integrity checks, and signing-certificate verification before the protected workflow can publish it.
+**Release validation status (December 18, 2026):** v0.49.0 is already publicly released. v0.50.0 (version code 52) is the next candidate and includes the toolbar, complete tab previews, no-reload in-app navigation and independent toolbar overflow fixes. It must pass Gradle compilation, Android lint, JVM unit tests, independent Android API 31 and API 36 emulator acceptance, APK size/integrity checks, and signing-certificate verification before the protected workflow can publish it.
 
 ## Release and signing
 
@@ -46,7 +46,7 @@ The original production signing key was not recovered from the reference APK and
 
 A new signing identity is not automatically compatible with an installation signed by a different certificate. Back up important app data and confirm the signing certificate of the installed app before attempting an update. Do not claim an in-place update for older installations unless the certificate fingerprints match.
 
-A release-signed v0.49.0 APK will be produced only after the v0.49.0 build, lint, unit tests, API 31/API 36 emulator checks and signing-certificate verification pass.
+A release-signed v0.50.0 APK will be produced only after the v0.50.0 build, lint, unit tests, API 31/API 36 emulator checks and signing-certificate verification pass.
 
 ## Remaining verification priorities
 

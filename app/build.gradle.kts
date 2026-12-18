@@ -27,8 +27,8 @@ android {
         applicationId = "com.milagro.browser"
         minSdk = 26
         targetSdk = 37
-        versionCode = 51
-        versionName = "0.49.0"
+        versionCode = 52
+        versionName = "0.50.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

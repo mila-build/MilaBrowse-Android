@@ -21,7 +21,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,9 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -43,8 +42,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.key
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -109,6 +106,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -220,6 +218,20 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         )
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetScope = rememberCoroutineScope()
+    var suppressToolsSheetReturn by remember { mutableStateOf(false) }
+    val navigateFromToolsSheet: (MilaScreen) -> Unit = { destination ->
+        sheetScope.launch {
+            suppressToolsSheetReturn = true
+            try {
+                if (sheetState.isVisible) sheetState.hide()
+            } finally {
+                controller.sheet = MilaSheet.NONE
+                suppressToolsSheetReturn = false
+            }
+            controller.navigateToScreen(destination)
+        }
+    }
     var previousSheet by remember { mutableStateOf(controller.sheet) }
     LaunchedEffect(controller.sheet) {
         val wasToolsSheet = previousSheet == MilaSheet.PROFILE_TOOLS ||
@@ -228,7 +240,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         // ModalBottomSheet keeps its state object after a swipe hides it. When
         // the shared Tools surface returns to Profiles, explicitly show that
         // same sheet again; otherwise the overlay stays invisibly dismissed.
-        if (wasToolsSheet && controller.sheet == MilaSheet.PROFILES && !sheetState.isVisible) {
+        if (wasToolsSheet && controller.sheet == MilaSheet.PROFILES &&
+            !sheetState.isVisible && !suppressToolsSheetReturn
+        ) {
             sheetState.show()
         }
     }
@@ -258,7 +272,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         ) {
             val browserRootModifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.systemBars)
+                .statusBarsPadding()
+                .navigationBarsPadding()
             Box(modifier = browserRootModifier) {
                 BrowserScreen(controller)
                 if (controller.screen != MilaScreen.BROWSER) {
@@ -284,13 +299,16 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         if (controller.sheet != MilaSheet.NONE) {
             ModalBottomSheet(
                 onDismissRequest = {
-                    when (controller.sheet) {
+                    if (suppressToolsSheetReturn) {
+                        controller.sheet = MilaSheet.NONE
+                    } else when (controller.sheet) {
                         MilaSheet.SITE_PERMISSION -> controller.denySitePermission()
                         MilaSheet.CLOSE_TAB -> controller.cancelCloseTab()
                         MilaSheet.PROFILE_EDITOR -> controller.cancelProfileEditor()
-                        // Dismissing the Tools grid backs out to Profiles, matching
-                        // handleBack(); dismissing Profiles itself closes the sheet.
-                        MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU -> controller.sheet = MilaSheet.PROFILES
+                        // Only the Tools panel opened from Profiles returns there.
+                        // The toolbar's independent three-dot menu closes to Browser.
+                        MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU ->
+                            controller.sheet = toolsExitDestination(controller.sheet)
                         else -> controller.sheet = MilaSheet.NONE
                     }
                 },
@@ -312,7 +330,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         .fillMaxWidth()
                         .heightIn(max = 720.dp)
                 ) {
-                    SharedSheetContent(controller)
+                    SharedSheetContent(controller, navigateFromToolsSheet)
                 }
             }
         }
@@ -326,6 +344,15 @@ private fun BrowserScreen(controller: BrowserController) {
     val isNewTab = tab == null || (tab.url == "about:blank" && !tab.isPopup)
     val isBrowserScreen = controller.screen == MilaScreen.BROWSER
     val openTabs = controller.tabs.toList()
+
+    // When an in-app destination such as Settings covers the WebView, older
+    // System WebView providers can retain stale virtual accessibility nodes.
+    // Refresh the existing page after Browser becomes visible again; never reload it.
+    LaunchedEffect(controller.screen, tab?.id) {
+        if (controller.screen == MilaScreen.BROWSER && !isNewTab) {
+            controller.refreshActiveWebViewAfterOverlay()
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (isBrowserScreen) {
@@ -369,7 +396,11 @@ private fun BrowserScreen(controller: BrowserController) {
                     // Keep every child attached, but let Compose overlays/new-tab
                     // content draw above the WebView surface when the browser is not
                     // the active full-screen destination.
-                    host.alpha = if (!isNewTab && isBrowserScreen) 1f else 0f
+                    // Keep the live WebView composited while settings/library screens sit
+            // above BrowserScreen. Only hide it for the Compose-owned New Tab page.
+            // Fading a resumed WebView out and back in can expose a blank compositor
+            // frame that users experience as a reload.
+            host.alpha = if (isNewTab) 0f else 1f
                     controller.bindWebViewHost(host, tab?.id.orEmpty(), openTabs)
                 }
             )
@@ -459,8 +490,7 @@ private fun AddressToolbar(controller: BrowserController) {
             ?: "Search or type URL"
     }
     val context = LocalContext.current
-    // Keep a native EditText attached to the toolbar so its platform input
-    // connection can be created directly on first focus, without Compose text bridging.
+    // Use a platform EditText for address entry; Android owns text input and focus behavior.
     val addressTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val addressHintColor = MilaMuted.toArgb()
     val addressInput = remember(tab.id) {
@@ -507,7 +537,10 @@ private fun AddressToolbar(controller: BrowserController) {
     )
 
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 5.dp)
+            .semantics { contentDescription = "Browser toolbar" },
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 2.dp,
@@ -521,8 +554,29 @@ private fun AddressToolbar(controller: BrowserController) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
+                // Keep the familiar Home shortcut from the existing Mila toolbar,
+                // while exposing Back as a separate browser-navigation control.
                 IconButton(onClick = controller::goHome, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.Home, "Home", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+                    Icon(
+                        Icons.Outlined.Home,
+                        contentDescription = "Home",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                if (controller.activeToolbarShowBack) {
+                    IconButton(
+                        onClick = controller::goBack,
+                        enabled = tab.canGoBack,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
 
                 Surface(
@@ -771,23 +825,35 @@ private fun TabPreviewCard(
             }
         } else null
     }
-    val cardHeight = when (previewSize) { "Spacious" -> 204.dp; "Comfortable" -> 180.dp; else -> 154.dp }
     val imageHeight = when (previewSize) { "Spacious" -> 150.dp; "Comfortable" -> 126.dp; else -> 104.dp }
     val contentPadding = if (previewSize == "Compact") 9.dp else 13.dp
+    // Real page previews retain the full captured viewport ratio. Keeping them
+    // inside the old shallow landscape slot either crops the page or leaves
+    // large empty side bands when ContentScale.Fit is used.
+    val previewContainerModifier = bitmap?.let {
+        Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height.toFloat())
+    } ?: Modifier.fillMaxWidth().height(imageHeight)
     Card(
-        onClick = onClick, modifier = Modifier.fillMaxWidth().height(cardHeight),
+        onClick = onClick, modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Box {
             Column {
-                Box(Modifier.fillMaxWidth().height(imageHeight)
+                Box(previewContainerModifier
                     .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)) {
                     if (bitmap != null) {
-                        Image(bitmap!!, contentDescription = "Preview of ${tab.title}", modifier = Modifier.fillMaxSize(),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                        Image(
+                            bitmap!!,
+                            contentDescription = "Preview of ${tab.title}",
+                            modifier = Modifier.fillMaxSize(),
+                            // The image box matches the captured viewport ratio, so Fit
+                            // displays every pixel without empty bands or cropped content.
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            alignment = Alignment.Center
+                        )
                     } else if (tab.url == "about:blank") {
                         // A newly opened tab gets a recognizable Mila start-page
                         // preview, not an empty rectangle or a generic plus icon.
@@ -1304,10 +1370,6 @@ private fun ScriptsScreen(controller: BrowserController) {
                 OutlinedTextField(
                     value = controller.scriptDraftCode,
                     onValueChange = { controller.scriptDraftCode = it },
-                    keyboardOptions = KeyboardOptions(
-                        autoCorrectEnabled = false,
-                        capitalization = KeyboardCapitalization.None
-                    ),
                     label = { Text("JavaScript") },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 260.dp),
                     minLines = 14,
@@ -1554,9 +1616,13 @@ private fun SitePermissionsScreen(controller: BrowserController) {
 }
 
 @Composable
-private fun BrowserMenuSheet(controller: BrowserController) {
+private fun BrowserMenuSheet(
+    controller: BrowserController,
+    onNavigateToScreen: (MilaScreen) -> Unit
+) {
     val canBack = controller.activeTab?.canGoBack == true
     val canForward = controller.activeTab?.canGoForward == true
+    val openedFromProfiles = controller.sheet == MilaSheet.PROFILE_TOOLS
     Column(
         Modifier.fillMaxWidth().heightIn(max = 520.dp)
             .padding(horizontal = 14.dp).padding(bottom = 18.dp)
@@ -1565,8 +1631,13 @@ private fun BrowserMenuSheet(controller: BrowserController) {
             modifier = Modifier.fillMaxWidth().height(44.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { controller.sheet = MilaSheet.PROFILES }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to profiles")
+            IconButton(
+                onClick = { controller.sheet = toolsExitDestination(controller.sheet) }
+            ) {
+                Icon(
+                    if (openedFromProfiles) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
+                    contentDescription = if (openedFromProfiles) "Back to profiles" else "Close more tools"
+                )
             }
             Text("More tools", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         }
@@ -1618,8 +1689,7 @@ private fun BrowserMenuSheet(controller: BrowserController) {
             if (!controller.privateMode) {
                 item(key = "tool-site-permissions") {
                     ToolIconAction("Site permissions", Icons.Default.Security) {
-                        controller.sheet = MilaSheet.NONE
-                        controller.openSitePermissions()
+                        onNavigateToScreen(MilaScreen.SITE_PERMISSIONS)
                     }
                 }
                 item(key = "tool-bookmark-page") {
@@ -1630,20 +1700,17 @@ private fun BrowserMenuSheet(controller: BrowserController) {
                 }
                 item(key = "tool-bookmarks") {
                     ToolIconAction("Bookmarks", Icons.Default.Bookmark) {
-                        controller.sheet = MilaSheet.NONE
-                        controller.navigateToScreen(MilaScreen.BOOKMARKS)
+                        onNavigateToScreen(MilaScreen.BOOKMARKS)
                     }
                 }
                 item(key = "tool-history") {
                     ToolIconAction("History", Icons.Default.History) {
-                        controller.sheet = MilaSheet.NONE
-                        controller.navigateToScreen(MilaScreen.HISTORY)
+                        onNavigateToScreen(MilaScreen.HISTORY)
                     }
                 }
                 item(key = "tool-scripts") {
                     ToolIconAction("User scripts", Icons.Default.Code) {
-                        controller.sheet = MilaSheet.NONE
-                        controller.navigateToScreen(MilaScreen.SCRIPTS)
+                        onNavigateToScreen(MilaScreen.SCRIPTS)
                     }
                 }
             }
@@ -1678,20 +1745,17 @@ private fun BrowserMenuSheet(controller: BrowserController) {
             }
             item(key = "tool-downloads") {
                 ToolIconAction("Downloads", Icons.Default.Download) {
-                    controller.sheet = MilaSheet.NONE
-                    controller.navigateToScreen(MilaScreen.DOWNLOADS)
+                    onNavigateToScreen(MilaScreen.DOWNLOADS)
                 }
             }
             item(key = "tool-customizations") {
                 ToolIconAction("Customizations", Icons.Default.Tune) {
-                    controller.sheet = MilaSheet.NONE
-                    controller.navigateToScreen(MilaScreen.CUSTOMIZATIONS)
+                    onNavigateToScreen(MilaScreen.CUSTOMIZATIONS)
                 }
             }
             item(key = "tool-settings") {
                 ToolIconAction("Settings", Icons.Default.Settings) {
-                    controller.sheet = MilaSheet.NONE
-                    controller.navigateToScreen(MilaScreen.SETTINGS)
+                    onNavigateToScreen(MilaScreen.SETTINGS)
                 }
             }
         }
@@ -1766,7 +1830,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                     onClick = { deleteConfirmation = activeProfile }
                 ) { Icon(Icons.Default.Delete, "Delete profile") }
             }
-            IconButton(onClick = controller::openBrowserMenu) {
+            IconButton(onClick = controller::openProfileTools) {
                 Icon(Icons.Default.MoreVert, "More tools")
             }
         }
@@ -1873,10 +1937,14 @@ private fun ProfilesSheet(controller: BrowserController) {
 }
 
 @Composable
-private fun SharedSheetContent(controller: BrowserController) {
+private fun SharedSheetContent(
+    controller: BrowserController,
+    onNavigateToScreen: (MilaScreen) -> Unit
+) {
     when (controller.sheet) {
         MilaSheet.PROFILES -> ProfilesSheet(controller)
-        MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU -> BrowserMenuSheet(controller)
+        MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU ->
+            BrowserMenuSheet(controller, onNavigateToScreen)
         MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
         MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
         MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)

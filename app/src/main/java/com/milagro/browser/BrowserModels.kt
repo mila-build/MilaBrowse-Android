@@ -1,5 +1,7 @@
 package com.milagro.browser
 
+import kotlin.math.roundToInt
+
 data class BrowserProfile(
     val id: String,
     val name: String,
@@ -116,6 +118,24 @@ internal fun normalizeStoredScriptProfile(profileId: String, privateMode: Boolea
     if (!privateMode && profileId == "global") defaultProfileId else profileId
 
 
+/**
+ * Return a thumbnail canvas that preserves the source WebView viewport aspect ratio.
+ * Capturing the full viewport avoids a fixed-height bitmap clipping different devices.
+ */
+internal fun tabPreviewBitmapDimensions(
+    viewWidth: Int,
+    viewHeight: Int,
+    targetWidth: Int = 360
+): Pair<Int, Int> {
+    val width = targetWidth.coerceAtLeast(1)
+    val sourceWidth = viewWidth.coerceAtLeast(1)
+    val sourceHeight = viewHeight.coerceAtLeast(1)
+    val height = (width.toDouble() * sourceHeight / sourceWidth)
+        .roundToInt()
+        .coerceAtLeast(1)
+    return width to height
+}
+
 /** Keep blank start pages and unopened background tabs lightweight until selected. */
 internal fun shouldMaterializeWebViewForTab(
     isSelected: Boolean,
@@ -210,6 +230,16 @@ enum class MilaScreen {
 
 enum class MilaSheet {
     NONE, PROFILES, PROFILE_TOOLS, BROWSER_MENU, SITE_INFO, SITE_PERMISSION, PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB
+}
+
+/**
+ * Profiles owns its nested Tools panel, so exiting that panel returns to Profiles.
+ * The toolbar's three-dot menu is independent and closes straight to the browser.
+ */
+internal fun toolsExitDestination(sheet: MilaSheet): MilaSheet = when (sheet) {
+    MilaSheet.PROFILE_TOOLS -> MilaSheet.PROFILES
+    MilaSheet.BROWSER_MENU -> MilaSheet.NONE
+    else -> MilaSheet.NONE
 }
 
 internal fun shouldAllowPopupWindows(popupsEnabled: Boolean): Boolean = popupsEnabled
