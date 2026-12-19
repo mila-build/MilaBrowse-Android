@@ -780,10 +780,8 @@ private fun AddressToolbar(
             val existing = controller.tabsForCurrentProfile().firstOrNull { it.url == suggestion.url }
             if (existing != null) controller.selectTab(existing.id) else controller.navigate(suggestion.url)
         }
-        onEditingAddressChange(false)
+        exitAddressEditing()
         addressQuery = ""
-        addressInput.clearFocus()
-        focusManager.clearFocus()
     }
     val beginAddressEditing = {
         if (!editingAddress) {
@@ -792,21 +790,21 @@ private fun AddressToolbar(
             onEditingAddressChange(true)
         }
     }
-    val submitAddress = {
-        val input = addressInput.text.toString()
-        if (input.isNotBlank()) controller.navigate(input)
+    val exitAddressEditing = {
         onEditingAddressChange(false)
-        addressQuery = ""
         searchEngineMenuExpanded = false
         addressInput.clearFocus()
         focusManager.clearFocus()
     }
-    BackHandler(enabled = editingAddress) {
-        onEditingAddressChange(false)
+    val submitAddress = {
+        val input = addressInput.text.toString()
+        if (input.isNotBlank()) controller.navigate(input)
+        exitAddressEditing()
         addressQuery = ""
-        searchEngineMenuExpanded = false
-        addressInput.clearFocus()
-        focusManager.clearFocus()
+    }
+    BackHandler(enabled = editingAddress) {
+        exitAddressEditing()
+        addressQuery = ""
     }
 
     val compactToolbar = controller.activeToolbarDensity == "Compact"
@@ -847,13 +845,13 @@ private fun AddressToolbar(
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     if (showNavigationActions && controller.activeToolbarShowBack) {
-                        IconButton(onClick = controller::goBack, enabled = tab.canGoBack, modifier = Modifier.size(38.dp)) {
+                        IconButton(onClick = { exitAddressEditing(); controller.goBack() }, enabled = tab.canGoBack, modifier = Modifier.size(38.dp)) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
                         }
                     }
                     if (showNavigationActions) {
-                        IconButton(onClick = controller::goHome, modifier = Modifier.size(34.dp)) {
+                        IconButton(onClick = { exitAddressEditing(); controller.goHome() }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Outlined.Home, contentDescription = "Home",
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
                         }
@@ -939,10 +937,8 @@ private fun AddressToolbar(
                                                 if (editingAddress && !view.hasSelection() &&
                                                     distance >= 34f * context.resources.displayMetrics.density
                                                 ) {
-                                                    onEditingAddressChange(false)
-                                                    searchEngineMenuExpanded = false
+                                                    exitAddressEditing()
                                                     view.clearFocus()
-                                                    focusManager.clearFocus()
                                                 }
                                             }
                                         }
@@ -999,9 +995,8 @@ private fun AddressToolbar(
                         tab.url != "about:blank" && !editingAddress
                     ) {
                         IconButton(
-                            onClick = controller::reload,
-                            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(11.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                            onClick = { exitAddressEditing(); controller.reload() },
+                            modifier = Modifier.size(34.dp)
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = "Reload",
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
@@ -1011,7 +1006,7 @@ private fun AddressToolbar(
                     if (showNavigationActions) Surface(
                         modifier = Modifier.width(40.dp).height(36.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { controller.openProfiles() }
+                            .clickable { exitAddressEditing(); controller.openProfiles() }
                             .semantics { contentDescription = "Tabs" },
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
                         shape = RoundedCornerShape(12.dp)
@@ -1023,7 +1018,7 @@ private fun AddressToolbar(
                         }
                     }
                     if (showNavigationActions) {
-                        IconButton(onClick = controller::openBrowserMenu, modifier = Modifier.size(34.dp)) {
+                        IconButton(onClick = { exitAddressEditing(); controller.openBrowserMenu() }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Default.MoreVert, contentDescription = "More tools",
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                         }
