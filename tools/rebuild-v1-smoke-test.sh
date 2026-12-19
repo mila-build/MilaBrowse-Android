@@ -3066,14 +3066,19 @@ fi
 source_state_before="$(python3 - "$OUT/external-link-source-scrolled.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-matches = {
-    node.attrib.get("text", "")
-    for node in root.iter("node")
-    if node.attrib.get("text", "").startswith("EXTERNAL_SOURCE_DOC_")
-}
-if len(matches) != 1 or "SOURCE_SCROLL_" not in next(iter(matches), ""):
-    raise SystemExit(f"The source page did not expose one unique scroll-aware document identity: {sorted(matches)}")
-value = next(iter(matches))
+# Some WebView accessibility providers expose the same document marker twice:
+# once as DOM text and once in the native page title with an extra suffix.
+# Compare the stable document token + scroll state, not provider-specific suffixes.
+identities = set()
+for node in root.iter("node"):
+    text = node.attrib.get("text", "")
+    if text.startswith("EXTERNAL_SOURCE_DOC_"):
+        match = re.search(r"(EXTERNAL_SOURCE_DOC_\d+ SOURCE_SCROLL_\d+)", text)
+        if match:
+            identities.add(match.group(1))
+if len(identities) != 1:
+    raise SystemExit(f"The source page did not expose one unique scroll-aware document identity: {sorted(identities)}")
+value = next(iter(identities))
 scroll_match = re.search(r"SOURCE_SCROLL_(\d+)", value)
 if not scroll_match:
     raise SystemExit(f"The source page did not expose a numeric scroll position: {value!r}")
@@ -3110,16 +3115,18 @@ wait_for_ui_text "EXTERNAL_LINK_SOURCE_MARKER" "external-link-opener-restored-ma
 assert_browser_activity "After Back from an external child tab"
 dump_ui "/data/local/tmp/mila-external-link-source-restored.xml" "$OUT/external-link-source-restored.xml"
 source_state_after="$(python3 - "$OUT/external-link-source-restored.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
+import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-matches = {
-    node.attrib.get("text", "")
-    for node in root.iter("node")
-    if node.attrib.get("text", "").startswith("EXTERNAL_SOURCE_DOC_")
-}
-if len(matches) != 1:
-    raise SystemExit(f"Back did not restore one unique source document identity: {sorted(matches)}")
-print(next(iter(matches)))
+identities = set()
+for node in root.iter("node"):
+    text = node.attrib.get("text", "")
+    if text.startswith("EXTERNAL_SOURCE_DOC_"):
+        match = re.search(r"(EXTERNAL_SOURCE_DOC_\d+ SOURCE_SCROLL_\d+)", text)
+        if match:
+            identities.add(match.group(1))
+if len(identities) != 1:
+    raise SystemExit(f"Back did not restore one unique source document identity: {sorted(identities)}")
+print(next(iter(identities)))
 PY
 )"
 if [[ "$source_state_after" != "$source_state_before" ]]; then
