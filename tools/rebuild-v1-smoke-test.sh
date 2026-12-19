@@ -1931,18 +1931,18 @@ for control in "Toolbar placement" "Address label" "Toolbar size" "Back button" 
     exit 1
   }
 done
-grep -Fq 'text="Top"' "$OUT/settings-customizations.xml" || {
-  echo "Customizations does not expose Top toolbar placement."
-  exit 1
-}
-grep -Fq 'text="Bottom"' "$OUT/settings-customizations.xml" || {
-  echo "Customizations does not expose Bottom toolbar placement."
-  exit 1
-}
-grep -Fq 'text="Split"' "$OUT/settings-customizations.xml" || {
-  echo "Customizations does not expose Split toolbar placement."
-  exit 1
-}
+# The placement choices are intentionally collapsed behind one compact selector.
+tap_node "$OUT/settings-customizations.xml" desc "Toolbar placement options"
+wait_for_ui_text "Split" "settings-toolbar-placement-options"
+dump_ui "/data/local/tmp/mila-settings-toolbar-placement-options.xml" "$OUT/settings-toolbar-placement-options.xml"
+for option in "Toolbar placement option Top" "Toolbar placement option Bottom" "Toolbar placement option Split"; do
+  grep -Fq "content-desc=\"$option\"" "$OUT/settings-toolbar-placement-options.xml" || {
+    echo "Toolbar placement selector is missing $option."
+    exit 1
+  }
+done
+tap_node "$OUT/settings-toolbar-placement-options.xml" desc "Toolbar placement option Top"
+wait_for_ui_text "Toolbar placement" "settings-customizations-placement-restored"
 press_system_back
 press_system_back
 
