@@ -2942,7 +2942,14 @@ echo "Verify Recently Closed restores WebView back/forward history"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/recently-closed-history.html' >/dev/null
 wait_for_saved_url "recently-closed-history.html" "recent-closed-base-page"
 wait_for_ui_text "RECENT_CLOSED_BASE_MARKER" "recent-closed-base-marker"
-dump_ui "/data/local/tmp/mila-recent-closed-base.xml" "$OUT/recent-closed-base.xml"
+# Android 12 / WebView 91 may flatten the DOM accessibility subtree on a
+# second immediate UiAutomator dump. Reuse the first verified hierarchy from
+# the successful marker wait; it contains the actual follow-up link bounds.
+cp "$OUT/wait-recent-closed-base-marker.xml" "$OUT/recent-closed-base.xml"
+grep -Fq 'text="Open follow-up page"' "$OUT/recent-closed-base.xml" || {
+  echo "The Recently Closed fixture marker appeared without its follow-up link in the verified accessibility tree."
+  exit 1
+}
 long_press_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
 wait_for_ui_text "Open item" "context-popup"
 dump_ui "/data/local/tmp/mila-context-popup.xml" "$OUT/context-popup.xml"
