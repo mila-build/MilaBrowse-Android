@@ -1365,8 +1365,9 @@ class BrowserController(
     }
 
     /**
-     * Explicit new-tab action (Translate or context menu). Ordinary in-page links
-     * remain in the current WebView and never use this path.
+     * Creates a profile-scoped foreground/background child tab for explicit
+     * new-tab actions, Translate, context menus and tapped cross-origin links.
+     * Same-origin page navigation remains in its current WebView.
      */
     private fun createRelatedTab(openerTabId: String, url: String, background: Boolean): String? {
         val opener = tabs.firstOrNull { it.id == openerTabId } ?: return null
