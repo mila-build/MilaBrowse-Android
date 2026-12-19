@@ -503,6 +503,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     }
 }
 
+private fun Modifier.milaAnimateContentSize(enabled: Boolean): Modifier =
+    if (enabled) animateContentSize(animationSpec = tween(durationMillis = 180)) else this
+
 @Composable
 private fun BrowserScreen(controller: BrowserController) {
     val tab = controller.activeTab
@@ -829,7 +832,7 @@ private fun AddressToolbar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-            modifier = Modifier.weight(1f).animateContentSize()
+            modifier = Modifier.weight(1f).milaAnimateContentSize(!controller.reducedMotionEnabled)
                 .semantics { contentDescription = "Browser toolbar" },
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
@@ -1046,7 +1049,7 @@ private fun AddressToolbar(
                     }
                 ) {
                     Column(
-                        Modifier.fillMaxWidth().heightIn(max = 220.dp).animateContentSize()
+                        Modifier.fillMaxWidth().heightIn(max = 220.dp).milaAnimateContentSize(!controller.reducedMotionEnabled)
                             .verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp)
                     ) {
                         suggestions.forEach { suggestion ->
@@ -1109,7 +1112,7 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
     )
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
-            .animateContentSize()
+            .milaAnimateContentSize(!controller.reducedMotionEnabled)
             .semantics { contentDescription = "Floating browser actions toolbar" },
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
@@ -1305,7 +1308,8 @@ private fun TabPreviewCard(
     isSelected: Boolean = false,
     onToggleSelection: () -> Unit = {},
     onTogglePin: () -> Unit = {},
-    dragModifier: Modifier = Modifier
+    dragModifier: Modifier = Modifier,
+    animate: Boolean = true
 ) {
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, tab.thumbnailPath, showPreview) {
         value = if (showPreview && !tab.thumbnailPath.isNullOrBlank()) {
@@ -1314,7 +1318,8 @@ private fun TabPreviewCard(
             }
         } else null
     }
-    val imageHeight = when (previewSize) { "Spacious" -> 150.dp; "Comfortable" -> 126.dp; else -> 104.dp }
+    val cardHeight = tabGridCardHeightDp(previewSize).dp
+    val imageHeight = tabGridPreviewHeightDp(previewSize).dp
     val contentPadding = if (previewSize == "Compact") 9.dp else 13.dp
     // Keep every card inside the same compact preview slot. The stored image
     // still captures the full viewport; the grid crops it to a predictable card
@@ -1322,7 +1327,7 @@ private fun TabPreviewCard(
     val previewContainerModifier = Modifier.fillMaxWidth().height(imageHeight)
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().animateContentSize().then(dragModifier).then(
+        modifier = Modifier.fillMaxWidth().height(cardHeight).milaAnimateContentSize(animate).then(dragModifier).then(
             if (isCurrent || isSelected) Modifier.border(
                 2.dp,
                 if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
@@ -1413,7 +1418,7 @@ private fun TabPreviewCard(
                         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp))
                 }
                 Row(
-                    Modifier.fillMaxWidth().padding(start = contentPadding, end = contentPadding, top = 8.dp, bottom = 6.dp),
+                    Modifier.fillMaxWidth().height(44.dp).padding(horizontal = contentPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -1488,11 +1493,10 @@ private fun TabPreviewCard(
 }
 
 @Composable
-private fun AddTabCard(previewSize: String, onClick: () -> Unit) {
-    val cardHeight = when (previewSize) { "Spacious" -> 208.dp; "Comfortable" -> 184.dp; else -> 162.dp }
+private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolean = true) {
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(cardHeight).animateContentSize(),
+        modifier = Modifier.fillMaxWidth().height(tabGridCardHeightDp(previewSize).dp).milaAnimateContentSize(animate),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
@@ -1625,7 +1629,7 @@ private fun SettingsCategoryRow(
 ) {
     var showHelp by rememberSaveable(title) { mutableStateOf(false) }
     Surface(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).animateContentSize().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).clickable(onClick = onClick),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         shape = RoundedCornerShape(15.dp)
     ) {
@@ -3507,6 +3511,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                     tab = tab,
                     showPreview = !recentlyClosedItem && controller.showTabPreviews,
                     previewSize = controller.tabPreviewSize,
+                    animate = !controller.reducedMotionEnabled,
                     onClick = {
                         if (recentlyClosedItem) {
                             controller.reopenRecentlyClosedTab(tab.id)
@@ -3539,7 +3544,7 @@ private fun ProfilesSheet(controller: BrowserController) {
             }
             if (!showRecentlyClosed && tabSearchQuery.isBlank() && selectedGroup == "All") {
                 item(key = "new-tab") {
-                    AddTabCard(previewSize = controller.tabPreviewSize, onClick = {
+                    AddTabCard(previewSize = controller.tabPreviewSize, animate = !controller.reducedMotionEnabled, onClick = {
                         controller.sheet = MilaSheet.NONE
                         controller.createTab(profileId = controller.activeProfileId)
                     })

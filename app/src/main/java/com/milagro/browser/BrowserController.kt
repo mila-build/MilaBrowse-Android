@@ -176,8 +176,8 @@ class BrowserController(
     var toolbarGradientIndex by mutableStateOf(0)
     var toolbarShowBack by mutableStateOf(true)
     var toolbarShowPageIcon by mutableStateOf(true)
-    var toolbarShowReload by mutableStateOf(true)
-    var toolbarShowHome by mutableStateOf(true)
+    var toolbarShowReload by mutableStateOf(false)
+    var toolbarShowHome by mutableStateOf(false)
     var toolbarShowTabs by mutableStateOf(true)
     var websiteJavaScriptEnabled by mutableStateOf(true)
     var safeBrowsingEnabled by mutableStateOf(true)
@@ -4236,9 +4236,9 @@ class BrowserController(
         toolbarGradientIndex = prefs.getInt("toolbarGradientIndex", 0).coerceIn(0, milaGradients.lastIndex)
         toolbarShowBack = prefs.getBoolean("toolbarShowBack", true)
         toolbarShowPageIcon = prefs.getBoolean("toolbarShowPageIcon", true)
-        toolbarShowHome = prefs.getBoolean("toolbarShowHome", true)
+        toolbarShowHome = prefs.getBoolean("toolbarShowHome", false)
         toolbarShowTabs = prefs.getBoolean("toolbarShowTabs", true)
-        toolbarShowReload = prefs.getBoolean("toolbarShowReload", true)
+        toolbarShowReload = prefs.getBoolean("toolbarShowReload", false)
         websiteJavaScriptEnabled = prefs.getBoolean("websiteJavaScriptEnabled", true)
         safeBrowsingEnabled = prefs.getBoolean("safeBrowsingEnabled", true)
         thirdPartyCookiesEnabled = prefs.getBoolean("thirdPartyCookiesEnabled", true)
@@ -4560,7 +4560,7 @@ class BrowserController(
         toolbarShowBack = true
         toolbarShowPageIcon = true
         toolbarShowReload = false
-        toolbarShowHome = true
+        toolbarShowHome = false
         toolbarShowTabs = true
         persistSetting("toolbarPosition", toolbarPosition)
         persistSetting("addressDisplayMode", addressDisplayMode)
@@ -4573,7 +4573,7 @@ class BrowserController(
                 toolbarShowBack = true,
                 toolbarShowPageIcon = true,
                 toolbarShowReload = false,
-                toolbarShowHome = true,
+                toolbarShowHome = false,
                 toolbarShowTabs = true
             )
         }

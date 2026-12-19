@@ -170,6 +170,21 @@ internal fun tabPreviewBitmapDimensions(
     return width to height
 }
 
+/**
+ * Shared fixed dp dimensions keep every tab preview and the New Tab tile aligned.
+ * The footer slot is reserved once so content and loading state cannot resize cards.
+ */
+private const val TAB_GRID_FOOTER_HEIGHT_DP = 44
+
+internal fun tabGridCardHeightDp(previewSize: String): Int = when (previewSize) {
+    "Spacious" -> 208
+    "Comfortable" -> 184
+    else -> 162
+}
+
+internal fun tabGridPreviewHeightDp(previewSize: String): Int =
+    (tabGridCardHeightDp(previewSize) - TAB_GRID_FOOTER_HEIGHT_DP).coerceAtLeast(1)
+
 /** Keep blank start pages and unopened background tabs lightweight until selected. */
 internal fun shouldMaterializeWebViewForTab(
     isSelected: Boolean,
