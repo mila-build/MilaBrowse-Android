@@ -850,7 +850,7 @@ private fun AddressToolbar(
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
                         }
                     }
-                    if (showNavigationActions) {
+                    if (showNavigationActions && controller.activeToolbarShowHome) {
                         IconButton(onClick = { exitAddressEditing(); controller.goHome() }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Outlined.Home, contentDescription = "Home",
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
@@ -1003,7 +1003,7 @@ private fun AddressToolbar(
                         }
                     }
 
-                    if (showNavigationActions) Surface(
+                    if (showNavigationActions && controller.activeToolbarShowTabs) Surface(
                         modifier = Modifier.width(40.dp).height(36.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { exitAddressEditing(); controller.openProfiles() }
@@ -1114,7 +1114,10 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { onLeaveAddressEdit(); controller.goHome() }, modifier = Modifier.size(36.dp)) {
+            if (controller.activeToolbarShowHome) IconButton(
+                onClick = { onLeaveAddressEdit(); controller.goHome() },
+                modifier = Modifier.size(36.dp)
+            ) {
                 Icon(Icons.Outlined.Home, contentDescription = "Home", modifier = Modifier.size(19.dp))
             }
             if (controller.activeToolbarShowBack) {
@@ -1133,17 +1136,19 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
                         modifier = Modifier.size(18.dp))
                 }
             }
-            Surface(
-                modifier = Modifier.width(42.dp).height(36.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onLeaveAddressEdit(); controller.openProfiles() }
-                    .semantics { contentDescription = "Tabs" },
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.76f),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(controller.tabsForCurrentProfile().size.toString(),
-                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (controller.activeToolbarShowTabs) {
+                Surface(
+                    modifier = Modifier.width(42.dp).height(36.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onLeaveAddressEdit(); controller.openProfiles() }
+                        .semantics { contentDescription = "Tabs" },
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.76f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(controller.tabsForCurrentProfile().size.toString(),
+                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
             IconButton(onClick = { onLeaveAddressEdit(); controller.openBrowserMenu() }, modifier = Modifier.size(36.dp)) {
@@ -1760,6 +1765,20 @@ private fun SettingsScreen(controller: BrowserController) {
                         controller.activeToolbarShowBack,
                         onChange = controller::updateToolbarShowBack,
                         helpText = "Show or hide Back in the toolbar."
+                    )
+                    SettingSwitch(
+                        "Home button",
+                        null,
+                        controller.activeToolbarShowHome,
+                        onChange = controller::updateToolbarShowHome,
+                        helpText = "Show or hide Home in the floating toolbar."
+                    )
+                    SettingSwitch(
+                        "Tabs button",
+                        null,
+                        controller.activeToolbarShowTabs,
+                        onChange = controller::updateToolbarShowTabs,
+                        helpText = "Show or hide the tab counter/open-tabs control. Tabs remain available from the browser tools entry."
                     )
                     SettingSwitch(
                         "Reload button",
