@@ -188,6 +188,13 @@ internal fun addressBarDisplayText(url: String, title: String, mode: String): St
 internal const val TAB_PREVIEW_IMAGE_HEIGHT_DP = 104
 internal const val TAB_PREVIEW_IMAGE_ASPECT_RATIO = 1.55f
 
+/** One shared preview size is applied to every tab, regardless of profile. */
+internal fun tabPreviewImageHeightDp(size: String): Int = when (size) {
+    "Comfortable" -> 120
+    "Spacious" -> 136
+    else -> TAB_PREVIEW_IMAGE_HEIGHT_DP
+}
+
 data class BrowserTab(
     val id: String,
     val profileId: String,
