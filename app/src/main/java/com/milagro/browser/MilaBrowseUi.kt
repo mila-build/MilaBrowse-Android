@@ -831,9 +831,9 @@ private fun AddressToolbar(
         Surface(
             modifier = Modifier.weight(1f).animateContentSize()
                 .semantics { contentDescription = "Browser toolbar" },
-            shape = RoundedCornerShape(if (splitFloating) 26.dp else 28.dp),
+            shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-            shadowElevation = if (splitFloating) 6.dp else 2.dp,
+            shadowElevation = if (splitFloating) 4.dp else 1.dp,
             border = androidx.compose.foundation.BorderStroke(1.dp, toolbarBorderBrush)
         ) {
             Column(
@@ -866,14 +866,14 @@ private fun AddressToolbar(
 
                     Surface(
                         modifier = Modifier.weight(1f).height(40.dp)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(15.dp))
                             .clickable(enabled = !editingAddress) {
                                 beginAddressEditing()
                                 addressInput.requestFocus()
                             }
                             .semantics { contentDescription = "Address bar" },
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f),
-                        shape = RoundedCornerShape(20.dp)
+                        shape = RoundedCornerShape(15.dp)
                     ) {
                         Row(Modifier.fillMaxWidth().padding(start = 5.dp, end = 5.dp),
                             verticalAlignment = Alignment.CenterVertically) {
@@ -1111,7 +1111,7 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
             .animateContentSize()
             .semantics { contentDescription = "Floating browser actions toolbar" },
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
         shadowElevation = 5.dp,
         border = androidx.compose.foundation.BorderStroke(1.dp, borderBrush)
@@ -1489,7 +1489,7 @@ private fun TabPreviewCard(
 
 @Composable
 private fun AddTabCard(previewSize: String, onClick: () -> Unit) {
-    val cardHeight = when (previewSize) { "Spacious" -> 204.dp; "Comfortable" -> 180.dp; else -> 154.dp }
+    val cardHeight = when (previewSize) { "Spacious" -> 208.dp; "Comfortable" -> 184.dp; else -> 162.dp }
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().height(cardHeight).animateContentSize(),
