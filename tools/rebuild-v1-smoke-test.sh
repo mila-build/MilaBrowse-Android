@@ -2246,9 +2246,36 @@ fi
 echo "Verify Downloads are isolated by the originating browser profile"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/download-target.html' >/dev/null
 wait_for_saved_url "download-target.html" "download-fixture-page"
-wait_for_ui_text "DOWNLOAD_FIXTURE" "download-fixture-page"
-dump_ui /sdcard/mila-download-target.xml "$OUT/download-target.xml"
-tap_node "$OUT/download-target.xml" text "DOWNLOAD_FIXTURE"
+wait_for_ui_text "DOWNLOAD_FIXTURE_READY" "download-fixture-page"
+# The readiness marker and button share a prefix. Wait for the actual enabled
+# clickable WebView node before tapping; an early accessibility snapshot may
+# contain only the static readiness marker while the button subtree is pending.
+download_button_ready=false
+for attempt in $(seq 1 20); do
+  dump_ui /sdcard/mila-download-target.xml "$OUT/download-target.xml"
+  if python3 - "$OUT/download-target.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+ready = any(
+    node.attrib.get("content-desc") == "DOWNLOAD_FIXTURE"
+    and node.attrib.get("clickable") == "true"
+    and node.attrib.get("enabled") == "true"
+    for node in root.iter("node")
+)
+raise SystemExit(0 if ready else 1)
+PY
+  then
+    download_button_ready=true
+    break
+  fi
+  sleep 0.5
+done
+if [[ "$download_button_ready" != true ]]; then
+  echo "The download fixture's clickable button did not appear in the WebView accessibility tree."
+  cat "$OUT/download-target.xml"
+  exit 1
+fi
+tap_clickable_ancestor "$OUT/download-target.xml" desc "DOWNLOAD_FIXTURE"
 wait_for_ui_text "mila-download-test.txt" "download-created"
 dump_ui /sdcard/mila-downloads-personal.xml "$OUT/downloads-personal.xml"
 grep -q 'mila-download-test.txt' "$OUT/downloads-personal.xml" || {
