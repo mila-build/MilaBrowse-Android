@@ -16,6 +16,8 @@ data class BrowserProfile(
     val toolbarShowBack: Boolean? = null,
     val toolbarShowPageIcon: Boolean? = null,
     val toolbarShowReload: Boolean? = null,
+    val toolbarShowHome: Boolean? = null,
+    val toolbarShowTabs: Boolean? = null,
     val iconKey: String = "person",
     val desktopSite: Boolean = false
 )
@@ -25,13 +27,17 @@ internal fun BrowserProfile.withToolbarPreferences(
     gradientIndex: Int? = null,
     showBack: Boolean? = null,
     showPageIcon: Boolean? = null,
-    showReload: Boolean? = null
+    showReload: Boolean? = null,
+    showHome: Boolean? = null,
+    showTabs: Boolean? = null
 ): BrowserProfile = copy(
     toolbarGradientIndex = gradientIndex?.coerceIn(0, milaGradients.lastIndex)
         ?: toolbarGradientIndex,
     toolbarShowBack = showBack ?: toolbarShowBack,
     toolbarShowPageIcon = showPageIcon ?: toolbarShowPageIcon,
-    toolbarShowReload = showReload ?: toolbarShowReload
+    toolbarShowReload = showReload ?: toolbarShowReload,
+    toolbarShowHome = showHome ?: toolbarShowHome,
+    toolbarShowTabs = showTabs ?: toolbarShowTabs
 )
 
 /**
