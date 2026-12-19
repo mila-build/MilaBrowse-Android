@@ -1798,7 +1798,7 @@ private fun SettingsScreen(controller: BrowserController) {
                         null,
                         !controller.reducedMotionEnabled,
                         onChange = { controller.updateReducedMotion(!it) },
-                        helpText = "Use brief Material-style screen and transition motion. Turn off to reduce motion and visual work."
+                        helpText = "Use short app fades/slides. Turning this off also asks WebView to shorten CSS transitions and animations where supported; script-driven motion may continue."
                     )
                     SettingAction(
                         "Restore customization defaults",
@@ -1873,13 +1873,6 @@ private fun SettingsScreen(controller: BrowserController) {
                         controller.contentBlockerEnabled,
                         onChange = controller::updateContentBlocker,
                         helpText = "Blocks a small built-in list of common analytics and advertising request hosts. Some sites may lose embedded analytics or ad-supported content."
-                    )
-                    SettingSwitch(
-                        "Reduce animations",
-                        null,
-                        controller.reducedMotionEnabled,
-                        onChange = controller::updateReducedMotion,
-                        helpText = "Applies a local CSS rule to shorten CSS animation and transition durations. Script-driven animation may continue."
                     )
                     SettingSwitch(
                         "Reduce blur",
