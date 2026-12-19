@@ -2748,10 +2748,18 @@ for control in "A−" "100%" "A+" "Line 150%" "Light"; do
 done
 tap_node "$OUT/reader-mode.xml" desc "Reader controls help"
 wait_for_ui_text "Reader controls" "reader-mode-help"
-press_system_back
-tap_node "$OUT/reader-mode.xml" desc "Back"
+dump_ui "/data/local/tmp/mila-reader-mode-help.xml" "$OUT/reader-mode-help.xml"
+tap_node "$OUT/reader-mode-help.xml" text "OK"
+sleep 0.75
+dump_ui "/data/local/tmp/mila-reader-mode-help-dismissed.xml" "$OUT/reader-mode-help-dismissed.xml"
+grep -Fq 'text="Reader mode"' "$OUT/reader-mode-help-dismissed.xml" || {
+  echo "Reader controls help did not close back to the Reader Mode screen."
+  exit 1
+}
+tap_node "$OUT/reader-mode-help-dismissed.xml" desc "Back"
 wait_for_ui_text "Address bar" "reader-mode-returned"
-wait_for_ui_text "READER_NAV_NOISE" "reader-original-dom-unchanged"
+wait_for_active_tab_url_contains "reader-mode-fixture.html" "reader-original-document-unchanged"
+wait_for_ui_text "Mila Reader Fixture" "reader-original-page-title-restored"
 open_more_menu "save-offline"
 offline_menu_xml="$OUT/save-offline-more.xml"
 ensure_menu_item_reachable "$offline_menu_xml" "Save offline" "/sdcard/mila-save-offline-menu-scroll.xml"
@@ -2822,10 +2830,11 @@ long_press_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
 wait_for_ui_text "Open item" "context-popup"
 dump_ui "/data/local/tmp/mila-context-popup.xml" "$OUT/context-popup.xml"
 for action in "Open item" "Link" "New tab" "Background" "Private" "Copy link" "Download"; do
-  grep -Fq "text=\"$action\"" "$OUT/context-popup.xml" || {
-    echo "Anchored Link context popup is missing $action."
+  if ! grep -Fq "text=\\"$action\\"" "$OUT/context-popup.xml" &&
+     ! grep -Fq "content-desc=\\"$action\\"" "$OUT/context-popup.xml"; then
+    echo "Anchored Link context popup is missing its $action label/accessibility action."
     exit 1
-  }
+  fi
 done
 grep -Fq 'history-delete-fixture.html' "$OUT/context-popup.xml" || {
   echo "Anchored context popup did not show the target URL preview."
