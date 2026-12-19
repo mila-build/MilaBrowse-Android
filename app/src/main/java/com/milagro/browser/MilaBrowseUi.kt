@@ -1804,13 +1804,6 @@ private fun SettingsScreen(controller: BrowserController) {
                         onChange = controller::updateContentBlocker,
                         helpText = "Blocks a small built-in list of common analytics and advertising request hosts. Some sites may lose embedded analytics or ad-supported content."
                     )
-                    SettingSwitch(
-                        "Reduce blur",
-                        null,
-                        controller.reduceBlurEnabled,
-                        onChange = controller::updateReduceBlur,
-                        helpText = "Removes CSS backdrop blur on pages to reduce some visual effects."
-                    )
                 }
                 "About" -> {
                     SectionTitle("Application")
@@ -1873,7 +1866,9 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
         null -> "All visual customization lives here: app theme, floating toolbar layout, tab-card sizing, previews, motion and palette."
         "App appearance" -> "Choose light or dark browser surfaces. Dynamic palette uses Android system colors where available; it does not change website content."
         "Floating toolbar" -> "Choose Top, Bottom or Split placement; title, domain or subdomain labels; compact sizing; visible actions and gradient. Editing always exposes the full address. Hide optional actions to keep the pill quiet."
-        "Tabs & browsing" -> "Tab cards use one shared dp size across profiles. Previews show the last captured viewport. Pull-to-refresh only triggers at the top of a page and does not consume normal scrolling. Reduced motion shortens app transitions and asks supported pages to reduce CSS motion."
+        "Tabs & browsing" -> "Tab cards use one shared dp size across profiles. Previews show the last captured viewport. Pull-to-refresh only triggers at the top of a page and does not consume normal scrolling."
+        "Motion & surfaces" -> "Choose app transition motion and reduce CSS backdrop blur on pages. Normal browser scrolling and navigation remain unchanged."
+        "Reading appearance" -> "Set persistent Reader Mode defaults for text size, line spacing and page theme."
         "Mila palette & accent" -> "Choose the app palette and the strength of the active profile accent. The selected palette is applied immediately."
         else -> ""
     }
@@ -1902,6 +1897,16 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                         "Shared tab size, previews, refresh and motion",
                         Icons.Default.Tab
                     ) { category = "Tabs & browsing" }
+                    SettingsCategoryRow(
+                        "Motion & surfaces",
+                        "App transitions and reduced page blur",
+                        Icons.Default.Tune
+                    ) { category = "Motion & surfaces" }
+                    SettingsCategoryRow(
+                        "Reading appearance",
+                        "Reader text, line spacing and page theme",
+                        Icons.Default.Article
+                    ) { category = "Reading appearance" }
                     SettingsCategoryRow(
                         "Mila palette & accent",
                         "${milaPalettes[controller.activePaletteIndex].name} · ${controller.accentStrength} accent",
@@ -1992,14 +1997,42 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                     SectionTitle("Page gestures")
                     SettingSwitch("Swipe to refresh", null, controller.swipeToRefreshEnabled,
                         onChange = controller::updateSwipeToRefreshEnabled)
-                    SettingSwitch("App animations", null, !controller.reducedMotionEnabled,
-                        onChange = { controller.updateReducedMotion(!it) })
                     SettingAction(
                         "Restore appearance & browser layout defaults",
                         null,
                         Icons.Default.Refresh,
                         onClick = controller::restoreToolbarDefaults
                     )
+                }
+                "Motion & surfaces" -> {
+                    SectionTitle("Motion")
+                    SettingSwitch(
+                        "App animations", null, !controller.reducedMotionEnabled,
+                        onChange = { controller.updateReducedMotion(!it) }
+                    )
+                    SectionTitle("Page surfaces")
+                    SettingSwitch(
+                        "Reduce page blur", null, controller.reduceBlurEnabled,
+                        onChange = controller::updateReduceBlur
+                    )
+                }
+                "Reading appearance" -> {
+                    SectionTitle("Reader defaults")
+                    SettingChoice(
+                        "Reader text size",
+                        "${controller.readerTextScale}%",
+                        listOf("80%", "90%", "100%", "110%", "125%", "150%", "180%")
+                    ) { controller.updateReaderTextScale(it.removeSuffix("%").toIntOrNull() ?: 100) }
+                    SettingChoice(
+                        "Reader line spacing",
+                        "${controller.readerLineSpacing}%",
+                        listOf("130%", "150%", "175%", "200%")
+                    ) { controller.updateReaderLineSpacing(it.removeSuffix("%").toIntOrNull() ?: 150) }
+                    SettingChoice(
+                        "Reader theme",
+                        controller.readerTheme,
+                        listOf("Light", "Dark")
+                    ) { controller.updateReaderTheme(it) }
                 }
                 "Mila palette & accent" -> {
                     SectionTitle("Mila palette")
@@ -2682,9 +2715,9 @@ private fun ReadingListScreen(controller: BrowserController) {
 @Composable
 private fun ReaderModeScreen(controller: BrowserController) {
     val article = controller.readerDocument
-    var fontScale by rememberSaveable(article?.url) { mutableIntStateOf(100) }
-    var lineSpacing by rememberSaveable(article?.url) { mutableIntStateOf(150) }
-    var readerTheme by rememberSaveable(article?.url) { mutableStateOf("Light") }
+    val fontScale = controller.readerTextScale
+    val lineSpacing = controller.readerLineSpacing
+    val readerTheme = controller.readerTheme
     var showHelp by rememberSaveable(article?.url) { mutableStateOf(false) }
     val dark = readerTheme == "Dark"
     val pageBackground = if (dark) Color(0xFF151719) else Color(0xFFF8F6F0)
@@ -2702,18 +2735,20 @@ private fun ReaderModeScreen(controller: BrowserController) {
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { fontScale = (fontScale - 10).coerceAtLeast(80) }) { Text("A−", fontSize = 12.sp) }
+                TextButton(onClick = { controller.updateReaderTextScale(fontScale - 10) }) { Text("A−", fontSize = 12.sp) }
                 Text("$fontScale%", fontSize = 10.sp, color = pageText)
-                TextButton(onClick = { fontScale = (fontScale + 10).coerceAtMost(180) }) { Text("A+", fontSize = 12.sp) }
+                TextButton(onClick = { controller.updateReaderTextScale(fontScale + 10) }) { Text("A+", fontSize = 12.sp) }
                 TextButton(onClick = {
-                    lineSpacing = when (lineSpacing) {
-                        130 -> 150
-                        150 -> 175
-                        175 -> 200
-                        else -> 130
-                    }
+                    controller.updateReaderLineSpacing(
+                        when (lineSpacing) {
+                            130 -> 150
+                            150 -> 175
+                            175 -> 200
+                            else -> 130
+                        }
+                    )
                 }) { Text("Line $lineSpacing%", fontSize = 10.sp) }
-                TextButton(onClick = { readerTheme = if (dark) "Light" else "Dark" }) { Text(readerTheme, fontSize = 10.sp) }
+                TextButton(onClick = { controller.updateReaderTheme(if (dark) "Light" else "Dark") }) { Text(readerTheme, fontSize = 10.sp) }
                 IconButton(onClick = { showHelp = true }) {
                     Icon(Icons.Default.HelpOutline, contentDescription = "Reader controls help", modifier = Modifier.size(18.dp))
                 }

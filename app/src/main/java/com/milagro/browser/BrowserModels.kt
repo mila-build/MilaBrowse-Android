@@ -212,8 +212,28 @@ data class BrowserTab(
     val groupName: String? = null,
     val desktopSite: Boolean = false,
     /** Private app-file snapshot of WebView back/forward history for recently closed tabs. */
-    val webViewStatePath: String? = null
+    val webViewStatePath: String? = null,
+    /** Tab that spawned this tab through explicit target=_blank or popup navigation. */
+    val openerTabId: String? = null
 )
+
+/** Resolve a previous tab after the active WebView page history has been exhausted. */
+internal fun resolveBackTabId(
+    tabs: List<BrowserTab>,
+    currentTabId: String,
+    profileId: String,
+    isPrivate: Boolean,
+    openerTabId: String?,
+    visitHistory: List<String>
+): String? {
+    val eligibleIds = tabs.asSequence()
+        .filter { it.id != currentTabId && it.profileId == profileId && it.isPrivate == isPrivate }
+        .map { it.id }
+        .toSet()
+    return openerTabId?.takeIf { it in eligibleIds }
+        ?: visitHistory.asReversed().firstOrNull { it in eligibleIds }
+}
+
 
 /**
  * Restore the last selected tab for a profile. The per-profile map is newer
@@ -540,36 +560,6 @@ internal fun shouldAllowPopupWindows(popupsEnabled: Boolean): Boolean = popupsEn
 /** User-clicked target=_blank links are tabs; only unsolicited windows obey the popup setting. */
 internal fun shouldOpenWindowInNewTab(popupsEnabled: Boolean, isUserGesture: Boolean): Boolean =
     isUserGesture || popupsEnabled
-
-/**
- * Cross-origin, user-initiated GET links open in a new tab. Same-origin navigation,
- * form submissions, redirects and programmatic loads remain in the current tab.
- */
-internal fun shouldOpenHttpLinkInNewTab(
-    currentUrl: String?,
-    destinationUrl: String,
-    hasUserGesture: Boolean,
-    isRedirect: Boolean,
-    method: String = "GET"
-): Boolean {
-    if (!hasUserGesture || isRedirect || !method.equals("GET", ignoreCase = true)) return false
-    val current = runCatching { java.net.URI(currentUrl.orEmpty()) }.getOrNull() ?: return false
-    val destination = runCatching { java.net.URI(destinationUrl) }.getOrNull() ?: return false
-    val isHttp = setOf("http", "https")
-    if (current.scheme?.lowercase() !in isHttp || destination.scheme?.lowercase() !in isHttp) return false
-    if (current.host.isNullOrBlank() || destination.host.isNullOrBlank()) return false
-    val sameOrigin = current.scheme.equals(destination.scheme, ignoreCase = true) &&
-        current.host.equals(destination.host, ignoreCase = true) &&
-        effectivePort(current) == effectivePort(destination)
-    return !sameOrigin
-}
-
-private fun effectivePort(uri: java.net.URI): Int = when {
-    uri.port >= 0 -> uri.port
-    uri.scheme.equals("https", ignoreCase = true) -> 443
-    uri.scheme.equals("http", ignoreCase = true) -> 80
-    else -> -1
-}
 
 /**
  * Resolve omnibox input as an explicit supported URI, a host address, or a search query.

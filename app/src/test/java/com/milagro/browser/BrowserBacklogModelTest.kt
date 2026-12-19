@@ -121,34 +121,50 @@ class BrowserBacklogModelTest {
     }
 
     @Test
-    fun crossOriginUserGetLinkOpensInNewTabButSameOriginStaysCurrent() {
-        assertTrue(shouldOpenHttpLinkInNewTab(
-            "https://example.com/start", "https://other.example/path",
-            hasUserGesture = true, isRedirect = false
+    fun backPrefersPopupOpenerThenMostRecentlyVisitedTab() {
+        val tabs = listOf(
+            BrowserTab("older", "personal", "personal"),
+            BrowserTab("opener", "personal", "personal"),
+            BrowserTab("current", "personal", "personal")
+        )
+        assertEquals("opener", resolveBackTabId(
+            tabs, "current", "personal", false, "opener", listOf("older", "opener")
         ))
-        assertFalse(shouldOpenHttpLinkInNewTab(
-            "https://example.com/start", "https://example.com/next",
-            hasUserGesture = true, isRedirect = false
-        ))
-    }
-
-    @Test
-    fun backgroundOrRedirectOrNonGetNavigationDoesNotBecomeNewTab() {
-        assertFalse(shouldOpenHttpLinkInNewTab(
-            "https://example.com", "https://other.example",
-            hasUserGesture = false, isRedirect = false
-        ))
-        assertFalse(shouldOpenHttpLinkInNewTab(
-            "https://example.com", "https://other.example",
-            hasUserGesture = true, isRedirect = true
-        ))
-        assertFalse(shouldOpenHttpLinkInNewTab(
-            "https://example.com", "https://other.example",
-            hasUserGesture = true, isRedirect = false, method = "POST"
+        assertEquals("opener", resolveBackTabId(
+            tabs, "current", "personal", false, null, listOf("older", "opener")
         ))
     }
 
     @Test
+    fun backSkipsClosedTabsAndNeverCrossesProfileOrPrivateBoundaries() {
+        val tabs = listOf(
+            BrowserTab("older", "personal", "personal"),
+            BrowserTab("recent", "personal", "personal"),
+            BrowserTab("work", "work", "work"),
+            BrowserTab("private", "private", "private", isPrivate = true),
+            BrowserTab("current", "personal", "personal")
+        )
+        assertEquals("recent", resolveBackTabId(
+            tabs, "current", "personal", false, null,
+            listOf("older", "missing", "work", "private", "recent")
+        ))
+        assertEquals("older", resolveBackTabId(
+            tabs, "recent", "personal", false, null, listOf("older", "work", "private")
+        ))
+        assertNull(resolveBackTabId(
+            tabs, "current", "personal", false, null, listOf("work", "private")
+        ))
+    }
+
+    @Test
+    fun explicitPopupIntentRemainsIndependentOfNormalSameTabLinks() {
+        assertTrue(shouldOpenWindowInNewTab(popupsEnabled = false, isUserGesture = true))
+        assertFalse(shouldOpenWindowInNewTab(popupsEnabled = false, isUserGesture = false))
+        assertTrue(shouldOpenWindowInNewTab(popupsEnabled = true, isUserGesture = false))
+    }
+
+    @Test
+    fun contextMenuReportsOnlyAvailableActionGroups() {    @Test
     fun contextMenuReportsOnlyAvailableActionGroups() {
         val link = MilaPageContextMenu("tab", linkUrl = "https://example.com")
         val linkedImage = MilaPageContextMenu(

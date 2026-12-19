@@ -108,8 +108,8 @@ class BrowserController(
     var pageFaviconRevision by mutableIntStateOf(0)
         private set
     private val originalUserAgents = mutableMapOf<String, String>()
-    // Retain the exact opener relationship for each WebView-created popup.
-    private val popupOpenerTabIds = mutableMapOf<String, String>()
+    // Most-recent-first tab visit history; newest visited tab is stored last.
+    private val tabVisitHistory = mutableListOf<String>()
     private val pendingRestoredWebViewStates = mutableMapOf<String, Bundle>()
     private val restoredWebViewTabIds = mutableSetOf<String>()
     // Remember the selected tab independently for every profile so switching away
@@ -187,6 +187,9 @@ class BrowserController(
     var contentBlockerEnabled by mutableStateOf(false)
     var reducedMotionEnabled by mutableStateOf(false)
     var reduceBlurEnabled by mutableStateOf(false)
+    var readerTextScale by mutableIntStateOf(100)
+    var readerLineSpacing by mutableIntStateOf(150)
+    var readerTheme by mutableStateOf("Light")
     var pageTextSize by mutableStateOf(100)
     var toastText by mutableStateOf("")
         private set
@@ -275,9 +278,12 @@ class BrowserController(
             screen != MilaScreen.BROWSER ||
             isScriptEditorOpen ||
             privateMode ||
-            popupOpenerTabIds.containsKey(activeTabId) ||
+            activeTab?.openerTabId?.let { opener ->
+                tabs.any { it.id == opener && it.profileId == activeProfileId && it.isPrivate == privateMode }
+            } == true ||
             isFullscreenVideo ||
-            activeTab?.canGoBack == true
+            activeTab?.let { it.canGoBack || webViews[it.id]?.canGoBack() == true } == true ||
+            hasPreviousTabForBack()
 
     val currentWebView: WebView?
         get() = activeTab?.let { webViews[it.id] }
@@ -1147,7 +1153,47 @@ class BrowserController(
         if (!privateMode) persistTabs()
     }
 
+    private fun rememberCurrentTabForBack() {
+        val currentId = activeTabId
+        if (currentId.isBlank() || tabs.none { it.id == currentId }) return
+        tabVisitHistory.removeAll { it == currentId }
+        tabVisitHistory.add(currentId)
+        while (tabVisitHistory.size > MAX_TAB_VISIT_HISTORY) tabVisitHistory.removeAt(0)
+    }
+
+    private fun removeTabFromVisitHistory(tabId: String) {
+        tabVisitHistory.removeAll { it == tabId }
+    }
+
+    private fun hasPreviousTabForBack(): Boolean {
+        val current = activeTab ?: return false
+        val eligibleIds = tabs.asSequence().filter {
+            it.id != current.id && it.profileId == current.profileId && it.isPrivate == current.isPrivate
+        }.map { it.id }.toSet()
+        return current.openerTabId?.let { it in eligibleIds } == true ||
+            tabVisitHistory.any { it in eligibleIds }
+    }
+
+    private fun takePreviousTabForBack(current: BrowserTab): BrowserTab? {
+        val eligibleIds = tabs.asSequence().filter {
+            it.id != current.id && it.profileId == current.profileId && it.isPrivate == current.isPrivate
+        }.map { it.id }.toSet()
+        val opener = current.openerTabId
+        if (opener != null && opener in eligibleIds) {
+            val historyIndex = tabVisitHistory.lastIndexOf(opener)
+            if (historyIndex >= 0) tabVisitHistory.removeAt(historyIndex)
+            return tabs.firstOrNull { it.id == opener }
+        }
+        while (tabVisitHistory.isNotEmpty()) {
+            val candidateId = tabVisitHistory.removeAt(tabVisitHistory.lastIndex)
+            if (candidateId in eligibleIds) return tabs.firstOrNull { it.id == candidateId }
+        }
+        return null
+    }
+
     private fun createTabInternal(profileId: String, url: String, isPrivate: Boolean, webName: String, desktopSite: Boolean = false) {
+        rememberCurrentTabForBack()
+
         val tab = BrowserTab(
             id = UUID.randomUUID().toString(),
             profileId = profileId,
@@ -1162,8 +1208,9 @@ class BrowserController(
         activeTabIdsByProfile[profileId] = tab.id
     }
 
-    fun selectTab(tabId: String) {
+    fun selectTab(tabId: String, recordBackHistory: Boolean = true) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (recordBackHistory && tabId != activeTabId) rememberCurrentTabForBack()
         // Save the visible viewport before changing selection. Background WebViews
         // stay attached and alive; the thumbnail is a lightweight last-screen snapshot.
         if (tabId != activeTabId && showTabPreviews && !privateMode) {
@@ -1233,8 +1280,12 @@ class BrowserController(
             pageContextMenu = null
             if (sheet == MilaSheet.PAGE_CONTEXT_MENU) sheet = MilaSheet.NONE
         }
-        val popupOpenerId = popupOpenerTabIds.remove(tabId)
-        popupOpenerTabIds.entries.removeAll { it.value == tabId }
+        val wasActive = activeTabId == tabId
+        val openerId = tab.openerTabId
+        removeTabFromVisitHistory(tabId)
+        tabs.indices.forEach { index ->
+            if (tabs[index].openerTabId == tabId) tabs[index] = tabs[index].copy(openerTabId = null)
+        }
         tabCreationGate.reset()
         previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
         previewCaptureJobs.remove(tabId)?.cancel()
@@ -1263,22 +1314,26 @@ class BrowserController(
                 return
             }
             // Keep the active selection valid when the active private tab is closed.
-            if (activeTabId == tabId) {
-                val next = popupOpenerId?.let { openerId -> tabs.firstOrNull { it.id == openerId } } ?: tabs.first()
+            if (wasActive) {
+                val nextId = resolveBackTabId(tabs.toList(), tabId, tab.profileId, true, openerId, tabVisitHistory)
+                    ?: tabs.first().id
+                removeTabFromVisitHistory(nextId)
+                val next = tabs.first { it.id == nextId }
                 activeTabId = next.id
                 activeProfileId = next.profileId
                 activeTabIdsByProfile[next.profileId] = next.id
             }
             return
         }
-        if (tabs.isEmpty()) createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
-        if (activeTabId == tabId) {
-            val next = popupOpenerId?.let { openerId -> tabs.firstOrNull { it.id == openerId } }
-                ?: tabs.firstOrNull { it.profileId == activeProfileId }
-                ?: tabs.first()
-            activeTabId = next.id
-            activeProfileId = next.profileId
-            activeTabIdsByProfile[next.profileId] = next.id
+        if (wasActive) {
+            val nextId = resolveBackTabId(tabs.toList(), tabId, tab.profileId, false, openerId, tabVisitHistory)
+                ?: tabs.firstOrNull { it.profileId == tab.profileId && !it.isPrivate }?.id
+            if (nextId != null) {
+                removeTabFromVisitHistory(nextId)
+                selectTab(nextId, recordBackHistory = false)
+            } else {
+                createTabInternal(tab.profileId, "about:blank", false, webNameFor(tab.profileId))
+            }
         }
         persistTabs()
         prefs.edit().putString("activeTabId", activeTabId).apply()
@@ -1300,32 +1355,6 @@ class BrowserController(
         tabs.clear()
         tabs.addAll(reordered)
         persistTabs()
-    }
-
-    private fun createRelatedTab(openerTabId: String, url: String, background: Boolean): String? {
-        val opener = tabs.firstOrNull { it.id == openerTabId } ?: return null
-        if (!isHttpOrHttpsUrl(url)) return null
-        val newId = UUID.randomUUID().toString()
-        val tab = BrowserTab(
-            id = newId,
-            profileId = opener.profileId,
-            webProfileName = opener.webProfileName,
-            url = url,
-            title = fallbackPageTitle(url),
-            isPrivate = privateMode,
-            isPopup = background,
-            desktopSite = opener.desktopSite
-        )
-        tabs.add(0, tab)
-        popupOpenerTabIds[newId] = openerTabId
-        if (!background) {
-            activeTabId = newId
-            activeProfileId = opener.profileId
-            activeTabIdsByProfile[opener.profileId] = newId
-            screen = MilaScreen.BROWSER
-        }
-        if (!privateMode) persistTabs()
-        return newId
     }
 
     fun dismissPageContextMenu() {
@@ -1441,6 +1470,7 @@ class BrowserController(
 
     fun switchProfile(profileId: String) {
         if (privateMode) return
+        if (profileId != activeProfileId) rememberCurrentTabForBack()
         if (profileId != activeProfileId && showTabPreviews) {
             val outgoingTab = tabs.firstOrNull { it.id == activeTabId && it.profileId == activeProfileId }
             val outgoingView = webViews[activeTabId]
@@ -1794,11 +1824,16 @@ class BrowserController(
             }
             MilaScreen.BROWSER -> Unit
         }
+        // WebView page history always wins over tab navigation history.
         if (goBack()) return true
-        val openerId = popupOpenerTabIds[activeTabId]
-        if (openerId != null) {
-            closeTab(activeTabId)
-            return true
+        val current = activeTab
+        if (current != null) {
+            val previousTab = takePreviousTabForBack(current)
+            if (previousTab != null) {
+                if (current.openerTabId == previousTab.id) closeTab(current.id)
+                else selectTab(previousTab.id, recordBackHistory = false)
+                return true
+            }
         }
         if (privateMode) {
             exitPrivateMode()
@@ -2175,17 +2210,8 @@ class BrowserController(
                 // Keep all web pages in the active Mila WebView profile. This preserves
                 // that profile's cookies and storage without spoofing browser identity.
                 if (isHttpOrHttpsUrl(uri.toString())) {
-                    if (shouldOpenHttpLinkInNewTab(
-                            currentUrl = view.url,
-                            destinationUrl = uri.toString(),
-                            hasUserGesture = request.hasGesture(),
-                            isRedirect = request.isRedirect,
-                            method = request.method
-                        )
-                    ) {
-                        createRelatedTab(tabId, uri.toString(), background = false)
-                        return true
-                    }
+                    // Ordinary links, including cross-origin links, stay in this WebView.
+                    // Explicit target=_blank requests are handled by onCreateWindow.
                     return false
                 }
                 if (scheme in setOf("mailto", "tel", "sms", "geo", "market")) {
@@ -2350,15 +2376,16 @@ class BrowserController(
                         "CREATE openerTab=${opener.id} openerUrl=${view.url} gesture=$isUserGesture dialog=$isDialog"
                     )
                 }
+                rememberCurrentTabForBack()
                 val popupTab = BrowserTab(
                     id = UUID.randomUUID().toString(),
                     profileId = opener.profileId,
                     webProfileName = opener.webProfileName,
                     isPrivate = privateMode,
-                    isPopup = true
+                    isPopup = true,
+                    openerTabId = opener.id
                 )
                 tabs.add(0, popupTab)
-                popupOpenerTabIds[popupTab.id] = opener.id
                 activeTabId = popupTab.id
                 activeProfileId = popupTab.profileId
                 activeTabIdsByProfile[popupTab.profileId] = popupTab.id
@@ -2366,8 +2393,8 @@ class BrowserController(
                 val popupView = try {
                     obtainWebView(popupTab.id)
                 } catch (error: Throwable) {
-                    popupOpenerTabIds.remove(popupTab.id)
                     tabs.removeAll { it.id == popupTab.id }
+                    removeTabFromVisitHistory(opener.id)
                     activeTabId = opener.id
                     activeProfileId = opener.profileId
                     activeTabIdsByProfile[opener.profileId] = opener.id
@@ -2562,8 +2589,6 @@ class BrowserController(
 
     fun destroyWebView(tabId: String, capturePreview: Boolean) {
         if (fullscreenVideoTabId == tabId) hideFullscreenVideo()
-        popupOpenerTabIds.remove(tabId)
-        popupOpenerTabIds.entries.removeAll { it.value == tabId }
         cancelPendingCallbacksForTab(tabId)
         pendingWebViewLoads.remove(tabId)
         val view = webViews.remove(tabId) ?: return
@@ -3324,6 +3349,7 @@ class BrowserController(
 
     private companion object {
         const val WEB_PERMISSION_REQUEST = 7419
+        const val MAX_TAB_VISIT_HISTORY = 100
     }
 
     fun clearCurrentProfileBrowsingData(
@@ -3998,7 +4024,8 @@ class BrowserController(
         tabs.filterNot { it.isPrivate }.forEach { t ->
             array.put(JSONObject().put("id", t.id).put("profile", t.profileId).put("web", t.webProfileName)
                 .put("url", t.url).put("title", t.title).put("thumbnail", t.thumbnailPath ?: "")
-                .put("pinned", t.isPinned).put("group", t.groupName ?: "").put("desktopSite", t.desktopSite))
+                .put("pinned", t.isPinned).put("group", t.groupName ?: "").put("desktopSite", t.desktopSite)
+                .put("opener", t.openerTabId ?: ""))
         }
         val activeMap = JSONObject()
         activeTabIdsByProfile.forEach { (profileId, tabId) ->
@@ -4007,8 +4034,12 @@ class BrowserController(
             }
         }
         activeTabIdsByProfile.keys.retainAll(activeMap.keys().asSequence().toList())
+        val visitHistory = JSONArray()
+        tabVisitHistory.filter { id -> tabs.any { it.id == id && !it.isPrivate } }
+            .forEach { visitHistory.put(it) }
         prefs.edit()
             .putString("tabs", array.toString())
+            .putString("tabVisitHistory", visitHistory.toString())
             .putString("profileActiveTabIds", activeMap.toString())
             // Keep the legacy single-profile keys synchronized for safe migration
             // and older builds, while the map remains authoritative per profile.
@@ -4218,6 +4249,9 @@ class BrowserController(
         contentBlockerEnabled = prefs.getBoolean("contentBlockerEnabled", false)
         reducedMotionEnabled = prefs.getBoolean("reducedMotionEnabled", false)
         reduceBlurEnabled = prefs.getBoolean("reduceBlurEnabled", false)
+        readerTextScale = prefs.getInt("readerTextScale", 100).coerceIn(80, 180)
+        readerLineSpacing = prefs.getInt("readerLineSpacing", 150).coerceIn(130, 200)
+        readerTheme = prefs.getString("readerTheme", "Light")?.takeIf { it in setOf("Light", "Dark") } ?: "Light"
         darkMode = prefs.getBoolean("darkMode", false)
         webSurfaceColor = if (darkMode) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
         dynamicPalette = prefs.getBoolean("dynamicPalette", false)
@@ -4311,10 +4345,27 @@ class BrowserController(
                     thumbnailPath = o.optString("thumbnail").ifBlank { null },
                     isPinned = o.optBoolean("pinned", false),
                     groupName = normalizeTabGroupName(o.optString("group").ifBlank { null }),
-                    desktopSite = o.optBoolean("desktopSite", profiles.firstOrNull { it.id == profile }?.desktopSite == true)
+                    desktopSite = o.optBoolean("desktopSite", profiles.firstOrNull { it.id == profile }?.desktopSite == true),
+                    openerTabId = o.optString("opener").ifBlank { null }
                 ))
             }
         } catch (_: Throwable) { tabs.clear() }
+        tabVisitHistory.clear()
+        try {
+            val storedHistory = JSONArray(prefs.getString("tabVisitHistory", "[]"))
+            for (index in 0 until storedHistory.length()) {
+                storedHistory.optString(index).takeIf { id ->
+                    id.isNotBlank() && tabs.any { it.id == id && !it.isPrivate }
+                }?.let(tabVisitHistory::add)
+            }
+        } catch (_: Throwable) {
+            tabVisitHistory.clear()
+        }
+        if (tabVisitHistory.isEmpty() && tabs.count { it.profileId == activeProfileId && !it.isPrivate } > 1) {
+            tabs.filter { it.profileId == activeProfileId && !it.isPrivate && it.id != activeTabId }
+                .asReversed()
+                .forEach { tabVisitHistory.add(it.id) }
+        }
     }
 
     private fun loadCollections() {
@@ -4665,6 +4716,21 @@ class BrowserController(
         reduceBlurEnabled = value
         persistSetting("reduceBlurEnabled", value)
         webViews.values.forEach(::applyReducedVisualEffects)
+    }
+
+    fun updateReaderTextScale(value: Int) {
+        readerTextScale = value.coerceIn(80, 180)
+        persistSetting("readerTextScale", readerTextScale)
+    }
+
+    fun updateReaderLineSpacing(value: Int) {
+        readerLineSpacing = value.coerceIn(130, 200)
+        persistSetting("readerLineSpacing", readerLineSpacing)
+    }
+
+    fun updateReaderTheme(value: String) {
+        readerTheme = value.takeIf { it == "Light" || it == "Dark" } ?: "Light"
+        persistSetting("readerTheme", readerTheme)
     }
 
     fun updatePageTextSize(value: Int) {
