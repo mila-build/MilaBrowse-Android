@@ -1673,11 +1673,13 @@ PY
   cat "$OUT/tab-live-before-switch.log"
   exit 1
 }
-tab_live_page_finish_before="$(python3 - "$OUT/tab-live-before-switch.log" <<'PY'
+tab_live_page_finish_before="$(python3 - "$OUT/tab-live-before-switch.log" "$live_tab_webview_id" <<'PY'
 import sys
-lines = open(sys.argv[1], encoding="utf-8", errors="replace")
+log_path, webview_id = sys.argv[1:3]
+lines = open(log_path, encoding="utf-8", errors="replace")
+owned = (line for line in lines if f"tab={webview_id}" in line)
 needle = "url=http://127.0.0.1:8765/tab-live-target.html"
-print(sum("PAGE_FINISHED" in line and needle in line for line in lines))
+print(sum("PAGE_FINISHED" in line and needle in line for line in owned))
 PY
 )"
 if (( tab_live_page_finish_before < 1 )); then
@@ -1778,9 +1780,9 @@ reloads = [
     if "HISTORY_UPDATE" in line and "reload=true" in line
 ]
 needle = "url=http://127.0.0.1:8765/tab-live-target.html"
-finished = [line for line in lines if "PAGE_FINISHED" in line and needle in line]
+finished = [line for line in owned if "PAGE_FINISHED" in line and needle in line]
 print(f"Original WebView ID: {webview_id}")
-print(f"Original document PAGE_FINISHED count: {before_count}; current count: {len(finished)}")
+print(f"Original document PAGE_FINISHED count: {before_count}; current count for that WebView: {len(finished)}")
 print(f"Same-document reactivation callbacks for {token}: {len(reactivated)}")
 if not reactivated:
     print("Missing same-WebView reactivation callback after selecting the original tab.")
