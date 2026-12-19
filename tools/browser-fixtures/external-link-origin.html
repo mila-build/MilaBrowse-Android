@@ -8,7 +8,7 @@
     body { margin: 0; padding: 24px; font: 18px Arial, sans-serif; color: #17243b; }
     .spacer { height: 2400px; display: flex; align-items: center; justify-content: center; background: #f1f5fb; }
     #source-state { position: fixed; top: 0; left: 0; right: 0; z-index: 2; margin: 0; padding: 8px; background: white; }
-    a { display: inline-block; margin: 28px 0 80px; padding: 18px 22px; border-radius: 14px; background: #245eea; color: white; }
+    a { position: fixed; left: 24px; bottom: 24px; z-index: 3; display: inline-block; margin: 0; padding: 18px 22px; border-radius: 14px; background: #245eea; color: white; }
   </style>
 </head>
 <body>
@@ -29,7 +29,10 @@
         // WebView 91 on Android 12 may omit the DOM marker from UiAutomator's
         // virtual tree after scrolling. Keep the same live state in the native
         // page title so the browser toolbar remains an observable fallback.
-        document.title = marker;
+        // Include the source marker in the native page title. Some newer
+        // WebView accessibility snapshots expose the title via the browser
+        // toolbar but omit the separate H1 DOM node.
+        document.title = marker + " EXTERNAL_LINK_SOURCE_MARKER";
       }
       window.addEventListener("scroll", updateState, { passive: true });
       updateState();

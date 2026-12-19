@@ -425,7 +425,7 @@ for n in root.iter("node"):
     matched = candidate.startswith(value) if mode=="desc-prefix" else candidate==value
     if matched:
         b=list(map(int,re.findall(r"-?\d+",n.attrib.get("bounds",""))))
-        if len(b)==4:
+        if len(b)==4 and b[2] > b[0] and b[3] > b[1]:
             matches.append(((b[0]+b[2])//2, (b[1]+b[3])//2))
 if not matches:
     raise SystemExit("UI node not found: "+mode+"="+value)
