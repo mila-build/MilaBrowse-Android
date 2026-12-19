@@ -2429,7 +2429,9 @@ class BrowserController(
         }
         var lastLongPressX = 0f
         var lastLongPressY = 0f
+        var refreshStartX = 0f
         var refreshStartY = 0f
+        var lastRefreshAtElapsedMs = 0L
         var trackingRefreshGesture = false
         val refreshThresholdPx = 68f * activity.resources.displayMetrics.density
         view.setOnTouchListener { _, event ->
@@ -2437,19 +2439,26 @@ class BrowserController(
                 android.view.MotionEvent.ACTION_DOWN -> {
                     lastLongPressX = event.x
                     lastLongPressY = event.y
+                    refreshStartX = event.x
                     refreshStartY = event.y
                     trackingRefreshGesture = swipeToRefreshEnabled && !view.canScrollVertically(-1)
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     lastLongPressX = event.x
                     lastLongPressY = event.y
+                    val deltaY = event.y - refreshStartY
+                    val deltaX = kotlin.math.abs(event.x - refreshStartX)
+                    val now = android.os.SystemClock.elapsedRealtime()
                     if (
                         trackingRefreshGesture &&
                         swipeToRefreshEnabled &&
                         !view.canScrollVertically(-1) &&
-                        event.y - refreshStartY >= refreshThresholdPx
+                        deltaY >= refreshThresholdPx &&
+                        deltaX <= refreshThresholdPx * 0.75f &&
+                        now - lastRefreshAtElapsedMs >= 1_100L
                     ) {
                         trackingRefreshGesture = false
+                        lastRefreshAtElapsedMs = now
                         view.reload()
                     }
                 }
