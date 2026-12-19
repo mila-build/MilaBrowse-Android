@@ -2948,35 +2948,108 @@ fi
 tap_node "$OUT/recently-closed-back-menu-more.xml" text "Back"
 wait_for_ui_text "RECENT_CLOSED_BASE_MARKER" "recently-closed-back-restored"
 
-echo "Verify cross-origin ordinary links remain in the current WebView and Android Back restores page history"
+echo "Verify tapped cross-origin links open child tabs and Back restores the exact source document"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/external-link-origin.html' >/dev/null
 wait_for_saved_url "external-link-origin.html" "external-link-source"
 wait_for_ui_text "EXTERNAL_LINK_SOURCE_MARKER" "external-link-source-marker"
+wait_for_ui_text "EXTERNAL_SOURCE_DOC_" "external-link-source-document"
 before_tabs="$(read_browser_prefs)"
-python3 - "$before_tabs" > "$OUT/external-link-tabs-before.txt" <<'PY'
+python3 - "$before_tabs" > "$OUT/external-link-source-before.txt" <<'PY'
 import json, sys, xml.etree.ElementTree as ET
 root = ET.fromstring(sys.argv[1])
-node = root.find("./string[@name='tabs']")
-print(len(json.loads(node.text or "[]")) if node is not None else 0)
+tabs_node = root.find("./string[@name='tabs']")
+active_node = root.find("./string[@name='activeTabId']")
+tabs = json.loads(tabs_node.text or "[]") if tabs_node is not None else []
+active_id = active_node.text if active_node is not None else ""
+source = next((tab for tab in tabs if tab.get("id") == active_id), None)
+if source is None or "external-link-origin.html" not in source.get("url", ""):
+    raise SystemExit("The external-link source is not the active tab before navigation.")
+print(json.dumps({"count": len(tabs), "source_id": active_id, "source_url": source.get("url", "")}))
 PY
-dump_ui "/data/local/tmp/mila-external-link-source.xml" "$OUT/external-link-source.xml"
-tap_node "$OUT/external-link-source.xml" text "Open cross-origin destination"
-wait_for_saved_url "external-link-target.html" "external-link-same-tab-target"
-wait_for_ui_text "EXTERNAL_LINK_TARGET_MARKER" "external-link-same-tab-target-marker"
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+sleep 1
+dump_ui "/data/local/tmp/mila-external-link-source-scrolled.xml" "$OUT/external-link-source-scrolled.xml"
+source_state_before="$(python3 - "$OUT/external-link-source-scrolled.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+matches = [
+    node.attrib.get("text", "")
+    for node in root.iter("node")
+    if node.attrib.get("text", "").startswith("EXTERNAL_SOURCE_DOC_")
+]
+if len(matches) != 1 or "SOURCE_SCROLL_" not in matches[0]:
+    raise SystemExit("The source page did not expose one scroll-aware document identity.")
+value = matches[0]
+scroll = int(value.rsplit("SOURCE_SCROLL_", 1)[1])
+if scroll <= 0:
+    raise SystemExit(f"The source page was not scrolled before opening the child tab: {scroll=}")
+print(value)
+PY
+)"
+tap_node "$OUT/external-link-source-scrolled.xml" text "Open cross-origin destination"
+wait_for_saved_url "external-link-target.html" "external-link-child-target"
+wait_for_ui_text "EXTERNAL_LINK_TARGET_MARKER" "external-link-child-target-marker"
 after_tabs="$(read_browser_prefs)"
-python3 - "$after_tabs" "$OUT/external-link-tabs-before.txt" <<'PY'
+python3 - "$after_tabs" "$OUT/external-link-source-before.txt" <<'PY'
 import json, sys, xml.etree.ElementTree as ET
 root = ET.fromstring(sys.argv[1])
-node = root.find("./string[@name='tabs']")
-current = len(json.loads(node.text or "[]")) if node is not None else 0
-before = int(open(sys.argv[2]).read().strip() or "0")
-if current != before:
-    raise SystemExit(f"Ordinary link unexpectedly created a tab: before={before}, after={current}")
-print(f"Ordinary link stayed in the same tab: {current} open tab(s).")
+tabs_node = root.find("./string[@name='tabs']")
+active_node = root.find("./string[@name='activeTabId']")
+tabs = json.loads(tabs_node.text or "[]") if tabs_node is not None else []
+active_id = active_node.text if active_node is not None else ""
+before = json.load(open(sys.argv[2]))
+child = next((tab for tab in tabs if tab.get("id") == active_id), None)
+if len(tabs) != before["count"] + 1:
+    raise SystemExit(f"External link did not create exactly one child tab: before={before['count']}, after={len(tabs)}")
+if child is None or "external-link-target.html" not in child.get("url", ""):
+    raise SystemExit("The external destination is not the active tab.")
+if child.get("opener") != before["source_id"]:
+    raise SystemExit(f"External child has the wrong opener: expected={before['source_id']}, actual={child.get('opener')}")
+print(f"External child tab {active_id} belongs to opener {before['source_id']}; tab count {len(tabs)}.")
 PY
 press_system_back
-wait_for_saved_url "external-link-origin.html" "external-link-same-tab-back"
-wait_for_ui_text "EXTERNAL_LINK_SOURCE_MARKER" "external-link-same-tab-back-marker"
+wait_for_saved_url "external-link-origin.html" "external-link-opener-restored"
+wait_for_ui_text "EXTERNAL_LINK_SOURCE_MARKER" "external-link-opener-restored-marker"
+assert_browser_activity "After Back from an external child tab"
+dump_ui "/data/local/tmp/mila-external-link-source-restored.xml" "$OUT/external-link-source-restored.xml"
+source_state_after="$(python3 - "$OUT/external-link-source-restored.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+matches = [
+    node.attrib.get("text", "")
+    for node in root.iter("node")
+    if node.attrib.get("text", "").startswith("EXTERNAL_SOURCE_DOC_")
+]
+if len(matches) != 1:
+    raise SystemExit("Back did not restore the source document's live identity node.")
+print(matches[0])
+PY
+)"
+if [[ "$source_state_after" != "$source_state_before" ]]; then
+  echo "Back did not preserve the exact source document/scroll state: before=$source_state_before after=$source_state_after"
+  exit 1
+fi
+restored_tabs="$(read_browser_prefs)"
+python3 - "$restored_tabs" "$OUT/external-link-source-before.txt" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+tabs_node = root.find("./string[@name='tabs']")
+active_node = root.find("./string[@name='activeTabId']")
+tabs = json.loads(tabs_node.text or "[]") if tabs_node is not None else []
+active_id = active_node.text if active_node is not None else ""
+before = json.load(open(sys.argv[2]))
+if len(tabs) != before["count"]:
+    raise SystemExit(f"Back did not close the external child tab: before={before['count']}, after={len(tabs)}")
+if active_id != before["source_id"]:
+    raise SystemExit(f"Back did not reselect the exact source tab: expected={before['source_id']}, actual={active_id}")
+active = next((tab for tab in tabs if tab.get("id") == active_id), None)
+if active is None or "external-link-origin.html" not in active.get("url", ""):
+    raise SystemExit("The exact source tab URL was not restored after Back.")
+print("System Back closed the child, restored the exact opener ID/URL, and preserved its live scroll state.")
+PY
 
 echo "[12/12] Check crash log and save report"
 timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat.txt"
