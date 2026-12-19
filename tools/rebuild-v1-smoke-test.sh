@@ -410,8 +410,11 @@ find_center() {
 import sys, re, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
 mode,value=sys.argv[2],sys.argv[3]
+matches=[]
 for n in root.iter("node"):
     if mode=="desc":
+        candidate=n.attrib.get("content-desc","")
+    elif mode=="desc-prefix":
         candidate=n.attrib.get("content-desc","")
     elif mode=="id":
         candidate=n.attrib.get("resource-id","")
@@ -419,12 +422,16 @@ for n in root.iter("node"):
         candidate=n.attrib.get("class","")
     else:
         candidate=n.attrib.get("text","")
-    if candidate==value:
+    matched = candidate.startswith(value) if mode=="desc-prefix" else candidate==value
+    if matched:
         b=list(map(int,re.findall(r"-?\d+",n.attrib.get("bounds",""))))
         if len(b)==4:
-            print((b[0]+b[2])//2, (b[1]+b[3])//2)
-            raise SystemExit(0)
-raise SystemExit("UI node not found: "+mode+"="+value)
+            matches.append(((b[0]+b[2])//2, (b[1]+b[3])//2))
+if not matches:
+    raise SystemExit("UI node not found: "+mode+"="+value)
+if mode=="desc-prefix" and len(matches)!=1:
+    raise SystemExit("UI prefix selector matched "+str(len(matches))+" nodes: "+value)
+print(*matches[0])
 PY
 }
 
@@ -1741,9 +1748,9 @@ if [[ "$live_tab_visible" != true ]]; then
   echo "Vertical scrolling through the Profiles tab grid did not reveal the original live tab."
   exit 1
 fi
-# The token is exposed on the tab preview's accessibility description, not as
-# a separate visible text node in the two-column grid. Select the existing card.
-tap_node "$OUT/tabs-1.xml" desc "Preview of $live_tab_state"
+# The tab label includes the page title's document-identity suffix. Match
+# the unique state-token prefix, then retain the real bitmap and same-WebView checks.
+tap_node "$OUT/tabs-1.xml" desc-prefix "Preview of $live_tab_state"
 sleep 3
 dump_ui "/data/local/tmp/mila-tab-live-restored.xml" "$OUT/tab-live-restored.xml"
 grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
