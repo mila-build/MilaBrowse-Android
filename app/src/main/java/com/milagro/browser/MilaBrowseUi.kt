@@ -908,6 +908,15 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
                                         }
                                         false
                                     }
+                                    // AndroidView's native EditText can consume a tap without
+                                    // propagating it to the enclosing Compose Surface.clickable.
+                                    // Handle the field tap directly so address editing always enters
+                                    // the same native focus/IME path on Android 12 and newer.
+                                    view.setOnClickListener {
+                                        if (!editingAddress) beginAddressEditing()
+                                        view.requestFocus()
+                                        view.setSelection(view.text.length)
+                                    }
                                     view.setOnFocusChangeListener { _, hasFocus ->
                                         if (hasFocus && !editingAddress) beginAddressEditing()
                                         if (!hasFocus && editingAddress) {
