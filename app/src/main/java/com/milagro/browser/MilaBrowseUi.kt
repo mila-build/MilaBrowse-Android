@@ -517,7 +517,14 @@ private fun BrowserScreen(controller: BrowserController) {
 
     LaunchedEffect(controller.screen, tab?.id) {
         if (controller.screen == MilaScreen.BROWSER && !isNewTab) {
-            controller.refreshActiveWebViewAfterOverlay()
+            // Let the outgoing Settings/Reader overlay finish its exit transition
+            // before asking WebView to publish its restored accessibility tree.
+            // Older API 31 WebView providers can otherwise return an empty virtual
+            // node subtree when the content-change event races the overlay animation.
+            kotlinx.coroutines.delay(260)
+            if (controller.screen == MilaScreen.BROWSER) {
+                controller.refreshActiveWebViewAfterOverlay()
+            }
         }
     }
 
