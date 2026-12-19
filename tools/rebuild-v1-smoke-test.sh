@@ -2032,7 +2032,7 @@ wait_for_ui_text "Reduce page blur" "appearance-motion-screen"
 dump_ui "/data/local/tmp/mila-appearance-motion.xml" "$OUT/appearance-motion.xml"
 assert_screen_header_help "$OUT/appearance-motion.xml" "appearance-motion" "Motion & surfaces" "Choose app transition motion"
 for control in "App animations" "Reduce page blur"; do
-  grep -Fq "text=\"$control\"" "$OUT/appearance-motion.xml" || {
+  grep -Fq "text=\\"$control\\"" "$OUT/appearance-motion.xml" || {
     echo "Appearance -> Motion & surfaces is missing $control."
     exit 1
   }
@@ -2046,7 +2046,7 @@ wait_for_ui_text "Reader text size" "appearance-reading-screen"
 dump_ui "/data/local/tmp/mila-appearance-reading.xml" "$OUT/appearance-reading.xml"
 assert_screen_header_help "$OUT/appearance-reading.xml" "appearance-reading" "Reading appearance" "persistent Reader Mode defaults"
 for control in "Webpage text size" "Reader text size" "Reader line spacing" "Reader theme"; do
-  grep -Fq "text=\"$control\"" "$OUT/appearance-reading.xml" || {
+  grep -Fq "text=\\"$control\\"" "$OUT/appearance-reading.xml" || {
     echo "Appearance -> Reading appearance is missing $control."
     exit 1
   }
