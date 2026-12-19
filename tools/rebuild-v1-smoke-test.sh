@@ -2117,7 +2117,7 @@ for setting in "Block known trackers" "Reduce blur" "Network savings" "Rendering
     exit 1
   }
 done
-if grep -Fq "text=\\"Reduce animations\\"" "$OUT/settings-performance.xml"; then
+if grep -Fq 'Reduce animations' "$OUT/settings-performance.xml"; then
   echo "Legacy Reduce animations control still appears in Performance instead of Customizations."
   exit 1
 fi
