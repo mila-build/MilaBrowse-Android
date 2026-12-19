@@ -1497,7 +1497,8 @@ for attempt in $(seq 1 20); do
   sleep 1
 done
 
-adb shell dumpsys webviewupdate > "$OUT/webview-provider.txt" 2>&1 || trueadb shell dumpsys gfxinfo com.milagro.browser framestats > "$OUT/search-page-framestats.txt" 2>&1 || true
+adb shell dumpsys webviewupdate > "$OUT/webview-provider.txt" 2>&1 || true
+adb shell dumpsys gfxinfo com.milagro.browser framestats > "$OUT/search-page-framestats.txt" 2>&1 || true
 if [[ "$visual_state_ready" != true ]]; then
   echo "WebView visual-state callback was not received after 20 seconds."
   timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat-before-render-timeout.txt" 2>&1 || true
@@ -3009,7 +3010,8 @@ after_tabs="$(read_browser_prefs)"
 python3 - "$after_tabs" "$OUT/external-link-source-before.txt" <<'PY'
 import json, sys, xml.etree.ElementTree as ET
 root = ET.fromstring(sys.argv[1])
-tabs_node = root.find("./string[@name='tabs']")active_node = root.find("./string[@name='activeTabId']")
+tabs_node = root.find("./string[@name='tabs']")
+active_node = root.find("./string[@name='activeTabId']")
 tabs = json.loads(tabs_node.text or "[]") if tabs_node is not None else []
 active_id = active_node.text if active_node is not None else ""
 before = json.load(open(sys.argv[2]))
