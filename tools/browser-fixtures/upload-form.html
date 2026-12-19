@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mila upload chooser fixture</title>
+  <title>Mila upload chooser fixture — NO_FILES_SELECTED</title>
   <style>
     body{font:16px/1.5 sans-serif;padding:20px}
     label{display:block;margin:22px 0 8px;padding:14px;border:1px solid #888;border-radius:12px}
@@ -22,14 +22,26 @@
     <pre id="selection">NO_FILES_SELECTED</pre>
   </main>
   <script>
-    for (const id of ["single", "multiple"]) {
-      document.getElementById(id).addEventListener("change", event => {
-        const files = Array.from(event.target.files || []);
-        document.getElementById("selection").textContent = files.length
-          ? files.map(file => file.name + "|" + file.type + "|" + file.size).join("\n")
-          : "NO_FILES_SELECTED";
-      });
+    const uploadIds = ["single", "multiple"];
+    function refreshUploadState() {
+      const selected = uploadIds.flatMap(id =>
+        Array.from(document.getElementById(id).files || [])
+      );
+      const hasSelection = selected.length > 0;
+      document.title = "Mila upload chooser fixture — " +
+        (hasSelection ? "FILES_SELECTED" : "NO_FILES_SELECTED");
+      document.getElementById("selection").textContent = hasSelection
+        ? selected.map(file => file.name + "|" + file.type + "|" + file.size).join("\n")
+        : "NO_FILES_SELECTED";
     }
+    for (const id of uploadIds) {
+      document.getElementById(id).addEventListener("change", refreshUploadState);
+    }
+    window.addEventListener("focus", refreshUploadState);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshUploadState();
+    });
+    refreshUploadState();
   </script>
 </body>
 </html>

@@ -1497,8 +1497,7 @@ for attempt in $(seq 1 20); do
   sleep 1
 done
 
-adb shell dumpsys webviewupdate > "$OUT/webview-provider.txt" 2>&1 || true
-adb shell dumpsys gfxinfo com.milagro.browser framestats > "$OUT/search-page-framestats.txt" 2>&1 || true
+adb shell dumpsys webviewupdate > "$OUT/webview-provider.txt" 2>&1 || trueadb shell dumpsys gfxinfo com.milagro.browser framestats > "$OUT/search-page-framestats.txt" 2>&1 || true
 if [[ "$visual_state_ready" != true ]]; then
   echo "WebView visual-state callback was not received after 20 seconds."
   timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat-before-render-timeout.txt" 2>&1 || true
@@ -2874,32 +2873,38 @@ for language in "English" "Spanish" "French" "German" "Portuguese" "Hindi" "Japa
   }
 done
 tap_node "$OUT/translation-picker.xml" text "Close"
-press_system_back
+# The translation dialog closes independently of its More Tools parent sheet.
+# Dismiss the parent explicitly when it remains visible instead of sending a
+# second system Back gesture, which can race with dialog dismissal on API 31.
+dump_ui "/data/local/tmp/mila-translation-picker-after-close.xml" "$OUT/translation-picker-after-close.xml"
+if grep -Fq 'content-desc="Close more tools"' "$OUT/translation-picker-after-close.xml"; then
+  tap_node "$OUT/translation-picker-after-close.xml" desc "Close more tools"
+fi
 wait_for_ui_text "Address bar" "translation-picker-returned"
 
 echo "Verify real WebView single and multiple upload choosers cancel and reopen cleanly"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/upload-form.html' >/dev/null
-wait_for_ui_text "UPLOAD_FORM_READY" "upload-form-ready"
+# Use the page title as a stable marker too: API 31 WebView accessibility
+# snapshots can omit nested HTML text after an external picker returns.
+wait_for_ui_text "NO_FILES_SELECTED" "upload-form-ready"
 dump_ui "/data/local/tmp/mila-upload-form.xml" "$OUT/upload-form.xml"
 tap_node "$OUT/upload-form.xml" text "Choose single upload"
 wait_for_android_file_picker "single-file chooser"
 press_system_back
-wait_for_ui_text "UPLOAD_FORM_READY" "upload-single-cancelled"
-# On API 31, the WebView's virtual child nodes may disappear on a second
-# uiautomator capture immediately after DocumentsUI returns. Reuse the
-# successful wait snapshot that contains the page and the NO_FILES_SELECTED
-# marker; this is the same live screen state just proven visible.
+wait_for_ui_text "NO_FILES_SELECTED" "upload-single-cancelled"
+# The page title exposes the actual selected-file state through the native
+# toolbar even when API 31 omits WebView's nested HTML text from uiautomator.
 cp "$OUT/wait-upload-single-cancelled.xml" "$OUT/upload-form-single-cancelled.xml"
-grep -Fq 'text="NO_FILES_SELECTED"' "$OUT/upload-form-single-cancelled.xml" || {
+grep -Fq 'NO_FILES_SELECTED' "$OUT/upload-form-single-cancelled.xml" || {
   echo "Cancelling the single-file picker changed the upload form selection."
   exit 1
 }
 tap_node "$OUT/upload-form-single-cancelled.xml" text "Choose multiple uploads"
 wait_for_android_file_picker "multi-file chooser"
 press_system_back
-wait_for_ui_text "UPLOAD_FORM_READY" "upload-multiple-cancelled"
+wait_for_ui_text "NO_FILES_SELECTED" "upload-multiple-cancelled"
 cp "$OUT/wait-upload-multiple-cancelled.xml" "$OUT/upload-form-multiple-cancelled.xml"
-grep -Fq 'text="NO_FILES_SELECTED"' "$OUT/upload-form-multiple-cancelled.xml" || {
+grep -Fq 'NO_FILES_SELECTED' "$OUT/upload-form-multiple-cancelled.xml" || {
   echo "Cancelling the multi-file picker changed the upload form selection."
   exit 1
 }
@@ -2932,6 +2937,13 @@ tap_node "$OUT/recent-closed-toolbar.xml" desc "Tabs"
 wait_for_ui_text "Profiles" "recent-closed-tabs-sheet"
 dump_ui "/data/local/tmp/mila-recent-closed-tabs.xml" "$OUT/recent-closed-tabs.xml"
 tap_node "$OUT/recent-closed-tabs.xml" desc "Close tab"
+# Respect the app's default close-confirmation setting before checking that
+# the Recently Closed filter becomes available.
+sleep 1
+dump_ui "/data/local/tmp/mila-recent-closed-close-confirmation.xml" "$OUT/recent-closed-close-confirmation.xml"
+if grep -Fq 'text="Close tab?"' "$OUT/recent-closed-close-confirmation.xml"; then
+  tap_node "$OUT/recent-closed-close-confirmation.xml" text "Close tab"
+fi
 wait_for_ui_text "Closed" "recently-closed-filter"
 dump_ui "/data/local/tmp/mila-recently-closed-filter.xml" "$OUT/recently-closed-filter.xml"
 tap_node "$OUT/recently-closed-filter.xml" text "Closed"
@@ -2997,8 +3009,7 @@ after_tabs="$(read_browser_prefs)"
 python3 - "$after_tabs" "$OUT/external-link-source-before.txt" <<'PY'
 import json, sys, xml.etree.ElementTree as ET
 root = ET.fromstring(sys.argv[1])
-tabs_node = root.find("./string[@name='tabs']")
-active_node = root.find("./string[@name='activeTabId']")
+tabs_node = root.find("./string[@name='tabs']")active_node = root.find("./string[@name='activeTabId']")
 tabs = json.loads(tabs_node.text or "[]") if tabs_node is not None else []
 active_id = active_node.text if active_node is not None else ""
 before = json.load(open(sys.argv[2]))
@@ -3123,4 +3134,3 @@ fi
   echo
   echo "Scope: emulator acceptance checks. Real-account Google/ChatGPT OAuth, long-duration performance, permission prompts and provider-specific download behavior still require supported-device verification."
 } > "$OUT/EMULATOR_TEST_REPORT.md"
-
