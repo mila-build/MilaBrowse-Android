@@ -2109,12 +2109,22 @@ dump_ui "/data/local/tmp/mila-settings-after-website.xml" "$OUT/settings-after-w
 tap_node "$OUT/settings-after-website.xml" text "Performance"
 wait_for_ui_text "Block known trackers" "settings-performance"
 dump_ui "/data/local/tmp/mila-settings-performance.xml" "$OUT/settings-performance.xml"
-for setting in "Block known trackers" "Reduce animations" "Reduce blur" "Network savings" "Rendering limits"; do
+# App motion is consolidated under Settings -> Customizations; the
+# Performance page intentionally contains only page/cache/network controls.
+for setting in "Block known trackers" "Reduce blur" "Network savings" "Rendering limits"; do
   grep -Fq "$setting" "$OUT/settings-performance.xml" || {
     echo "Performance settings page is missing $setting."
     exit 1
   }
 done
+if grep -Fq "text=\\"Reduce animations\\"" "$OUT/settings-performance.xml"; then
+  echo "Legacy Reduce animations control still appears in Performance instead of Customizations."
+  exit 1
+fi
+grep -Fq 'text="App animations"' "$OUT/settings-customizations-controls-seen.txt" || {
+  echo "App animations was not verified under Settings -> Customizations."
+  exit 1
+}
 tap_node "$OUT/settings-performance.xml" desc "Back"
 wait_for_ui_text "Search &amp; home" "settings-after-performance-root"
 press_system_back
