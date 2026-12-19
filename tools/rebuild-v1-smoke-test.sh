@@ -2028,7 +2028,7 @@ wait_for_ui_text "Toolbar placement" "appearance-toolbar-screen"
 dump_ui "/data/local/tmp/mila-appearance-toolbar.xml" "$OUT/appearance-toolbar.xml"
 assert_screen_header_help "$OUT/appearance-toolbar.xml" "appearance-toolbar" "Floating toolbar" "Top, Bottom or Split placement"
 toolbar_controls=("Toolbar placement" "Address label" "Toolbar size" "Back button" "Home button" "Tabs button" "Reload button")
-for control in "\${toolbar_controls[@]}"; do
+for control in "${toolbar_controls[@]}"; do
   grep -Fq "text=\"$control\"" "$OUT/appearance-toolbar.xml" || {
     echo "Settings -> Appearance -> Floating toolbar is missing $control."
     exit 1
