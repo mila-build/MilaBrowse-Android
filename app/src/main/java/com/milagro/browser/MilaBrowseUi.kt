@@ -1627,9 +1627,11 @@ private fun SettingsCategoryRow(
     icon: ImageVector,
     onClick: () -> Unit
 ) {
-    var showHelp by rememberSaveable(title) { mutableStateOf(false) }
     Surface(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(15.dp))
+            .semantics { contentDescription = "$title. $summary" }
+            .clickable(onClick = onClick),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         shape = RoundedCornerShape(15.dp)
     ) {
@@ -1639,22 +1641,10 @@ private fun SettingsCategoryRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            }
-            IconButton(onClick = { showHelp = true }) {
-                Icon(Icons.Default.HelpOutline, contentDescription = "$title help", modifier = Modifier.size(18.dp))
-            }
+            Text(title, modifier = Modifier.weight(1f), fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = MilaMuted, modifier = Modifier.size(17.dp))
         }
-    }
-    if (showHelp) {
-        AlertDialog(
-            onDismissRequest = { showHelp = false },
-            title = { Text(title) },
-            text = { Text(summary) },
-            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
-        )
     }
 }
 
@@ -1675,8 +1665,18 @@ private fun SettingsScreen(controller: BrowserController) {
         AppearanceSettingsContent(controller, onBack = { category = null })
         return
     }
+    val settingsGuide = when (category) {
+        null -> "Settings are grouped by purpose. Open a category to adjust browser behavior; use the single question-mark guide for details and platform limits."
+        "Search & home" -> "Choose the provider used for submitted searches. Address matches are local to open tabs, bookmarks and history; typed text is not sent remotely before you submit Search."
+        "Privacy & security" -> "Safe Browsing, cookie controls, site permissions and profile-scoped data clearing. Android's selected Autofill/passkey provider handles credentials; Mila does not keep a password vault."
+        "Site permissions" -> "Review decisions for this profile and revoke individual site access. Location revocation follows WebView profile support; camera and microphone app permissions may also need Android system Settings."
+        "Website behavior" -> "These controls affect website scripts, pop-ups, images and text scaling. Disabling JavaScript, pop-ups or images can break sites; image blocking affects ordinary images too."
+        "Performance" -> "Page cache and known-tracker blocking can reduce repeat requests. Reduce blur targets CSS backdrop blur only. WebView does not expose reliable public switches for WebGL, animated-image-only blocking or a global FPS cap; there is no compression proxy."
+        "About" -> "Mila Browse version and application information."
+        else -> ""
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader(category ?: "Settings", "") {
+        ScreenHeader(category ?: "Settings", settingsGuide) {
             if (category == null) controller.navigateToScreen(MilaScreen.BROWSER) else returnFromCategory()
         }
         Column(
@@ -1694,20 +1694,12 @@ private fun SettingsScreen(controller: BrowserController) {
                         placeholder = { Text("Find a setting") }
                     )
                     if ("Appearance".contains(filter, ignoreCase = true) ||
-                        "Theme palette toolbar tabs layout".contains(filter, ignoreCase = true)) {
+                        "Theme palette toolbar tabs layout customizations".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
                             "Appearance",
-                            "Theme, palette and accent",
+                            "Theme, palette, toolbar, tabs and motion",
                             Icons.Default.Tune
                         ) { category = "Appearance" }
-                    }
-                    if ("Customizations".contains(filter, ignoreCase = true) ||
-                        "Floating toolbar address label search suggestions tabs motion".contains(filter, ignoreCase = true)) {
-                        SettingsCategoryRow(
-                            "Customizations",
-                            "Toolbar placement, address display, tab layout and motion",
-                            Icons.Default.Tune
-                        ) { category = "Customizations" }
                     }
                     if ("Search & home".contains(filter, ignoreCase = true) ||
                         "Search engine".contains(filter, ignoreCase = true)) {
@@ -1750,132 +1742,6 @@ private fun SettingsScreen(controller: BrowserController) {
                         ) { category = "About" }
                     }
                 }
-                "Customizations" -> {
-                    SectionTitle("Floating toolbar")
-                    SettingChoice(
-                        "Toolbar placement",
-                        if (controller.toolbarPosition == "Split floating") "Split" else controller.toolbarPosition,
-                        listOf("Top", "Bottom", "Split"),
-                        helpText = "Top and Bottom place the complete pill at the selected edge. Split puts the address pill above the page and a separate compact actions pill below."
-                    ) { controller.updateToolbarPosition(it) }
-                    SettingChoice(
-                        "Address label",
-                        controller.addressDisplayMode,
-                        listOf("Page title", "Domain", "Subdomain"),
-                        helpText = "Choose what the collapsed address field displays. Editing always reveals the full address."
-                    ) { controller.updateAddressDisplayMode(it) }
-                    SettingChoice(
-                        "Toolbar size",
-                        controller.activeToolbarDensity,
-                        listOf("Compact", "Comfortable"),
-                        helpText = "Adjust pill height and icon touch areas without changing the WebView viewport."
-                    ) { controller.updateToolbarDensity(it) }
-                    SettingSwitch(
-                        "Back button",
-                        null,
-                        controller.activeToolbarShowBack,
-                        onChange = controller::updateToolbarShowBack,
-                        helpText = "Show or hide Back in the toolbar."
-                    )
-                    SettingSwitch(
-                        "Home button",
-                        null,
-                        controller.activeToolbarShowHome,
-                        onChange = controller::updateToolbarShowHome,
-                        helpText = "Show or hide Home in the floating toolbar."
-                    )
-                    SettingSwitch(
-                        "Tabs button",
-                        null,
-                        controller.activeToolbarShowTabs,
-                        onChange = controller::updateToolbarShowTabs,
-                        helpText = "Show or hide the tab counter/open-tabs control. Tabs remain available from the browser tools entry."
-                    )
-                    SettingSwitch(
-                        "Reload button",
-                        null,
-                        controller.activeToolbarShowReload,
-                        onChange = controller::updateToolbarShowReload,
-                        helpText = "Show or hide the explicit Reload action. Pull-to-refresh is controlled separately."
-                    )
-                    SettingSwitch(
-                        "Website icon",
-                        null,
-                        controller.activeToolbarShowPageIcon,
-                        onChange = controller::updateToolbarShowPageIcon,
-                        helpText = "Show the current page favicon or a simple site identity icon."
-                    )
-                    SettingSwitch(
-                        "Address suggestions",
-                        null,
-                        controller.addressSuggestionsEnabled,
-                        onChange = controller::updateAddressSuggestionsEnabled,
-                        helpText = "Show local open-tab, bookmark and history matches, plus a Search with the selected provider action. Typed text is not sent to a provider until you submit or select Search."
-                    )
-
-                    SectionTitle("Toolbar gradient")
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        milaGradients.forEachIndexed { index, gradient ->
-                            Box(
-                                modifier = Modifier.size(48.dp).clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()))))
-                                    .accessibleSwatch("Toolbar gradient ${gradient.name}") { controller.setToolbarGradient(index) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (controller.activeToolbarGradientIndex == index) {
-                                    Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                    }
-                    Text(milaGradients[controller.activeToolbarGradientIndex].name, fontSize = 12.sp, color = MilaMuted)
-
-                    SectionTitle("Tabs and browsing")
-                    SettingChoice(
-                        "Tab card size",
-                        controller.tabPreviewSize,
-                        listOf("Compact", "Comfortable", "Spacious"),
-                        helpText = "One consistent dp layout is used for every tab across every profile. Compact is the smallest option."
-                    ) { controller.updateTabPreviewSize(it) }
-                    SettingSwitch(
-                        "Tab previews",
-                        null,
-                        controller.showTabPreviews,
-                        onChange = controller::setPreviews,
-                        helpText = "Show the most recently captured visible WebView screen for each tab."
-                    )
-                    SettingSwitch(
-                        "Confirm closing tabs",
-                        null,
-                        controller.confirmCloseTabs,
-                        onChange = controller::setConfirmClose,
-                        helpText = "Ask before closing tabs."
-                    )
-                    SettingSwitch(
-                        "Swipe to refresh",
-                        null,
-                        controller.swipeToRefreshEnabled,
-                        onChange = controller::updateSwipeToRefreshEnabled,
-                        helpText = "Pull down at the top of a webpage to refresh. Normal scrolling remains native."
-                    )
-                    SettingSwitch(
-                        "App animations",
-                        null,
-                        !controller.reducedMotionEnabled,
-                        onChange = { controller.updateReducedMotion(!it) },
-                        helpText = "Use short app fades/slides. Turning this off also asks WebView to shorten CSS transitions and animations where supported; script-driven motion may continue."
-                    )
-                    SettingAction(
-                        "Restore customization defaults",
-                        null,
-                        Icons.Default.Refresh,
-                        onClick = controller::restoreToolbarDefaults
-                    )
-                }
                 "Search & home" -> {
                     SectionTitle("Search")
                     SettingChoice("Search engine",
@@ -1900,11 +1766,6 @@ private fun SettingsScreen(controller: BrowserController) {
                             "Choose which data to remove from " + (controller.activeProfile?.name ?: "this profile") + ". Site data clearing includes cookies, cache and website storage. Download removal also deletes downloaded files."
                         ) { showClearData = true }
                     }
-                    SettingHelpAction(
-                        "Device autofill & passkeys",
-                        Icons.Default.Security,
-                        "Web forms can use the device's selected Android Autofill provider when the installed WebView and provider recognize the fields. Mila does not store passwords. Passkeys use the Android credential provider through WebView where supported. Each website must publish a Digital Asset Links association for Mila's package and signing certificate; otherwise the site must use its normal sign-in fallback."
-                    )
                 }
                 "Site permissions" -> {
                     Text(
@@ -1949,16 +1810,6 @@ private fun SettingsScreen(controller: BrowserController) {
                         controller.reduceBlurEnabled,
                         onChange = controller::updateReduceBlur,
                         helpText = "Removes CSS backdrop blur on pages to reduce some visual effects."
-                    )
-                    SettingHelpAction(
-                        "Network savings",
-                        Icons.Default.Info,
-                        "Mila does not route pages through a compression proxy. Blocking known tracker hosts can reduce some third-party requests; ordinary images stay enabled."
-                    )
-                    SettingHelpAction(
-                        "Rendering limits",
-                        Icons.Default.Tune,
-                        "Android WebView does not expose reliable public switches for WebGL, GIF-only blocking or an app-controlled compositor frame-rate cap. No false disable state is shown."
                     )
                 }
                 "About" -> {
@@ -2018,8 +1869,16 @@ private fun SettingsScreen(controller: BrowserController) {
 private fun AppearanceSettingsContent(controller: BrowserController, onBack: () -> Unit) {
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = category != null && controller.sheet == MilaSheet.NONE) { category = null }
+    val guide = when (category) {
+        null -> "All visual customization lives here: app theme, floating toolbar layout, tab-card sizing, previews, motion and palette."
+        "App appearance" -> "Choose light or dark browser surfaces. Dynamic palette uses Android system colors where available; it does not change website content."
+        "Floating toolbar" -> "Choose Top, Bottom or Split placement; title, domain or subdomain labels; compact sizing; visible actions and gradient. Editing always exposes the full address. Hide optional actions to keep the pill quiet."
+        "Tabs & browsing" -> "Tab cards use one shared dp size across profiles. Previews show the last captured viewport. Pull-to-refresh only triggers at the top of a page and does not consume normal scrolling. Reduced motion shortens app transitions and asks supported pages to reduce CSS motion."
+        "Mila palette & accent" -> "Choose the app palette and the strength of the active profile accent. The selected palette is applied immediately."
+        else -> ""
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader(category ?: "Appearance", "Settings · Appearance") {
+        ScreenHeader(category ?: "Appearance", guide) {
             if (category == null) onBack() else category = null
         }
         Column(
@@ -2029,15 +1888,118 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
             when (category) {
                 null -> {
                     SettingsCategoryRow(
+                        "App appearance",
+                        "Light, dark and Android dynamic colors",
+                        Icons.Default.Tune
+                    ) { category = "App appearance" }
+                    SettingsCategoryRow(
+                        "Floating toolbar",
+                        "Placement, address label, actions and pill style",
+                        Icons.Default.Web
+                    ) { category = "Floating toolbar" }
+                    SettingsCategoryRow(
+                        "Tabs & browsing",
+                        "Shared tab size, previews, refresh and motion",
+                        Icons.Default.Tab
+                    ) { category = "Tabs & browsing" }
+                    SettingsCategoryRow(
                         "Mila palette & accent",
                         "${milaPalettes[controller.activePaletteIndex].name} · ${controller.accentStrength} accent",
                         Icons.Default.Check
                     ) { category = "Mila palette & accent" }
                 }
-                "Appearance" -> {
-                    SectionTitle("Appearance")
-                    SettingSwitch("Dark appearance", null, controller.darkMode, onChange = controller::updateDarkMode, helpText = "Use the dark app theme for Mila Browse surfaces.")
-                    SettingSwitch("Dynamic palette", null, controller.dynamicPalette, onChange = controller::updateDynamicPalette, helpText = "Let Android's dynamic colors influence the browser palette where supported.")
+                "App appearance" -> {
+                    SectionTitle("Theme")
+                    SettingSwitch(
+                        "Dark appearance", null, controller.darkMode,
+                        onChange = controller::updateDarkMode,
+                        helpText = "Use dark Mila Browse surfaces."
+                    )
+                    SettingSwitch(
+                        "Dynamic palette", null, controller.dynamicPalette,
+                        onChange = controller::updateDynamicPalette,
+                        helpText = "Use Android dynamic colors where supported."
+                    )
+                }
+                "Floating toolbar" -> {
+                    SectionTitle("Layout")
+                    SettingChoice(
+                        "Toolbar placement",
+                        if (controller.toolbarPosition == "Split floating") "Split" else controller.toolbarPosition,
+                        listOf("Top", "Bottom", "Split")
+                    ) { controller.updateToolbarPosition(it) }
+                    SettingChoice(
+                        "Address label",
+                        controller.addressDisplayMode,
+                        listOf("Page title", "Domain", "Subdomain")
+                    ) { controller.updateAddressDisplayMode(it) }
+                    SettingChoice(
+                        "Toolbar size",
+                        controller.activeToolbarDensity,
+                        listOf("Compact", "Comfortable")
+                    ) { controller.updateToolbarDensity(it) }
+                    SectionTitle("Visible actions")
+                    SettingSwitch("Back button", null, controller.activeToolbarShowBack,
+                        onChange = controller::updateToolbarShowBack)
+                    SettingSwitch("Home button", null, controller.activeToolbarShowHome,
+                        onChange = controller::updateToolbarShowHome)
+                    SettingSwitch("Tabs button", null, controller.activeToolbarShowTabs,
+                        onChange = controller::updateToolbarShowTabs)
+                    SettingSwitch("Reload button", null, controller.activeToolbarShowReload,
+                        onChange = controller::updateToolbarShowReload)
+                    SettingSwitch("Website icon", null, controller.activeToolbarShowPageIcon,
+                        onChange = controller::updateToolbarShowPageIcon)
+                    SettingSwitch("Address suggestions", null, controller.addressSuggestionsEnabled,
+                        onChange = controller::updateAddressSuggestionsEnabled)
+                    SectionTitle("Pill gradient")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        milaGradients.forEachIndexed { index, gradient ->
+                            Box(
+                                modifier = Modifier.size(48.dp).clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(
+                                        Color(gradient.startColor.toInt()),
+                                        Color(gradient.endColor.toInt())
+                                    )))
+                                    .accessibleSwatch("Toolbar gradient ${gradient.name}") {
+                                        controller.setToolbarGradient(index)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (controller.activeToolbarGradientIndex == index) {
+                                    Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                    Text(milaGradients[controller.activeToolbarGradientIndex].name,
+                        fontSize = 12.sp, color = MilaMuted)
+                }
+                "Tabs & browsing" -> {
+                    SectionTitle("Tab cards")
+                    SettingChoice(
+                        "Tab card size",
+                        controller.tabPreviewSize,
+                        listOf("Compact", "Comfortable", "Spacious")
+                    ) { controller.updateTabPreviewSize(it) }
+                    SettingSwitch("Tab previews", null, controller.showTabPreviews,
+                        onChange = controller::setPreviews)
+                    SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs,
+                        onChange = controller::setConfirmClose)
+                    SectionTitle("Page gestures")
+                    SettingSwitch("Swipe to refresh", null, controller.swipeToRefreshEnabled,
+                        onChange = controller::updateSwipeToRefreshEnabled)
+                    SettingSwitch("App animations", null, !controller.reducedMotionEnabled,
+                        onChange = { controller.updateReducedMotion(!it) })
+                    SettingAction(
+                        "Restore appearance & browser layout defaults",
+                        null,
+                        Icons.Default.Refresh,
+                        onClick = controller::restoreToolbarDefaults
+                    )
                 }
                 "Mila palette & accent" -> {
                     SectionTitle("Mila palette")
@@ -2075,15 +2037,12 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                         fontSize = 12.sp,
                         color = MilaMuted
                     )
-                    SettingChoice("Accent strength",
+                    SettingChoice(
+                        "Accent strength",
                         controller.accentStrength,
-                        accentStrengthOptions,
-                        helpText = "Adjust how strongly the selected profile accent appears across browser surfaces."
+                        accentStrengthOptions
                     ) { controller.updateAccentStrength(it) }
                 }
-                // Toolbar and tab controls are centralized under Settings → Customizations.
-                // All profiles share the same compact tab-card dp dimensions.
-                "Profile appearance" -> Unit
             }
         }
     }
@@ -3164,6 +3123,24 @@ private fun ProfileMoreToolsContent(
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(expandedGroup.ifBlank { "Profile tools" },
+                modifier = Modifier.weight(1f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            IconButton(
+                onClick = { categoryHelp = expandedGroup.ifBlank { "Sites" } },
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(Icons.Default.HelpOutline,
+                    contentDescription = "Guide for ${expandedGroup.ifBlank { "profile tools" }}",
+                    modifier = Modifier.size(18.dp))
+            }
+        }
         groups.chunked(2).forEach { rowGroups ->
             Row(
                 Modifier.fillMaxWidth(),
@@ -3185,16 +3162,6 @@ private fun ProfileMoreToolsContent(
                             leadingIcon = { Icon(groupIcon, null, modifier = Modifier.size(15.dp)) },
                             label = { Text(group, fontSize = 12.sp) }
                         )
-                        IconButton(
-                            onClick = { categoryHelp = group },
-                            modifier = Modifier.size(30.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.HelpOutline,
-                                contentDescription = "$group help",
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
                     }
                 }
             }
@@ -3984,6 +3951,28 @@ private fun ScreenHeader(
     }
 }
 
+private fun settingIconFor(title: String): ImageVector {
+    val label = title.lowercase()
+    return when {
+        "back" in label -> Icons.AutoMirrored.Filled.ArrowBack
+        "home" in label -> Icons.Default.Home
+        "tab" in label -> Icons.Default.Tab
+        "reload" in label || "refresh" in label -> Icons.Default.Refresh
+        "suggest" in label || "search" in label -> Icons.Default.Search
+        "image" in label || "icon" in label || "preview" in label -> Icons.Default.Image
+        "cookie" in label || "permission" in label || "safe" in label || "security" in label -> Icons.Default.Security
+        "script" in label || "javascript" in label -> Icons.Default.Code
+        "download" in label -> Icons.Default.Download
+        "history" in label || "activity" in label -> Icons.Default.History
+        "bookmark" in label || "saved" in label -> Icons.Default.Bookmark
+        "blur" in label || "animation" in label || "performance" in label -> Icons.Default.Tune
+        "cache" in label -> Icons.Default.Refresh
+        "page" in label || "website" in label || "site" in label -> Icons.Default.Web
+        "close" in label -> Icons.Default.Close
+        else -> Icons.Default.Settings
+    }
+}
+
 @Composable
 private fun SectionTitle(title: String) {
     Text(
@@ -4004,31 +3993,19 @@ private fun SettingSwitch(
     onChange: (Boolean) -> Unit,
     helpText: String? = subtitle
 ) {
-    var showHelp by rememberSaveable(title) { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(15.dp))
             .background(MaterialTheme.colorScheme.surface)
             .clickable(enabled = enabled) { onChange(!checked) }
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(11.dp)
     ) {
+        Icon(settingIconFor(title), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
         Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
-        if (!helpText.isNullOrBlank()) {
-            IconButton(onClick = { showHelp = true }) {
-                Icon(Icons.Default.HelpOutline, contentDescription = "$title help", modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-    if (showHelp && !helpText.isNullOrBlank()) {
-        AlertDialog(
-            onDismissRequest = { showHelp = false },
-            title = { Text(title) },
-            text = { Text(helpText) },
-            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
-        )
     }
 }
 
@@ -4041,7 +4018,6 @@ private fun SettingChoice(
     onSelect: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var showHelp by rememberSaveable(title) { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -4049,17 +4025,14 @@ private fun SettingChoice(
                 .clip(RoundedCornerShape(15.dp))
                 .background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 14.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
+            Icon(settingIconFor(title), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             Text(title, Modifier.weight(1f).clickable { expanded = true }, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Text(current, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
             IconButton(onClick = { expanded = true }) {
                 Icon(Icons.Default.ExpandMore, contentDescription = "$title options", tint = MaterialTheme.colorScheme.primary)
-            }
-            if (!helpText.isNullOrBlank()) {
-                IconButton(onClick = { showHelp = true }) {
-                    Icon(Icons.Default.HelpOutline, contentDescription = "$title help", modifier = Modifier.size(18.dp))
-                }
             }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -4080,18 +4053,9 @@ private fun SettingChoice(
             }
         }
     }
-    if (showHelp && !helpText.isNullOrBlank()) {
-        AlertDialog(
-            onDismissRequest = { showHelp = false },
-            title = { Text(title) },
-            text = { Text(helpText) },
-            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
-        )
-    }
 }
 @Composable
 private fun SettingAction(title: String, subtitle: String?, icon: ImageVector, onClick: () -> Unit) {
-    var showHelp by rememberSaveable(title) { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -4104,24 +4068,11 @@ private fun SettingAction(title: String, subtitle: String?, icon: ImageVector, o
         Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
         Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        if (!subtitle.isNullOrBlank()) {
-            IconButton(onClick = { showHelp = true }) {
-                Icon(Icons.Default.HelpOutline, contentDescription = "$title help", modifier = Modifier.size(18.dp))
-            }
-        }
-        IconButton(onClick = onClick) {
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = title, tint = MilaMuted, modifier = Modifier.size(18.dp))
-        }
-    }
-    if (showHelp && !subtitle.isNullOrBlank()) {
-        AlertDialog(
-            onDismissRequest = { showHelp = false },
-            title = { Text(title) },
-            text = { Text(subtitle) },
-            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
-        )
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = title,
+            tint = MilaMuted, modifier = Modifier.size(18.dp))
     }
 }
+
 @Composable
 private fun SettingActionHelpRow(
     title: String,
@@ -4129,7 +4080,22 @@ private fun SettingActionHelpRow(
     helpText: String,
     onClick: () -> Unit
 ) {
-    var showHelp by rememberSaveable(title) { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = title, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun SettingHelpAction(title: String, icon: ImageVector, helpText: String) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
             .background(MaterialTheme.colorScheme.surface)
@@ -4138,47 +4104,7 @@ private fun SettingActionHelpRow(
     ) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
         Spacer(Modifier.width(12.dp))
-        Text(title, Modifier.weight(1f).clickable(onClick = onClick), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        IconButton(onClick = onClick) {
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = title, modifier = Modifier.size(18.dp))
-        }
-        IconButton(onClick = { showHelp = true }) {
-            Icon(Icons.Default.HelpOutline, contentDescription = "$title help", modifier = Modifier.size(18.dp))
-        }
-    }
-    if (showHelp) {
-        AlertDialog(
-            onDismissRequest = { showHelp = false },
-            title = { Text(title) },
-            text = { Text(helpText) },
-            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
-        )
-    }
-}
-
-@Composable
-private fun SettingHelpAction(title: String, icon: ImageVector, helpText: String) {
-    var showHelp by rememberSaveable(title) { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
-        Spacer(Modifier.width(12.dp))
         Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        IconButton(onClick = { showHelp = true }) {
-            Icon(Icons.Default.HelpOutline, contentDescription = "$title help", modifier = Modifier.size(18.dp))
-        }
-    }
-    if (showHelp) {
-        AlertDialog(
-            onDismissRequest = { showHelp = false },
-            title = { Text(title) },
-            text = { Text(helpText) },
-            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
-        )
     }
 }
 
