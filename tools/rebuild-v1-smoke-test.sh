@@ -1859,12 +1859,9 @@ if [[ "$PROFILE_CREATED" == true ]]; then
     exit 1
   fi
   tap_node "$settings_menu_xml" desc "Settings"
-  wait_for_ui_text "Appearance" "qa-tab-settings-root"
+  wait_for_ui_text "Customizations" "qa-tab-settings-root"
   dump_ui "/data/local/tmp/mila-qa-tab-settings-root.xml" "$OUT/qa-tab-settings-root.xml"
-  tap_node "$OUT/qa-tab-settings-root.xml" text "Appearance"
-  wait_for_ui_text "Tabs &amp; layout" "qa-tab-layout-category"
-  dump_ui "/data/local/tmp/mila-qa-tab-layout-category.xml" "$OUT/qa-tab-layout-category.xml"
-  tap_node "$OUT/qa-tab-layout-category.xml" text "Tabs & layout"
+  tap_node "$OUT/qa-tab-settings-root.xml" text "Customizations"
   wait_for_ui_text "Tab card size" "qa-tab-card-size"
   dump_ui "/data/local/tmp/mila-qa-tab-card-size.xml" "$OUT/qa-tab-card-size.xml"
   tap_node "$OUT/qa-tab-card-size.xml" text "Tab card size"
