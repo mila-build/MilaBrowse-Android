@@ -1782,7 +1782,15 @@ fi
 adb shell screencap -p /sdcard/mila-profiles.png
 adb pull /sdcard/mila-profiles.png "$OUT/profiles.png" >/dev/null
 assert_not_black_screen "$OUT/profiles.png" "Profile menu"
-tap_node "$OUT/profile-menu-personal-profile-menu.xml" text "Personal"
+# Profile creation replaces the sheet's hierarchy and row positions. Never tap
+# a Personal coordinate captured before the new profile was inserted.
+dump_ui "/data/local/tmp/mila-profile-menu-personal-current.xml" "$OUT/profile-menu-personal-current.xml"
+grep -Fq 'text="Personal"' "$OUT/profile-menu-personal-current.xml" || {
+  echo "The current profile sheet did not expose the Personal profile."
+  cat "$OUT/profile-menu-personal-current.xml"
+  exit 1
+}
+tap_node "$OUT/profile-menu-personal-current.xml" text "Personal"
 sleep 2
 press_system_back
 sleep 1
@@ -1964,12 +1972,48 @@ dump_ui "/data/local/tmp/mila-settings-customizations-root.xml" "$OUT/settings-c
 tap_node "$OUT/settings-customizations-root.xml" text "Customizations"
 wait_for_ui_text "Toolbar placement" "settings-customizations-screen"
 dump_ui "/data/local/tmp/mila-settings-customizations.xml" "$OUT/settings-customizations.xml"
-for control in "Toolbar placement" "Address label" "Toolbar size" "Back button" "Home button" "Tabs button" "Reload button" "Website icon" "Address suggestions" "Tab card size" "Tab previews" "Swipe to refresh" "App animations"; do
-  grep -Fq "text=\"$control\"" "$OUT/settings-customizations.xml" || {
-    echo "Settings -> Customizations is missing $control."
-    exit 1
-  }
+# Controls are inside a vertically scrollable bottom sheet. Scan successive
+# viewport snapshots so off-screen rows are still verified without assuming
+# that every accessibility node is materialized at once.
+customization_controls=(
+  "Toolbar placement" "Address label" "Toolbar size" "Back button"
+  "Home button" "Tabs button" "Reload button" "Website icon"
+  "Address suggestions" "Tab card size" "Tab previews"
+  "Swipe to refresh" "App animations"
+)
+controls_seen="$OUT/settings-customizations-controls-seen.txt"
+: > "$controls_seen"
+for scan_attempt in $(seq 1 10); do
+  scan_xml="$OUT/settings-customizations-scan-$scan_attempt.xml"
+  dump_ui "/data/local/tmp/mila-settings-customizations-scan.xml" "$scan_xml"
+  for control in "${customization_controls[@]}"; do
+    if grep -Fq "text=\\"$control\\"" "$scan_xml" && ! grep -Fxq "$control" "$controls_seen"; then
+      printf '%s\\n' "$control" >> "$controls_seen"
+    fi
+  done
+  missing_controls=()
+  for control in "${customization_controls[@]}"; do
+    grep -Fxq "$control" "$controls_seen" || missing_controls+=("$control")
+  done
+  if [[ ${#missing_controls[@]} -eq 0 ]]; then
+    break
+  fi
+  if [[ "$scan_attempt" -lt 10 ]]; then
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 3))" 450
+    sleep 0.4
+  fi
 done
+if [[ ${#missing_controls[@]} -ne 0 ]]; then
+  printf 'Settings -> Customizations is missing after scrolling: %s\\n' "${missing_controls[*]}"
+  exit 1
+fi
+# Return to the top before opening the placement selector.
+for top_attempt in $(seq 1 10); do
+  adb shell input swipe "$((display_width / 2))" "$((display_height / 3))" "$((display_width / 2))" "$((display_height * 4 / 5))" 350
+  sleep 0.25
+done
+dump_ui "/data/local/tmp/mila-settings-customizations-top.xml" "$OUT/settings-customizations-top.xml"
+cp "$OUT/settings-customizations-top.xml" "$OUT/settings-customizations.xml"
 # The placement choices are intentionally collapsed behind one compact selector.
 tap_node "$OUT/settings-customizations.xml" desc "Toolbar placement options"
 wait_for_ui_text "Split" "settings-toolbar-placement-options"
