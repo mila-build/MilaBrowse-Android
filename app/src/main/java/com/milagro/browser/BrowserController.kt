@@ -2249,10 +2249,29 @@ class BrowserController(
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
                 if (!request.isForMainFrame) return false
-                // Keep all web pages in the active Mila WebView profile. This preserves
-                // that profile's cookies and storage without spoofing browser identity.
                 if (isHttpOrHttpsUrl(uri.toString())) {
-                    // Ordinary links, including cross-origin links, stay in this WebView.
+                    val destinationUrl = uri.toString()
+                    val sourceUrl = view.url
+                    // Same-origin page navigation remains in its current WebView.
+                    // A tapped cross-origin link gets a foreground child tab so the
+                    // source document, scroll position, form state and opener survive.
+                    // Ignore redirects and non-gesture navigations; they belong to the
+                    // already-selected document rather than representing a new user link.
+                    if (
+                        request.hasGesture() &&
+                        !request.isRedirect &&
+                        isCrossOriginHttpNavigation(sourceUrl, destinationUrl)
+                    ) {
+                        if (createRelatedTab(tabId, destinationUrl, background = false) != null) {
+                            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                                Log.d(
+                                    "MilaBrowseWindows",
+                                    "EXTERNAL_LINK_CHILD openerTab=$tabId sourceUrl=$sourceUrl destinationUrl=$destinationUrl"
+                                )
+                            }
+                            return true
+                        }
+                    }
                     // Explicit target=_blank requests are handled by onCreateWindow.
                     return false
                 }
