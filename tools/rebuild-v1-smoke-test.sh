@@ -1521,6 +1521,53 @@ if [[ -z "$live_tab_state" ]]; then
   echo "Tab live-state fixture did not expose its state token."
   exit 1
 fi
+# Verify the complete in-memory identity while the document is first visible.
+# Android 12 / WebView 91 can later truncate this same heading in UIAutomator's
+# accessibility snapshot after an overlay or tab switch, even when its WebView
+# and document remain alive.
+wait_for_ui_text "TAB_DOCUMENT_LIVE_$live_tab_state" "tab-live-document-initial"
+grep -Fq "TAB_DOCUMENT_LIVE_$live_tab_state" "$OUT/wait-tab-live-document-initial.xml" || {
+  echo "The live-tab fixture did not expose its complete initial document marker."
+  exit 1
+}
+# Record the owning WebView ID and the number of completed document loads before
+# switching tabs. Later checks use Chromium's actual lifecycle log, not a
+# potentially stale virtual accessibility subtree.
+timeout -k 2 10 adb logcat -d -s MilaBrowseWebView:D > "$OUT/tab-live-before-switch.log" 2>&1 || true
+live_tab_webview_id="$(python3 - "$OUT/tab-live-before-switch.log" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
+matches = []
+pattern = re.compile(
+    r"HISTORY_UPDATE tab=([0-9a-fA-F-]+) "
+    r"url=http://127\.0\.0\.1:8765/tab-live-target\.html(?:\?[^\s]+)? reload=false"
+)
+for line in text:
+    match = pattern.search(line)
+    if match:
+        matches.append(match.group(1))
+if not matches:
+    raise SystemExit("No live WebView identity was logged for the tab-state fixture.")
+print(matches[-1])
+PY
+)" || {
+  echo "Could not identify the WebView that owns the live-tab document."
+  cat "$OUT/tab-live-before-switch.log"
+  exit 1
+}
+tab_live_page_finish_before="$(python3 - "$OUT/tab-live-before-switch.log" <<'PY'
+import sys
+lines = open(sys.argv[1], encoding="utf-8", errors="replace")
+needle = "url=http://127.0.0.1:8765/tab-live-target.html"
+print(sum("PAGE_FINISHED" in line and needle in line for line in lines))
+PY
+)"
+if (( tab_live_page_finish_before < 1 )); then
+  echo "The live-tab fixture never completed its initial WebView document load."
+  cat "$OUT/tab-live-before-switch.log"
+  exit 1
+fi
+echo "Live tab owner: $live_tab_webview_id; initial page-finished count: $tab_live_page_finish_before."
 open_tabs_from_toolbar "tabs-first"
 if ! grep -Fq 'Mila Browser Render Check' "$OUT/tabs-first-tabs.xml"; then
   echo "The tab preview does not display the loaded document title."
@@ -1589,13 +1636,47 @@ tap_node "$OUT/tabs-1.xml" desc "Preview of $live_tab_state"
 sleep 3
 dump_ui "/data/local/tmp/mila-tab-live-restored.xml" "$OUT/tab-live-restored.xml"
 grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
-  echo "Switching back to a tab recreated its WebView or reloaded its document."
+  echo "Switching back to the original tab did not restore its address/document token."
   exit 1
 }
-grep -Fq "TAB_DOCUMENT_LIVE_$live_tab_state" "$OUT/tab-live-restored.xml" || {
-  echo "The original tab's in-memory document marker was not preserved after switching away and back."
-  exit 1
-}
+wait_for_active_tab_url_contains "live=$live_tab_state" "tab-live-active-restored"
+# WebView 91 on Android 12 can return a truncated accessibility snapshot after
+# changing tabs. Confirm that Chromium reactivated the same owning WebView and
+# did not reload or finish the document a second time.
+timeout -k 2 10 adb logcat -d -s MilaBrowseWebView:D > "$OUT/tab-live-after-switch.log" 2>&1 || true
+python3 - "$OUT/tab-live-after-switch.log" "$live_tab_webview_id" "$live_tab_state" "$tab_live_page_finish_before" <<'PY'
+import sys
+log_path, webview_id, token = sys.argv[1:4]
+before_count = int(sys.argv[4])
+lines = open(log_path, encoding="utf-8", errors="replace").read().splitlines()
+owned = [line for line in lines if f"tab={webview_id}" in line]
+expected_url = f"tab-live-target.html?live={token}"
+reactivated = [
+    line for line in owned
+    if "TAB_REACTIVATED_VISUAL_STATE_READY" in line and expected_url in line
+]
+reloads = [
+    line for line in owned
+    if "HISTORY_UPDATE" in line and "reload=true" in line
+]
+needle = "url=http://127.0.0.1:8765/tab-live-target.html"
+finished = [line for line in lines if "PAGE_FINISHED" in line and needle in line]
+print(f"Original WebView ID: {webview_id}")
+print(f"Original document PAGE_FINISHED count: {before_count}; current count: {len(finished)}")
+print(f"Same-document reactivation callbacks for {token}: {len(reactivated)}")
+if not reactivated:
+    print("Missing same-WebView reactivation callback after selecting the original tab.")
+    raise SystemExit(1)
+if reloads:
+    print("The original tab reported a reload:")
+    print("\n".join(reloads))
+    raise SystemExit(1)
+if len(finished) != before_count:
+    print("The browser completed another document load after switching tabs:")
+    print("\n".join(finished[before_count:]))
+    raise SystemExit(1)
+print("Original tab reactivated in the same WebView without a reload or second page-finished event.")
+PY
 open_tabs_from_toolbar "tabs-final"
 cp "$OUT/tabs-final-tabs.xml" "$OUT/tabs-1.xml"
 press_system_back
