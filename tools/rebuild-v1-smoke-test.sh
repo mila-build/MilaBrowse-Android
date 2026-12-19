@@ -2806,7 +2806,11 @@ tap_node "$OUT/upload-form.xml" text "Choose single upload"
 wait_for_android_file_picker "single-file chooser"
 press_system_back
 wait_for_ui_text "UPLOAD_FORM_READY" "upload-single-cancelled"
-dump_ui "/data/local/tmp/mila-upload-form-single-cancelled.xml" "$OUT/upload-form-single-cancelled.xml"
+# On API 31, the WebView's virtual child nodes may disappear on a second
+# uiautomator capture immediately after DocumentsUI returns. Reuse the
+# successful wait snapshot that contains the page and the NO_FILES_SELECTED
+# marker; this is the same live screen state just proven visible.
+cp "$OUT/wait-upload-single-cancelled.xml" "$OUT/upload-form-single-cancelled.xml"
 grep -Fq 'text="NO_FILES_SELECTED"' "$OUT/upload-form-single-cancelled.xml" || {
   echo "Cancelling the single-file picker changed the upload form selection."
   exit 1
@@ -2815,7 +2819,7 @@ tap_node "$OUT/upload-form-single-cancelled.xml" text "Choose multiple uploads"
 wait_for_android_file_picker "multi-file chooser"
 press_system_back
 wait_for_ui_text "UPLOAD_FORM_READY" "upload-multiple-cancelled"
-dump_ui "/data/local/tmp/mila-upload-form-multiple-cancelled.xml" "$OUT/upload-form-multiple-cancelled.xml"
+cp "$OUT/wait-upload-multiple-cancelled.xml" "$OUT/upload-form-multiple-cancelled.xml"
 grep -Fq 'text="NO_FILES_SELECTED"' "$OUT/upload-form-multiple-cancelled.xml" || {
   echo "Cancelling the multi-file picker changed the upload form selection."
   exit 1
