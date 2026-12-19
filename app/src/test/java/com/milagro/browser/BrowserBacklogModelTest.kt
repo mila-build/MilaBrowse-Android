@@ -121,6 +121,55 @@ class BrowserBacklogModelTest {
     }
 
     @Test
+    fun externalWebNavigationComparesCanonicalOriginAndEffectivePort() {
+        assertFalse(
+            isCrossOriginHttpNavigation(
+                "https://example.com/articles/one",
+                "https://example.com/articles/two#section"
+            )
+        )
+        assertFalse(
+            isCrossOriginHttpNavigation(
+                "http://example.com:80/source",
+                "http://EXAMPLE.com/target"
+            )
+        )
+        assertFalse(
+            isCrossOriginHttpNavigation(
+                "https://example.com/source",
+                "https://example.com:443/target"
+            )
+        )
+        assertTrue(
+            isCrossOriginHttpNavigation(
+                "http://127.0.0.1:8765/source",
+                "http://localhost:8765/target"
+            )
+        )
+        assertTrue(
+            isCrossOriginHttpNavigation(
+                "https://example.com/source",
+                "http://example.com/target"
+            )
+        )
+        assertTrue(
+            isCrossOriginHttpNavigation(
+                "https://www.example.com/source",
+                "https://example.com/target"
+            )
+        )
+        assertTrue(
+            isCrossOriginHttpNavigation(
+                "https://example.com/source",
+                "https://example.com:8443/target"
+            )
+        )
+        assertFalse(isCrossOriginHttpNavigation("about:blank", "https://example.com"))
+        assertFalse(isCrossOriginHttpNavigation("https://example.com", "mailto:hello@example.com"))
+        assertFalse(isCrossOriginHttpNavigation(null, "https://example.com"))
+    }
+
+    @Test
     fun backPrefersPopupOpenerThenMostRecentlyVisitedTab() {
         val tabs = listOf(
             BrowserTab("older", "personal", "personal"),
