@@ -2002,7 +2002,7 @@ done
 assert_screen_header_help "$OUT/appearance-under-settings.xml" "appearance-root" "Appearance" "All visual customization lives here"
 
 # Verify the single Floating toolbar group exposes the complete toolbar configuration.
-tap_node "$OUT/appearance-root-header-help-restored.xml" text "Floating toolbar"
+tap_node "$OUT/appearance-under-settings.xml" text "Floating toolbar"
 wait_for_ui_text "Toolbar placement" "appearance-toolbar-screen"
 dump_ui "/data/local/tmp/mila-appearance-toolbar.xml" "$OUT/appearance-toolbar.xml"
 assert_screen_header_help "$OUT/appearance-toolbar.xml" "appearance-toolbar" "Floating toolbar" "Top, Bottom or Split placement"
