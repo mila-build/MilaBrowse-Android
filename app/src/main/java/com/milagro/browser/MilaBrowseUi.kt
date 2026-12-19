@@ -1001,9 +1001,21 @@ private fun AddressToolbar(
                     }
                 }
 
-                if (editingAddress && suggestions.isNotEmpty()) {
+                AnimatedVisibility(
+                    visible = editingAddress && suggestions.isNotEmpty(),
+                    enter = if (controller.reducedMotionEnabled) {
+                        EnterTransition.None
+                    } else {
+                        fadeIn(tween(120)) + slideInVertically(tween(120)) { it / 12 }
+                    },
+                    exit = if (controller.reducedMotionEnabled) {
+                        ExitTransition.None
+                    } else {
+                        fadeOut(tween(90)) + slideOutVertically(tween(90)) { it / 16 }
+                    }
+                ) {
                     Column(
-                        Modifier.fillMaxWidth().heightIn(max = 220.dp)
+                        Modifier.fillMaxWidth().heightIn(max = 220.dp).animateContentSize()
                             .verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp)
                     ) {
                         suggestions.forEach { suggestion ->
