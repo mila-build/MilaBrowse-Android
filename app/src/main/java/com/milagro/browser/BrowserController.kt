@@ -177,6 +177,8 @@ class BrowserController(
     var toolbarShowBack by mutableStateOf(true)
     var toolbarShowPageIcon by mutableStateOf(true)
     var toolbarShowReload by mutableStateOf(true)
+    var toolbarShowHome by mutableStateOf(true)
+    var toolbarShowTabs by mutableStateOf(true)
     var websiteJavaScriptEnabled by mutableStateOf(true)
     var safeBrowsingEnabled by mutableStateOf(true)
     var thirdPartyCookiesEnabled by mutableStateOf(true)
@@ -260,6 +262,8 @@ class BrowserController(
     val activeToolbarShowBack: Boolean get() = activeProfile?.toolbarShowBack ?: toolbarShowBack
     val activeToolbarShowPageIcon: Boolean get() = activeProfile?.toolbarShowPageIcon ?: toolbarShowPageIcon
     val activeToolbarShowReload: Boolean get() = activeProfile?.toolbarShowReload ?: toolbarShowReload
+    val activeToolbarShowHome: Boolean get() = activeProfile?.toolbarShowHome ?: toolbarShowHome
+    val activeToolbarShowTabs: Boolean get() = activeProfile?.toolbarShowTabs ?: toolbarShowTabs
 
     /**
      * Consume system Back only while Mila has an in-app destination to handle.
@@ -3968,6 +3972,8 @@ class BrowserController(
                 .put("toolbarShowBack", p.toolbarShowBack ?: toolbarShowBack)
                 .put("toolbarShowPageIcon", p.toolbarShowPageIcon ?: toolbarShowPageIcon)
                 .put("toolbarShowReload", p.toolbarShowReload ?: toolbarShowReload)
+                .put("toolbarShowHome", p.toolbarShowHome ?: toolbarShowHome)
+                .put("toolbarShowTabs", p.toolbarShowTabs ?: toolbarShowTabs)
                 .put("icon", p.iconKey)
                 .put("desktopSite", p.desktopSite))
         }
@@ -4218,6 +4224,8 @@ class BrowserController(
         toolbarGradientIndex = prefs.getInt("toolbarGradientIndex", 0).coerceIn(0, milaGradients.lastIndex)
         toolbarShowBack = prefs.getBoolean("toolbarShowBack", true)
         toolbarShowPageIcon = prefs.getBoolean("toolbarShowPageIcon", true)
+        toolbarShowHome = prefs.getBoolean("toolbarShowHome", true)
+        toolbarShowTabs = prefs.getBoolean("toolbarShowTabs", true)
         toolbarShowReload = prefs.getBoolean("toolbarShowReload", true)
         websiteJavaScriptEnabled = prefs.getBoolean("websiteJavaScriptEnabled", true)
         safeBrowsingEnabled = prefs.getBoolean("safeBrowsingEnabled", true)
@@ -4271,6 +4279,8 @@ class BrowserController(
                     toolbarShowBack = if (o.has("toolbarShowBack")) o.optBoolean("toolbarShowBack") else null,
                     toolbarShowPageIcon = if (o.has("toolbarShowPageIcon")) o.optBoolean("toolbarShowPageIcon") else null,
                     toolbarShowReload = if (o.has("toolbarShowReload")) o.optBoolean("toolbarShowReload") else null,
+                    toolbarShowHome = if (o.has("toolbarShowHome")) o.optBoolean("toolbarShowHome") else null,
+                    toolbarShowTabs = if (o.has("toolbarShowTabs")) o.optBoolean("toolbarShowTabs") else null,
                     iconKey = o.optString("icon", "person"),
                     desktopSite = o.optBoolean("desktopSite", false)
                 ))
@@ -4521,6 +4531,14 @@ class BrowserController(
         toolbarShowReload = value
         updateActiveToolbarProfile { it.withToolbarPreferences(showReload = value) }
     }
+    fun updateToolbarShowHome(value: Boolean) {
+        toolbarShowHome = value
+        updateActiveToolbarProfile { it.withToolbarPreferences(showHome = value) }
+    }
+    fun updateToolbarShowTabs(value: Boolean) {
+        toolbarShowTabs = value
+        updateActiveToolbarProfile { it.withToolbarPreferences(showTabs = value) }
+    }
 
     fun restoreToolbarDefaults() {
         toolbarDensity = "Compact"
@@ -4530,6 +4548,8 @@ class BrowserController(
         toolbarShowBack = true
         toolbarShowPageIcon = true
         toolbarShowReload = false
+        toolbarShowHome = true
+        toolbarShowTabs = true
         persistSetting("toolbarPosition", toolbarPosition)
         persistSetting("addressDisplayMode", addressDisplayMode)
         updatePageCacheEnabled(true)
@@ -4540,7 +4560,9 @@ class BrowserController(
                 toolbarGradientIndex = 0,
                 toolbarShowBack = true,
                 toolbarShowPageIcon = true,
-                toolbarShowReload = false
+                toolbarShowReload = false,
+                toolbarShowHome = true,
+                toolbarShowTabs = true
             )
         }
     }
