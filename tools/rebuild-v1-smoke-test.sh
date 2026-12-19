@@ -1341,7 +1341,7 @@ if [[ "$title_visible" != true ]]; then
   echo "Address bar is not displaying the committed page title."
   exit 1
 fi
-for control in "Home" "Tabs" "More tools" "Address bar"; do
+for control in "Tabs" "More tools" "Address bar"; do
   if ! grep -Fq "content-desc=\"$control\"" "$OUT/title-toolbar.xml"; then
     echo "Rebuilt reference toolbar is missing its $control control."
     exit 1
@@ -2013,6 +2013,10 @@ for control in "${toolbar_controls[@]}"; do
     exit 1
   }
 done
+# Home is intentionally optional and off by default. Enable it here before
+# asserting that the configured action is visible in the browser toolbar.
+tap_node "$OUT/appearance-toolbar.xml" text "Home button"
+sleep 0.5
 tap_node "$OUT/appearance-toolbar.xml" desc "Toolbar placement options"
 wait_for_ui_text "Split" "settings-toolbar-placement-options"
 dump_ui "/data/local/tmp/mila-settings-toolbar-placement-options.xml" "$OUT/settings-toolbar-placement-options.xml"
@@ -2069,10 +2073,14 @@ press_system_back
 press_system_back
 press_system_back
 
-wait_for_ui_text "Address bar" "toolbar-defaults-home"
-dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
-grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-defaults-home.xml"
-grep -Fq 'content-desc="Tabs"' "$OUT/toolbar-defaults-home.xml"
+wait_for_ui_text "Address bar" "toolbar-home-enabled"
+dump_ui "/data/local/tmp/mila-toolbar-home-enabled.xml" "$OUT/toolbar-home-enabled.xml"
+grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-home-enabled.xml"
+grep -Fq 'content-desc="Tabs"' "$OUT/toolbar-home-enabled.xml"
+grep -Fq 'content-desc="Home"' "$OUT/toolbar-home-enabled.xml" || {
+  echo "Enabling Home in Appearance did not expose the Home toolbar action."
+  exit 1
+}
 grep -Fq 'content-desc="More tools"' "$OUT/toolbar-defaults-home.xml"
 
 # Settings is a searchable hub. Exercise its search, privacy and website-behavior subpages.
