@@ -97,7 +97,7 @@ jobs:
             echo "- Android Lint: passed"
             echo "- Unit test task: passed"
             echo "- Package: com.milagro.browser"
-            echo "- Version: 0.51.0 (versionCode 54)"
+            echo "- Version: 0.52.0 (versionCode 54)"
             echo "- Debug APK bytes: $(stat -c '%s' "$APK")"
             echo "- Unsigned release APK bytes: $RELEASE_SIZE_BYTES"
             echo "- Unsigned release APK MiB: $RELEASE_SIZE_MIB"
