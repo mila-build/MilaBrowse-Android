@@ -29,6 +29,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,6 +50,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -144,8 +146,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.window.PopupProperties
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
@@ -385,7 +385,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 .statusBarsPadding()
                 .padding(top = fallbackStatusBarPadding)
                 .navigationBarsPadding()
-            Box(modifier = browserRootModifier) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = browserRootModifier) {
                 BrowserScreen(controller)
                 val enterScreen = if (controller.reducedMotionEnabled) {
                     EnterTransition.None
@@ -420,50 +421,58 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     }
                 }
             }
-        }
 
-        if (controller.sheet == MilaSheet.PAGE_CONTEXT_MENU && controller.pageContextMenu != null) {
-            val contextTarget = controller.pageContextMenu!!
-            val configuration = LocalConfiguration.current
-            val density = LocalDensity.current
-            val popupWidth = minOf(320.dp, (configuration.screenWidthDp - 16).coerceAtLeast(220).dp)
-            val popupWidthPx = with(density) { popupWidth.roundToPx() }
-            val popupHeightPx = with(density) { 420.dp.roundToPx() }
-            val screenWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
-            val screenHeightPx = with(density) { configuration.screenHeightDp.dp.roundToPx() }
-            val popupX = (contextTarget.anchorX - popupWidthPx / 2)
-                .coerceIn(8, (screenWidthPx - popupWidthPx - 8).coerceAtLeast(8))
-            val popupY = if (contextTarget.anchorY + popupHeightPx > screenHeightPx - 8) {
-                (contextTarget.anchorY - popupHeightPx).coerceAtLeast(8)
-            } else {
-                contextTarget.anchorY.coerceIn(8, (screenHeightPx - popupHeightPx - 8).coerceAtLeast(8))
-            }
-            Popup(
-                alignment = Alignment.TopStart,
-                offset = IntOffset(popupX, popupY),
-                onDismissRequest = { controller.dismissPageContextMenu() },
-                properties = PopupProperties(
-                    focusable = true,
-                    // System Back is owned by BrowserController.handleBack().
-                    // Avoid a separate Popup back callback so one gesture cannot
-                    // both dismiss this menu and fall through to WebView/tab Back.
-                    dismissOnBackPress = false,
-                    dismissOnClickOutside = true
-                )
-            ) {
-                Surface(
-                    modifier = Modifier.width(popupWidth).heightIn(max = 420.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 14.dp,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
-                ) {
-                    Box(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                        PageContextMenuSheet(controller)
+
+            if (controller.sheet == MilaSheet.PAGE_CONTEXT_MENU && controller.pageContextMenu != null) {
+                val contextTarget = controller.pageContextMenu!!
+                val configuration = LocalConfiguration.current
+                val density = LocalDensity.current
+                val popupWidth = minOf(320.dp, (configuration.screenWidthDp - 16).coerceAtLeast(220).dp)
+                val popupWidthPx = with(density) { popupWidth.roundToPx() }
+                val popupHeightPx = with(density) { 420.dp.roundToPx() }
+                val screenWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
+                val screenHeightPx = with(density) { configuration.screenHeightDp.dp.roundToPx() }
+                val popupX = (contextTarget.anchorX - popupWidthPx / 2)
+                    .coerceIn(8, (screenWidthPx - popupWidthPx - 8).coerceAtLeast(8))
+                val popupY = if (contextTarget.anchorY + popupHeightPx > screenHeightPx - 8) {
+                    (contextTarget.anchorY - popupHeightPx).coerceAtLeast(8)
+                } else {
+                    contextTarget.anchorY.coerceIn(8, (screenHeightPx - popupHeightPx - 8).coerceAtLeast(8))
+                }
+                // Keep the menu in the Activity window. A focusable Compose Popup
+                // owns a separate window and can let an edge-back gesture reach the
+                // WebView instead of the browser's central BackHandler.
+                Box(Modifier.fillMaxSize().zIndex(10f)) {
+                    // The transparent hit layer preserves tap-outside dismissal
+                    // without intercepting taps inside the menu surface above it.
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .pointerInput(controller.pageContextMenu) {
+                                detectTapGestures { controller.dismissPageContextMenu() }
+                            }
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .offset { IntOffset(popupX, popupY) }
+                            .width(popupWidth)
+                            .heightIn(max = 420.dp)
+                            .zIndex(1f),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 14.dp,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
+                    ) {
+                        Box(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                            PageContextMenuSheet(controller)
+                        }
                     }
                 }
             }
-        } else if (controller.sheet != MilaSheet.NONE && controller.sheet != MilaSheet.PAGE_CONTEXT_MENU) {
+            }
+        }
+
+        if (controller.sheet != MilaSheet.NONE && controller.sheet != MilaSheet.PAGE_CONTEXT_MENU) {
             ModalBottomSheet(
                 onDismissRequest = {
                     if (suppressToolsSheetReturn) {

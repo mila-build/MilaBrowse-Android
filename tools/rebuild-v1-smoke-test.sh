@@ -44,6 +44,24 @@ press_system_back() {
   sleep 1
 }
 
+
+cancel_android_file_picker() {
+  local top=""
+  # File pickers run as separate Android Activities. Send Back to that Activity
+  # first; a left-edge swipe can be consumed by DocumentsUI's own edge UI.
+  adb shell input keyevent 4
+  for attempt in $(seq 1 8); do
+    top="$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
+    if ! grep -Eiq 'documentsui|photo.?picker|photopicker|filepicker' <<< "$top"; then
+      echo "Android file picker returned via system Back."
+      return 0
+    fi
+    sleep 1
+  done
+  echo "File picker remained foreground after Back key; retrying Android edge-back gesture."
+  press_system_back
+}
+
 ensure_gesture_navigation() {
   local overlay_state nav_mode
   overlay_state="$(adb shell cmd overlay list 2>&1)"
@@ -2891,7 +2909,7 @@ wait_for_ui_text "NO_FILES_SELECTED" "upload-form-ready"
 dump_ui "/data/local/tmp/mila-upload-form.xml" "$OUT/upload-form.xml"
 tap_node "$OUT/upload-form.xml" text "Choose single upload"
 wait_for_android_file_picker "single-file chooser"
-press_system_back
+cancel_android_file_picker
 wait_for_ui_text "NO_FILES_SELECTED" "upload-single-cancelled"
 # The page title exposes the actual selected-file state through the native
 # toolbar even when API 31 omits WebView's nested HTML text from uiautomator.
@@ -2905,7 +2923,7 @@ grep -Fq 'NO_FILES_SELECTED' "$OUT/upload-form-single-cancelled.xml" || {
 # second control using its verified coordinates from the pre-picker document.
 tap_node "$OUT/upload-form.xml" text "Choose multiple uploads"
 wait_for_android_file_picker "multi-file chooser"
-press_system_back
+cancel_android_file_picker
 wait_for_ui_text "NO_FILES_SELECTED" "upload-multiple-cancelled"
 cp "$OUT/wait-upload-multiple-cancelled.xml" "$OUT/upload-form-multiple-cancelled.xml"
 grep -Fq 'NO_FILES_SELECTED' "$OUT/upload-form-multiple-cancelled.xml" || {
@@ -2933,7 +2951,23 @@ grep -Fq 'history-delete-fixture.html' "$OUT/context-popup.xml" || {
   exit 1
 }
 press_system_back
-wait_for_ui_text "RECENT_CLOSED_BASE_MARKER" "context-popup-dismissed"
+context_menu_back_dismissed=false
+for attempt in $(seq 1 20); do
+  dump_ui "/data/local/tmp/mila-context-popup-after-back.xml" "$OUT/context-popup-after-back.xml"
+  if grep -Fq 'text="RECENT_CLOSED_BASE_MARKER"' "$OUT/context-popup-after-back.xml" &&
+     ! grep -Fq 'content-desc="Close context menu"' "$OUT/context-popup-after-back.xml" &&
+     ! grep -Fq 'text="Open item"' "$OUT/context-popup-after-back.xml"; then
+    context_menu_back_dismissed=true
+    echo "System Back dismissed the context menu without removing the underlying page."
+    break
+  fi
+  sleep 1
+done
+if [[ "$context_menu_back_dismissed" != true ]]; then
+  echo "System Back did not dismiss only the context menu; inspect context-popup-after-back.xml."
+  exit 1
+fi
+wait_for_saved_url "recently-closed-history.html" "context-popup-back-preserved-url"
 tap_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
 wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "recent-closed-follow-up"
 dump_ui "/data/local/tmp/mila-recent-closed-toolbar.xml" "$OUT/recent-closed-toolbar.xml"
