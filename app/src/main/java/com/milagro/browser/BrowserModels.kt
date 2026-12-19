@@ -251,6 +251,22 @@ internal fun resolveBackTabId(
         ?: visitHistory.asReversed().firstOrNull { it in eligibleIds }
 }
 
+/**
+ * A tab is active when it matches the current selection or the active tab
+ * recorded for the currently selected profile. The per-profile map is kept
+ * separately so closing a popup can recover when the legacy global ID lags.
+ */
+internal fun isActiveTabForCurrentProfile(
+    candidateTabId: String,
+    activeTabId: String,
+    activeProfileId: String,
+    candidateProfileId: String,
+    profileActiveTabId: String?
+): Boolean =
+    activeTabId == candidateTabId ||
+        (activeProfileId == candidateProfileId && profileActiveTabId == candidateTabId)
+
+
 
 /**
  * Restore the last selected tab for a profile. The per-profile map is newer
