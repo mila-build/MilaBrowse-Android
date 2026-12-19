@@ -3049,7 +3049,7 @@ adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$(
 sleep 1
 dump_ui "/data/local/tmp/mila-external-link-source-scrolled.xml" "$OUT/external-link-source-scrolled.xml"
 source_state_before="$(python3 - "$OUT/external-link-source-scrolled.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
+import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
 matches = {
     node.attrib.get("text", "")
