@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -355,9 +356,29 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
         ) {
+            val density = LocalDensity.current
+            val statusBarInsetTop = WindowInsets.statusBars.getTop(density)
+            // Some API 31 WebView/emulator combinations report a zero Compose
+            // status-bar inset even while the system status bar is visible.
+            // Fall back to Android's real status_bar_height resource only in
+            // that case; valid inset values remain authoritative and are never
+            // applied twice.
+            val fallbackStatusBarPadding = if (statusBarInsetTop == 0) {
+                val statusBarResource = context.resources.getIdentifier(
+                    "status_bar_height", "dimen", "android"
+                )
+                if (statusBarResource != 0) {
+                    with(density) { context.resources.getDimensionPixelSize(statusBarResource).toDp() }
+                } else {
+                    24.dp
+                }
+            } else {
+                0.dp
+            }
             val browserRootModifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .padding(top = fallbackStatusBarPadding)
                 .navigationBarsPadding()
             Box(modifier = browserRootModifier) {
                 BrowserScreen(controller)
