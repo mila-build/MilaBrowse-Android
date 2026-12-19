@@ -17,6 +17,24 @@ class BrowserBacklogModelTest {
     }
 
     @Test
+    fun toolbarHomeAndTabsVisibilityPreferencesStayProfileScoped() {
+        val profile = BrowserProfile(
+            id = "qa",
+            name = "QA",
+            accent = 0xFF4285F4.toInt(),
+            webProfileName = "mila_profile_qa"
+        )
+        val hidden = profile.withToolbarPreferences(showHome = false, showTabs = false)
+        assertEquals(false, hidden.toolbarShowHome)
+        assertEquals(false, hidden.toolbarShowTabs)
+        assertEquals(null, profile.toolbarShowHome)
+        assertEquals(null, profile.toolbarShowTabs)
+        val restored = hidden.withToolbarPreferences(showHome = true, showTabs = true)
+        assertEquals(true, restored.toolbarShowHome)
+        assertEquals(true, restored.toolbarShowTabs)
+    }
+
+    @Test
     fun profileReorderKeepsPersonalPinnedAndPersistsNamedOrder() {
         val profiles = listOf(
             BrowserProfile("personal", "Personal", 1, "personal", isDefault = true),
