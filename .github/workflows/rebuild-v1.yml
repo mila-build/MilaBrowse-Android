@@ -54,15 +54,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Pinned to the Gradle-published SHA-256 for gradle-9.6.0-bin.zip.
+          # Source: https://gradle.org/release-checksums/ (Gradle 9.6.0, binary-only ZIP).
+          GRADLE_DIST_SHA256="bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01"
           curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip -o "$RUNNER_TEMP/gradle-9.6.0-bin.zip"
-          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip.sha256 -o "$RUNNER_TEMP/gradle-9.6.0.sha256"
-          expected="$(tr -d '[:space:]' < "$RUNNER_TEMP/gradle-9.6.0.sha256")"
-          if [[ ! "$expected" =~ ^[a-fA-F0-9]{64}$ ]]; then
-            echo "Unexpected Gradle checksum format."
-            cat "$RUNNER_TEMP/gradle-9.6.0.sha256"
-            exit 1
-          fi
-          echo "$expected  $RUNNER_TEMP/gradle-9.6.0-bin.zip" | sha256sum --check -
+          printf '%s  %s\n' "$GRADLE_DIST_SHA256" "$RUNNER_TEMP/gradle-9.6.0-bin.zip" | sha256sum --check -
+          printf '%s\n' "$GRADLE_DIST_SHA256" > "$RUNNER_TEMP/gradle-9.6.0.sha256"
           unzip -q "$RUNNER_TEMP/gradle-9.6.0-bin.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-9.6.0/bin" >> "$GITHUB_PATH"
 
@@ -77,29 +74,34 @@ jobs:
           test -s "$APK"
           unzip -t "$APK" > rebuild-output/APK_ZIP_TEST.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > rebuild-output/APK_BADGING.txt
-          grep -q "package: name='com.milagro.browser' versionCode='52' versionName='0.50.0'" rebuild-output/APK_BADGING.txt
+          grep -q "package: name='com.milagro.browser' versionCode='53' versionName='0.51.0'" rebuild-output/APK_BADGING.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > rebuild-output/APK_SIGNATURE.txt
           sha256sum "$APK" > rebuild-output/APK_SHA256.txt
           RELEASE_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           test -s "$RELEASE_APK"
           RELEASE_SIZE_BYTES="$(stat -c '%s' "$RELEASE_APK")"
-          if (( RELEASE_SIZE_BYTES > 15000000 )); then
+          RELEASE_SIZE_MIB="$(awk -v bytes="$RELEASE_SIZE_BYTES" 'BEGIN { printf "%.2f", bytes / 1048576 }')"
+          if (( RELEASE_SIZE_BYTES >= 15000000 )); then
             echo "Release APK exceeds the 15,000,000-byte limit: $RELEASE_SIZE_BYTES bytes"
             exit 1
           fi
           unzip -t "$RELEASE_APK" > rebuild-output/release-apk-zip-test.txt
+          printf '%s bytes\n' "$RELEASE_SIZE_BYTES" > rebuild-output/release-apk-size-bytes.txt
+          printf '%s MiB\n' "$RELEASE_SIZE_MIB" > rebuild-output/release-apk-size-mib.txt
+          unzip -l "$RELEASE_APK" | awk 'NR > 3 && $1 ~ /^[0-9]+$/ { print $1 "\t" $4 }' | sort -nr | head -n 30 > rebuild-output/release-apk-largest-entries.txt
           sha256sum "$RELEASE_APK" > rebuild-output/release-apk-sha256.txt
           {
-            echo "# Mila Browse v0.50.0 build result"
+            echo "# Mila Browse v0.51.0 build result"
             echo
             echo "- Gradle assembleDebug: passed"
             echo "- Android Lint: passed"
             echo "- Unit test task: passed"
             echo "- Package: com.milagro.browser"
-            echo "- Version: 0.50.0 (versionCode 52)"
+            echo "- Version: 0.51.0 (versionCode 53)"
             echo "- Debug APK bytes: $(stat -c '%s' "$APK")"
             echo "- Unsigned release APK bytes: $RELEASE_SIZE_BYTES"
-            echo "- Release APK size limit: 15,000,000 bytes"
+            echo "- Unsigned release APK MiB: $RELEASE_SIZE_MIB"
+            echo "- Release APK size limit: strictly below 15,000,000 bytes"
             cat rebuild-output/APK_SHA256.txt
             cat rebuild-output/release-apk-sha256.txt
           } > rebuild-output/BUILD_REPORT.md
@@ -108,7 +110,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.50.0-debug-build
+          name: MilaBrowse-v0.51.0-debug-build
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/app-release-unsigned.apk
@@ -136,7 +138,7 @@ jobs:
       - name: Download debug APK
         uses: actions/download-artifact@v7
         with:
-          name: MilaBrowse-v0.50.0-debug-build
+          name: MilaBrowse-v0.51.0-debug-build
           path: emulator-input
 
       - name: Enable KVM access
@@ -185,7 +187,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.50.0-API${{ matrix.api }}-emulator-evidence
+          name: MilaBrowse-v0.51.0-API${{ matrix.api }}-emulator-evidence
           path: rebuild-evidence/
           if-no-files-found: warn
           compression-level: 6

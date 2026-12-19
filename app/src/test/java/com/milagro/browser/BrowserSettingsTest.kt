@@ -27,6 +27,21 @@ class BrowserSettingsTest {
     }
 
     @Test
+    fun tabGridPreviewAndNewTabCardsShareStableDpDimensions() {
+        assertEquals(162, tabGridCardHeightDp("Compact"))
+        assertEquals(184, tabGridCardHeightDp("Comfortable"))
+        assertEquals(208, tabGridCardHeightDp("Spacious"))
+        assertEquals(118, tabGridPreviewHeightDp("Compact"))
+
+        listOf("Compact", "Comfortable", "Spacious", "unknown").forEach { size ->
+            assertEquals(
+                tabGridCardHeightDp(size),
+                tabGridPreviewHeightDp(size) + 44
+            )
+        }
+    }
+
+    @Test
     fun pageTextSizeIsClampedToSupportedBounds() {
         assertEquals(80, normalizePageTextSize(10))
         assertEquals(80, normalizePageTextSize(80))

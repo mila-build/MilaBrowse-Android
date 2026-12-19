@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>External link source</title>
+  <style>
+    body { margin: 0; padding: 24px; font: 18px Arial, sans-serif; color: #17243b; }
+    .spacer { height: 1400px; display: flex; align-items: center; justify-content: center; background: #f1f5fb; }
+    #source-state { position: fixed; top: 0; left: 0; right: 0; z-index: 2; margin: 0; padding: 8px; background: white; }
+    a { display: inline-block; margin: 24px; padding: 18px 22px; border-radius: 14px; background: #245eea; color: white; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>EXTERNAL_LINK_SOURCE_MARKER</h1>
+    <p id="source-state" aria-live="polite">EXTERNAL_SOURCE_DOC_PENDING SOURCE_SCROLL_0</p>
+    <p>This source document stays alive in its original tab while the external destination opens in a child tab.</p>
+    <div class="spacer">Scroll position and this document identity must survive Back.</div>
+    <a id="cross-origin-target" href="http://localhost:8765/external-link-target.html">Open cross-origin destination</a>
+  </main>
+  <script>
+    (function () {
+      const token = "EXTERNAL_SOURCE_DOC_" + Date.now();
+      const state = document.getElementById("source-state");
+      function updateState() {
+        const marker = token + " SOURCE_SCROLL_" + Math.round(window.scrollY);
+        state.textContent = marker;
+        // WebView 91 on Android 12 may omit the DOM marker from UiAutomator's
+        // virtual tree after scrolling. Keep the same live state in the native
+        // page title so the browser toolbar remains an observable fallback.
+        // Include the source marker in the native page title. Some newer
+        // WebView accessibility snapshots expose the title via the browser
+        // toolbar but omit the separate H1 DOM node.
+        document.title = marker + " EXTERNAL_LINK_SOURCE_MARKER";
+      }
+      window.addEventListener("scroll", updateState, { passive: true });
+      updateState();
+    })();
+  </script>
+</body>
+</html>
