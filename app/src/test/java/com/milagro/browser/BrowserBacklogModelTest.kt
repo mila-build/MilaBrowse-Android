@@ -31,8 +31,12 @@ class BrowserBacklogModelTest {
     }
 
     @Test
-    fun toolbarPreviewCardFootprintUsesOneFixedImageHeightAndRatio() {
+    fun toolbarPreviewCardFootprintUsesOneSharedSizeAcrossAllTabs() {
         assertEquals(104, TAB_PREVIEW_IMAGE_HEIGHT_DP)
+        assertEquals(104, tabPreviewImageHeightDp("Compact"))
+        assertEquals(120, tabPreviewImageHeightDp("Comfortable"))
+        assertEquals(136, tabPreviewImageHeightDp("Spacious"))
+        assertEquals(104, tabPreviewImageHeightDp("unknown"))
         assertEquals(1.55f, TAB_PREVIEW_IMAGE_ASPECT_RATIO, 0f)
     }
 
