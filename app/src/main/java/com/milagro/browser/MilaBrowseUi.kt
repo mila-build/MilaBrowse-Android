@@ -428,7 +428,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             val density = LocalDensity.current
             val popupWidth = minOf(320.dp, (configuration.screenWidthDp - 16).coerceAtLeast(220).dp)
             val popupWidthPx = with(density) { popupWidth.roundToPx() }
-            val popupHeightPx = with(density) { 340.dp.roundToPx() }
+            val popupHeightPx = with(density) { 420.dp.roundToPx() }
             val screenWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
             val screenHeightPx = with(density) { configuration.screenHeightDp.dp.roundToPx() }
             val popupX = (contextTarget.anchorX - popupWidthPx / 2)
@@ -449,13 +449,13 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 )
             ) {
                 Surface(
-                    modifier = Modifier.width(popupWidth).heightIn(max = 340.dp),
+                    modifier = Modifier.width(popupWidth).heightIn(max = 420.dp),
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 14.dp,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
                 ) {
-                    Box(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
+                    Box(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                         PageContextMenuSheet(controller)
                     }
                 }
