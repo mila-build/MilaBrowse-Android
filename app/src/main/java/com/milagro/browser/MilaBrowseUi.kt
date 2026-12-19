@@ -1177,7 +1177,10 @@ private fun SearchEngineMark(engine: String) {
             )
         }
     } else {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(24.dp).semantics { contentDescription = "$engine search engine" },
+            contentAlignment = Alignment.Center
+        ) {
             Text(
                 engine.take(1).uppercase(),
                 color = MaterialTheme.colorScheme.primary,
