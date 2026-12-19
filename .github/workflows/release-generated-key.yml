@@ -79,15 +79,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Pinned to the Gradle-published SHA-256 for gradle-9.6.0-bin.zip.
+          # Source: https://gradle.org/release-checksums/ (Gradle 9.6.0, binary-only ZIP).
+          GRADLE_DIST_SHA256="bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01"
           curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip -o "$RUNNER_TEMP/gradle-9.6.0-bin.zip"
-          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip.sha256 -o "$RUNNER_TEMP/gradle-9.6.0.sha256"
-          expected="$(tr -d '[:space:]' < "$RUNNER_TEMP/gradle-9.6.0.sha256")"
-          if [[ ! "$expected" =~ ^[a-fA-F0-9]{64}$ ]]; then
-            echo "Unexpected Gradle checksum format."
-            cat "$RUNNER_TEMP/gradle-9.6.0.sha256"
-            exit 1
-          fi
-          echo "$expected  $RUNNER_TEMP/gradle-9.6.0-bin.zip" | sha256sum --check -
+          printf '%s  %s\n' "$GRADLE_DIST_SHA256" "$RUNNER_TEMP/gradle-9.6.0-bin.zip" | sha256sum --check -
+          printf '%s\n' "$GRADLE_DIST_SHA256" > "$RUNNER_TEMP/gradle-9.6.0.sha256"
           unzip -q "$RUNNER_TEMP/gradle-9.6.0-bin.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-9.6.0/bin" >> "$GITHUB_PATH"
 
@@ -107,12 +104,12 @@ jobs:
           unzip -t "$UNSIGNED_RELEASE_APK" > release-validation/unsigned-release-apk-zip-test.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$DEBUG_APK" > release-validation/debug-apk-badging.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$UNSIGNED_RELEASE_APK" > release-validation/release-apk-badging.txt
-          grep -q "package: name='com.milagro.browser' versionCode='52' versionName='0.50.0'" release-validation/debug-apk-badging.txt
-          grep -q "package: name='com.milagro.browser' versionCode='52' versionName='0.50.0'" release-validation/release-apk-badging.txt
+          grep -q "package: name='com.milagro.browser' versionCode='53' versionName='0.51.0'" release-validation/debug-apk-badging.txt
+          grep -q "package: name='com.milagro.browser' versionCode='53' versionName='0.51.0'" release-validation/release-apk-badging.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$DEBUG_APK" > release-validation/debug-apk-signature.txt
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$UNSIGNED_RELEASE_APK" > release-validation/unsigned-release-apk-alignment.txt
           RELEASE_SIZE_BYTES="$(stat -c '%s' "$UNSIGNED_RELEASE_APK")"
-          if (( RELEASE_SIZE_BYTES > 15000000 )); then
+          if (( RELEASE_SIZE_BYTES >= 15000000 )); then
             echo "Unsigned release APK exceeds the 15,000,000-byte limit: $RELEASE_SIZE_BYTES bytes"
             exit 1
           fi
@@ -133,7 +130,7 @@ jobs:
       - name: Upload validated debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.50.0-protected-signing-validation-debug
+          name: MilaBrowse-v0.51.0-protected-signing-validation-debug
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/app-release-unsigned.apk
@@ -158,7 +155,7 @@ jobs:
       - name: Download validated debug APK
         uses: actions/download-artifact@v7
         with:
-          name: MilaBrowse-v0.50.0-protected-signing-validation-debug
+          name: MilaBrowse-v0.51.0-protected-signing-validation-debug
           path: emulator-input
 
       - name: Enable KVM access
@@ -200,7 +197,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.50.0-protected-signing-API${{ matrix.api }}-evidence
+          name: MilaBrowse-v0.51.0-protected-signing-API${{ matrix.api }}-evidence
           path: rebuild-evidence/
           if-no-files-found: warn
           retention-days: 30
@@ -218,16 +215,16 @@ jobs:
       - name: Download validated release inputs
         uses: actions/download-artifact@v7
         with:
-          name: MilaBrowse-v0.50.0-protected-signing-validation-debug
+          name: MilaBrowse-v0.51.0-protected-signing-validation-debug
           path: release-input
 
-      - name: Delete temporary v0.50.0 debug APK artifacts
+      - name: Delete temporary v0.51.0 debug APK artifacts
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          artifact_ids="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false and (.name == "MilaBrowse-v0.50.0-debug-build" or .name == "MilaBrowse-v0.50.0-protected-signing-validation-debug")) | .id')"
+          artifact_ids="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false and (.name == "MilaBrowse-v0.51.0-debug-build" or .name == "MilaBrowse-v0.51.0-protected-signing-validation-debug")) | .id')"
           if [[ -n "$artifact_ids" ]]; then
             while IFS= read -r artifact_id; do
               [[ -z "$artifact_id" ]] || gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/$artifact_id"
@@ -300,6 +297,12 @@ jobs:
           set -euo pipefail
           UNSIGNED_APK="release-input/app/build/outputs/apk/release/app-release-unsigned.apk"
           test -s "$UNSIGNED_APK"
+          UNSIGNED_APK_SIZE_BYTES="$(stat -c '%s' "$UNSIGNED_APK")"
+          if (( UNSIGNED_APK_SIZE_BYTES >= 15000000 )); then
+            echo "Unsigned release APK reaches or exceeds the 15,000,000-byte limit: $UNSIGNED_APK_SIZE_BYTES bytes"
+            exit 1
+          fi
+          UNSIGNED_APK_SIZE_MIB="$(awk -v bytes="$UNSIGNED_APK_SIZE_BYTES" 'BEGIN { printf "%.2f", bytes / 1048576 }')"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$UNSIGNED_APK" > release-output/UNSIGNED_APK_ALIGNMENT.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
             --ks "$MILA_RELEASE_KEYSTORE_FILE" \
@@ -309,18 +312,28 @@ jobs:
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
-            --out release-output/MilaBrowse-v0.50.0-release-signed.apk \
+            --out release-output/MilaBrowse-v0.51.0-release-signed.apk \
             "$UNSIGNED_APK"
-          APK_SIZE_BYTES="$(stat -c '%s' release-output/MilaBrowse-v0.50.0-release-signed.apk)"
-          if (( APK_SIZE_BYTES > 15000000 )); then
+          APK_SIZE_BYTES="$(stat -c '%s' release-output/MilaBrowse-v0.51.0-release-signed.apk)"
+          APK_SIZE_MIB="$(awk -v bytes="$APK_SIZE_BYTES" 'BEGIN { printf "%.2f", bytes / 1048576 }')"
+          SIGNED_UNSIGNED_SIZE_DELTA_BYTES="$((APK_SIZE_BYTES - UNSIGNED_APK_SIZE_BYTES))"
+          SIGNED_UNSIGNED_SIZE_DELTA_MIB="$(awk -v bytes="$SIGNED_UNSIGNED_SIZE_DELTA_BYTES" 'BEGIN { printf "%.2f", bytes / 1048576 }')"
+          if (( APK_SIZE_BYTES >= 15000000 )); then
             echo "Signed release APK exceeds the 15,000,000-byte limit: $APK_SIZE_BYTES bytes"
             exit 1
           fi
-          unzip -t release-output/MilaBrowse-v0.50.0-release-signed.apk > release-output/APK_ZIP_TEST.txt
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release-output/MilaBrowse-v0.50.0-release-signed.apk > release-output/APK_BADGING.txt
-          grep -q "package: name='com.milagro.browser' versionCode='52' versionName='0.50.0'" release-output/APK_BADGING.txt
+          unzip -t release-output/MilaBrowse-v0.51.0-release-signed.apk > release-output/APK_ZIP_TEST.txt
+          printf '%s bytes\n' "$UNSIGNED_APK_SIZE_BYTES" > release-output/UNSIGNED_APK_SIZE_BYTES.txt
+          printf '%s MiB\n' "$UNSIGNED_APK_SIZE_MIB" > release-output/UNSIGNED_APK_SIZE_MIB.txt
+          printf '%s bytes\n' "$APK_SIZE_BYTES" > release-output/APK_SIZE_BYTES.txt
+          printf '%s MiB\n' "$APK_SIZE_MIB" > release-output/APK_SIZE_MIB.txt
+          printf '%s bytes\n' "$SIGNED_UNSIGNED_SIZE_DELTA_BYTES" > release-output/SIGNED_UNSIGNED_SIZE_DELTA_BYTES.txt
+          printf '%s MiB\n' "$SIGNED_UNSIGNED_SIZE_DELTA_MIB" > release-output/SIGNED_UNSIGNED_SIZE_DELTA_MIB.txt
+          unzip -l release-output/MilaBrowse-v0.51.0-release-signed.apk | awk 'NR > 3 && $1 ~ /^[0-9]+$/ { print $1 "\t" $4 }' | sort -nr | head -n 30 > release-output/APK_LARGEST_ENTRIES.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release-output/MilaBrowse-v0.51.0-release-signed.apk > release-output/APK_BADGING.txt
+          grep -q "package: name='com.milagro.browser' versionCode='53' versionName='0.51.0'" release-output/APK_BADGING.txt
           SIGNATURE_REPORT="$RUNNER_TEMP/mila-apk-signature-check.txt"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs release-output/MilaBrowse-v0.50.0-release-signed.apk > "$SIGNATURE_REPORT"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs release-output/MilaBrowse-v0.51.0-release-signed.apk > "$SIGNATURE_REPORT"
           EXPECTED_CERT_SHA256="$MILA_RELEASE_CERT_SHA256"
           APK_CERT_SHA256="$(awk '/Signer #1 certificate SHA-256 digest:/ {print toupper($NF); exit}' "$SIGNATURE_REPORT")"
           if [[ -z "$EXPECTED_CERT_SHA256" || "$APK_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
@@ -328,20 +341,24 @@ jobs:
             exit 1
           fi
           rm -f "$SIGNATURE_REPORT"
-          sha256sum release-output/MilaBrowse-v0.50.0-release-signed.apk > release-output/SHA256SUMS.txt
+          sha256sum release-output/MilaBrowse-v0.51.0-release-signed.apk > release-output/SHA256SUMS.txt
           {
             echo "# Mila Browse release"
             echo
             echo "- Package: com.milagro.browser"
-            echo "- Version: 0.50.0 (versionCode 52)"
+            echo "- Version: 0.51.0 (versionCode 53)"
             echo "- Build, lint and unit tests: passed"
             echo "- Android API 31 and API 36 emulator acceptance: passed"
             echo "- APK integrity and signature checks: passed"
             echo "- Signing identity: restored persistent RSA 4096-bit v0.43.0 identity"
             echo "- Signing certificate SHA-256: $MILA_RELEASE_CERT_SHA256"
             echo "- Install note: this release reuses the 0.43.0 signing identity created for Mila Browse. It updates that signed build in place; older installations signed with the previous certificate must be backed up and uninstalled first."
-            echo "- APK bytes: $APK_SIZE_BYTES"
-            echo "- APK size limit: 15,000,000 bytes"
+            echo "- Unsigned APK bytes: $UNSIGNED_APK_SIZE_BYTES"
+            echo "- Unsigned APK MiB: $UNSIGNED_APK_SIZE_MIB"
+            echo "- Signed APK bytes: $APK_SIZE_BYTES"
+            echo "- Signed APK MiB: $APK_SIZE_MIB"
+            echo "- Signed-minus-unsigned size delta: $SIGNED_UNSIGNED_SIZE_DELTA_BYTES bytes ($SIGNED_UNSIGNED_SIZE_DELTA_MIB MiB)"
+            echo "- APK size limit: strictly below 15,000,000 bytes"
             cat release-output/SHA256SUMS.txt
           } > release-output/RELEASE_REPORT.md
 
@@ -368,21 +385,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v0.50.0"
+          TAG="v0.51.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "::error::Release $TAG already exists; refusing to overwrite a published release."
             exit 1
           fi
           gh release create "$TAG" \
-            release-output/MilaBrowse-v0.50.0-release-signed.apk#MilaBrowse-v0.50.0-release-signed.apk \
+            release-output/MilaBrowse-v0.51.0-release-signed.apk#MilaBrowse-v0.51.0-release-signed.apk \
             release-output/SHA256SUMS.txt \
             release-output/RELEASE_REPORT.md \
-            --title "Mila Browse v0.50.0" \
+            release-output/UNSIGNED_APK_SIZE_BYTES.txt \
+            release-output/UNSIGNED_APK_SIZE_MIB.txt \
+            release-output/APK_SIZE_BYTES.txt \
+            release-output/APK_SIZE_MIB.txt \
+            release-output/SIGNED_UNSIGNED_SIZE_DELTA_BYTES.txt \
+            release-output/SIGNED_UNSIGNED_SIZE_DELTA_MIB.txt \
+            release-output/APK_LARGEST_ENTRIES.txt \
+            --title "Mila Browse v0.51.0" \
             --notes-file release-output/RELEASE_REPORT.md
       - name: Upload final release evidence
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.50.0-signed-release-evidence
+          name: MilaBrowse-v0.51.0-signed-release-evidence
           path: release-output/
           if-no-files-found: error
           retention-days: 90

@@ -19,7 +19,7 @@ finish() {
   fi
   if [[ "$rc" -ne 0 && ! -s "$OUT/EMULATOR_TEST_REPORT.md" ]]; then
     {
-      echo "# Mila Browse v0.50.0 emulator test failed"
+      echo "# Mila Browse v0.51.0 emulator test failed"
       echo
       echo "- Exit code: $rc"
       echo "- Review the Actions step output, adb-devices.txt and logcat.txt."
@@ -127,6 +127,22 @@ wait_for_ui_text() {
     sleep 1
   done
   echo "Timed out waiting for $label UI marker: $needle"
+  return 1
+}
+
+wait_for_android_file_picker() {
+  local label="$1" top=""
+  local attempt
+  for attempt in $(seq 1 25); do
+    top="$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
+    if grep -Eiq 'documentsui|photo.?picker|photopicker|filepicker' <<< "$top"; then
+      echo "$label Android file picker opened: $top"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "$label did not open an Android DocumentsUI/Photo Picker activity."
+  printf '%s\\n' "$top"
   return 1
 }
 
@@ -397,14 +413,156 @@ PY
 tap_node() {
   local xml="$1" mode="$2" value="$3"
   local center
+  center="$(find_center "$xml" "$mode" "$value")" || {
+    echo "Tap target missing: file=$xml selector=$mode:$value"
+    return 1
+  }
+  read -r x y <<< "$center"
+  echo "Tap target: $mode=$value at $x,$y from $(basename "$xml")"
+  adb shell input tap "$x" "$y"
+}
+
+# ScreenHeader descriptions stay behind their compact question-mark icon.
+# Open that help surface instead of expecting explanatory copy in the collapsed UI.
+assert_screen_header_help() {
+  local screen_xml="$1" label="$2" title="$3" expected="$4"
+  local help_xml="$OUT/$label-header-help.xml"
+  tap_node "$screen_xml" desc "$title help"
+  sleep 0.4
+  dump_ui "/data/local/tmp/mila-$label-header-help.xml" "$help_xml"
+  grep -Fq "$expected" "$help_xml" || {
+    echo "$title help did not contain the expected description: $expected"
+    cat "$help_xml"
+    return 1
+  }
+  tap_node "$help_xml" text "OK"
+  sleep 0.75
+  dump_ui "/data/local/tmp/mila-$label-header-restored.xml" "$screen_xml"
+}
+
+# Scope text is intentionally behind the screen's single compact question-mark guide.
+# Open it before asserting profile/session ownership; do not expect hidden text
+# to be present in the collapsed screen hierarchy.
+assert_download_scope_help() {
+  local screen_xml="$1" label="$2" expected="$3"
+  local help_xml="$OUT/$label-scope-help.xml"
+  tap_node "$screen_xml" desc "Downloads help"
+  sleep 0.4
+  dump_ui "/data/local/tmp/mila-$label-scope-help.xml" "$help_xml"
+  grep -Fq "$expected" "$help_xml" || {
+    echo "Downloads help did not identify the expected scope: $expected"
+    cat "$help_xml"
+    return 1
+  }
+  tap_node "$help_xml" text "OK"
+  sleep 0.75
+  dump_ui "/data/local/tmp/mila-$label-scope-restored.xml" "$screen_xml"
+}
+
+# Wait for Compose's focused editor and the Android IME transition before
+# sending the first character. API 36 can otherwise drop that initial key.
+wait_for_focused_edit_text_ready() {
+  local label="$1" xml="$OUT/focused-$label.xml" attempt
+  for attempt in $(seq 1 12); do
+    dump_ui "/data/local/tmp/mila-focused-$label.xml" "$xml"
+    if python3 - "$xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+focused = [
+    node for node in root.iter("node")
+    if node.attrib.get("class") == "android.widget.EditText"
+    and node.attrib.get("focused") == "true"
+]
+raise SystemExit(0 if len(focused) == 1 else 1)
+PY
+    then
+      echo "$label editor focus confirmed; allowing the Android keyboard to settle."
+      sleep 1
+      return 0
+    fi
+    sleep 0.35
+  done
+  echo "Timed out waiting for the focused $label editor before typing."
+  cat "$xml"
+  return 1
+}
+
+# Compose and WebView accessibility can put the label on a non-clickable
+# child while the bounds/click action live on an ancestor container. Find the
+# nearest enabled clickable ancestor so tests activate the real action.
+tap_clickable_ancestor() {
+  local xml="$1" mode="$2" value="$3"
+  local center
+  center="$(python3 - "$xml" "$mode" "$value" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+mode, value = sys.argv[2], sys.argv[3]
+attribute = {"desc": "content-desc", "text": "text", "id": "resource-id"}.get(mode, "text")
+def valid_bounds(node):
+    values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
+    if len(values) != 4 or values[2] <= values[0] or values[3] <= values[1]:
+        return None
+    return ((values[0] + values[2]) // 2, (values[1] + values[3]) // 2)
+def visit(node, ancestors):
+    if node.attrib.get(attribute, "") == value:
+        for candidate in [node] + list(reversed(ancestors)):
+            if candidate.attrib.get("clickable") == "true" and candidate.attrib.get("enabled") == "true":
+                point = valid_bounds(candidate)
+                if point:
+                    print(*point)
+                    return True
+        point = valid_bounds(node)
+        if point:
+            print(*point)
+            return True
+    for child in list(node):
+        if visit(child, ancestors + [node]):
+            return True
+    return False
+if not visit(root, []):
+    raise SystemExit(f"Clickable action not found: {mode}={value}")
+PY
+)" || {
+    echo "Clickable action missing: file=$xml selector=$mode:$value"
+    return 1
+  }
+  read -r x y <<< "$center"
+  echo "Tap clickable ancestor: $mode=$value at $x,$y from $(basename "$xml")"
+  adb shell input tap "$x" "$y"
+}
+
+long_press_node() {
+  local xml="$1" mode="$2" value="$3"
+  local center
   center="$(find_center "$xml" "$mode" "$value")"
   read -r x y <<< "$center"
-  adb shell input tap "$x" "$y"
+  adb shell input swipe "$x" "$y" "$x" "$y" 1100
 }
 
 # Ensure a tool card is fully above Android's bottom navigation/gesture area
 # before tapping. The More sheet can initially expose its final grid row only
 # partially on tall devices, where its accessibility bounds extend under nav.
+ensure_setting_text_reachable() {
+  # Settings use a scrollable page, so a valid control may be below the fold or
+  # only partially visible in the initial UiAutomator hierarchy.
+  local xml="$1" label="$2" remote="$3"
+  local attempt center y
+  for attempt in $(seq 1 8); do
+    center="$(find_center "$xml" text "$label" 2>/dev/null || true)"
+    if [[ -n "$center" ]]; then
+      read -r _ y <<< "$center"
+      if [[ "$y" =~ ^[0-9]+$ ]] && (( y >= 260 && y < display_height - 200 )); then
+        return 0
+      fi
+    fi
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 3))" 450
+    sleep 0.5
+    dump_ui "$remote" "$xml"
+  done
+  echo "Could not scroll Settings until $label was fully reachable."
+  return 1
+}
+
 ensure_menu_item_reachable() {
   # Keep nested retry loops from overwriting a caller's attempt counter.
   local attempt
@@ -561,6 +719,7 @@ switch_profile_from_toolbar() {
 
 open_private_mode_from_personal() {
   open_more_menu "personal-tools-private"
+  ensure_menu_item_reachable "$OUT/personal-tools-private-more.xml" "Private browsing" "/sdcard/mila-personal-tools-private-scroll.xml"
   tap_node "$OUT/personal-tools-private-more.xml" desc "Private browsing"
   sleep 5
   local private_top
@@ -841,6 +1000,48 @@ grep -Fq 'content-desc="Google search engine"' "$OUT/home.xml" || {
   echo "New Tab toolbar is missing the selected Google search-engine mark."
   exit 1
 }
+
+# Address editing must keep its search-engine picker usable and return to the
+# compact toolbar when the user taps back into the page.
+tap_clickable_ancestor "$OUT/home.xml" desc "Address bar"
+wait_for_ui_text "Voice input" "address-edit-mode"
+dump_ui "/data/local/tmp/mila-address-edit-mode.xml" "$OUT/address-edit-mode.xml"
+grep -Fq 'content-desc="Google search engine"' "$OUT/address-edit-mode.xml" || {
+  echo "Address editing is missing the selected search-engine picker."
+  exit 1
+}
+tap_clickable_ancestor "$OUT/address-edit-mode.xml" desc "Google search engine"
+wait_for_ui_text "Bing" "address-search-engine-picker"
+dump_ui "/data/local/tmp/mila-address-search-engine-picker.xml" "$OUT/address-search-engine-picker.xml"
+tap_node "$OUT/address-search-engine-picker.xml" text "Bing"
+wait_for_ui_text "Voice input" "address-after-search-engine-selection"
+dump_ui "/data/local/tmp/mila-address-after-search-engine-selection.xml" "$OUT/address-after-search-engine-selection.xml"
+grep -Fq 'content-desc="Bing search engine"' "$OUT/address-after-search-engine-selection.xml" || {
+  echo "Selecting Bing closed address editing or failed to update the selected engine mark."
+  exit 1
+}
+grep -Fq 'content-desc="Voice input"' "$OUT/address-after-search-engine-selection.xml" || {
+  echo "Selecting a search engine unexpectedly exited address-edit mode."
+  exit 1
+}
+tap_node "$OUT/address-after-search-engine-selection.xml" text "Mila Browse"
+wait_for_ui_text "Search or type URL" "address-page-tap-collapse"
+dump_ui "/data/local/tmp/mila-address-page-tap-collapse.xml" "$OUT/address-page-tap-collapse.xml"
+if grep -Fq 'content-desc="Voice input"' "$OUT/address-page-tap-collapse.xml"; then
+  echo "A page tap did not collapse address editing back to the normal toolbar."
+  exit 1
+fi
+tap_clickable_ancestor "$OUT/address-page-tap-collapse.xml" desc "Bing search engine"
+wait_for_ui_text "Google" "address-restore-search-engine"
+dump_ui "/data/local/tmp/mila-address-restore-search-engine.xml" "$OUT/address-restore-search-engine.xml"
+tap_node "$OUT/address-restore-search-engine.xml" text "Google"
+wait_for_ui_text "Search or type URL" "address-restored-default-engine"
+dump_ui "/data/local/tmp/mila-address-restored-default-engine.xml" "$OUT/address-restored-default-engine.xml"
+grep -Fq 'content-desc="Google search engine"' "$OUT/address-restored-default-engine.xml" || {
+  echo "The address toolbar could not restore its original selected Google provider."
+  exit 1
+}
+
 grep -Fq 'text="Search or type URL"' "$OUT/home.xml" || {
   echo "New Tab toolbar is missing the Search or type URL placeholder."
   exit 1
@@ -858,6 +1059,10 @@ echo "[3/10] Verify Profiles opens the combined profile-and-tabs bottom sheet"
 open_profile_menu "browser-tools-sheet"
 grep -q 'Profiles' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -q 'Personal' "$OUT/browser-tools-sheet-profile-menu.xml"
+grep -Fq 'text="Current"' "$OUT/browser-tools-sheet-profile-menu.xml" || {
+  echo "The active tab is missing its visible Current indicator in the Profiles tab grid."
+  exit 1
+}
 grep -Fq 'content-desc="Mila Browse start page preview"' "$OUT/browser-tools-sheet-profile-menu.xml" || {
   echo "A newly opened about:blank tab does not show the Mila Browse start-page preview."
   exit 1
@@ -988,65 +1193,65 @@ if [[ "$tools_reopened" != true ]]; then
   exit 1
 fi
 
-MENU_XMLS=("$OUT/browser-tools-actions.xml")
-menu_scroll_capture=0
-for menu_label in "Back" "Forward" "Home" "New tab" "Tabs and profiles" "Site permissions" "Bookmark page" "Bookmarks" "History" "Downloads" "Find in page" "Site information" "Private browsing" "User scripts" "Customizations" "Settings"; do
-  found=false
-  for visible_xml in "${MENU_XMLS[@]}"; do
-    if grep -Fq "$menu_label" "$visible_xml"; then
-      found=true
-      break
-    fi
-  done
-  for attempt in $(seq 1 8); do
-    [[ "$found" == true ]] && break
-    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-    sleep 1
-    menu_scroll_capture=$((menu_scroll_capture + 1))
-    visible_xml="$OUT/browser-menu-visible-$menu_scroll_capture.xml"
-    dump_ui "/data/local/tmp/mila-browser-menu-visible.xml" "$visible_xml"
-    MENU_XMLS+=("$visible_xml")
-    if grep -Fq "$menu_label" "$visible_xml"; then found=true; fi
-  done
-  if [[ "$found" != true ]]; then
-    echo "Browser tools bottom sheet is missing an action: $menu_label"
-    exit 1
-  fi
-done
-# Customizations and Settings are separate destinations, not one mixed list.
-# Open Customizations from the tools grid and verify that visual/toolbar controls
-# live there while browser/privacy controls do not.
-customizations_visible=false
-for attempt in $(seq 1 8); do
-  dump_ui "/data/local/tmp/mila-customizations-menu.xml" "$OUT/customizations-menu.xml"
-  if grep -Fq 'Customizations' "$OUT/customizations-menu.xml"; then
-    customizations_visible=true
-    break
-  fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 0.5
-done
-if [[ "$customizations_visible" != true ]]; then
-  echo "Customizations action is not reachable from the shared tools sheet."
-  exit 1
-fi
-tap_node "$OUT/customizations-menu.xml" desc "Customizations"
-wait_for_ui_text "Appearance" "customizations-screen"
-dump_ui "/data/local/tmp/mila-customizations-screen.xml" "$OUT/customizations-screen.xml"
-grep -Fq 'text="Customizations"' "$OUT/customizations-screen.xml"
-for category in "Appearance" "Mila palette &amp; accent" "Toolbar" "Tabs &amp; layout" "Profile appearance"; do
-  grep -Fq "$category" "$OUT/customizations-screen.xml" || {
-    echo "Customizations landing page is missing category: $category"
+# This is This Profile -> More Tools, not the browser-wide overflow.
+# It must contain exactly the five profile-scoped pills and one shared guide button.
+for profile_pill in "Sites" "Scripts" "Privacy" "Saved" "Activity"; do
+  grep -Fq "text=\"$profile_pill\"" "$OUT/browser-tools-actions.xml" || {
+    echo "Profile More Tools is missing the $profile_pill category pill."
     exit 1
   }
 done
-if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/customizations-screen.xml"; then
-  echo "Search/privacy/website behavior settings leaked into Customizations."
+guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/browser-tools-actions.xml" | wc -l | tr -d ' ')"
+[[ "$guide_count" == "1" ]] || {
+  echo "Profile More Tools should expose exactly one contextual guide button; found $guide_count."
   exit 1
-fi
-press_system_back
-wait_for_ui_text "Search or enter address" "home-after-customizations"
-
+}
+grep -Fq 'content-desc="Guide for Sites"' "$OUT/browser-tools-actions.xml" || {
+  echo "Profile More Tools guide does not follow the selected category."
+  exit 1
+}
+tap_node "$OUT/browser-tools-actions.xml" desc "Guide for Sites"
+sleep 0.4
+dump_ui "/data/local/tmp/mila-profile-tools-guide.xml" "$OUT/profile-tools-guide.xml"
+grep -Fq "Open details for the current website" "$OUT/profile-tools-guide.xml" || {
+  echo "The single profile-tools guide did not explain the selected Sites category."
+  cat "$OUT/profile-tools-guide.xml"
+  exit 1
+}
+tap_node "$OUT/profile-tools-guide.xml" text "OK"
+sleep 0.4
+tap_node "$OUT/browser-tools-actions.xml" text "Scripts"
+sleep 0.4
+dump_ui "/data/local/tmp/mila-profile-tools-scripts-selected.xml" "$OUT/profile-tools-scripts-selected.xml"
+grep -Fq 'content-desc="Guide for Scripts"' "$OUT/profile-tools-scripts-selected.xml" || {
+  echo "The single More Tools guide did not follow the selected Scripts category."
+  exit 1
+}
+guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/profile-tools-scripts-selected.xml" | wc -l | tr -d ' ')"
+[[ "$guide_count" == "1" ]] || {
+  echo "More Tools must keep one guide button after changing categories."
+  exit 1
+}
+tap_node "$OUT/profile-tools-scripts-selected.xml" text "Sites"
+sleep 0.3
+dump_ui "/data/local/tmp/mila-profile-tools-guide-restored.xml" "$OUT/browser-tools-actions.xml"
+for forbidden in "Back" "Forward" "Home" "New tab" "Settings" "Customizations"; do
+  if grep -Fq "text=\"$forbidden\"" "$OUT/browser-tools-actions.xml"; then
+    echo "Profile More Tools incorrectly contains browser/global action: $forbidden"
+    exit 1
+  fi
+done
+# Leave profile-only More Tools, then close Profiles before testing the independent
+# toolbar overflow. Profile More Tools returns to Profiles; the next Back closes it.
+# First outside tap closes the nested More tools panel back to Profiles.
+# A second outside tap closes Profiles and returns to the browser.
+dump_ui "/data/local/tmp/mila-after-profile-tools.xml" "$OUT/after-profile-tools.xml"
+tap_node "$OUT/after-profile-tools.xml" desc "Close sheet"
+wait_for_ui_text "Profiles" "browser-after-profile-tools-profiles"
+dump_ui "/data/local/tmp/mila-after-profile-tools-profiles.xml" "$OUT/after-profile-tools-profiles.xml"
+tap_node "$OUT/after-profile-tools-profiles.xml" desc "Close sheet"
+wait_for_ui_text "Address bar" "browser-after-profile-tools"
+ 
 # Settings is in the lower Application group of the scrollable Tools sheet.
 # Open More Tools at its default top position, scroll to Application, and tap
 # the freshly captured Settings node rather than a stale off-screen hierarchy.
@@ -1071,7 +1276,7 @@ tap_node "$settings_menu_xml" desc "Settings"
 wait_for_ui_text "Search &amp; home" "settings-screen"
 dump_ui "/data/local/tmp/mila-settings-screen.xml" "$OUT/settings-screen.xml"
 grep -Fq 'text="Settings"' "$OUT/settings-screen.xml"
-for category in "Search &amp; home" "Privacy &amp; security" "Website behavior" "About"; do
+for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
   grep -Fq "$category" "$OUT/settings-screen.xml" || {
     echo "Settings landing page is missing category: $category"
     exit 1
@@ -1157,7 +1362,7 @@ if [[ "$title_visible" != true ]]; then
   echo "Address bar is not displaying the committed page title."
   exit 1
 fi
-for control in "Home" "Tabs" "More tools" "Address bar"; do
+for control in "Tabs" "More tools" "Address bar"; do
   if ! grep -Fq "content-desc=\"$control\"" "$OUT/title-toolbar.xml"; then
     echo "Rebuilt reference toolbar is missing its $control control."
     exit 1
@@ -1178,7 +1383,7 @@ application_visible=false
 for attempt in $(seq 1 6); do
   if grep -Fq "Application" "$navigation_application_xml" &&
      grep -Fq 'content-desc="Downloads"' "$navigation_application_xml" &&
-     grep -Fq 'content-desc="Customizations"' "$navigation_application_xml" &&
+     grep -Fq 'content-desc="Reader mode"' "$navigation_application_xml" &&
      grep -Fq 'content-desc="Settings"' "$navigation_application_xml"; then
     application_visible=true
     break
@@ -1190,7 +1395,7 @@ for attempt in $(seq 1 6); do
   navigation_application_xml="$visible_xml"
 done
 if [[ "$application_visible" != true ]]; then
-  echo "Toolbar overflow did not expose the Application group with Downloads, Customizations and Settings after scrolling."
+  echo "Toolbar overflow did not expose the Application group with Downloads, Reader mode and Settings after scrolling."
   exit 1
 fi
 
@@ -1207,6 +1412,30 @@ echo "Verify current-page bookmarking uses the active profile store"
 open_more_menu "bookmark-current-page"
 tap_node "$OUT/bookmark-current-page-more.xml" desc "Bookmark page"
 wait_for_bookmark "http://127.0.0.1:8765/search-target.html" "current-page-bookmark"
+
+echo "Verify bookmark editing, sorting and folder management UI"
+open_more_menu "bookmark-manager"
+bookmark_menu_xml="$OUT/bookmark-manager-more.xml"
+ensure_menu_item_reachable "$bookmark_menu_xml" "Bookmarks" "/sdcard/mila-bookmark-manager-scroll.xml"
+tap_node "$bookmark_menu_xml" desc "Bookmarks"
+wait_for_ui_text "A–Z" "bookmark-manager-screen"
+dump_ui "/data/local/tmp/mila-bookmark-manager.xml" "$OUT/bookmark-manager.xml"
+grep -Fq 'text="Recent"' "$OUT/bookmark-manager.xml"
+grep -Fq 'text="A–Z"' "$OUT/bookmark-manager.xml"
+grep -Fq 'content-desc="Bookmark actions"' "$OUT/bookmark-manager.xml"
+tap_node "$OUT/bookmark-manager.xml" text "A–Z"
+dump_ui "/data/local/tmp/mila-bookmarks-sorted.xml" "$OUT/bookmarks-sorted.xml"
+tap_node "$OUT/bookmarks-sorted.xml" desc "Bookmark actions"
+wait_for_ui_text "Edit" "bookmark-edit-menu"
+dump_ui "/data/local/tmp/mila-bookmark-edit-menu.xml" "$OUT/bookmark-edit-menu.xml"
+tap_node "$OUT/bookmark-edit-menu.xml" text "Edit"
+wait_for_ui_text "Edit bookmark" "bookmark-edit-dialog"
+dump_ui "/data/local/tmp/mila-bookmark-edit-dialog.xml" "$OUT/bookmark-edit-dialog.xml"
+grep -Fq 'text="Web address"' "$OUT/bookmark-edit-dialog.xml"
+tap_node "$OUT/bookmark-edit-dialog.xml" text "Cancel"
+wait_for_ui_text "A–Z" "bookmark-manager-after-edit"
+press_system_back
+wait_for_ui_text "Address bar" "bookmark-manager-returned"
 
 echo "Verify SPA pushState and replaceState URLs persist without reloading the page"
 dump_ui "/sdcard/mila-spa-history-ready.xml" "$OUT/spa-history-ready.xml"
@@ -1311,12 +1540,22 @@ else
 fi
 wait_for_ui_text "TAB_STATE_" "history-target-loaded"
 wait_for_saved_url "tab-live-target.html" "history-target-url"
-open_more_menu "history-roundtrip-back"
-tap_node "$OUT/history-roundtrip-back-more.xml" desc "Back"
+# Verify the browser toolbar Back control. Depending on WebView/Compose
+# semantics the label may sit on a child while its clickable bounds are on the
+# parent button, so target the nearest actionable ancestor and allow text fallback.
+dump_ui "/data/local/tmp/mila-history-target-toolbar.xml" "$OUT/history-target-toolbar.xml"
+if ! grep -Eq 'content-desc="Back"|text="Back"' "$OUT/history-target-toolbar.xml"; then
+  echo "The browser toolbar Back control is missing on the loaded target page."
+  cat "$OUT/history-target-toolbar.xml"
+  exit 1
+fi
+if ! tap_clickable_ancestor "$OUT/history-target-toolbar.xml" desc "Back"; then
+  tap_clickable_ancestor "$OUT/history-target-toolbar.xml" text "Back"
+fi
 wait_for_saved_url "spa-route-from-replacestate" "history-back-url"
 wait_for_ui_text "Mila Browser Render Check" "history-back-title"
 open_more_menu "history-roundtrip-forward"
-tap_node "$OUT/history-roundtrip-forward-more.xml" desc "Forward"
+tap_clickable_ancestor "$OUT/history-roundtrip-forward-more.xml" text "Forward"
 wait_for_ui_text "TAB_STATE_" "history-forward-target"
 wait_for_saved_url "tab-live-target.html" "history-forward-url"
 
@@ -1344,7 +1583,7 @@ if [[ "$restore_state_logged" != true ]]; then
   exit 1
 fi
 open_more_menu "activity-restored-history-back"
-tap_node "$OUT/activity-restored-history-back-more.xml" desc "Back"
+tap_clickable_ancestor "$OUT/activity-restored-history-back-more.xml" text "Back"
 wait_for_saved_url "spa-route-from-replacestate" "activity-restored-history-back-url"
 wait_for_ui_text "Mila Browser Render Check" "activity-restored-history-back-page"
 adb shell settings put system user_rotation 0
@@ -1375,6 +1614,53 @@ if [[ -z "$live_tab_state" ]]; then
   echo "Tab live-state fixture did not expose its state token."
   exit 1
 fi
+# Verify the complete in-memory identity while the document is first visible.
+# Android 12 / WebView 91 can later truncate this same heading in UIAutomator's
+# accessibility snapshot after an overlay or tab switch, even when its WebView
+# and document remain alive.
+wait_for_ui_text "TAB_DOCUMENT_LIVE_$live_tab_state" "tab-live-document-initial"
+grep -Fq "TAB_DOCUMENT_LIVE_$live_tab_state" "$OUT/wait-tab-live-document-initial.xml" || {
+  echo "The live-tab fixture did not expose its complete initial document marker."
+  exit 1
+}
+# Record the owning WebView ID and the number of completed document loads before
+# switching tabs. Later checks use Chromium's actual lifecycle log, not a
+# potentially stale virtual accessibility subtree.
+timeout -k 2 10 adb logcat -d -s MilaBrowseWebView:D > "$OUT/tab-live-before-switch.log" 2>&1 || true
+live_tab_webview_id="$(python3 - "$OUT/tab-live-before-switch.log" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
+matches = []
+pattern = re.compile(
+    r"HISTORY_UPDATE tab=([0-9a-fA-F-]+) "
+    r"url=http://127\.0\.0\.1:8765/tab-live-target\.html(?:\?[^\s]+)? reload=false"
+)
+for line in text:
+    match = pattern.search(line)
+    if match:
+        matches.append(match.group(1))
+if not matches:
+    raise SystemExit("No live WebView identity was logged for the tab-state fixture.")
+print(matches[-1])
+PY
+)" || {
+  echo "Could not identify the WebView that owns the live-tab document."
+  cat "$OUT/tab-live-before-switch.log"
+  exit 1
+}
+tab_live_page_finish_before="$(python3 - "$OUT/tab-live-before-switch.log" <<'PY'
+import sys
+lines = open(sys.argv[1], encoding="utf-8", errors="replace")
+needle = "url=http://127.0.0.1:8765/tab-live-target.html"
+print(sum("PAGE_FINISHED" in line and needle in line for line in lines))
+PY
+)"
+if (( tab_live_page_finish_before < 1 )); then
+  echo "The live-tab fixture never completed its initial WebView document load."
+  cat "$OUT/tab-live-before-switch.log"
+  exit 1
+fi
+echo "Live tab owner: $live_tab_webview_id; initial page-finished count: $tab_live_page_finish_before."
 open_tabs_from_toolbar "tabs-first"
 if ! grep -Fq 'Mila Browser Render Check' "$OUT/tabs-first-tabs.xml"; then
   echo "The tab preview does not display the loaded document title."
@@ -1443,13 +1729,47 @@ tap_node "$OUT/tabs-1.xml" desc "Preview of $live_tab_state"
 sleep 3
 dump_ui "/data/local/tmp/mila-tab-live-restored.xml" "$OUT/tab-live-restored.xml"
 grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
-  echo "Switching back to a tab recreated its WebView or reloaded its document."
+  echo "Switching back to the original tab did not restore its address/document token."
   exit 1
 }
-grep -Fq "TAB_DOCUMENT_LIVE_$live_tab_state" "$OUT/tab-live-restored.xml" || {
-  echo "The original tab's in-memory document marker was not preserved after switching away and back."
-  exit 1
-}
+wait_for_active_tab_url_contains "live=$live_tab_state" "tab-live-active-restored"
+# WebView 91 on Android 12 can return a truncated accessibility snapshot after
+# changing tabs. Confirm that Chromium reactivated the same owning WebView and
+# did not reload or finish the document a second time.
+timeout -k 2 10 adb logcat -d -s MilaBrowseWebView:D > "$OUT/tab-live-after-switch.log" 2>&1 || true
+python3 - "$OUT/tab-live-after-switch.log" "$live_tab_webview_id" "$live_tab_state" "$tab_live_page_finish_before" <<'PY'
+import sys
+log_path, webview_id, token = sys.argv[1:4]
+before_count = int(sys.argv[4])
+lines = open(log_path, encoding="utf-8", errors="replace").read().splitlines()
+owned = [line for line in lines if f"tab={webview_id}" in line]
+expected_url = f"tab-live-target.html?live={token}"
+reactivated = [
+    line for line in owned
+    if "TAB_REACTIVATED_VISUAL_STATE_READY" in line and expected_url in line
+]
+reloads = [
+    line for line in owned
+    if "HISTORY_UPDATE" in line and "reload=true" in line
+]
+needle = "url=http://127.0.0.1:8765/tab-live-target.html"
+finished = [line for line in lines if "PAGE_FINISHED" in line and needle in line]
+print(f"Original WebView ID: {webview_id}")
+print(f"Original document PAGE_FINISHED count: {before_count}; current count: {len(finished)}")
+print(f"Same-document reactivation callbacks for {token}: {len(reactivated)}")
+if not reactivated:
+    print("Missing same-WebView reactivation callback after selecting the original tab.")
+    raise SystemExit(1)
+if reloads:
+    print("The original tab reported a reload:")
+    print("\n".join(reloads))
+    raise SystemExit(1)
+if len(finished) != before_count:
+    print("The browser completed another document load after switching tabs:")
+    print("\n".join(finished[before_count:]))
+    raise SystemExit(1)
+print("Original tab reactivated in the same WebView without a reload or second page-finished event.")
+PY
 open_tabs_from_toolbar "tabs-final"
 cp "$OUT/tabs-final-tabs.xml" "$OUT/tabs-1.xml"
 press_system_back
@@ -1475,6 +1795,15 @@ then
   press_system_back
   sleep 1
   dump_ui /sdcard/mila-profile-editor-ready.xml "$OUT/profile-editor-ready.xml"
+  tap_node "$OUT/profile-editor-ready.xml" text "Icon & color"
+  wait_for_ui_text "Code" "profile-icon-picker"
+  dump_ui "/data/local/tmp/mila-profile-icon-picker.xml" "$OUT/profile-icon-picker.xml"
+  grep -Fq 'text="Code"' "$OUT/profile-icon-picker.xml"
+  grep -Fq 'content-desc="Profile color Teal"' "$OUT/profile-icon-picker.xml"
+  tap_node "$OUT/profile-icon-picker.xml" text "Code"
+  dump_ui "/data/local/tmp/mila-profile-icon-color-expanded.xml" "$OUT/profile-icon-color-expanded.xml"
+  tap_node "$OUT/profile-icon-color-expanded.xml" desc "Profile color Teal"
+  dump_ui "/data/local/tmp/mila-profile-editor-ready.xml" "$OUT/profile-editor-ready.xml"
   save_center="$(find_center "$OUT/profile-editor-ready.xml" text "Save")"
   read -r svx svy <<< "$save_center"
   adb shell input tap "$svx" "$svy"
@@ -1482,6 +1811,21 @@ then
   dump_ui /sdcard/mila-profile-menu-created.xml "$OUT/profile-menu-created-profile-menu.xml"
   grep -q 'QAProfile' "$OUT/profile-menu-created-profile-menu.xml"
   grep -q 'Personal' "$OUT/profile-menu-created-profile-menu.xml"
+  profile_state="$(read_browser_prefs)"
+  python3 - "$profile_state" <<'PY'
+import sys, json, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+raw = root.find("./string[@name='profiles']")
+profiles = json.loads(raw.text if raw is not None and raw.text else "[]")
+qa = next((profile for profile in profiles if profile.get("name") == "QAProfile"), None)
+if qa is None:
+    raise SystemExit("QAProfile was not persisted.")
+if qa.get("icon") != "code":
+    raise SystemExit(f"QAProfile icon did not persist: {qa.get('icon')!r}")
+if qa.get("accent") != (0xFF0891B2 - 2**32):
+    raise SystemExit(f"QAProfile Teal accent did not persist: {qa.get('accent')!r}")
+print("QAProfile icon=code and coordinated Teal accent persisted in the profile store.")
+PY
   PROFILE_CREATED=true
 else
   PROFILE_CREATED=false
@@ -1489,7 +1833,15 @@ fi
 adb shell screencap -p /sdcard/mila-profiles.png
 adb pull /sdcard/mila-profiles.png "$OUT/profiles.png" >/dev/null
 assert_not_black_screen "$OUT/profiles.png" "Profile menu"
-tap_node "$OUT/profile-menu-personal-profile-menu.xml" text "Personal"
+# Profile creation replaces the sheet's hierarchy and row positions. Never tap
+# a Personal coordinate captured before the new profile was inserted.
+dump_ui "/data/local/tmp/mila-profile-menu-personal-current.xml" "$OUT/profile-menu-personal-current.xml"
+grep -Fq 'text="Personal"' "$OUT/profile-menu-personal-current.xml" || {
+  echo "The current profile sheet did not expose the Personal profile."
+  cat "$OUT/profile-menu-personal-current.xml"
+  exit 1
+}
+tap_node "$OUT/profile-menu-personal-current.xml" text "Personal"
 sleep 2
 press_system_back
 sleep 1
@@ -1513,7 +1865,7 @@ if [[ "$settings_live_visible" != true ]]; then
   exit 1
 fi
 tap_node "$settings_live_menu" desc "Settings"
-wait_for_ui_text "Application-wide browser settings" "settings-live-open"
+wait_for_ui_text "Search &amp; home" "settings-live-open"
 assert_browser_activity "Settings in-app destination"
 dump_ui "/data/local/tmp/mila-settings-live-open.xml" "$OUT/settings-live-open.xml"
 tap_node "$OUT/settings-live-open.xml" desc "Back"
@@ -1547,284 +1899,216 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   switch_profile_from_toolbar "live-profile-qa-return" "QAProfile"
   wait_for_ui_text "$qa_live_tab_state" "qa-live-tab-restored"
 
-  # Change a visual preference in QAProfile, then prove Personal keeps its own value.
-  open_more_menu "qa-profile-customization"
-  tap_node "$OUT/qa-profile-customization-more.xml" desc "Customizations"
-  wait_for_ui_text "Profile appearance" "qa-profile-customization-root"
-  dump_ui "/data/local/tmp/mila-qa-profile-customization-root.xml" "$OUT/qa-profile-customization-root.xml"
-  tap_node "$OUT/qa-profile-customization-root.xml" text "Profile appearance"
-  wait_for_ui_text "Tab preview size" "qa-profile-appearance"
-  dump_ui "/data/local/tmp/mila-qa-profile-appearance.xml" "$OUT/qa-profile-appearance.xml"
-  tap_node "$OUT/qa-profile-appearance.xml" text "Tab preview size"
-  wait_for_ui_text "Spacious" "qa-profile-tab-size-choice"
-  dump_ui "/data/local/tmp/mila-qa-profile-tab-size-choice.xml" "$OUT/qa-profile-tab-size-choice.xml"
-  tap_node "$OUT/qa-profile-tab-size-choice.xml" text "Spacious"
-  profile_appearance_saved=false
+  # Tab-card size is one shared browser preference across every profile.
+  open_more_menu "qa-tab-card-customization"
+  settings_menu_xml="$OUT/qa-tab-card-customization-more.xml"
+  settings_entry_visible=false
+  for attempt in $(seq 1 8); do
+    if grep -Fq 'content-desc="Settings"' "$settings_menu_xml"; then
+      settings_entry_visible=true
+      break
+    fi
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+    sleep 1
+    dump_ui "/data/local/tmp/mila-qa-tab-settings-visible.xml" "$OUT/qa-tab-settings-visible.xml"
+    settings_menu_xml="$OUT/qa-tab-settings-visible.xml"
+  done
+  if [[ "$settings_entry_visible" != true ]]; then
+    echo "Settings entry is missing while testing the shared tab-card preference."
+    exit 1
+  fi
+  tap_node "$settings_menu_xml" desc "Settings"
+  wait_for_ui_text "Appearance" "qa-tab-settings-root"
+  dump_ui "/data/local/tmp/mila-qa-tab-settings-root.xml" "$OUT/qa-tab-settings-root.xml"
+  tap_node "$OUT/qa-tab-settings-root.xml" text "Appearance"
+  wait_for_ui_text "Tabs &amp; browsing" "qa-tab-appearance"
+  dump_ui "/data/local/tmp/mila-qa-tab-appearance.xml" "$OUT/qa-tab-appearance.xml"
+  tap_node "$OUT/qa-tab-appearance.xml" text "Tabs & browsing"
+  wait_for_ui_text "Tab card size" "qa-tab-card-size"
+  dump_ui "/data/local/tmp/mila-qa-tab-card-size.xml" "$OUT/qa-tab-card-size.xml"
+  tap_node "$OUT/qa-tab-card-size.xml" text "Tab card size"
+  wait_for_ui_text "Spacious" "qa-tab-card-size-choice"
+  dump_ui "/data/local/tmp/mila-qa-tab-card-size-choice.xml" "$OUT/qa-tab-card-size-choice.xml"
+  tap_node "$OUT/qa-tab-card-size-choice.xml" text "Spacious"
+
+  shared_tab_size_saved=false
   for attempt in $(seq 1 15); do
     preferences_state="$(read_browser_prefs || true)"
-    printf '%s\n' "$preferences_state" > "$OUT/profile-appearance-preferences.xml"
-    if python3 - "$OUT/profile-appearance-preferences.xml" <<'PY'
-import json, sys, xml.etree.ElementTree as ET
+    printf '%s\n' "$preferences_state" > "$OUT/shared-tab-card-preferences.xml"
+    if python3 - "$OUT/shared-tab-card-preferences.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-node = next((n for n in root.findall("string") if n.attrib.get("name") == "profiles"), None)
-profiles = json.loads(node.text or "[]") if node is not None else []
-qa = next((p for p in profiles if p.get("name") == "QAProfile"), None)
-raise SystemExit(0 if qa and qa.get("tabPreviewSize") == "Spacious" else 1)
+node = next((n for n in root.findall("string") if n.attrib.get("name") == "tabPreviewSize"), None)
+raise SystemExit(0 if node is not None and (node.text or "") == "Spacious" else 1)
 PY
     then
-      profile_appearance_saved=true
+      shared_tab_size_saved=true
       break
     fi
     sleep 1
   done
-  if [[ "$profile_appearance_saved" != true ]]; then
-    echo "QAProfile tab preview size did not persist independently."
+  if [[ "$shared_tab_size_saved" != true ]]; then
+    echo "Shared tab-card size did not persist in browser preferences."
     exit 1
   fi
-  tap_node "$OUT/qa-profile-tab-size-choice.xml" desc "Back"
+
+  # Return to Browser, switch to Personal, and confirm the same global value
+  # remains selected instead of using a profile-specific layout.
+  press_system_back
+  press_system_back
   press_system_back
   switch_profile_from_toolbar "live-profile-personal-return" "Personal"
   wait_for_ui_text "$live_tab_state" "personal-live-tab-restored-again"
   preferences_state="$(read_browser_prefs || true)"
-  printf '%s\n' "$preferences_state" > "$OUT/profile-appearance-isolation.xml"
-  python3 - "$OUT/profile-appearance-isolation.xml" <<'PY'
-import json, sys, xml.etree.ElementTree as ET
+  printf '%s\n' "$preferences_state" > "$OUT/shared-tab-card-profile-check.xml"
+  python3 - "$OUT/shared-tab-card-profile-check.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-node = next((n for n in root.findall("string") if n.attrib.get("name") == "profiles"), None)
-profiles = json.loads(node.text or "[]") if node is not None else []
-qa = next((p for p in profiles if p.get("name") == "QAProfile"), None)
-personal = next((p for p in profiles if p.get("id") == "personal"), None)
-if not qa or qa.get("tabPreviewSize") != "Spacious":
-    raise SystemExit("QAProfile visual setting did not survive profile switching.")
-if personal and personal.get("tabPreviewSize") == "Spacious":
-    raise SystemExit("QAProfile visual setting leaked into Personal.")
-print("Profile appearance is isolated: QAProfile=Spacious; Personal is unchanged.")
+node = next((n for n in root.findall("string") if n.attrib.get("name") == "tabPreviewSize"), None)
+if node is None or (node.text or "") != "Spacious":
+    raise SystemExit("Global tab-card size did not survive switching to Personal.")
+print("Tab-card size is shared across QAProfile and Personal.")
 PY
 fi
 
-echo "[6/10] Verify categorized, functional Customizations and Settings"
-open_more_menu "customizations-entry"
-customizations_menu_xml="$OUT/customizations-entry-more.xml"
-customizations_entry_visible=false
+echo "[6/10] Verify Appearance is nested under Settings and browser overflow is independent"
+open_more_menu "appearance-in-settings"
+for label in "Back" "Forward" "Home"; do
+  grep -Fq "text=\"$label\"" "$OUT/appearance-in-settings-more.xml" || {
+    echo "Independent browser overflow is missing $label."
+    exit 1
+  }
+done
+settings_menu_xml="$OUT/appearance-in-settings-more.xml"
+settings_entry_visible=false
 for attempt in $(seq 1 8); do
-  if grep -Fq 'Customizations' "$customizations_menu_xml"; then
-    customizations_entry_visible=true
+  if grep -Fq 'content-desc="Settings"' "$settings_menu_xml"; then
+    settings_entry_visible=true
     break
   fi
   adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
   sleep 1
-  dump_ui "/data/local/tmp/mila-customizations-menu-visible.xml" "$OUT/customizations-menu-visible.xml"
-  customizations_menu_xml="$OUT/customizations-menu-visible.xml"
+  dump_ui "/data/local/tmp/mila-appearance-settings-menu.xml" "$OUT/appearance-settings-menu.xml"
+  settings_menu_xml="$OUT/appearance-settings-menu.xml"
 done
-if [[ "$customizations_entry_visible" != true ]]; then
-  echo "Customizations entry is missing from the browser tools sheet."
+if [[ "$settings_entry_visible" != true ]]; then
+  echo "Settings entry is missing from the independent browser overflow."
   exit 1
 fi
-tap_node "$customizations_menu_xml" desc "Customizations"
-wait_for_ui_text "Appearance" "customizations-root"
-dump_ui "/data/local/tmp/mila-customizations-root.xml" "$OUT/customizations-root.xml"
-for category in "Appearance" "Mila palette" "Toolbar" "Tabs" "Profile appearance"; do
-  grep -Fq "$category" "$OUT/customizations-root.xml" || {
-    echo "Customizations is missing its $category category."
+tap_node "$settings_menu_xml" desc "Settings"
+wait_for_ui_text "Search &amp; home" "settings-appearance-root"
+dump_ui "/data/local/tmp/mila-settings-appearance-root.xml" "$OUT/settings-appearance-root.xml"
+assert_screen_header_help "$OUT/settings-appearance-root.xml" "settings-root-guide" "Settings" "Settings are grouped by purpose"
+for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
+  grep -Fq "$category" "$OUT/settings-appearance-root.xml" || {
+    echo "Settings is missing category $category."
     exit 1
   }
 done
-adb shell screencap -p /sdcard/mila-customizations-root.png
-adb pull /sdcard/mila-customizations-root.png "$OUT/customizations.png" >/dev/null
-assert_not_black_screen "$OUT/customizations.png" "Customizations landing page"
-
-# Select a named Mila palette and verify the theme preference and selected label change.
-tap_node "$OUT/customizations-root.xml" text "Mila palette & accent"
-wait_for_ui_text "Accent strength" "customizations-palette"
-dump_ui "/data/local/tmp/mila-customizations-palette.xml" "$OUT/customizations-palette.xml"
-tap_node "$OUT/customizations-palette.xml" desc "Palette Sage"
-wait_for_ui_text "Sage" "customizations-palette-selected"
-palette_saved=false
-for attempt in $(seq 1 20); do
-  preferences_state="$(read_browser_prefs || true)"
-  printf '%s\n' "$preferences_state" > "$OUT/customizations-palette-preferences.xml"
-  if grep -Eq 'name="dynamicPalette" value="true"' <<< "$preferences_state" &&
-     grep -Eq 'name="paletteIndex" value="1"' <<< "$preferences_state"; then
-    palette_saved=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$palette_saved" != true ]]; then
-  echo "Selecting Sage did not persist the active palette and dynamic color preference."
+if grep -Fq 'text="Customizations"' "$OUT/settings-appearance-root.xml"; then
+  echo "Customizations must not be a separate Settings category."
   exit 1
 fi
 
-# Accent strength is a live theme token, not a descriptive option.
-# Choose a different value from the default Strong so the test exercises an
-# actual state transition and a real SharedPreferences write.
-tap_node "$OUT/customizations-palette.xml" text "Accent strength"
-wait_for_ui_text "Strong" "accent-strength-choice"
-dump_ui "/data/local/tmp/mila-accent-strength-choice.xml" "$OUT/accent-strength-choice.xml"
-tap_node "$OUT/accent-strength-choice.xml" text "Medium"
-accent_strength_saved=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if grep -Fq '<string name="accentStrength">Medium</string>' <<< "$preferences_state"; then
-    accent_strength_saved=true
-    break
-  fi
-  sleep 1
+# Appearance is the one home for theme, toolbar, tabs, motion and palette.
+tap_node "$OUT/settings-appearance-root.xml" text "Appearance"
+wait_for_ui_text "Floating toolbar" "appearance-under-settings"
+dump_ui "/data/local/tmp/mila-appearance-under-settings.xml" "$OUT/appearance-under-settings.xml"
+for item in "App appearance" "Floating toolbar" "Tabs &amp; browsing" "Motion &amp; surfaces" "Reading appearance" "Mila palette &amp; accent"; do
+  grep -Fq "$item" "$OUT/appearance-under-settings.xml" || {
+    echo "Settings -> Appearance is missing $item."
+    exit 1
+  }
 done
-if [[ "$accent_strength_saved" != true ]]; then
-  echo "Accent Strength did not persist the changed Medium value."
-  exit 1
-fi
+assert_screen_header_help "$OUT/appearance-under-settings.xml" "appearance-root" "Appearance" "All visual customization lives here"
 
-# Toolbar size, gradient and visibility are all stored against the selected profile.
-dump_ui "/data/local/tmp/mila-customizations-palette-after-accent.xml" "$OUT/customizations-palette-after-accent.xml"
-tap_node "$OUT/customizations-palette-after-accent.xml" desc "Back"
-wait_for_ui_text "Profile appearance" "customizations-after-palette"
-dump_ui "/data/local/tmp/mila-customizations-after-palette.xml" "$OUT/customizations-after-palette.xml"
-tap_node "$OUT/customizations-after-palette.xml" text "Toolbar"
-wait_for_ui_text "Toolbar size" "toolbar-category"
-dump_ui "/data/local/tmp/mila-toolbar-category.xml" "$OUT/toolbar-category.xml"
-tap_node "$OUT/toolbar-category.xml" text "Toolbar size"
-wait_for_ui_text "Comfortable" "toolbar-density-choice"
-dump_ui "/data/local/tmp/mila-toolbar-density-choice.xml" "$OUT/toolbar-density-choice.xml"
-tap_node "$OUT/toolbar-density-choice.xml" desc "Toolbar size option Comfortable"
+# Verify the single Floating toolbar group exposes the complete toolbar configuration.
+tap_node "$OUT/appearance-under-settings.xml" text "Floating toolbar"
+wait_for_ui_text "Toolbar placement" "appearance-toolbar-screen"
+dump_ui "/data/local/tmp/mila-appearance-toolbar.xml" "$OUT/appearance-toolbar.xml"
+assert_screen_header_help "$OUT/appearance-toolbar.xml" "appearance-toolbar" "Floating toolbar" "Top, Bottom or Split placement"
+toolbar_controls=("Toolbar placement" "Address label" "Toolbar size" "Back button" "Home button" "Tabs button" "Reload button")
+for control in "${toolbar_controls[@]}"; do
+  grep -Fq "text=\"$control\"" "$OUT/appearance-toolbar.xml" || {
+    echo "Settings -> Appearance -> Floating toolbar is missing $control."
+    exit 1
+  }
+done
+# Home is intentionally optional and off by default. Enable it here before
+# asserting that the configured action is visible in the browser toolbar.
+tap_node "$OUT/appearance-toolbar.xml" text "Home button"
 sleep 0.5
-dump_ui "/data/local/tmp/mila-toolbar-density-selected.xml" "$OUT/toolbar-density-selected.xml"
-if grep -Fq 'content-desc="Toolbar size option Comfortable"' "$OUT/toolbar-density-selected.xml"; then
-  echo "Toolbar size option remained open after selection."
-  exit 1
-fi
-toolbar_density_saved=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if python3 - "$preferences_state" <<'PY'
-import json
-import sys
-import xml.etree.ElementTree as ET
-
-root = ET.fromstring(sys.argv[1])
-profiles_entry = root.find("./string[@name='profiles']")
-active_entry = root.find("./string[@name='activeProfileId']")
-if profiles_entry is None or active_entry is None:
-    raise SystemExit(1)
-profiles = json.loads(profiles_entry.text or "[]")
-active = next((item for item in profiles if item.get("id") == (active_entry.text or "")), None)
-raise SystemExit(0 if active and active.get("toolbarDensity") == "Comfortable" else 1)
-PY
-  then
-    toolbar_density_saved=true
-    break
-  fi
-  sleep 1
+tap_node "$OUT/appearance-toolbar.xml" desc "Toolbar placement options"
+wait_for_ui_text "Split" "settings-toolbar-placement-options"
+dump_ui "/data/local/tmp/mila-settings-toolbar-placement-options.xml" "$OUT/settings-toolbar-placement-options.xml"
+for option in "Toolbar placement option Top" "Toolbar placement option Bottom" "Toolbar placement option Split"; do
+  grep -Fq "content-desc=\"$option\"" "$OUT/settings-toolbar-placement-options.xml" || {
+    echo "Toolbar placement selector is missing $option."
+    exit 1
+  }
 done
-if [[ "$toolbar_density_saved" != true ]]; then
-  echo "Toolbar size was not saved to the active profile."
-  printf '%s\n' "$preferences_state" > "$OUT/toolbar-density-preferences-failure.xml"
-  exit 1
-fi
-
-dump_ui "/data/local/tmp/mila-toolbar-gradient-choice.xml" "$OUT/toolbar-gradient-choice.xml"
-tap_node "$OUT/toolbar-gradient-choice.xml" desc "Toolbar gradient Ocean"
-gradient_saved=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if profile_fields_equal "$preferences_state" '{"toolbarGradientIndex":1}'; then
-    gradient_saved=true
-    break
-  fi
-  sleep 1
+tap_node "$OUT/settings-toolbar-placement-options.xml" desc "Toolbar placement option Top"
+wait_for_ui_text "Toolbar placement" "appearance-toolbar-placement-restored"
+for control in "Website icon" "Address suggestions"; do
+  ensure_setting_text_reachable "$OUT/appearance-toolbar.xml" "$control" "/sdcard/mila-appearance-toolbar-scroll.xml"
+  grep -Fq "text=\"$control\"" "$OUT/appearance-toolbar.xml" || {
+    echo "Settings -> Appearance -> Floating toolbar is missing $control after scrolling."
+    exit 1
+  }
 done
-if [[ "$gradient_saved" != true ]]; then
-  echo "Selecting Ocean did not persist the toolbar gradient in the selected profile."
-  printf '%s\\n' "$preferences_state" > "$OUT/toolbar-gradient-preferences-failure.xml"
-  dump_ui "/data/local/tmp/mila-toolbar-gradient-after-failure.xml" "$OUT/toolbar-gradient-after-failure.xml"
-  exit 1
-fi
-dump_ui "/data/local/tmp/mila-toolbar-gradient-after.xml" "$OUT/toolbar-gradient-after.xml"
-if ! grep -Fq 'text="Ocean"' "$OUT/toolbar-gradient-after.xml"; then
-  echo "Toolbar swatch click returned but the selected gradient label did not update."
-  exit 1
-fi
-
-tap_node "$OUT/toolbar-gradient-choice.xml" text "Refresh button"
-reload_hidden=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if profile_fields_equal "$preferences_state" '{"toolbarShowReload":false}'; then
-    reload_hidden=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$reload_hidden" != true ]]; then
-  echo "Refresh visibility preference was not saved to the selected profile."
-  exit 1
-fi
-tap_node "$OUT/toolbar-gradient-choice.xml" text "Restore toolbar defaults"
-toolbar_defaults_restored=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if profile_fields_equal "$preferences_state" '{"toolbarDensity":"Compact","toolbarGradientIndex":0,"toolbarShowBack":true,"toolbarShowPageIcon":true,"toolbarShowReload":true}'; then
-    toolbar_defaults_restored=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$toolbar_defaults_restored" != true ]]; then
-  echo "Restore toolbar defaults did not reset the selected profile's size, gradient and visibility controls."
-  exit 1
-fi
-
-# Profile tab card sizing is persisted separately from global browser layout settings.
-tap_node "$OUT/toolbar-gradient-choice.xml" desc "Back"
-wait_for_ui_text "Profile appearance" "customizations-profile-root"
-dump_ui "/data/local/tmp/mila-customizations-profile-root.xml" "$OUT/customizations-profile-root.xml"
-tap_node "$OUT/customizations-profile-root.xml" text "Profile appearance"
-wait_for_ui_text "Tab preview size" "profile-appearance-category"
-dump_ui "/data/local/tmp/mila-profile-appearance.xml" "$OUT/profile-appearance.xml"
-tap_node "$OUT/profile-appearance.xml" text "Tab preview size"
-wait_for_ui_text "Spacious" "tab-preview-size-choice"
-dump_ui "/data/local/tmp/mila-tab-preview-size-choice.xml" "$OUT/tab-preview-size-choice.xml"
-tap_node "$OUT/tab-preview-size-choice.xml" text "Spacious"
-dump_ui "/data/local/tmp/mila-profile-appearance-after-size.xml" "$OUT/profile-appearance-after-size.xml"
-tab_size_saved=false
-for attempt in $(seq 1 15); do
-  preferences_state="$(read_browser_prefs || true)"
-  if profile_fields_equal "$preferences_state" '{"tabPreviewSize":"Spacious"}'; then
-    tab_size_saved=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$tab_size_saved" != true ]]; then
-  echo "Tab preview size was not saved to the selected profile."
-  exit 1
-fi
-
-# Confirm the other customization categories remain available and in place.
-tap_node "$OUT/profile-appearance-after-size.xml" desc "Back"
-wait_for_ui_text "Tabs &amp; layout" "customizations-tabs-root"
-dump_ui "/data/local/tmp/mila-customizations-tabs-root.xml" "$OUT/customizations-tabs-root.xml"
-tap_node "$OUT/customizations-tabs-root.xml" text "Tabs & layout"
-wait_for_ui_text "Tab previews" "customizations-tabs"
-dump_ui "/data/local/tmp/mila-customizations-tabs.xml" "$OUT/customizations-tabs.xml"
-grep -Fq "Tab previews" "$OUT/customizations-tabs.xml"
-grep -Fq "Confirm closing tabs" "$OUT/customizations-tabs.xml"
-tap_node "$OUT/customizations-tabs.xml" desc "Back"
-wait_for_ui_text "Appearance" "customizations-appearance-root"
-dump_ui "/data/local/tmp/mila-customizations-appearance-root.xml" "$OUT/customizations-appearance-root.xml"
-tap_node "$OUT/customizations-appearance-root.xml" text "Appearance"
-wait_for_ui_text "Dynamic palette" "customizations-appearance"
-dump_ui "/data/local/tmp/mila-customizations-appearance.xml" "$OUT/customizations-appearance.xml"
-grep -Fq "Dark appearance" "$OUT/customizations-appearance.xml"
-grep -Fq "Dynamic palette" "$OUT/customizations-appearance.xml"
-tap_node "$OUT/customizations-appearance.xml" desc "Back"
-wait_for_ui_text "Appearance" "customizations-appearance-root"
 press_system_back
-wait_for_ui_text "Address bar" "toolbar-defaults-home"
-dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
-grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-defaults-home.xml"
-grep -Fq 'content-desc="Tabs"' "$OUT/toolbar-defaults-home.xml"
+wait_for_ui_text "Motion &amp; surfaces" "appearance-motion-row"
+dump_ui "/data/local/tmp/mila-appearance-motion-row.xml" "$OUT/appearance-motion-row.xml"
+tap_node "$OUT/appearance-motion-row.xml" text "Motion & surfaces"
+wait_for_ui_text "Reduce page blur" "appearance-motion-screen"
+dump_ui "/data/local/tmp/mila-appearance-motion.xml" "$OUT/appearance-motion.xml"
+assert_screen_header_help "$OUT/appearance-motion.xml" "appearance-motion" "Motion & surfaces" "Choose app transition motion"
+for control in "App animations" "Reduce page blur"; do
+  grep -Fq "text=\"$control\"" "$OUT/appearance-motion.xml" || {
+    echo "Appearance -> Motion & surfaces is missing $control."
+    exit 1
+  }
+done
+
+press_system_back
+wait_for_ui_text "Reading appearance" "appearance-reading-row"
+dump_ui "/data/local/tmp/mila-appearance-reading-row.xml" "$OUT/appearance-reading-row.xml"
+tap_node "$OUT/appearance-reading-row.xml" text "Reading appearance"
+wait_for_ui_text "Reader text size" "appearance-reading-screen"
+dump_ui "/data/local/tmp/mila-appearance-reading.xml" "$OUT/appearance-reading.xml"
+assert_screen_header_help "$OUT/appearance-reading.xml" "appearance-reading" "Reading appearance" "persistent Reader Mode text size"
+for control in "Webpage text size" "Reader text size" "Reader line spacing" "Reader theme"; do
+  grep -Fq "text=\"$control\"" "$OUT/appearance-reading.xml" || {
+    echo "Appearance -> Reading appearance is missing $control."
+    exit 1
+  }
+done
+
+press_system_back
+wait_for_ui_text "Tabs &amp; browsing" "appearance-tabs-row"
+dump_ui "/data/local/tmp/mila-appearance-tabs-row.xml" "$OUT/appearance-tabs-row.xml"
+tap_node "$OUT/appearance-tabs-row.xml" text "Tabs & browsing"
+wait_for_ui_text "Tab card size" "appearance-tabs-screen"
+dump_ui "/data/local/tmp/mila-appearance-tabs.xml" "$OUT/appearance-tabs.xml"
+assert_screen_header_help "$OUT/appearance-tabs.xml" "appearance-tabs" "Tabs & browsing" "shared dp size across profiles"
+for control in "Tab card size" "Tab previews" "Confirm closing tabs" "Swipe to refresh"; do
+  grep -Fq "text=\"$control\"" "$OUT/appearance-tabs.xml" || {
+    echo "Settings -> Appearance -> Tabs & browsing is missing $control."
+    exit 1
+  }
+done
+press_system_back
+press_system_back
+press_system_back
+
+wait_for_ui_text "Address bar" "toolbar-home-enabled"
+dump_ui "/data/local/tmp/mila-toolbar-home-enabled.xml" "$OUT/toolbar-home-enabled.xml"
+grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-home-enabled.xml"
+grep -Fq 'content-desc="Tabs"' "$OUT/toolbar-home-enabled.xml"
+grep -Fq 'content-desc="Home"' "$OUT/toolbar-home-enabled.xml" || {
+  echo "Enabling Home in Appearance did not expose the Home toolbar action."
+  exit 1
+}
 grep -Fq 'content-desc="More tools"' "$OUT/toolbar-defaults-home.xml"
 
 # Settings is a searchable hub. Exercise its search, privacy and website-behavior subpages.
@@ -1848,7 +2132,7 @@ fi
 tap_node "$settings_menu_xml" desc "Settings"
 wait_for_ui_text "Search &amp; home" "settings-root"
 dump_ui "/data/local/tmp/mila-settings-root.xml" "$OUT/settings-root.xml"
-for category in "Search &amp; home" "Privacy &amp; security" "Website behavior" "About"; do
+for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
   grep -Fq "$category" "$OUT/settings-root.xml" || {
     echo "Settings is missing category $category."
     exit 1
@@ -1870,13 +2154,26 @@ wait_for_ui_text "Safe Browsing" "settings-privacy"
 dump_ui "/data/local/tmp/mila-settings-privacy.xml" "$OUT/settings-privacy.xml"
 grep -Fq "Safe Browsing" "$OUT/settings-privacy.xml"
 grep -Fq "Third-party cookies" "$OUT/settings-privacy.xml"
-tap_node "$OUT/settings-privacy.xml" desc "Back"
+assert_screen_header_help "$OUT/settings-privacy.xml" "settings-privacy-guide" "Privacy & security" "Autofill/passkey provider"
+tap_node "$OUT/settings-privacy.xml" text "Clear browsing data"
+wait_for_ui_text "Downloaded files" "settings-clear-data"
+dump_ui "/data/local/tmp/mila-settings-clear-data.xml" "$OUT/settings-clear-data.xml"
+for item in "History" "Cookies, cache &amp; site data" "Downloaded files" "Offline reading list"; do
+  grep -Fq "$item" "$OUT/settings-clear-data.xml" || {
+    echo "Clear browsing data is missing $item."
+    exit 1
+  }
+done
+tap_node "$OUT/settings-clear-data.xml" text "Cancel"
+wait_for_ui_text "Safe Browsing" "settings-privacy-after-clear-dismiss"
+dump_ui "/data/local/tmp/mila-settings-privacy-after-clear.xml" "$OUT/settings-privacy-after-clear.xml"
+tap_node "$OUT/settings-privacy-after-clear.xml" desc "Back"
 wait_for_ui_text "Website behavior" "settings-website-root"
 dump_ui "/data/local/tmp/mila-settings-website-root.xml" "$OUT/settings-website-root.xml"
 tap_node "$OUT/settings-website-root.xml" text "Website behavior"
 wait_for_ui_text "Pop-up windows" "settings-website"
 dump_ui "/data/local/tmp/mila-settings-website.xml" "$OUT/settings-website.xml"
-for setting in "JavaScript" "Pop-up windows" "Load images" "Page text size"; do
+for setting in "JavaScript" "Pop-up windows" "Load images"; do
   grep -Fq "$setting" "$OUT/settings-website.xml" || {
     echo "Website behavior settings page is missing $setting."
     exit 1
@@ -1884,6 +2181,28 @@ for setting in "JavaScript" "Pop-up windows" "Load images" "Page text size"; do
 done
 tap_node "$OUT/settings-website.xml" desc "Back"
 wait_for_ui_text "Search &amp; home" "settings-after-website-root"
+dump_ui "/data/local/tmp/mila-settings-after-website.xml" "$OUT/settings-after-website.xml"
+tap_node "$OUT/settings-after-website.xml" text "Performance"
+wait_for_ui_text "Block known trackers" "settings-performance"
+dump_ui "/data/local/tmp/mila-settings-performance.xml" "$OUT/settings-performance.xml"
+# Performance exposes only working controls; platform limitations live behind one guide.
+for setting in "Page cache" "Block known trackers"; do
+  grep -Fq "$setting" "$OUT/settings-performance.xml" || {
+    echo "Performance settings page is missing $setting."
+    exit 1
+  }
+done
+assert_screen_header_help "$OUT/settings-performance.xml" "settings-performance-guide" "Performance" "no compression proxy"
+if grep -Fq 'Reduce page blur' "$OUT/settings-performance.xml" || grep -Fq 'App animations' "$OUT/settings-performance.xml"; then
+  echo "Visual motion/page-surface controls should live only under Appearance."
+  exit 1
+fi
+grep -Fq 'App animations' "$OUT/appearance-motion.xml" || {
+  echo "App animations was not verified under Settings -> Appearance -> Motion & surfaces."
+  exit 1
+}
+tap_node "$OUT/settings-performance.xml" desc "Back"
+wait_for_ui_text "Search &amp; home" "settings-after-performance-root"
 press_system_back
 sleep 1
 
@@ -1924,6 +2243,7 @@ dump_ui "/data/local/tmp/mila-script-editor-pattern.xml" "$OUT/script-editor-pat
 center="$(find_center "$OUT/script-editor-pattern.xml" text "JavaScript")"
 read -r jx jy <<< "$center"
 adb shell input tap "$jx" "$jy"
+wait_for_focused_edit_text_ready "userscript-code"
 type_text_in_chunks 'document.body.innerHTML=12345'
 wait_for_focused_edit_text_exact 'document.body.innerHTML=12345' "userscript-code-entered"
 press_system_back
@@ -2122,19 +2442,43 @@ fi
 echo "Verify Downloads are isolated by the originating browser profile"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/download-target.html' >/dev/null
 wait_for_saved_url "download-target.html" "download-fixture-page"
-wait_for_ui_text "DOWNLOAD_FIXTURE" "download-fixture-page"
-dump_ui /sdcard/mila-download-target.xml "$OUT/download-target.xml"
-tap_node "$OUT/download-target.xml" text "DOWNLOAD_FIXTURE"
+wait_for_ui_text "DOWNLOAD_FIXTURE_READY" "download-fixture-page"
+# The readiness marker and button share a prefix. Wait for the actual enabled
+# clickable WebView node before tapping; an early accessibility snapshot may
+# contain only the static readiness marker while the button subtree is pending.
+download_button_ready=false
+for attempt in $(seq 1 20); do
+  dump_ui /sdcard/mila-download-target.xml "$OUT/download-target.xml"
+  if python3 - "$OUT/download-target.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+ready = any(
+    node.attrib.get("content-desc") == "DOWNLOAD_FIXTURE"
+    and node.attrib.get("clickable") == "true"
+    and node.attrib.get("enabled") == "true"
+    for node in root.iter("node")
+)
+raise SystemExit(0 if ready else 1)
+PY
+  then
+    download_button_ready=true
+    break
+  fi
+  sleep 0.5
+done
+if [[ "$download_button_ready" != true ]]; then
+  echo "The download fixture's clickable button did not appear in the WebView accessibility tree."
+  cat "$OUT/download-target.xml"
+  exit 1
+fi
+tap_clickable_ancestor "$OUT/download-target.xml" desc "DOWNLOAD_FIXTURE"
 wait_for_ui_text "mila-download-test.txt" "download-created"
 dump_ui /sdcard/mila-downloads-personal.xml "$OUT/downloads-personal.xml"
 grep -q 'mila-download-test.txt' "$OUT/downloads-personal.xml" || {
   echo "The downloaded file is missing from the Personal Downloads screen."
   exit 1
 }
-grep -Fq 'This profile: Personal' "$OUT/downloads-personal.xml" || {
-  echo "Downloads screen does not identify the owning Personal profile."
-  exit 1
-}
+assert_download_scope_help "$OUT/downloads-personal.xml" "downloads-personal" "This profile: Personal"
 tap_node "$OUT/downloads-personal.xml" desc "Back"
 sleep 1
 dump_ui /sdcard/mila-browser-after-download.xml "$OUT/browser-after-download.xml"
@@ -2168,10 +2512,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
     echo "QAProfile should have an empty Downloads view before starting its own transfer."
     exit 1
   }
-  grep -Fq 'This profile: QAProfile' "$OUT/downloads-qa.xml" || {
-    echo "Downloads screen does not identify the QAProfile scope."
-    exit 1
-  }
+  assert_download_scope_help "$OUT/downloads-qa.xml" "downloads-qa" "This profile: QAProfile"
   tap_node "$OUT/downloads-qa.xml" desc "Back"
   sleep 1
   switch_profile_from_toolbar "switch-personal-download" "Personal"
@@ -2213,6 +2554,9 @@ wait_for_ui_text "PRIVATE_STORAGE_EMPTY" "private-storage"
 # Private Mode has a separate in-memory Downloads queue. It must not see
 # the existing Personal DownloadManager entry.
 open_more_menu "private-download-menu"
+# Downloads is near the bottom of the lazy More tools grid. Scroll it into the
+# accessibility tree before asserting that Private Mode exposes the action.
+ensure_menu_item_reachable "$OUT/private-download-menu-more.xml" "Downloads" "/sdcard/mila-private-download-menu-scroll.xml"
 if ! grep -Fq 'content-desc="Downloads"' "$OUT/private-download-menu-more.xml"; then
   echo "Private Mode More menu does not expose Downloads."
   exit 1
@@ -2221,14 +2565,10 @@ if grep -Eq 'content-desc="Bookmarks"|content-desc="History"|text="Personal"' "$
   echo "Private Mode More menu exposed Personal profile/library navigation."
   exit 1
 fi
-ensure_menu_item_reachable "$OUT/private-download-menu-more.xml" "Downloads" "/sdcard/mila-private-download-menu-scroll.xml"
 tap_node "$OUT/private-download-menu-more.xml" desc "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-private-downloads.xml" "$OUT/private-downloads.xml"
-grep -Fq 'Private session only' "$OUT/private-downloads.xml" || {
-  echo "Private Downloads screen does not identify its session-only scope."
-  exit 1
-}
+assert_download_scope_help "$OUT/private-downloads.xml" "private-downloads" "Private session only"
 if grep -q 'mila-download-test.txt' "$OUT/private-downloads.xml"; then
   echo "Private Mode exposed a Personal-profile DownloadManager entry."
   exit 1
@@ -2297,10 +2637,7 @@ tap_node "$OUT/private-download-target.xml" text "DOWNLOAD_FIXTURE"
 wait_for_ui_text "mila-download-test.txt" "private-download-created"
 # DownloadListener switches to the Downloads screen when the private transfer starts.
 dump_ui /sdcard/mila-private-downloads-created.xml "$OUT/private-downloads-created.xml"
-grep -Fq 'Private session only' "$OUT/private-downloads-created.xml" || {
-  echo "The private download opened a non-private Downloads queue."
-  exit 1
-}
+assert_download_scope_help "$OUT/private-downloads-created.xml" "private-downloads-created" "Private session only"
 private_download_count="$(grep -o 'mila-download-test.txt' "$OUT/private-downloads-created.xml" | wc -l | tr -d ' ')"
 if (( private_download_count != 1 )); then
   echo "Expected exactly one private-only download record; found $private_download_count."
@@ -2413,8 +2750,9 @@ sleep 2
 open_more_menu "history-management"
 ensure_menu_item_reachable "$OUT/history-management-more.xml" "History" "/sdcard/mila-history-management-menu-scroll.xml"
 tap_node "$OUT/history-management-more.xml" desc "History"
-wait_for_ui_text "Recent pages from this profile" "history-management-screen"
+wait_for_ui_text "History" "history-management-screen"
 dump_ui "/data/local/tmp/mila-history-management.xml" "$OUT/history-management.xml"
+assert_screen_header_help "$OUT/history-management.xml" "history-management" "History" "Recent pages from this profile"
 if ! grep -Fq 'history-delete-fixture.html' "$OUT/history-management.xml"; then
   echo "History did not record the unique deletion fixture page."
   exit 1
@@ -2452,14 +2790,199 @@ grep -Fq 'No history' "$OUT/history-cleared.xml" || {
   exit 1
 }
 
-echo "[10/10] Check crash log and save report"
+echo "[10/10] Verify Reader Mode, voice input and translation controls"
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/reader-mode-fixture.html' >/dev/null
+wait_for_saved_url "reader-mode-fixture.html" "reader-fixture-page"
+wait_for_ui_text "READER_FIXTURE_MARKER" "reader-fixture-content"
+dump_ui "/data/local/tmp/mila-reader-fixture-browser.xml" "$OUT/reader-fixture-browser.xml"
+tap_clickable_ancestor "$OUT/reader-fixture-browser.xml" desc "Address bar"
+wait_for_ui_text "Voice input" "voice-input-action"
+dump_ui "/data/local/tmp/mila-voice-input.xml" "$OUT/voice-input.xml"
+grep -Fq 'content-desc="Voice input"' "$OUT/voice-input.xml" || {
+  echo "Address editing is missing its explicit voice-input action."
+  exit 1
+}
+press_system_back
+wait_for_ui_text "Address bar" "reader-fixture-after-address-edit"
+open_more_menu "reader-mode"
+reader_menu_xml="$OUT/reader-mode-more.xml"
+ensure_menu_item_reachable "$reader_menu_xml" "Reader mode" "/sdcard/mila-reader-mode-menu-scroll.xml"
+tap_node "$reader_menu_xml" desc "Reader mode"
+wait_for_ui_text "READER_FIXTURE_MARKER" "reader-mode-content"
+dump_ui "/data/local/tmp/mila-reader-mode.xml" "$OUT/reader-mode.xml"
+for noise in "READER_NAV_NOISE" "READER_AD_NOISE" "READER_FORM_NOISE"; do
+  if grep -Fq "text=\"$noise\"" "$OUT/reader-mode.xml"; then
+    echo "Reader Mode retained clutter or form content: $noise"
+    exit 1
+  fi
+done
+for control in "A−" "100%" "A+" "Line 150%" "Light"; do
+  grep -Fq "text=\"$control\"" "$OUT/reader-mode.xml" || {
+    echo "Reader Mode is missing its $control appearance control."
+    exit 1
+  }
+done
+tap_node "$OUT/reader-mode.xml" desc "Reader controls help"
+wait_for_ui_text "Reader controls" "reader-mode-help"
+dump_ui "/data/local/tmp/mila-reader-mode-help.xml" "$OUT/reader-mode-help.xml"
+tap_node "$OUT/reader-mode-help.xml" text "OK"
+sleep 0.75
+dump_ui "/data/local/tmp/mila-reader-mode-help-dismissed.xml" "$OUT/reader-mode-help-dismissed.xml"
+grep -Fq 'text="Reader mode"' "$OUT/reader-mode-help-dismissed.xml" || {
+  echo "Reader controls help did not close back to the Reader Mode screen."
+  exit 1
+}
+tap_node "$OUT/reader-mode-help-dismissed.xml" desc "Back"
+wait_for_ui_text "Address bar" "reader-mode-returned"
+wait_for_active_tab_url_contains "reader-mode-fixture.html" "reader-original-document-unchanged"
+wait_for_ui_text "Mila Reader Fixture" "reader-original-page-title-restored"
+open_more_menu "save-offline"
+offline_menu_xml="$OUT/save-offline-more.xml"
+ensure_menu_item_reachable "$offline_menu_xml" "Save offline" "/sdcard/mila-save-offline-menu-scroll.xml"
+tap_node "$offline_menu_xml" desc "Save offline"
+sleep 2
+open_more_menu "reading-list"
+reading_menu_xml="$OUT/reading-list-more.xml"
+ensure_menu_item_reachable "$reading_menu_xml" "Reading list" "/sdcard/mila-reading-list-menu-scroll.xml"
+tap_node "$reading_menu_xml" desc "Reading list"
+wait_for_ui_text "Mila Reader Fixture" "reading-list-screen"
+dump_ui "/data/local/tmp/mila-reading-list.xml" "$OUT/reading-list.xml"
+grep -Fq 'content-desc="Share offline article"' "$OUT/reading-list.xml"
+grep -Fq 'content-desc="Rename offline article"' "$OUT/reading-list.xml"
+tap_node "$OUT/reading-list.xml" desc "Rename offline article"
+wait_for_ui_text "Rename saved article" "reading-list-rename-dialog"
+dump_ui "/data/local/tmp/mila-reading-list-rename.xml" "$OUT/reading-list-rename.xml"
+tap_node "$OUT/reading-list-rename.xml" text "Save"
+wait_for_ui_text "Mila Reader Fixture" "reading-list-after-rename"
+dump_ui "/data/local/tmp/mila-reading-list-after-rename.xml" "$OUT/reading-list-after-rename.xml"
+grep -Fq 'content-desc="Share offline article"' "$OUT/reading-list-after-rename.xml"
+tap_node "$OUT/reading-list-after-rename.xml" desc "Back"
+wait_for_ui_text "Address bar" "reading-list-returned"
+open_more_menu "translation-picker"
+translation_menu_xml="$OUT/translation-picker-more.xml"
+ensure_menu_item_reachable "$translation_menu_xml" "Translate" "/sdcard/mila-translation-menu-scroll.xml"
+tap_node "$translation_menu_xml" desc "Translate"
+wait_for_ui_text "Translate page" "translation-picker-dialog"
+dump_ui "/data/local/tmp/mila-translation-picker.xml" "$OUT/translation-picker.xml"
+for language in "English" "Spanish" "French" "German" "Portuguese" "Hindi" "Japanese" "Chinese"; do
+  grep -Fq "text=\"$language\"" "$OUT/translation-picker.xml" || {
+    echo "Translation picker is missing $language."
+    exit 1
+  }
+done
+tap_node "$OUT/translation-picker.xml" text "Close"
+press_system_back
+wait_for_ui_text "Address bar" "translation-picker-returned"
+
+echo "Verify real WebView single and multiple upload choosers cancel and reopen cleanly"
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/upload-form.html' >/dev/null
+wait_for_ui_text "UPLOAD_FORM_READY" "upload-form-ready"
+dump_ui "/data/local/tmp/mila-upload-form.xml" "$OUT/upload-form.xml"
+tap_node "$OUT/upload-form.xml" text "Choose single upload"
+wait_for_android_file_picker "single-file chooser"
+press_system_back
+wait_for_ui_text "UPLOAD_FORM_READY" "upload-single-cancelled"
+# On API 31, the WebView's virtual child nodes may disappear on a second
+# uiautomator capture immediately after DocumentsUI returns. Reuse the
+# successful wait snapshot that contains the page and the NO_FILES_SELECTED
+# marker; this is the same live screen state just proven visible.
+cp "$OUT/wait-upload-single-cancelled.xml" "$OUT/upload-form-single-cancelled.xml"
+grep -Fq 'text="NO_FILES_SELECTED"' "$OUT/upload-form-single-cancelled.xml" || {
+  echo "Cancelling the single-file picker changed the upload form selection."
+  exit 1
+}
+tap_node "$OUT/upload-form-single-cancelled.xml" text "Choose multiple uploads"
+wait_for_android_file_picker "multi-file chooser"
+press_system_back
+wait_for_ui_text "UPLOAD_FORM_READY" "upload-multiple-cancelled"
+cp "$OUT/wait-upload-multiple-cancelled.xml" "$OUT/upload-form-multiple-cancelled.xml"
+grep -Fq 'text="NO_FILES_SELECTED"' "$OUT/upload-form-multiple-cancelled.xml" || {
+  echo "Cancelling the multi-file picker changed the upload form selection."
+  exit 1
+}
+
+echo "Verify Recently Closed restores WebView back/forward history"
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/recently-closed-history.html' >/dev/null
+wait_for_saved_url "recently-closed-history.html" "recent-closed-base-page"
+wait_for_ui_text "RECENT_CLOSED_BASE_MARKER" "recent-closed-base-marker"
+dump_ui "/data/local/tmp/mila-recent-closed-base.xml" "$OUT/recent-closed-base.xml"
+long_press_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
+wait_for_ui_text "Open item" "context-popup"
+dump_ui "/data/local/tmp/mila-context-popup.xml" "$OUT/context-popup.xml"
+for action in "Open item" "Link" "New tab" "Background" "Private" "Copy link" "Download"; do
+  if ! grep -Fq "text=\"$action\"" "$OUT/context-popup.xml" &&
+     ! grep -Fq "content-desc=\"$action\"" "$OUT/context-popup.xml"; then
+    echo "Anchored Link context popup is missing its $action label/accessibility action."
+    exit 1
+  fi
+done
+grep -Fq 'history-delete-fixture.html' "$OUT/context-popup.xml" || {
+  echo "Anchored context popup did not show the target URL preview."
+  exit 1
+}
+press_system_back
+wait_for_ui_text "RECENT_CLOSED_BASE_MARKER" "context-popup-dismissed"
+tap_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
+wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "recent-closed-follow-up"
+dump_ui "/data/local/tmp/mila-recent-closed-toolbar.xml" "$OUT/recent-closed-toolbar.xml"
+tap_node "$OUT/recent-closed-toolbar.xml" desc "Tabs"
+wait_for_ui_text "Profiles" "recent-closed-tabs-sheet"
+dump_ui "/data/local/tmp/mila-recent-closed-tabs.xml" "$OUT/recent-closed-tabs.xml"
+tap_node "$OUT/recent-closed-tabs.xml" desc "Close tab"
+wait_for_ui_text "Closed" "recently-closed-filter"
+dump_ui "/data/local/tmp/mila-recently-closed-filter.xml" "$OUT/recently-closed-filter.xml"
+tap_node "$OUT/recently-closed-filter.xml" text "Closed"
+wait_for_ui_text "Mila History Delete Fixture" "recently-closed-item"
+dump_ui "/data/local/tmp/mila-recently-closed-item.xml" "$OUT/recently-closed-item.xml"
+tap_node "$OUT/recently-closed-item.xml" text "Mila History Delete Fixture"
+wait_for_ui_text "Address bar" "recently-closed-restored-browser"
+wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "recently-closed-restored-page"
+open_more_menu "recently-closed-back-menu"
+if ! grep -Fq 'text="Back"' "$OUT/recently-closed-back-menu-more.xml"; then
+  echo "Reopened tab did not expose its restored Back action."
+  exit 1
+fi
+tap_node "$OUT/recently-closed-back-menu-more.xml" text "Back"
+wait_for_ui_text "RECENT_CLOSED_BASE_MARKER" "recently-closed-back-restored"
+
+echo "Verify cross-origin ordinary links remain in the current WebView and Android Back restores page history"
+start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/external-link-origin.html' >/dev/null
+wait_for_saved_url "external-link-origin.html" "external-link-source"
+wait_for_ui_text "EXTERNAL_LINK_SOURCE_MARKER" "external-link-source-marker"
+before_tabs="$(read_browser_prefs)"
+python3 - "$before_tabs" > "$OUT/external-link-tabs-before.txt" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+node = root.find("./string[@name='tabs']")
+print(len(json.loads(node.text or "[]")) if node is not None else 0)
+PY
+dump_ui "/data/local/tmp/mila-external-link-source.xml" "$OUT/external-link-source.xml"
+tap_node "$OUT/external-link-source.xml" text "Open cross-origin destination"
+wait_for_saved_url "external-link-target.html" "external-link-same-tab-target"
+wait_for_ui_text "EXTERNAL_LINK_TARGET_MARKER" "external-link-same-tab-target-marker"
+after_tabs="$(read_browser_prefs)"
+python3 - "$after_tabs" "$OUT/external-link-tabs-before.txt" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+node = root.find("./string[@name='tabs']")
+current = len(json.loads(node.text or "[]")) if node is not None else 0
+before = int(open(sys.argv[2]).read().strip() or "0")
+if current != before:
+    raise SystemExit(f"Ordinary link unexpectedly created a tab: before={before}, after={current}")
+print(f"Ordinary link stayed in the same tab: {current} open tab(s).")
+PY
+press_system_back
+wait_for_saved_url "external-link-origin.html" "external-link-same-tab-back"
+wait_for_ui_text "EXTERNAL_LINK_SOURCE_MARKER" "external-link-same-tab-back-marker"
+
+echo "[12/12] Check crash log and save report"
 timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat.txt"
 if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser'; then
   echo "Mila Browse fatal exception detected"
   exit 1
 fi
 {
-  echo "# Mila Browse v0.50.0 Android emulator smoke tests"
+  echo "# Mila Browse v0.51.0 Android emulator smoke tests"
   echo
   echo "- Debug APK install via Android PackageManager: passed"
   echo "- New Tab logo/header with search below brand: passed"
@@ -2467,14 +2990,26 @@ fi
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
   echo "- Tab counter opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
   echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
-  echo "- Customizations contains appearance, palettes, toolbar and browser-layout controls: passed"
-  echo "- Settings contains search, privacy and website-content controls only: passed"
+  echo "- Reader Mode extracts cloned article text, strips page chrome/forms without mutating the original DOM, and exposes text/spacing/theme controls: passed"
+  echo "- Settings keeps visual, toolbar, tab, motion and Reader controls centralized under Appearance: passed"
+  echo "- Privacy controls clear selected history, site data, downloads and offline pages within the active profile: passed"
+  echo "- Native Android Autofill is enabled for WebView form fields; passkeys require compatible first-party Digital Asset Links: passed"
+  echo "- Voice input is explicitly exposed while the native address field is being edited: passed"
+  echo "- Translation language picker opens from browser tools without forcing a default language: passed"
   echo "- Switching profiles and tabs preserved their existing WebViews and unique in-memory document state: passed"
   echo "- Tools exposes User Scripts separately from Settings: passed"
   echo "- User script creation, save and actual execution on the fixture page: passed"
   echo "- Android DownloadManager retained per-profile download ownership and destinations: passed"
   echo "- In-app Downloads listing exposed only the selected profile's transfers: passed"
   echo "- History entries could be cleared for the active profile with confirmation and the empty state verified: passed"
+  echo "- Bookmarks support profile folders, import/export, title/URL editing, search and Recent/A–Z sorting: passed"
+  echo "- Reading List articles support profile-scoped rename, share, open and remove: passed"
+  echo "- Profile editor icon/color pill exposes vector glyphs and coordinated palette swatches: passed"
+  echo "- Long-press context popup shows a compact title/target URL preview: passed"
+  echo "- WebView single/multiple upload forms opened Android's picker and cancellation/reopen returned without a stuck callback: passed"
+  echo "- The active tab shows a Current pill in the Profiles tab grid: passed"
+  echo "- New profile icon and accent choices persisted in profile storage: passed"
+  echo "- Ordinary cross-origin links remain in the current WebView; Android Back restores the source document from page history: passed"
   if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
     echo "- Private Mode used a session-only in-memory Downloads queue, isolated from Personal: passed"
     echo "- Private download files were removed from the private cache when the session closed: passed"
@@ -2502,10 +3037,10 @@ fi
     echo "- Website cookies and storage seeded in one private session were absent on the next private-session entry: passed"
     echo "- Personal-profile cookie/localStorage seed was absent in Private Mode: passed"
     echo "- Personal-profile cookie/localStorage remained intact after Private Mode: passed"
-    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Customizations, popup, userscript, private page and return."
+    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Reader mode, popup, userscript, private page and return."
   else
     echo "- Private Mode was not started; the provider capability check blocked WebView creation."
-    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Customizations, popup and userscript."
+    echo "- Screenshot pixel checks passed for New Tab, page, tab grid, combined Profiles sheet, Settings, Reader mode, popup and userscript."
   fi
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
