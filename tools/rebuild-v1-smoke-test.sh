@@ -1897,25 +1897,52 @@ fi
 tap_node "$settings_menu_xml" desc "Settings"
 wait_for_ui_text "Search &amp; home" "settings-appearance-root"
 dump_ui "/data/local/tmp/mila-settings-appearance-root.xml" "$OUT/settings-appearance-root.xml"
-for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
+for category in "Appearance" "Customizations" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
   grep -Fq "$category" "$OUT/settings-appearance-root.xml" || {
     echo "Settings is missing category $category."
     exit 1
   }
 done
-if grep -Eq 'Customizations' "$OUT/settings-appearance-root.xml"; then
-  echo "A separate Customizations route is still exposed outside Settings -> Appearance."
-  exit 1
-fi
+
+# Appearance owns theme and palette only. Toolbar/tab behavior is centralized
+# in the dedicated Settings -> Customizations destination.
 tap_node "$OUT/settings-appearance-root.xml" text "Appearance"
 wait_for_ui_text "Mila palette &amp; accent" "appearance-under-settings"
 dump_ui "/data/local/tmp/mila-appearance-under-settings.xml" "$OUT/appearance-under-settings.xml"
-for category in "Mila palette &amp; accent" "Toolbar" "Tabs &amp; layout"; do
-  grep -Fq "$category" "$OUT/appearance-under-settings.xml" || {
-    echo "Settings -> Appearance is missing category $category."
+grep -Fq "Mila palette &amp; accent" "$OUT/appearance-under-settings.xml" || {
+  echo "Settings -> Appearance is missing its palette category."
+  exit 1
+}
+if grep -Eq 'text="Toolbar"|text="Tabs &amp; layout"|text="Profile appearance"' "$OUT/appearance-under-settings.xml"; then
+  echo "Toolbar/tab layout controls are duplicated inside Appearance instead of Customizations."
+  exit 1
+fi
+press_system_back
+
+# Verify the compact Customizations page owns all toolbar and tab-layout controls.
+wait_for_ui_text "Search &amp; home" "settings-returned-after-appearance"
+dump_ui "/data/local/tmp/mila-settings-customizations-root.xml" "$OUT/settings-customizations-root.xml"
+tap_node "$OUT/settings-customizations-root.xml" text "Customizations"
+wait_for_ui_text "Toolbar placement" "settings-customizations-screen"
+dump_ui "/data/local/tmp/mila-settings-customizations.xml" "$OUT/settings-customizations.xml"
+for control in "Toolbar placement" "Address label" "Toolbar size" "Back button" "Reload button" "Website icon" "Address suggestions" "Tab card size" "Tab previews" "Swipe to refresh" "App animations"; do
+  grep -Fq "text=\"$control\"" "$OUT/settings-customizations.xml" || {
+    echo "Settings -> Customizations is missing $control."
     exit 1
   }
 done
+grep -Fq 'text="Top"' "$OUT/settings-customizations.xml" || {
+  echo "Customizations does not expose Top toolbar placement."
+  exit 1
+}
+grep -Fq 'text="Bottom"' "$OUT/settings-customizations.xml" || {
+  echo "Customizations does not expose Bottom toolbar placement."
+  exit 1
+}
+grep -Fq 'text="Split"' "$OUT/settings-customizations.xml" || {
+  echo "Customizations does not expose Split toolbar placement."
+  exit 1
+}
 press_system_back
 press_system_back
 
