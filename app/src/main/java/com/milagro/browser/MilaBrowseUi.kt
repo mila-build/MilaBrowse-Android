@@ -3959,6 +3959,8 @@ private fun settingIconFor(title: String): ImageVector {
         "tab" in label -> Icons.Default.Tab
         "reload" in label || "refresh" in label -> Icons.Default.Refresh
         "suggest" in label || "search" in label -> Icons.Default.Search
+        "address" in label -> Icons.Default.Web
+        "appearance" in label || "palette" in label || "accent" in label -> Icons.Default.Tune
         "image" in label || "icon" in label || "preview" in label -> Icons.Default.Image
         "cookie" in label || "permission" in label || "safe" in label || "security" in label -> Icons.Default.Security
         "script" in label || "javascript" in label -> Icons.Default.Code
