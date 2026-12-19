@@ -3063,7 +3063,27 @@ if [[ "$link_ready" != true ]]; then
   cat "$OUT/external-link-source-scrolled.xml"
   exit 1
 fi
-source_state_before="$(python3 - "$OUT/external-link-source-scrolled.xml" <<'PY'tap_node "$OUT/external-link-source-scrolled.xml" text "Open cross-origin destination"
+source_state_before="$(python3 - "$OUT/external-link-source-scrolled.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+matches = {
+    node.attrib.get("text", "")
+    for node in root.iter("node")
+    if node.attrib.get("text", "").startswith("EXTERNAL_SOURCE_DOC_")
+}
+if len(matches) != 1 or "SOURCE_SCROLL_" not in next(iter(matches), ""):
+    raise SystemExit(f"The source page did not expose one unique scroll-aware document identity: {sorted(matches)}")
+value = next(iter(matches))
+scroll_match = re.search(r"SOURCE_SCROLL_(\d+)", value)
+if not scroll_match:
+    raise SystemExit(f"The source page did not expose a numeric scroll position: {value!r}")
+scroll = int(scroll_match.group(1))
+if scroll <= 0:
+    raise SystemExit(f"The source page was not scrolled before opening the child tab: {scroll=}")
+print(value)
+PY
+)"
+tap_node "$OUT/external-link-source-scrolled.xml" text "Open cross-origin destination"
 wait_for_saved_url "external-link-target.html" "external-link-child-target"
 wait_for_ui_text "EXTERNAL_LINK_TARGET_MARKER" "external-link-child-target-marker"
 after_tabs="$(read_browser_prefs)"
