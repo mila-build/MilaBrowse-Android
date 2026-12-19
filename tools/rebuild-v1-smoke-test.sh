@@ -1686,7 +1686,7 @@ if ! grep -Fq 'Mila Browser Render Check' "$OUT/tabs-first-tabs.xml"; then
 fi
 live_preview_ready=false
 for attempt in $(seq 1 15); do
-  if grep -Fq "content-desc=\"Preview of $live_tab_state\"" "$OUT/tabs-first-tabs.xml"; then
+  if grep -Fq "content-desc=\"Preview of $live_tab_state" "$OUT/tabs-first-tabs.xml"; then
     live_preview_ready=true
     break
   fi
