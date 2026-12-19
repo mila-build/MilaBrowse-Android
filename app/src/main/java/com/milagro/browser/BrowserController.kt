@@ -160,6 +160,7 @@ class BrowserController(
     var screen by mutableStateOf(MilaScreen.BROWSER)
     var sheet by mutableStateOf(MilaSheet.NONE)
     var searchEngine by mutableStateOf("Google")
+    var addressSuggestionsEnabled by mutableStateOf(true)
     var darkMode by mutableStateOf(false)
     var dynamicPalette by mutableStateOf(false)
     var showTabPreviews by mutableStateOf(true)
@@ -4186,6 +4187,7 @@ class BrowserController(
             }
         }
         searchEngine = prefs.getString("searchEngine", "Google") ?: "Google"
+        addressSuggestionsEnabled = prefs.getBoolean("addressSuggestionsEnabled", true)
         contentBlockerEnabled = prefs.getBoolean("contentBlockerEnabled", false)
         reducedMotionEnabled = prefs.getBoolean("reducedMotionEnabled", false)
         reduceBlurEnabled = prefs.getBoolean("reduceBlurEnabled", false)
@@ -4450,8 +4452,12 @@ class BrowserController(
         searchEngine = normalized
         persistSetting("searchEngine", normalized)
     }
+    fun updateAddressSuggestionsEnabled(value: Boolean) {
+        addressSuggestionsEnabled = value
+        persistSetting("addressSuggestionsEnabled", value)
+    }
     fun updateToolbarPosition(value: String) {
-        val normalized = value.takeIf { it in setOf("Top", "Bottom", "Split floating") } ?: "Top"
+        val normalized = normalizeToolbarPosition(value)
         toolbarPosition = normalized
         persistSetting("toolbarPosition", normalized)
     }
