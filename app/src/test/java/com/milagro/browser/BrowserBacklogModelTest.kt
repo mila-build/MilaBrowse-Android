@@ -142,16 +142,32 @@ class BrowserBacklogModelTest {
             BrowserTab("b", "personal", "personal"),
             BrowserTab("c", "personal", "personal")
         )
-        // The most recent history entry points at B. After selecting A, B remains
-        // the next Back destination and A must not remain duplicated in the stack.
-        assertEquals("b", resolveBackTabId(
-            tabs, "a", "personal", false, null, listOf("a", "b")
-        ))
-        // A is now active, so it must be removed from the stored stack; Back moves
-        // onward to B rather than incorrectly selecting A again.
-        assertEquals("b", resolveBackTabId(
-            tabs, "a", "personal", false, null, listOf("b")
-        ))
+        // Selecting an older tab moves the outgoing tab to the top of visit history
+        // and removes the newly selected tab from its former stack position.
+        assertEquals(
+            listOf("older", "a"),
+            updateTabVisitHistoryForSelection(
+                history = listOf("older", "a", "b"),
+                currentTabId = "a",
+                selectedTabId = "b"
+            )
+        )
+        assertEquals(
+            listOf("c", "a"),
+            updateTabVisitHistoryForSelection(
+                history = listOf("c", "a", "b"),
+                currentTabId = "a",
+                selectedTabId = "b"
+            )
+        )
+        assertEquals(
+            listOf("a"),
+            updateTabVisitHistoryForSelection(
+                history = listOf("a", "b"),
+                currentTabId = "a",
+                selectedTabId = "b"
+            )
+        )
     }
 
     @Test

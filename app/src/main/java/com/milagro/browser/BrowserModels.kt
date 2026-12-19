@@ -217,6 +217,23 @@ data class BrowserTab(
     val openerTabId: String? = null
 )
 
+/**
+ * Update the tab-visit stack when a user manually selects a different tab.
+ * Remove the newly selected tab (it cannot be its own Back destination) and any
+ * duplicate of the outgoing tab, then push the outgoing tab to the top.
+ */
+internal fun updateTabVisitHistoryForSelection(
+    history: List<String>,
+    currentTabId: String,
+    selectedTabId: String,
+    maxEntries: Int = 100
+): List<String> {
+    if (currentTabId == selectedTabId) return history.takeLast(maxEntries.coerceAtLeast(0))
+    val updated = history.filterNot { it == currentTabId || it == selectedTabId }.toMutableList()
+    if (currentTabId.isNotBlank()) updated.add(currentTabId)
+    return updated.takeLast(maxEntries.coerceAtLeast(0))
+}
+
 /** Resolve a previous tab after the active WebView page history has been exhausted. */
 internal fun resolveBackTabId(
     tabs: List<BrowserTab>,

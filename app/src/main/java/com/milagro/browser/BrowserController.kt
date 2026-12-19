@@ -1212,9 +1212,11 @@ class BrowserController(
     fun selectTab(tabId: String, recordBackHistory: Boolean = true) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
         if (recordBackHistory && tabId != activeTabId) {
-            rememberCurrentTabForBack()
-            // The tab becoming active is no longer a previous destination.
-            tabVisitHistory.removeAll { it == tabId }
+            val updatedHistory = updateTabVisitHistoryForSelection(
+                tabVisitHistory, activeTabId, tabId, MAX_TAB_VISIT_HISTORY
+            )
+            tabVisitHistory.clear()
+            tabVisitHistory.addAll(updatedHistory)
         }
         // Save the visible viewport before changing selection. Background WebViews
         // stay attached and alive; the thumbnail is a lightweight last-screen snapshot.
