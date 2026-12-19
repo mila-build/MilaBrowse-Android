@@ -2357,7 +2357,7 @@ class BrowserController(
                     val provider = WebView.getCurrentWebViewPackage()
                     Log.d(
                         "MilaBrowseWebView",
-                        "PAGE_FINISHED api=${android.os.Build.VERSION.SDK_INT} provider=${provider?.packageName}/${provider?.versionName} multiProfile=${profileIsolationAvailable} profile=${tab.webProfileName} attached=${view.isAttachedToWindow} shown=${view.isShown} hardware=${view.isHardwareAccelerated} size=${view.width}x${view.height} url=$current"
+                        "PAGE_FINISHED tab=$tabId api=${android.os.Build.VERSION.SDK_INT} provider=${provider?.packageName}/${provider?.versionName} multiProfile=${profileIsolationAvailable} profile=${tab.webProfileName} attached=${view.isAttachedToWindow} shown=${view.isShown} hardware=${view.isHardwareAccelerated} size=${view.width}x${view.height} url=$current"
                     )
                 }
             }
