@@ -2739,16 +2739,27 @@ class BrowserController(
 
                 withContext(Dispatchers.Main) {
                     val currentTab = tabs.firstOrNull { it.id == tab.id }
+                    // Window focus is required when taking the bitmap above, but it may
+                    // legitimately move to the in-Activity Profiles sheet while this
+                    // bitmap is being JPEG-encoded on Dispatchers.IO. The captured pixels
+                    // are already from the focused browser surface; discarding them just
+                    // because the sheet now owns focus leaves the active tab without a
+                    // preview. Still abort if the Activity is paused, the tab disappeared,
+                    // previews were disabled, or a newer capture superseded this one.
                     if (
                         currentTab == null ||
                         privateMode ||
                         !activityResumed ||
-                        !activityHasWindowFocus ||
-                        !activity.hasWindowFocus() ||
                         !showTabPreviews ||
                         previewCaptureVersions[tab.id] != token
                     ) {
                         temporaryFile.delete()
+                        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                            Log.d(
+                                "MilaBrowsePreview",
+                                "CAPTURE_DISCARDED tab=${tab.id} tabExists=${currentTab != null} resumed=$activityResumed previews=$showTabPreviews superseded=${previewCaptureVersions[tab.id] != token}"
+                            )
+                        }
                         return@withContext
                     }
                     if (!temporaryFile.renameTo(previewFile)) {
@@ -2763,6 +2774,12 @@ class BrowserController(
                     updateTab(tab.id) { it.copy(thumbnailPath = previewFile.absolutePath) }
                     if (previousPreview != null && previousPreview != previewFile) {
                         previousPreview.delete()
+                    }
+                    if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                        Log.d(
+                            "MilaBrowsePreview",
+                            "CAPTURE_SAVED tab=${tab.id} bytes=${previewFile.length()} file=${previewFile.name}"
+                        )
                     }
                 }
             } catch (cancelled: CancellationException) {
