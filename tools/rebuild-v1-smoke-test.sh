@@ -1175,7 +1175,7 @@ fi
 # This is This Profile -> More Tools, not the browser-wide overflow.
 # It must contain exactly the five profile-scoped pills and one shared guide button.
 for profile_pill in "Sites" "Scripts" "Privacy" "Saved" "Activity"; do
-  grep -Fq "text=\\"$profile_pill\\"" "$OUT/browser-tools-actions.xml" || {
+  grep -Fq "text=\"$profile_pill\"" "$OUT/browser-tools-actions.xml" || {
     echo "Profile More Tools is missing the $profile_pill category pill."
     exit 1
   }
@@ -1189,6 +1189,17 @@ grep -Fq 'content-desc="Guide for Sites"' "$OUT/browser-tools-actions.xml" || {
   echo "Profile More Tools guide does not follow the selected category."
   exit 1
 }
+tap_node "$OUT/browser-tools-actions.xml" desc "Guide for Sites"
+sleep 0.4
+dump_ui "/data/local/tmp/mila-profile-tools-guide.xml" "$OUT/profile-tools-guide.xml"
+grep -Fq "Open details for the current website" "$OUT/profile-tools-guide.xml" || {
+  echo "The single profile-tools guide did not explain the selected Sites category."
+  cat "$OUT/profile-tools-guide.xml"
+  exit 1
+}
+tap_node "$OUT/profile-tools-guide.xml" text "OK"
+sleep 0.4
+dump_ui "/data/local/tmp/mila-profile-tools-guide-restored.xml" "$OUT/browser-tools-actions.xml"
 for forbidden in "Back" "Forward" "Home" "New tab" "Settings" "Customizations"; do
   if grep -Fq "text=\"$forbidden\"" "$OUT/browser-tools-actions.xml"; then
     echo "Profile More Tools incorrectly contains browser/global action: $forbidden"
@@ -1982,7 +1993,7 @@ dump_ui "/data/local/tmp/mila-appearance-toolbar.xml" "$OUT/appearance-toolbar.x
 assert_screen_header_help "$OUT/appearance-toolbar.xml" "appearance-toolbar" "Floating toolbar" "Top, Bottom or Split placement"
 toolbar_controls=("Toolbar placement" "Address label" "Toolbar size" "Back button" "Home button" "Tabs button" "Reload button" "Website icon" "Address suggestions")
 for control in "${toolbar_controls[@]}"; do
-  grep -Fq "text=\\"$control\\"" "$OUT/appearance-toolbar.xml" || {
+  grep -Fq "text=\"$control\"" "$OUT/appearance-toolbar.xml" || {
     echo "Settings -> Appearance -> Floating toolbar is missing $control."
     exit 1
   }
@@ -1991,7 +2002,7 @@ tap_node "$OUT/appearance-toolbar.xml" desc "Toolbar placement options"
 wait_for_ui_text "Split" "settings-toolbar-placement-options"
 dump_ui "/data/local/tmp/mila-settings-toolbar-placement-options.xml" "$OUT/settings-toolbar-placement-options.xml"
 for option in "Toolbar placement option Top" "Toolbar placement option Bottom" "Toolbar placement option Split"; do
-  grep -Fq "content-desc=\\"$option\\"" "$OUT/settings-toolbar-placement-options.xml" || {
+  grep -Fq "content-desc=\"$option\"" "$OUT/settings-toolbar-placement-options.xml" || {
     echo "Toolbar placement selector is missing $option."
     exit 1
   }
@@ -2006,7 +2017,7 @@ wait_for_ui_text "Tab card size" "appearance-tabs-screen"
 dump_ui "/data/local/tmp/mila-appearance-tabs.xml" "$OUT/appearance-tabs.xml"
 assert_screen_header_help "$OUT/appearance-tabs.xml" "appearance-tabs" "Tabs & browsing" "shared dp size across profiles"
 for control in "Tab card size" "Tab previews" "Confirm closing tabs" "Swipe to refresh" "App animations"; do
-  grep -Fq "text=\\"$control\\"" "$OUT/appearance-tabs.xml" || {
+  grep -Fq "text=\"$control\"" "$OUT/appearance-tabs.xml" || {
     echo "Settings -> Appearance -> Tabs & browsing is missing $control."
     exit 1
   }
@@ -2014,12 +2025,6 @@ done
 press_system_back
 press_system_back
 press_system_back
-
-wait_for_ui_text "Address bar" "toolbar-defaults-home"
-dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
-grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-defaults-home.xml"
-grep -Fq 'content-desc="Tabs"' "$OUT/toolbar-defaults-home.xml"
-grep -Fq 'content-desc="More tools"' "$OUT/toolbar-defaults-home.xml"
 
 wait_for_ui_text "Address bar" "toolbar-defaults-home"
 dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
@@ -2048,7 +2053,7 @@ fi
 tap_node "$settings_menu_xml" desc "Settings"
 wait_for_ui_text "Search &amp; home" "settings-root"
 dump_ui "/data/local/tmp/mila-settings-root.xml" "$OUT/settings-root.xml"
-for category in "Search &amp; home" "Privacy &amp; security" "Website behavior" "About"; do
+for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
   grep -Fq "$category" "$OUT/settings-root.xml" || {
     echo "Settings is missing category $category."
     exit 1
@@ -2101,14 +2106,14 @@ dump_ui "/data/local/tmp/mila-settings-after-website.xml" "$OUT/settings-after-w
 tap_node "$OUT/settings-after-website.xml" text "Performance"
 wait_for_ui_text "Block known trackers" "settings-performance"
 dump_ui "/data/local/tmp/mila-settings-performance.xml" "$OUT/settings-performance.xml"
-# App motion is consolidated under Settings -> Customizations; the
-# Performance page intentionally contains only page/cache/network controls.
-for setting in "Block known trackers" "Reduce blur" "Network savings" "Rendering limits"; do
+# Performance exposes only working controls; platform limitations live behind one guide.
+for setting in "Page cache" "Block known trackers" "Reduce blur"; do
   grep -Fq "$setting" "$OUT/settings-performance.xml" || {
     echo "Performance settings page is missing $setting."
     exit 1
   }
 done
+assert_screen_header_help "$OUT/settings-performance.xml" "settings-performance-guide" "Performance" "no compression proxy"
 if grep -Fq 'Reduce animations' "$OUT/settings-performance.xml"; then
   echo "Legacy Reduce animations control still appears in Performance instead of Customizations."
   exit 1
