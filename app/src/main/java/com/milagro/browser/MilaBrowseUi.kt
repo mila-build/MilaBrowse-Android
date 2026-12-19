@@ -25,6 +25,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -147,6 +148,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.awaitFirstDown
+import androidx.compose.ui.input.pointer.waitForUpOrCancellation
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Brush
@@ -508,6 +512,8 @@ private fun BrowserScreen(controller: BrowserController) {
     val toolbarOnTop = controller.toolbarPosition == "Top"
     val toolbarOnBottom = controller.toolbarPosition == "Bottom"
     val splitToolbar = controller.toolbarPosition == "Split floating"
+    var addressEditing by rememberSaveable(tab?.id) { mutableStateOf(false) }
+    val pageFocusManager = LocalFocusManager.current
 
     LaunchedEffect(controller.screen, tab?.id) {
         if (controller.screen == MilaScreen.BROWSER && !isNewTab) {
@@ -518,7 +524,12 @@ private fun BrowserScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (isBrowserScreen && (toolbarOnTop || splitToolbar)) {
             key(tab?.id ?: "no-active-tab") {
-                AddressToolbar(controller, showNavigationActions = !splitToolbar)
+                AddressToolbar(
+                    controller = controller,
+                    editingAddress = addressEditing,
+                    onEditingAddressChange = { addressEditing = it },
+                    showNavigationActions = !splitToolbar
+                )
             }
         }
         if (isBrowserScreen && (toolbarOnTop || splitToolbar)) {
@@ -536,6 +547,18 @@ private fun BrowserScreen(controller: BrowserController) {
 
         Box(
             Modifier.fillMaxWidth().weight(1f).background(MaterialTheme.colorScheme.background)
+                .pointerInput(addressEditing) {
+                    if (addressEditing) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            val up = waitForUpOrCancellation(pass = PointerEventPass.Initial)
+                            if (up != null) {
+                                addressEditing = false
+                                pageFocusManager.clearFocus()
+                            }
+                        }
+                    }
+                }
         ) {
             // Keep every tab's WebView in one stable host. Inactive pages remain
             // attached and alive so their document and scroll state are not reloaded.
@@ -593,9 +616,18 @@ private fun BrowserScreen(controller: BrowserController) {
             } else {
                 Spacer(Modifier.height(2.dp))
             }
-            key(tab?.id ?: "no-active-tab") { AddressToolbar(controller) }
+            key(tab?.id ?: "no-active-tab") {
+                AddressToolbar(
+                    controller = controller,
+                    editingAddress = addressEditing,
+                    onEditingAddressChange = { addressEditing = it }
+                )
+            }
         } else if (isBrowserScreen && splitToolbar) {
-            BrowserActionsPill(controller)
+            BrowserActionsPill(controller) {
+                addressEditing = false
+                pageFocusManager.clearFocus()
+            }
         }
     }
 }
@@ -675,11 +707,12 @@ private fun toolbarAddressDisplayText(tab: BrowserTab, mode: String): String {
 @Composable
 private fun AddressToolbar(
     controller: BrowserController,
+    editingAddress: Boolean,
+    onEditingAddressChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     showNavigationActions: Boolean = true
 ) {
     val tab = controller.activeTab ?: return
-    var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
     var addressQuery by rememberSaveable(tab.id) { mutableStateOf("") }
     var searchEngineMenuExpanded by rememberSaveable(tab.id) { mutableStateOf(false) }
     val suggestions = if (editingAddress && controller.addressSuggestionsEnabled) {
@@ -727,7 +760,7 @@ private fun AddressToolbar(
             if (spoken.isNotBlank()) {
                 addressInput.setText(spoken)
                 addressInput.setSelection(addressInput.text.length)
-                editingAddress = true
+                onEditingAddressChange(true)
             }
         }
     }
@@ -747,7 +780,7 @@ private fun AddressToolbar(
             val existing = controller.tabsForCurrentProfile().firstOrNull { it.url == suggestion.url }
             if (existing != null) controller.selectTab(existing.id) else controller.navigate(suggestion.url)
         }
-        editingAddress = false
+        onEditingAddressChange(false)
         addressQuery = ""
         addressInput.clearFocus()
         focusManager.clearFocus()
@@ -756,20 +789,20 @@ private fun AddressToolbar(
         if (!editingAddress) {
             addressInput.setText(tab.url.takeUnless { it == "about:blank" }.orEmpty())
             addressInput.setSelection(addressInput.text.length)
-            editingAddress = true
+            onEditingAddressChange(true)
         }
     }
     val submitAddress = {
         val input = addressInput.text.toString()
         if (input.isNotBlank()) controller.navigate(input)
-        editingAddress = false
+        onEditingAddressChange(false)
         addressQuery = ""
         searchEngineMenuExpanded = false
         addressInput.clearFocus()
         focusManager.clearFocus()
     }
     BackHandler(enabled = editingAddress) {
-        editingAddress = false
+        onEditingAddressChange(false)
         addressQuery = ""
         searchEngineMenuExpanded = false
         addressInput.clearFocus()
@@ -906,7 +939,7 @@ private fun AddressToolbar(
                                                 if (editingAddress && !view.hasSelection() &&
                                                     distance >= 34f * context.resources.displayMetrics.density
                                                 ) {
-                                                    editingAddress = false
+                                                    onEditingAddressChange(false)
                                                     searchEngineMenuExpanded = false
                                                     view.clearFocus()
                                                     focusManager.clearFocus()
@@ -926,10 +959,6 @@ private fun AddressToolbar(
                                     }
                                     view.setOnFocusChangeListener { _, hasFocus ->
                                         if (hasFocus && !editingAddress) beginAddressEditing()
-                                        if (!hasFocus && editingAddress) {
-                                            editingAddress = false
-                                            searchEngineMenuExpanded = false
-                                        }
                                     }
                                     view.setOnEditorActionListener { _, _, _ -> submitAddress(); true }
                                     if (!editingAddress && !view.hasFocus() &&
@@ -1062,7 +1091,7 @@ private fun AddressToolbar(
 }
 
 @Composable
-private fun BrowserActionsPill(controller: BrowserController) {
+private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit: () -> Unit) {
     val tab = controller.activeTab
     val compact = controller.activeToolbarDensity == "Compact"
     val height = if (compact) 50.dp else 56.dp
@@ -1090,12 +1119,12 @@ private fun BrowserActionsPill(controller: BrowserController) {
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = controller::goHome, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = { onLeaveAddressEdit(); controller.goHome() }, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Outlined.Home, contentDescription = "Home", modifier = Modifier.size(19.dp))
             }
             if (controller.activeToolbarShowBack) {
                 IconButton(
-                    onClick = controller::goBack,
+                    onClick = { onLeaveAddressEdit(); controller.goBack() },
                     enabled = tab?.canGoBack == true,
                     modifier = Modifier.size(36.dp)
                 ) {
@@ -1104,7 +1133,7 @@ private fun BrowserActionsPill(controller: BrowserController) {
                 }
             }
             if (controller.activeToolbarShowReload && tab?.url != "about:blank") {
-                IconButton(onClick = controller::reload, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = { onLeaveAddressEdit(); controller.reload() }, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Default.Refresh, contentDescription = "Reload",
                         modifier = Modifier.size(18.dp))
                 }
@@ -1112,7 +1141,7 @@ private fun BrowserActionsPill(controller: BrowserController) {
             Surface(
                 modifier = Modifier.width(42.dp).height(36.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable { controller.openProfiles() }
+                    .clickable { onLeaveAddressEdit(); controller.openProfiles() }
                     .semantics { contentDescription = "Tabs" },
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.76f),
                 shape = RoundedCornerShape(12.dp)
@@ -1122,7 +1151,7 @@ private fun BrowserActionsPill(controller: BrowserController) {
                         fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            IconButton(onClick = controller::openBrowserMenu, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = { onLeaveAddressEdit(); controller.openBrowserMenu() }, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Default.MoreVert, contentDescription = "More tools",
                     modifier = Modifier.size(20.dp))
             }
