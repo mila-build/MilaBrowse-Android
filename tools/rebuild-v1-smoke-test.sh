@@ -2192,7 +2192,7 @@ for setting in "Page cache" "Block known trackers"; do
     exit 1
   }
 done
-assert_screen_header_help "$OUT/settings-performance.xml" "settings-performance-guide" "Performance" "no compression proxy"
+assert_screen_header_help "$OUT/settings-performance.xml" "settings-performance-guide" "Performance" "Mila does not use a compression proxy"
 if grep -Fq 'Reduce page blur' "$OUT/settings-performance.xml" || grep -Fq 'App animations' "$OUT/settings-performance.xml"; then
   echo "Visual motion/page-surface controls should live only under Appearance."
   exit 1
