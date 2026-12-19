@@ -8,6 +8,15 @@ import org.junit.Test
 
 class BrowserBacklogModelTest {
     @Test
+    fun toolbarPlacementUsesConciseSplitLabelWithoutChangingStoredMode() {
+        assertEquals("Top", normalizeToolbarPosition("Top"))
+        assertEquals("Bottom", normalizeToolbarPosition("Bottom"))
+        assertEquals("Split floating", normalizeToolbarPosition("Split"))
+        assertEquals("Split floating", normalizeToolbarPosition("Split floating"))
+        assertEquals("Top", normalizeToolbarPosition("unexpected"))
+    }
+
+    @Test
     fun profileReorderKeepsPersonalPinnedAndPersistsNamedOrder() {
         val profiles = listOf(
             BrowserProfile("personal", "Personal", 1, "personal", isDefault = true),
