@@ -1967,7 +1967,7 @@ dump_ui "/data/local/tmp/mila-settings-customizations-root.xml" "$OUT/settings-c
 tap_node "$OUT/settings-customizations-root.xml" text "Customizations"
 wait_for_ui_text "Toolbar placement" "settings-customizations-screen"
 dump_ui "/data/local/tmp/mila-settings-customizations.xml" "$OUT/settings-customizations.xml"
-for control in "Toolbar placement" "Address label" "Toolbar size" "Back button" "Reload button" "Website icon" "Address suggestions" "Tab card size" "Tab previews" "Swipe to refresh" "App animations"; do
+for control in "Toolbar placement" "Address label" "Toolbar size" "Back button" "Home button" "Tabs button" "Reload button" "Website icon" "Address suggestions" "Tab card size" "Tab previews" "Swipe to refresh" "App animations"; do
   grep -Fq "text=\"$control\"" "$OUT/settings-customizations.xml" || {
     echo "Settings -> Customizations is missing $control."
     exit 1
