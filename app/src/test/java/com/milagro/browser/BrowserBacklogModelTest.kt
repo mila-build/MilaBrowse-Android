@@ -121,6 +121,37 @@ class BrowserBacklogModelTest {
     }
 
     @Test
+    fun closingRecognizesPerProfileActiveTabWhenGlobalSelectionIsStale() {
+        assertTrue(
+            isActiveTabForCurrentProfile(
+                candidateTabId = "popup",
+                activeTabId = "older",
+                activeProfileId = "personal",
+                candidateProfileId = "personal",
+                profileActiveTabId = "popup"
+            )
+        )
+        assertTrue(
+            isActiveTabForCurrentProfile(
+                candidateTabId = "popup",
+                activeTabId = "popup",
+                activeProfileId = "personal",
+                candidateProfileId = "personal",
+                profileActiveTabId = null
+            )
+        )
+        assertFalse(
+            isActiveTabForCurrentProfile(
+                candidateTabId = "popup",
+                activeTabId = "older",
+                activeProfileId = "work",
+                candidateProfileId = "personal",
+                profileActiveTabId = "popup"
+            )
+        )
+    }
+
+    @Test
     fun backPrefersPopupOpenerThenMostRecentlyVisitedTab() {
         val tabs = listOf(
             BrowserTab("older", "personal", "personal"),
