@@ -507,7 +507,7 @@ private fun BrowserScreen(controller: BrowserController) {
     val openTabs = controller.tabs.toList()
     val toolbarOnTop = controller.toolbarPosition == "Top"
     val toolbarOnBottom = controller.toolbarPosition == "Bottom"
-    val floatingToolbar = controller.toolbarPosition == "Split floating"
+    val splitToolbar = controller.toolbarPosition == "Split floating"
 
     LaunchedEffect(controller.screen, tab?.id) {
         if (controller.screen == MilaScreen.BROWSER && !isNewTab) {
@@ -516,10 +516,12 @@ private fun BrowserScreen(controller: BrowserController) {
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (isBrowserScreen && toolbarOnTop) {
-            key(tab?.id ?: "no-active-tab") { AddressToolbar(controller) }
+        if (isBrowserScreen && (toolbarOnTop || splitToolbar)) {
+            key(tab?.id ?: "no-active-tab") {
+                AddressToolbar(controller, showNavigationActions = !splitToolbar)
+            }
         }
-        if (isBrowserScreen && toolbarOnTop) {
+        if (isBrowserScreen && (toolbarOnTop || splitToolbar)) {
             if (!isNewTab && tab?.loading == true) {
                 LinearProgressIndicator(
                     progress = { (tab.progress / 100f).coerceIn(0f, 1f) },
@@ -578,23 +580,6 @@ private fun BrowserScreen(controller: BrowserController) {
                     }
                 }
             }
-
-            if (floatingToolbar && isBrowserScreen) {
-                if (!isNewTab && tab?.loading == true) {
-                    LinearProgressIndicator(
-                        progress = { (tab.progress / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color.Transparent
-                    )
-                }
-                key(tab?.id ?: "no-active-tab") {
-                    AddressToolbar(
-                        controller = controller,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 11.dp).zIndex(1f)
-                    )
-                }
-            }
         }
 
         if (isBrowserScreen && toolbarOnBottom) {
@@ -609,6 +594,8 @@ private fun BrowserScreen(controller: BrowserController) {
                 Spacer(Modifier.height(2.dp))
             }
             key(tab?.id ?: "no-active-tab") { AddressToolbar(controller) }
+        } else if (isBrowserScreen && splitToolbar) {
+            BrowserActionsPill(controller)
         }
     }
 }
@@ -686,12 +673,16 @@ private fun toolbarAddressDisplayText(tab: BrowserTab, mode: String): String {
 }
 
 @Composable
-private fun AddressToolbar(controller: BrowserController, modifier: Modifier = Modifier) {
+private fun AddressToolbar(
+    controller: BrowserController,
+    modifier: Modifier = Modifier,
+    showNavigationActions: Boolean = true
+) {
     val tab = controller.activeTab ?: return
     var editingAddress by rememberSaveable(tab.id) { mutableStateOf(false) }
     var addressQuery by rememberSaveable(tab.id) { mutableStateOf("") }
     var searchEngineMenuExpanded by rememberSaveable(tab.id) { mutableStateOf(false) }
-    val suggestions = if (editingAddress) {
+    val suggestions = if (editingAddress && controller.addressSuggestionsEnabled) {
         buildList {
             controller.localOmniboxSuggestions(addressQuery).forEach(::add)
             addressQuery.trim().takeIf { it.isNotBlank() }?.let { query ->
@@ -799,23 +790,6 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
         horizontalArrangement = Arrangement.spacedBy(if (splitFloating) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (splitFloating && controller.activeToolbarShowBack) {
-            Surface(
-                modifier = Modifier.size(width = 46.dp, height = toolbarHeight).animateContentSize(),
-                shape = RoundedCornerShape(17.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                shadowElevation = 6.dp,
-                border = androidx.compose.foundation.BorderStroke(1.dp, toolbarBorderBrush)
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    IconButton(onClick = controller::goBack, enabled = tab.canGoBack, modifier = Modifier.size(42.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                }
-            }
-        }
-
         Surface(
             modifier = Modifier.weight(1f).animateContentSize()
                 .semantics { contentDescription = "Browser toolbar" },
@@ -824,21 +798,32 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
             shadowElevation = if (splitFloating) 6.dp else 2.dp,
             border = androidx.compose.foundation.BorderStroke(1.dp, toolbarBorderBrush)
         ) {
-            Column {
+            Column(
+                Modifier.fillMaxWidth().background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color(selectedGradient.startColor.toInt()).copy(alpha = 0.07f),
+                            Color(selectedGradient.endColor.toInt()).copy(alpha = 0.07f)
+                        )
+                    )
+                )
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().height(toolbarHeight).padding(start = 7.dp, end = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    if (!splitFloating && controller.activeToolbarShowBack) {
+                    if (showNavigationActions && controller.activeToolbarShowBack) {
                         IconButton(onClick = controller::goBack, enabled = tab.canGoBack, modifier = Modifier.size(38.dp)) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
                         }
                     }
-                    IconButton(onClick = controller::goHome, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Outlined.Home, contentDescription = "Home",
-                            tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+                    if (showNavigationActions) {
+                        IconButton(onClick = controller::goHome, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Outlined.Home, contentDescription = "Home",
+                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+                        }
                     }
 
                     Surface(
@@ -981,7 +966,20 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
                         }
                     }
 
-                    Surface(
+                    if (showNavigationActions && controller.activeToolbarShowReload &&
+                        tab.url != "about:blank" && !editingAddress
+                    ) {
+                        IconButton(
+                            onClick = controller::reload,
+                            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(11.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Reload",
+                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+                        }
+                    }
+
+                    if (showNavigationActions) Surface(
                         modifier = Modifier.width(40.dp).height(36.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { controller.openProfiles() }
@@ -995,9 +993,11 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
                                 fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    IconButton(onClick = controller::openBrowserMenu, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "More tools",
-                            tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                    if (showNavigationActions) {
+                        IconButton(onClick = controller::openBrowserMenu, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More tools",
+                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
 
@@ -1044,6 +1044,75 @@ private fun AddressToolbar(controller: BrowserController, modifier: Modifier = M
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowserActionsPill(controller: BrowserController) {
+    val tab = controller.activeTab
+    val compact = controller.activeToolbarDensity == "Compact"
+    val height = if (compact) 50.dp else 56.dp
+    val gradient = milaGradients[controller.activeToolbarGradientIndex]
+    val borderBrush = Brush.horizontalGradient(
+        listOf(Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()))
+    )
+    val fillBrush = Brush.linearGradient(
+        listOf(
+            Color(gradient.startColor.toInt()).copy(alpha = 0.07f),
+            Color(gradient.endColor.toInt()).copy(alpha = 0.07f)
+        )
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+            .animateContentSize()
+            .semantics { contentDescription = "Floating browser actions toolbar" },
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+        shadowElevation = 5.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, borderBrush)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(height).background(fillBrush).padding(horizontal = 9.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = controller::goHome, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Outlined.Home, contentDescription = "Home", modifier = Modifier.size(19.dp))
+            }
+            if (controller.activeToolbarShowBack) {
+                IconButton(
+                    onClick = controller::goBack,
+                    enabled = tab?.canGoBack == true,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
+                        modifier = Modifier.size(19.dp))
+                }
+            }
+            if (controller.activeToolbarShowReload && tab?.url != "about:blank") {
+                IconButton(onClick = controller::reload, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Reload",
+                        modifier = Modifier.size(18.dp))
+                }
+            }
+            Surface(
+                modifier = Modifier.width(42.dp).height(36.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { controller.openProfiles() }
+                    .semantics { contentDescription = "Tabs" },
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.76f),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(controller.tabsForCurrentProfile().size.toString(),
+                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            IconButton(onClick = controller::openBrowserMenu, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Default.MoreVert, contentDescription = "More tools",
+                    modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -1573,9 +1642,17 @@ private fun SettingsScreen(controller: BrowserController) {
                         "Theme palette toolbar tabs layout".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
                             "Appearance",
-                            "Theme, palette, toolbar and tab layout",
+                            "Theme, palette and accent",
                             Icons.Default.Tune
                         ) { category = "Appearance" }
+                    }
+                    if ("Customizations".contains(filter, ignoreCase = true) ||
+                        "Floating toolbar address label search suggestions tabs motion".contains(filter, ignoreCase = true)) {
+                        SettingsCategoryRow(
+                            "Customizations",
+                            "Toolbar placement, address display, tab layout and motion",
+                            Icons.Default.Tune
+                        ) { category = "Customizations" }
                     }
                     if ("Search & home".contains(filter, ignoreCase = true) ||
                         "Search engine".contains(filter, ignoreCase = true)) {
@@ -1617,6 +1694,118 @@ private fun SettingsScreen(controller: BrowserController) {
                             Icons.Default.Info
                         ) { category = "About" }
                     }
+                }
+                "Customizations" -> {
+                    SectionTitle("Floating toolbar")
+                    SettingChoice(
+                        "Toolbar placement",
+                        if (controller.toolbarPosition == "Split floating") "Split" else controller.toolbarPosition,
+                        listOf("Top", "Bottom", "Split"),
+                        helpText = "Top and Bottom place the complete pill at the selected edge. Split puts the address pill above the page and a separate compact actions pill below."
+                    ) { controller.updateToolbarPosition(it) }
+                    SettingChoice(
+                        "Address label",
+                        controller.addressDisplayMode,
+                        listOf("Page title", "Domain", "Subdomain"),
+                        helpText = "Choose what the collapsed address field displays. Editing always reveals the full address."
+                    ) { controller.updateAddressDisplayMode(it) }
+                    SettingChoice(
+                        "Toolbar size",
+                        controller.activeToolbarDensity,
+                        listOf("Compact", "Comfortable"),
+                        helpText = "Adjust pill height and icon touch areas without changing the WebView viewport."
+                    ) { controller.updateToolbarDensity(it) }
+                    SettingSwitch(
+                        "Back button",
+                        null,
+                        controller.activeToolbarShowBack,
+                        onChange = controller::updateToolbarShowBack,
+                        helpText = "Show or hide Back in the toolbar."
+                    )
+                    SettingSwitch(
+                        "Reload button",
+                        null,
+                        controller.activeToolbarShowReload,
+                        onChange = controller::updateToolbarShowReload,
+                        helpText = "Show or hide the explicit Reload action. Pull-to-refresh is controlled separately."
+                    )
+                    SettingSwitch(
+                        "Website icon",
+                        null,
+                        controller.activeToolbarShowPageIcon,
+                        onChange = controller::updateToolbarShowPageIcon,
+                        helpText = "Show the current page favicon or a simple site identity icon."
+                    )
+                    SettingSwitch(
+                        "Address suggestions",
+                        null,
+                        controller.addressSuggestionsEnabled,
+                        onChange = controller::updateAddressSuggestionsEnabled,
+                        helpText = "Show local open-tab, bookmark and history matches, plus a Search with the selected provider action. Typed text is not sent to a provider until you submit or select Search."
+                    )
+
+                    SectionTitle("Toolbar gradient")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        milaGradients.forEachIndexed { index, gradient ->
+                            Box(
+                                modifier = Modifier.size(48.dp).clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()))))
+                                    .accessibleSwatch("Toolbar gradient ${gradient.name}") { controller.setToolbarGradient(index) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (controller.activeToolbarGradientIndex == index) {
+                                    Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                    Text(milaGradients[controller.activeToolbarGradientIndex].name, fontSize = 12.sp, color = MilaMuted)
+
+                    SectionTitle("Tabs and browsing")
+                    SettingChoice(
+                        "Tab card size",
+                        controller.tabPreviewSize,
+                        listOf("Compact", "Comfortable", "Spacious"),
+                        helpText = "One consistent dp layout is used for every tab across every profile. Compact is the smallest option."
+                    ) { controller.updateTabPreviewSize(it) }
+                    SettingSwitch(
+                        "Tab previews",
+                        null,
+                        controller.showTabPreviews,
+                        onChange = controller::setPreviews,
+                        helpText = "Show the most recently captured visible WebView screen for each tab."
+                    )
+                    SettingSwitch(
+                        "Confirm closing tabs",
+                        null,
+                        controller.confirmCloseTabs,
+                        onChange = controller::setConfirmClose,
+                        helpText = "Ask before closing tabs."
+                    )
+                    SettingSwitch(
+                        "Swipe to refresh",
+                        null,
+                        controller.swipeToRefreshEnabled,
+                        onChange = controller::updateSwipeToRefreshEnabled,
+                        helpText = "Pull down at the top of a webpage to refresh. Normal scrolling remains native."
+                    )
+                    SettingSwitch(
+                        "App animations",
+                        null,
+                        !controller.reducedMotionEnabled,
+                        onChange = { controller.updateReducedMotion(!it) },
+                        helpText = "Use brief Material-style screen and transition motion. Turn off to reduce motion and visual work."
+                    )
+                    SettingAction(
+                        "Restore customization defaults",
+                        null,
+                        Icons.Default.Refresh,
+                        onClick = controller::restoreToolbarDefaults
+                    )
                 }
                 "Search & home" -> {
                     SectionTitle("Search")
@@ -1782,16 +1971,6 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                         "${milaPalettes[controller.activePaletteIndex].name} · ${controller.accentStrength} accent",
                         Icons.Default.Check
                     ) { category = "Mila palette & accent" }
-                    SettingsCategoryRow(
-                        "Toolbar",
-                        "${controller.activeToolbarDensity} size · ${milaGradients[controller.activeToolbarGradientIndex].name} gradient",
-                        Icons.Default.Home
-                    ) { category = "Toolbar" }
-                    SettingsCategoryRow(
-                        "Tabs & layout",
-                        "${controller.tabPreviewSize} cards · ${if (controller.showTabPreviews) "previews on" else "previews off"}",
-                        Icons.Default.Tab
-                    ) { category = "Tabs & layout" }
                 }
                 "Appearance" -> {
                     SectionTitle("Appearance")
@@ -1840,58 +2019,7 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                         helpText = "Adjust how strongly the selected profile accent appears across browser surfaces."
                     ) { controller.updateAccentStrength(it) }
                 }
-                "Toolbar" -> {
-                    SectionTitle("Toolbar")
-                    SettingChoice("Toolbar placement",
-                        controller.toolbarPosition,
-                        listOf("Top", "Bottom", "Split floating"),
-                        helpText = "Choose a docked top or bottom toolbar, or a split floating pill over the page."
-                    ) { controller.updateToolbarPosition(it) }
-                    SettingChoice("Address label",
-                        controller.addressDisplayMode,
-                        listOf("Page title", "Domain", "Subdomain"),
-                        helpText = "Choose whether the collapsed address shows the page title, main domain or full subdomain."
-                    ) { controller.updateAddressDisplayMode(it) }
-                    SettingChoice("Toolbar size",
-                        controller.activeToolbarDensity,
-                        listOf("Compact", "Comfortable"),
-                        helpText = "Choose the height and spacing of the browser toolbar."
-                    ) { controller.updateToolbarDensity(it) }
-                    SettingSwitch("Back button", null, controller.activeToolbarShowBack, onChange = controller::updateToolbarShowBack, helpText = "Show or hide the Back action.")
-                    SettingSwitch("Website icon", null, controller.activeToolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon, helpText = "Show the current website favicon or a page identity icon.")
-                    SettingSwitch("Swipe to refresh", null, controller.swipeToRefreshEnabled, onChange = controller::updateSwipeToRefreshEnabled, helpText = "Pull down at the top of a webpage to reload it. Normal page scrolling remains with WebView.")
-                    SettingAction("Restore toolbar defaults", null, Icons.Default.Refresh, onClick = controller::restoreToolbarDefaults)
-
-                    SectionTitle("Toolbar gradient")
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        milaGradients.forEachIndexed { index, gradient ->
-                            Box(
-                                modifier = Modifier.size(48.dp).clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()))))
-                                    .accessibleSwatch("Toolbar gradient ${gradient.name}") { controller.setToolbarGradient(index) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (controller.activeToolbarGradientIndex == index) {
-                                    Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                    }
-                    Text(milaGradients[controller.activeToolbarGradientIndex].name, fontSize = 12.sp, color = MilaMuted)
-                }
-                "Tabs & layout" -> {
-                    SectionTitle("Browser layout")
-                    SettingChoice("Tab card size", controller.tabPreviewSize,
-                        listOf("Compact", "Comfortable", "Spacious"),
-                        helpText = "One shared dp size is used by all open tabs and all profiles. Compact is the default."
-                    ) { controller.updateTabPreviewSize(it) }
-                    SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews, helpText = "Capture the last visible page screen for each tab.")
-                    SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose, helpText = "Ask before closing a tab so accidental closes can be cancelled.")
-                }
+                // Toolbar and tab controls are centralized under Settings → Customizations.
                 // All profiles share the same compact tab-card dp dimensions.
                 "Profile appearance" -> Unit
             }
