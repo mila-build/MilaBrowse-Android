@@ -2900,7 +2900,10 @@ grep -Fq 'NO_FILES_SELECTED' "$OUT/upload-form-single-cancelled.xml" || {
   echo "Cancelling the single-file picker changed the upload form selection."
   exit 1
 }
-tap_node "$OUT/upload-form-single-cancelled.xml" text "Choose multiple uploads"
+# API 31 WebView can temporarily omit the DOM accessibility subtree after
+# a cancelled picker even though the rendered form remains in place. Tap the
+# second control using its verified coordinates from the pre-picker document.
+tap_node "$OUT/upload-form.xml" text "Choose multiple uploads"
 wait_for_android_file_picker "multi-file chooser"
 press_system_back
 wait_for_ui_text "NO_FILES_SELECTED" "upload-multiple-cancelled"
@@ -2944,6 +2947,15 @@ sleep 1
 dump_ui "/data/local/tmp/mila-recent-closed-close-confirmation.xml" "$OUT/recent-closed-close-confirmation.xml"
 if grep -Fq 'text="Close tab?"' "$OUT/recent-closed-close-confirmation.xml"; then
   tap_node "$OUT/recent-closed-close-confirmation.xml" text "Close tab"
+fi
+# Closing the active tab selects its return tab and dismisses the Profiles
+# sheet. Reopen the tab grid before checking its Recently Closed filter.
+dump_ui "/data/local/tmp/mila-recent-closed-after-close.xml" "$OUT/recent-closed-after-close.xml"
+if ! grep -Fq 'text="Profiles"' "$OUT/recent-closed-after-close.xml"; then
+  wait_for_ui_text "Address bar" "recent-closed-close-return"
+  dump_ui "/data/local/tmp/mila-recent-closed-return-toolbar.xml" "$OUT/recent-closed-return-toolbar.xml"
+  tap_node "$OUT/recent-closed-return-toolbar.xml" desc "Tabs"
+  wait_for_ui_text "Profiles" "recent-closed-tabs-sheet-reopened"
 fi
 wait_for_ui_text "Closed" "recently-closed-filter"
 dump_ui "/data/local/tmp/mila-recently-closed-filter.xml" "$OUT/recently-closed-filter.xml"

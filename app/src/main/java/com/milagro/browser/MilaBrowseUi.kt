@@ -444,7 +444,10 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 onDismissRequest = { controller.dismissPageContextMenu() },
                 properties = PopupProperties(
                     focusable = true,
-                    dismissOnBackPress = true,
+                    // System Back is owned by BrowserController.handleBack().
+                    // Avoid a separate Popup back callback so one gesture cannot
+                    // both dismiss this menu and fall through to WebView/tab Back.
+                    dismissOnBackPress = false,
                     dismissOnClickOutside = true
                 )
             ) {
