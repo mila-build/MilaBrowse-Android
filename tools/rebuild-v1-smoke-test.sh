@@ -1199,6 +1199,20 @@ grep -Fq "Open details for the current website" "$OUT/profile-tools-guide.xml" |
 }
 tap_node "$OUT/profile-tools-guide.xml" text "OK"
 sleep 0.4
+tap_node "$OUT/browser-tools-actions.xml" text "Scripts"
+sleep 0.4
+dump_ui "/data/local/tmp/mila-profile-tools-scripts-selected.xml" "$OUT/profile-tools-scripts-selected.xml"
+grep -Fq 'content-desc="Guide for Scripts"' "$OUT/profile-tools-scripts-selected.xml" || {
+  echo "The single More Tools guide did not follow the selected Scripts category."
+  exit 1
+}
+guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/profile-tools-scripts-selected.xml" | wc -l | tr -d ' ')"
+[[ "$guide_count" == "1" ]] || {
+  echo "More Tools must keep one guide button after changing categories."
+  exit 1
+}
+tap_node "$OUT/profile-tools-scripts-selected.xml" text "Sites"
+sleep 0.3
 dump_ui "/data/local/tmp/mila-profile-tools-guide-restored.xml" "$OUT/browser-tools-actions.xml"
 for forbidden in "Back" "Forward" "Home" "New tab" "Settings" "Customizations"; do
   if grep -Fq "text=\"$forbidden\"" "$OUT/browser-tools-actions.xml"; then
@@ -1963,6 +1977,7 @@ fi
 tap_node "$settings_menu_xml" desc "Settings"
 wait_for_ui_text "Search &amp; home" "settings-appearance-root"
 dump_ui "/data/local/tmp/mila-settings-appearance-root.xml" "$OUT/settings-appearance-root.xml"
+assert_screen_header_help "$OUT/settings-appearance-root.xml" "settings-root-guide" "Settings" "Settings are grouped by purpose"
 for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
   grep -Fq "$category" "$OUT/settings-appearance-root.xml" || {
     echo "Settings is missing category $category."
@@ -2115,11 +2130,11 @@ for setting in "Page cache" "Block known trackers" "Reduce blur"; do
 done
 assert_screen_header_help "$OUT/settings-performance.xml" "settings-performance-guide" "Performance" "no compression proxy"
 if grep -Fq 'Reduce animations' "$OUT/settings-performance.xml"; then
-  echo "Legacy Reduce animations control still appears in Performance instead of Customizations."
+  echo "A removed legacy animation toggle still appears in Performance."
   exit 1
 fi
-grep -Fxq 'App animations' "$OUT/settings-customizations-controls-seen.txt" || {
-  echo "App animations was not verified under Settings -> Customizations."
+grep -Fq 'App animations' "$OUT/appearance-tabs.xml" || {
+  echo "App animations was not verified under Settings -> Appearance -> Tabs & browsing."
   exit 1
 }
 tap_node "$OUT/settings-performance.xml" desc "Back"

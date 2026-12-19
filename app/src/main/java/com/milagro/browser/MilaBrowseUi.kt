@@ -1668,7 +1668,7 @@ private fun SettingsScreen(controller: BrowserController) {
     val settingsGuide = when (category) {
         null -> "Settings are grouped by purpose. Open a category to adjust browser behavior; use the single question-mark guide for details and platform limits."
         "Search & home" -> "Choose the provider used for submitted searches. Address matches are local to open tabs, bookmarks and history; typed text is not sent remotely before you submit Search."
-        "Privacy & security" -> "Safe Browsing, cookie controls, site permissions and profile-scoped data clearing. Android's selected Autofill/passkey provider handles credentials; Mila does not keep a password vault."
+        "Privacy & security" -> "Safe Browsing, cookie controls, site permissions and profile-scoped data clearing. Android's selected Autofill/passkey provider handles credentials; Mila does not keep a password vault. Passkeys require the website's Digital Asset Links association for this app package and signing certificate; otherwise use the site's normal sign-in fallback."
         "Site permissions" -> "Review decisions for this profile and revoke individual site access. Location revocation follows WebView profile support; camera and microphone app permissions may also need Android system Settings."
         "Website behavior" -> "These controls affect website scripts, pop-ups, images and text scaling. Disabling JavaScript, pop-ups or images can break sites; image blocking affects ordinary images too."
         "Performance" -> "Page cache and known-tracker blocking can reduce repeat requests. Reduce blur targets CSS backdrop blur only. WebView does not expose reliable public switches for WebGL, animated-image-only blocking or a global FPS cap; there is no compression proxy."
@@ -4091,20 +4091,6 @@ private fun SettingActionHelpRow(
         Spacer(Modifier.width(12.dp))
         Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = title, modifier = Modifier.size(18.dp))
-    }
-}
-
-@Composable
-private fun SettingHelpAction(title: String, icon: ImageVector, helpText: String) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 
