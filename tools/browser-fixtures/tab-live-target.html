@@ -47,9 +47,17 @@
       const documentState = document.getElementById("document-state");
       // A single heading lets older WebView providers expose both identity
       // markers in one accessibility node without changing the document.
-      state.textContent = token + " TAB_DOCUMENT_LIVE_" + token;
+      const liveDocumentMarker = "TAB_DOCUMENT_LIVE_" + token;
+      const identity = token + " " + liveDocumentMarker;
+      state.textContent = identity;
+      state.setAttribute("aria-label", identity);
+      state.setAttribute("role", "heading");
       documentState.textContent = "LIVE_DOCUMENT_READY";
-      document.title = token;
+      // WebView providers do not consistently expose nested DOM headings in
+      // their accessibility snapshots. The browser toolbar exposes the page
+      // title as a native EditText on every supported API, so keep the unique
+      // in-memory document marker there as well for deterministic acceptance.
+      document.title = identity;
       // Exercise an SPA-style address change without a document reload. Tab restoration
       // must preserve this exact document and its running timer when the toolbar is rebound.
       window.setTimeout(() => {
