@@ -2491,7 +2491,7 @@ start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.ac
 wait_for_saved_url "reader-mode-fixture.html" "reader-fixture-page"
 wait_for_ui_text "READER_FIXTURE_MARKER" "reader-fixture-content"
 dump_ui "/data/local/tmp/mila-reader-fixture-browser.xml" "$OUT/reader-fixture-browser.xml"
-tap_node "$OUT/reader-fixture-browser.xml" desc "Address bar"
+tap_clickable_ancestor "$OUT/reader-fixture-browser.xml" desc "Address bar"
 wait_for_ui_text "Voice input" "voice-input-action"
 dump_ui "/data/local/tmp/mila-voice-input.xml" "$OUT/voice-input.xml"
 grep -Fq 'content-desc="Voice input"' "$OUT/voice-input.xml" || {
