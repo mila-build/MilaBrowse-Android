@@ -542,6 +542,27 @@ long_press_node() {
 # Ensure a tool card is fully above Android's bottom navigation/gesture area
 # before tapping. The More sheet can initially expose its final grid row only
 # partially on tall devices, where its accessibility bounds extend under nav.
+ensure_setting_text_reachable() {
+  # Settings use a scrollable page, so a valid control may be below the fold or
+  # only partially visible in the initial UiAutomator hierarchy.
+  local xml="$1" label="$2" remote="$3"
+  local attempt center y
+  for attempt in $(seq 1 8); do
+    center="$(find_center "$xml" text "$label" 2>/dev/null || true)"
+    if [[ -n "$center" ]]; then
+      read -r _ y <<< "$center"
+      if [[ "$y" =~ ^[0-9]+$ ]] && (( y >= 260 && y < display_height - 200 )); then
+        return 0
+      fi
+    fi
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 3))" 450
+    sleep 0.5
+    dump_ui "$remote" "$xml"
+  done
+  echo "Could not scroll Settings until $label was fully reachable."
+  return 1
+}
+
 ensure_menu_item_reachable() {
   # Keep nested retry loops from overwriting a caller's attempt counter.
   local attempt
@@ -2006,8 +2027,8 @@ tap_node "$OUT/appearance-under-settings.xml" text "Floating toolbar"
 wait_for_ui_text "Toolbar placement" "appearance-toolbar-screen"
 dump_ui "/data/local/tmp/mila-appearance-toolbar.xml" "$OUT/appearance-toolbar.xml"
 assert_screen_header_help "$OUT/appearance-toolbar.xml" "appearance-toolbar" "Floating toolbar" "Top, Bottom or Split placement"
-toolbar_controls=("Toolbar placement" "Address label" "Toolbar size" "Back button" "Home button" "Tabs button" "Reload button" "Website icon" "Address suggestions")
-for control in "${toolbar_controls[@]}"; do
+toolbar_controls=("Toolbar placement" "Address label" "Toolbar size" "Back button" "Home button" "Tabs button" "Reload button")
+for control in "\${toolbar_controls[@]}"; do
   grep -Fq "text=\"$control\"" "$OUT/appearance-toolbar.xml" || {
     echo "Settings -> Appearance -> Floating toolbar is missing $control."
     exit 1
@@ -2028,6 +2049,13 @@ for option in "Toolbar placement option Top" "Toolbar placement option Bottom" "
 done
 tap_node "$OUT/settings-toolbar-placement-options.xml" desc "Toolbar placement option Top"
 wait_for_ui_text "Toolbar placement" "appearance-toolbar-placement-restored"
+for control in "Website icon" "Address suggestions"; do
+  ensure_setting_text_reachable "$OUT/appearance-toolbar.xml" "$control" "/sdcard/mila-appearance-toolbar-scroll.xml"
+  grep -Fq "text=\"$control\"" "$OUT/appearance-toolbar.xml" || {
+    echo "Settings -> Appearance -> Floating toolbar is missing $control after scrolling."
+    exit 1
+  }
+done
 press_system_back
 wait_for_ui_text "Motion &amp; surfaces" "appearance-motion-row"
 dump_ui "/data/local/tmp/mila-appearance-motion-row.xml" "$OUT/appearance-motion-row.xml"
