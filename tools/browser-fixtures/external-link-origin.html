@@ -1,11 +1,33 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>External link source</title></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>External link source</title>
+  <style>
+    body { margin: 0; padding: 24px; font: 18px Arial, sans-serif; color: #17243b; }
+    .spacer { height: 900px; display: flex; align-items: center; justify-content: center; background: #f1f5fb; }
+    a { display: inline-block; margin: 28px 0 80px; padding: 18px 22px; border-radius: 14px; background: #245eea; color: white; }
+  </style>
+</head>
 <body>
   <main>
     <h1>EXTERNAL_LINK_SOURCE_MARKER</h1>
-    <p>This ordinary cross-origin link stays in this WebView. Android Back should return to this source page through page history.</p>
+    <p id="source-state" aria-live="polite">EXTERNAL_SOURCE_DOC_PENDING SOURCE_SCROLL_0</p>
+    <p>This source document stays alive in its original tab while the external destination opens in a child tab.</p>
+    <div class="spacer">Scroll position and this document identity must survive Back.</div>
     <a id="cross-origin-target" href="http://localhost:8765/external-link-target.html">Open cross-origin destination</a>
   </main>
+  <script>
+    (function () {
+      const token = "EXTERNAL_SOURCE_DOC_" + Date.now();
+      const state = document.getElementById("source-state");
+      function updateState() {
+        state.textContent = token + " SOURCE_SCROLL_" + Math.round(window.scrollY);
+      }
+      window.addEventListener("scroll", updateState, { passive: true });
+      updateState();
+    })();
+  </script>
 </body>
 </html>
