@@ -2392,7 +2392,9 @@ sleep 1
 dump_ui /sdcard/mila-popup-script-close-confirm.xml "$OUT/popup-script-close-confirm.xml"
 tap_node "$OUT/popup-script-close-confirm.xml" text "Close tab"
 sleep 2
-press_system_back
+# Closing the active child tab selects its opener and selectTab() dismisses
+# the Profiles sheet. A further Android Back press would leave the opener and
+# navigate to another tab, so assert the opener immediately after the close.
 wait_for_saved_url "popup-script-launch.html" "popup-script-return"
 dump_ui /sdcard/mila-popup-script-return.xml "$OUT/popup-script-return.xml"
 grep -q 'Delayed popup test' "$OUT/popup-script-return.xml" || {
