@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -359,9 +361,29 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
         ) {
+            val density = LocalDensity.current
+            val statusBarInsetTop = WindowInsets.statusBars.getTop(density)
+            // Some API 31 WebView/emulator configurations report a zero Compose
+            // status-bar inset even while Android's status bar remains visible.
+            // Only apply the Android resource fallback when Compose reports zero.
+            val fallbackStatusBarPadding = if (statusBarInsetTop == 0) {
+                val statusBarResource = context.resources.getIdentifier(
+                    "status_bar_height", "dimen", "android"
+                )
+                if (statusBarResource != 0) {
+                    with(density) {
+                        context.resources.getDimensionPixelSize(statusBarResource).toDp()
+                    }
+                } else {
+                    24.dp
+                }
+            } else {
+                0.dp
+            }
             val browserRootModifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .padding(top = fallbackStatusBarPadding)
                 .navigationBarsPadding()
             Box(modifier = browserRootModifier) {
                 BrowserScreen(controller)
@@ -637,6 +659,16 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
     }
 }
 
+private fun floatingToolbarGradient(controller: BrowserController): Brush {
+    val gradient = milaGradients[controller.activeToolbarGradientIndex]
+    return Brush.linearGradient(
+        listOf(
+            Color(gradient.startColor.toInt()).copy(alpha = 0.13f),
+            Color(gradient.endColor.toInt()).copy(alpha = 0.13f)
+        )
+    )
+}
+
 @Composable
 private fun AddressToolbar(
     controller: BrowserController,
@@ -648,6 +680,7 @@ private fun AddressToolbar(
     var addressQuery by rememberSaveable(tab.id) { mutableStateOf("") }
     var remoteSuggestions by remember(tab.id) { mutableStateOf(emptyList<String>()) }
     var engineMenuExpanded by rememberSaveable(tab.id) { mutableStateOf(false) }
+    var addressSwipeStart by remember(tab.id) { mutableStateOf<Pair<Float, Float>?>(null) }
     val localSuggestions = if (editingAddress) controller.localOmniboxSuggestions(addressQuery) else emptyList()
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -746,7 +779,9 @@ private fun AddressToolbar(
         shadowElevation = 4.dp,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f))
     ) {
-        Column {
+        Column(
+            Modifier.fillMaxWidth().background(floatingToolbarGradient(controller))
+        ) {
             Row(
                 Modifier.fillMaxWidth().height(rowHeight).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -820,7 +855,25 @@ private fun AddressToolbar(
                                 view.isCursorVisible = editingAddress
                                 view.isLongClickable = editingAddress
                                 view.setOnTouchListener { _, event ->
-                                    if (event.action == android.view.MotionEvent.ACTION_DOWN && !editingAddress) beginAddressEditing()
+                                    when (event.actionMasked) {
+                                        android.view.MotionEvent.ACTION_DOWN -> {
+                                            addressSwipeStart = event.rawX to event.rawY
+                                            if (!editingAddress) beginAddressEditing()
+                                        }
+                                        android.view.MotionEvent.ACTION_UP -> {
+                                            val start = addressSwipeStart
+                                            addressSwipeStart = null
+                                            if (editingAddress && start != null) {
+                                                val dx = kotlin.math.abs(event.rawX - start.first)
+                                                val dy = event.rawY - start.second
+                                                val threshold = 56f * context.resources.displayMetrics.density
+                                                if (dy >= threshold && dx <= threshold * 0.75f) {
+                                                    finishAddressEditing()
+                                                }
+                                            }
+                                        }
+                                        android.view.MotionEvent.ACTION_CANCEL -> addressSwipeStart = null
+                                    }
                                     false
                                 }
                                 view.setOnFocusChangeListener { _, hasFocus ->
@@ -978,7 +1031,10 @@ private fun BrowserActionsPill(controller: BrowserController) {
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f))
     ) {
         Row(
-            Modifier.fillMaxWidth().height(if (compact) 50.dp else 56.dp).padding(horizontal = 10.dp),
+            Modifier.fillMaxWidth()
+                .height(if (compact) 50.dp else 56.dp)
+                .background(floatingToolbarGradient(controller), RoundedCornerShape(22.dp))
+                .padding(horizontal = 10.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1160,7 +1216,7 @@ private fun TabPreviewCard(
     // Every card uses one fixed dp footprint. Tall page screenshots are fitted
     // inside this small preview window so tab rows never jump between layouts.
     val previewContainerModifier = Modifier.fillMaxWidth()
-        .height(TAB_PREVIEW_IMAGE_HEIGHT_DP.dp)
+        .height(tabPreviewImageHeightDp(previewSize).dp)
         .aspectRatio(TAB_PREVIEW_IMAGE_ASPECT_RATIO, matchHeightConstraintsFirst = false)
     Card(
         onClick = onClick,
@@ -1336,9 +1392,10 @@ private fun TabPreviewCard(
 
 @Composable
 private fun AddTabCard(previewSize: String, onClick: () -> Unit) {
+    val imageHeight = tabPreviewImageHeightDp(previewSize)
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(154.dp),
+        modifier = Modifier.fillMaxWidth().height((imageHeight + 50).dp),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
@@ -1610,8 +1667,28 @@ private fun SettingsScreen(controller: BrowserController) {
                         "Toolbar size",
                         controller.activeToolbarDensity,
                         listOf("Compact", "Comfortable"),
-                        helpText = "Adjust only the floating pill height and button touch areas; tabs keep one consistent preview layout."
+                        helpText = "Adjust the floating pill height and button touch areas."
                     ) { controller.updateToolbarDensity(it) }
+                    SettingChoice(
+                        "Tab preview size",
+                        controller.activeTabPreviewSize,
+                        listOf("Compact", "Comfortable", "Spacious"),
+                        helpText = "One shared dp size is used for every tab in every profile. Compact is the small default."
+                    ) { controller.updateTabPreviewSize(it) }
+                    SettingSwitch(
+                        "Back button",
+                        null,
+                        controller.activeToolbarShowBack,
+                        onChange = controller::updateToolbarShowBack,
+                        helpText = "Show or hide the Back action in the floating toolbar."
+                    )
+                    SettingSwitch(
+                        "Reload button",
+                        null,
+                        controller.activeToolbarShowReload,
+                        onChange = controller::updateToolbarShowReload,
+                        helpText = "Show or hide the Reload action in the floating toolbar."
+                    )
                     SettingSwitch(
                         "Website icon",
                         null,
@@ -1619,13 +1696,40 @@ private fun SettingsScreen(controller: BrowserController) {
                         onChange = controller::updateToolbarShowPageIcon,
                         helpText = "Show the page's favicon in the normal address bar. The icon is captured by WebView when the site supplies one."
                     )
+                    SettingSwitch(
+                        "Toolbar gradient",
+                        null,
+                        controller.activeToolbarGradientIndex != 0,
+                        onChange = { enabled -> if (!enabled) controller.setToolbarGradient(0) },
+                        helpText = "Restore the neutral toolbar wash or choose a different gradient below."
+                    )
+                    SectionTitle("Toolbar color")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        milaGradients.forEachIndexed { index, gradient ->
+                            Box(
+                                modifier = Modifier.size(48.dp).clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()))))
+                                    .accessibleSwatch("Toolbar gradient ${gradient.name}") { controller.setToolbarGradient(index) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (controller.activeToolbarGradientIndex == index) {
+                                    Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                    Text(milaGradients[controller.activeToolbarGradientIndex].name, fontSize = 12.sp, color = MilaMuted)
                     SectionTitle("Search and page loading")
                     SettingSwitch(
                         "Search suggestions",
                         null,
                         controller.searchSuggestionsEnabled,
                         onChange = controller::updateSearchSuggestionsEnabled,
-                        helpText = "Combine local tabs/bookmarks/history with suggestions from the selected search provider while typing. Typed queries are sent to that provider only while this is enabled. Private Mode uses local suggestions only."
+                        helpText = "Local tabs/bookmarks/history are always available. Google, Bing and DuckDuckGo can add remote suggestions. Brave stays local-only because its official autosuggest API requires a private API key. Remote queries are sent only while this is enabled; Private Mode stays local-only."
                     )
                     SettingSwitch(
                         "Website cache",
@@ -1814,20 +1918,10 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                         Icons.Default.Check
                     ) { category = "Mila palette & accent" }
                     SettingsCategoryRow(
-                        "Toolbar",
-                        "${controller.activeToolbarDensity} size · ${milaGradients[controller.activeToolbarGradientIndex].name} gradient",
-                        Icons.Default.Home
-                    ) { category = "Toolbar" }
-                    SettingsCategoryRow(
                         "Tabs & layout",
                         "${if (controller.showTabPreviews) "Previews on" else "Previews off"} · tab-close confirmation",
                         Icons.Default.Tab
                     ) { category = "Tabs & layout" }
-                    SettingsCategoryRow(
-                        "Profile appearance",
-                        "Current profile tab size: ${controller.activeTabPreviewSize}",
-                        Icons.Default.Person
-                    ) { category = "Profile appearance" }
                 }
                 "Appearance" -> {
                     SectionTitle("Appearance")
@@ -1876,50 +1970,10 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                         helpText = "Adjust how strongly the selected profile accent appears across browser surfaces."
                     ) { controller.updateAccentStrength(it) }
                 }
-                "Toolbar" -> {
-                    SectionTitle("Toolbar")
-                    SettingChoice("Toolbar size",
-                        controller.activeToolbarDensity,
-                        listOf("Compact", "Comfortable"),
-                        helpText = "Choose the height and spacing of the browser toolbar."
-                    ) { controller.updateToolbarDensity(it) }
-                    SettingSwitch("Back button in tools", null, controller.activeToolbarShowBack, onChange = controller::updateToolbarShowBack, helpText = "Show the Back action in the toolbar overflow when it is available.")
-                    SettingSwitch("Page identity icon", null, controller.activeToolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon, helpText = "Show the current page's site identity icon in the toolbar.")
-                    SettingSwitch("Refresh button", null, controller.activeToolbarShowReload, onChange = controller::updateToolbarShowReload, helpText = "Show the Reload action in the browser toolbar.")
-                    SettingAction("Restore toolbar defaults", null, Icons.Default.Refresh, onClick = controller::restoreToolbarDefaults)
-
-                    SectionTitle("Toolbar gradient")
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        milaGradients.forEachIndexed { index, gradient ->
-                            Box(
-                                modifier = Modifier.size(48.dp).clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()))))
-                                    .accessibleSwatch("Toolbar gradient ${gradient.name}") { controller.setToolbarGradient(index) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (controller.activeToolbarGradientIndex == index) {
-                                    Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                    }
-                    Text(milaGradients[controller.activeToolbarGradientIndex].name, fontSize = 12.sp, color = MilaMuted)
-                }
                 "Tabs & layout" -> {
                     SectionTitle("Browser layout")
                     SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews, helpText = "Show visual previews for open tabs.")
                     SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose, helpText = "Ask before closing a tab so accidental closes can be cancelled.")
-                }
-                "Profile appearance" -> {
-                    SectionTitle("Current profile")
-                    SettingChoice("Tab preview size", controller.activeTabPreviewSize,
-                        listOf("Compact", "Comfortable", "Spacious"),
-                        helpText = "Choose how much space each tab preview uses in the tab grid."
-                    ) { controller.updateTabPreviewSize(it) }
                 }
             }
         }
