@@ -139,6 +139,13 @@ internal fun normalizeStoredScriptProfile(profileId: String, privateMode: Boolea
     if (!privateMode && profileId == "global") defaultProfileId else profileId
 
 
+/** Map the concise Settings label to the established internal split-toolbar value. */
+internal fun normalizeToolbarPosition(value: String): String = when (value) {
+    "Bottom" -> "Bottom"
+    "Split", "Split floating" -> "Split floating"
+    else -> "Top"
+}
+
 /**
  * Return a thumbnail canvas that preserves the source WebView viewport aspect ratio.
  * Capturing the full viewport avoids a fixed-height bitmap clipping different devices.
