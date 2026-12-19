@@ -3039,6 +3039,18 @@ class BrowserController(
         // the unused cache file immediately.
         clearPendingCameraCapture(deleteFile = !cameraOutputWasSelected)
         runCatching { callback.onReceiveValue(result) }
+
+        // DocumentsUI is an external Activity. On older System WebView providers
+        // (notably API 31), returning from it can restore the WebView surface while
+        // leaving its virtual accessibility subtree empty. Refresh the same live
+        // document after the Activity transition; do not reload or recreate it.
+        if (ownerIsAlive && ownerTabId != null) {
+            activity.window.decorView.postDelayed({
+                if (activeTabId == ownerTabId && screen == MilaScreen.BROWSER) {
+                    refreshActiveWebViewAfterOverlay()
+                }
+            }, 280L)
+        }
     }
 
     private fun cancelFileChooserForTab(tabId: String? = null) {
