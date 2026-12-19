@@ -136,6 +136,25 @@ class BrowserBacklogModelTest {
     }
 
     @Test
+    fun selectingAnOlderTabMovesItToTheTopInsteadOfLeavingItAsItsOwnBackTarget() {
+        val tabs = listOf(
+            BrowserTab("a", "personal", "personal"),
+            BrowserTab("b", "personal", "personal"),
+            BrowserTab("c", "personal", "personal")
+        )
+        // The most recent history entry points at B. After selecting A, B remains
+        // the next Back destination and A must not remain duplicated in the stack.
+        assertEquals("b", resolveBackTabId(
+            tabs, "a", "personal", false, null, listOf("a", "b")
+        ))
+        // A is now active, so it must be removed from the stored stack; Back moves
+        // onward to B rather than incorrectly selecting A again.
+        assertEquals("b", resolveBackTabId(
+            tabs, "a", "personal", false, null, listOf("b")
+        ))
+    }
+
+    @Test
     fun backSkipsClosedTabsAndNeverCrossesProfileOrPrivateBoundaries() {
         val tabs = listOf(
             BrowserTab("older", "personal", "personal"),
