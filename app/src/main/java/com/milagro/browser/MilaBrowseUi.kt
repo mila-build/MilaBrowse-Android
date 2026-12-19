@@ -773,6 +773,12 @@ private fun AddressToolbar(
         addressInput.addTextChangedListener(watcher)
         onDispose { addressInput.removeTextChangedListener(watcher) }
     }
+    val exitAddressEditing = {
+        onEditingAddressChange(false)
+        searchEngineMenuExpanded = false
+        addressInput.clearFocus()
+        focusManager.clearFocus()
+    }
     val chooseSuggestion: (MilaOmniboxSuggestion) -> Unit = { suggestion ->
         if (suggestion.source == "Search") {
             controller.navigate(suggestion.url)
@@ -789,12 +795,6 @@ private fun AddressToolbar(
             addressInput.setSelection(addressInput.text.length)
             onEditingAddressChange(true)
         }
-    }
-    val exitAddressEditing = {
-        onEditingAddressChange(false)
-        searchEngineMenuExpanded = false
-        addressInput.clearFocus()
-        focusManager.clearFocus()
     }
     val submitAddress = {
         val input = addressInput.text.toString()
