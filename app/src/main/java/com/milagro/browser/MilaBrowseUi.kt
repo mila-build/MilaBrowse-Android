@@ -1696,14 +1696,7 @@ private fun SettingsScreen(controller: BrowserController) {
                         onChange = controller::updateToolbarShowPageIcon,
                         helpText = "Show the page's favicon in the normal address bar. The icon is captured by WebView when the site supplies one."
                     )
-                    SettingSwitch(
-                        "Toolbar gradient",
-                        null,
-                        controller.activeToolbarGradientIndex != 0,
-                        onChange = { enabled -> if (!enabled) controller.setToolbarGradient(0) },
-                        helpText = "Restore the neutral toolbar wash or choose a different gradient below."
-                    )
-                    SectionTitle("Toolbar color")
+                    SectionTitle("Toolbar gradient")
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
