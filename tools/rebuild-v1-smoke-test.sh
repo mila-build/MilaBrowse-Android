@@ -440,7 +440,7 @@ assert_screen_header_help() {
   dump_ui "/data/local/tmp/mila-$label-header-restored.xml" "$screen_xml"
 }
 
-# Scope text is intentionally behind the compact question-mark help control.
+# Scope text is intentionally behind the screen's single compact question-mark guide.
 # Open it before asserting profile/session ownership; do not expect hidden text
 # to be present in the collapsed screen hierarchy.
 assert_download_scope_help() {
@@ -1173,17 +1173,22 @@ if [[ "$tools_reopened" != true ]]; then
 fi
 
 # This is This Profile -> More Tools, not the browser-wide overflow.
-# It must contain exactly the five expandable profile-scoped pill categories.
+# It must contain exactly the five profile-scoped pills and one shared guide button.
 for profile_pill in "Sites" "Scripts" "Privacy" "Saved" "Activity"; do
-  grep -Fq "text=\"$profile_pill\"" "$OUT/browser-tools-actions.xml" || {
+  grep -Fq "text=\\"$profile_pill\\"" "$OUT/browser-tools-actions.xml" || {
     echo "Profile More Tools is missing the $profile_pill category pill."
     exit 1
   }
-  grep -Fq "content-desc=\"$profile_pill help\"" "$OUT/browser-tools-actions.xml" || {
-    echo "Profile More Tools is missing the contextual help button for $profile_pill."
-    exit 1
-  }
 done
+guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/browser-tools-actions.xml" | wc -l | tr -d ' ')"
+[[ "$guide_count" == "1" ]] || {
+  echo "Profile More Tools should expose exactly one contextual guide button; found $guide_count."
+  exit 1
+}
+grep -Fq 'content-desc="Guide for Sites"' "$OUT/browser-tools-actions.xml" || {
+  echo "Profile More Tools guide does not follow the selected category."
+  exit 1
+}
 for forbidden in "Back" "Forward" "Home" "New tab" "Settings" "Customizations"; do
   if grep -Fq "text=\"$forbidden\"" "$OUT/browser-tools-actions.xml"; then
     echo "Profile More Tools incorrectly contains browser/global action: $forbidden"
@@ -1867,9 +1872,12 @@ if [[ "$PROFILE_CREATED" == true ]]; then
     exit 1
   fi
   tap_node "$settings_menu_xml" desc "Settings"
-  wait_for_ui_text "Customizations" "qa-tab-settings-root"
+  wait_for_ui_text "Appearance" "qa-tab-settings-root"
   dump_ui "/data/local/tmp/mila-qa-tab-settings-root.xml" "$OUT/qa-tab-settings-root.xml"
-  tap_node "$OUT/qa-tab-settings-root.xml" text "Customizations"
+  tap_node "$OUT/qa-tab-settings-root.xml" text "Appearance"
+  wait_for_ui_text "Tabs &amp; browsing" "qa-tab-appearance"
+  dump_ui "/data/local/tmp/mila-qa-tab-appearance.xml" "$OUT/qa-tab-appearance.xml"
+  tap_node "$OUT/qa-tab-appearance.xml" text "Tabs & browsing"
   wait_for_ui_text "Tab card size" "qa-tab-card-size"
   dump_ui "/data/local/tmp/mila-qa-tab-card-size.xml" "$OUT/qa-tab-card-size.xml"
   tap_node "$OUT/qa-tab-card-size.xml" text "Tab card size"
@@ -1944,90 +1952,74 @@ fi
 tap_node "$settings_menu_xml" desc "Settings"
 wait_for_ui_text "Search &amp; home" "settings-appearance-root"
 dump_ui "/data/local/tmp/mila-settings-appearance-root.xml" "$OUT/settings-appearance-root.xml"
-for category in "Appearance" "Customizations" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
+for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
   grep -Fq "$category" "$OUT/settings-appearance-root.xml" || {
     echo "Settings is missing category $category."
     exit 1
   }
 done
+if grep -Fq 'text="Customizations"' "$OUT/settings-appearance-root.xml"; then
+  echo "Customizations must not be a separate Settings category."
+  exit 1
+fi
 
-# Appearance owns theme and palette only. Toolbar/tab behavior is centralized
-# in the dedicated Settings -> Customizations destination.
+# Appearance is the one home for theme, toolbar, tabs, motion and palette.
 tap_node "$OUT/settings-appearance-root.xml" text "Appearance"
-wait_for_ui_text "Mila palette &amp; accent" "appearance-under-settings"
+wait_for_ui_text "Floating toolbar" "appearance-under-settings"
 dump_ui "/data/local/tmp/mila-appearance-under-settings.xml" "$OUT/appearance-under-settings.xml"
-grep -Fq "Mila palette &amp; accent" "$OUT/appearance-under-settings.xml" || {
-  echo "Settings -> Appearance is missing its palette category."
-  exit 1
-}
-if grep -Eq 'text="Toolbar"|text="Tabs &amp; layout"|text="Profile appearance"' "$OUT/appearance-under-settings.xml"; then
-  echo "Toolbar/tab layout controls are duplicated inside Appearance instead of Customizations."
-  exit 1
-fi
-press_system_back
+for item in "App appearance" "Floating toolbar" "Tabs &amp; browsing" "Mila palette &amp; accent"; do
+  grep -Fq "$item" "$OUT/appearance-under-settings.xml" || {
+    echo "Settings -> Appearance is missing $item."
+    exit 1
+  }
+done
+assert_screen_header_help "$OUT/appearance-under-settings.xml" "appearance-root" "Appearance" "All visual customization lives here"
 
-# Verify the compact Customizations page owns all toolbar and tab-layout controls.
-wait_for_ui_text "Search &amp; home" "settings-returned-after-appearance"
-dump_ui "/data/local/tmp/mila-settings-customizations-root.xml" "$OUT/settings-customizations-root.xml"
-tap_node "$OUT/settings-customizations-root.xml" text "Customizations"
-wait_for_ui_text "Toolbar placement" "settings-customizations-screen"
-dump_ui "/data/local/tmp/mila-settings-customizations.xml" "$OUT/settings-customizations.xml"
-# Controls are inside a vertically scrollable bottom sheet. Scan successive
-# viewport snapshots so off-screen rows are still verified without assuming
-# that every accessibility node is materialized at once.
-customization_controls=(
-  "Toolbar placement" "Address label" "Toolbar size" "Back button"
-  "Home button" "Tabs button" "Reload button" "Website icon"
-  "Address suggestions" "Tab card size" "Tab previews"
-  "Swipe to refresh" "App animations"
-)
-controls_seen="$OUT/settings-customizations-controls-seen.txt"
-: > "$controls_seen"
-for scan_attempt in $(seq 1 10); do
-  scan_xml="$OUT/settings-customizations-scan-$scan_attempt.xml"
-  dump_ui "/data/local/tmp/mila-settings-customizations-scan.xml" "$scan_xml"
-  for control in "${customization_controls[@]}"; do
-    if grep -Fq "text=\"$control\"" "$scan_xml" && ! grep -Fxq "$control" "$controls_seen"; then
-      printf '%s\n' "$control" >> "$controls_seen"
-    fi
-  done
-  missing_controls=()
-  for control in "${customization_controls[@]}"; do
-    grep -Fxq "$control" "$controls_seen" || missing_controls+=("$control")
-  done
-  if [[ ${#missing_controls[@]} -eq 0 ]]; then
-    break
-  fi
-  if [[ "$scan_attempt" -lt 10 ]]; then
-    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 3))" 450
-    sleep 0.4
-  fi
+# Verify the single Floating toolbar group exposes the complete toolbar configuration.
+tap_node "$OUT/appearance-root-header-help-restored.xml" text "Floating toolbar"
+wait_for_ui_text "Toolbar placement" "appearance-toolbar-screen"
+dump_ui "/data/local/tmp/mila-appearance-toolbar.xml" "$OUT/appearance-toolbar.xml"
+assert_screen_header_help "$OUT/appearance-toolbar.xml" "appearance-toolbar" "Floating toolbar" "Top, Bottom or Split placement"
+toolbar_controls=("Toolbar placement" "Address label" "Toolbar size" "Back button" "Home button" "Tabs button" "Reload button" "Website icon" "Address suggestions")
+for control in "${toolbar_controls[@]}"; do
+  grep -Fq "text=\\"$control\\"" "$OUT/appearance-toolbar.xml" || {
+    echo "Settings -> Appearance -> Floating toolbar is missing $control."
+    exit 1
+  }
 done
-if [[ ${#missing_controls[@]} -ne 0 ]]; then
-  printf 'Settings -> Customizations is missing after scrolling: %s\n' "${missing_controls[*]}"
-  exit 1
-fi
-# Return to the top before opening the placement selector.
-for top_attempt in $(seq 1 10); do
-  adb shell input swipe "$((display_width / 2))" "$((display_height / 3))" "$((display_width / 2))" "$((display_height * 4 / 5))" 350
-  sleep 0.25
-done
-dump_ui "/data/local/tmp/mila-settings-customizations-top.xml" "$OUT/settings-customizations-top.xml"
-cp "$OUT/settings-customizations-top.xml" "$OUT/settings-customizations.xml"
-# The placement choices are intentionally collapsed behind one compact selector.
-tap_node "$OUT/settings-customizations.xml" desc "Toolbar placement options"
+tap_node "$OUT/appearance-toolbar.xml" desc "Toolbar placement options"
 wait_for_ui_text "Split" "settings-toolbar-placement-options"
 dump_ui "/data/local/tmp/mila-settings-toolbar-placement-options.xml" "$OUT/settings-toolbar-placement-options.xml"
 for option in "Toolbar placement option Top" "Toolbar placement option Bottom" "Toolbar placement option Split"; do
-  grep -Fq "content-desc=\"$option\"" "$OUT/settings-toolbar-placement-options.xml" || {
+  grep -Fq "content-desc=\\"$option\\"" "$OUT/settings-toolbar-placement-options.xml" || {
     echo "Toolbar placement selector is missing $option."
     exit 1
   }
 done
 tap_node "$OUT/settings-toolbar-placement-options.xml" desc "Toolbar placement option Top"
-wait_for_ui_text "Toolbar placement" "settings-customizations-placement-restored"
+wait_for_ui_text "Toolbar placement" "appearance-toolbar-placement-restored"
+press_system_back
+wait_for_ui_text "Tabs &amp; browsing" "appearance-tabs-row"
+dump_ui "/data/local/tmp/mila-appearance-tabs-row.xml" "$OUT/appearance-tabs-row.xml"
+tap_node "$OUT/appearance-tabs-row.xml" text "Tabs & browsing"
+wait_for_ui_text "Tab card size" "appearance-tabs-screen"
+dump_ui "/data/local/tmp/mila-appearance-tabs.xml" "$OUT/appearance-tabs.xml"
+assert_screen_header_help "$OUT/appearance-tabs.xml" "appearance-tabs" "Tabs & browsing" "shared dp size across profiles"
+for control in "Tab card size" "Tab previews" "Confirm closing tabs" "Swipe to refresh" "App animations"; do
+  grep -Fq "text=\\"$control\\"" "$OUT/appearance-tabs.xml" || {
+    echo "Settings -> Appearance -> Tabs & browsing is missing $control."
+    exit 1
+  }
+done
 press_system_back
 press_system_back
+press_system_back
+
+wait_for_ui_text "Address bar" "toolbar-defaults-home"
+dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="Tabs"' "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="More tools"' "$OUT/toolbar-defaults-home.xml"
 
 wait_for_ui_text "Address bar" "toolbar-defaults-home"
 dump_ui "/data/local/tmp/mila-toolbar-defaults-home.xml" "$OUT/toolbar-defaults-home.xml"
@@ -2078,7 +2070,7 @@ wait_for_ui_text "Safe Browsing" "settings-privacy"
 dump_ui "/data/local/tmp/mila-settings-privacy.xml" "$OUT/settings-privacy.xml"
 grep -Fq "Safe Browsing" "$OUT/settings-privacy.xml"
 grep -Fq "Third-party cookies" "$OUT/settings-privacy.xml"
-grep -Fq "Device autofill &amp; passkeys" "$OUT/settings-privacy.xml"
+assert_screen_header_help "$OUT/settings-privacy.xml" "settings-privacy-guide" "Privacy & security" "Autofill/passkey provider"
 tap_node "$OUT/settings-privacy.xml" text "Clear browsing data"
 wait_for_ui_text "Downloaded files" "settings-clear-data"
 dump_ui "/data/local/tmp/mila-settings-clear-data.xml" "$OUT/settings-clear-data.xml"
