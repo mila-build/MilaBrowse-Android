@@ -1993,7 +1993,7 @@ fi
 tap_node "$OUT/settings-appearance-root.xml" text "Appearance"
 wait_for_ui_text "Floating toolbar" "appearance-under-settings"
 dump_ui "/data/local/tmp/mila-appearance-under-settings.xml" "$OUT/appearance-under-settings.xml"
-for item in "App appearance" "Floating toolbar" "Tabs &amp; browsing" "Mila palette &amp; accent"; do
+for item in "App appearance" "Floating toolbar" "Tabs &amp; browsing" "Motion &amp; surfaces" "Reading appearance" "Mila palette &amp; accent"; do
   grep -Fq "$item" "$OUT/appearance-under-settings.xml" || {
     echo "Settings -> Appearance is missing $item."
     exit 1
@@ -2025,13 +2025,41 @@ done
 tap_node "$OUT/settings-toolbar-placement-options.xml" desc "Toolbar placement option Top"
 wait_for_ui_text "Toolbar placement" "appearance-toolbar-placement-restored"
 press_system_back
+wait_for_ui_text "Motion &amp; surfaces" "appearance-motion-row"
+dump_ui "/data/local/tmp/mila-appearance-motion-row.xml" "$OUT/appearance-motion-row.xml"
+tap_node "$OUT/appearance-motion-row.xml" text "Motion & surfaces"
+wait_for_ui_text "Reduce page blur" "appearance-motion-screen"
+dump_ui "/data/local/tmp/mila-appearance-motion.xml" "$OUT/appearance-motion.xml"
+assert_screen_header_help "$OUT/appearance-motion.xml" "appearance-motion" "Motion & surfaces" "Choose app transition motion"
+for control in "App animations" "Reduce page blur"; do
+  grep -Fq "text=\\"$control\\"" "$OUT/appearance-motion.xml" || {
+    echo "Appearance -> Motion & surfaces is missing $control."
+    exit 1
+  }
+done
+
+press_system_back
+wait_for_ui_text "Reading appearance" "appearance-reading-row"
+dump_ui "/data/local/tmp/mila-appearance-reading-row.xml" "$OUT/appearance-reading-row.xml"
+tap_node "$OUT/appearance-reading-row.xml" text "Reading appearance"
+wait_for_ui_text "Reader text size" "appearance-reading-screen"
+dump_ui "/data/local/tmp/mila-appearance-reading.xml" "$OUT/appearance-reading.xml"
+assert_screen_header_help "$OUT/appearance-reading.xml" "appearance-reading" "Reading appearance" "persistent Reader Mode defaults"
+for control in "Webpage text size" "Reader text size" "Reader line spacing" "Reader theme"; do
+  grep -Fq "text=\\"$control\\"" "$OUT/appearance-reading.xml" || {
+    echo "Appearance -> Reading appearance is missing $control."
+    exit 1
+  }
+done
+
+press_system_back
 wait_for_ui_text "Tabs &amp; browsing" "appearance-tabs-row"
 dump_ui "/data/local/tmp/mila-appearance-tabs-row.xml" "$OUT/appearance-tabs-row.xml"
 tap_node "$OUT/appearance-tabs-row.xml" text "Tabs & browsing"
 wait_for_ui_text "Tab card size" "appearance-tabs-screen"
 dump_ui "/data/local/tmp/mila-appearance-tabs.xml" "$OUT/appearance-tabs.xml"
 assert_screen_header_help "$OUT/appearance-tabs.xml" "appearance-tabs" "Tabs & browsing" "shared dp size across profiles"
-for control in "Tab card size" "Tab previews" "Confirm closing tabs" "Swipe to refresh" "App animations"; do
+for control in "Tab card size" "Tab previews" "Confirm closing tabs" "Swipe to refresh"; do
   grep -Fq "text=\"$control\"" "$OUT/appearance-tabs.xml" || {
     echo "Settings -> Appearance -> Tabs & browsing is missing $control."
     exit 1
@@ -2109,7 +2137,7 @@ dump_ui "/data/local/tmp/mila-settings-website-root.xml" "$OUT/settings-website-
 tap_node "$OUT/settings-website-root.xml" text "Website behavior"
 wait_for_ui_text "Pop-up windows" "settings-website"
 dump_ui "/data/local/tmp/mila-settings-website.xml" "$OUT/settings-website.xml"
-for setting in "JavaScript" "Pop-up windows" "Load images" "Page text size"; do
+for setting in "JavaScript" "Pop-up windows" "Load images"; do
   grep -Fq "$setting" "$OUT/settings-website.xml" || {
     echo "Website behavior settings page is missing $setting."
     exit 1
@@ -2122,19 +2150,19 @@ tap_node "$OUT/settings-after-website.xml" text "Performance"
 wait_for_ui_text "Block known trackers" "settings-performance"
 dump_ui "/data/local/tmp/mila-settings-performance.xml" "$OUT/settings-performance.xml"
 # Performance exposes only working controls; platform limitations live behind one guide.
-for setting in "Page cache" "Block known trackers" "Reduce blur"; do
+for setting in "Page cache" "Block known trackers"; do
   grep -Fq "$setting" "$OUT/settings-performance.xml" || {
     echo "Performance settings page is missing $setting."
     exit 1
   }
 done
 assert_screen_header_help "$OUT/settings-performance.xml" "settings-performance-guide" "Performance" "no compression proxy"
-if grep -Fq 'Reduce animations' "$OUT/settings-performance.xml"; then
-  echo "A removed legacy animation toggle still appears in Performance."
+if grep -Fq 'Reduce page blur' "$OUT/settings-performance.xml" || grep -Fq 'App animations' "$OUT/settings-performance.xml"; then
+  echo "Visual motion/page-surface controls should live only under Appearance."
   exit 1
 fi
-grep -Fq 'App animations' "$OUT/appearance-tabs.xml" || {
-  echo "App animations was not verified under Settings -> Appearance -> Tabs & browsing."
+grep -Fq 'App animations' "$OUT/appearance-motion.xml" || {
+  echo "App animations was not verified under Settings -> Appearance -> Motion & surfaces."
   exit 1
 }
 tap_node "$OUT/settings-performance.xml" desc "Back"
@@ -2881,17 +2909,35 @@ fi
 tap_node "$OUT/recently-closed-back-menu-more.xml" text "Back"
 wait_for_ui_text "RECENT_CLOSED_BASE_MARKER" "recently-closed-back-restored"
 
-echo "Verify cross-origin links open a child tab and Android Back returns to the opener"
+echo "Verify cross-origin ordinary links remain in the current WebView and Android Back restores page history"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/external-link-origin.html' >/dev/null
 wait_for_saved_url "external-link-origin.html" "external-link-source"
 wait_for_ui_text "EXTERNAL_LINK_SOURCE_MARKER" "external-link-source-marker"
+before_tabs="$(read_browser_prefs)"
+python3 - "$before_tabs" > "$OUT/external-link-tabs-before.txt" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+node = root.find("./string[@name='tabs']")
+print(len(json.loads(node.text or "[]")) if node is not None else 0)
+PY
 dump_ui "/data/local/tmp/mila-external-link-source.xml" "$OUT/external-link-source.xml"
 tap_node "$OUT/external-link-source.xml" text "Open cross-origin destination"
-wait_for_saved_url "external-link-target.html" "external-link-child"
-wait_for_ui_text "EXTERNAL_LINK_TARGET_MARKER" "external-link-child-marker"
+wait_for_saved_url "external-link-target.html" "external-link-same-tab-target"
+wait_for_ui_text "EXTERNAL_LINK_TARGET_MARKER" "external-link-same-tab-target-marker"
+after_tabs="$(read_browser_prefs)"
+python3 - "$after_tabs" "$OUT/external-link-tabs-before.txt" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+node = root.find("./string[@name='tabs']")
+current = len(json.loads(node.text or "[]")) if node is not None else 0
+before = int(open(sys.argv[2]).read().strip() or "0")
+if current != before:
+    raise SystemExit(f"Ordinary link unexpectedly created a tab: before={before}, after={current}")
+print(f"Ordinary link stayed in the same tab: {current} open tab(s).")
+PY
 press_system_back
-wait_for_saved_url "external-link-origin.html" "external-link-opener-restored"
-wait_for_ui_text "EXTERNAL_LINK_SOURCE_MARKER" "external-link-opener-marker"
+wait_for_saved_url "external-link-origin.html" "external-link-same-tab-back"
+wait_for_ui_text "EXTERNAL_LINK_SOURCE_MARKER" "external-link-same-tab-back-marker"
 
 echo "[12/12] Check crash log and save report"
 timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat.txt"
@@ -2909,7 +2955,7 @@ fi
   echo "- Tab counter opened the combined Profiles sheet with colored horizontal profiles and two-column vertical tab previews: passed"
   echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
   echo "- Reader Mode extracts cloned article text, strips page chrome/forms without mutating the original DOM, and exposes text/spacing/theme controls: passed"
-  echo "- Settings contains search, privacy and website-content controls only: passed"
+  echo "- Settings keeps visual, toolbar, tab, motion and Reader controls centralized under Appearance: passed"
   echo "- Privacy controls clear selected history, site data, downloads and offline pages within the active profile: passed"
   echo "- Native Android Autofill is enabled for WebView form fields; passkeys require compatible first-party Digital Asset Links: passed"
   echo "- Voice input is explicitly exposed while the native address field is being edited: passed"
@@ -2927,7 +2973,7 @@ fi
   echo "- WebView single/multiple upload forms opened Android's picker and cancellation/reopen returned without a stuck callback: passed"
   echo "- The active tab shows a Current pill in the Profiles tab grid: passed"
   echo "- New profile icon and accent choices persisted in profile storage: passed"
-  echo "- Cross-origin user links open a child tab; Android Back closes it and restores the exact opener document: passed"
+  echo "- Ordinary cross-origin links remain in the current WebView; Android Back restores the source document from page history: passed"
   if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
     echo "- Private Mode used a session-only in-memory Downloads queue, isolated from Personal: passed"
     echo "- Private download files were removed from the private cache when the session closed: passed"

@@ -1780,13 +1780,6 @@ private fun SettingsScreen(controller: BrowserController) {
                     SettingSwitch("JavaScript", null, controller.websiteJavaScriptEnabled, onChange = controller::updateWebsiteJavaScriptEnabled, helpText = "Allow websites to execute JavaScript. Some sites may not work when disabled.")
                     SettingSwitch("Pop-up windows", null, controller.popupsEnabled, onChange = controller::updatePopupsEnabled, helpText = "Allow websites to request opening additional windows and tabs.")
                     SettingSwitch("Load images", null, controller.imagesEnabled, onChange = controller::updateImagesEnabled, helpText = "Allow ordinary page images to load. Turning this off blocks all network images, so it is not used as a Data Saver mode.")
-                    SettingChoice("Page text size",
-                        "${controller.pageTextSize}%",
-                        listOf("80%", "90%", "100%", "110%", "125%", "150%"),
-                        helpText = "Changes the text scaling used by WebView pages without changing Android's system font size."
-                    ) { value ->
-                        controller.updatePageTextSize(value.removeSuffix("%").toIntOrNull() ?: 100)
-                    }
                 }
                 "Performance" -> {
                     SectionTitle("Page performance")
@@ -1868,7 +1861,7 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
         "Floating toolbar" -> "Choose Top, Bottom or Split placement; title, domain or subdomain labels; compact sizing; visible actions and gradient. Editing always exposes the full address. Hide optional actions to keep the pill quiet."
         "Tabs & browsing" -> "Tab cards use one shared dp size across profiles. Previews show the last captured viewport. Pull-to-refresh only triggers at the top of a page and does not consume normal scrolling."
         "Motion & surfaces" -> "Choose app transition motion and reduce CSS backdrop blur on pages. Normal browser scrolling and navigation remain unchanged."
-        "Reading appearance" -> "Set persistent Reader Mode defaults for text size, line spacing and page theme."
+        "Reading appearance" -> "Set persistent Reader Mode text size, line spacing and light/dark theme, plus the default text zoom for websites."
         "Mila palette & accent" -> "Choose the app palette and the strength of the active profile accent. The selected palette is applied immediately."
         else -> ""
     }
@@ -2017,6 +2010,12 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                     )
                 }
                 "Reading appearance" -> {
+                    SectionTitle("Website text")
+                    SettingChoice(
+                        "Webpage text size",
+                        "${controller.pageTextSize}%",
+                        listOf("80%", "90%", "100%", "110%", "125%", "150%")
+                    ) { controller.updatePageTextSize(it.removeSuffix("%").toIntOrNull() ?: 100) }
                     SectionTitle("Reader defaults")
                     SettingChoice(
                         "Reader text size",

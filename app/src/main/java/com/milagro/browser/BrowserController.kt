@@ -1357,6 +1357,37 @@ class BrowserController(
         persistTabs()
     }
 
+    /**
+     * Explicit new-tab action (Translate or context menu). Ordinary in-page links
+     * remain in the current WebView and never use this path.
+     */
+    private fun createRelatedTab(openerTabId: String, url: String, background: Boolean): String? {
+        val opener = tabs.firstOrNull { it.id == openerTabId } ?: return null
+        if (!isHttpOrHttpsUrl(url)) return null
+        if (!background && activeTabId == openerTabId) rememberCurrentTabForBack()
+        val newId = UUID.randomUUID().toString()
+        val tab = BrowserTab(
+            id = newId,
+            profileId = opener.profileId,
+            webProfileName = opener.webProfileName,
+            url = url,
+            title = fallbackPageTitle(url),
+            isPrivate = privateMode,
+            isPopup = background,
+            desktopSite = opener.desktopSite,
+            openerTabId = openerTabId
+        )
+        tabs.add(0, tab)
+        if (!background) {
+            activeTabId = newId
+            activeProfileId = opener.profileId
+            activeTabIdsByProfile[opener.profileId] = newId
+            screen = MilaScreen.BROWSER
+        }
+        if (!privateMode) persistTabs()
+        return newId
+    }
+
     fun dismissPageContextMenu() {
         pageContextMenu = null
         if (sheet == MilaSheet.PAGE_CONTEXT_MENU) sheet = MilaSheet.NONE
