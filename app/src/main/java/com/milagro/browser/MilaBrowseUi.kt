@@ -855,7 +855,7 @@ private fun AddressToolbar(
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     if (showNavigationActions && controller.activeToolbarShowBack) {
-                        IconButton(onClick = { exitAddressEditing(); controller.goBack() }, enabled = tab.canGoBack, modifier = Modifier.size(38.dp)) {
+                        IconButton(onClick = { exitAddressEditing(); controller.goBackOrPreviousTab() }, enabled = controller.canNavigateBack, modifier = Modifier.size(38.dp)) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
                         }
@@ -1132,8 +1132,8 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
             }
             if (controller.activeToolbarShowBack) {
                 IconButton(
-                    onClick = { onLeaveAddressEdit(); controller.goBack() },
-                    enabled = tab?.canGoBack == true,
+                    onClick = { onLeaveAddressEdit(); controller.goBackOrPreviousTab() },
+                    enabled = controller.canNavigateBack,
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
@@ -2907,7 +2907,7 @@ private fun BrowserMenuSheet(
     controller: BrowserController,
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
-    val canBack = controller.activeTab?.canGoBack == true
+    val canBack = controller.canNavigateBack
     val canForward = controller.activeTab?.canGoForward == true
     val openedFromProfiles = controller.sheet == MilaSheet.PROFILE_TOOLS
     var showHelp by rememberSaveable { mutableStateOf(false) }
@@ -2943,7 +2943,7 @@ private fun BrowserMenuSheet(
                 if (controller.activeToolbarShowBack) {
                     CompactNavigationAction("Back", Icons.AutoMirrored.Filled.ArrowBack, Modifier.weight(1f)) {
                         controller.sheet = MilaSheet.NONE
-                        if (canBack) controller.goBack()
+                        if (canBack) controller.goBackOrPreviousTab()
                     }
                 }
                 CompactNavigationAction("Forward", Icons.AutoMirrored.Filled.ArrowForward, Modifier.weight(1f)) {

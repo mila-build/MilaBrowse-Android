@@ -278,11 +278,12 @@ class BrowserController(
             screen != MilaScreen.BROWSER ||
             isScriptEditorOpen ||
             privateMode ||
-            activeTab?.openerTabId?.let { opener ->
-                tabs.any { it.id == opener && it.profileId == activeProfileId && it.isPrivate == privateMode }
-            } == true ||
             isFullscreenVideo ||
-            activeTab?.let { it.canGoBack || webViews[it.id]?.canGoBack() == true } == true ||
+            canNavigateBack
+
+    /** True when browser Back can traverse the page history or return to a prior tab. */
+    val canNavigateBack: Boolean
+        get() = activeTab?.let { it.canGoBack || webViews[it.id]?.canGoBack() == true } == true ||
             hasPreviousTabForBack()
 
     val currentWebView: WebView?
@@ -1824,6 +1825,20 @@ class BrowserController(
         runCatching { callback?.onCustomViewHidden() }
     }
 
+    /**
+     * Browser-level Back for toolbar actions and Android system Back.
+     * The active WebView history always wins; only when it is exhausted do we
+     * restore a popup opener or the most recently visited eligible tab.
+     */
+    fun goBackOrPreviousTab(): Boolean {
+        if (goBack()) return true
+        val current = activeTab ?: return false
+        val previousTab = takePreviousTabForBack(current) ?: return false
+        if (current.openerTabId == previousTab.id) closeTab(current.id)
+        else selectTab(previousTab.id, recordBackHistory = false)
+        return true
+    }
+
     fun handleBack(): Boolean {
         if (isFullscreenVideo) {
             hideFullscreenVideo()
@@ -1855,17 +1870,7 @@ class BrowserController(
             }
             MilaScreen.BROWSER -> Unit
         }
-        // WebView page history always wins over tab navigation history.
-        if (goBack()) return true
-        val current = activeTab
-        if (current != null) {
-            val previousTab = takePreviousTabForBack(current)
-            if (previousTab != null) {
-                if (current.openerTabId == previousTab.id) closeTab(current.id)
-                else selectTab(previousTab.id, recordBackHistory = false)
-                return true
-            }
-        }
+        if (goBackOrPreviousTab()) return true
         if (privateMode) {
             exitPrivateMode()
             return true
