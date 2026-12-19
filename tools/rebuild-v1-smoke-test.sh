@@ -3059,7 +3059,10 @@ matches = {
 if len(matches) != 1 or "SOURCE_SCROLL_" not in next(iter(matches), ""):
     raise SystemExit(f"The source page did not expose one unique scroll-aware document identity: {sorted(matches)}")
 value = next(iter(matches))
-scroll = int(value.rsplit("SOURCE_SCROLL_", 1)[1])
+scroll_match = re.search(r"SOURCE_SCROLL_(\\d+)", value)
+if not scroll_match:
+    raise SystemExit(f"The source page did not expose a numeric scroll position: {value!r}")
+scroll = int(scroll_match.group(1))
 if scroll <= 0:
     raise SystemExit(f"The source page was not scrolled before opening the child tab: {scroll=}")
 print(value)
