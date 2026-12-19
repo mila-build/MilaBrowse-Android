@@ -2323,8 +2323,9 @@ sleep 1
 dump_ui /sdcard/mila-popup-close-confirm.xml "$OUT/popup-close-confirm.xml"
 tap_node "$OUT/popup-close-confirm.xml" text "Close tab"
 sleep 2
-press_system_back
-sleep 1
+# Closing the active popup selects its opener and selectTab() also dismisses
+# the Profiles sheet. An additional Android Back press would navigate away
+# from the opener and invalidate this return-to-opener assertion.
 dump_ui /sdcard/mila-popup-return.xml "$OUT/popup-return.xml"
 adb shell screencap -p /sdcard/mila-popup-return.png
 adb pull /sdcard/mila-popup-return.png "$OUT/popup-return.png" >/dev/null
