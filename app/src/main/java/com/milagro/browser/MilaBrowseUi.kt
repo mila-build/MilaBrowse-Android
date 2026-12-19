@@ -1670,8 +1670,8 @@ private fun SettingsScreen(controller: BrowserController) {
         "Search & home" -> "Choose the provider used for submitted searches. Address matches are local to open tabs, bookmarks and history; typed text is not sent remotely before you submit Search."
         "Privacy & security" -> "Safe Browsing, cookie controls, site permissions and profile-scoped data clearing. Android's selected Autofill/passkey provider handles credentials; Mila does not keep a password vault. Passkeys require the website's Digital Asset Links association for this app package and signing certificate; otherwise use the site's normal sign-in fallback."
         "Site permissions" -> "Review decisions for this profile and revoke individual site access. Location revocation follows WebView profile support; camera and microphone app permissions may also need Android system Settings."
-        "Website behavior" -> "These controls affect website scripts, pop-ups, images and text scaling. Disabling JavaScript, pop-ups or images can break sites; image blocking affects ordinary images too."
-        "Performance" -> "Page cache and known-tracker blocking can reduce repeat requests. Reduce blur targets CSS backdrop blur only. WebView does not expose reliable public switches for WebGL, animated-image-only blocking or a global FPS cap; there is no compression proxy."
+        "Website behavior" -> "These controls affect website scripts, pop-ups and ordinary images. Disabling JavaScript, pop-ups or images can break sites; image blocking affects all network images rather than only large media."
+        "Performance" -> "Page cache and known-tracker blocking can reduce repeat requests. WebView does not expose reliable public switches for WebGL, animated-image-only blocking or a global FPS cap; Mila does not use a compression proxy."
         "About" -> "Mila Browse version and application information."
         else -> ""
     }
@@ -1694,10 +1694,10 @@ private fun SettingsScreen(controller: BrowserController) {
                         placeholder = { Text("Find a setting") }
                     )
                     if ("Appearance".contains(filter, ignoreCase = true) ||
-                        "Theme palette toolbar tabs layout customizations".contains(filter, ignoreCase = true)) {
+                        "Theme palette toolbar tabs layout customizations motion animation blur reading reader typography text zoom".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
                             "Appearance",
-                            "Theme, palette, toolbar, tabs and motion",
+                            "Theme, toolbar, tabs, motion, reading and colors",
                             Icons.Default.Tune
                         ) { category = "Appearance" }
                     }
@@ -1718,7 +1718,7 @@ private fun SettingsScreen(controller: BrowserController) {
                         ) { category = "Privacy & security" }
                     }
                     if ("Website behavior".contains(filter, ignoreCase = true) ||
-                        "JavaScript popups images text size".contains(filter, ignoreCase = true)) {
+                        "JavaScript popups images".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
                             "Website behavior",
                             "Choose how websites display and behave",
@@ -1726,10 +1726,10 @@ private fun SettingsScreen(controller: BrowserController) {
                         ) { category = "Website behavior" }
                     }
                     if ("Performance".contains(filter, ignoreCase = true) ||
-                        "Network savings tracker blocking animation blur".contains(filter, ignoreCase = true)) {
+                        "Network savings page cache tracker blocking".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
                             "Performance",
-                            "Network savings, tracker blocking and reduced effects",
+                            "Page cache and known-tracker blocking",
                             Icons.Default.Tune
                         ) { category = "Performance" }
                     }
