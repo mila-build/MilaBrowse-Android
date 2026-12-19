@@ -3035,14 +3035,14 @@ dump_ui "/data/local/tmp/mila-external-link-source-scrolled.xml" "$OUT/external-
 source_state_before="$(python3 - "$OUT/external-link-source-scrolled.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-matches = [
+matches = {
     node.attrib.get("text", "")
     for node in root.iter("node")
     if node.attrib.get("text", "").startswith("EXTERNAL_SOURCE_DOC_")
-]
-if len(matches) != 1 or "SOURCE_SCROLL_" not in matches[0]:
-    raise SystemExit("The source page did not expose one scroll-aware document identity.")
-value = matches[0]
+}
+if len(matches) != 1 or "SOURCE_SCROLL_" not in next(iter(matches), ""):
+    raise SystemExit(f"The source page did not expose one unique scroll-aware document identity: {sorted(matches)}")
+value = next(iter(matches))
 scroll = int(value.rsplit("SOURCE_SCROLL_", 1)[1])
 if scroll <= 0:
     raise SystemExit(f"The source page was not scrolled before opening the child tab: {scroll=}")
@@ -3078,14 +3078,14 @@ dump_ui "/data/local/tmp/mila-external-link-source-restored.xml" "$OUT/external-
 source_state_after="$(python3 - "$OUT/external-link-source-restored.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-matches = [
+matches = {
     node.attrib.get("text", "")
     for node in root.iter("node")
     if node.attrib.get("text", "").startswith("EXTERNAL_SOURCE_DOC_")
-]
+}
 if len(matches) != 1:
-    raise SystemExit("Back did not restore the source document's live identity node.")
-print(matches[0])
+    raise SystemExit(f"Back did not restore one unique source document identity: {sorted(matches)}")
+print(next(iter(matches)))
 PY
 )"
 if [[ "$source_state_after" != "$source_state_before" ]]; then

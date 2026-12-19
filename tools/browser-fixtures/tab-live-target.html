@@ -58,7 +58,7 @@
       // Keep the page title stable for tab labels/previews. A dedicated native
       // button node exposes the one-time identity through WebView accessibility
       // on both API 31 and API 36, including providers that omit heading text.
-      document.title = token;
+      document.title = token + " " + liveDocumentMarker;
       // Exercise an SPA-style address change without a document reload. Tab restoration
       // must preserve this exact document and its running timer when the toolbar is rebound.
       window.setTimeout(() => {
