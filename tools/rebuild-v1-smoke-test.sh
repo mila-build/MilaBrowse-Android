@@ -2109,7 +2109,7 @@ grep -Fq 'content-desc="Home"' "$OUT/toolbar-home-enabled.xml" || {
   echo "Enabling Home in Appearance did not expose the Home toolbar action."
   exit 1
 }
-grep -Fq 'content-desc="More tools"' "$OUT/toolbar-defaults-home.xml"
+grep -Fq 'content-desc="More tools"' "$OUT/toolbar-home-enabled.xml"
 
 # Settings is a searchable hub. Exercise its search, privacy and website-behavior subpages.
 open_more_menu "settings-entry"
