@@ -2830,8 +2830,8 @@ long_press_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
 wait_for_ui_text "Open item" "context-popup"
 dump_ui "/data/local/tmp/mila-context-popup.xml" "$OUT/context-popup.xml"
 for action in "Open item" "Link" "New tab" "Background" "Private" "Copy link" "Download"; do
-  if ! grep -Fq "text=\\"$action\\"" "$OUT/context-popup.xml" &&
-     ! grep -Fq "content-desc=\\"$action\\"" "$OUT/context-popup.xml"; then
+  if ! grep -Fq "text=\"$action\"" "$OUT/context-popup.xml" &&
+     ! grep -Fq "content-desc=\"$action\"" "$OUT/context-popup.xml"; then
     echo "Anchored Link context popup is missing its $action label/accessibility action."
     exit 1
   fi
