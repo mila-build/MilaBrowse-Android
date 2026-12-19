@@ -3085,7 +3085,7 @@ fi
   echo "- WebView single/multiple upload forms opened Android's picker and cancellation/reopen returned without a stuck callback: passed"
   echo "- The active tab shows a Current pill in the Profiles tab grid: passed"
   echo "- New profile icon and accent choices persisted in profile storage: passed"
-  echo "- Ordinary cross-origin links remain in the current WebView; Android Back restores the source document from page history: passed"
+  echo "- Tapped cross-origin links open opener-linked child tabs; Android Back closes the child and restores the exact source document and scroll state: passed"
   if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
     echo "- Private Mode used a session-only in-memory Downloads queue, isolated from Personal: passed"
     echo "- Private download files were removed from the private cache when the session closed: passed"
