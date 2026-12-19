@@ -2044,7 +2044,7 @@ dump_ui "/data/local/tmp/mila-appearance-reading-row.xml" "$OUT/appearance-readi
 tap_node "$OUT/appearance-reading-row.xml" text "Reading appearance"
 wait_for_ui_text "Reader text size" "appearance-reading-screen"
 dump_ui "/data/local/tmp/mila-appearance-reading.xml" "$OUT/appearance-reading.xml"
-assert_screen_header_help "$OUT/appearance-reading.xml" "appearance-reading" "Reading appearance" "persistent Reader Mode defaults"
+assert_screen_header_help "$OUT/appearance-reading.xml" "appearance-reading" "Reading appearance" "persistent Reader Mode text size"
 for control in "Webpage text size" "Reader text size" "Reader line spacing" "Reader theme"; do
   grep -Fq "text=\\"$control\\"" "$OUT/appearance-reading.xml" || {
     echo "Appearance -> Reading appearance is missing $control."
