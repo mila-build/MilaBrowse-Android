@@ -164,7 +164,6 @@ class BrowserBacklogModelTest {
     }
 
     @Test
-    fun contextMenuReportsOnlyAvailableActionGroups() {    @Test
     fun contextMenuReportsOnlyAvailableActionGroups() {
         val link = MilaPageContextMenu("tab", linkUrl = "https://example.com")
         val linkedImage = MilaPageContextMenu(
