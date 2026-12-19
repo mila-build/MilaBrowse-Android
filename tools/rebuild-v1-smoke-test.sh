@@ -1987,8 +1987,8 @@ for scan_attempt in $(seq 1 10); do
   scan_xml="$OUT/settings-customizations-scan-$scan_attempt.xml"
   dump_ui "/data/local/tmp/mila-settings-customizations-scan.xml" "$scan_xml"
   for control in "${customization_controls[@]}"; do
-    if grep -Fq "text=\\"$control\\"" "$scan_xml" && ! grep -Fxq "$control" "$controls_seen"; then
-      printf '%s\\n' "$control" >> "$controls_seen"
+    if grep -Fq "text=\"$control\"" "$scan_xml" && ! grep -Fxq "$control" "$controls_seen"; then
+      printf '%s\n' "$control" >> "$controls_seen"
     fi
   done
   missing_controls=()
@@ -2004,7 +2004,7 @@ for scan_attempt in $(seq 1 10); do
   fi
 done
 if [[ ${#missing_controls[@]} -ne 0 ]]; then
-  printf 'Settings -> Customizations is missing after scrolling: %s\\n' "${missing_controls[*]}"
+  printf 'Settings -> Customizations is missing after scrolling: %s\n' "${missing_controls[*]}"
   exit 1
 fi
 # Return to the top before opening the placement selector.
