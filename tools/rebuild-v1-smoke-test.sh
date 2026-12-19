@@ -979,6 +979,48 @@ grep -Fq 'content-desc="Google search engine"' "$OUT/home.xml" || {
   echo "New Tab toolbar is missing the selected Google search-engine mark."
   exit 1
 }
+
+# Address editing must keep its search-engine picker usable and return to the
+# compact toolbar when the user taps back into the page.
+tap_clickable_ancestor "$OUT/home.xml" desc "Address bar"
+wait_for_ui_text "Voice input" "address-edit-mode"
+dump_ui "/data/local/tmp/mila-address-edit-mode.xml" "$OUT/address-edit-mode.xml"
+grep -Fq 'content-desc="Google search engine"' "$OUT/address-edit-mode.xml" || {
+  echo "Address editing is missing the selected search-engine picker."
+  exit 1
+}
+tap_clickable_ancestor "$OUT/address-edit-mode.xml" desc "Google search engine"
+wait_for_ui_text "Bing" "address-search-engine-picker"
+dump_ui "/data/local/tmp/mila-address-search-engine-picker.xml" "$OUT/address-search-engine-picker.xml"
+tap_node "$OUT/address-search-engine-picker.xml" text "Bing"
+wait_for_ui_text "Voice input" "address-after-search-engine-selection"
+dump_ui "/data/local/tmp/mila-address-after-search-engine-selection.xml" "$OUT/address-after-search-engine-selection.xml"
+grep -Fq 'content-desc="Bing search engine"' "$OUT/address-after-search-engine-selection.xml" || {
+  echo "Selecting Bing closed address editing or failed to update the selected engine mark."
+  exit 1
+}
+grep -Fq 'content-desc="Voice input"' "$OUT/address-after-search-engine-selection.xml" || {
+  echo "Selecting a search engine unexpectedly exited address-edit mode."
+  exit 1
+}
+tap_node "$OUT/address-after-search-engine-selection.xml" text "Mila Browse"
+wait_for_ui_text "Search or type URL" "address-page-tap-collapse"
+dump_ui "/data/local/tmp/mila-address-page-tap-collapse.xml" "$OUT/address-page-tap-collapse.xml"
+if grep -Fq 'content-desc="Voice input"' "$OUT/address-page-tap-collapse.xml"; then
+  echo "A page tap did not collapse address editing back to the normal toolbar."
+  exit 1
+fi
+tap_clickable_ancestor "$OUT/address-page-tap-collapse.xml" desc "Bing search engine"
+wait_for_ui_text "Google" "address-restore-search-engine"
+dump_ui "/data/local/tmp/mila-address-restore-search-engine.xml" "$OUT/address-restore-search-engine.xml"
+tap_node "$OUT/address-restore-search-engine.xml" text "Google"
+wait_for_ui_text "Search or type URL" "address-restored-default-engine"
+dump_ui "/data/local/tmp/mila-address-restored-default-engine.xml" "$OUT/address-restored-default-engine.xml"
+grep -Fq 'content-desc="Google search engine"' "$OUT/address-restored-default-engine.xml" || {
+  echo "The address toolbar could not restore its original selected Google provider."
+  exit 1
+}
+
 grep -Fq 'text="Search or type URL"' "$OUT/home.xml" || {
   echo "New Tab toolbar is missing the Search or type URL placeholder."
   exit 1
