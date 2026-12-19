@@ -1287,7 +1287,13 @@ class BrowserController(
             pageContextMenu = null
             if (sheet == MilaSheet.PAGE_CONTEXT_MENU) sheet = MilaSheet.NONE
         }
-        val wasActive = activeTabId == tabId
+        val wasActive = isActiveTabForCurrentProfile(
+            candidateTabId = tabId,
+            activeTabId = activeTabId,
+            activeProfileId = activeProfileId,
+            candidateProfileId = tab.profileId,
+            profileActiveTabId = activeTabIdsByProfile[tab.profileId]
+        )
         val openerId = tab.openerTabId
         removeTabFromVisitHistory(tabId)
         tabs.indices.forEach { index ->
