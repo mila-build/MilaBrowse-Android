@@ -2121,7 +2121,7 @@ if grep -Fq 'Reduce animations' "$OUT/settings-performance.xml"; then
   echo "Legacy Reduce animations control still appears in Performance instead of Customizations."
   exit 1
 fi
-grep -Fq 'text="App animations"' "$OUT/settings-customizations-controls-seen.txt" || {
+grep -Fxq 'App animations' "$OUT/settings-customizations-controls-seen.txt" || {
   echo "App animations was not verified under Settings -> Customizations."
   exit 1
 }
