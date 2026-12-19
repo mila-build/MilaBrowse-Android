@@ -38,6 +38,8 @@
       <article class="tile">Page content</article>
       <article class="tile">Live document</article>
       <article class="tile">Navigation state</article>
+      <button id="document-identity" class="tile" type="button"
+              aria-label="TAB_DOCUMENT_LIVE_PENDING">TAB_DOCUMENT_LIVE_PENDING</button>
     </section>
   </main>
   <script>
@@ -45,19 +47,18 @@
       const token = "TAB_STATE_" + Date.now();
       const state = document.getElementById("state");
       const documentState = document.getElementById("document-state");
-      // A single heading lets older WebView providers expose both identity
-      // markers in one accessibility node without changing the document.
+      const documentIdentity = document.getElementById("document-identity");
       const liveDocumentMarker = "TAB_DOCUMENT_LIVE_" + token;
-      const identity = token + " " + liveDocumentMarker;
-      state.textContent = identity;
-      state.setAttribute("aria-label", identity);
+      state.textContent = token + " " + liveDocumentMarker;
+      state.setAttribute("aria-label", token + " " + liveDocumentMarker);
       state.setAttribute("role", "heading");
+      documentIdentity.textContent = liveDocumentMarker;
+      documentIdentity.setAttribute("aria-label", liveDocumentMarker);
       documentState.textContent = "LIVE_DOCUMENT_READY";
-      // WebView providers do not consistently expose nested DOM headings in
-      // their accessibility snapshots. The browser toolbar exposes the page
-      // title as a native EditText on every supported API, so keep the unique
-      // in-memory document marker there as well for deterministic acceptance.
-      document.title = identity;
+      // Keep the page title stable for tab labels/previews. A dedicated native
+      // button node exposes the one-time identity through WebView accessibility
+      // on both API 31 and API 36, including providers that omit heading text.
+      document.title = token;
       // Exercise an SPA-style address change without a document reload. Tab restoration
       // must preserve this exact document and its running timer when the toolbar is rebound.
       window.setTimeout(() => {
