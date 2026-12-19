@@ -786,6 +786,25 @@ internal fun isHttpOrHttpsUrl(rawUrl: String): Boolean {
         (scheme.equals("http", ignoreCase = true) || scheme.equals("https", ignoreCase = true))
 }
 
+/**
+ * Returns true when a user-triggered HTTP(S) navigation changes web origin.
+ * Paths and fragments do not affect origin; scheme, host and effective port do.
+ */
+internal fun isCrossOriginHttpNavigation(sourceUrl: String?, destinationUrl: String?): Boolean {
+    fun origin(rawUrl: String?): Triple<String, String, Int>? {
+        if (rawUrl.isNullOrBlank()) return null
+        val uri = runCatching { java.net.URI(rawUrl) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase()?.takeIf { it == "http" || it == "https" } ?: return null
+        val host = uri.host?.lowercase()?.trimEnd('.')?.takeIf { it.isNotBlank() } ?: return null
+        val effectivePort = if (uri.port >= 0) uri.port else if (scheme == "https") 443 else 80
+        return Triple(scheme, host, effectivePort)
+    }
+
+    val source = origin(sourceUrl) ?: return false
+    val destination = origin(destinationUrl) ?: return false
+    return source != destination
+}
+
 
 /**
  * Validates the supported HTTP(S) userscript match-pattern grammar.
