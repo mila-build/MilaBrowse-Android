@@ -2445,6 +2445,17 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                         onChange = controller::updateDarkMode,
                         helpText = "Use dark Mila Browse surfaces."
                     )
+                    SectionTitle("Interface")
+                    SettingChoice(
+                        "Interface density",
+                        controller.interfaceDensity,
+                        listOf("Compact", "Comfortable")
+                    ) { controller.updateInterfaceDensity(it) }
+                    SettingChoice(
+                        "Action labels",
+                        controller.actionLabelMode,
+                        listOf("Small labels", "Icons only")
+                    ) { controller.updateActionLabelMode(it) }
                     SettingSwitch(
                         "Dynamic palette", null, controller.dynamicPalette,
                         onChange = controller::updateDynamicPalette,
@@ -3966,7 +3977,7 @@ private fun ProfileMoreToolsContent(
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
     val groups = listOf("Sites", "Scripts", "Privacy", "Saved", "Activity")
-    var expandedGroup by rememberSaveable { mutableStateOf("Sites") }
+    var expandedGroup by rememberSaveable { mutableStateOf("") }
     var categoryHelp by rememberSaveable { mutableStateOf<String?>(null) }
     val categoryHelpText = when (expandedGroup) {
         "Sites" -> "Open details for the current website, including its security and connection information."
@@ -4099,11 +4110,18 @@ private fun ProfileMoreToolsContent(
             }
         }
 
-        if (actions.isNotEmpty()) {
+        AnimatedVisibility(
+            visible = actions.isNotEmpty(),
+            enter = if (controller.reducedMotionEnabled) EnterTransition.None else fadeIn(tween(120)) + slideInVertically(tween(120)) { it / 8 },
+            exit = if (controller.reducedMotionEnabled) ExitTransition.None else fadeOut(tween(90)) + slideOutVertically(tween(90)) { it / 12 }
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                actions.forEach { action -> ProfileToolActionRow(action.first, action.second, action.third) }
+                actions.forEach { action ->
+                    ProfileToolActionRow(action.first, action.second, action.third)
+                }
             }
-        } else if (expandedGroup.isBlank()) {
+        }
+        if (actions.isEmpty() && expandedGroup.isBlank()) {
             Text(
                 "Choose a category to view its tools.",
                 modifier = Modifier.padding(vertical = 8.dp),
