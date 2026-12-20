@@ -199,10 +199,10 @@ class BrowserController(
     var pageRefreshActive by mutableStateOf(false)
         private set
     var toolbarGradientIndex by mutableStateOf(0)
-    var toolbarShowBack by mutableStateOf(true)
+    var toolbarShowBack by mutableStateOf(false)
     var toolbarShowPageIcon by mutableStateOf(true)
     var toolbarShowReload by mutableStateOf(false)
-    var toolbarShowHome by mutableStateOf(false)
+    var toolbarShowHome by mutableStateOf(true)
     var toolbarShowTabs by mutableStateOf(true)
     var websiteJavaScriptEnabled by mutableStateOf(true)
     var safeBrowsingEnabled by mutableStateOf(true)
@@ -4710,9 +4710,9 @@ class BrowserController(
         downloadConcurrency = prefs.getInt("downloadConcurrency", 4).coerceIn(1, 8)
         wifiOnlyDownloads = prefs.getBoolean("wifiOnlyDownloads", false)
         toolbarGradientIndex = prefs.getInt("toolbarGradientIndex", 0).coerceIn(0, milaGradients.lastIndex)
-        toolbarShowBack = prefs.getBoolean("toolbarShowBack", true)
+        toolbarShowBack = prefs.getBoolean("toolbarShowBack", false)
         toolbarShowPageIcon = prefs.getBoolean("toolbarShowPageIcon", true)
-        toolbarShowHome = prefs.getBoolean("toolbarShowHome", false)
+        toolbarShowHome = prefs.getBoolean("toolbarShowHome", true)
         toolbarShowTabs = prefs.getBoolean("toolbarShowTabs", true)
         toolbarShowReload = prefs.getBoolean("toolbarShowReload", false)
         websiteJavaScriptEnabled = prefs.getBoolean("websiteJavaScriptEnabled", true)
@@ -5078,10 +5078,10 @@ class BrowserController(
         toolbarPosition = "Top"
         addressDisplayMode = "Page title"
         toolbarGradientIndex = 0
-        toolbarShowBack = true
+        toolbarShowBack = false
         toolbarShowPageIcon = true
         toolbarShowReload = false
-        toolbarShowHome = false
+        toolbarShowHome = true
         toolbarShowTabs = true
         persistSetting("toolbarPosition", toolbarPosition)
         persistSetting("addressDisplayMode", addressDisplayMode)
