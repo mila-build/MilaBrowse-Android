@@ -1946,7 +1946,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
     ) {
         Text(
             if (controller.profileEditorId == null) "Create profile" else "Edit profile",
-            fontSize = 22.sp,
+            fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold
         )
         OutlinedTextField(
@@ -2858,6 +2858,7 @@ private fun BookmarksScreen(controller: BrowserController) {
     val folders = controller.bookmarkFoldersForCurrentProfile
     var selectedFolder by rememberSaveable { mutableStateOf("All") }
     var query by rememberSaveable { mutableStateOf("") }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var sortMode by rememberSaveable { mutableStateOf("Recent") }
     var showNewFolder by rememberSaveable { mutableStateOf(false) }
     var newFolderName by rememberSaveable { mutableStateOf("") }
@@ -2914,29 +2915,49 @@ private fun BookmarksScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader(
             "Bookmarks",
-            "Saved pages for this profile",
-            actionLabel = if (bookmarks.isNotEmpty()) "Export" else null,
-            onAction = controller::shareBookmarkExport
+            "Profile-saved pages. Search and folder controls are kept out of the content until requested."
         ) { controller.navigateToScreen(MilaScreen.BROWSER) }
         Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedButton(onClick = { showNewFolder = true }) { Text("New folder", fontSize = 11.sp) }
-            OutlinedButton(onClick = { picker.launch(arrayOf("text/html", "text/*", "application/x-netscape-bookmark")) }) {
-                Text("Import", fontSize = 11.sp)
+            IconButton(onClick = { searchExpanded = !searchExpanded; if (!searchExpanded) query = "" },
+                modifier = Modifier.size(48.dp)) {
+                Icon(if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
+                    contentDescription = if (searchExpanded) "Close bookmark search" else "Search bookmarks",
+                    modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = { showNewFolder = true }, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.CreateNewFolder, contentDescription = "New bookmark folder",
+                    modifier = Modifier.size(18.dp))
+            }
+            IconButton(
+                onClick = { picker.launch(arrayOf("text/html", "text/*", "application/x-netscape-bookmark")) },
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(Icons.Default.FileUpload, contentDescription = "Import bookmarks",
+                    modifier = Modifier.size(18.dp))
+            }
+            if (bookmarks.isNotEmpty()) {
+                IconButton(onClick = controller::shareBookmarkExport, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Share, contentDescription = "Export bookmarks",
+                        modifier = Modifier.size(18.dp))
+                }
             }
         }
-        if (bookmarks.isNotEmpty()) {
+        AnimatedVisibility(visible = searchExpanded && bookmarks.isNotEmpty()) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(44.dp),
                 singleLine = true,
-                placeholder = { Text("Search bookmarks") },
-                leadingIcon = { Icon(Icons.Default.Search, null) }
+                textStyle = MaterialTheme.typography.bodySmall,
+                placeholder = { Text("Search bookmarks", fontSize = 11.sp) },
+                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(17.dp)) }
             )
+        }
+        if (bookmarks.isNotEmpty()) {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -3153,36 +3174,55 @@ private fun BookmarksScreen(controller: BrowserController) {
 @Composable
 private fun HistoryScreen(controller: BrowserController) {
     val history = controller.historyForCurrentProfile()
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     val visibleHistory = filterHistoryItems(history, query)
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader(
             "History",
-            "Recent pages from this profile",
-            onBack = { controller.navigateToScreen(MilaScreen.BROWSER) },
-            actionLabel = if (history.isNotEmpty()) "Clear" else null,
-            onAction = { confirmClear = true }
-        )
+            "Recent pages from this profile"
+        ) { controller.navigateToScreen(MilaScreen.BROWSER) }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { searchExpanded = !searchExpanded; if (!searchExpanded) query = "" },
+                modifier = Modifier.size(48.dp)) {
+                Icon(if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
+                    contentDescription = if (searchExpanded) "Close history search" else "Search history",
+                    modifier = Modifier.size(18.dp))
+            }
+            if (history.isNotEmpty()) {
+                IconButton(onClick = { confirmClear = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Delete, contentDescription = "Clear this profile's history",
+                        modifier = Modifier.size(18.dp))
+                }
+            }
+        }
         if (history.isEmpty()) {
             EmptyState("No history", "Pages you visit will appear here", Icons.Default.History) { controller.navigateToScreen(MilaScreen.BROWSER) }
         } else {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+            AnimatedVisibility(visible = searchExpanded) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(17.dp)) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search", modifier = Modifier.size(16.dp))
+                            }
                         }
-                    }
-                },
-                placeholder = { Text("Search title or address") }
-            )
-            Spacer(Modifier.height(10.dp))
+                    },
+                    placeholder = { Text("Search title or address", fontSize = 11.sp) }
+                )
+            }
+            Spacer(Modifier.height(5.dp))
             if (visibleHistory.isEmpty()) {
                 EmptyState(
                     "No matching pages",
@@ -3253,7 +3293,7 @@ private fun ReadingListScreen(controller: BrowserController) {
                                 onDelete = { controller.removeOfflinePage(page.id) }
                             )
                         }
-                        IconButton(onClick = { controller.shareOfflinePage(page.id) }) {
+                        IconButton(onClick = { controller.shareOfflinePage(page.id) }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Default.Share, contentDescription = "Share offline article")
                         }
                         IconButton(onClick = {
@@ -4917,40 +4957,47 @@ private fun ScreenHeader(
     onBack: () -> Unit
 ) {
     val compact = LocalMilaCompactUi.current
+    val resolvedActionIcon = actionIcon ?: when (actionLabel?.lowercase()) {
+        "export", "share" -> Icons.Default.Share
+        "clear", "delete" -> Icons.Default.Delete
+        "undo" -> Icons.AutoMirrored.Filled.Undo
+        "edit" -> Icons.Default.Edit
+        "add" -> Icons.Default.Add
+        else -> null
+    }
+    val resolvedActionDescription = if (actionIcon != null) actionIconDescription
+        else actionLabel ?: actionIconDescription
     Row(
         modifier = Modifier.fillMaxWidth()
-            .height(if (compact) 48.dp else 56.dp)
-            .padding(bottom = if (compact) 4.dp else 8.dp),
+            .height(if (compact) 52.dp else 60.dp)
+            .padding(bottom = if (compact) 3.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
-                modifier = Modifier.size(if (compact) 19.dp else 21.dp))
+                modifier = Modifier.size(18.dp))
         }
         Text(
             title,
             modifier = Modifier.weight(1f),
             fontWeight = FontWeight.SemiBold,
-            fontSize = if (compact) 18.sp else 20.sp,
+            fontSize = if (compact) 16.sp else 18.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         if (subtitle.isNotBlank()) SettingHelpIcon(title, subtitle)
-        if (actionIcon != null && onAction != null) {
-            IconButton(onClick = onAction, modifier = Modifier.size(40.dp)) {
-                Icon(actionIcon, contentDescription = actionIconDescription,
-                    modifier = Modifier.size(if (compact) 18.dp else 20.dp))
+        if (resolvedActionIcon != null && onAction != null) {
+            IconButton(onClick = onAction, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    resolvedActionIcon,
+                    contentDescription = resolvedActionDescription,
+                    modifier = Modifier.size(18.dp)
+                )
             }
-        } else if (actionLabel != null && onAction != null) {
-            TextButton(
-                onClick = onAction,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-            ) { Text(actionLabel, fontSize = if (compact) 10.sp else 11.sp, maxLines = 1) }
         }
     }
 }
-
 
 private fun settingIconFor(title: String): ImageVector {
     val label = title.lowercase()
@@ -5283,39 +5330,58 @@ private fun PageListRow(
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     val compact = LocalMilaCompactUi.current
-    Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(if (compact) 14.dp else 16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    Surface(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(if (compact) 13.dp else 15.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(if (compact) 13.dp else 15.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(
+            0.6.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f)
+        )
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = if (compact) 10.dp else 13.dp, vertical = if (compact) 8.dp else 12.dp),
+            Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                .padding(horizontal = if (compact) 9.dp else 11.dp, vertical = if (compact) 4.dp else 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 11.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
         ) {
             Surface(
-                modifier = Modifier.size(if (compact) 32.dp else 36.dp),
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.09f)
+                modifier = Modifier.size(32.dp),
+                shape = RoundedCornerShape(9.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
+                    Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(title, fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.Medium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(url, fontSize = if (compact) 9.sp else 10.sp, color = MilaMuted,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Text(
+                    title,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    url,
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             trailingContent?.invoke()
-            if (onDelete != null) IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.Delete, "Remove", modifier = Modifier.size(17.dp))
+            if (onDelete != null) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Delete, "Remove", modifier = Modifier.size(16.dp))
+                }
             }
         }
     }
 }
-
 
 @Composable
 private fun EmptyState(title: String, subtitle: String, icon: ImageVector, action: (() -> Unit)? = null) {
