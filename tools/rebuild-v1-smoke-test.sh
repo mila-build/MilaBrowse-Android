@@ -460,7 +460,7 @@ assert_screen_header_help() {
     cat "$help_xml"
     return 1
   }
-  tap_node "$help_xml" text "OK"
+  tap_node "$help_xml" text "Done"
   sleep 0.75
   dump_ui "/data/local/tmp/mila-$label-header-restored.xml" "$screen_xml"
 }
@@ -1138,10 +1138,16 @@ if grep -Fq 'content-desc="Profiles"' "$OUT/home.xml"; then
   echo "A detached profile shortcut is still floating below the New Tab toolbar."
   exit 1
 fi
-if grep -Eq 'text="Bookmarks"|content-desc="Bookmarks"' "$OUT/home.xml"; then
-  echo "The default New Tab page still exposes a Bookmarks shortcut."
+for shortcut in "Bookmarks" "History" "Tabs" "Downloads"; do
+  grep -Fq "text=\"$shortcut\"" "$OUT/home.xml" || {
+    echo "The New Tab page is missing its $shortcut quick link."
+    exit 1
+  }
+done
+grep -Fq 'text="Saved pages"' "$OUT/home.xml" || {
+  echo "The New Tab page is missing the profile-scoped Saved pages section."
   exit 1
-fi
+}
 
 echo "[3/10] Verify Profiles opens the combined profile-and-tabs bottom sheet"
 open_profile_menu "browser-tools-sheet"
@@ -1306,10 +1312,10 @@ grep -Fq "Open details for the current website" "$OUT/profile-tools-guide.xml" |
   cat "$OUT/profile-tools-guide.xml"
   exit 1
 }
-tap_node "$OUT/profile-tools-guide.xml" text "OK"
-# Dismissing Compose's modal guide can move the edge-to-edge bottom sheet while
-# its dialog/window transition settles. Never reuse the pre-dialog coordinates.
-sleep 1
+tap_node "$OUT/profile-tools-guide.xml" desc "Close guide"
+# The category guide expands inside the More Tools sheet; dismiss it in place
+# and capture fresh bounds before selecting the next category.
+sleep 0.4
 dump_ui "/data/local/tmp/mila-profile-tools-after-guide.xml" "$OUT/profile-tools-after-guide.xml"
 grep -Fq 'content-desc="Guide for Sites"' "$OUT/profile-tools-after-guide.xml" || {
   echo "The profile-tools sheet did not return to the Sites category after dismissing its guide."
@@ -2113,6 +2119,10 @@ for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Websi
     exit 1
   }
 done
+grep -Fq 'Theme, toolbar, tabs, motion, reading and colors' "$OUT/settings-appearance-root.xml" || {
+  echo "Settings categories are missing their visible purpose summaries."
+  exit 1
+}
 if grep -Fq 'text="Customizations"' "$OUT/settings-appearance-root.xml"; then
   echo "Customizations must not be a separate Settings category."
   exit 1
@@ -2142,6 +2152,26 @@ for control in "${toolbar_controls[@]}"; do
     exit 1
   }
 done
+tap_node "$OUT/appearance-toolbar.xml" desc "Toolbar placement help"
+sleep 0.35
+dump_ui "/data/local/tmp/mila-toolbar-placement-help.xml" "$OUT/toolbar-placement-help.xml"
+grep -Fq "Place the address toolbar at the top, bottom or in a split floating layout." "$OUT/toolbar-placement-help.xml" || {
+  echo "Toolbar placement help is not visible from its compact question-mark control."
+  exit 1
+}
+tap_node "$OUT/toolbar-placement-help.xml" text "Done"
+sleep 0.35
+dump_ui "/data/local/tmp/mila-toolbar-help-dismissed.xml" "$OUT/appearance-toolbar.xml"
+tap_node "$OUT/appearance-toolbar.xml" desc "Back button help"
+sleep 0.35
+dump_ui "/data/local/tmp/mila-back-button-help.xml" "$OUT/back-button-help.xml"
+grep -Fq "Android system Back remains available" "$OUT/back-button-help.xml" || {
+  echo "The Back button setting does not explain its relationship to Android system Back."
+  exit 1
+}
+tap_node "$OUT/back-button-help.xml" text "Done"
+sleep 0.35
+dump_ui "/data/local/tmp/mila-toolbar-help-restored.xml" "$OUT/appearance-toolbar.xml"
 # Home is intentionally optional and off by default. Enable it here before
 # asserting that the configured action is visible in the browser toolbar.
 tap_node "$OUT/appearance-toolbar.xml" text "Home button"
