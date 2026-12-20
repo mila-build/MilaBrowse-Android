@@ -1900,7 +1900,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             Surface(
                 modifier = Modifier.size(38.dp),
                 shape = CircleShape,
-                color = Color(controller.profileDraftAccentColor)
+                color = Color(milaPalettes[controller.profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].color.toInt())
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(profileGlyph(controller.profileDraftIconKey), null,
