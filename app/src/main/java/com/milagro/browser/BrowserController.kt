@@ -92,6 +92,12 @@ private val TRACKER_HOST_SUFFIXES = setOf(
     "bat.bing.com"
 )
 
+private data class PendingBrowserUndo(
+    val message: String,
+    val undo: () -> Unit,
+    val commit: () -> Unit
+)
+
 class BrowserController(
     val activity: ComponentActivity,
     val privateMode: Boolean = false,
@@ -208,6 +214,12 @@ class BrowserController(
     var pageTextSize by mutableStateOf(100)
     var toastText by mutableStateOf("")
         private set
+    private val pendingUndoActions = mutableListOf<PendingBrowserUndo>()
+    var undoMessage by mutableStateOf("")
+        private set
+    var undoVersion by mutableIntStateOf(0)
+        private set
+    val pendingUndoCount: Int get() = pendingUndoActions.size
     var profileIsolationAvailable by mutableStateOf(true)
         private set
     var findText by mutableStateOf("")
@@ -629,20 +641,37 @@ class BrowserController(
 
     fun removeHistoryEntry(id: String) {
         if (privateMode) return
-        val updated = withoutHistoryEntryForProfile(history, id, activeProfileId)
-        if (updated.size == history.size) return
-        history.clear()
-        history.addAll(updated)
+        val index = history.indexOfFirst { it.id == id && it.profileId == activeProfileId }
+        if (index < 0) return
+        val removed = history.removeAt(index)
         persistHistory()
+        offerUndo("History item removed", undo = {
+            if (profiles.any { it.id == removed.profileId } && history.none { it.id == removed.id }) {
+                history.add(index.coerceIn(0, history.size), removed)
+                persistHistory()
+            }
+        })
     }
 
     fun clearCurrentProfileHistory() {
         if (privateMode) return
-        val updated = withoutHistoryForProfile(history, activeProfileId)
-        if (updated.size == history.size) return
-        history.clear()
-        history.addAll(updated)
+        val removed = history.mapIndexedNotNull { index, item ->
+            if (item.profileId == activeProfileId) index to item else null
+        }
+        if (removed.isEmpty()) return
+        val removedProfileId = activeProfileId
+        history.removeAll { it.profileId == removedProfileId }
         persistHistory()
+        offerUndo("Profile history cleared", undo = {
+            if (profiles.any { it.id == removedProfileId }) {
+                removed.forEach { (index, item) ->
+                    if (history.none { it.id == item.id }) {
+                        history.add(index.coerceIn(0, history.size), item)
+                    }
+                }
+                persistHistory()
+            }
+        })
         toastText = "History cleared for ${activeProfile?.name ?: "this profile"}"
     }
 
@@ -684,8 +713,27 @@ class BrowserController(
                 permissions.clear(item.origin)
             }.isSuccess
         } else false
-        sitePermissions.removeAll { it.id == id && it.profileId == activeProfileId }
+        val permissionIndex = sitePermissions.indexOfFirst { it.id == id && it.profileId == activeProfileId }
+        if (permissionIndex >= 0) sitePermissions.removeAt(permissionIndex)
         persistSitePermissions()
+        offerUndo("Site permission removed", undo = {
+            if (profiles.any { it.id == item.profileId } && sitePermissions.none { it.id == item.id }) {
+                if (item.permission == "Location") {
+                    runCatching {
+                        val owner = profiles.first { it.id == item.profileId }
+                        val store = if (profileIsolationAvailable) {
+                            ProfileStore.getInstance().getProfile(owner.webProfileName)?.geolocationPermissions
+                                ?: throw IllegalStateException("Profile location store unavailable")
+                        } else {
+                            GeolocationPermissions.getInstance()
+                        }
+                        store.allow(item.origin)
+                    }
+                }
+                sitePermissions.add(permissionIndex.coerceIn(0, sitePermissions.size), item)
+                persistSitePermissions()
+            }
+        })
         toastText = when {
             item.permission == "Location" && locationRevoked ->
                 "Location decision removed for this profile and origin"
@@ -897,8 +945,17 @@ class BrowserController(
         val index = offlinePages.indexOfFirst { it.id == id && it.profileId == activeProfileId }
         if (index < 0) return
         val page = offlinePages.removeAt(index)
-        File(page.contentPath).delete()
         persistOfflinePages()
+        offerUndo("Offline article removed", undo = {
+            if (profiles.any { it.id == page.profileId } && offlinePages.none { it.id == page.id } &&
+                File(page.contentPath).isFile
+            ) {
+                offlinePages.add(index.coerceIn(0, offlinePages.size), page)
+                persistOfflinePages()
+            }
+        }, commit = {
+            File(page.contentPath).delete()
+        })
     }
 
     private fun persistOfflinePages() {
@@ -1362,6 +1419,22 @@ class BrowserController(
         }
         persistTabs()
         prefs.edit().putString("activeTabId", activeTabId).apply()
+        if (!privateMode) {
+            val profileIdForUndo = tab.profileId
+            offerUndo("Tab closed", undo = {
+                if (profiles.any { it.id == profileIdForUndo }) {
+                    if (activeProfileId != profileIdForUndo) switchProfile(profileIdForUndo)
+                    val hasSnapshot = recentlyClosedTabs.any {
+                        it.id == tabId && it.profileId == profileIdForUndo
+                    }
+                    if (hasSnapshot) {
+                        reopenRecentlyClosedTab(tabId)
+                    } else if (tab.url == "about:blank" && tabs.none { it.id == tabId }) {
+                        createTabInternal(profileIdForUndo, "about:blank", false, tab.webProfileName, tab.desktopSite)
+                    }
+                }
+            })
+        }
     }
 
     fun moveProfile(draggedId: String, targetId: String) {
@@ -2904,8 +2977,19 @@ class BrowserController(
     }
 
     fun removeBookmark(id: String) {
-        val removed = bookmarks.removeAll { it.id == id && it.profileId == activeProfileId }
-        if (removed) persistBookmarks()
+        if (privateMode) return
+        val index = bookmarks.indexOfFirst { it.id == id && it.profileId == activeProfileId }
+        if (index < 0) return
+        val removed = bookmarks.removeAt(index)
+        persistBookmarks()
+        offerUndo("Bookmark removed", undo = {
+            if (profiles.any { it.id == removed.profileId } &&
+                bookmarks.none { it.id == removed.id || (it.profileId == removed.profileId && it.url == removed.url) }
+            ) {
+                bookmarks.add(index.coerceIn(0, bookmarks.size), removed)
+                persistBookmarks()
+            }
+        })
     }
 
     fun updateBookmark(id: String, title: String, url: String) {
@@ -3050,8 +3134,18 @@ class BrowserController(
     }
 
     fun deleteUserScript(id: String) {
-        scripts.removeAll { it.id == id }
+        val index = scripts.indexOfFirst { it.id == id && (privateMode || it.profileId == activeProfileId) }
+        if (index < 0) return
+        val removed = scripts.removeAt(index)
         persistScripts()
+        offerUndo("User script removed", undo = {
+            if (privateMode || profiles.any { it.id == removed.profileId }) {
+                if (scripts.none { it.id == removed.id }) {
+                    scripts.add(index.coerceIn(0, scripts.size), removed)
+                    persistScripts()
+                }
+            }
+        })
     }
 
     fun openScriptEditor(item: MilaUserScript?) {
@@ -4227,6 +4321,41 @@ class BrowserController(
         history.add(0, MilaHistoryItem(UUID.randomUUID().toString(), profileId, title, url, System.currentTimeMillis()))
         while (history.size > 500) history.removeAt(history.lastIndex)
         persistHistory()
+    }
+
+    private fun offerUndo(
+        message: String,
+        undo: () -> Unit,
+        commit: () -> Unit = {}
+    ) {
+        pendingUndoActions.add(PendingBrowserUndo(message, undo, commit))
+        while (pendingUndoActions.size > 12) {
+            pendingUndoActions.removeAt(0).commit()
+        }
+        undoMessage = if (pendingUndoActions.size == 1) message
+        else "${pendingUndoActions.size} items changed"
+        undoVersion++
+    }
+
+    fun undoLastAction() {
+        val pending = pendingUndoActions.removeLastOrNull() ?: return
+        runCatching { pending.undo() }
+            .onFailure { toastText = "Undo couldn't restore this item" }
+        undoMessage = when (pendingUndoActions.size) {
+            0 -> ""
+            1 -> pendingUndoActions.last().message
+            else -> "${pendingUndoActions.size} items changed"
+        }
+        undoVersion++
+    }
+
+    fun commitPendingUndoActions() {
+        pendingUndoActions.toList().forEach { action ->
+            runCatching { action.commit() }
+        }
+        pendingUndoActions.clear()
+        undoMessage = ""
+        undoVersion++
     }
 
     fun notifyToast(message: String) { toastText = message }
