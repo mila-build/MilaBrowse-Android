@@ -3657,7 +3657,7 @@ class BrowserController(
     private fun profileDownloadEngine(profileId: String): ProfileDownloadEngine? {
         if (privateMode || profiles.none { it.id == profileId }) return null
         return profileDownloadEngines.getOrPut(profileId) {
-            ProfileDownloadEngine(
+            ProfileDownloadEngine.obtain(
                 context = activity,
                 profileId = profileId,
                 onDownloadsChanged = { ownerProfileId, snapshot ->
@@ -5018,6 +5018,7 @@ class BrowserController(
     fun dispose() {
         activityResumed = false
         activityHasWindowFocus = false
+        detachDownloadObservers()
         hideFullscreenVideo()
         previewCaptureJobs.values.toList().forEach { it.cancel() }
         previewCaptureJobs.clear()
