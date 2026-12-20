@@ -3873,7 +3873,7 @@ class BrowserController(
             val name = safeDownloadFileName(
                 downloadFileNameFromDisposition(disposition, Uri.parse(url).lastPathSegment)
             )
-            val storedFileName = UUID.randomUUID().toString() + "-" + name
+            val storedFileName = UUID.randomUUID().toString() + "__" + name
             val downloadsRoot = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
                 ?: throw IllegalStateException("Download storage is unavailable")
             val profileFolderName = "profile-" + profileId.replace(Regex("[^A-Za-z0-9_-]"), "_")
