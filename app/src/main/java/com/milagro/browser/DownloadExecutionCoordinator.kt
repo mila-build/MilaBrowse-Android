@@ -364,7 +364,7 @@ class ProfileDownloadForegroundService : Service() {
         private const val POLL_INTERVAL_MS = 1_200L
 
         fun startProfile(context: Context, profileId: String) {
-            if (profileId.isBlank() || profileId == "private" || Build.VERSION.SDK_INT >= 34) return
+            if (profileId.isBlank() || profileId == "private") return
             val intent = Intent(context, ProfileDownloadForegroundService::class.java)
                 .putExtra(EXTRA_PROFILE_ID, profileId)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
