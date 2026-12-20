@@ -1805,7 +1805,7 @@ private fun TabPreviewCard(
                             modifier = Modifier.fillMaxSize(),
                             // A consistent crop keeps the tab grid compact while
                             // showing the latest visible portion of the saved screen.
-                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             alignment = Alignment.TopCenter
                         )
                     } else if (tab.url == "about:blank") {
