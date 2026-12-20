@@ -256,7 +256,7 @@ internal class ProfileDownloadEngine(
     }
 
     companion object {
-        const val DEFAULT_DOWNLOAD_CONCURRENCY = 4
+        const val DEFAULT_DOWNLOAD_CONCURRENCY = 5
         private val sharedInstances = mutableMapOf<String, ProfileDownloadEngine>()
 
         private fun namespaceFor(profileId: String): String =
