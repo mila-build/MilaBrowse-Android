@@ -977,3 +977,34 @@ internal fun filterBrowserTabs(
 
 internal fun normalizeTabGroupName(value: String?): String? =
     value?.trim()?.replace(Regex("\\s+"), " ")?.take(32)?.takeIf { it.isNotBlank() }
+
+
+// Pull-to-refresh is committed only on release. A null drag progress means the
+// gesture stopped being a downward, mostly-vertical drag at the top of the page.
+internal fun pullToRefreshDragProgress(
+    deltaY: Float,
+    deltaX: Float,
+    thresholdPx: Float,
+    isAtTop: Boolean
+): Float? {
+    if (!isAtTop || thresholdPx <= 0f || deltaY < 0f ||
+        kotlin.math.abs(deltaX) > thresholdPx * 0.75f
+    ) return null
+    return (deltaY / thresholdPx).coerceIn(0f, 1f)
+}
+
+internal fun shouldCommitPullToRefresh(
+    progress: Float,
+    enabled: Boolean,
+    isAtTop: Boolean,
+    isAlreadyRefreshing: Boolean,
+    elapsedSinceLastRefreshMs: Long,
+    debounceMs: Long = 1_100L
+): Boolean =
+    enabled && isAtTop && !isAlreadyRefreshing &&
+        progress >= 1f && elapsedSinceLastRefreshMs >= debounceMs
+
+// Text and form-field long-press remains owned by WebView's native selector.
+// The custom Mila page menu only replaces long-press handling for link/image hits.
+internal fun shouldUseCustomWebContextMenu(hitTestType: Int): Boolean =
+    hitTestType == 5 || hitTestType == 7 || hitTestType == 8
