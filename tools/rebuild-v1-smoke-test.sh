@@ -1149,22 +1149,57 @@ grep -Fq 'text="Saved pages"' "$OUT/home.xml" || {
   exit 1
 }
 
-echo "[3/10] Verify Profiles opens the combined profile-and-tabs bottom sheet"
+echo "[3/10] Verify Tabs manager, hidden search, profile selector and 20 glyphs"
 open_profile_menu "browser-tools-sheet"
-grep -q 'Profiles' "$OUT/browser-tools-sheet-profile-menu.xml"
+grep -Fq 'text="Tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"
+grep -Fq 'content-desc="Search tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"
+if grep -Fq 'text="Search tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"; then
+  echo "Tabs search field is visible before the magnifier is tapped."
+  exit 1
+fi
 grep -q 'Personal' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'text="Current"' "$OUT/browser-tools-sheet-profile-menu.xml" || {
   echo "The active tab is missing its visible Current indicator in the Profiles tab grid."
   exit 1
 }
-grep -Fq 'content-desc="Mila Browse start page preview"' "$OUT/browser-tools-sheet-profile-menu.xml" || {
-  echo "A newly opened about:blank tab does not show the Mila Browse start-page preview."
+grep -Fq 'content-desc="New tab"' "$OUT/browser-tools-sheet-profile-menu.xml" || {
+  echo "The Tabs grid is missing its icon-only New tab action."
   exit 1
 }
-grep -Fq 'Search or type URL' "$OUT/browser-tools-sheet-profile-menu.xml" || {
-  echo "The new-tab preview does not include the start-page search field."
+if grep -Fq 'Search or type URL' "$OUT/browser-tools-sheet-profile-menu.xml"; then
+  echo "A tab preview is drawing a fake miniature address/search field."
+  exit 1
+fi
+tap_node "$OUT/browser-tools-sheet-profile-menu.xml" desc "Search tabs"
+wait_for_ui_text "Search tabs" "tabs-search-expanded"
+dump_ui "/data/local/tmp/mila-tabs-search-expanded.xml" "$OUT/tabs-search-expanded.xml"
+grep -Fq 'text="Search tabs"' "$OUT/tabs-search-expanded.xml" || {
+  echo "Tapping the Tabs magnifier did not reveal its search field."
   exit 1
 }
+tap_node "$OUT/tabs-search-expanded.xml" desc "Close tab search"
+sleep 0.4
+dump_ui "/data/local/tmp/mila-tabs-search-collapsed.xml" "$OUT/tabs-search-collapsed.xml"
+if grep -Fq 'text="Search tabs"' "$OUT/tabs-search-collapsed.xml"; then
+  echo "Closing Tabs search left the search field permanently visible."
+  exit 1
+fi
+
+tap_node "$OUT/tabs-search-collapsed.xml" desc "Edit profile"
+wait_for_ui_text "Expand profile icons" "profile-icons-collapsed"
+dump_ui "/data/local/tmp/mila-profile-icons-collapsed.xml" "$OUT/profile-icons-collapsed.xml"
+tap_node "$OUT/profile-icons-collapsed.xml" desc "Expand profile icons"
+wait_for_ui_text "person profile icon" "profile-icon-grid"
+dump_ui "/data/local/tmp/mila-profile-icons-expanded.xml" "$OUT/profile-icons-expanded.xml"
+for glyph in person work school shopping travel media code secure games reading fitness food pets photos business science world favorite car home; do
+  grep -Fq "content-desc=\"$glyph profile icon\"" "$OUT/profile-icons-expanded.xml" || {
+    echo "The expandable profile picker is missing the $glyph glyph."
+    exit 1
+  }
+done
+tap_node "$OUT/profile-icons-expanded.xml" text "Cancel"
+wait_for_ui_text "Tabs" "tabs-after-profile-editor-cancel"
+dump_ui "/data/local/tmp/mila-tabs-after-profile-editor.xml" "$OUT/tabs-after-profile-editor.xml"
 grep -Fq 'content-desc="Edit profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="Add profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="Delete profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
@@ -1246,7 +1281,7 @@ for attempt in $(seq 1 3); do
   adb shell input swipe "$((display_width / 2))" "$tools_handle_y" "$((display_width / 2))" "$((display_height * 88 / 100))" 650
   sleep 0.5
   dump_ui "/data/local/tmp/mila-tools-swipe-dismissed.xml" "$OUT/tools-swipe-attempt-$attempt.xml"
-  if grep -Fq 'text="Profiles"' "$OUT/tools-swipe-attempt-$attempt.xml"; then
+  if grep -Fq 'text="Tabs"' "$OUT/tools-swipe-attempt-$attempt.xml"; then
     cp "$OUT/tools-swipe-attempt-$attempt.xml" "$OUT/tools-swipe-dismissed.xml"
     tools_sheet_returned=true
     break
@@ -1259,7 +1294,7 @@ if [[ "$tools_sheet_returned" != true ]]; then
     tap_node "$last_tools_hierarchy" desc "Close sheet"
     sleep 1
     dump_ui "/data/local/tmp/mila-tools-scrim-dismissed.xml" "$OUT/tools-swipe-dismissed.xml"
-    if grep -Fq 'text="Profiles"' "$OUT/tools-swipe-dismissed.xml"; then
+    if grep -Fq 'text="Tabs"' "$OUT/tools-swipe-dismissed.xml"; then
       tools_sheet_returned=true
       echo "Tools sheet returned to Profiles through the accessible scrim-close action."
     fi
@@ -1300,11 +1335,29 @@ guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/browser-tools-actions.xm
   echo "Profile More Tools should expose exactly one contextual guide button; found $guide_count."
   exit 1
 }
-grep -Fq 'content-desc="Guide for Sites"' "$OUT/browser-tools-actions.xml" || {
-  echo "Profile More Tools guide does not follow the selected category."
+grep -Fq 'content-desc="Expand Sites"' "$OUT/browser-tools-actions.xml" || {
+  echo "Sites pill is missing its downward expand chevron."
   exit 1
 }
-tap_node "$OUT/browser-tools-actions.xml" desc "Guide for Sites"
+tap_node "$OUT/browser-tools-actions.xml" text "Sites"
+sleep 0.35
+dump_ui "/data/local/tmp/mila-profile-tools-sites-expanded.xml" "$OUT/profile-tools-sites-expanded.xml"
+grep -Fq 'content-desc="Collapse Sites"' "$OUT/profile-tools-sites-expanded.xml" || {
+  echo "Sites pill did not switch to its upward collapse chevron."
+  exit 1
+}
+grep -Fq 'Site info' "$OUT/profile-tools-sites-expanded.xml" || {
+  echo "Sites content did not expand inline below its pill."
+  exit 1
+}
+tap_node "$OUT/profile-tools-sites-expanded.xml" text "Sites"
+sleep 0.35
+dump_ui "/data/local/tmp/mila-profile-tools-sites-collapsed.xml" "$OUT/profile-tools-sites-collapsed.xml"
+grep -Fq 'content-desc="Expand Sites"' "$OUT/profile-tools-sites-collapsed.xml" || {
+  echo "Sites pill did not collapse back in place."
+  exit 1
+}
+tap_node "$OUT/profile-tools-sites-collapsed.xml" desc "Guide for Sites"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-profile-tools-guide.xml" "$OUT/profile-tools-guide.xml"
 grep -Fq "Open details for the current website" "$OUT/profile-tools-guide.xml" || {
@@ -1339,6 +1392,14 @@ if [[ "$scripts_category_selected" != true ]]; then
   cat "$OUT/profile-tools-scripts-selected.xml"
   exit 1
 fi
+grep -Fq 'content-desc="Collapse Scripts"' "$OUT/profile-tools-scripts-selected.xml" || {
+  echo "Scripts pill did not show its upward collapse chevron."
+  exit 1
+}
+grep -Fq 'text="Scripts"' "$OUT/profile-tools-scripts-selected.xml" || {
+  echo "Scripts category did not expose its inline action."
+  exit 1
+}
 guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/profile-tools-scripts-selected.xml" | wc -l | tr -d ' ')"
 [[ "$guide_count" == "1" ]] || {
   echo "More Tools must keep one guide button after changing categories."
@@ -1359,7 +1420,7 @@ done
 # A second outside tap closes Profiles and returns to the browser.
 dump_ui "/data/local/tmp/mila-after-profile-tools.xml" "$OUT/after-profile-tools.xml"
 tap_node "$OUT/after-profile-tools.xml" desc "Close sheet"
-wait_for_ui_text "Profiles" "browser-after-profile-tools-profiles"
+wait_for_ui_text "Tabs" "browser-after-profile-tools-profiles"
 dump_ui "/data/local/tmp/mila-after-profile-tools-profiles.xml" "$OUT/after-profile-tools-profiles.xml"
 tap_node "$OUT/after-profile-tools-profiles.xml" desc "Close sheet"
 wait_for_ui_text "Address bar" "browser-after-profile-tools"
@@ -2395,13 +2456,34 @@ tap_node "$OUT/settings-after-website.xml" text "Performance"
 wait_for_ui_text "Block known trackers" "settings-performance"
 dump_ui "/data/local/tmp/mila-settings-performance.xml" "$OUT/settings-performance.xml"
 # Performance exposes only working controls; platform limitations live behind one guide.
-for setting in "Page cache" "Block known trackers"; do
+for setting in "Data Saver" "Page cache" "Block known trackers"; do
   grep -Fq "$setting" "$OUT/settings-performance.xml" || {
     echo "Performance settings page is missing $setting."
     exit 1
   }
 done
-assert_screen_header_help "$OUT/settings-performance.xml" "settings-performance-guide" "Performance" "Mila does not use a compression proxy"
+assert_screen_header_help "$OUT/settings-performance.xml" "settings-performance-guide" "Performance" "Data Saver skips automatic network image requests"
+tap_node "$OUT/settings-performance.xml" text "Data Saver"
+sleep 0.35
+data_saver_on_prefs="$(read_browser_prefs)"
+python3 - "$data_saver_on_prefs" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+node = root.find("./boolean[@name='dataSaverEnabled']")
+if node is None or node.attrib.get("value") != "true":
+    raise SystemExit("Turning Data Saver on did not persist dataSaverEnabled=true.")
+PY
+dump_ui "/data/local/tmp/mila-settings-performance-data-saver-on.xml" "$OUT/settings-performance-data-saver-on.xml"
+tap_node "$OUT/settings-performance-data-saver-on.xml" text "Data Saver"
+sleep 0.35
+data_saver_off_prefs="$(read_browser_prefs)"
+python3 - "$data_saver_off_prefs" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+node = root.find("./boolean[@name='dataSaverEnabled']")
+if node is None or node.attrib.get("value") != "false":
+    raise SystemExit("Turning Data Saver off did not persist dataSaverEnabled=false.")
+PY
 if grep -Fq 'Reduce page blur' "$OUT/settings-performance.xml" || grep -Fq 'App animations' "$OUT/settings-performance.xml"; then
   echo "Visual motion/page-surface controls should live only under Appearance."
   exit 1
@@ -2414,9 +2496,9 @@ tap_node "$OUT/settings-performance.xml" desc "Back"
 wait_for_ui_text "Search &amp; home" "settings-after-performance-root"
 dump_ui "/data/local/tmp/mila-settings-after-performance.xml" "$OUT/settings-after-performance-root.xml"
 tap_node "$OUT/settings-after-performance-root.xml" text "About"
-wait_for_ui_text "Version 0.52.0" "settings-about-version"
+wait_for_ui_text "Version 0.53.0" "settings-about-version"
 dump_ui "/data/local/tmp/mila-settings-about.xml" "$OUT/settings-about.xml"
-grep -Fq 'Version 0.52.0' "$OUT/settings-about.xml" || {
+grep -Fq 'Version 0.53.0' "$OUT/settings-about.xml" || {
   echo "About does not display the actual app version in its action subtitle."
   exit 1
 }
@@ -2816,7 +2898,7 @@ sleep 2
 dump_ui "/data/local/tmp/mila-private-downloads.xml" "$OUT/private-downloads.xml"
 assert_download_scope_help "$OUT/private-downloads.xml" "private-downloads" "Private session only"
 if grep -q 'mila-download-test.txt' "$OUT/private-downloads.xml"; then
-  echo "Private Mode exposed a Personal-profile DownloadManager entry."
+  echo "Private Mode exposed a Personal-profile transfer entry."
   exit 1
 fi
 grep -q 'No downloads' "$OUT/private-downloads.xml" || {
@@ -2942,7 +3024,7 @@ dump_ui "/data/local/tmp/mila-personal-downloads-after-private.xml" "$OUT/person
 personal_download_count="$(grep -o 'mila-download-test.txt' "$OUT/personal-downloads-after-private.xml" | wc -l | tr -d ' ')"
 echo "Personal sees $personal_download_count shared download records after Private Mode closes."
 if (( personal_download_count != 1 )); then
-  echo "Private downloads leaked into the Personal DownloadManager queue."
+  echo "Private downloads leaked into the Personal profile transfer queue."
   echo "Visible matching records: $personal_download_count"
   exit 1
 fi
@@ -3010,22 +3092,20 @@ fi
 # recordHistory inserts the latest visit at index zero, so the first Remove
 # action belongs to the unique fixture page that was just opened.
 tap_node "$OUT/history-management.xml" desc "Remove"
-for attempt in $(seq 1 12); do
-  dump_ui "/data/local/tmp/mila-history-after-single-remove.xml" "$OUT/history-after-single-remove.xml"
-  if ! grep -Fq 'history-delete-fixture.html' "$OUT/history-after-single-remove.xml"; then
-    break
-  fi
-  sleep 1
-done
-if grep -Fq 'history-delete-fixture.html' "$OUT/history-after-single-remove.xml"; then
-  echo "Removing the unique History entry did not remove that specific page."
+wait_for_ui_text "Undo" "history-single-remove-undo"
+dump_ui "/data/local/tmp/mila-history-single-remove-undo.xml" "$OUT/history-single-remove-undo.xml"
+grep -Fq 'text="Undo"' "$OUT/history-single-remove-undo.xml" || {
+  echo "Removing a History row did not expose the Undo action."
   exit 1
-fi
-if ! grep -Fq 'http://127.0.0.1:8765' "$OUT/history-after-single-remove.xml"; then
-  echo "Removing one entry unexpectedly removed the rest of this profile's history."
+}
+tap_node "$OUT/history-single-remove-undo.xml" text "Undo"
+wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "history-single-remove-restored"
+dump_ui "/data/local/tmp/mila-history-after-undo.xml" "$OUT/history-after-undo.xml"
+grep -Fq 'history-delete-fixture.html' "$OUT/history-after-undo.xml" || {
+  echo "Undo did not restore the exact removed History entry."
   exit 1
-fi
-tap_node "$OUT/history-after-single-remove.xml" text "Clear"
+}
+tap_node "$OUT/history-after-undo.xml" desc "Clear this profile's history"
 wait_for_ui_text "Clear this profile's history?" "history-clear-confirmation"
 dump_ui "/data/local/tmp/mila-history-clear-confirmation.xml" "$OUT/history-clear-confirmation.xml"
 tap_node "$OUT/history-clear-confirmation.xml" text "Clear history"
@@ -3168,6 +3248,22 @@ grep -Fq 'text="Open follow-up page"' "$OUT/recent-closed-base.xml" || {
   echo "The Recently Closed fixture marker appeared without its follow-up link in the verified accessibility tree."
   exit 1
 }
+# Ordinary text must retain native WebView selection; only links/images may open
+# Mila's custom contextual menu.
+long_press_node "$OUT/recent-closed-base.xml" text "RECENT_CLOSED_BASE_MARKER"
+sleep 0.7
+dump_ui "/data/local/tmp/mila-native-text-long-press.xml" "$OUT/native-text-long-press.xml"
+if grep -Fq 'content-desc="Close context menu"' "$OUT/native-text-long-press.xml" ||
+   grep -Fq 'text="Open item"' "$OUT/native-text-long-press.xml"; then
+  echo "Long-pressing ordinary page text was intercepted by Mila's custom link menu."
+  exit 1
+fi
+if ! grep -Eiq 'text="Copy"|text="Select all"|text="Select text"|text="Web search"' "$OUT/native-text-long-press.xml"; then
+  echo "Long-pressing ordinary webpage text did not expose native text-selection actions."
+  cat "$OUT/native-text-long-press.xml"
+  exit 1
+fi
+press_system_back
 long_press_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
 wait_for_ui_text "Open item" "context-popup"
 dump_ui "/data/local/tmp/mila-context-popup.xml" "$OUT/context-popup.xml"
@@ -3204,7 +3300,7 @@ tap_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
 wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "recent-closed-follow-up"
 dump_ui "/data/local/tmp/mila-recent-closed-toolbar.xml" "$OUT/recent-closed-toolbar.xml"
 tap_node "$OUT/recent-closed-toolbar.xml" desc "Tabs"
-wait_for_ui_text "Profiles" "recent-closed-tabs-sheet"
+wait_for_ui_text "Tabs" "recent-closed-tabs-sheet"
 dump_ui "/data/local/tmp/mila-recent-closed-tabs.xml" "$OUT/recent-closed-tabs.xml"
 tap_node "$OUT/recent-closed-tabs.xml" desc "Close tab"
 # Respect the app's default close-confirmation setting before checking that
@@ -3217,15 +3313,16 @@ fi
 # Closing the active tab selects its return tab and dismisses the Profiles
 # sheet. Reopen the tab grid before checking its Recently Closed filter.
 dump_ui "/data/local/tmp/mila-recent-closed-after-close.xml" "$OUT/recent-closed-after-close.xml"
-if ! grep -Fq 'text="Profiles"' "$OUT/recent-closed-after-close.xml"; then
+if ! grep -Fq 'text="Tabs"' "$OUT/recent-closed-after-close.xml"; then
   wait_for_ui_text "Address bar" "recent-closed-close-return"
   dump_ui "/data/local/tmp/mila-recent-closed-return-toolbar.xml" "$OUT/recent-closed-return-toolbar.xml"
   tap_node "$OUT/recent-closed-return-toolbar.xml" desc "Tabs"
-  wait_for_ui_text "Profiles" "recent-closed-tabs-sheet-reopened"
+  wait_for_ui_text "Tabs" "recent-closed-tabs-sheet-reopened"
 fi
-wait_for_ui_text "Closed" "recently-closed-filter"
+wait_for_ui_text "Show recently closed tabs" "recently-closed-filter-icon"
 dump_ui "/data/local/tmp/mila-recently-closed-filter.xml" "$OUT/recently-closed-filter.xml"
-tap_node "$OUT/recently-closed-filter.xml" text "Closed"
+tap_node "$OUT/recently-closed-filter.xml" desc "Show recently closed tabs"
+wait_for_ui_text "Show open tabs" "recently-closed-mode"
 wait_for_ui_text "Mila History Delete Fixture" "recently-closed-item"
 dump_ui "/data/local/tmp/mila-recently-closed-item.xml" "$OUT/recently-closed-item.xml"
 tap_node "$OUT/recently-closed-item.xml" text "Mila History Delete Fixture"
@@ -3375,7 +3472,7 @@ if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser';
   exit 1
 fi
 {
-  echo "# Mila Browse v0.52.0 Android emulator smoke tests"
+  echo "# Mila Browse v0.53.0 Android emulator smoke tests"
   echo
   echo "- Debug APK install via Android PackageManager: passed"
   echo "- New Tab logo/header with search below brand: passed"
@@ -3392,7 +3489,7 @@ fi
   echo "- Switching profiles and tabs preserved their existing WebViews and unique in-memory document state: passed"
   echo "- Tools exposes User Scripts separately from Settings: passed"
   echo "- User script creation, save and actual execution on the fixture page: passed"
-  echo "- Android DownloadManager retained per-profile download ownership and destinations: passed"
+  echo "- Built-in Fetch ADM retained persistent profile-namespaced transfers and original filenames: passed"
   echo "- In-app Downloads listing exposed only the selected profile's transfers: passed"
   echo "- History entries could be cleared for the active profile with confirmation and the empty state verified: passed"
   echo "- Bookmarks support profile folders, import/export, title/URL editing, search and Recent/A–Z sorting: passed"
@@ -3406,7 +3503,7 @@ fi
   if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
     echo "- Private Mode used a session-only in-memory Downloads queue, isolated from Personal: passed"
     echo "- Private download files were removed from the private cache when the session closed: passed"
-    echo "- Private downloads never appeared in the Personal DownloadManager queue: passed"
+    echo "- Private downloads never appeared in the Personal profile Fetch queue: passed"
     echo "- Private Mode service-worker registrations and Cache Storage were absent after session re-entry: passed"
   else
     echo "- Private Mode failed closed because this WebView does not support complete website-data deletion, including service workers."
