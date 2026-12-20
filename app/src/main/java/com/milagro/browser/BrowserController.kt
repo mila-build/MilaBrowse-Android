@@ -461,7 +461,7 @@ class BrowserController(
         activityResumed = true
         // WebView.onResume() alone doesn't resume the global JavaScript timer
         // suspension. Timers are paused only when the Activity backgrounds.
-        WebView.resumeTimers()
+        webViews.values.firstOrNull()?.resumeTimers()
         val tabId = activeTabId
         val view = webViews[tabId] ?: return
         view.post {
@@ -499,7 +499,7 @@ class BrowserController(
         runCatching { currentWebView?.onPause() }
         // This is process-wide for WebViews in this browser process. Private Mode
         // runs in its own process and is paused independently by its Activity.
-        WebView.pauseTimers()
+        webViews.values.firstOrNull()?.pauseTimers()
         cancelPendingPreviewCaptures()
         logPreviewLifecycle("ACTIVITY_PAUSED")
     }
