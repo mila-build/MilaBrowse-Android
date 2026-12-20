@@ -3342,9 +3342,12 @@ private fun DownloadsScreen(controller: BrowserController) {
         mutableStateOf("All")
     }
     var newestFirst by rememberSaveable(controller.activeProfileId, controller.privateMode) {
-    var deletingDownload by remember { mutableStateOf<MilaDownload?>(null) }
         mutableStateOf(true)
     }
+    var deletingDownload by remember { mutableStateOf<MilaDownload?>(null) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var showQueueSettings by remember { mutableStateOf(false) }
+    var priorityMenuForId by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(controller.screen, controller.activeProfileId) {
         while (controller.screen == MilaScreen.DOWNLOADS) {
             controller.refreshDownloadProgress()
