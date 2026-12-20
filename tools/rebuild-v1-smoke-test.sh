@@ -1244,14 +1244,32 @@ grep -Fq "Open details for the current website" "$OUT/profile-tools-guide.xml" |
   exit 1
 }
 tap_node "$OUT/profile-tools-guide.xml" text "OK"
-sleep 0.4
-tap_node "$OUT/browser-tools-actions.xml" text "Scripts"
-sleep 0.4
-dump_ui "/data/local/tmp/mila-profile-tools-scripts-selected.xml" "$OUT/profile-tools-scripts-selected.xml"
-grep -Fq 'content-desc="Guide for Scripts"' "$OUT/profile-tools-scripts-selected.xml" || {
-  echo "The single More Tools guide did not follow the selected Scripts category."
+# Dismissing Compose's modal guide can move the edge-to-edge bottom sheet while
+# its dialog/window transition settles. Never reuse the pre-dialog coordinates.
+sleep 1
+dump_ui "/data/local/tmp/mila-profile-tools-after-guide.xml" "$OUT/profile-tools-after-guide.xml"
+grep -Fq 'content-desc="Guide for Sites"' "$OUT/profile-tools-after-guide.xml" || {
+  echo "The profile-tools sheet did not return to the Sites category after dismissing its guide."
+  cat "$OUT/profile-tools-after-guide.xml"
   exit 1
 }
+tap_node "$OUT/profile-tools-after-guide.xml" text "Scripts"
+# Verify the state transition using fresh accessibility snapshots, not a fixed
+# delay or stale bounds. This also accounts for API-level Compose frame timing.
+scripts_category_selected=false
+for attempt in $(seq 1 8); do
+  sleep 0.35
+  dump_ui "/data/local/tmp/mila-profile-tools-scripts-selected.xml" "$OUT/profile-tools-scripts-selected.xml"
+  if grep -Fq 'content-desc="Guide for Scripts"' "$OUT/profile-tools-scripts-selected.xml"; then
+    scripts_category_selected=true
+    break
+  fi
+done
+if [[ "$scripts_category_selected" != true ]]; then
+  echo "The single More Tools guide did not follow the selected Scripts category after tapping its fresh, visible chip bounds."
+  cat "$OUT/profile-tools-scripts-selected.xml"
+  exit 1
+fi
 guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/profile-tools-scripts-selected.xml" | wc -l | tr -d ' ')"
 [[ "$guide_count" == "1" ]] || {
   echo "More Tools must keep one guide button after changing categories."
