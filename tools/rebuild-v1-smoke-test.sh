@@ -2344,7 +2344,11 @@ adb pull /sdcard/mila-script-editor.png "$OUT/script-editor.png" >/dev/null
 center="$(find_center "$OUT/script-editor.xml" text "Match pattern")"
 read -r mx my <<< "$center"
 adb shell input tap "$mx" "$my"
+# Wait for the Compose text field to actually own focus before sending the first
+# URL character. On API 36 a fast first keystroke can be dropped during IME focus.
+wait_for_focused_edit_text_ready "userscript-match"
 type_text_in_chunks 'http://127.0.0.1/userscript-target.html'
+wait_for_focused_edit_text_exact 'http://127.0.0.1/userscript-target.html' "userscript-match-entered"
 press_system_back
 sleep 1
 dump_ui "/data/local/tmp/mila-script-editor-pattern.xml" "$OUT/script-editor-pattern.xml"
@@ -2362,8 +2366,28 @@ display_height="${display_size#*x}"
 adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
 sleep 1
 dump_ui /data/local/tmp/mila-script-editor-ready.xml "$OUT/script-editor-ready.xml"
+# The Enabled row is disabled until the match pattern validates. Fail at this
+# point with the hierarchy if the editor did not accept the exact pattern.
+python3 - "$OUT/script-editor-ready.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+labels = [n for n in root.iter("node") if n.attrib.get("text") == "Enabled"]
+if len(labels) != 1:
+    raise SystemExit("Expected one Enabled row in the userscript editor.")
+parent = next((p for p in root.iter("node") if labels[0] in list(p)), None)
+if parent is None or parent.attrib.get("enabled") != "true":
+    raise SystemExit("Enabled row stayed disabled; the userscript match pattern did not validate.")
+PY
 tap_node "$OUT/script-editor-ready.xml" text "Enabled"
-sleep 1
+sleep 0.5
+dump_ui "/data/local/tmp/mila-script-editor-enabled-state.xml" "$OUT/script-editor-enabled-state.xml"
+python3 - "$OUT/script-editor-enabled-state.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+switches = [n for n in root.iter("node") if n.attrib.get("checkable") == "true"]
+if not switches or switches[0].attrib.get("checked") != "true":
+    raise SystemExit("Tapping Enabled did not turn the userscript on.")
+PY
 save_button_visible=false
 for attempt in $(seq 1 8); do
   dump_ui "/data/local/tmp/mila-script-editor-enabled.xml" "$OUT/script-editor-enabled.xml"
