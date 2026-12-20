@@ -195,15 +195,36 @@ private val MilaStroke = Color(0xFFE4E9E7)
 private val LocalMilaCompactUi = compositionLocalOf { true }
 private val LocalMilaActionLabels = compositionLocalOf { true }
 
-private val profileIconKeys = listOf("person", "folder", "bookmark", "code", "home", "tabs", "secure", "web")
+private val profileIconKeys = listOf(
+    "person", "work", "school", "shopping", "travel",
+    "media", "code", "secure", "games", "reading",
+    "fitness", "food", "pets", "photos", "business",
+    "science", "world", "favorite", "car", "home"
+)
 
 private fun profileGlyph(key: String): ImageVector = when (key) {
+    "work" -> Icons.Default.Work
+    "school" -> Icons.Default.School
+    "shopping" -> Icons.Default.ShoppingBag
+    "travel" -> Icons.Default.Flight
+    "media" -> Icons.Default.MusicNote
+    "code" -> Icons.Default.Code
+    "secure" -> Icons.Default.Security
+    "games" -> Icons.Default.SportsEsports
+    "reading" -> Icons.Default.MenuBook
+    "fitness" -> Icons.Default.FitnessCenter
+    "food" -> Icons.Default.Restaurant
+    "pets" -> Icons.Default.Pets
+    "photos" -> Icons.Default.PhotoCamera
+    "business" -> Icons.Default.Business
+    "science" -> Icons.Default.Science
+    "world" -> Icons.Default.Public
+    "favorite" -> Icons.Default.Favorite
+    "car" -> Icons.Default.DirectionsCar
+    "home" -> Icons.Default.Home
     "folder" -> Icons.Default.Folder
     "bookmark" -> Icons.Default.BookmarkBorder
-    "code" -> Icons.Default.Code
-    "home" -> Icons.Default.Home
     "tabs" -> Icons.Default.Tab
-    "secure" -> Icons.Default.Security
     "web" -> Icons.Default.Web
     else -> Icons.Default.Person
 }
@@ -1867,36 +1888,88 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        FilterChip(
-            selected = selectorExpanded,
-            onClick = { selectorExpanded = !selectorExpanded },
-            label = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(profileGlyph(controller.profileDraftIconKey), null, modifier = Modifier.size(17.dp))
-                    Text("Icon & color")
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                .clickable { selectorExpanded = !selectorExpanded }
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(38.dp),
+                shape = CircleShape,
+                color = Color(controller.profileDraftAccentColor)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(profileGlyph(controller.profileDraftIconKey), null,
+                        tint = Color.White, modifier = Modifier.size(21.dp))
                 }
             }
-        )
-        if (selectorExpanded) {
-            Text("Icon", fontWeight = FontWeight.Medium, fontSize = 12.sp)
-            profileIconKeys.chunked(4).forEach { rowKeys ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    rowKeys.forEach { key ->
-                        FilterChip(
-                            selected = controller.profileDraftIconKey == key,
-                            onClick = { controller.profileDraftIconKey = key },
-                            label = { Text(key.replaceFirstChar { it.uppercase() }, fontSize = 10.sp) },
-                            leadingIcon = { Icon(profileGlyph(key), null, modifier = Modifier.size(15.dp)) }
-                        )
+            Text("Profile icon", modifier = Modifier.weight(1f),
+                fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Icon(
+                if (selectorExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = if (selectorExpanded) "Collapse profile icons" else "Expand profile icons",
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        AnimatedVisibility(visible = selectorExpanded) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                profileIconKeys.chunked(5).forEach { rowKeys ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        rowKeys.forEach { key ->
+                            val selected = controller.profileDraftIconKey == key
+                            Box(
+                                modifier = Modifier.size(48.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .then(
+                                        if (selected) Modifier.border(
+                                            1.5.dp,
+                                            MaterialTheme.colorScheme.primary,
+                                            RoundedCornerShape(13.dp)
+                                        ) else Modifier
+                                    )
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primaryContainer
+                                        else Color.Transparent
+                                    )
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClickLabel = "Choose $key profile icon"
+                                    ) { controller.profileDraftIconKey = key }
+                                    .semantics {
+                                        contentDescription = "$key profile icon"
+                                        selected = selected
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    profileGlyph(key),
+                                    contentDescription = null,
+                                    tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(23.dp)
+                                )
+                            }
+                        }
+                        repeat(5 - rowKeys.size) { Spacer(Modifier.size(48.dp)) }
                     }
                 }
             }
-            Text("Color", fontWeight = FontWeight.Medium, fontSize = 12.sp)
         }
+        Text("Profile color", fontWeight = FontWeight.Medium, fontSize = 12.sp)
         if (selectorExpanded) milaPalettes.chunked(5).forEachIndexed { rowIndex, rowPalettes ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
