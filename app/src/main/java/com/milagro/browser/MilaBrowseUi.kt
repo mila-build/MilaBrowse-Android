@@ -689,6 +689,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp)
