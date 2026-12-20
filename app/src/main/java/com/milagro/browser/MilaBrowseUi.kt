@@ -1415,6 +1415,21 @@ private fun AddressToolbar(
                         }
                     }
 
+                    if (showNavigationActions && controller.activeToolbarShowPageIcon &&
+                        tab.url != "about:blank" && !editingAddress
+                    ) {
+                        val currentFavicon = remember(tab.id, controller.pageFaviconRevision) {
+                            controller.pageFaviconForTab(tab.id)
+                        }
+                        if (currentFavicon != null) {
+                            Image(
+                                bitmap = currentFavicon.asImageBitmap(),
+                                contentDescription = "Current website icon",
+                                modifier = Modifier.size(18.dp).clip(CircleShape)
+                            )
+                        }
+                    }
+
                     if (showNavigationActions && controller.activeToolbarShowReload &&
                         tab.url != "about:blank" && !editingAddress
                     ) {
@@ -1773,7 +1788,7 @@ private fun TabPreviewCard(
                 RoundedCornerShape(15.dp)
             ) else Modifier
         ),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(15.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -1839,7 +1854,7 @@ private fun TabPreviewCard(
                         Checkbox(
                             checked = isSelected,
                             onCheckedChange = { onToggleSelection() },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(48.dp)
                         )
                     } else {
                         IconButton(onClick = onTogglePin, modifier = Modifier.size(44.dp)) {
