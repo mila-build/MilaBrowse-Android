@@ -3099,7 +3099,7 @@ grep -Fq 'text="Undo"' "$OUT/history-single-remove-undo.xml" || {
   exit 1
 }
 tap_node "$OUT/history-single-remove-undo.xml" text "Undo"
-wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "history-single-remove-restored"
+wait_for_ui_text "history-delete-fixture.html" "history-single-remove-restored"
 dump_ui "/data/local/tmp/mila-history-after-undo.xml" "$OUT/history-after-undo.xml"
 grep -Fq 'history-delete-fixture.html' "$OUT/history-after-undo.xml" || {
   echo "Undo did not restore the exact removed History entry."
