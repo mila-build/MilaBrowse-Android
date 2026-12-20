@@ -1010,6 +1010,8 @@ internal fun shouldCommitPullToRefresh(
         progress >= 1f && elapsedSinceLastRefreshMs >= debounceMs
 
 // Text and form-field long-press remains owned by WebView's native selector.
-// The custom Mila page menu only replaces long-press handling for link/image hits.
+// Android exposes image and anchor hit types, but no dedicated video hit type.
+// Unknown, email, phone, map and editable-field targets must retain WebView's
+// native long-press behavior instead of being guessed as custom page-menu targets.
 internal fun shouldUseCustomWebContextMenu(hitTestType: Int): Boolean =
-    hitTestType == 4 || hitTestType == 5 || hitTestType == 7 || hitTestType == 8
+    hitTestType == 5 || hitTestType == 7 || hitTestType == 8
