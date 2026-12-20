@@ -10,18 +10,25 @@
 <script>
 (async () => {
   const status = document.getElementById("status");
+  const report = result => {
+    // Surface the computed service-worker result through WebView's native title
+    // too. Some providers omit the restored document's DOM descendants from
+    // UiAutomator while still exposing the current WebView title.
+    status.textContent = result;
+    document.title = result;
+  };
   if (!("serviceWorker" in navigator) || !("caches" in window)) {
-    status.textContent = "PRIVATE_SW_API_UNAVAILABLE";
+    report("PRIVATE_SW_API_UNAVAILABLE");
     return;
   }
   try {
     const registrations = await navigator.serviceWorker.getRegistrations();
     const cacheNames = await caches.keys();
-    status.textContent = registrations.length === 0 && cacheNames.length === 0
+    report(registrations.length === 0 && cacheNames.length === 0
       ? "PRIVATE_SW_CLEAN"
-      : "PRIVATE_SW_LEAK";
+      : "PRIVATE_SW_LEAK");
   } catch (error) {
-    status.textContent = "PRIVATE_SW_CHECK_FAILED";
+    report("PRIVATE_SW_CHECK_FAILED");
   }
 })();
 </script>
