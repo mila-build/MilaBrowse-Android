@@ -16,9 +16,9 @@ Download the [signed v0.51.0 APK](https://github.com/mila-build/MilaBrowse-Andro
 
 The release uses the established v0.43.0 signing identity. Existing installs signed with a different certificate must be backed up and uninstalled before installing this APK.
 
-## Next update: v0.52.0
+## Next update: v0.53.0
 
-The v0.52.0 work is on `feature/v052-ui-polish` and is not yet released. It focuses on making everyday browser surfaces genuinely useful and consistent:
+The v0.53.0 rebuild is on `feature/v053-visual-system` and is not yet released. It replaces the partial visual polish with a full icon-first layout rebuild, repairs the WebView long-press and pull-to-refresh interactions, and integrates persistent profile-scoped downloads. It focuses on a consistent visual hierarchy and verified browser behavior across every screen:
 
 - A start page with local profile bookmarks, recently visited pages and direct shortcuts to bookmarks, history, tabs and downloads.
 - Settings categories that show their purpose at a glance, with consistent compact controls and visible selected values.
