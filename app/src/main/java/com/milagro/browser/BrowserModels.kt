@@ -235,6 +235,21 @@ internal fun updateTabVisitHistoryForSelection(
 }
 
 /** Resolve a previous tab after the active WebView page history has been exhausted. */
+
+/**
+ * Take only the newest visit entry belonging to the active profile/session.
+ * Entries for other profiles remain in place so switching profiles does not
+ * silently erase their independent Back order.
+ */
+internal fun popMostRecentEligibleTabVisit(
+    history: List<String>,
+    eligibleTabIds: Set<String>
+): Pair<String?, List<String>> {
+    val index = history.indexOfLast { it in eligibleTabIds }
+    if (index < 0) return null to history
+    return history[index] to history.filterIndexed { itemIndex, _ -> itemIndex != index }
+}
+
 internal fun resolveBackTabId(
     tabs: List<BrowserTab>,
     currentTabId: String,
