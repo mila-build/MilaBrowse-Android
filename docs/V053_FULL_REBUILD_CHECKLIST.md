@@ -153,6 +153,11 @@
 - [ ] MUST — support priority, queued/running/paused/failed/completed filters, sorting, search, and concurrency controls.
 - [ ] MUST — support request headers, WebView cookies, user agent, redirects, content disposition, MIME type, safe filename, and profile-specific destination.
 - [ ] MUST — support background execution/notifications with correct Android foreground-service and notification permission behavior for the target API.
+
+- [ ] MUST — on Android 13 and newer, request POST_NOTIFICATIONS at a user-meaningful point when download notifications are relevant; do not request it at browser launch.
+- [ ] MUST — distinguish a denied runtime POST_NOTIFICATIONS permission from notifications disabled in app/system settings; direct the latter case to the app's notification settings page.
+- [ ] MUST — keep the in-app Downloads queue fully usable when OS notifications are denied or disabled; notification denial must not pause, cancel, or hide transfers.
+- [ ] MUST — refresh notification permission state when returning from Android system Settings and test grant, deny, deny-then-settings, and app-notification-toggle-off paths on API 33+.
 - [ ] MUST — preserve regular-profile isolation and keep private-download metadata/files ephemeral; clean them when the private session ends as specified.
 - [ ] MUST — support opening and sharing completed files safely, including unavailable-file and missing-permission cases.
 - [ ] MUST — test concurrent downloads, pause/resume, Range fallback, ETag change, redirect, cookie-protected download, duplicate filename, low storage, process death, restart recovery, and Private Mode cleanup.
