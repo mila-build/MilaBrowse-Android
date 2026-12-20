@@ -309,7 +309,12 @@ data class MilaDownload(
     val profileId: String = "personal",
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = -1L,
-    val mimeType: String? = null
+    val mimeType: String? = null,
+    val source: String = "system",
+    val filePath: String? = null,
+    val speedBytesPerSecond: Long = -1L,
+    val etaMillis: Long = -1L,
+    val errorMessage: String? = null
 ) {
     val progressPercent: Int?
         get() = downloadProgressPercent(downloadedBytes, totalBytes)
