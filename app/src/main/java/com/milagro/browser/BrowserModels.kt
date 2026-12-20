@@ -558,7 +558,7 @@ data class MilaReaderDocument(
 )
 
 enum class MilaScreen {
-    BROWSER, SETTINGS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS, SITE_PERMISSIONS, READER, READING_LIST
+    BROWSER, TABS, SETTINGS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS, SITE_PERMISSIONS, READER, READING_LIST
 }
 
 data class MilaPageContextMenu(
@@ -999,18 +999,19 @@ internal fun normalizeTabGroupName(value: String?): String? =
     value?.trim()?.replace(Regex("\\s+"), " ")?.take(32)?.takeIf { it.isNotBlank() }
 
 
-// Pull-to-refresh is committed only on release. A null drag progress means the
-// gesture stopped being a downward, mostly-vertical drag at the top of the page.
+// Pull-to-refresh is committed only on release. Reversing a pull reduces the
+// affordance to zero instead of abandoning the gesture; the user can pull down
+// to arm refresh and drag back up to cancel before releasing.
 internal fun pullToRefreshDragProgress(
     deltaY: Float,
     deltaX: Float,
     thresholdPx: Float,
     isAtTop: Boolean
 ): Float? {
-    if (!isAtTop || thresholdPx <= 0f || deltaY < 0f ||
+    if (!isAtTop || thresholdPx <= 0f ||
         kotlin.math.abs(deltaX) > thresholdPx * 0.75f
     ) return null
-    return (deltaY / thresholdPx).coerceIn(0f, 1f)
+    return (deltaY.coerceAtLeast(0f) / thresholdPx).coerceIn(0f, 1f)
 }
 
 internal fun shouldCommitPullToRefresh(
