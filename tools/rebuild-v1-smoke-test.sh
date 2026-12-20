@@ -1335,6 +1335,10 @@ guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/browser-tools-actions.xm
   echo "Profile More Tools should expose exactly one contextual guide button; found $guide_count."
   exit 1
 }
+grep -Fq 'content-desc="Guide for profile tools"' "$OUT/browser-tools-actions.xml" || {
+  echo "The collapsed More Tools state does not expose its single guide affordance."
+  exit 1
+}
 grep -Fq 'content-desc="Expand Sites"' "$OUT/browser-tools-actions.xml" || {
   echo "Sites pill is missing its downward expand chevron."
   exit 1
@@ -1350,14 +1354,11 @@ grep -Fq 'Site info' "$OUT/profile-tools-sites-expanded.xml" || {
   echo "Sites content did not expand inline below its pill."
   exit 1
 }
-tap_node "$OUT/profile-tools-sites-expanded.xml" text "Sites"
-sleep 0.35
-dump_ui "/data/local/tmp/mila-profile-tools-sites-collapsed.xml" "$OUT/profile-tools-sites-collapsed.xml"
-grep -Fq 'content-desc="Expand Sites"' "$OUT/profile-tools-sites-collapsed.xml" || {
-  echo "Sites pill did not collapse back in place."
+grep -Fq 'content-desc="Guide for Sites"' "$OUT/profile-tools-sites-expanded.xml" || {
+  echo "The one help action did not follow the expanded Sites pill."
   exit 1
 }
-tap_node "$OUT/profile-tools-sites-collapsed.xml" desc "Guide for Sites"
+tap_node "$OUT/profile-tools-sites-expanded.xml" desc "Guide for Sites"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-profile-tools-guide.xml" "$OUT/profile-tools-guide.xml"
 grep -Fq "Open details for the current website" "$OUT/profile-tools-guide.xml" || {
@@ -1375,7 +1376,14 @@ grep -Fq 'content-desc="Guide for Sites"' "$OUT/profile-tools-after-guide.xml" |
   cat "$OUT/profile-tools-after-guide.xml"
   exit 1
 }
-tap_node "$OUT/profile-tools-after-guide.xml" text "Scripts"
+tap_node "$OUT/profile-tools-after-guide.xml" text "Sites"
+sleep 0.35
+dump_ui "/data/local/tmp/mila-profile-tools-sites-collapsed.xml" "$OUT/profile-tools-sites-collapsed.xml"
+grep -Fq 'content-desc="Expand Sites"' "$OUT/profile-tools-sites-collapsed.xml" || {
+  echo "Sites did not collapse in the same More Tools surface."
+  exit 1
+}
+tap_node "$OUT/profile-tools-sites-collapsed.xml" text "Scripts"
 # Verify the state transition using fresh accessibility snapshots, not a fixed
 # delay or stale bounds. This also accounts for API-level Compose frame timing.
 scripts_category_selected=false
