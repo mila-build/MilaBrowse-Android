@@ -168,6 +168,8 @@ class BrowserController(
     var showHomeSavedPages by mutableStateOf(true)
     var showHomeRecentPages by mutableStateOf(true)
     var newTabDensity by mutableStateOf("Comfortable")
+    var interfaceDensity by mutableStateOf("Compact")
+    var actionLabelMode by mutableStateOf("Small labels")
     var confirmCloseTabs by mutableStateOf(true)
     var accentStrength by mutableStateOf("Strong")
     var paletteIndex by mutableStateOf(0)
@@ -4342,8 +4344,12 @@ class BrowserController(
         showHomeQuickLinks = prefs.getBoolean("showHomeQuickLinks", true)
         showHomeSavedPages = prefs.getBoolean("showHomeSavedPages", true)
         showHomeRecentPages = prefs.getBoolean("showHomeRecentPages", true)
-        newTabDensity = prefs.getString("newTabDensity", "Comfortable")
-            ?.takeIf { it in setOf("Compact", "Comfortable") } ?: "Comfortable"
+        newTabDensity = prefs.getString("newTabDensity", "Compact")
+            ?.takeIf { it in setOf("Compact", "Comfortable") } ?: "Compact"
+        interfaceDensity = prefs.getString("interfaceDensity", "Compact")
+            ?.takeIf { it in setOf("Compact", "Comfortable") } ?: "Compact"
+        actionLabelMode = prefs.getString("actionLabelMode", "Small labels")
+            ?.takeIf { it in setOf("Small labels", "Icons only") } ?: "Small labels"
         confirmCloseTabs = prefs.getBoolean("confirmCloseTabs", true)
         accentStrength = prefs.getString("accentStrength", "Strong") ?: "Strong"
         paletteIndex = prefs.getInt("paletteIndex", 0).coerceIn(0, milaPalettes.lastIndex)
@@ -4614,6 +4620,16 @@ class BrowserController(
         val normalized = value.takeIf { it in setOf("Compact", "Comfortable") } ?: "Comfortable"
         newTabDensity = normalized
         persistSetting("newTabDensity", normalized)
+    }
+    fun updateInterfaceDensity(value: String) {
+        val normalized = value.takeIf { it in setOf("Compact", "Comfortable") } ?: "Compact"
+        interfaceDensity = normalized
+        persistSetting("interfaceDensity", normalized)
+    }
+    fun updateActionLabelMode(value: String) {
+        val normalized = value.takeIf { it in setOf("Small labels", "Icons only") } ?: "Small labels"
+        actionLabelMode = normalized
+        persistSetting("actionLabelMode", normalized)
     }
     fun setConfirmClose(value: Boolean) { confirmCloseTabs = value; persistSetting("confirmCloseTabs", value) }
     fun updateAccentStrength(value: String) {
