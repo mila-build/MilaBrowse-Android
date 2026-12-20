@@ -190,7 +190,7 @@ class BrowserController(
     var pageCacheEnabled by mutableStateOf(true)
     var dataSaverEnabled by mutableStateOf(false)
     var swipeToRefreshEnabled by mutableStateOf(true)
-    var downloadConcurrency by mutableIntStateOf(4)
+    var downloadConcurrency by mutableIntStateOf(5)
         private set
     var wifiOnlyDownloads by mutableStateOf(false)
         private set
@@ -198,11 +198,13 @@ class BrowserController(
         private set
     var pullToRefreshReady by mutableStateOf(false)
         private set
+    var pullToRefreshTracking by mutableStateOf(false)
+        private set
     var pageRefreshActive by mutableStateOf(false)
         private set
     var toolbarGradientIndex by mutableStateOf(0)
     var toolbarShowBack by mutableStateOf(false)
-    var toolbarShowPageIcon by mutableStateOf(true)
+    var toolbarShowPageIcon by mutableStateOf(false)
     var toolbarShowReload by mutableStateOf(false)
     var toolbarShowHome by mutableStateOf(true)
     var toolbarShowTabs by mutableStateOf(true)
@@ -459,9 +461,11 @@ class BrowserController(
 
     fun onActivityResumed() {
         activityResumed = true
-        // WebView.onResume() alone doesn't resume the global JavaScript timer
-        // suspension. Timers are paused only when the Activity backgrounds.
+        // WebView timers are process-wide. Resume them first, then resume every
+        // retained tab surface so background tabs do not stay visually stalled
+        // after an Activity/window transition.
         webViews.values.firstOrNull()?.resumeTimers()
+        webViews.values.toList().forEach { view -> runCatching { view.onResume() } }
         val tabId = activeTabId
         val view = webViews[tabId] ?: return
         view.post {
@@ -496,9 +500,9 @@ class BrowserController(
         activityResumed = false
         // Pause the currently visible WebView when Android actually backgrounds
         // the Activity. Hidden tabs retain their independent loading/document state.
-        runCatching { currentWebView?.onPause() }
-        // This is process-wide for WebViews in this browser process. Private Mode
-        // runs in its own process and is paused independently by its Activity.
+        webViews.values.toList().forEach { view -> runCatching { view.onPause() } }
+        // Timer pause is process-wide for WebViews in this browser process.
+        // Private Mode runs in its own process and is paused independently.
         webViews.values.firstOrNull()?.pauseTimers()
         cancelPendingPreviewCaptures()
         logPreviewLifecycle("ACTIVITY_PAUSED")
@@ -720,7 +724,17 @@ class BrowserController(
 
     /** Normal downloads are profile-owned; Private entries remain session-local. */
     fun downloadsForCurrentProfile(): List<MilaDownload> =
-        if (privateMode) downloads.toList() else downloadsForProfile(downloads, activeProfileId)
+        downloadsForProfileId(activeProfileId)
+
+    /** A separate Fetch namespace backs each regular profile's durable queue. */
+    fun downloadsForProfileId(profileId: String): List<MilaDownload> =
+        if (privateMode) downloads.toList() else downloadsForProfile(downloads, profileId)
+
+    /** Materialize this profile's persisted Fetch queue before showing its tab in Downloads. */
+    fun refreshDownloadsForProfile(profileId: String) {
+        if (privateMode || profiles.none { it.id == profileId }) return
+        profileDownloadEngine(profileId)?.refresh()
+    }
 
     fun refreshDownloadProgress() {
         if (!privateMode) {
@@ -796,8 +810,36 @@ class BrowserController(
     }
 
     fun navigateToScreen(target: MilaScreen) {
+        sheet = MilaSheet.NONE
         screen = target
         if (target == MilaScreen.DOWNLOADS && !privateMode) refreshDownloadsFromSystem()
+    }
+
+    fun openTabsManager() {
+        sheet = MilaSheet.NONE
+        screen = MilaScreen.TABS
+    }
+
+    /** Queue a manually entered URL in the selected profile's own Fetch namespace. */
+    fun addManualDownload(profileId: String, input: String) {
+        val url = input.trim().let { value ->
+            if (value.contains("://")) value else "https://$value"
+        }
+        if (!isHttpOrHttpsUrl(url)) {
+            toastText = "Enter a valid HTTP or HTTPS download link"
+            return
+        }
+        if (privateMode) {
+            val active = activeTab
+            startPrivateDownload(url, active?.let { webViews[it.id]?.settings?.userAgentString }, null, null)
+        } else {
+            if (profiles.none { it.id == profileId }) {
+                toastText = "The selected download profile is unavailable"
+                return
+            }
+            enqueueProfileDownload(profileId, url, null, null, null, null)
+        }
+        screen = MilaScreen.DOWNLOADS
     }
 
     fun addCurrentPageToHomeScreen() {
@@ -2005,7 +2047,7 @@ class BrowserController(
             return true
         }
         when (screen) {
-            MilaScreen.SCRIPTS, MilaScreen.SETTINGS,
+            MilaScreen.TABS, MilaScreen.SCRIPTS, MilaScreen.SETTINGS,
             MilaScreen.BOOKMARKS, MilaScreen.HISTORY, MilaScreen.DOWNLOADS,
             MilaScreen.SITE_PERMISSIONS, MilaScreen.READER, MilaScreen.READING_LIST -> {
                 screen = MilaScreen.BROWSER
