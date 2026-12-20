@@ -479,7 +479,7 @@ assert_download_scope_help() {
     cat "$help_xml"
     return 1
   }
-  tap_node "$help_xml" text "OK"
+  tap_node "$help_xml" text "Done"
   sleep 0.75
   dump_ui "/data/local/tmp/mila-$label-scope-restored.xml" "$screen_xml"
 }
