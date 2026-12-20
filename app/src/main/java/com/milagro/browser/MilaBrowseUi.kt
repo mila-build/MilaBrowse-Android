@@ -1290,63 +1290,45 @@ private fun AddressToolbar(
                     ) {
                         Row(Modifier.fillMaxWidth().padding(start = 5.dp, end = 5.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            if (editingAddress || tab.url == "about:blank") {
-                                Box {
-                                    IconButton(
-                                        onClick = { searchEngineMenuExpanded = true },
-                                        modifier = Modifier.size(36.dp)
-                                            .semantics { contentDescription = "Choose search provider" }
+                            Box {
+                                IconButton(
+                                    onClick = { searchEngineMenuExpanded = true },
+                                    modifier = Modifier.size(36.dp)
+                                        .semantics { contentDescription = "Choose search provider" }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(0.dp)
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(0.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Search,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Icon(
-                                                Icons.Default.ExpandMore,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
-                                    }
-                                    DropdownMenu(
-                                        expanded = searchEngineMenuExpanded,
-                                        onDismissRequest = { searchEngineMenuExpanded = false }
-                                    ) {
-                                        engineOptions.forEach { engine ->
-                                            DropdownMenuItem(
-                                                text = { Text(engine) },
-                                                leadingIcon = { SearchEngineMark(engine) },
-                                                onClick = {
-                                                    controller.updateSearchEngine(engine)
-                                                    searchEngineMenuExpanded = false
-                                                }
-                                            )
-                                        }
+                                        Icon(
+                                            Icons.Default.Search,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Icon(
+                                            Icons.Default.ExpandMore,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(14.dp)
+                                        )
                                     }
                                 }
-                            } else if (controller.activeToolbarShowPageIcon) {
-                                val favicon = remember(tab.id, controller.pageFaviconRevision) {
-                                    controller.pageFaviconForTab(tab.id)
+                                DropdownMenu(
+                                    expanded = searchEngineMenuExpanded,
+                                    onDismissRequest = { searchEngineMenuExpanded = false }
+                                ) {
+                                    engineOptions.forEach { engine ->
+                                        DropdownMenuItem(
+                                            text = { Text(engine) },
+                                            leadingIcon = { SearchEngineMark(engine) },
+                                            onClick = {
+                                                controller.updateSearchEngine(engine)
+                                                searchEngineMenuExpanded = false
+                                            }
+                                        )
+                                    }
                                 }
-                                if (favicon != null) {
-                                    Image(bitmap = favicon.asImageBitmap(), contentDescription = "Website icon",
-                                        modifier = Modifier.size(19.dp).clip(CircleShape))
-                                } else {
-                                    Icon(
-                                        if (tab.url.startsWith("https://")) Icons.Default.Lock else Icons.Default.Web,
-                                        contentDescription = "Website icon",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Spacer(Modifier.width(2.dp))
                             }
 
                             AndroidView(
@@ -1786,7 +1768,7 @@ private fun TabPreviewCard(
             if (isCurrent || isSelected) Modifier.border(
                 2.dp,
                 if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                RoundedCornerShape(20.dp)
+                RoundedCornerShape(15.dp)
             ) else Modifier
         ),
         shape = RoundedCornerShape(20.dp),
@@ -1796,7 +1778,7 @@ private fun TabPreviewCard(
         Box {
             Column {
                 Box(previewContainerModifier
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .clip(RoundedCornerShape(topStart = 15.dp, topEnd = 15.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)) {
                     if (bitmap != null) {
                         Image(
@@ -1823,21 +1805,16 @@ private fun TabPreviewCard(
                             )
                         }
                     } else {
-                        Column(
-                            Modifier.fillMaxSize().padding(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                        Box(
+                            Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Surface(Modifier.size(if (previewSize == "Compact") 42.dp else 54.dp), shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Web, null,
-                                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-                                }
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(Uri.parse(tab.url).host.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Image(
+                                painter = painterResource(id = R.drawable.mila_logo),
+                                contentDescription = null,
+                                modifier = Modifier.size(if (previewSize == "Compact") 25.dp else 30.dp),
+                                alpha = 0.38f
+                            )
                         }
                     }
                     if (tab.loading) LinearProgressIndicator(progress = { tab.progress / 100f },
@@ -1854,7 +1831,7 @@ private fun TabPreviewCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = if (previewSize == "Compact") 12.sp else 13.sp
+                        fontSize = if (previewSize == "Compact") 11.sp else 12.sp
                     )
                     if (selectionMode) {
                         Checkbox(
@@ -1863,7 +1840,7 @@ private fun TabPreviewCard(
                             modifier = Modifier.size(32.dp)
                         )
                     } else {
-                        IconButton(onClick = onTogglePin, modifier = Modifier.size(26.dp)) {
+                        IconButton(onClick = onTogglePin, modifier = Modifier.size(44.dp)) {
                             Icon(
                                 if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                                 contentDescription = if (isPinned) "Unpin tab" else "Pin tab",
@@ -1896,7 +1873,10 @@ private fun TabPreviewCard(
                     }
                 }
             }
-            IconButton(onClick = if (selectionMode) onToggleSelection else onClose, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)) {
+            IconButton(
+                onClick = if (selectionMode) onToggleSelection else onClose,
+                modifier = Modifier.align(Alignment.TopEnd).size(44.dp).padding(3.dp)
+            ) {
                 Box(Modifier.size(30.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f), CircleShape),
                     contentAlignment = Alignment.Center) {
                     Icon(
@@ -4291,6 +4271,7 @@ private fun ProfilesSheet(controller: BrowserController) {
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var showRecentlyClosed by rememberSaveable { mutableStateOf(false) }
     var bulkCloseAction by rememberSaveable { mutableStateOf("") }
+    var bulkMenuExpanded by rememberSaveable { mutableStateOf(false) }
     val selectedTabIds = remember { mutableStateListOf<String>() }
     val activeProfile = controller.activeProfile
     val profileTabs = controller.tabsForCurrentProfile()
@@ -4326,7 +4307,7 @@ private fun ProfilesSheet(controller: BrowserController) {
             Text(
                 if (controller.privateMode) "Private" else "Tabs",
                 modifier = Modifier.weight(1f),
-                fontSize = 19.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
             )
             IconButton(
@@ -4334,7 +4315,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                     tabSearchExpanded = !tabSearchExpanded
                     if (!tabSearchExpanded) tabSearchQuery = ""
                 },
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     if (tabSearchExpanded) Icons.Default.Close else Icons.Default.Search,
@@ -4346,20 +4327,20 @@ private fun ProfilesSheet(controller: BrowserController) {
                 IconButton(
                     enabled = activeProfile != null && controller.profileIsolationAvailable,
                     onClick = { activeProfile?.let(controller::openProfileEditor) }
-                ) { Icon(Icons.Default.Edit, "Edit profile") }
+                ) { Icon(Icons.Default.Edit, "Edit profile", modifier = Modifier.size(17.dp)) }
                 IconButton(
                     enabled = controller.profileIsolationAvailable,
                     onClick = { controller.openProfileEditor() }
-                ) { Icon(Icons.Default.Add, "Add profile") }
+                ) { Icon(Icons.Default.Add, "Add profile", modifier = Modifier.size(17.dp)) }
                 IconButton(
                     enabled = activeProfile != null && activeProfile.let {
                         canDeleteProfile(it, controller.profiles.size)
                     },
                     onClick = { deleteConfirmation = activeProfile }
-                ) { Icon(Icons.Default.Delete, "Delete profile") }
+                ) { Icon(Icons.Default.Delete, "Delete profile", modifier = Modifier.size(17.dp)) }
             }
-            IconButton(onClick = controller::openProfileTools) {
-                Icon(Icons.Default.MoreVert, "More tools")
+            IconButton(onClick = controller::openProfileTools, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.MoreVert, "More tools", modifier = Modifier.size(18.dp))
             }
         }
 
@@ -4376,7 +4357,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                 val selected = profile.id == controller.activeProfileId
                 Column(
                     modifier = Modifier
-                        .width(58.dp)
+                        .width(54.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(
                             if (selected) Color(profile.accent).copy(alpha = 0.15f)
@@ -4391,7 +4372,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Box(
-                        Modifier.size(32.dp).clip(CircleShape).background(Color(profile.accent)),
+                        Modifier.size(30.dp).clip(CircleShape).background(Color(profile.accent)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -4405,7 +4386,7 @@ private fun ProfilesSheet(controller: BrowserController) {
                         profile.name,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        fontSize = 9.sp,
+                        fontSize = 8.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -4459,9 +4440,9 @@ private fun ProfilesSheet(controller: BrowserController) {
                 modifier = Modifier.size(36.dp)
             ) {
                 Icon(Icons.Default.Check, contentDescription = "Select multiple tabs",
-                    modifier = Modifier.size(18.dp))
+                    modifier = Modifier.size(17.dp))
             }
-            TextButton(
+            IconButton(
                 onClick = {
                     showRecentlyClosed = !showRecentlyClosed
                     selectedTabIds.clear()
@@ -4469,9 +4450,13 @@ private fun ProfilesSheet(controller: BrowserController) {
                     selectedGroup = "All"
                 },
                 enabled = !controller.privateMode,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 3.dp)
+                modifier = Modifier.size(48.dp)
             ) {
-                Text(if (showRecentlyClosed) "Open" else "Closed", fontSize = 10.sp)
+                Icon(
+                    if (showRecentlyClosed) Icons.Default.Tab else Icons.Default.History,
+                    contentDescription = if (showRecentlyClosed) "Show open tabs" else "Show recently closed tabs",
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
         if (!showRecentlyClosed && groupNames.isNotEmpty()) {
@@ -4494,14 +4479,52 @@ private fun ProfilesSheet(controller: BrowserController) {
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("${selectedTabIds.size}", fontSize = 11.sp, color = MilaMuted)
-                TextButton(onClick = { groupDialogVisible = true }) { Text("Group", fontSize = 10.sp) }
-                TextButton(onClick = { controller.bookmarkTabs(selectedTabIds); selectedTabIds.clear() }, enabled = !controller.privateMode) { Text("Save", fontSize = 10.sp) }
-                TextButton(onClick = { controller.shareTabs(selectedTabIds); selectedTabIds.clear() }) { Text("Share", fontSize = 10.sp) }
-                TextButton(onClick = { controller.closeTabs(selectedTabIds); selectedTabIds.clear(); selectionMode = false }) { Text("Close", fontSize = 10.sp) }
+                Text("${selectedTabIds.size}", fontSize = 10.sp, color = MilaMuted)
+                IconButton(onClick = { groupDialogVisible = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Folder, contentDescription = "Group selected tabs", modifier = Modifier.size(17.dp))
+                }
+                IconButton(
+                    onClick = { controller.bookmarkTabs(selectedTabIds); selectedTabIds.clear() },
+                    enabled = !controller.privateMode,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Default.BookmarkBorder, contentDescription = "Bookmark selected tabs",
+                        modifier = Modifier.size(17.dp))
+                }
+                IconButton(
+                    onClick = { controller.shareTabs(selectedTabIds); selectedTabIds.clear() },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = "Share selected tabs",
+                        modifier = Modifier.size(17.dp))
+                }
+                IconButton(
+                    onClick = { controller.closeTabs(selectedTabIds); selectedTabIds.clear(); selectionMode = false },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = "Close selected tabs",
+                        modifier = Modifier.size(17.dp))
+                }
                 if (!controller.privateMode) {
-                    TextButton(onClick = { bulkCloseAction = "others" }) { Text("Others", fontSize = 10.sp) }
-                    TextButton(onClick = { bulkCloseAction = "all" }) { Text("All", fontSize = 10.sp) }
+                    Box {
+                        IconButton(onClick = { bulkMenuExpanded = true }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More bulk tab actions",
+                                modifier = Modifier.size(17.dp))
+                        }
+                        DropdownMenu(
+                            expanded = bulkMenuExpanded,
+                            onDismissRequest = { bulkMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Close other tabs") },
+                                onClick = { bulkMenuExpanded = false; bulkCloseAction = "others" }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Close all tabs") },
+                                onClick = { bulkMenuExpanded = false; bulkCloseAction = "all" }
+                            )
+                        }
+                    }
                 }
             }
         }
