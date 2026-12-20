@@ -346,7 +346,7 @@ jobs:
             echo "# Mila Browse release"
             echo
             echo "- Package: com.milagro.browser"
-            echo "- Version: 0.52.0 (versionCode 53)"
+            echo "- Version: 0.52.0 (versionCode 54)"
             echo "- Build, lint and unit tests: passed"
             echo "- Android API 31 and API 36 emulator acceptance: passed"
             echo "- APK integrity and signature checks: passed"
