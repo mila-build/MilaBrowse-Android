@@ -178,7 +178,7 @@ class BrowserController(
     var showHomeRecentPages by mutableStateOf(true)
     var newTabDensity by mutableStateOf("Comfortable")
     var interfaceDensity by mutableStateOf("Compact")
-    var actionLabelMode by mutableStateOf("Small labels")
+    var actionLabelMode by mutableStateOf("Icons only")
     var confirmCloseTabs by mutableStateOf(true)
     var accentStrength by mutableStateOf("Strong")
     var paletteIndex by mutableStateOf(0)
@@ -4693,8 +4693,8 @@ class BrowserController(
             ?.takeIf { it in setOf("Compact", "Comfortable") } ?: "Compact"
         interfaceDensity = prefs.getString("interfaceDensity", "Compact")
             ?.takeIf { it in setOf("Compact", "Comfortable") } ?: "Compact"
-        actionLabelMode = prefs.getString("actionLabelMode", "Small labels")
-            ?.takeIf { it in setOf("Small labels", "Icons only") } ?: "Small labels"
+        actionLabelMode = prefs.getString("actionLabelMode", "Icons only")
+            ?.takeIf { it in setOf("Small labels", "Icons only") } ?: "Icons only"
         confirmCloseTabs = prefs.getBoolean("confirmCloseTabs", true)
         accentStrength = prefs.getString("accentStrength", "Strong") ?: "Strong"
         paletteIndex = prefs.getInt("paletteIndex", 0).coerceIn(0, milaPalettes.lastIndex)
@@ -4975,7 +4975,7 @@ class BrowserController(
         persistSetting("interfaceDensity", normalized)
     }
     fun updateActionLabelMode(value: String) {
-        val normalized = value.takeIf { it in setOf("Small labels", "Icons only") } ?: "Small labels"
+        val normalized = value.takeIf { it in setOf("Small labels", "Icons only") } ?: "Icons only"
         actionLabelMode = normalized
         persistSetting("actionLabelMode", normalized)
     }
