@@ -3776,7 +3776,8 @@ class BrowserController(
             url = url,
             status = "Queued",
             profileId = "private",
-            mimeType = mimeType
+            mimeType = mimeType,
+            source = "private"
         ))
         privateDownloadUserAgents[id] = userAgent
         privateDownloadRequestedMimeTypes[id] = mimeType
@@ -4062,6 +4063,13 @@ class BrowserController(
         privateDownloadRequestedMimeTypes.putIfAbsent(item.id, item.mimeType)
         queuePrivateDownload(item.id)
     }
+
+    fun canCancelDownload(item: MilaDownload): Boolean =
+        if (privateMode) {
+            item.source == "private" && item.status in setOf("Downloading", "Queued", "Paused")
+        } else {
+            item.source == "fetch" && item.status in setOf("Downloading", "Queued", "Paused")
+        }
 
     fun cancelDownload(item: MilaDownload) {
         if (privateMode) {
