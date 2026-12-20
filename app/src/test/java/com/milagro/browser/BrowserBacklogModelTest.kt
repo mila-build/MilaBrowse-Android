@@ -532,7 +532,9 @@ class BrowserBacklogModelTest {
     fun customPageContextMenuDoesNotStealNativeTextSelection() {
         assertFalse(shouldUseCustomWebContextMenu(0)) // unknown/text
         assertFalse(shouldUseCustomWebContextMenu(9)) // editable field
-        assertTrue(shouldUseCustomWebContextMenu(4)) // video
+        assertFalse(shouldUseCustomWebContextMenu(4)) // email address: retain native handling
+        assertFalse(shouldUseCustomWebContextMenu(2)) // phone number: retain native handling
+        assertFalse(shouldUseCustomWebContextMenu(3)) // map address: retain native handling
         assertTrue(shouldUseCustomWebContextMenu(5)) // image
         assertTrue(shouldUseCustomWebContextMenu(7)) // link
         assertTrue(shouldUseCustomWebContextMenu(8)) // linked image
