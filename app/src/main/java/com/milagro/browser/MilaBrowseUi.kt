@@ -3299,72 +3299,247 @@ private fun ReaderModeScreen(controller: BrowserController) {
 }
 
 @Composable
+@Composable
 private fun DownloadsScreen(controller: BrowserController) {
     val downloads = controller.downloadsForCurrentProfile()
-    val scopeLabel = if (controller.privateMode) {
-        "Private session only. Transfers use an isolated in-app queue with pause and resume."
-    } else {
-        "This profile: ${controller.activeProfile?.name ?: "Personal"}. Standard transfers use Android DownloadManager; manual in-app pause/resume is not exposed by that API."
+    val profileLabel = if (controller.privateMode) "Private session" else {
+        controller.activeProfile?.name ?: "Personal"
     }
-    LaunchedEffect(controller.screen) {
+    var statusFilter by rememberSaveable(controller.activeProfileId, controller.privateMode) {
+        mutableStateOf("All")
+    }
+    var newestFirst by rememberSaveable(controller.activeProfileId, controller.privateMode) {
+        mutableStateOf(true)
+    }
+    LaunchedEffect(controller.screen, controller.activeProfileId) {
         while (controller.screen == MilaScreen.DOWNLOADS) {
             controller.refreshDownloadProgress()
-            delay(900)
+            delay(750)
         }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Downloads", scopeLabel) { controller.navigateToScreen(MilaScreen.BROWSER) }
-        if (downloads.isEmpty()) {
-            EmptyState("No downloads", "Downloads will appear here", Icons.Default.Download) {
+    val filtered = downloads.filter { item ->
+        when (statusFilter) {
+            "Active" -> item.status in setOf("Queued", "Downloading")
+            "Paused" -> item.status == "Paused"
+            "Complete" -> item.status == "Complete"
+            "Failed" -> item.status in setOf("Failed", "Cancelled")
+            else -> true
+        }
+    }.let { rows ->
+        if (newestFirst) rows else rows.sortedBy { it.title.lowercase() }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+        ScreenHeader(
+            title = "Downloads",
+            subtitle = profileLabel,
+            actionIcon = Icons.Default.Sort,
+            actionIconDescription = if (newestFirst) "Sort by name" else "Sort newest first",
+            onAction = { newestFirst = !newestFirst }
+        ) {
+            controller.navigateToScreen(MilaScreen.BROWSER)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(top = 2.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf("All", "Active", "Paused", "Complete", "Failed").forEach { filter ->
+                FilterChip(
+                    selected = statusFilter == filter,
+                    onClick = { statusFilter = filter },
+                    label = { Text(filter, fontSize = 10.sp) },
+                    modifier = Modifier.height(34.dp)
+                )
+            }
+        }
+        if (filtered.isEmpty()) {
+            EmptyState(
+                title = when (statusFilter) {
+                    "Active" -> "No active transfers"
+                    "Paused" -> "No paused transfers"
+                    "Complete" -> "No completed files"
+                    "Failed" -> "No failed transfers"
+                    else -> "No downloads"
+                },
+                subtitle = "Files downloaded in $profileLabel appear here.",
+                icon = Icons.Default.Download
+            ) {
                 controller.navigateToScreen(MilaScreen.BROWSER)
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                items(downloads, key = { it.id }) { item ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        PageListRow(
-                            item.title,
-                            item.status + " · " + Uri.parse(item.url).host.orEmpty(),
-                            Icons.Default.Download,
-                            onClick = { controller.openDownload(item) },
-                            onDelete = { controller.removeDownload(item) }
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp)
+            ) {
+                items(filtered, key = { "${it.profileId}:${it.source}:${it.id}" }) { item ->
+                    val compact = LocalMilaCompactUi.current
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(15.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = androidx.compose.foundation.BorderStroke(
+                            0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f)
                         )
-                        item.progressPercent?.let { percent ->
-                            LinearProgressIndicator(
-                                progress = { percent / 100f },
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
-                            )
-                            Text(
-                                "$percent% · ${formatDownloadBytes(item.downloadedBytes)} / ${formatDownloadBytes(item.totalBytes)}",
-                                modifier = Modifier.padding(horizontal = 10.dp),
-                                fontSize = 10.sp,
-                                color = MilaMuted
-                            )
-                        } ?: if (item.status == "Downloading") {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
-                        } else Unit
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(
+                                horizontal = if (compact) 10.dp else 13.dp,
+                                vertical = if (compact) 9.dp else 12.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            if (controller.canPauseDownload(item)) {
-                                TextButton(onClick = { controller.pauseDownload(item) }) { Text("Pause") }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                Surface(
+                                    modifier = Modifier.size(34.dp),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.09f),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Default.Download,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        item.title,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        Uri.parse(item.url).host.orEmpty(),
+                                        fontSize = 9.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    item.status,
+                                    fontSize = 9.sp,
+                                    color = when (item.status) {
+                                        "Failed", "Cancelled" -> MaterialTheme.colorScheme.error
+                                        "Complete" -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
                             }
-                            if (controller.canResumeDownload(item)) {
-                                TextButton(onClick = { controller.resumeDownload(item) }) { Text("Resume") }
+
+                            if (item.status == "Downloading" || item.status == "Queued" || item.status == "Paused") {
+                                item.progressPercent?.let { percent ->
+                                    LinearProgressIndicator(
+                                        progress = { percent.coerceIn(0, 100) / 100f },
+                                        modifier = Modifier.fillMaxWidth().height(3.dp)
+                                    )
+                                } ?: if (item.status == "Downloading") {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth().height(3.dp)
+                                    )
+                                } else Unit
                             }
-                            if (item.status == "Failed" || item.status == "Cancelled") {
-                                TextButton(onClick = { controller.retryDownload(item) }) { Text("Retry") }
-                            }
-                            if (!controller.privateMode && item.status == "Paused") {
-                                Text("Android will resume this download automatically", fontSize = 10.sp, color = MilaMuted)
+                            val transferDetails = buildList {
+                                add(
+                                    if (item.totalBytes > 0L) {
+                                        "${item.progressPercent ?: 0}% · ${formatDownloadBytes(item.downloadedBytes)} / ${formatDownloadBytes(item.totalBytes)}"
+                                    } else {
+                                        formatDownloadBytes(item.downloadedBytes) + " downloaded"
+                                    }
+                                )
+                                if (item.speedBytesPerSecond > 0L) {
+                                    add("${formatDownloadBytes(item.speedBytesPerSecond)}/s")
+                                }
+                                if (item.etaMillis > 0L && item.status == "Downloading") {
+                                    add("${formatDownloadEta(item.etaMillis)} left")
+                                }
+                            }.joinToString("  ·  ")
+                            Text(
+                                item.errorMessage?.takeIf { item.status == "Failed" } ?: transferDetails,
+                                fontSize = 9.sp,
+                                color = if (item.status == "Failed") MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (item.status == "Complete") {
+                                    IconButton(
+                                        onClick = { controller.openDownload(item) },
+                                        modifier = Modifier.size(42.dp)
+                                    ) {
+                                        Icon(Icons.Default.OpenInBrowser, "Open file", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                if (controller.canPauseDownload(item)) {
+                                    IconButton(
+                                        onClick = { controller.pauseDownload(item) },
+                                        modifier = Modifier.size(42.dp)
+                                    ) {
+                                        Icon(Icons.Default.Pause, "Pause transfer", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                if (controller.canResumeDownload(item)) {
+                                    IconButton(
+                                        onClick = { controller.resumeDownload(item) },
+                                        modifier = Modifier.size(42.dp)
+                                    ) {
+                                        Icon(Icons.Default.PlayArrow, "Resume transfer", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                if (controller.canCancelDownload(item)) {
+                                    IconButton(
+                                        onClick = { controller.cancelDownload(item) },
+                                        modifier = Modifier.size(42.dp)
+                                    ) {
+                                        Icon(Icons.Default.Close, "Cancel transfer", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                if (item.status == "Failed" || item.status == "Cancelled") {
+                                    IconButton(
+                                        onClick = { controller.retryDownload(item) },
+                                        modifier = Modifier.size(42.dp)
+                                    ) {
+                                        Icon(Icons.Default.Refresh, "Retry transfer", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { controller.removeDownload(item) },
+                                    modifier = Modifier.size(42.dp)
+                                ) {
+                                    Icon(Icons.Default.Delete, "Delete download", modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+private fun formatDownloadEta(millis: Long): String {
+    if (millis <= 0L) return "—"
+    val seconds = (millis / 1000L).coerceAtLeast(1L)
+    val hours = seconds / 3600L
+    val minutes = (seconds % 3600L) / 60L
+    val remainingSeconds = seconds % 60L
+    return when {
+        hours > 0L -> String.format(java.util.Locale.ROOT, "%d:%02d:%02d", hours, minutes, remainingSeconds)
+        minutes > 0L -> String.format(java.util.Locale.ROOT, "%d:%02d", minutes, remainingSeconds)
+        else -> "${remainingSeconds}s"
     }
 }
 
