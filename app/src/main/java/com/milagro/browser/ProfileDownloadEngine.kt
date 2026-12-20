@@ -167,9 +167,38 @@ internal class ProfileDownloadEngine(
         }
     }
 
+    private var lastKnownActiveIds: Set<Int> = emptySet()
+
+    fun activeTransferIds(callback: (Set<Int>) -> Unit) {
+        fetch.getDownloads { items ->
+            val activeIds = items
+                .filter { it.status == Status.ADDED || it.status == Status.QUEUED || it.status == Status.DOWNLOADING }
+                .map { it.id }
+                .toSet()
+            lastKnownActiveIds = activeIds
+            mainHandler.post { callback(activeIds) }
+        }
+    }
+
+    /** Pause only transfers known to be active when Android stops the runner. */
+    fun pauseKnownActiveTransfers(): Set<Int> {
+        val ids = lastKnownActiveIds
+        ids.forEach(fetch::pause)
+        return ids
+    }
+
+    /** Resume only the ids saved by the runner as paused due to an OS stop. */
+    fun resumeRunnerPausedTransfers(ids: Set<Int>) {
+        ids.forEach(fetch::resume)
+    }
+
     fun refresh() {
         if (detached) return
         fetch.getDownloads { items ->
+            lastKnownActiveIds = items
+                .filter { it.status == Status.ADDED || it.status == Status.QUEUED || it.status == Status.DOWNLOADING }
+                .map { it.id }
+                .toSet()
             val mapped = items
                 .sortedByDescending { it.created }
                 .map { it.toMilaDownload(profileId) }
@@ -265,6 +294,24 @@ internal class ProfileDownloadEngine(
         @Synchronized
         private fun resolveFetch(namespace: String): Fetch? =
             sharedInstances[namespace]?.fetchIfReady()
+
+        /** Obtain a persistent queue without replacing any foreground UI observer. */
+        @Synchronized
+        fun obtainForBackground(
+            context: Context,
+            profileId: String,
+            concurrentLimit: Int = DEFAULT_DOWNLOAD_CONCURRENCY
+        ): ProfileDownloadEngine {
+            val key = namespaceFor(profileId)
+            sharedInstances[key]?.let { if (!it.detached) return it }
+            return ProfileDownloadEngine(
+                context = context,
+                profileId = profileId,
+                concurrentLimit = concurrentLimit,
+                onDownloadsChanged = { _, _ -> },
+                onError = { }
+            )
+        }
 
         @Synchronized
         fun obtain(
