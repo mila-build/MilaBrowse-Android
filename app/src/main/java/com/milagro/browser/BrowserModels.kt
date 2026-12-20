@@ -171,15 +171,15 @@ internal fun tabPreviewBitmapDimensions(
 }
 
 /**
- * Shared fixed dp dimensions keep every tab preview and the New Tab tile aligned.
- * The footer slot is reserved once so content and loading state cannot resize cards.
+ * Larger thumbnail-first slots make real page previews legible in the two-column grid.
+ * The footer remains fixed so title and tab actions never resize the thumbnail area.
  */
-private const val TAB_GRID_FOOTER_HEIGHT_DP = 40
+private const val TAB_GRID_FOOTER_HEIGHT_DP = 44
 
 internal fun tabGridCardHeightDp(previewSize: String): Int = when (previewSize) {
-    "Spacious" -> 184
-    "Comfortable" -> 160
-    else -> 140
+    "Spacious" -> 240
+    "Comfortable" -> 214
+    else -> 188
 }
 
 internal fun tabGridPreviewHeightDp(previewSize: String): Int =
