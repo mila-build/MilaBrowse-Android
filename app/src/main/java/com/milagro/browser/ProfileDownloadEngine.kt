@@ -23,9 +23,11 @@ internal class ProfileDownloadEngine(
     context: Context,
     val profileId: String,
     private val concurrentLimit: Int = DEFAULT_DOWNLOAD_CONCURRENCY,
-    private val onDownloadsChanged: (String, List<MilaDownload>) -> Unit,
-    private val onError: (String) -> Unit
+    onDownloadsChanged: (String, List<MilaDownload>) -> Unit,
+    onError: (String) -> Unit
 ) {
+    private var downloadsCallback: ((String, List<MilaDownload>) -> Unit)? = onDownloadsChanged
+    private var errorCallback: ((String) -> Unit)? = onError
     private val mainHandler = Handler(Looper.getMainLooper())
     private val appContext = context.applicationContext
     private val namespace = "mila-profile-" +
@@ -80,7 +82,7 @@ internal class ProfileDownloadEngine(
             request,
             { scheduleRefresh() },
             { error ->
-                mainHandler.post { if (!detached) onError(error.toString()) }
+                mainHandler.post { if (!detached) errorCallback?.invoke(error.toString()) }
             }
         )
     }
@@ -113,7 +115,7 @@ internal class ProfileDownloadEngine(
                 .sortedByDescending { it.created }
                 .map { it.toMilaDownload(profileId) }
             mainHandler.post {
-                if (!detached) onDownloadsChanged(profileId, mapped)
+                if (!detached) downloadsCallback?.invoke(profileId, mapped)
             }
         }
     }
@@ -125,10 +127,20 @@ internal class ProfileDownloadEngine(
         mainHandler.postDelayed(refreshRunnable, 180L)
     }
 
+    /** Detach the Activity/Compose callback while the process-level queue keeps running. */
     fun detach() {
-        detached = true
-        mainHandler.removeCallbacks(refreshRunnable)
-        runCatching { fetch.removeListener(listener) }
+        downloadsCallback = null
+        errorCallback = null
+    }
+
+    fun attach(
+        onDownloadsChanged: (String, List<MilaDownload>) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        if (detached) return
+        downloadsCallback = onDownloadsChanged
+        errorCallback = onError
+        refresh()
     }
 
     /** Delete all downloads owned by a profile and release this namespace. */
@@ -136,7 +148,10 @@ internal class ProfileDownloadEngine(
         if (detached) return
         detached = true
         mainHandler.removeCallbacks(refreshRunnable)
+        downloadsCallback = null
+        errorCallback = null
         runCatching { fetch.removeListener(listener) }
+        synchronized(sharedInstances) { sharedInstances.remove(namespace) }
         runCatching {
             fetch.deleteAll(
                 { fetch.close() },
@@ -180,5 +195,30 @@ internal class ProfileDownloadEngine(
 
     companion object {
         const val DEFAULT_DOWNLOAD_CONCURRENCY = 4
+        private val sharedInstances = mutableMapOf<String, ProfileDownloadEngine>()
+
+        private fun namespaceFor(profileId: String): String =
+            "mila-profile-" + profileId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(48)
+
+        @Synchronized
+        fun obtain(
+            context: Context,
+            profileId: String,
+            onDownloadsChanged: (String, List<MilaDownload>) -> Unit,
+            onError: (String) -> Unit
+        ): ProfileDownloadEngine {
+            val key = namespaceFor(profileId)
+            val existing = sharedInstances[key]
+            if (existing != null && !existing.detached) {
+                existing.attach(onDownloadsChanged, onError)
+                return existing
+            }
+            return ProfileDownloadEngine(
+                context = context,
+                profileId = profileId,
+                onDownloadsChanged = onDownloadsChanged,
+                onError = onError
+            ).also { sharedInstances[key] = it }
+        }
     }
 }
