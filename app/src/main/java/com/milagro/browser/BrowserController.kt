@@ -3793,6 +3793,7 @@ class BrowserController(
             ProfileDownloadEngine.obtain(
                 context = activity,
                 profileId = profileId,
+                concurrentLimit = downloadConcurrency,
                 onDownloadsChanged = { ownerProfileId, snapshot ->
                     // Fetch callbacks are already marshalled to the main thread.
                     downloads.removeAll {
