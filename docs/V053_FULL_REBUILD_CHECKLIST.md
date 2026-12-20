@@ -80,6 +80,24 @@
 - [ ] MUST — make profile creation, switching, rename, delete, icon change, and accent change update tabs and all profile-scoped data correctly.
 - [ ] MUST — verify profile isolation and fail closed when the installed WebView provider cannot provide the required profile isolation.
 
+## 5A. Shared headers, list rows, and saved-item screens
+
+- [ ] MUST — use the same compact ScreenHeader hierarchy on every settings, library, activity and editor screen; back and trailing actions retain 48dp hit areas while the visible glyph stays small.
+- [ ] MUST — use icon-only header actions for Export, Clear, Edit and other common actions; do not render large text buttons in the header.
+- [ ] MUST — remove nested rounded cards from History, Bookmarks, Reading List, Site Permissions and other repeated page rows; use a flat compact row with small icon, short title and quieter domain metadata.
+- [ ] MUST — provide a 48dp target for delete/share/edit actions while keeping the glyph approximately 16–18dp.
+- [ ] MUST — hide Bookmarks and History search inputs behind a magnifier; reveal only on tap and collapse/clear predictably.
+- [ ] MUST — show Bookmark New Folder, Import and Export through compact accessible icon actions, not large outlined text buttons.
+- [ ] MUST — move long reading-list/platform caveats behind the contextual guide rather than displaying paragraphs in the screen header.
+- [ ] MUST — test the common header/list design across Bookmarks, History, Reading List, Site Permissions, Scripts, Downloads, Reader, Appearance and all dialogs.
+
+## 11A. WebView background timers and download notifications
+
+- [ ] MUST — call WebView global pauseTimers only when the browser Activity actually backgrounds; resumeTimers when it returns, without reloading documents.
+- [ ] MUST — verify JavaScript timers stop while backgrounded and resume in the same page after foreground return.
+- [ ] MUST — request Android 13+ POST_NOTIFICATIONS contextually on the first regular download; explain where to enable notifications after a denial and do not repeatedly prompt.
+- [ ] MUST — verify Fetch progress notifications and pause/resume/cancel actions on API 31 and API 36, including denied and granted notification permission states.
+
 ## 6. Settings search and full Settings hierarchy
 
 - [ ] MUST — keep Settings search as a magnifier action in the header; show the search field only after tapping it.
