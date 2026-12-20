@@ -193,6 +193,18 @@
 - [ ] MUST — test long-press on article text, selectable paragraphs, links, linked images, standalone images, video posters, email/phone/map links, single-line inputs, multiline inputs, contenteditable editors, password fields, and pages with custom selection handlers.
 - [ ] MUST — verify text selection still works with keyboard open, after returning from overlays, in light/dark themes, and with TalkBack enabled.
 
+
+## 12B. Data Saver
+
+- [ ] MUST — provide a visible Settings → Performance → Data Saver control with persistent on/off state and immediate application to active WebViews.
+- [ ] MUST — when enabled, use Android WebView's supported network-image blocking setting while keeping normal page navigation, HTML, CSS, JavaScript, downloads, and non-image requests available.
+- [ ] MUST — coordinate Data Saver with the independent Load images setting; Data Saver must not accidentally re-enable images when the user has disabled all images.
+- [ ] MUST — when Data Saver is turned off, allow WebView to fetch images referenced by the current page again without forcing a full-page reload.
+- [ ] MUST — do not call this a compression proxy or claim that it compresses HTML, CSS, JavaScript, fonts, video, or all page traffic; WebView does not expose Chrome Lite-mode page compression.
+- [ ] MUST — verify with request instrumentation that enabling Data Saver suppresses new HTTP(S) image requests while preserving document, stylesheet, script, font, fetch/XHR, video and download requests.
+- [ ] MUST — test toggling Data Saver on/off while a page is already loaded, during navigation, after app restart, and with Load images independently on/off.
+- [ ] MUST — add the Data Saver behavior to automated unit and Android acceptance tests, and record representative bytes/request counts with it on and off.
+
 ## 13. Website behavior and other functional regression checks
 
 - [ ] MUST — preserve safe HTTP(S) navigation, redirect validation, TLS failure handling, mixed-content policy, Safe Browsing, and external-scheme restrictions.
