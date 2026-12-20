@@ -779,6 +779,69 @@ read_browser_prefs() {
   adb shell run-as com.milagro.browser cat shared_prefs/mila_browser_v1.xml 2>/dev/null | tr -d '\r'
 }
 
+wait_for_recently_closed_back_navigation() {
+  local xml="$OUT/recently-closed-back-restored.xml"
+  local prefs active_tab_id target_url history_event page_finished
+  target_url="http://127.0.0.1:8765/recently-closed-history.html"
+
+  for attempt in $(seq 1 30); do
+    dump_ui "/data/local/tmp/mila-recently-closed-back-restored.xml" "$xml"
+    prefs="$(read_browser_prefs)"
+    if ! active_tab_id="$(python3 - "$prefs" "$target_url" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+tabs_node = root.find("./string[@name='tabs']")
+active_node = root.find("./string[@name='activeTabId']")
+if tabs_node is None or active_node is None:
+    raise SystemExit(1)
+tabs = json.loads(tabs_node.text or "[]")
+active_id = active_node.text or ""
+active = next((tab for tab in tabs if tab.get("id") == active_id), None)
+if active is None:
+    raise SystemExit(1)
+if active.get("url") != sys.argv[2]:
+    raise SystemExit(1)
+if active.get("title") != "Recently Closed History Fixture":
+    raise SystemExit(1)
+print(active_id)
+PY
+    )"; then
+      sleep 1
+      continue
+    fi
+
+    # API 36 / WebView 133 may expose the restored page's native WebView title
+    # without its DOM accessibility children after a back-forward-list restore.
+    # Verify the current page via the active tab's persisted URL/title and the
+    # WebViewClient history/page-finished callbacks instead of requiring DOM text.
+    if ! grep -Fq 'text="Recently Closed History Fixture"' "$xml"; then
+      sleep 1
+      continue
+    fi
+
+    history_event="$(adb logcat -d -s MilaBrowseWebView:D -t 4000 2>/dev/null |
+      grep -F "HISTORY_UPDATE tab=$active_tab_id url=$target_url" | tail -n 1 || true)"
+    page_finished="$(adb logcat -d -s MilaBrowseWebView:D -t 4000 2>/dev/null |
+      grep -F "PAGE_FINISHED tab=$active_tab_id" | grep -F "url=$target_url" | tail -n 1 || true)"
+    if [[ "$history_event" == *"back=false forward=true"* && -n "$page_finished" ]]; then
+      echo "Recently Closed restored WebView Back reached the base URL; history now has no Back and a Forward entry."
+      echo "Verified active tab ID: $active_tab_id"
+      return 0
+    fi
+    sleep 1
+  done
+
+  echo "Back did not finish restoring the Recently Closed base page with a forward history entry."
+  echo "Expected active URL: $target_url"
+  echo "Final accessibility snapshot:"
+  cat "$xml"
+  echo "Final browser preferences:"
+  printf '%s\n' "$prefs"
+  echo "WebView navigation events:"
+  adb logcat -d -s MilaBrowseWebView:D -t 200 2>/dev/null || true
+  return 1
+}
+
 profile_fields_equal() {
   local state="$1" expected_json="$2"
   python3 - "$state" "$expected_json" <<'PY'
@@ -3039,7 +3102,7 @@ if ! grep -Fq 'text="Back"' "$OUT/recently-closed-back-menu-more.xml"; then
   exit 1
 fi
 tap_node "$OUT/recently-closed-back-menu-more.xml" text "Back"
-wait_for_ui_text "RECENT_CLOSED_BASE_MARKER" "recently-closed-back-restored"
+wait_for_recently_closed_back_navigation
 
 echo "Verify tapped cross-origin links open child tabs and Back restores the exact source document"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/external-link-origin.html' >/dev/null
