@@ -162,6 +162,19 @@
 - [ ] MUST — keep per-profile visit history accurate through tab close, restore, duplicate, pin, group, profile switch, redirects, same-document navigation, and tab reorder.
 - [ ] MUST — test multi-page navigation, SPA pushState/replaceState, fragments, redirects, popups/opener return, several tabs, profile switching, nested Settings, modal cancellation, and final app exit.
 
+## 12A. Native webpage long-press, selection, and context actions
+
+- [ ] MUST — preserve Android WebView's native long-press behavior for ordinary page text; do not install a listener that always returns true for every hit.
+- [ ] MUST — allow native word selection, selection handles, select-all, copy, and the native action toolbar on ordinary webpage text.
+- [ ] MUST — allow long-press selection, caret placement, paste/select-all, and keyboard editing inside input, textarea, contenteditable, password, and other editable controls.
+- [ ] MUST — invoke Mila's custom context menu only for documented, positively identified link/image hit types; unknown targets must fall through to WebView.
+- [ ] MUST — preserve native behavior for email, telephone, geographic/map links, and unknown targets; do not mistake their hit-test constants for image/video.
+- [ ] MUST — resolve image/link URLs and anchor text accurately for the custom Link/Image menu without changing the underlying page selection or intercepting ordinary text.
+- [ ] MUST — keep custom context-menu actions anchored to the long-pressed element and inside the visible window/gesture-safe area.
+- [ ] MUST — never report video-specific long-press support unless the installed WebView exposes a tested video hit target; unknown/video-like targets must not break native behavior.
+- [ ] MUST — test long-press on article text, selectable paragraphs, links, linked images, standalone images, video posters, email/phone/map links, single-line inputs, multiline inputs, contenteditable editors, password fields, and pages with custom selection handlers.
+- [ ] MUST — verify text selection still works with keyboard open, after returning from overlays, in light/dark themes, and with TalkBack enabled.
+
 ## 13. Website behavior and other functional regression checks
 
 - [ ] MUST — preserve safe HTTP(S) navigation, redirect validation, TLS failure handling, mixed-content policy, Safe Browsing, and external-scheme restrictions.
