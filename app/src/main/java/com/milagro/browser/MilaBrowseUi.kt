@@ -685,6 +685,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
     val recentPages = controller.historyForCurrentProfile()
         .distinctBy { it.url }
         .take(4)
+    val compactHome = controller.newTabDensity == "Compact"
 
     Column(
         modifier = modifier
@@ -694,14 +695,14 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             .padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(if (compactHome) 14.dp else 22.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
-                modifier = Modifier.size(52.dp),
+                modifier = Modifier.size(if (compactHome) 44.dp else 52.dp),
                 color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(17.dp),
                 shadowElevation = 1.dp
@@ -710,14 +711,14 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                     Image(
                         painter = painterResource(id = R.drawable.mila_logo),
                         contentDescription = "Mila Browse",
-                        modifier = Modifier.size(42.dp)
+                        modifier = Modifier.size(if (compactHome) 36.dp else 42.dp)
                     )
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     "Mila Browse",
-                    fontSize = 22.sp,
+                    fontSize = if (compactHome) 19.sp else 22.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -729,7 +730,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(if (compactHome) 14.dp else 20.dp))
         SearchField(
             resetKey = controller.activeTabId,
             onSubmit = { controller.navigate(it) },
@@ -737,6 +738,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             modifier = Modifier.fillMaxWidth()
         )
 
+        if (controller.showHomeQuickLinks || controller.privateMode) {
         Spacer(Modifier.height(22.dp))
         SectionTitle("Quick links")
         Row(
@@ -762,6 +764,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                     controller.navigateToScreen(MilaScreen.DOWNLOADS)
                 }
             }
+        }
         }
 
         if (controller.privateMode) {
@@ -793,6 +796,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                 }
             }
         } else {
+            if (controller.showHomeSavedPages) {
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -843,7 +847,8 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                     bookmarks.forEach { bookmark ->
                         Card(
                             onClick = { controller.navigate(bookmark.url) },
-                            modifier = Modifier.width(142.dp).height(94.dp),
+                            modifier = Modifier.width(if (compactHome) 126.dp else 142.dp)
+                                .height(if (compactHome) 82.dp else 94.dp),
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
@@ -885,17 +890,18 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                     }
                 }
             }
+            }
 
-            if (recentPages.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Text("Recently visited", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            if (controller.showHomeRecentPages && recentPages.isNotEmpty()) {
+                Spacer(Modifier.height(if (compactHome) 8.dp else 12.dp))
+                Text("Recently visited", fontSize = if (compactHome) 13.sp else 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(5.dp))
                 recentPages.forEachIndexed { index, page ->
                     Row(
                         modifier = Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { controller.navigate(page.url) }
-                            .padding(horizontal = 7.dp, vertical = 10.dp),
+                            .padding(horizontal = 7.dp, vertical = if (compactHome) 7.dp else 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(11.dp)
                     ) {
@@ -942,7 +948,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                 }
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(if (compactHome) 12.dp else 20.dp))
     }
 }
 
@@ -2225,6 +2231,24 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                         onChange = controller::updateDynamicPalette,
                         helpText = "Use Android dynamic colors where supported."
                     )
+                    SectionTitle("New Tab layout")
+                    SettingSwitch(
+                        "Quick links", null, controller.showHomeQuickLinks,
+                        onChange = controller::updateHomeQuickLinks
+                    )
+                    SettingSwitch(
+                        "Saved pages", null, controller.showHomeSavedPages,
+                        onChange = controller::updateHomeSavedPages
+                    )
+                    SettingSwitch(
+                        "Recently visited", null, controller.showHomeRecentPages,
+                        onChange = controller::updateHomeRecentPages
+                    )
+                    SettingChoice(
+                        "New Tab density",
+                        controller.newTabDensity,
+                        listOf("Compact", "Comfortable")
+                    ) { controller.updateNewTabDensity(it) }
                 }
                 "Floating toolbar" -> {
                     SectionTitle("Layout")
@@ -4427,6 +4451,10 @@ private fun SettingHelpIcon(title: String, message: String?) {
 private fun defaultSettingHelp(title: String): String? = when (title) {
     "Dark appearance" -> "Use dark colors for Mila Browse controls and surfaces. Website pages keep their own appearance."
     "Dynamic palette" -> "Blend the selected Mila accent into browser surfaces. This changes the app UI, not website colors."
+    "Quick links" -> "Show or hide the New Tab shortcuts to Bookmarks, History, Tabs and Downloads. Private Mode keeps its Close private action available."
+    "Saved pages" -> "Show or hide profile bookmarks on New Tab. The list only uses the current profile's saved pages."
+    "Recently visited" -> "Show or hide the recent-pages list on New Tab. It only uses the current profile's browsing history."
+    "New Tab density" -> "Choose tighter spacing and smaller saved-page cards, or a more comfortable layout with larger touch targets."
     "Toolbar placement" -> "Place the address toolbar at the top, bottom or in a split floating layout."
     "Address label" -> "Choose whether the compact toolbar shows the page title, domain or full subdomain host. Editing always reveals the full address."
     "Toolbar size" -> "Choose a compact toolbar or a taller, more comfortable touch layout."
