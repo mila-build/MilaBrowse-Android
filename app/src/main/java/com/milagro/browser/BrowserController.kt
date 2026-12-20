@@ -42,6 +42,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import com.milagro.browser.browser.PrivateBrowserActivity
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -179,6 +180,12 @@ class BrowserController(
     var addressDisplayMode by mutableStateOf("Page title")
     var pageCacheEnabled by mutableStateOf(true)
     var swipeToRefreshEnabled by mutableStateOf(true)
+    var pullToRefreshProgress by mutableFloatStateOf(0f)
+        private set
+    var pullToRefreshReady by mutableStateOf(false)
+        private set
+    var pageRefreshActive by mutableStateOf(false)
+        private set
     var toolbarGradientIndex by mutableStateOf(0)
     var toolbarShowBack by mutableStateOf(true)
     var toolbarShowPageIcon by mutableStateOf(true)
@@ -2323,6 +2330,7 @@ class BrowserController(
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                if (webViews[tabId] === view && activeTabId == tabId) pageRefreshActive = false
                 val current = url ?: view.url ?: return
                 applyReducedVisualEffects(view)
                 val title = view.title?.takeIf { it.isNotBlank() && it != current }
@@ -2540,37 +2548,84 @@ class BrowserController(
                     lastLongPressY = event.y
                     refreshStartX = event.x
                     refreshStartY = event.y
-                    trackingRefreshGesture = swipeToRefreshEnabled && !view.canScrollVertically(-1)
+                    val activeIsLoading = tabs.firstOrNull { it.id == tabId }?.loading == true
+                    trackingRefreshGesture = swipeToRefreshEnabled &&
+                        !pageRefreshActive && !activeIsLoading &&
+                        !view.canScrollVertically(-1)
+                    pullToRefreshProgress = 0f
+                    pullToRefreshReady = false
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     lastLongPressX = event.x
                     lastLongPressY = event.y
-                    val deltaY = event.y - refreshStartY
-                    val deltaX = kotlin.math.abs(event.x - refreshStartX)
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    if (
-                        trackingRefreshGesture &&
-                        swipeToRefreshEnabled &&
-                        !view.canScrollVertically(-1) &&
-                        deltaY >= refreshThresholdPx &&
-                        deltaX <= refreshThresholdPx * 0.75f &&
-                        now - lastRefreshAtElapsedMs >= 1_100L
-                    ) {
-                        trackingRefreshGesture = false
-                        lastRefreshAtElapsedMs = now
-                        view.reload()
+                    if (trackingRefreshGesture) {
+                        val dragProgress = pullToRefreshDragProgress(
+                            deltaY = event.y - refreshStartY,
+                            deltaX = event.x - refreshStartX,
+                            thresholdPx = refreshThresholdPx,
+                            isAtTop = !view.canScrollVertically(-1)
+                        )
+                        if (dragProgress == null) {
+                            trackingRefreshGesture = false
+                            pullToRefreshProgress = 0f
+                            pullToRefreshReady = false
+                        } else {
+                            pullToRefreshProgress = dragProgress
+                            pullToRefreshReady = dragProgress >= 1f
+                        }
                     }
                 }
-                android.view.MotionEvent.ACTION_UP,
-                android.view.MotionEvent.ACTION_CANCEL -> trackingRefreshGesture = false
+                android.view.MotionEvent.ACTION_UP -> {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val activeIsLoading = tabs.firstOrNull { it.id == tabId }?.loading == true
+                    val shouldReload = trackingRefreshGesture &&
+                        shouldCommitPullToRefresh(
+                            progress = pullToRefreshProgress,
+                            enabled = swipeToRefreshEnabled,
+                            isAtTop = !view.canScrollVertically(-1),
+                            isAlreadyRefreshing = pageRefreshActive || activeIsLoading,
+                            elapsedSinceLastRefreshMs = now - lastRefreshAtElapsedMs
+                        )
+                    trackingRefreshGesture = false
+                    pullToRefreshProgress = 0f
+                    pullToRefreshReady = false
+                    if (shouldReload && webViews[tabId] === view && activeTabId == tabId) {
+                        lastRefreshAtElapsedMs = now
+                        pageRefreshActive = true
+                        view.post {
+                            if (webViews[tabId] === view && activeTabId == tabId) {
+                                view.reload()
+                            } else {
+                                pageRefreshActive = false
+                            }
+                        }
+                    }
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> {
+                    trackingRefreshGesture = false
+                    pullToRefreshProgress = 0f
+                    pullToRefreshReady = false
+                }
             }
             // Do not consume touch events: Chromium continues to own normal page scrolling.
             false
         }
         view.setOnLongClickListener {
-            val safeScale = view.scale.takeIf { it > 0f } ?: 1f
-            val cssX = (lastLongPressX / safeScale).coerceAtLeast(0f)
-            val cssY = (lastLongPressY / safeScale).coerceAtLeast(0f)
+            val hit = view.hitTestResult
+            val hitType = hit?.type ?: WebView.HitTestResult.UNKNOWN_TYPE
+            // An OnLongClickListener that always returns true suppresses WebView's
+            // built-in word selection, text handles, and editable-field selection.
+            // Only intercept link/image hits; normal page text and form controls must
+            // fall through to the platform WebView long-press implementation.
+            if (!shouldUseCustomWebContextMenu(hitType)) {
+                return@setOnLongClickListener false
+            }
+            val density = activity.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
+            val pageScale = view.scale.takeIf { it > 0f } ?: 1f
+            val cssScale = density * pageScale
+            val cssX = (lastLongPressX / cssScale).coerceAtLeast(0f)
+            val cssY = (lastLongPressY / cssScale).coerceAtLeast(0f)
+            val nativeHitExtra = hit?.extra
             val probe = """
                 (function(){
                   const e = document.elementFromPoint($cssX, $cssY);
@@ -2594,13 +2649,23 @@ class BrowserController(
                     val json = JSONObject(jsonText ?: "{}")
                     val viewLocation = IntArray(2)
                     view.getLocationInWindow(viewLocation)
+                    fun clean(value: String?): String? =
+                        value?.takeIf { it.isNotBlank() && it != "null" }
+                    val probedLink = clean(json.optString("link"))
+                    val probedImage = clean(json.optString("image"))
+                    val probedVideo = clean(json.optString("video"))
+                    val extra = clean(nativeHitExtra)
+                    val isLinkHit = hitType == WebView.HitTestResult.SRC_ANCHOR_TYPE ||
+                        hitType == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+                    val isImageHit = hitType == WebView.HitTestResult.IMAGE_TYPE ||
+                        hitType == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
                     val data = MilaPageContextMenu(
                         tabId = tabId,
-                        linkUrl = json.optString("link").takeUnless { it.isBlank() || it == "null" },
-                        imageUrl = json.optString("image").takeUnless { it.isBlank() || it == "null" },
-                        videoUrl = json.optString("video").takeUnless { it.isBlank() || it == "null" },
-                        linkLabel = json.optString("label").takeUnless { it.isBlank() || it == "null" },
-                        selectedText = json.optString("selection").takeUnless { it.isBlank() || it == "null" },
+                        linkUrl = probedLink ?: extra.takeIf { isLinkHit },
+                        imageUrl = probedImage ?: extra.takeIf { isImageHit },
+                        videoUrl = probedVideo,
+                        linkLabel = clean(json.optString("label")),
+                        selectedText = clean(json.optString("selection")),
                         anchorX = viewLocation[0] + lastLongPressX.toInt(),
                         anchorY = viewLocation[1] + lastLongPressY.toInt()
                     )
