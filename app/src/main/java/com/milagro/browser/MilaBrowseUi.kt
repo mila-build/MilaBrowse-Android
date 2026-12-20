@@ -335,6 +335,31 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         if (!controller.handleBack()) activity.finish()
     }
 
+    // A focused WebView can register its own default-priority predictive Back
+    // callback. While the in-Activity context menu is visible, give that overlay
+    // first refusal so the same edge gesture cannot dismiss the menu and navigate
+    // the page underneath it.
+    DisposableEffect(activity, controller.sheet, controller.pageContextMenu) {
+        if (
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            controller.sheet == MilaSheet.PAGE_CONTEXT_MENU &&
+            controller.pageContextMenu != null
+        ) {
+            val contextMenuBack = android.window.OnBackInvokedCallback {
+                controller.dismissPageContextMenu()
+            }
+            activity.onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY,
+                contextMenuBack
+            )
+            onDispose {
+                activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(contextMenuBack)
+            }
+        } else {
+            onDispose { }
+        }
+    }
+
     LaunchedEffect(controller.sheet, controller.pageContextMenu) {
         if (controller.sheet == MilaSheet.PAGE_CONTEXT_MENU && controller.pageContextMenu == null) {
             controller.dismissPageContextMenu()
