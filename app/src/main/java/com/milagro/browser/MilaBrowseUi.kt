@@ -223,13 +223,6 @@ private val MilaStroke = Color(0xFFE4E9E7)
 private val LocalMilaCompactUi = compositionLocalOf { true }
 private val LocalMilaActionLabels = compositionLocalOf { true }
 
-private val profileIconKeys = listOf(
-    "person", "work", "school", "shopping", "travel",
-    "media", "code", "secure", "games", "reading",
-    "fitness", "food", "pets", "photos", "business",
-    "science", "world", "favorite", "car", "home"
-)
-
 private fun profileGlyph(key: String): ImageVector = when (key) {
     "work" -> Icons.Default.Work
     "school" -> Icons.Default.School
