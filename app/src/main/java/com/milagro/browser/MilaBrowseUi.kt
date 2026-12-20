@@ -119,6 +119,8 @@ import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.OpenInBrowser
@@ -826,7 +828,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         Spacer(Modifier.height(if (compactHome) 14.dp else 22.dp))
@@ -836,7 +838,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
-                modifier = Modifier.size(if (compactHome) 44.dp else 52.dp),
+                modifier = Modifier.size(if (compactHome) 38.dp else 44.dp),
                 color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(17.dp),
                 shadowElevation = 1.dp
@@ -845,20 +847,20 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                     Image(
                         painter = painterResource(id = R.drawable.mila_logo),
                         contentDescription = "Mila Browse",
-                        modifier = Modifier.size(if (compactHome) 36.dp else 42.dp)
+                        modifier = Modifier.size(if (compactHome) 32.dp else 38.dp)
                     )
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     "Mila Browse",
-                    fontSize = if (compactHome) 19.sp else 22.sp,
+                    fontSize = if (compactHome) 16.sp else 18.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
                     if (controller.privateMode) "Private session" else "A better place to start",
-                    fontSize = 12.sp,
+                    fontSize = 9.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -939,11 +941,18 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                     Text(
                         "Saved pages",
                         modifier = Modifier.weight(1f),
-                        fontSize = 14.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    TextButton(onClick = { controller.navigateToScreen(MilaScreen.BOOKMARKS) }) {
-                        Text("All")
+                    IconButton(
+                        onClick = { controller.navigateToScreen(MilaScreen.BOOKMARKS) },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "All bookmarks",
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                 }
                 if (bookmarks.isEmpty()) {
@@ -1028,7 +1037,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
 
             if (controller.showHomeRecentPages && recentPages.isNotEmpty()) {
                 Spacer(Modifier.height(if (compactHome) 8.dp else 12.dp))
-                Text("Recently visited", fontSize = if (compactHome) 13.sp else 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Recently visited", fontSize = if (compactHome) 11.sp else 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(5.dp))
                 recentPages.forEachIndexed { index, page ->
                     Row(
@@ -1056,14 +1065,14 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 page.title.ifBlank { page.url },
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 Uri.parse(page.url).host ?: page.url,
-                                fontSize = 10.sp,
+                                fontSize = 9.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1718,7 +1727,7 @@ private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     MilaIconAction(
         label = label,
         icon = icon,
-        modifier = Modifier.width(if (LocalMilaCompactUi.current) 68.dp else 78.dp),
+        modifier = Modifier.width(if (LocalMilaCompactUi.current) 62.dp else 70.dp),
         onClick = onClick
     )
 }
@@ -2772,13 +2781,20 @@ private fun ScriptsScreen(controller: BrowserController) {
             }
         } else {
             Column(Modifier.weight(1f)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(onClick = { controller.openScriptEditor(null) }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.Add, null)
-                        Spacer(Modifier.width(5.dp))
-                        Text("Write")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { controller.openScriptEditor(null) },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Write a user script",
+                            modifier = Modifier.size(18.dp))
                     }
-                    OutlinedButton(onClick = { picker.launch(arrayOf(
+                    IconButton(
+                        onClick = { picker.launch(arrayOf(
                             "text/*",
                             "application/javascript",
                             "application/x-javascript",
@@ -2787,10 +2803,11 @@ private fun ScriptsScreen(controller: BrowserController) {
                             "application/yaml",
                             "application/x-yaml",
                             "application/toml"
-                        )) }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.Folder, null)
-                        Spacer(Modifier.width(5.dp))
-                        Text("Import")
+                        )) },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.FileUpload, contentDescription = "Import a user script",
+                            modifier = Modifier.size(18.dp))
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -2798,32 +2815,57 @@ private fun ScriptsScreen(controller: BrowserController) {
                 if (scopedScripts.isEmpty()) {
                     EmptyState("No user scripts", "Write or import a script", Icons.Default.Code) { controller.openScriptEditor(null) }
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
                         items(scopedScripts, key = { it.id }) { script ->
-                            Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                                Column(Modifier.padding(13.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(script.name, fontWeight = FontWeight.SemiBold)
-                                            val scopeValid = isValidUserScriptMatchPattern(script.matchPattern)
-                                            Text(
-                                                if (scopeValid) script.matchPattern else "No site scope — edit before enabling",
-                                                fontSize = 11.sp,
-                                                color = MilaMuted,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f)
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp)
+                                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.size(32.dp),
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                                        shape = RoundedCornerShape(9.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.Code, null, tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(17.dp))
                                         }
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(script.name, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         val scopeValid = isValidUserScriptMatchPattern(script.matchPattern)
-                                        Switch(
-                                            checked = script.enabled && scopeValid,
-                                            enabled = scopeValid,
-                                            onCheckedChange = { controller.updateUserScript(script.copy(enabled = it)) }
+                                        Text(
+                                            if (scopeValid) script.matchPattern else "No site scope — edit before enabling",
+                                            fontSize = 9.sp, lineHeight = 11.sp, color = MilaMuted,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                                        TextButton(onClick = { controller.openScriptEditor(script) }) { Icon(Icons.Default.Edit, null); Text("Edit") }
-                                        TextButton(onClick = { controller.deleteUserScript(script.id) }) { Icon(Icons.Default.Delete, null); Text("Delete") }
+                                    val scopeValid = isValidUserScriptMatchPattern(script.matchPattern)
+                                    Switch(
+                                        checked = script.enabled && scopeValid,
+                                        enabled = scopeValid,
+                                        onCheckedChange = { controller.updateUserScript(script.copy(enabled = it)) }
+                                    )
+                                    IconButton(onClick = { controller.openScriptEditor(script) },
+                                        modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Default.Edit, contentDescription = "Edit script " + script.name,
+                                            modifier = Modifier.size(16.dp))
+                                    }
+                                    IconButton(onClick = { controller.deleteUserScript(script.id) },
+                                        modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete script " + script.name,
+                                            modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
@@ -3334,30 +3376,58 @@ private fun ReaderModeScreen(controller: BrowserController) {
         } else {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { controller.updateReaderTextScale(fontScale - 10) }) { Text("A−", fontSize = 12.sp) }
-                Text("$fontScale%", fontSize = 10.sp, color = pageText)
-                TextButton(onClick = { controller.updateReaderTextScale(fontScale + 10) }) { Text("A+", fontSize = 12.sp) }
-                TextButton(onClick = {
-                    controller.updateReaderLineSpacing(
-                        when (lineSpacing) {
-                            130 -> 150
-                            150 -> 175
-                            175 -> 200
-                            else -> 130
-                        }
+                IconButton(
+                    onClick = { controller.updateReaderTextScale(fontScale - 10) },
+                    enabled = fontScale > 80,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Text("A−", fontSize = 11.sp, color = pageText)
+                }
+                Text("$fontScale%", fontSize = 9.sp, color = pageText)
+                IconButton(
+                    onClick = { controller.updateReaderTextScale(fontScale + 10) },
+                    enabled = fontScale < 180,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Text("A+", fontSize = 11.sp, color = pageText)
+                }
+                FilterChip(
+                    selected = false,
+                    onClick = {
+                        controller.updateReaderLineSpacing(
+                            when (lineSpacing) {
+                                130 -> 150
+                                150 -> 175
+                                175 -> 200
+                                else -> 130
+                            }
+                        )
+                    },
+                    label = { Text("$lineSpacing%", fontSize = 9.sp) },
+                    leadingIcon = { Icon(Icons.Default.Tune, null, modifier = Modifier.size(14.dp)) }
+                )
+                IconButton(
+                    onClick = { controller.updateReaderTheme(if (dark) "Light" else "Dark") },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        if (dark) Icons.Default.LightMode else Icons.Default.DarkMode,
+                        contentDescription = "Switch Reader theme",
+                        modifier = Modifier.size(17.dp),
+                        tint = pageText
                     )
-                }) { Text("Line $lineSpacing%", fontSize = 10.sp) }
-                TextButton(onClick = { controller.updateReaderTheme(if (dark) "Light" else "Dark") }) { Text(readerTheme, fontSize = 10.sp) }
-                IconButton(onClick = { showHelp = true }) {
-                    Icon(Icons.Default.HelpOutline, contentDescription = "Reader controls help", modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = { showHelp = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.HelpOutline, contentDescription = "Reader controls help",
+                        modifier = Modifier.size(17.dp), tint = pageText)
                 }
             }
             Text(
                 article.title,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = pageText,
                 modifier = Modifier.padding(bottom = 14.dp)
