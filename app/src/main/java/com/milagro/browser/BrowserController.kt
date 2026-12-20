@@ -457,10 +457,41 @@ class BrowserController(
 
     fun onActivityResumed() {
         activityResumed = true
+        val tabId = activeTabId
+        val view = webViews[tabId] ?: return
+        view.post {
+            if (!activityResumed || webViews[tabId] !== view || activeTabId != tabId) return@post
+            // Resume the same renderer/document after returning from another app.
+            // Never reload here: history, scroll position and form state stay intact.
+            view.onResume()
+            view.requestLayout()
+            view.invalidate()
+            view.postInvalidateOnAnimation()
+            view.postVisualStateCallback(
+                android.os.SystemClock.uptimeMillis(),
+                object : WebView.VisualStateCallback() {
+                    override fun onComplete(requestId: Long) {
+                        if (!activityResumed || webViews[tabId] !== view || activeTabId != tabId) return
+                        view.sendAccessibilityEvent(
+                            android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                        )
+                        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                            Log.d(
+                                "MilaBrowseWebView",
+                                "ACTIVITY_RETURN_VISUAL_STATE_READY tab=$tabId url=${view.url} size=${view.width}x${view.height}"
+                            )
+                        }
+                    }
+                }
+            )
+        }
     }
 
     fun onActivityPaused() {
         activityResumed = false
+        // Pause the currently visible WebView when Android actually backgrounds
+        // the Activity. Hidden tabs retain their independent loading/document state.
+        runCatching { currentWebView?.onPause() }
         cancelPendingPreviewCaptures()
         logPreviewLifecycle("ACTIVITY_PAUSED")
     }
@@ -2147,9 +2178,10 @@ class BrowserController(
                 View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             }
             if (selected) {
-                // Re-activate the existing renderer after it was hidden behind a popup.
-                // Keep its document/history; request a fresh compositor frame instead.
-                if (!isNewWebView) view.onResume()
+                // Re-activate an existing renderer only while its Activity is resumed.
+                // The Activity lifecycle owns onPause/onResume; tab selection must not
+                // restart a renderer while the entire app is in the background.
+                if (!isNewWebView && activityResumed) view.onResume()
                 view.bringToFront()
                 view.requestLayout()
                 view.invalidate()
