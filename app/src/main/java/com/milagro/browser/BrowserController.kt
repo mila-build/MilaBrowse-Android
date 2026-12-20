@@ -2724,6 +2724,7 @@ class BrowserController(
                     trackingRefreshGesture = swipeToRefreshEnabled &&
                         !pageRefreshActive && !activeIsLoading &&
                         !view.canScrollVertically(-1)
+                    pullToRefreshTracking = trackingRefreshGesture
                     pullToRefreshProgress = 0f
                     pullToRefreshReady = false
                 }
@@ -2739,6 +2740,7 @@ class BrowserController(
                         )
                         if (dragProgress == null) {
                             trackingRefreshGesture = false
+                            pullToRefreshTracking = false
                             pullToRefreshProgress = 0f
                             pullToRefreshReady = false
                         } else {
@@ -2759,6 +2761,7 @@ class BrowserController(
                             elapsedSinceLastRefreshMs = now - lastRefreshAtElapsedMs
                         )
                     trackingRefreshGesture = false
+                    pullToRefreshTracking = false
                     pullToRefreshProgress = 0f
                     pullToRefreshReady = false
                     if (shouldReload && webViews[tabId] === view && activeTabId == tabId) {
@@ -2775,6 +2778,7 @@ class BrowserController(
                 }
                 android.view.MotionEvent.ACTION_CANCEL -> {
                     trackingRefreshGesture = false
+                    pullToRefreshTracking = false
                     pullToRefreshProgress = 0f
                     pullToRefreshReady = false
                 }
@@ -2783,76 +2787,11 @@ class BrowserController(
             false
         }
         view.setOnLongClickListener {
-            val hit = view.hitTestResult
-            val hitType = hit?.type ?: WebView.HitTestResult.UNKNOWN_TYPE
-            // An OnLongClickListener that always returns true suppresses WebView's
-            // built-in word selection, text handles, and editable-field selection.
-            // Only intercept documented link/image hits. Unknown hits (including
-            // video elements, which have no public HitTestResult type), email/phone
-            // links, normal page text and form controls stay with native WebView.
-            if (!shouldUseCustomWebContextMenu(hitType)) {
-                return@setOnLongClickListener false
-            }
-            val density = activity.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
-            val pageScale = view.scale.takeIf { it > 0f } ?: 1f
-            val cssScale = density * pageScale
-            val cssX = (lastLongPressX / cssScale).coerceAtLeast(0f)
-            val cssY = (lastLongPressY / cssScale).coerceAtLeast(0f)
-            val nativeHitExtra = hit?.extra
-            val probe = """
-                (function(){
-                  const e = document.elementFromPoint($cssX, $cssY);
-                  const a = e && (e.closest ? e.closest('a[href]') : null);
-                  const img = e && (e.closest ? e.closest('img') : null);
-                  const video = e && (e.closest ? e.closest('video') : null);
-                  return JSON.stringify({
-                    link: a ? a.href : (e && e.href ? e.href : null),
-                    image: img ? (img.currentSrc || img.src) : null,
-                    video: video ? (video.currentSrc || video.src || video.poster) : null,
-                    selection: window.getSelection ? String(window.getSelection()) : '',
-                    label: a ? (a.innerText || a.getAttribute('aria-label') || '') :
-                      (e ? (e.innerText || e.getAttribute('aria-label') || e.alt || '') : '')
-                  });
-                })();
-            """.trimIndent()
-            view.evaluateJavascript(probe) { encoded ->
-                if (webViews[tabId] !== view || activeTabId != tabId) return@evaluateJavascript
-                runCatching {
-                    val jsonText = org.json.JSONTokener(encoded ?: "null").nextValue() as? String
-                    val json = JSONObject(jsonText ?: "{}")
-                    val viewLocation = IntArray(2)
-                    view.getLocationInWindow(viewLocation)
-                    fun clean(value: String?): String? =
-                        value?.takeIf { it.isNotBlank() && it != "null" }
-                    val probedLink = clean(json.optString("link"))
-                    val probedImage = clean(json.optString("image"))
-                    val probedVideo = clean(json.optString("video"))
-                    val extra = clean(nativeHitExtra)
-                    val isLinkHit = hitType == WebView.HitTestResult.SRC_ANCHOR_TYPE ||
-                        hitType == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
-                    val isImageHit = hitType == WebView.HitTestResult.IMAGE_TYPE ||
-                        hitType == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
-                    val data = MilaPageContextMenu(
-                        tabId = tabId,
-                        linkUrl = probedLink ?: extra.takeIf { isLinkHit },
-                        imageUrl = probedImage ?: extra.takeIf { isImageHit },
-                        videoUrl = probedVideo,
-                        linkLabel = clean(json.optString("label")),
-                        selectedText = clean(json.optString("selection")),
-                        anchorX = viewLocation[0] + lastLongPressX.toInt(),
-                        anchorY = viewLocation[1] + lastLongPressY.toInt()
-                    )
-                    if (data.hasLink || data.hasImage || data.hasVideo) {
-                        pageContextMenu = data
-                        sheet = MilaSheet.PAGE_CONTEXT_MENU
-                    }
-                }
-            }
-            true
+            // Never replace a website's native long-press interaction. WebView
+            // owns text selection, link/image previews, editable fields and its
+            // built-in context actions; consuming this callback breaks those flows.
+            false
         }
-        // Publish the configured WebView before restoreState can trigger provider
-        // callbacks. Tab callbacks and the attach-time restore gate resolve ownership
-        // through this map.
         webViews[tabId] = view
         // Initial URL delivery is owned exclusively by onWebViewAttached().
         // Keeping navigation out of construction prevents duplicate loads and keeps
@@ -4778,11 +4717,11 @@ class BrowserController(
         pageCacheEnabled = prefs.getBoolean("pageCacheEnabled", true)
         dataSaverEnabled = prefs.getBoolean("dataSaverEnabled", false)
         swipeToRefreshEnabled = prefs.getBoolean("swipeToRefreshEnabled", true)
-        downloadConcurrency = prefs.getInt("downloadConcurrency", 4).coerceIn(1, 8)
+        downloadConcurrency = prefs.getInt("downloadConcurrency", 5).coerceIn(1, 8)
         wifiOnlyDownloads = prefs.getBoolean("wifiOnlyDownloads", false)
         toolbarGradientIndex = prefs.getInt("toolbarGradientIndex", 0).coerceIn(0, milaGradients.lastIndex)
         toolbarShowBack = prefs.getBoolean("toolbarShowBack", false)
-        toolbarShowPageIcon = prefs.getBoolean("toolbarShowPageIcon", true)
+        toolbarShowPageIcon = prefs.getBoolean("toolbarShowPageIcon", false)
         toolbarShowHome = prefs.getBoolean("toolbarShowHome", true)
         toolbarShowTabs = prefs.getBoolean("toolbarShowTabs", true)
         toolbarShowReload = prefs.getBoolean("toolbarShowReload", false)
