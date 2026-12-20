@@ -570,4 +570,30 @@ class BrowserBacklogModelTest {
         )
     }
 
+    @Test
+    fun backInOneProfilePreservesOtherProfilesVisitOrder() {
+        val history = listOf("work-old", "personal-old", "study-old", "personal-new", "work-new")
+        val eligiblePersonalTabs = setOf("personal-old", "personal-new")
+
+        val (previous, remaining) = popMostRecentEligibleTabVisit(history, eligiblePersonalTabs)
+
+        assertEquals("personal-new", previous)
+        assertEquals(
+            listOf("work-old", "personal-old", "study-old", "work-new"),
+            remaining
+        )
+        val (olderPersonal, remainingAgain) =
+            popMostRecentEligibleTabVisit(remaining, eligiblePersonalTabs)
+        assertEquals("personal-old", olderPersonal)
+        assertEquals(listOf("work-old", "study-old", "work-new"), remainingAgain)
+    }
+
+    @Test
+    fun backWithNoEligibleTabLeavesEveryOtherProfilesVisitOrderUntouched() {
+        val history = listOf("work-old", "study-old")
+        val (previous, remaining) = popMostRecentEligibleTabVisit(history, setOf("personal-tab"))
+        assertNull(previous)
+        assertEquals(history, remaining)
+    }
+
 }
