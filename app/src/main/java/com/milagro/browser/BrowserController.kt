@@ -188,6 +188,7 @@ class BrowserController(
     var toolbarPosition by mutableStateOf("Top")
     var addressDisplayMode by mutableStateOf("Page title")
     var pageCacheEnabled by mutableStateOf(true)
+    var dataSaverEnabled by mutableStateOf(false)
     var swipeToRefreshEnabled by mutableStateOf(true)
     var downloadConcurrency by mutableIntStateOf(4)
         private set
@@ -2343,6 +2344,10 @@ class BrowserController(
             domStorageEnabled = true
             databaseEnabled = true
             loadsImagesAutomatically = this@BrowserController.imagesEnabled
+            blockNetworkImage = shouldBlockNetworkImages(
+                imagesEnabled = this@BrowserController.imagesEnabled,
+                dataSaverEnabled = this@BrowserController.dataSaverEnabled
+            )
             // Both user-gesture and script-created windows follow the user's
             // Pop-up windows setting; the WebChromeClient routes each into a tab.
             javaScriptCanOpenWindowsAutomatically = this@BrowserController.popupsEnabled
@@ -4728,6 +4733,7 @@ class BrowserController(
         addressDisplayMode = prefs.getString("addressDisplayMode", "Page title")
             ?.takeIf { it in setOf("Page title", "Domain", "Subdomain") } ?: "Page title"
         pageCacheEnabled = prefs.getBoolean("pageCacheEnabled", true)
+        dataSaverEnabled = prefs.getBoolean("dataSaverEnabled", false)
         swipeToRefreshEnabled = prefs.getBoolean("swipeToRefreshEnabled", true)
         downloadConcurrency = prefs.getInt("downloadConcurrency", 4).coerceIn(1, 8)
         wifiOnlyDownloads = prefs.getBoolean("wifiOnlyDownloads", false)
@@ -5167,8 +5173,26 @@ class BrowserController(
 
     fun updateImagesEnabled(value: Boolean) {
         imagesEnabled = value
-        webViews.values.forEach { it.settings.loadsImagesAutomatically = value }
+        webViews.values.forEach { view ->
+            view.settings.loadsImagesAutomatically = value
+            view.settings.blockNetworkImage = shouldBlockNetworkImages(value, dataSaverEnabled)
+        }
         persistSetting("imagesEnabled", value)
+    }
+
+    fun updateDataSaverEnabled(value: Boolean) {
+        dataSaverEnabled = value
+        webViews.values.forEach { view ->
+            runCatching {
+                view.settings.blockNetworkImage = shouldBlockNetworkImages(imagesEnabled, value)
+            }
+        }
+        persistSetting("dataSaverEnabled", value)
+        toastText = if (value) {
+            "Data Saver enabled: network images will be skipped"
+        } else {
+            "Data Saver disabled"
+        }
     }
 
     private fun isBlockedTrackerHost(hostValue: String?): Boolean {
