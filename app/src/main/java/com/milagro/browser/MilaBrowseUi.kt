@@ -1162,7 +1162,12 @@ private fun AddressToolbar(
                             if (editingAddress || tab.url == "about:blank") {
                                 Box {
                                     IconButton(onClick = { searchEngineMenuExpanded = true }, modifier = Modifier.size(32.dp)) {
-                                        SearchEngineMark(controller.searchEngine)
+                                        Icon(
+                                            Icons.Default.Search,
+                                            contentDescription = "Search using ${controller.searchEngine}",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
                                     DropdownMenu(
                                         expanded = searchEngineMenuExpanded,
@@ -2024,6 +2029,7 @@ private fun SettingsCategoryRow(
 private fun SettingsScreen(controller: BrowserController) {
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by rememberSaveable { mutableStateOf("") }
+    var searchActive by rememberSaveable { mutableStateOf(false) }
     var showClearData by rememberSaveable { mutableStateOf(false) }
     var clearHistory by rememberSaveable { mutableStateOf(true) }
     var clearSiteData by rememberSaveable { mutableStateOf(true) }
@@ -2032,7 +2038,14 @@ private fun SettingsScreen(controller: BrowserController) {
     fun returnFromCategory() {
         category = if (category == "Site permissions") "Privacy & security" else null
     }
-    BackHandler(enabled = category != null && controller.sheet == MilaSheet.NONE) { returnFromCategory() }
+    BackHandler(enabled = (category != null || searchActive) && controller.sheet == MilaSheet.NONE) {
+        if (searchActive) {
+            searchActive = false
+            filter = ""
+        } else {
+            returnFromCategory()
+        }
+    }
     if (category == "Appearance") {
         AppearanceSettingsContent(controller, onBack = { category = null })
         return
@@ -2048,7 +2061,16 @@ private fun SettingsScreen(controller: BrowserController) {
         else -> ""
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader(category ?: "Settings", settingsGuide) {
+        ScreenHeader(
+            title = category ?: "Settings",
+            subtitle = settingsGuide,
+            actionIcon = if (category == null) Icons.Default.Search else null,
+            actionIconDescription = "Search settings",
+            onAction = {
+                searchActive = !searchActive
+                if (!searchActive) filter = ""
+            }
+        ) {
             if (category == null) controller.navigateToScreen(MilaScreen.BROWSER) else returnFromCategory()
         }
         Column(
@@ -2057,15 +2079,29 @@ private fun SettingsScreen(controller: BrowserController) {
         ) {
             when (category) {
                 null -> {
-                    OutlinedTextField(
-                        value = filter,
-                        onValueChange = { filter = it },
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium,
-                        label = { Text("Search settings") },
-                        placeholder = { Text("Find a setting", fontSize = 13.sp) }
-                    )
+                    AnimatedVisibility(visible = searchActive) {
+                        OutlinedTextField(
+                            value = filter,
+                            onValueChange = { filter = it },
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            placeholder = { Text("Search settings", fontSize = 11.sp) },
+                            leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(17.dp)) },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        filter = ""
+                                        searchActive = false
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Close settings search",
+                                        modifier = Modifier.size(17.dp))
+                                }
+                            }
+                        )
+                    }
                     if ("Appearance".contains(filter, ignoreCase = true) ||
                         "Theme palette toolbar tabs layout customizations motion animation blur reading reader typography text zoom".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
@@ -3761,6 +3797,7 @@ private fun ProfilesSheet(controller: BrowserController) {
     var groupDialogVisible by rememberSaveable { mutableStateOf(false) }
     var groupNameDraft by rememberSaveable { mutableStateOf("") }
     var tabSearchQuery by rememberSaveable { mutableStateOf("") }
+    var tabSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var selectedGroup by rememberSaveable { mutableStateOf("All") }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var showRecentlyClosed by rememberSaveable { mutableStateOf(false) }
@@ -3778,6 +3815,10 @@ private fun ProfilesSheet(controller: BrowserController) {
     }
     val profileBounds = remember { mutableMapOf<String, Rect>() }
     val tabBounds = remember { mutableMapOf<String, Rect>() }
+    BackHandler(enabled = tabSearchExpanded && controller.sheet != MilaSheet.NONE) {
+        tabSearchExpanded = false
+        tabSearchQuery = ""
+    }
 
     Column(
         Modifier
@@ -3794,11 +3835,24 @@ private fun ProfilesSheet(controller: BrowserController) {
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                if (controller.privateMode) "Private" else "Profiles",
+                if (controller.privateMode) "Private" else "Tabs",
                 modifier = Modifier.weight(1f),
-                fontSize = 21.sp,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.SemiBold
             )
+            IconButton(
+                onClick = {
+                    tabSearchExpanded = !tabSearchExpanded
+                    if (!tabSearchExpanded) tabSearchQuery = ""
+                },
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    if (tabSearchExpanded) Icons.Default.Close else Icons.Default.Search,
+                    contentDescription = if (tabSearchExpanded) "Close tab search" else "Search tabs",
+                    modifier = Modifier.size(20.dp)
+                )
+            }
             if (!controller.privateMode) {
                 IconButton(
                     enabled = activeProfile != null && controller.profileIsolationAvailable,
@@ -3877,29 +3931,46 @@ private fun ProfilesSheet(controller: BrowserController) {
             }
         }
 
+        AnimatedVisibility(visible = tabSearchExpanded) {
+            OutlinedTextField(
+                value = tabSearchQuery,
+                onValueChange = { tabSearchQuery = it },
+                modifier = Modifier.fillMaxWidth().height(44.dp).padding(bottom = 4.dp),
+                singleLine = true,
+                placeholder = { Text(if (showRecentlyClosed) "Search closed tabs" else "Search tabs", fontSize = 11.sp) },
+                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(17.dp)) },
+                trailingIcon = {
+                    IconButton(
+                        onClick = {
+                            tabSearchQuery = ""
+                            tabSearchExpanded = false
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Close tab search",
+                            modifier = Modifier.size(17.dp))
+                    }
+                },
+                textStyle = MaterialTheme.typography.bodySmall
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            OutlinedTextField(
-                value = tabSearchQuery,
-                onValueChange = { tabSearchQuery = it },
-                modifier = Modifier.weight(1f).height(48.dp),
-                singleLine = true,
-                placeholder = { Text(if (showRecentlyClosed) "Search closed tabs" else "Search tabs", fontSize = 12.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(17.dp)) },
-                textStyle = MaterialTheme.typography.bodySmall,
-            )
+            Spacer(Modifier.weight(1f))
             IconButton(
                 onClick = {
                     selectionMode = !selectionMode
                     selectedTabIds.clear()
                     showRecentlyClosed = false
                 },
-                enabled = !controller.privateMode && !showRecentlyClosed
+                enabled = !controller.privateMode && !showRecentlyClosed,
+                modifier = Modifier.size(36.dp)
             ) {
-                Icon(Icons.Default.Check, contentDescription = "Select multiple tabs")
+                Icon(Icons.Default.Check, contentDescription = "Select multiple tabs",
+                    modifier = Modifier.size(18.dp))
             }
             TextButton(
                 onClick = {
@@ -3908,7 +3979,8 @@ private fun ProfilesSheet(controller: BrowserController) {
                     selectionMode = false
                     selectedGroup = "All"
                 },
-                enabled = !controller.privateMode
+                enabled = !controller.privateMode,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 3.dp)
             ) {
                 Text(if (showRecentlyClosed) "Open" else "Closed", fontSize = 10.sp)
             }
@@ -4401,6 +4473,8 @@ private fun ScreenHeader(
     title: String,
     subtitle: String,
     actionLabel: String? = null,
+    actionIcon: ImageVector? = null,
+    actionIconDescription: String = "Action",
     onAction: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
@@ -4425,7 +4499,12 @@ private fun ScreenHeader(
             overflow = TextOverflow.Ellipsis
         )
         if (subtitle.isNotBlank()) SettingHelpIcon(title, subtitle)
-        if (actionLabel != null && onAction != null) {
+        if (actionIcon != null && onAction != null) {
+            IconButton(onClick = onAction, modifier = Modifier.size(40.dp)) {
+                Icon(actionIcon, contentDescription = actionIconDescription,
+                    modifier = Modifier.size(if (compact) 18.dp else 20.dp))
+            }
+        } else if (actionLabel != null && onAction != null) {
             TextButton(
                 onClick = onAction,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
