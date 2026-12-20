@@ -8,6 +8,9 @@ import com.tonyodev.fetch2.AbstractFetchListener
 import com.tonyodev.fetch2.Download
 import com.tonyodev.fetch2.Fetch
 import com.tonyodev.fetch2.FetchConfiguration
+import com.tonyodev.fetch2.NetworkType
+import com.tonyodev.fetch2.Priority
+import com.tonyodev.fetch2core.Extras
 import com.tonyodev.fetch2.Request
 import com.tonyodev.fetch2.Status
 import java.io.File
@@ -71,12 +74,16 @@ internal class ProfileDownloadEngine(
         url: String,
         destination: File,
         userAgent: String?,
-        cookies: String?
+        cookies: String?,
+        mimeType: String?,
+        wifiOnly: Boolean
     ) {
         val request = Request(url, destination.absolutePath).apply {
             autoRetryMaxAttempts = 2
+            networkType = if (wifiOnly) NetworkType.WIFI_ONLY else NetworkType.ALL
             if (!userAgent.isNullOrBlank()) addHeader("User-Agent", userAgent)
             if (!cookies.isNullOrBlank()) addHeader("Cookie", cookies)
+            if (!mimeType.isNullOrBlank()) extras = Extras(mapOf("mila.mimeType" to mimeType))
         }
         fetch.enqueue(
             request,
@@ -106,6 +113,18 @@ internal class ProfileDownloadEngine(
     /** Remove the queue entry and its partial/completed file. */
     fun delete(id: Int) {
         fetch.delete(id) { scheduleRefresh() }
+    }
+
+    fun setConcurrentLimit(limit: Int) {
+        fetch.setDownloadConcurrentLimit(limit.coerceIn(1, 8))
+    }
+
+    fun setPriority(id: Int, priority: Priority) {
+        fetch.getDownload(id) { download ->
+            val request = download?.request ?: return@getDownload
+            request.priority = priority
+            fetch.updateRequest(id, request) { scheduleRefresh() }
+        }
     }
 
     fun refresh() {
@@ -184,7 +203,7 @@ internal class ProfileDownloadEngine(
             profileId = ownerProfileId,
             downloadedBytes = downloaded,
             totalBytes = total,
-            mimeType = URLConnection.guessContentTypeFromName(localFile.name),
+            mimeType = extras.map["mila.mimeType"] ?: URLConnection.guessContentTypeFromName(localFile.name),
             source = "fetch",
             filePath = parsedPath,
             speedBytesPerSecond = downloadedBytesPerSecond,
