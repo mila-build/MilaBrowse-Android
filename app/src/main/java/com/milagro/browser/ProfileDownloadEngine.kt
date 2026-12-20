@@ -1,0 +1,170 @@
+package com.milagro.browser
+
+import android.content.Context
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import com.tonyodev.fetch2.AbstractFetchListener
+import com.tonyodev.fetch2.Download
+import com.tonyodev.fetch2.Fetch
+import com.tonyodev.fetch2.FetchConfiguration
+import com.tonyodev.fetch2.Request
+import com.tonyodev.fetch2.Status
+import java.io.File
+import java.net.URLConnection
+
+/**
+ * Persistent, profile-isolated transfer queue.
+ *
+ * Each browser profile receives a different Fetch namespace/database. Private Mode
+ * deliberately does not construct this class; private transfers remain ephemeral.
+ */
+internal class ProfileDownloadEngine(
+    context: Context,
+    val profileId: String,
+    private val concurrentLimit: Int = DEFAULT_DOWNLOAD_CONCURRENCY,
+    private val onDownloadsChanged: (String, List<MilaDownload>) -> Unit,
+    private val onError: (String) -> Unit
+) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val appContext = context.applicationContext
+    private val namespace = "mila-profile-" +
+        profileId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(48)
+    private val fetch: Fetch = Fetch.getInstance(
+        FetchConfiguration.Builder(appContext)
+            .setNamespace(namespace)
+            .setDownloadConcurrentLimit(concurrentLimit.coerceIn(1, 8))
+            .enableLogging(false)
+            .build()
+    )
+    private var detached = false
+    private var refreshPosted = false
+    private val refreshRunnable = Runnable {
+        refreshPosted = false
+        refresh()
+    }
+
+    private val listener = object : AbstractFetchListener() {
+        override fun onAdded(download: Download) = scheduleRefresh()
+        override fun onQueued(download: Download, waitingOnNetwork: Boolean) = scheduleRefresh()
+        override fun onWaitingNetwork(download: Download) = scheduleRefresh()
+        override fun onStarted(download: Download, downloadBlocks: List<com.tonyodev.fetch2core.DownloadBlock>, totalBlocks: Int) =
+            scheduleRefresh()
+        override fun onProgress(download: Download, etaInMilliSeconds: Long, downloadedBytesPerSecond: Long) =
+            scheduleRefresh()
+        override fun onPaused(download: Download) = scheduleRefresh()
+        override fun onResumed(download: Download) = scheduleRefresh()
+        override fun onCancelled(download: Download) = scheduleRefresh()
+        override fun onCompleted(download: Download) = scheduleRefresh()
+        override fun onError(download: Download, error: com.tonyodev.fetch2.Error, throwable: Throwable?) =
+            scheduleRefresh()
+    }
+
+    init {
+        fetch.addListener(listener, true)
+        refresh()
+    }
+
+    fun enqueue(
+        url: String,
+        destination: File,
+        userAgent: String?,
+        cookies: String?
+    ) {
+        val request = Request(url, destination.absolutePath).apply {
+            autoRetryMaxAttempts = 2
+            if (!userAgent.isNullOrBlank()) addHeader("User-Agent", userAgent)
+            if (!cookies.isNullOrBlank()) addHeader("Cookie", cookies)
+        }
+        fetch.enqueue(
+            request,
+            { scheduleRefresh() },
+            { error ->
+                mainHandler.post { if (!detached) onError(error.toString()) }
+            }
+        )
+    }
+
+    fun pause(id: Int) {
+        fetch.pause(id) { scheduleRefresh() }
+    }
+
+    fun resume(id: Int) {
+        fetch.resume(id) { scheduleRefresh() }
+    }
+
+    fun retry(id: Int) {
+        fetch.retry(id) { scheduleRefresh() }
+    }
+
+    fun cancel(id: Int) {
+        fetch.cancel(id) { scheduleRefresh() }
+    }
+
+    /** Remove the queue entry and its partial/completed file. */
+    fun delete(id: Int) {
+        fetch.delete(id) { scheduleRefresh() }
+    }
+
+    fun refresh() {
+        if (detached) return
+        fetch.getDownloads { items ->
+            val mapped = items
+                .sortedByDescending { it.created }
+                .map { it.toMilaDownload(profileId) }
+            mainHandler.post {
+                if (!detached) onDownloadsChanged(profileId, mapped)
+            }
+        }
+    }
+
+    private fun scheduleRefresh() {
+        if (detached) return
+        mainHandler.removeCallbacks(refreshRunnable)
+        refreshPosted = true
+        mainHandler.postDelayed(refreshRunnable, 180L)
+    }
+
+    fun detach() {
+        detached = true
+        mainHandler.removeCallbacks(refreshRunnable)
+        runCatching { fetch.removeListener(listener) }
+    }
+
+    private fun Download.toMilaDownload(ownerProfileId: String): MilaDownload {
+        val parsedPath = runCatching {
+            val parsed = Uri.parse(file)
+            parsed.path?.takeIf { parsed.scheme == "file" } ?: file
+        }.getOrDefault(file)
+        val localFile = File(parsedPath)
+        val statusText = when (status) {
+            Status.ADDED, Status.QUEUED -> "Queued"
+            Status.DOWNLOADING -> "Downloading"
+            Status.PAUSED -> "Paused"
+            Status.COMPLETED -> "Complete"
+            Status.CANCELLED -> "Cancelled"
+            Status.FAILED -> "Failed"
+            Status.REMOVED, Status.DELETED -> "Removed"
+            else -> "Queued"
+        }
+        return MilaDownload(
+            id = id.toLong(),
+            title = localFile.name.ifBlank { Uri.parse(url).lastPathSegment ?: "Download" },
+            url = url,
+            status = statusText,
+            profileId = ownerProfileId,
+            downloadedBytes = downloaded,
+            totalBytes = total,
+            mimeType = URLConnection.guessContentTypeFromName(localFile.name),
+            source = "fetch",
+            filePath = parsedPath,
+            speedBytesPerSecond = downloadedBytesPerSecond,
+            etaMillis = etaInMilliSeconds,
+            errorMessage = error.takeIf { status == Status.FAILED }?.toString()
+        )
+    }
+
+    companion object {
+        const val DEFAULT_DOWNLOAD_CONCURRENCY = 4
+    }
+}
