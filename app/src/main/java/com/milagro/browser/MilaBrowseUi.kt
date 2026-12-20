@@ -436,7 +436,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 message = controller.undoMessage,
                 actionLabel = "Undo",
                 withDismissAction = true,
-                duration = SnackbarDuration.Short
+                duration = SnackbarDuration.Long
             )
             if (result == SnackbarResult.ActionPerformed) {
                 controller.undoLastAction()
@@ -510,6 +510,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     ) {
                         when (controller.screen) {
                             MilaScreen.BROWSER -> Unit
+                            MilaScreen.TABS -> TabsManagerScreen(controller)
                             MilaScreen.SETTINGS -> SettingsScreen(controller)
                             MilaScreen.SCRIPTS -> ScriptsScreen(controller)
                             MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
@@ -719,7 +720,7 @@ private fun BrowserScreen(controller: BrowserController) {
                 animationSpec = tween(durationMillis = 110),
                 label = "pull-to-refresh-progress"
             )
-            if (!isNewTab && (refreshVisualProgress > 0.01f || controller.pageRefreshActive)) {
+            if (!isNewTab && (refreshVisualProgress > 0.01f || controller.pageRefreshActive || controller.pullToRefreshTracking)) {
                 Surface(
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 7.dp),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
@@ -748,7 +749,8 @@ private fun BrowserScreen(controller: BrowserController) {
                                 when {
                                     controller.pageRefreshActive -> "Refreshing"
                                     controller.pullToRefreshReady -> "Release to refresh"
-                                    else -> "Pull to refresh"
+                                    refreshVisualProgress > 0.01f -> "Pull to refresh"
+                                    else -> "Release to cancel"
                                 },
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium,
@@ -900,7 +902,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                         controller.navigateToScreen(MilaScreen.HISTORY)
                     }
                     QuickAction(Icons.Default.Tab, "Tabs") {
-                        controller.openProfiles()
+                        controller.openTabsManager()
                     }
                     QuickAction(Icons.Default.Download, "Downloads") {
                         controller.navigateToScreen(MilaScreen.DOWNLOADS)
@@ -1234,7 +1236,7 @@ private fun AddressToolbar(
 
     val compactToolbar = controller.activeToolbarDensity == "Compact"
     val splitFloating = controller.toolbarPosition == "Split floating"
-    val toolbarHeight = if (compactToolbar) 48.dp else 56.dp
+    val toolbarHeight = if (compactToolbar) 52.dp else 60.dp
     val selectedGradient = milaGradients[controller.activeToolbarGradientIndex]
     val toolbarBorderBrush = Brush.horizontalGradient(
         listOf(
@@ -1252,8 +1254,8 @@ private fun AddressToolbar(
         Surface(
             modifier = Modifier.weight(1f).milaAnimateContentSize(!controller.reducedMotionEnabled)
                 .semantics { contentDescription = "Browser toolbar" },
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
             shadowElevation = if (splitFloating) 4.dp else 1.dp,
             border = androidx.compose.foundation.BorderStroke(0.8.dp, toolbarBorderBrush)
         ) {
@@ -1268,14 +1270,14 @@ private fun AddressToolbar(
                 )
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(toolbarHeight).padding(start = 7.dp, end = 7.dp),
+                    modifier = Modifier.fillMaxWidth().height(toolbarHeight).padding(start = 8.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     if (showNavigationActions && controller.activeToolbarShowHome) {
-                        IconButton(onClick = { exitAddressEditing(); controller.goHome() }, modifier = Modifier.size(38.dp)) {
+                        IconButton(onClick = { exitAddressEditing(); controller.goHome() }, modifier = Modifier.size(44.dp)) {
                             Icon(Icons.Outlined.Home, contentDescription = "Home",
-                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
                         }
                     }
                     if (showNavigationActions && controller.activeToolbarShowBack) {
@@ -1286,39 +1288,34 @@ private fun AddressToolbar(
                     }
 
                     Surface(
-                        modifier = Modifier.weight(1f).height(40.dp)
-                            .clip(RoundedCornerShape(15.dp))
+                        modifier = Modifier.weight(1f).height(44.dp)
+                            .clip(RoundedCornerShape(18.dp))
                             .clickable(enabled = !editingAddress) {
                                 beginAddressEditing()
                                 addressInput.requestFocus()
                             }
                             .semantics { contentDescription = "Address bar" },
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f),
-                        shape = RoundedCornerShape(15.dp)
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+                        shape = RoundedCornerShape(18.dp)
                     ) {
                         Row(Modifier.fillMaxWidth().padding(start = 5.dp, end = 5.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Box {
                                 IconButton(
                                     onClick = { searchEngineMenuExpanded = true },
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier.size(40.dp)
                                         .semantics { contentDescription = "Choose search provider" }
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(0.dp)
                                     ) {
+                                        SearchEngineMark(controller.searchEngine, size = 19.dp)
                                         Icon(
-                                            Icons.Default.Search,
+                                            Icons.Default.KeyboardArrowDown,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Icon(
-                                            Icons.Default.ExpandMore,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(14.dp)
+                                            modifier = Modifier.size(13.dp)
                                         )
                                     }
                                 }
@@ -1449,12 +1446,14 @@ private fun AddressToolbar(
                     }
 
                     if (showNavigationActions && controller.activeToolbarShowTabs) Surface(
-                        modifier = Modifier.width(40.dp).height(36.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { exitAddressEditing(); controller.openProfiles() }
+                        modifier = Modifier.size(width = 44.dp, height = 40.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .clickable { exitAddressEditing(); controller.openTabsManager() }
                             .semantics { contentDescription = "Tabs" },
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
-                        shape = RoundedCornerShape(12.dp)
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.28f),
+                        shape = RoundedCornerShape(11.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.1.dp,
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f))
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(controller.tabsForCurrentProfile().size.toString(),
@@ -1585,7 +1584,7 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
                 Surface(
                     modifier = Modifier.width(42.dp).height(36.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onLeaveAddressEdit(); controller.openProfiles() }
+                        .clickable { onLeaveAddressEdit(); controller.openTabsManager() }
                         .semantics { contentDescription = "Tabs" },
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.76f),
                     shape = RoundedCornerShape(12.dp)
@@ -1605,15 +1604,44 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
 }
 
 @Composable
-private fun SearchEngineMark(engine: String) {
-    // The omnibox remains provider-neutral; provider identity is shown in the
-    // explicit provider picker text, never as a hard-coded Google mark.
-    Icon(
-        Icons.Default.Search,
-        contentDescription = "$engine search provider",
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.size(18.dp)
-    )
+private fun SearchEngineMark(
+    engine: String,
+    size: androidx.compose.ui.unit.Dp = 20.dp
+) {
+    if (engine.equals("Google", ignoreCase = true)) {
+        val blue = Color(0xFF4285F4)
+        val red = Color(0xFFEA4335)
+        val yellow = Color(0xFFFBBC05)
+        val green = Color(0xFF34A853)
+        Canvas(
+            Modifier.size(size).semantics {
+                contentDescription = "Google search engine"
+            }
+        ) {
+            val strokeWidth = this.size.minDimension * 0.18f
+            val diameter = this.size.minDimension - strokeWidth
+            val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
+            val arcSize = Size(diameter, diameter)
+            val style = Stroke(width = strokeWidth, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawArc(yellow, -45f, 90f, false, topLeft, arcSize, style)
+            drawArc(green, 45f, 90f, false, topLeft, arcSize, style)
+            drawArc(blue, 135f, 90f, false, topLeft, arcSize, style)
+            drawArc(red, 225f, 90f, false, topLeft, arcSize, style)
+            drawLine(
+                blue,
+                Offset(this.size.width * 0.53f, this.size.height * 0.5f),
+                Offset(this.size.width * 0.96f, this.size.height * 0.5f),
+                strokeWidth = strokeWidth
+            )
+        }
+    } else {
+        Icon(
+            Icons.Default.Search,
+            contentDescription = "$engine search engine",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(size)
+        )
+    }
 }
 
 @Composable
@@ -1889,7 +1917,7 @@ private fun TabPreviewCard(
                                 "Current",
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                                 color = MaterialTheme.colorScheme.primary,
-                                fontSize = 9.sp,
+                                fontSize = 8.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -3478,7 +3506,12 @@ private fun ReaderModeScreen(controller: BrowserController) {
 @Composable
 private fun DownloadsScreen(controller: BrowserController) {
     val context = LocalContext.current
-    val downloads = controller.downloadsForCurrentProfile()
+    var selectedProfileId by rememberSaveable(controller.privateMode) {
+        mutableStateOf(controller.activeProfileId)
+    }
+    val selectedProfile = controller.profiles.firstOrNull { it.id == selectedProfileId }
+        ?: controller.activeProfile
+    val downloads = controller.downloadsForProfileId(selectedProfile?.id ?: controller.activeProfileId)
     var notificationsEnabled by remember {
         mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
     }
@@ -3512,9 +3545,11 @@ private fun DownloadsScreen(controller: BrowserController) {
         }
     }
     val profileLabel = if (controller.privateMode) "Private session" else {
-        controller.activeProfile?.name ?: "Personal"
+        selectedProfile?.name ?: "Personal"
     }
-    var statusFilter by rememberSaveable(controller.activeProfileId, controller.privateMode) {
+    var showAddDownload by rememberSaveable { mutableStateOf(false) }
+    var manualDownloadUrl by rememberSaveable { mutableStateOf("") }
+    var statusFilter by rememberSaveable(selectedProfileId, controller.privateMode) {
         mutableStateOf("All")
     }
     var newestFirst by rememberSaveable(controller.activeProfileId, controller.privateMode) {
@@ -3524,9 +3559,13 @@ private fun DownloadsScreen(controller: BrowserController) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var showQueueSettings by remember { mutableStateOf(false) }
     var priorityMenuForId by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(controller.screen, controller.activeProfileId) {
+    LaunchedEffect(controller.screen, controller.privateMode) {
+        if (!controller.privateMode) controller.profiles.forEach { controller.refreshDownloadsForProfile(it.id) }
+    }
+    LaunchedEffect(controller.screen, selectedProfileId) {
         while (controller.screen == MilaScreen.DOWNLOADS) {
-            controller.refreshDownloadProgress()
+            if (controller.privateMode) controller.refreshDownloadProgress()
+            else controller.refreshDownloadsForProfile(selectedProfile?.id ?: selectedProfileId)
             delay(750)
         }
     }
@@ -3546,11 +3585,50 @@ private fun DownloadsScreen(controller: BrowserController) {
         ScreenHeader(
             title = "Downloads",
             subtitle = profileLabel,
-            actionIcon = Icons.Default.Tune,
-            actionIconDescription = "Download settings",
-            onAction = { showQueueSettings = true }
+            actionIcon = Icons.Default.Add,
+            actionIconDescription = "Add download",
+            onAction = { showAddDownload = true }
         ) {
             controller.navigateToScreen(MilaScreen.BROWSER)
+        }
+        if (!controller.privateMode) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(top = 1.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                controller.profiles.forEach { profile ->
+                    val selected = profile.id == (selectedProfile?.id ?: selectedProfileId)
+                    val count = controller.downloadsForProfileId(profile.id).size
+                    Surface(
+                        modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable {
+                            selectedProfileId = profile.id
+                            statusFilter = "All"
+                            controller.refreshDownloadsForProfile(profile.id)
+                        },
+                        color = if (selected) Color(profile.accent).copy(alpha = 0.13f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            if (selected) 1.dp else 0.5.dp,
+                            if (selected) Color(profile.accent).copy(alpha = 0.55f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                        )
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(profileGlyph(profile.iconKey), null, tint = Color(profile.accent),
+                                modifier = Modifier.size(17.dp))
+                            Text(profile.name, fontSize = 10.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                            Text(count.toString(), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
         }
         if (!controller.privateMode && !notificationsEnabled) {
             Surface(
@@ -3603,6 +3681,9 @@ private fun DownloadsScreen(controller: BrowserController) {
                     label = { Text(filter, fontSize = 10.sp) },
                     modifier = Modifier.height(34.dp)
                 )
+            }
+            IconButton(onClick = { showQueueSettings = true }, modifier = Modifier.size(38.dp)) {
+                Icon(Icons.Default.Tune, contentDescription = "Download queue settings", modifier = Modifier.size(17.dp))
             }
             Box {
                 IconButton(onClick = { sortMenuExpanded = true }, modifier = Modifier.size(38.dp)) {
@@ -3813,6 +3894,30 @@ private fun DownloadsScreen(controller: BrowserController) {
             }
         }
     }
+    if (showAddDownload) {
+        AlertDialog(
+            onDismissRequest = { showAddDownload = false },
+            title = { Text("New download") },
+            text = {
+                OutlinedTextField(
+                    value = manualDownloadUrl,
+                    onValueChange = { manualDownloadUrl = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("https://example.com/file.zip", fontSize = 11.sp) },
+                    leadingIcon = { Icon(Icons.Default.Link, null, modifier = Modifier.size(17.dp)) }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    controller.addManualDownload(selectedProfile?.id ?: selectedProfileId, manualDownloadUrl)
+                    manualDownloadUrl = ""
+                    showAddDownload = false
+                }, enabled = manualDownloadUrl.isNotBlank()) { Text("Add to queue") }
+            },
+            dismissButton = { TextButton(onClick = { showAddDownload = false }) { Text("Cancel") } }
+        )
+    }
     deletingDownload?.let { item ->
         AlertDialog(
             onDismissRequest = { deletingDownload = null },
@@ -4022,7 +4127,7 @@ private fun BrowserMenuSheet(
                     }
                 }
                 item(key = "tool-tabs-profiles") {
-                    ToolIconAction("Tabs and profiles", Icons.Default.Tab) { controller.openProfiles() }
+                    ToolIconAction("Tabs and profiles", Icons.Default.Tab) { controller.openTabsManager() }
                 }
                 if (!controller.privateMode) {
                     item(key = "tool-site-permissions") {
@@ -4209,14 +4314,8 @@ private fun ProfileMoreToolsContent(
         else -> emptyList()
     }
 
-    Column(
-        Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     expandedGroup.ifBlank { "Profile tools" },
@@ -4226,31 +4325,21 @@ private fun ProfileMoreToolsContent(
                 )
                 Text(
                     "Tools for ${controller.activeProfile?.name ?: "this profile"}",
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             IconButton(
-                onClick = {
-                    categoryHelp = if (categoryHelp == expandedGroup) null else expandedGroup
-                },
+                onClick = { categoryHelp = if (categoryHelp == expandedGroup) null else expandedGroup },
                 enabled = expandedGroup.isNotBlank(),
-                modifier = Modifier.size(34.dp)
+                modifier = Modifier.size(40.dp)
             ) {
-                Icon(
-                    Icons.Default.HelpOutline,
-                    contentDescription = "Guide for ${expandedGroup.ifBlank { "profile tools" }}",
-                    modifier = Modifier.size(18.dp)
-                )
+                Icon(Icons.Default.HelpOutline, "Guide for ${expandedGroup.ifBlank { "profile tools" }}",
+                    modifier = Modifier.size(18.dp))
             }
         }
-
         groups.chunked(2).forEach { rowGroups ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 rowGroups.forEach { group ->
                     val groupIcon = when (group) {
                         "Sites" -> Icons.Default.Web
@@ -4259,78 +4348,79 @@ private fun ProfileMoreToolsContent(
                         "Saved" -> Icons.Default.BookmarkBorder
                         else -> Icons.Default.History
                     }
-                    FilterChip(
-                        selected = expandedGroup == group,
-                        onClick = {
-                            expandedGroup = if (expandedGroup == group) "" else group
-                            categoryHelp = null
-                        },
-                        leadingIcon = { Icon(groupIcon, null, modifier = Modifier.size(15.dp)) },
-                        label = { Text(group, fontSize = 11.sp) },
-                        trailingIcon = {
+                    val selected = expandedGroup == group
+                    Surface(
+                        modifier = Modifier.weight(1f).height(48.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .clickable(role = Role.Button) {
+                                expandedGroup = if (selected) "" else group
+                                categoryHelp = null
+                            }
+                            .semantics {
+                                contentDescription = "${if (selected) "Collapse" else "Expand"} $group"
+                                this.selected = selected
+                            },
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f),
+                        shape = RoundedCornerShape(15.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            if (selected) 1.1.dp else 0.5.dp,
+                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                        )
+                    ) {
+                        Row(
+                            Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Icon(groupIcon, null, tint = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
+                            Text(group, modifier = Modifier.weight(1f), fontSize = 10.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
                             Icon(
-                                if (expandedGroup == group) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = if (expandedGroup == group) "Collapse $group" else "Expand $group",
+                                if (selected) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(17.dp)
                             )
                         }
-                    )
-                }
-            }
-        }
-
-        AnimatedVisibility(visible = categoryHelp == expandedGroup && expandedGroup.isNotBlank()) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Icon(
-                        Icons.Default.HelpOutline,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 1.dp).size(17.dp)
-                    )
-                    Text(
-                        categoryHelpText,
-                        modifier = Modifier.weight(1f),
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    IconButton(
-                        onClick = { categoryHelp = null },
-                        modifier = Modifier.size(24.dp)
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = "Close guide", modifier = Modifier.size(15.dp))
                     }
                 }
+                if (rowGroups.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-
         AnimatedVisibility(
-            visible = actions.isNotEmpty(),
-            enter = if (controller.reducedMotionEnabled) EnterTransition.None else fadeIn(tween(120)) + slideInVertically(tween(120)) { it / 8 },
+            visible = expandedGroup.isNotBlank(),
+            enter = if (controller.reducedMotionEnabled) EnterTransition.None else fadeIn(tween(130)) + slideInVertically(tween(130)) { it / 10 },
             exit = if (controller.reducedMotionEnabled) ExitTransition.None else fadeOut(tween(90)) + slideOutVertically(tween(90)) { it / 12 }
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (categoryHelp == expandedGroup) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(13.dp)
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.HelpOutline, null, modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.primary)
+                            Text(categoryHelpText, modifier = Modifier.weight(1f), fontSize = 10.sp, lineHeight = 14.sp)
+                            IconButton(onClick = { categoryHelp = null }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.Close, "Close guide", modifier = Modifier.size(15.dp))
+                            }
+                        }
+                    }
+                }
                 actions.forEach { action ->
                     ProfileToolActionRow(action.first, action.second, action.third)
                 }
             }
-        }
-        if (actions.isEmpty() && expandedGroup.isBlank()) {
-            Text(
-                "Choose a category to view its tools.",
-                modifier = Modifier.padding(vertical = 8.dp),
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
@@ -4340,21 +4430,24 @@ private fun ProfileMoreToolsContent(
 private fun ProfileToolActionRow(label: String, icon: ImageVector, onClick: () -> Unit) {
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
             .semantics { contentDescription = label },
-        shape = RoundedCornerShape(15.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = RoundedCornerShape(13.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f))
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
-            Text(label, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+            Text(label, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium, fontSize = 11.sp)
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
         }
     }
 }
+
 
 @Composable
 private fun CompactNavigationAction(
@@ -4416,7 +4509,12 @@ private fun ToolIconAction(
 }
 
 @Composable
-private fun ProfilesSheet(controller: BrowserController) {
+private fun TabsManagerScreen(controller: BrowserController) {
+    ProfilesSheet(controller, fullScreen = true)
+}
+
+@Composable
+private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = false) {
     var deleteConfirmation by remember { mutableStateOf<BrowserProfile?>(null) }
     var groupDialogVisible by rememberSaveable { mutableStateOf(false) }
     var groupNameDraft by rememberSaveable { mutableStateOf("") }
@@ -4440,25 +4538,29 @@ private fun ProfilesSheet(controller: BrowserController) {
     }
     val profileBounds = remember { mutableMapOf<String, Rect>() }
     val tabBounds = remember { mutableMapOf<String, Rect>() }
-    BackHandler(enabled = tabSearchExpanded && controller.sheet != MilaSheet.NONE) {
+    BackHandler(enabled = tabSearchExpanded && (fullScreen || controller.sheet != MilaSheet.NONE)) {
         tabSearchExpanded = false
         tabSearchQuery = ""
     }
 
     Column(
-        Modifier
-            .fillMaxWidth()
-            // Keep the profile manager a bottom popup, not a near-full-screen page.
-            // The tab grid owns the remaining height and scrolls vertically as needed.
-            .heightIn(max = 420.dp)
-            .padding(horizontal = 14.dp)
-            .padding(bottom = 16.dp)
+        if (fullScreen) Modifier.fillMaxSize().padding(horizontal = 18.dp).padding(top = 6.dp)
+        else Modifier.fillMaxWidth().heightIn(max = 420.dp)
+            .padding(horizontal = 14.dp).padding(bottom = 16.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(52.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            if (fullScreen) {
+                IconButton(
+                    onClick = { controller.navigateToScreen(MilaScreen.BROWSER) },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to browser", modifier = Modifier.size(19.dp))
+                }
+            }
             Text(
                 if (controller.privateMode) "Private" else "Tabs",
                 modifier = Modifier.weight(1f),
@@ -4684,7 +4786,7 @@ private fun ProfilesSheet(controller: BrowserController) {
             }
         }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Adaptive(minSize = 150.dp),
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
