@@ -505,4 +505,36 @@ class BrowserBacklogModelTest {
         assertTrue(page.contentPath.contains("/offline_reading/work/"))
         assertEquals("https://example.com/guide", page.url)
     }
+
+    @Test
+    fun pullToRefreshRequiresDownwardReleaseAtTopAndCanBeCancelled() {
+        assertNull(pullToRefreshDragProgress(35f, 0f, 68f, isAtTop = false))
+        assertNull(pullToRefreshDragProgress(35f, 60f, 68f, isAtTop = true))
+        assertNull(pullToRefreshDragProgress(-4f, 0f, 68f, isAtTop = true))
+        assertEquals(0.5f, pullToRefreshDragProgress(34f, 0f, 68f, isAtTop = true)!!, 0.001f)
+        assertEquals(1f, pullToRefreshDragProgress(96f, 0f, 68f, isAtTop = true)!!, 0.001f)
+
+        assertFalse(shouldCommitPullToRefresh(1f, enabled = false, isAtTop = true,
+            isAlreadyRefreshing = false, elapsedSinceLastRefreshMs = 2_000L))
+        assertFalse(shouldCommitPullToRefresh(1f, enabled = true, isAtTop = false,
+            isAlreadyRefreshing = false, elapsedSinceLastRefreshMs = 2_000L))
+        assertFalse(shouldCommitPullToRefresh(0.6f, enabled = true, isAtTop = true,
+            isAlreadyRefreshing = false, elapsedSinceLastRefreshMs = 2_000L))
+        assertFalse(shouldCommitPullToRefresh(1f, enabled = true, isAtTop = true,
+            isAlreadyRefreshing = true, elapsedSinceLastRefreshMs = 2_000L))
+        assertFalse(shouldCommitPullToRefresh(1f, enabled = true, isAtTop = true,
+            isAlreadyRefreshing = false, elapsedSinceLastRefreshMs = 1_000L))
+        assertTrue(shouldCommitPullToRefresh(1f, enabled = true, isAtTop = true,
+            isAlreadyRefreshing = false, elapsedSinceLastRefreshMs = 1_100L))
+    }
+
+    @Test
+    fun customPageContextMenuDoesNotStealNativeTextSelection() {
+        assertFalse(shouldUseCustomWebContextMenu(0)) // unknown/text
+        assertFalse(shouldUseCustomWebContextMenu(9)) // editable field
+        assertTrue(shouldUseCustomWebContextMenu(5)) // image
+        assertTrue(shouldUseCustomWebContextMenu(7)) // link
+        assertTrue(shouldUseCustomWebContextMenu(8)) // linked image
+    }
+
 }
