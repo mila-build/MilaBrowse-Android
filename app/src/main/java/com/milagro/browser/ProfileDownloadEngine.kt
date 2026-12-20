@@ -115,7 +115,10 @@ internal class ProfileDownloadEngine(
             networkType = if (wifiOnly) NetworkType.WIFI_ONLY else NetworkType.ALL
             if (!userAgent.isNullOrBlank()) addHeader("User-Agent", userAgent)
             if (!cookies.isNullOrBlank()) addHeader("Cookie", cookies)
-            if (!mimeType.isNullOrBlank()) extras = Extras(mapOf("mila.mimeType" to mimeType))
+            extras = Extras(buildMap {
+                put("mila.displayName", destination.name.substringAfter("__", destination.name))
+                mimeType?.takeIf { it.isNotBlank() }?.let { put("mila.mimeType", it) }
+            })
         }
         fetch.enqueue(
             request,
@@ -234,7 +237,10 @@ internal class ProfileDownloadEngine(
         }
         return MilaDownload(
             id = id.toLong(),
-            title = localFile.name.ifBlank { Uri.parse(url).lastPathSegment ?: "Download" },
+            title = downloadDisplayName(
+                storedFileName = localFile.name,
+                suppliedDisplayName = extras.map["mila.displayName"]
+            ).ifBlank { Uri.parse(url).lastPathSegment ?: "Download" },
             url = url,
             status = statusText,
             profileId = ownerProfileId,
