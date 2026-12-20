@@ -1012,4 +1012,4 @@ internal fun shouldCommitPullToRefresh(
 // Text and form-field long-press remains owned by WebView's native selector.
 // The custom Mila page menu only replaces long-press handling for link/image hits.
 internal fun shouldUseCustomWebContextMenu(hitTestType: Int): Boolean =
-    hitTestType == 5 || hitTestType == 7 || hitTestType == 8
+    hitTestType == 4 || hitTestType == 5 || hitTestType == 7 || hitTestType == 8
