@@ -83,6 +83,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ExpandLess
@@ -4960,7 +4963,7 @@ private fun ScreenHeader(
     val resolvedActionIcon = actionIcon ?: when (actionLabel?.lowercase()) {
         "export", "share" -> Icons.Default.Share
         "clear", "delete" -> Icons.Default.Delete
-        "undo" -> Icons.AutoMirrored.Filled.Undo
+        "undo" -> Icons.Default.Undo
         "edit" -> Icons.Default.Edit
         "add" -> Icons.Default.Add
         else -> null
