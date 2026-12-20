@@ -854,11 +854,11 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                             ) {
                                 Column(
-                                    Modifier.fillMaxSize().padding(11.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    Modifier.fillMaxSize().padding(if (compactHome) 8.dp else 11.dp),
+                                    verticalArrangement = Arrangement.spacedBy(if (compactHome) 4.dp else 6.dp)
                                 ) {
                                     Surface(
-                                        modifier = Modifier.size(28.dp),
+                                        modifier = Modifier.size(if (compactHome) 24.dp else 28.dp),
                                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
                                         shape = RoundedCornerShape(9.dp)
                                     ) {
@@ -867,20 +867,20 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                                                 Icons.Default.Bookmark,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(if (compactHome) 14.dp else 16.dp)
                                             )
                                         }
                                     }
                                     Text(
                                         bookmark.title.ifBlank { Uri.parse(bookmark.url).host.orEmpty() },
-                                        fontSize = 11.sp,
+                                        fontSize = if (compactHome) 10.sp else 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         Uri.parse(bookmark.url).host.orEmpty(),
-                                        fontSize = 10.sp,
+                                        fontSize = if (compactHome) 9.sp else 10.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
