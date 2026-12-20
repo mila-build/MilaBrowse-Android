@@ -150,6 +150,7 @@
 - [ ] MUST — implement resumable partial files with HTTP Range and validators (ETag/Last-Modified); detect servers that do not support resuming and report that limitation instead of corrupting a file.
 - [ ] MUST — support safe retry after interruption, process death, network change, and app restart; persist queue metadata and recover partial state.
 - [ ] MUST — display live progress, downloaded/total size, transfer speed, remaining-time estimate, status, and failure reason.
+- [ ] MUST — preserve the original server filename as the visible queue title while using collision-safe per-profile storage filenames internally.
 - [ ] MUST — support priority, queued/running/paused/failed/completed filters, sorting, search, and concurrency controls.
 - [ ] MUST — support request headers, WebView cookies, user agent, redirects, content disposition, MIME type, safe filename, and profile-specific destination.
 - [ ] MUST — support background execution/notifications with correct Android foreground-service and notification permission behavior for the target API.
