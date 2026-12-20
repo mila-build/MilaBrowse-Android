@@ -164,6 +164,10 @@ class BrowserController(
     var darkMode by mutableStateOf(false)
     var dynamicPalette by mutableStateOf(false)
     var showTabPreviews by mutableStateOf(true)
+    var showHomeQuickLinks by mutableStateOf(true)
+    var showHomeSavedPages by mutableStateOf(true)
+    var showHomeRecentPages by mutableStateOf(true)
+    var newTabDensity by mutableStateOf("Comfortable")
     var confirmCloseTabs by mutableStateOf(true)
     var accentStrength by mutableStateOf("Strong")
     var paletteIndex by mutableStateOf(0)
@@ -4335,6 +4339,11 @@ class BrowserController(
         webSurfaceColor = if (darkMode) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
         dynamicPalette = prefs.getBoolean("dynamicPalette", false)
         showTabPreviews = prefs.getBoolean("showTabPreviews", true)
+        showHomeQuickLinks = prefs.getBoolean("showHomeQuickLinks", true)
+        showHomeSavedPages = prefs.getBoolean("showHomeSavedPages", true)
+        showHomeRecentPages = prefs.getBoolean("showHomeRecentPages", true)
+        newTabDensity = prefs.getString("newTabDensity", "Comfortable")
+            ?.takeIf { it in setOf("Compact", "Comfortable") } ?: "Comfortable"
         confirmCloseTabs = prefs.getBoolean("confirmCloseTabs", true)
         accentStrength = prefs.getString("accentStrength", "Strong") ?: "Strong"
         paletteIndex = prefs.getInt("paletteIndex", 0).coerceIn(0, milaPalettes.lastIndex)
@@ -4589,6 +4598,23 @@ class BrowserController(
 
     fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
     fun setPreviews(value: Boolean) { showTabPreviews = value; persistSetting("showTabPreviews", value) }
+    fun updateHomeQuickLinks(value: Boolean) {
+        showHomeQuickLinks = value
+        persistSetting("showHomeQuickLinks", value)
+    }
+    fun updateHomeSavedPages(value: Boolean) {
+        showHomeSavedPages = value
+        persistSetting("showHomeSavedPages", value)
+    }
+    fun updateHomeRecentPages(value: Boolean) {
+        showHomeRecentPages = value
+        persistSetting("showHomeRecentPages", value)
+    }
+    fun updateNewTabDensity(value: String) {
+        val normalized = value.takeIf { it in setOf("Compact", "Comfortable") } ?: "Comfortable"
+        newTabDensity = normalized
+        persistSetting("newTabDensity", normalized)
+    }
     fun setConfirmClose(value: Boolean) { confirmCloseTabs = value; persistSetting("confirmCloseTabs", value) }
     fun updateAccentStrength(value: String) {
         val normalized = value.takeIf { it in accentStrengthOptions } ?: "Strong"
