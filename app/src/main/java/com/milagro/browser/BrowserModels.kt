@@ -1021,3 +1021,28 @@ internal fun shouldBlockNetworkImages(
     imagesEnabled: Boolean,
     dataSaverEnabled: Boolean
 ): Boolean = imagesEnabled && dataSaverEnabled
+
+
+/** The profile editor presents the full, stable 20-glyph catalog. */
+internal val profileIconKeys = listOf(
+    "person",
+    "work",
+    "school",
+    "shopping",
+    "travel",
+    "media",
+    "code",
+    "secure",
+    "games",
+    "reading",
+    "fitness",
+    "food",
+    "pets",
+    "photos",
+    "business",
+    "science",
+    "world",
+    "favorite",
+    "car",
+    "home"
+)
