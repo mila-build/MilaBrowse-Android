@@ -25,7 +25,7 @@ The v0.52.0 work is on `feature/v052-ui-polish` and is not yet released. It focu
 - Functional, anchored question-mark help for settings and choices. Long explanations stay out of the main layout and open only when requested.
 - The five profile-only More Tools categories remain exactly Sites, Scripts, Privacy, Saved and Activity. Their guides expand in place without blocking the rest of the menu.
 - A quieter toolbar outline and clearer spacing, icon containers and labels.
-- Appearance and visual customization remain centralized under Settings → Appearance.
+- Appearance and visual customization remain centralized under Settings → Appearance, including New Tab visibility controls (Quick links, Saved pages and Recently visited) and Compact / Comfortable start-page density.
 
 ## Browser capabilities
 
