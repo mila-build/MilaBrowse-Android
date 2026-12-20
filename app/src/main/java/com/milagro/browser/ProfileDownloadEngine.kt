@@ -48,7 +48,7 @@ internal class ProfileDownloadEngine(
             .setNamespace(namespace)
             .setDownloadConcurrentLimit(concurrentLimit.coerceIn(1, 8))
             .setHttpDownloader(HttpUrlConnectionDownloader(Downloader.FileDownloaderType.PARALLEL))
-            .setFetchNotificationManager(notificationManager)
+            .setNotificationManager(notificationManager)
             .enableLogging(false)
             .build()
     )
@@ -242,6 +242,7 @@ internal class ProfileDownloadEngine(
         fun obtain(
             context: Context,
             profileId: String,
+            concurrentLimit: Int = DEFAULT_DOWNLOAD_CONCURRENCY,
             onDownloadsChanged: (String, List<MilaDownload>) -> Unit,
             onError: (String) -> Unit
         ): ProfileDownloadEngine {
@@ -254,6 +255,7 @@ internal class ProfileDownloadEngine(
             return ProfileDownloadEngine(
                 context = context,
                 profileId = profileId,
+                concurrentLimit = concurrentLimit,
                 onDownloadsChanged = onDownloadsChanged,
                 onError = onError
             ).also { sharedInstances[key] = it }
