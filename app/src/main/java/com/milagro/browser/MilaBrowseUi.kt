@@ -63,6 +63,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.key
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -189,6 +191,9 @@ private val MilaSurface = Color(0xFFFFFFFF)
 private val MilaText = Color(0xFF202124)
 private val MilaMuted = Color(0xFF687078)
 private val MilaStroke = Color(0xFFE4E9E7)
+
+private val LocalMilaCompactUi = compositionLocalOf { true }
+private val LocalMilaActionLabels = compositionLocalOf { true }
 
 private val profileIconKeys = listOf("person", "folder", "bookmark", "code", "home", "tabs", "secure", "web")
 
@@ -382,6 +387,10 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     }
 
     MaterialTheme(colorScheme = scheme) {
+        CompositionLocalProvider(
+            LocalMilaCompactUi provides (controller.interfaceDensity == "Compact"),
+            LocalMilaActionLabels provides (controller.actionLabelMode == "Small labels")
+        ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
@@ -537,6 +546,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             }
         }
 
+        }
     }
 }
 
@@ -1544,22 +1554,72 @@ private fun SearchField(
 }
 
 @Composable
-private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun MilaIconAction(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    containerColor: Color? = null,
+    iconSize: androidx.compose.ui.unit.Dp? = null,
+    onClick: () -> Unit
+) {
+    val compact = LocalMilaCompactUi.current
+    val showLabel = LocalMilaActionLabels.current
+    val tileSize = if (compact) 32.dp else 38.dp
+    val resolvedIconSize = iconSize ?: if (compact) 18.dp else 21.dp
     Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = modifier
+            .heightIn(min = if (showLabel) if (compact) 52.dp else 62.dp else 48.dp)
+            .clip(RoundedCornerShape(if (compact) 13.dp else 16.dp))
+            .background(
+                containerColor ?: if (selected) {
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f)
+                } else {
+                    Color.Transparent
+                }
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(horizontal = 5.dp, vertical = if (compact) 4.dp else 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape, modifier = Modifier.size(46.dp)) {
+        Surface(
+            modifier = Modifier.size(tileSize),
+            color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+            shape = RoundedCornerShape(if (compact) 11.dp else 13.dp)
+        ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(resolvedIconSize)
+                )
             }
         }
-        Spacer(Modifier.height(5.dp))
-        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground)
+        if (showLabel) {
+            Text(
+                label,
+                fontSize = if (compact) 9.sp else 10.sp,
+                lineHeight = if (compact) 10.sp else 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
+}
+
+@Composable
+private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    MilaIconAction(
+        label = label,
+        icon = icon,
+        modifier = Modifier.width(if (LocalMilaCompactUi.current) 68.dp else 78.dp),
+        onClick = onClick
+    )
 }
 
 @Composable
