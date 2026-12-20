@@ -4560,34 +4560,32 @@ private fun SettingSwitch(
     onChange: (Boolean) -> Unit,
     helpText: String? = subtitle
 ) {
+    val compact = LocalMilaCompactUi.current
     val guidance = helpText?.takeIf { it.isNotBlank() } ?: defaultSettingHelp(title)
     Row(
         modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(if (compact) 14.dp else 16.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .clickable(enabled = enabled) { onChange(!checked) }
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .clickable(enabled = enabled, role = Role.Switch) { onChange(!checked) }
+            .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 6.dp else 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
     ) {
         Surface(
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(if (compact) 32.dp else 36.dp),
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.09f),
-            shape = RoundedCornerShape(11.dp)
+            shape = RoundedCornerShape(if (compact) 10.dp else 11.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    settingIconFor(title),
-                    null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(19.dp)
-                )
+                Icon(settingIconFor(title), null, tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(if (compact) 17.dp else 19.dp))
             }
         }
         Text(
             title,
             modifier = Modifier.weight(1f),
-            fontSize = 13.sp,
+            fontSize = if (compact) 12.sp else 13.sp,
+            lineHeight = if (compact) 14.sp else 16.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -4606,59 +4604,59 @@ private fun SettingChoice(
     helpText: String? = null,
     onSelect: (String) -> Unit
 ) {
+    val compact = LocalMilaCompactUi.current
     var expanded by remember { mutableStateOf(false) }
     val guidance = helpText?.takeIf { it.isNotBlank() } ?: defaultSettingHelp(title)
     Box(Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(if (compact) 14.dp else 16.dp))
                 .background(MaterialTheme.colorScheme.surface)
-                .padding(start = 12.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
+                .padding(
+                    start = if (compact) 10.dp else 12.dp,
+                    end = 4.dp,
+                    top = if (compact) 5.dp else 7.dp,
+                    bottom = if (compact) 5.dp else 7.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 9.dp)
         ) {
             Surface(
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(if (compact) 32.dp else 36.dp),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.09f),
-                shape = RoundedCornerShape(11.dp)
+                shape = RoundedCornerShape(if (compact) 10.dp else 11.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        settingIconFor(title),
-                        null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(19.dp)
-                    )
+                    Icon(settingIconFor(title), null, tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(if (compact) 17.dp else 19.dp))
                 }
             }
             Text(
                 title,
                 modifier = Modifier.weight(1f).clickable { expanded = true },
-                fontSize = 13.sp,
+                fontSize = if (compact) 12.sp else 13.sp,
+                lineHeight = if (compact) 14.sp else 16.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(9.dp)
             ) {
                 Text(
                     current,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    fontSize = 11.sp,
+                    fontSize = if (compact) 9.sp else 10.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1
                 )
             }
             SettingHelpIcon(title, guidance)
-            IconButton(onClick = { expanded = true }, modifier = Modifier.size(34.dp)) {
-                Icon(
-                    Icons.Default.ExpandMore,
-                    contentDescription = "$title options",
-                    tint = MaterialTheme.colorScheme.primary
-                )
+            IconButton(onClick = { expanded = true }, modifier = Modifier.size(if (compact) 30.dp else 34.dp)) {
+                Icon(Icons.Default.ExpandMore, contentDescription = "$title options",
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -4667,7 +4665,7 @@ private fun SettingChoice(
                     modifier = Modifier.semantics(mergeDescendants = true) {
                         contentDescription = "$title option $option"
                     },
-                    text = { Text(option) },
+                    text = { Text(option, fontSize = 12.sp) },
                     leadingIcon = if (option == current) {
                         { Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
                     } else null,
@@ -4689,36 +4687,37 @@ private fun SettingAction(
     icon: ImageVector,
     onClick: () -> Unit
 ) {
+    val compact = LocalMilaCompactUi.current
     Row(
         modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(if (compact) 14.dp else 16.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 8.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
     ) {
         Surface(
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(if (compact) 32.dp else 36.dp),
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.09f),
-            shape = RoundedCornerShape(11.dp)
+            shape = RoundedCornerShape(10.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                Icon(icon, null, tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(if (compact) 17.dp else 19.dp))
             }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             subtitle?.takeIf { it.isNotBlank() }?.let {
-                Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(it, fontSize = if (compact) 9.sp else 10.sp, lineHeight = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
             }
         }
-        Icon(
-            Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = "Open $title",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-        )
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Open $title",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -4730,32 +4729,29 @@ private fun SettingActionHelpRow(
     helpText: String,
     onClick: () -> Unit
 ) {
+    val compact = LocalMilaCompactUi.current
     Row(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(if (compact) 14.dp else 16.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 7.dp else 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
     ) {
         Surface(
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(if (compact) 32.dp else 36.dp),
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.09f),
-            shape = RoundedCornerShape(11.dp)
+            shape = RoundedCornerShape(10.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
             }
         }
-        Text(title, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(title, Modifier.weight(1f), fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.Medium)
         SettingHelpIcon(title, helpText)
-        Icon(
-            Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = "Open $title",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-        )
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Open $title",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -4769,38 +4765,66 @@ private fun PageListRow(
     onDelete: (() -> Unit)?,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
-    Card(onClick = onClick, shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(url, fontSize = 11.sp, color = MilaMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val compact = LocalMilaCompactUi.current
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(if (compact) 14.dp else 16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = if (compact) 10.dp else 13.dp, vertical = if (compact) 8.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 11.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(if (compact) 32.dp else 36.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.09f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(title, fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(url, fontSize = if (compact) 9.sp else 10.sp, color = MilaMuted,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             trailingContent?.invoke()
-            if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Remove") }
+            if (onDelete != null) IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Delete, "Remove", modifier = Modifier.size(17.dp))
+            }
         }
     }
 }
 
+
 @Composable
 private fun EmptyState(title: String, subtitle: String, icon: ImageVector, action: (() -> Unit)? = null) {
+    val compact = LocalMilaCompactUi.current
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 42.dp, horizontal = 20.dp),
+        Modifier.fillMaxWidth().padding(vertical = if (compact) 28.dp else 42.dp, horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape, modifier = Modifier.size(70.dp)) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = RoundedCornerShape(if (compact) 18.dp else 22.dp),
+            modifier = Modifier.size(if (compact) 54.dp else 64.dp)
+        ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(if (compact) 25.dp else 30.dp))
             }
         }
-        Spacer(Modifier.height(14.dp))
-        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-        Spacer(Modifier.height(5.dp))
-        Text(subtitle, color = MilaMuted, fontSize = 13.sp)
+        Spacer(Modifier.height(if (compact) 10.dp else 14.dp))
+        Text(title, fontWeight = FontWeight.SemiBold, fontSize = if (compact) 14.sp else 16.sp)
+        Spacer(Modifier.height(4.dp))
+        Text(subtitle, color = MilaMuted, fontSize = if (compact) 11.sp else 12.sp)
         if (action != null) {
-            Spacer(Modifier.height(14.dp))
-            Button(onClick = action) { Text("Continue") }
+            Spacer(Modifier.height(10.dp))
+            Button(onClick = action, modifier = Modifier.heightIn(min = 38.dp)) {
+                Text("Continue", fontSize = 11.sp)
+            }
         }
     }
 }
