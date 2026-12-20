@@ -43,15 +43,11 @@ internal class ProfileDownloadEngine(
             resolveFetch(namespace)
                 ?: throw IllegalStateException("No active Mila download queue for this profile")
     }
-    private val fetch: Fetch = Fetch.getInstance(
-        FetchConfiguration.Builder(appContext)
-            .setNamespace(namespace)
-            .setDownloadConcurrentLimit(concurrentLimit.coerceIn(1, 8))
-            .setHttpDownloader(HttpUrlConnectionDownloader(Downloader.FileDownloaderType.PARALLEL))
-            .setNotificationManager(notificationManager)
-            .enableLogging(false)
-            .build()
-    )
+    private lateinit var fetch: Fetch
+        private set
+
+    private fun fetchIfReady(): Fetch? =
+        if (::fetch.isInitialized) fetch else null
     private var detached = false
     private var refreshPosted = false
     private val refreshRunnable = Runnable {
@@ -76,8 +72,34 @@ internal class ProfileDownloadEngine(
     }
 
     init {
-        fetch.addListener(listener, true)
-        refresh()
+        // Register this namespace before Fetch can post a notification. The
+        // notification action callback may resolve the manager while Fetch is
+        // initializing, and must find this exact profile's queue instance.
+        synchronized(sharedInstances) {
+            sharedInstances[namespace] = this
+        }
+        try {
+            fetch = Fetch.getInstance(
+                FetchConfiguration.Builder(appContext)
+                    .setNamespace(namespace)
+                    .setDownloadConcurrentLimit(concurrentLimit.coerceIn(1, 8))
+                    .setHttpDownloader(
+                        HttpUrlConnectionDownloader(Downloader.FileDownloaderType.PARALLEL)
+                    )
+                    .setNotificationManager(notificationManager)
+                    .enableLogging(false)
+                    .build()
+            )
+            fetch.addListener(listener, true)
+            refresh()
+        } catch (error: Throwable) {
+            synchronized(sharedInstances) {
+                if (sharedInstances[namespace] === this) {
+                    sharedInstances.remove(namespace)
+                }
+            }
+            throw error
+        }
     }
 
     fun enqueue(
@@ -236,7 +258,7 @@ internal class ProfileDownloadEngine(
 
         @Synchronized
         private fun resolveFetch(namespace: String): Fetch? =
-            sharedInstances[namespace]?.fetch
+            sharedInstances[namespace]?.fetchIfReady()
 
         @Synchronized
         fun obtain(
@@ -258,7 +280,7 @@ internal class ProfileDownloadEngine(
                 concurrentLimit = concurrentLimit,
                 onDownloadsChanged = onDownloadsChanged,
                 onError = onError
-            ).also { sharedInstances[key] = it }
+            )
         }
     }
 }
