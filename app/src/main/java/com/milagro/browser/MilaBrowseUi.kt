@@ -3367,9 +3367,9 @@ private fun DownloadsScreen(controller: BrowserController) {
         ScreenHeader(
             title = "Downloads",
             subtitle = profileLabel,
-            actionIcon = Icons.Default.Sort,
-            actionIconDescription = if (newestFirst) "Sort by name" else "Sort newest first",
-            onAction = { newestFirst = !newestFirst }
+            actionIcon = Icons.Default.Tune,
+            actionIconDescription = "Download settings",
+            onAction = { showQueueSettings = true }
         ) {
             controller.navigateToScreen(MilaScreen.BROWSER)
         }
@@ -3386,6 +3386,24 @@ private fun DownloadsScreen(controller: BrowserController) {
                     label = { Text(filter, fontSize = 10.sp) },
                     modifier = Modifier.height(34.dp)
                 )
+            }
+            Box {
+                IconButton(onClick = { sortMenuExpanded = true }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Default.Sort, contentDescription = "Sort downloads", modifier = Modifier.size(17.dp))
+                }
+                DropdownMenu(
+                    expanded = sortMenuExpanded,
+                    onDismissRequest = { sortMenuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Newest first") },
+                        onClick = { newestFirst = true; sortMenuExpanded = false }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Name A–Z") },
+                        onClick = { newestFirst = false; sortMenuExpanded = false }
+                    )
+                }
             }
         }
         if (filtered.isEmpty()) {
@@ -3533,12 +3551,28 @@ private fun DownloadsScreen(controller: BrowserController) {
                                         Icon(Icons.Default.PlayArrow, "Resume transfer", modifier = Modifier.size(18.dp))
                                     }
                                 }
-                                if (controller.canCancelDownload(item)) {
-                                    IconButton(
-                                        onClick = { controller.cancelDownload(item) },
-                                        modifier = Modifier.size(42.dp)
-                                    ) {
-                                        Icon(Icons.Default.Close, "Cancel transfer", modifier = Modifier.size(18.dp))
+                                if (item.source == "fetch" && !controller.privateMode) {
+                                    Box {
+                                        IconButton(
+                                            onClick = { priorityMenuForId = item.id },
+                                            modifier = Modifier.size(42.dp)
+                                        ) {
+                                            Icon(Icons.Default.MoreVert, "Download priority", modifier = Modifier.size(18.dp))
+                                        }
+                                        DropdownMenu(
+                                            expanded = priorityMenuForId == item.id,
+                                            onDismissRequest = { priorityMenuForId = null }
+                                        ) {
+                                            listOf("High", "Normal", "Low").forEach { priority ->
+                                                DropdownMenuItem(
+                                                    text = { Text("$priority priority") },
+                                                    onClick = {
+                                                        controller.updateDownloadPriority(item, priority)
+                                                        priorityMenuForId = null
+                                                    }
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                                 if (item.status == "Failed" || item.status == "Cancelled") {
@@ -3575,6 +3609,50 @@ private fun DownloadsScreen(controller: BrowserController) {
             },
             dismissButton = {
                 TextButton(onClick = { deletingDownload = null }) { Text("Cancel") }
+            }
+        )
+    }
+    if (showQueueSettings) {
+        AlertDialog(
+            onDismissRequest = { showQueueSettings = false },
+            title = { Text("Download manager") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Concurrent transfers", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(1, 2, 4, 8).forEach { limit ->
+                            FilterChip(
+                                selected = controller.downloadConcurrency == limit,
+                                onClick = { controller.updateDownloadConcurrency(limit) },
+                                label = { Text(limit.toString(), fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("Wi-Fi only", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                "Apply to new downloads in this profile.",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = controller.wifiOnlyDownloads,
+                            onCheckedChange = controller::updateWifiOnlyDownloads
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showQueueSettings = false }) { Text("Done") }
             }
         )
     }
