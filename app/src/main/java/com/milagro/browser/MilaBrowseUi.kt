@@ -4404,24 +4404,32 @@ private fun ScreenHeader(
     onAction: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
+    val compact = LocalMilaCompactUi.current
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+        modifier = Modifier.fillMaxWidth()
+            .height(if (compact) 48.dp else 56.dp)
+            .padding(bottom = if (compact) 4.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+        IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
+                modifier = Modifier.size(if (compact) 19.dp else 21.dp))
         }
         Text(
             title,
             modifier = Modifier.weight(1f),
             fontWeight = FontWeight.SemiBold,
-            fontSize = 22.sp,
+            fontSize = if (compact) 18.sp else 20.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         if (subtitle.isNotBlank()) SettingHelpIcon(title, subtitle)
         if (actionLabel != null && onAction != null) {
-            TextButton(onClick = onAction) { Text(actionLabel) }
+            TextButton(
+                onClick = onAction,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+            ) { Text(actionLabel, fontSize = if (compact) 10.sp else 11.sp, maxLines = 1) }
         }
     }
 }
@@ -4454,62 +4462,59 @@ private fun settingIconFor(title: String): ImageVector {
 
 @Composable
 private fun SectionTitle(title: String) {
+    val compact = LocalMilaCompactUi.current
     Text(
         title,
-        modifier = Modifier.padding(top = 15.dp, bottom = 5.dp, start = 4.dp),
-        fontSize = 13.sp,
+        modifier = Modifier.padding(
+            top = if (compact) 10.dp else 15.dp,
+            bottom = if (compact) 3.dp else 5.dp,
+            start = 3.dp
+        ),
+        fontSize = if (compact) 11.sp else 12.sp,
+        letterSpacing = 0.45.sp,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
     )
 }
+
 
 @Composable
 private fun SettingHelpIcon(title: String, message: String?) {
     val help = message?.trim()?.takeIf { it.isNotEmpty() } ?: return
+    val compact = LocalMilaCompactUi.current
     var expanded by rememberSaveable(title) { mutableStateOf(false) }
     Box {
-        IconButton(
-            onClick = { expanded = !expanded },
-            modifier = Modifier.size(34.dp)
-        ) {
-            Icon(
-                Icons.Default.HelpOutline,
-                contentDescription = "$title help",
+        IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(if (compact) 30.dp else 34.dp)) {
+            Icon(Icons.Default.HelpOutline, contentDescription = "$title help",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(19.dp)
-            )
+                modifier = Modifier.size(if (compact) 16.dp else 18.dp))
         }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
-        ) {
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             Column(
-                Modifier.width(264.dp).padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                Modifier.width(if (compact) 244.dp else 264.dp).padding(horizontal = 13.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    title,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    help,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface)
+                Text(help, fontSize = 11.sp, lineHeight = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(
                     onClick = { expanded = false },
-                    modifier = Modifier.align(Alignment.End)
-                ) { Text("Done") }
+                    modifier = Modifier.align(Alignment.End),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 3.dp)
+                ) { Text("Done", fontSize = 10.sp) }
             }
         }
     }
 }
 
+
 private fun defaultSettingHelp(title: String): String? = when (title) {
     "Dark appearance" -> "Use dark colors for Mila Browse controls and surfaces. Website pages keep their own appearance."
+    "Interface density" -> "Apply Compact or Comfortable spacing across browser screens, sheets, settings and action tiles."
+    "Action labels" -> "Use a small caption under each icon, or hide visual captions while keeping full spoken accessibility names."
     "Dynamic palette" -> "Blend the selected Mila accent into browser surfaces. This changes the app UI, not website colors."
     "Quick links" -> "Show or hide the New Tab shortcuts to Bookmarks, History, Tabs and Downloads. Private Mode keeps its Close private action available."
     "Saved pages" -> "Show or hide profile bookmarks on New Tab. The list only uses the current profile's saved pages."
