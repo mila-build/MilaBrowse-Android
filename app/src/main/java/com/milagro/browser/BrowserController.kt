@@ -1303,11 +1303,12 @@ class BrowserController(
             if (historyIndex >= 0) tabVisitHistory.removeAt(historyIndex)
             return tabs.firstOrNull { it.id == opener }
         }
-        while (tabVisitHistory.isNotEmpty()) {
-            val candidateId = tabVisitHistory.removeAt(tabVisitHistory.lastIndex)
-            if (candidateId in eligibleIds) return tabs.firstOrNull { it.id == candidateId }
-        }
-        return null
+        val (candidateId, remainingHistory) =
+            popMostRecentEligibleTabVisit(tabVisitHistory, eligibleIds)
+        if (candidateId == null) return null
+        tabVisitHistory.clear()
+        tabVisitHistory.addAll(remainingHistory)
+        return tabs.firstOrNull { it.id == candidateId }
     }
 
     private fun createTabInternal(profileId: String, url: String, isPrivate: Boolean, webName: String, desktopSite: Boolean = false) {
