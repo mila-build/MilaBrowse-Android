@@ -596,4 +596,23 @@ class BrowserBacklogModelTest {
         assertEquals(history, remaining)
     }
 
+    @Test
+    fun downloadDisplayNameKeepsOriginalFileName() {
+        assertEquals(
+            "mila-download-test.txt",
+            downloadDisplayName(
+                "12ab34cd-56ef-78ab-90cd-ef1234567890__mila-download-test.txt",
+                "mila-download-test.txt"
+            )
+        )
+        assertEquals(
+            "report-final-v2.zip",
+            downloadDisplayName("random-unique__report-final-v2.zip")
+        )
+        assertEquals(
+            "fallback-name.bin",
+            downloadDisplayName("fallback-name.bin", "")
+        )
+    }
+
 }
