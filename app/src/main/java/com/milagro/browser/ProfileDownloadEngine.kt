@@ -5,12 +5,15 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import com.tonyodev.fetch2.AbstractFetchListener
+import com.tonyodev.fetch2.DefaultFetchNotificationManager
+import com.tonyodev.fetch2.HttpUrlConnectionDownloader
 import com.tonyodev.fetch2.Download
 import com.tonyodev.fetch2.Fetch
 import com.tonyodev.fetch2.FetchConfiguration
 import com.tonyodev.fetch2.NetworkType
 import com.tonyodev.fetch2.Priority
 import com.tonyodev.fetch2core.Extras
+import com.tonyodev.fetch2core.Downloader
 import com.tonyodev.fetch2.Request
 import com.tonyodev.fetch2.Status
 import java.io.File
@@ -35,10 +38,17 @@ internal class ProfileDownloadEngine(
     private val appContext = context.applicationContext
     private val namespace = "mila-profile-" +
         profileId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(48)
+    private val notificationManager = object : DefaultFetchNotificationManager(appContext) {
+        override fun getFetchInstanceForNamespace(namespace: String): Fetch =
+            resolveFetch(namespace)
+                ?: throw IllegalStateException("No active Mila download queue for this profile")
+    }
     private val fetch: Fetch = Fetch.getInstance(
         FetchConfiguration.Builder(appContext)
             .setNamespace(namespace)
             .setDownloadConcurrentLimit(concurrentLimit.coerceIn(1, 8))
+            .setHttpDownloader(HttpUrlConnectionDownloader(Downloader.FileDownloaderType.PARALLEL))
+            .setFetchNotificationManager(notificationManager)
             .enableLogging(false)
             .build()
     )
@@ -95,24 +105,29 @@ internal class ProfileDownloadEngine(
     }
 
     fun pause(id: Int) {
-        fetch.pause(id) { scheduleRefresh() }
+        fetch.pause(id)
+        scheduleRefresh()
     }
 
     fun resume(id: Int) {
-        fetch.resume(id) { scheduleRefresh() }
+        fetch.resume(id)
+        scheduleRefresh()
     }
 
     fun retry(id: Int) {
-        fetch.retry(id) { scheduleRefresh() }
+        fetch.retry(id)
+        scheduleRefresh()
     }
 
     fun cancel(id: Int) {
-        fetch.cancel(id) { scheduleRefresh() }
+        fetch.cancel(id)
+        scheduleRefresh()
     }
 
     /** Remove the queue entry and its partial/completed file. */
     fun delete(id: Int) {
-        fetch.delete(id) { scheduleRefresh() }
+        fetch.delete(id)
+        scheduleRefresh()
     }
 
     fun setConcurrentLimit(limit: Int) {
@@ -123,7 +138,7 @@ internal class ProfileDownloadEngine(
         fetch.getDownload(id) { download ->
             val request = download?.request ?: return@getDownload
             request.priority = priority
-            fetch.updateRequest(id, request) { scheduleRefresh() }
+            fetch.updateRequest(id, request, func = { _ -> scheduleRefresh() })
         }
     }
 
@@ -218,6 +233,10 @@ internal class ProfileDownloadEngine(
 
         private fun namespaceFor(profileId: String): String =
             "mila-profile-" + profileId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(48)
+
+        @Synchronized
+        private fun resolveFetch(namespace: String): Fetch? =
+            sharedInstances[namespace]?.fetch
 
         @Synchronized
         fun obtain(
