@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Retry only transient Kotlin Compose plugin marker resolution failures.
-# All compile, lint, test and unrelated dependency failures remain immediately fatal.
-set -uo pipefail
+# Retry transient Gradle plugin-marker resolution failures (Android/Kotlin plugins).
+# Compilation, lint, test and unrelated dependency failures remain immediately fatal.
+set -euo pipefail
 
 if (( $# < 2 )); then
   echo "Usage: $0 <aggregate-log-path> <gradle-task> [<gradle-task> ...]" >&2
@@ -30,16 +30,18 @@ for attempt in $(seq 1 "$max_attempts"); do
   fi
 
   retryable_plugin_marker_failure=false
+  retryable_plugin_name=""
+  # Gradle can report temporary Google Maven / Plugin Portal failures as an
+  # unresolved plugin marker ("Plugin [id: ...] was not found"). Match the
+  # failure by its structure, not by a hard-coded AGP/Kotlin version: plugin
+  # versions are pinned in build.gradle.kts, and a transient repository failure
+  # should receive the same bounded retry for any declared build plugin.
   if grep -Fq "Plugin [id:" "$attempt_log" && grep -Fq "was not found" "$attempt_log"; then
-    if grep -Fq "org.jetbrains.kotlin.plugin.compose" "$attempt_log" &&
-       grep -Fq "2.5.0" "$attempt_log"; then
-      retryable_plugin_marker_failure=true
-      retryable_plugin_name="Kotlin Compose 2.5.0"
-    elif grep -Fq "com.android.application" "$attempt_log" &&
-         grep -Fq "9.5.0" "$attempt_log"; then
-      retryable_plugin_marker_failure=true
-      retryable_plugin_name="Android Gradle Plugin 9.5.0"
-    fi
+    retryable_plugin_marker_failure=true
+    plugin_line="$(grep -F "Plugin [id:" "$attempt_log" | head -n 1 || true)"
+    retryable_plugin_name="${plugin_line#*Plugin [id: }"
+    retryable_plugin_name="${retryable_plugin_name%%,*}"
+    [[ -n "$retryable_plugin_name" ]] || retryable_plugin_name="Gradle plugin marker"
   fi
 
   if (( attempt < max_attempts )) && [[ "$retryable_plugin_marker_failure" == true ]]; then
