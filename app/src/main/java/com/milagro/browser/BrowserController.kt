@@ -2732,8 +2732,9 @@ class BrowserController(
             val hitType = hit?.type ?: WebView.HitTestResult.UNKNOWN_TYPE
             // An OnLongClickListener that always returns true suppresses WebView's
             // built-in word selection, text handles, and editable-field selection.
-            // Only intercept link/image hits; normal page text and form controls must
-            // fall through to the platform WebView long-press implementation.
+            // Only intercept documented link/image hits. Unknown hits (including
+            // video elements, which have no public HitTestResult type), email/phone
+            // links, normal page text and form controls stay with native WebView.
             if (!shouldUseCustomWebContextMenu(hitType)) {
                 return@setOnLongClickListener false
             }
