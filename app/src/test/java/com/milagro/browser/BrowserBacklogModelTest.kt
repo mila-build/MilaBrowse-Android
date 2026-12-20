@@ -548,4 +548,26 @@ class BrowserBacklogModelTest {
         assertTrue(shouldBlockNetworkImages(imagesEnabled = true, dataSaverEnabled = true))
     }
 
+    @Test
+    fun tabGridUsesLargerThumbnailSlots() {
+        assertEquals(188, tabGridCardHeightDp("Compact"))
+        assertEquals(214, tabGridCardHeightDp("Comfortable"))
+        assertEquals(240, tabGridCardHeightDp("Spacious"))
+        assertEquals(144, tabGridPreviewHeightDp("Compact"))
+        assertEquals(170, tabGridPreviewHeightDp("Comfortable"))
+        assertEquals(196, tabGridPreviewHeightDp("Spacious"))
+    }
+
+    @Test
+    fun profileIconCatalogContainsTwentyDistinctChoices() {
+        assertEquals(20, profileIconKeys.size)
+        assertEquals(20, profileIconKeys.distinct().size)
+        assertEquals(
+            setOf("person", "work", "school", "shopping", "travel", "media", "code", "secure",
+                "games", "reading", "fitness", "food", "pets", "photos", "business", "science",
+                "world", "favorite", "car", "home"),
+            profileIconKeys.toSet()
+        )
+    }
+
 }
