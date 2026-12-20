@@ -133,6 +133,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -332,6 +336,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         )
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val snackbarHostState = remember { SnackbarHostState() }
     val sheetScope = rememberCoroutineScope()
     var suppressToolsSheetReturn by remember { mutableStateOf(false) }
     val navigateFromToolsSheet: (MilaScreen) -> Unit = { destination ->
@@ -400,6 +405,22 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         if (message.isNotBlank()) {
             android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
             controller.consumeToast()
+        }
+    }
+
+    LaunchedEffect(controller.undoVersion) {
+        if (controller.pendingUndoCount > 0 && controller.undoMessage.isNotBlank()) {
+            val result = snackbarHostState.showSnackbar(
+                message = controller.undoMessage,
+                actionLabel = "Undo",
+                withDismissAction = true,
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                controller.undoLastAction()
+            } else {
+                controller.commitPendingUndoActions()
+            }
         }
     }
 
@@ -570,6 +591,16 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             }
         }
 
+        Box(
+            modifier = Modifier.fillMaxSize().zIndex(50f),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
+                    .navigationBarsPadding()
+            )
+        }
         }
     }
 }
@@ -3311,6 +3342,7 @@ private fun DownloadsScreen(controller: BrowserController) {
         mutableStateOf("All")
     }
     var newestFirst by rememberSaveable(controller.activeProfileId, controller.privateMode) {
+    var deletingDownload by remember { mutableStateOf<MilaDownload?>(null) }
         mutableStateOf(true)
     }
     LaunchedEffect(controller.screen, controller.activeProfileId) {
@@ -3518,7 +3550,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                                     }
                                 }
                                 IconButton(
-                                    onClick = { controller.removeDownload(item) },
+                                    onClick = { deletingDownload = item },
                                     modifier = Modifier.size(42.dp)
                                 ) {
                                     Icon(Icons.Default.Delete, "Delete download", modifier = Modifier.size(18.dp))
@@ -3529,6 +3561,22 @@ private fun DownloadsScreen(controller: BrowserController) {
                 }
             }
         }
+    }
+    deletingDownload?.let { item ->
+        AlertDialog(
+            onDismissRequest = { deletingDownload = null },
+            title = { Text("Delete download?") },
+            text = { Text("This removes the download and its partial or completed file from this profile.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    deletingDownload = null
+                    controller.removeDownload(item)
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingDownload = null }) { Text("Cancel") }
+            }
+        )
     }
 }
 
