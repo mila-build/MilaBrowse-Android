@@ -2019,7 +2019,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                     ) { controller.profileDraftIconKey = key }
                                     .semantics {
                                         contentDescription = "$key profile icon"
-                                        selected = selected
+                                        this.selected = selected
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -3359,7 +3359,6 @@ private fun ReaderModeScreen(controller: BrowserController) {
     }
 }
 
-@Composable
 @Composable
 private fun DownloadsScreen(controller: BrowserController) {
     val downloads = controller.downloadsForCurrentProfile()
