@@ -81,6 +81,7 @@ private const val MAX_WEBVIEW_STATE_PER_TAB_BYTES = 32 * 1024
 private const val MAX_SAVED_WEBVIEW_STATE_BYTES = 384 * 1024
 private const val MAX_SAVED_WEBVIEW_TABS = 12
 private const val MAX_PRIVATE_DOWNLOAD_CONCURRENCY = 3
+private const val DOWNLOAD_NOTIFICATION_REQUEST = 7203
 private val TRACKER_HOST_SUFFIXES = setOf(
     "google-analytics.com",
     "googletagmanager.com",
@@ -457,6 +458,9 @@ class BrowserController(
 
     fun onActivityResumed() {
         activityResumed = true
+        // WebView.onResume() alone doesn't resume the global JavaScript timer
+        // suspension. Timers are paused only when the Activity backgrounds.
+        WebView.resumeTimers()
         val tabId = activeTabId
         val view = webViews[tabId] ?: return
         view.post {
@@ -492,6 +496,9 @@ class BrowserController(
         // Pause the currently visible WebView when Android actually backgrounds
         // the Activity. Hidden tabs retain their independent loading/document state.
         runCatching { currentWebView?.onPause() }
+        // This is process-wide for WebViews in this browser process. Private Mode
+        // runs in its own process and is paused independently by its Activity.
+        WebView.pauseTimers()
         cancelPendingPreviewCaptures()
         logPreviewLifecycle("ACTIVITY_PAUSED")
     }
@@ -3816,6 +3823,20 @@ class BrowserController(
         profileDownloadEngines.remove(profileId)?.clearAndClose()
     }
 
+    private fun requestDownloadNotificationPermissionIfNeeded() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return
+        val permission = android.Manifest.permission.POST_NOTIFICATIONS
+        if (activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return
+
+        val alreadyPrompted = prefs.getBoolean("downloadNotificationPrompted", false)
+        if (alreadyPrompted) {
+            toastText = "Download notifications are disabled. Enable them in Android app settings."
+            return
+        }
+        prefs.edit().putBoolean("downloadNotificationPrompted", true).apply()
+        activity.requestPermissions(arrayOf(permission), DOWNLOAD_NOTIFICATION_REQUEST)
+    }
+
     private fun startDownload(
         tabId: String,
         url: String,
@@ -3828,6 +3849,7 @@ class BrowserController(
             return
         }
         val sourceTab = tabs.firstOrNull { it.id == tabId } ?: return
+        requestDownloadNotificationPermissionIfNeeded()
         val cookies = cookieManagerForTab(tabId)?.getCookie(url)
         enqueueProfileDownload(sourceTab.profileId, url, userAgent, disposition, mimeType, cookies)
     }
