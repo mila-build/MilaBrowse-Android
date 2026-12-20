@@ -3826,6 +3826,7 @@ class BrowserController(
     }
 
     private fun closeProfileDownloadEngine(profileId: String) {
+        DownloadExecutionCoordinator.stopProfile(activity, profileId)
         profileDownloadEngines.remove(profileId)?.clearAndClose()
     }
 
@@ -3885,6 +3886,7 @@ class BrowserController(
             val engine = profileDownloadEngine(profileId)
                 ?: throw IllegalStateException("The profile download engine is unavailable")
             engine.enqueue(url, destination, userAgent, cookies, mimeType, wifiOnlyDownloads)
+            DownloadExecutionCoordinator.ensureActive(activity, profileId, wifiOnlyDownloads)
             screen = MilaScreen.DOWNLOADS
         } catch (_: Throwable) {
             toastText = "Download couldn't start"
@@ -4240,6 +4242,7 @@ class BrowserController(
     fun resumeDownload(item: MilaDownload) {
         if (!privateMode && item.source == "fetch" && canResumeDownload(item)) {
             profileDownloadEngine(item.profileId)?.resume(item.id.toInt())
+            DownloadExecutionCoordinator.ensureActive(activity, item.profileId, wifiOnlyDownloads)
             return
         }
         if (!privateMode || !canResumeDownload(item)) return
@@ -4284,6 +4287,7 @@ class BrowserController(
         }
         if (item.source == "fetch") {
             profileDownloadEngine(item.profileId)?.retry(item.id.toInt())
+            DownloadExecutionCoordinator.ensureActive(activity, item.profileId, wifiOnlyDownloads)
             return
         }
         val sourceTab = tabs.firstOrNull { it.profileId == item.profileId }
