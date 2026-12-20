@@ -2200,7 +2200,7 @@ private fun SettingsScreen(controller: BrowserController) {
         "Privacy & security" -> "Safe Browsing, cookie controls, site permissions and profile-scoped data clearing. Android's selected Autofill/passkey provider handles credentials; Mila does not keep a password vault. Passkeys require the website's Digital Asset Links association for this app package and signing certificate; otherwise use the site's normal sign-in fallback."
         "Site permissions" -> "Review decisions for this profile and revoke individual site access. Location revocation follows WebView profile support; camera and microphone app permissions may also need Android system Settings."
         "Website behavior" -> "These controls affect website scripts, pop-ups and ordinary images. Disabling JavaScript, pop-ups or images can break sites; image blocking affects all network images rather than only large media."
-        "Performance" -> "Page cache and known-tracker blocking can reduce repeat requests. WebView does not expose reliable public switches for WebGL, animated-image-only blocking or a global FPS cap; Mila does not use a compression proxy."
+        "Performance" -> "Data Saver skips automatic network image requests while leaving page text, CSS and scripts available. WebView does not expose Chrome Lite-style page compression; cache and tracker controls are separate."
         "About" -> "Mila Browse version and application information."
         else -> ""
     }
@@ -2279,10 +2279,10 @@ private fun SettingsScreen(controller: BrowserController) {
                         ) { category = "Website behavior" }
                     }
                     if ("Performance".contains(filter, ignoreCase = true) ||
-                        "Network savings page cache tracker blocking".contains(filter, ignoreCase = true)) {
+                        "Data Saver network image savings page cache tracker blocking".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
                             "Performance",
-                            "Page cache and known-tracker blocking",
+                            "Data Saver, page cache and known-tracker blocking",
                             Icons.Default.Tune
                         ) { category = "Performance" }
                     }
@@ -2335,6 +2335,14 @@ private fun SettingsScreen(controller: BrowserController) {
                     SettingSwitch("Load images", null, controller.imagesEnabled, onChange = controller::updateImagesEnabled, helpText = "Allow ordinary page images to load. Turning this off blocks all network images, so it is not used as a Data Saver mode.")
                 }
                 "Performance" -> {
+                    SectionTitle("Data saving")
+                    SettingSwitch(
+                        "Data Saver",
+                        null,
+                        controller.dataSaverEnabled,
+                        onChange = controller::updateDataSaverEnabled,
+                        helpText = "Skip automatic network image requests to reduce page data. Text, CSS, JavaScript and media continue normally. This is not a compression proxy and does not rewrite website content."
+                    )
                     SectionTitle("Page performance")
                     SettingSwitch(
                         "Page cache",
