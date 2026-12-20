@@ -2,6 +2,10 @@ package com.milagro.browser
 
 import android.graphics.BitmapFactory
 import android.content.Intent
+import androidx.core.app.NotificationManagerCompat
+import android.provider.Settings as AndroidSettings
+import android.os.Build
+import android.Manifest
 import android.speech.RecognizerIntent
 import android.widget.Toast
 import android.net.Uri
@@ -3500,8 +3504,8 @@ private fun DownloadsScreen(controller: BrowserController) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             notificationSettingsLauncher.launch(
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
             )
         }
     }
