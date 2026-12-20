@@ -131,6 +131,20 @@ internal class ProfileDownloadEngine(
         runCatching { fetch.removeListener(listener) }
     }
 
+    /** Delete all downloads owned by a profile and release this namespace. */
+    fun clearAndClose() {
+        if (detached) return
+        detached = true
+        mainHandler.removeCallbacks(refreshRunnable)
+        runCatching { fetch.removeListener(listener) }
+        runCatching {
+            fetch.deleteAll(
+                { fetch.close() },
+                { fetch.close() }
+            )
+        }.onFailure { runCatching { fetch.close() } }
+    }
+
     private fun Download.toMilaDownload(ownerProfileId: String): MilaDownload {
         val parsedPath = runCatching {
             val parsed = Uri.parse(file)
