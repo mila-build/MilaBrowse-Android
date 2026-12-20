@@ -1015,3 +1015,9 @@ internal fun shouldCommitPullToRefresh(
 // native long-press behavior instead of being guessed as custom page-menu targets.
 internal fun shouldUseCustomWebContextMenu(hitTestType: Int): Boolean =
     hitTestType == 5 || hitTestType == 7 || hitTestType == 8
+
+/** WebView's blockNetworkImage only applies while automatic image loading is enabled. */
+internal fun shouldBlockNetworkImages(
+    imagesEnabled: Boolean,
+    dataSaverEnabled: Boolean
+): Boolean = imagesEnabled && dataSaverEnabled
