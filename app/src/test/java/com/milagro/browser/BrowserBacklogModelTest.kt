@@ -540,4 +540,12 @@ class BrowserBacklogModelTest {
         assertTrue(shouldUseCustomWebContextMenu(8)) // linked image
     }
 
+    @Test
+    fun dataSaverOnlyBlocksNetworkImagesWhenImageLoadingIsEnabled() {
+        assertFalse(shouldBlockNetworkImages(imagesEnabled = false, dataSaverEnabled = false))
+        assertFalse(shouldBlockNetworkImages(imagesEnabled = false, dataSaverEnabled = true))
+        assertFalse(shouldBlockNetworkImages(imagesEnabled = true, dataSaverEnabled = false))
+        assertTrue(shouldBlockNetworkImages(imagesEnabled = true, dataSaverEnabled = true))
+    }
+
 }
