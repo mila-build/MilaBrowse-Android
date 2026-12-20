@@ -28,15 +28,15 @@ class BrowserSettingsTest {
 
     @Test
     fun tabGridPreviewAndNewTabCardsShareStableDpDimensions() {
-        assertEquals(162, tabGridCardHeightDp("Compact"))
-        assertEquals(184, tabGridCardHeightDp("Comfortable"))
-        assertEquals(208, tabGridCardHeightDp("Spacious"))
-        assertEquals(118, tabGridPreviewHeightDp("Compact"))
+        assertEquals(140, tabGridCardHeightDp("Compact"))
+        assertEquals(160, tabGridCardHeightDp("Comfortable"))
+        assertEquals(184, tabGridCardHeightDp("Spacious"))
+        assertEquals(100, tabGridPreviewHeightDp("Compact"))
 
         listOf("Compact", "Comfortable", "Spacious", "unknown").forEach { size ->
             assertEquals(
                 tabGridCardHeightDp(size),
-                tabGridPreviewHeightDp(size) + 44
+                tabGridPreviewHeightDp(size) + 40
             )
         }
     }
