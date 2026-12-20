@@ -2341,6 +2341,16 @@ grep -Fq 'App animations' "$OUT/appearance-motion.xml" || {
 }
 tap_node "$OUT/settings-performance.xml" desc "Back"
 wait_for_ui_text "Search &amp; home" "settings-after-performance-root"
+dump_ui "/data/local/tmp/mila-settings-after-performance.xml" "$OUT/settings-after-performance-root.xml"
+tap_node "$OUT/settings-after-performance-root.xml" text "About"
+wait_for_ui_text "Version 0.52.0" "settings-about-version"
+dump_ui "/data/local/tmp/mila-settings-about.xml" "$OUT/settings-about.xml"
+grep -Fq 'Version 0.52.0' "$OUT/settings-about.xml" || {
+  echo "About does not display the actual app version in its action subtitle."
+  exit 1
+}
+tap_node "$OUT/settings-about.xml" desc "Back"
+wait_for_ui_text "Search &amp; home" "settings-after-about-root"
 press_system_back
 sleep 1
 
