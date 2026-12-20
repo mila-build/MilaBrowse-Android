@@ -739,32 +739,32 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
         )
 
         if (controller.showHomeQuickLinks || controller.privateMode) {
-        Spacer(Modifier.height(22.dp))
-        SectionTitle("Quick links")
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (controller.privateMode) {
-                QuickAction(Icons.Default.VisibilityOff, "Close private") {
-                    controller.exitPrivateMode()
-                }
-            } else {
-                QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") {
-                    controller.navigateToScreen(MilaScreen.BOOKMARKS)
-                }
-                QuickAction(Icons.Default.History, "History") {
-                    controller.navigateToScreen(MilaScreen.HISTORY)
-                }
-                QuickAction(Icons.Default.Tab, "Tabs") {
-                    controller.openProfiles()
-                }
-                QuickAction(Icons.Default.Download, "Downloads") {
-                    controller.navigateToScreen(MilaScreen.DOWNLOADS)
+            Spacer(Modifier.height(if (compactHome) 16.dp else 22.dp))
+            SectionTitle("Quick links")
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (controller.privateMode) {
+                    QuickAction(Icons.Default.VisibilityOff, "Close private") {
+                        controller.exitPrivateMode()
+                    }
+                } else {
+                    QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") {
+                        controller.navigateToScreen(MilaScreen.BOOKMARKS)
+                    }
+                    QuickAction(Icons.Default.History, "History") {
+                        controller.navigateToScreen(MilaScreen.HISTORY)
+                    }
+                    QuickAction(Icons.Default.Tab, "Tabs") {
+                        controller.openProfiles()
+                    }
+                    QuickAction(Icons.Default.Download, "Downloads") {
+                        controller.navigateToScreen(MilaScreen.DOWNLOADS)
+                    }
                 }
             }
-        }
         }
 
         if (controller.privateMode) {
@@ -797,99 +797,99 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             }
         } else {
             if (controller.showHomeSavedPages) {
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Saved pages",
-                    modifier = Modifier.weight(1f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                TextButton(onClick = { controller.navigateToScreen(MilaScreen.BOOKMARKS) }) {
-                    Text("All")
-                }
-            }
-            if (bookmarks.isEmpty()) {
-                Surface(
+                Spacer(Modifier.height(if (compactHome) 8.dp else 12.dp))
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(16.dp)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.BookmarkBorder,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("Your bookmarks live here", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                            Text(
-                                "Save a page to keep it one tap away.",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    Text(
+                        "Saved pages",
+                        modifier = Modifier.weight(1f),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    TextButton(onClick = { controller.navigateToScreen(MilaScreen.BOOKMARKS) }) {
+                        Text("All")
                     }
                 }
-            } else {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    bookmarks.forEach { bookmark ->
-                        Card(
-                            onClick = { controller.navigate(bookmark.url) },
-                            modifier = Modifier.width(if (compactHome) 126.dp else 142.dp)
-                                .height(if (compactHome) 82.dp else 94.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                if (bookmarks.isEmpty()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(
-                                Modifier.fillMaxSize().padding(11.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Surface(
-                                    modifier = Modifier.size(28.dp),
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-                                    shape = RoundedCornerShape(9.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            Icons.Default.Bookmark,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
+                            Icon(
+                                Icons.Default.BookmarkBorder,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Your bookmarks live here", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                 Text(
-                                    bookmark.title.ifBlank { Uri.parse(bookmark.url).host.orEmpty() },
+                                    "Save a page to keep it one tap away.",
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    Uri.parse(bookmark.url).host.orEmpty(),
-                                    fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                     }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        bookmarks.forEach { bookmark ->
+                            Card(
+                                onClick = { controller.navigate(bookmark.url) },
+                                modifier = Modifier.width(if (compactHome) 126.dp else 142.dp)
+                                    .height(if (compactHome) 82.dp else 94.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                            ) {
+                                Column(
+                                    Modifier.fillMaxSize().padding(11.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.size(28.dp),
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                                        shape = RoundedCornerShape(9.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                Icons.Default.Bookmark,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        bookmark.title.ifBlank { Uri.parse(bookmark.url).host.orEmpty() },
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        Uri.parse(bookmark.url).host.orEmpty(),
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
-            }
             }
 
             if (controller.showHomeRecentPages && recentPages.isNotEmpty()) {
