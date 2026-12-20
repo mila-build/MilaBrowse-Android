@@ -2150,6 +2150,39 @@ for control in "Dark appearance" "Dynamic palette" "Quick links" "Saved pages" "
     exit 1
   }
 done
+tap_node "$OUT/appearance-app-screen.xml" desc "New Tab density options"
+wait_for_ui_text "Compact" "appearance-new-tab-density-options"
+dump_ui "/data/local/tmp/mila-new-tab-density-options.xml" "$OUT/new-tab-density-options.xml"
+for option in "New Tab density option Compact" "New Tab density option Comfortable"; do
+  grep -Fq "content-desc=\"$option\"" "$OUT/new-tab-density-options.xml" || {
+    echo "New Tab density selector is missing $option."
+    exit 1
+  }
+done
+tap_node "$OUT/new-tab-density-options.xml" desc "New Tab density option Compact"
+sleep 0.35
+home_preferences="$(read_browser_prefs)"
+python3 - "$home_preferences" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.fromstring(sys.argv[1])
+node=root.find("./string[@name='newTabDensity']")
+if node is None or (node.text or "") != "Compact":
+    raise SystemExit("Compact New Tab density did not persist.")
+PY
+dump_ui "/data/local/tmp/mila-new-tab-density-compact.xml" "$OUT/appearance-app-screen.xml"
+tap_node "$OUT/appearance-app-screen.xml" desc "New Tab density options"
+wait_for_ui_text "Comfortable" "appearance-new-tab-density-restore"
+dump_ui "/data/local/tmp/mila-new-tab-density-restore.xml" "$OUT/new-tab-density-restore.xml"
+tap_node "$OUT/new-tab-density-restore.xml" desc "New Tab density option Comfortable"
+sleep 0.35
+home_preferences="$(read_browser_prefs)"
+python3 - "$home_preferences" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.fromstring(sys.argv[1])
+node=root.find("./string[@name='newTabDensity']")
+if node is None or (node.text or "") != "Comfortable":
+    raise SystemExit("Comfortable New Tab density was not restored.")
+PY
 assert_screen_header_help "$OUT/appearance-app-screen.xml" "appearance-app" "App appearance" "Choose light or dark browser surfaces"
 tap_node "$OUT/appearance-app-screen.xml" text "Saved pages"
 sleep 0.35
