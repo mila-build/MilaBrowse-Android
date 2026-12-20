@@ -2140,6 +2140,44 @@ for item in "App appearance" "Floating toolbar" "Tabs &amp; browsing" "Motion &a
 done
 assert_screen_header_help "$OUT/appearance-under-settings.xml" "appearance-root" "Appearance" "All visual customization lives here"
 
+# All New Tab visual content controls live in Settings -> Appearance -> App appearance.
+tap_node "$OUT/appearance-under-settings.xml" text "App appearance"
+wait_for_ui_text "New Tab density" "appearance-app-screen"
+dump_ui "/data/local/tmp/mila-appearance-app-screen.xml" "$OUT/appearance-app-screen.xml"
+for control in "Dark appearance" "Dynamic palette" "Quick links" "Saved pages" "Recently visited" "New Tab density"; do
+  grep -Fq "text=\"$control\"" "$OUT/appearance-app-screen.xml" || {
+    echo "Settings -> Appearance -> App appearance is missing $control."
+    exit 1
+  }
+done
+assert_screen_header_help "$OUT/appearance-app-screen.xml" "appearance-app" "App appearance" "Choose light or dark browser surfaces"
+tap_node "$OUT/appearance-app-screen.xml" text "Saved pages"
+sleep 0.35
+home_preferences="$(read_browser_prefs)"
+python3 - "$home_preferences" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.fromstring(sys.argv[1])
+node=root.find("./boolean[@name='showHomeSavedPages']")
+if node is None or node.attrib.get("value") != "false":
+    raise SystemExit("Turning off Saved pages did not persist showHomeSavedPages=false.")
+print("New Tab Saved pages visibility persisted as false.")
+PY
+dump_ui "/data/local/tmp/mila-appearance-app-saved-hidden.xml" "$OUT/appearance-app-saved-hidden.xml"
+tap_node "$OUT/appearance-app-saved-hidden.xml" text "Saved pages"
+sleep 0.35
+home_preferences="$(read_browser_prefs)"
+python3 - "$home_preferences" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.fromstring(sys.argv[1])
+node=root.find("./boolean[@name='showHomeSavedPages']")
+if node is None or node.attrib.get("value") != "true":
+    raise SystemExit("Restoring Saved pages did not persist showHomeSavedPages=true.")
+print("New Tab Saved pages visibility restored.")
+PY
+press_system_back
+wait_for_ui_text "Floating toolbar" "appearance-root-after-app-screen"
+dump_ui "/data/local/tmp/mila-appearance-root-after-app.xml" "$OUT/appearance-under-settings.xml"
+
 # Verify the single Floating toolbar group exposes the complete toolbar configuration.
 tap_node "$OUT/appearance-under-settings.xml" text "Floating toolbar"
 wait_for_ui_text "Toolbar placement" "appearance-toolbar-screen"
