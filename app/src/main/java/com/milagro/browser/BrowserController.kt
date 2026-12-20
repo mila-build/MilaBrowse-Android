@@ -188,6 +188,10 @@ class BrowserController(
     var addressDisplayMode by mutableStateOf("Page title")
     var pageCacheEnabled by mutableStateOf(true)
     var swipeToRefreshEnabled by mutableStateOf(true)
+    var downloadConcurrency by mutableIntStateOf(4)
+        private set
+    var wifiOnlyDownloads by mutableStateOf(false)
+        private set
     var pullToRefreshProgress by mutableFloatStateOf(0f)
         private set
     var pullToRefreshReady by mutableStateOf(false)
@@ -3818,7 +3822,7 @@ class BrowserController(
             val destination = File(profileFolder, storedFileName)
             val engine = profileDownloadEngine(profileId)
                 ?: throw IllegalStateException("The profile download engine is unavailable")
-            engine.enqueue(url, destination, userAgent, cookies)
+            engine.enqueue(url, destination, userAgent, cookies, mimeType, wifiOnlyDownloads)
             screen = MilaScreen.DOWNLOADS
         } catch (_: Throwable) {
             toastText = "Download couldn't start"
@@ -4110,6 +4114,29 @@ class BrowserController(
             }
         }
         throw IOException("Private download exceeded the redirect limit")
+    }
+
+    fun updateDownloadConcurrency(value: Int) {
+        val normalized = value.coerceIn(1, 8)
+        if (downloadConcurrency == normalized) return
+        downloadConcurrency = normalized
+        profileDownloadEngines.values.forEach { it.setConcurrentLimit(normalized) }
+        persistSetting("downloadConcurrency", normalized)
+    }
+
+    fun updateWifiOnlyDownloads(enabled: Boolean) {
+        wifiOnlyDownloads = enabled
+        persistSetting("wifiOnlyDownloads", enabled)
+    }
+
+    fun updateDownloadPriority(item: MilaDownload, priorityName: String) {
+        if (item.source != "fetch" || privateMode) return
+        val priority = when (priorityName) {
+            "High" -> com.tonyodev.fetch2.Priority.HIGH
+            "Low" -> com.tonyodev.fetch2.Priority.LOW
+            else -> com.tonyodev.fetch2.Priority.NORMAL
+        }
+        profileDownloadEngine(item.profileId)?.setPriority(item.id.toInt(), priority)
     }
 
     fun canPauseDownload(item: MilaDownload): Boolean =
@@ -4646,6 +4673,8 @@ class BrowserController(
             ?.takeIf { it in setOf("Page title", "Domain", "Subdomain") } ?: "Page title"
         pageCacheEnabled = prefs.getBoolean("pageCacheEnabled", true)
         swipeToRefreshEnabled = prefs.getBoolean("swipeToRefreshEnabled", true)
+        downloadConcurrency = prefs.getInt("downloadConcurrency", 4).coerceIn(1, 8)
+        wifiOnlyDownloads = prefs.getBoolean("wifiOnlyDownloads", false)
         toolbarGradientIndex = prefs.getInt("toolbarGradientIndex", 0).coerceIn(0, milaGradients.lastIndex)
         toolbarShowBack = prefs.getBoolean("toolbarShowBack", true)
         toolbarShowPageIcon = prefs.getBoolean("toolbarShowPageIcon", true)
