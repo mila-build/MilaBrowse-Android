@@ -1061,3 +1061,10 @@ internal val profileIconKeys = listOf(
     "car",
     "home"
 )
+
+/** Keep random profile-scoped storage suffixes out of the visible Downloads list. */
+internal fun downloadDisplayName(
+    storedFileName: String,
+    suppliedDisplayName: String? = null
+): String = suppliedDisplayName?.takeIf { it.isNotBlank() }
+    ?: storedFileName.substringAfter("__", storedFileName)
