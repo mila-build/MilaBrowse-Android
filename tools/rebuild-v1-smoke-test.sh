@@ -63,16 +63,18 @@ PY
   echo "Detected Android system Copy action at $expected_x,$expected_y."
   adb shell input tap "$expected_x" "$expected_y"
   sleep 0.4
-  if ! timeout -k 2 8 adb shell dumpsys clipboard > "$OUT/$label-clipboard.txt" 2>&1; then
-    echo "Could not read Android clipboard state after tapping Copy."
-    return 1
-  fi
-  if ! grep -Fq "$expected_text" "$OUT/$label-clipboard.txt"; then
-    echo "Android clipboard does not contain the selected address after Copy."
-    cat "$OUT/$label-clipboard.txt"
-    return 1
-  fi
-  echo "Android clipboard contains the selected address after Copy."
+
+  # dumpsys clipboard intentionally redacts clip text on current Android
+  # releases. Prove the system Copy action actually worked by clearing the
+  # focused omnibox, pasting through Android's native KEYCODE_PASTE, and
+  # asserting that the complete original address returns to the EditText.
+  local cleared_xml="$OUT/$label-after-copy-clear.xml"
+  dump_ui "/data/local/tmp/mila-$label-after-copy-clear.xml" "$cleared_xml"
+  tap_node "$cleared_xml" desc "Clear address"
+  wait_for_focused_edit_text_exact "" "$label-copy-cleared"
+  adb shell input keyevent 279
+  wait_for_focused_edit_text_exact "$expected_text" "$label-copy-paste-roundtrip"
+  echo "Android native Copy/Paste round-trip restored the exact address."
 }
 
 finish() {
