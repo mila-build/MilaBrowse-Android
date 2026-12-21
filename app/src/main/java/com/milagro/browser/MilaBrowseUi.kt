@@ -927,6 +927,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             resetKey = controller.activeTabId,
             onSubmit = { controller.navigate(it) },
             placeholder = "Search or enter address",
+            searchEngine = controller.searchEngine,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(20.dp))
@@ -1494,6 +1495,7 @@ private fun SearchField(
     resetKey: String,
     onSubmit: (String) -> Unit,
     placeholder: String,
+    searchEngine: String,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -1531,7 +1533,7 @@ private fun SearchField(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary)
+            SearchEngineMark(searchEngine, size = 20.dp)
             AndroidView(
                 factory = { searchInput },
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),

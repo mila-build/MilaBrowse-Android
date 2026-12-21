@@ -1195,9 +1195,17 @@ adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
 assert_not_black_screen "$OUT/home.png" "New Tab"
 grep -Fq 'content-desc="Google search engine"' "$OUT/home.xml" || {
-  echo "New Tab toolbar is missing the selected neutral search-provider icon."
+  echo "The New Tab home is missing its selected Google search-provider icon."
   exit 1
 }
+python3 - "$OUT/home.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+count=sum(1 for node in root.iter("node") if node.attrib.get("content-desc")=="Google search engine")
+if count < 2:
+    raise SystemExit(f"Both the toolbar and home search field must show the selected engine logo; found {count}.")
+print(f"Selected search engine icon is present in both omnibox fields ({count} accessible nodes).")
+PY
 
 # Address editing must keep its search-engine picker usable and return to the
 # compact toolbar when the user taps back into the page.
