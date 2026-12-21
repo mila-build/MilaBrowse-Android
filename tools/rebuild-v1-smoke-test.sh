@@ -1495,9 +1495,11 @@ grep -Fq 'content-desc="Collapse Sites"' "$OUT/profile-tools-sites-expanded.xml"
   exit 1
 }
 grep -Fq 'content-desc="Site info"' "$OUT/profile-tools-sites-expanded.xml" || {
-  echo "Sites content did not expand inline below its pill."
+  echo "Sites content did not expand inline below its category tile."
   exit 1
 }
+adb shell screencap -p /sdcard/mila-profile-tools-sites.png
+adb pull /sdcard/mila-profile-tools-sites.png "$OUT/profile-tools-sites.png" >/dev/null
 grep -Fq 'content-desc="Guide for Sites"' "$OUT/profile-tools-sites-expanded.xml" || {
   echo "The one help action did not follow the expanded Sites pill."
   exit 1
@@ -1552,6 +1554,8 @@ grep -Fq 'content-desc="Scripts"' "$OUT/profile-tools-scripts-selected.xml" || {
   echo "Scripts category did not expose its inline action."
   exit 1
 }
+adb shell screencap -p /sdcard/mila-profile-tools-scripts.png
+adb pull /sdcard/mila-profile-tools-scripts.png "$OUT/profile-tools-scripts.png" >/dev/null
 guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/profile-tools-scripts-selected.xml" | wc -l | tr -d ' ')"
 [[ "$guide_count" == "1" ]] || {
   echo "More Tools must keep one guide button after changing categories."
@@ -2211,12 +2215,17 @@ wait_for_live_timer_advance "$live_timer_after_switch" "Activity-resume" "/data/
 # changing tabs. Confirm that Chromium reactivated the same owning WebView and
 # did not reload or finish the document a second time.
 timeout -k 2 10 adb logcat -d -s MilaBrowseWebView:D > "$OUT/tab-live-after-switch.log" 2>&1 || true
-python3 - "$OUT/tab-live-after-switch.log" "$live_tab_webview_id" "$live_tab_state" "$tab_live_page_finish_before" <<'PY'
+python3 - "$OUT/tab-live-after-switch.log" "$OUT/tab-live-before-switch.log" "$live_tab_webview_id" "$live_tab_state" "$tab_live_page_finish_before" <<'PY'
 import sys
-log_path, webview_id, token = sys.argv[1:4]
-before_count = int(sys.argv[4])
+log_path, baseline_path, webview_id, token = sys.argv[1:5]
+before_count = int(sys.argv[5])
 lines = open(log_path, encoding="utf-8", errors="replace").read().splitlines()
-owned = [line for line in lines if f"tab={webview_id}" in line]
+baseline = open(baseline_path, encoding="utf-8", errors="replace").read().splitlines()
+if len(lines) < len(baseline) or lines[:len(baseline)] != baseline:
+    raise SystemExit("The WebView log changed while checking tab reactivation; cannot compare the post-switch interval safely.")
+post_switch = lines[len(baseline):]
+owned = [line for line in post_switch if f"tab={webview_id}" in line]
+all_owned = [line for line in lines if f"tab={webview_id}" in line]
 expected_url = f"tab-live-target.html?live={token}"
 reactivated = [
     line for line in owned
@@ -2227,15 +2236,16 @@ reloads = [
     if "HISTORY_UPDATE" in line and "reload=true" in line
 ]
 needle = "url=http://127.0.0.1:8765/tab-live-target.html"
-finished = [line for line in owned if "PAGE_FINISHED" in line and needle in line]
+finished = [line for line in all_owned if "PAGE_FINISHED" in line and needle in line]
 print(f"Original WebView ID: {webview_id}")
 print(f"Original document PAGE_FINISHED count: {before_count}; current count for that WebView: {len(finished)}")
-print(f"Same-document reactivation callbacks for {token}: {len(reactivated)}")
+print(f"Post-switch reactivation callbacks for {token}: {len(reactivated)}")
+print(f"Post-switch reload events for original WebView: {len(reloads)}")
 if not reactivated:
     print("Missing same-WebView reactivation callback after selecting the original tab.")
     raise SystemExit(1)
 if reloads:
-    print("The original tab reported a reload:")
+    print("The original tab reported a reload after it was switched back:")
     print("\n".join(reloads))
     raise SystemExit(1)
 if len(finished) != before_count:

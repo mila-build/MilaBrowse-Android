@@ -3916,7 +3916,7 @@ private fun ProfileMoreToolsContent(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
-            Modifier.fillMaxWidth().height(38.dp).padding(start = 2.dp),
+            Modifier.fillMaxWidth().height(48.dp).padding(start = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
