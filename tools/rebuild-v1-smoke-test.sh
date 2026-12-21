@@ -1455,16 +1455,12 @@ grep -Fq 'content-desc="Address bar"' "$OUT/omnibox-after-copy.xml" || {
 }
 capture_gallery "06-omnibox-after-copy"
 
-# Tapping visible page content collapses editing. Restore the default provider
-# from the collapsed omnibox after the keyboard has closed.
-tap_node "$OUT/address-after-search-engine-selection.xml" text "WEBSITE_CONTENT_RENDERED"
-wait_for_ui_text "Address bar" "address-page-tap-collapse"
-dump_ui "/data/local/tmp/mila-address-page-tap-collapse.xml" "$OUT/address-page-tap-collapse.xml"
-if grep -Fq 'content-desc="Voice input"' "$OUT/address-page-tap-collapse.xml"; then
-  echo "A page tap did not collapse address editing back to the normal toolbar."
-  exit 1
-fi
-tap_clickable_ancestor "$OUT/address-page-tap-collapse.xml" desc "Bing search engine"
+# Restore the original provider while the omnibox is still editing, then
+# explicitly leave native edit mode with Android Back. The IME may consume
+# the first Back to close its keyboard, so verify the normal Tabs toolbar
+# before proceeding rather than treating the always-visible Address bar label
+# as proof that editing has ended.
+tap_clickable_ancestor "$OUT/address-after-search-engine-selection.xml" desc "Bing search engine"
 wait_for_ui_text "Google" "address-restore-search-engine"
 dump_ui "/data/local/tmp/mila-address-restore-search-engine.xml" "$OUT/address-restore-search-engine.xml"
 tap_node "$OUT/address-restore-search-engine.xml" text "Google"
@@ -1474,6 +1470,22 @@ grep -Fq 'content-desc="Google search engine"' "$OUT/address-restored-default-en
   echo "The address toolbar could not restore its original default Google search provider."
   exit 1
 }
+address_edit_closed=false
+for attempt in $(seq 1 3); do
+  dump_ui "/data/local/tmp/mila-address-editor-closed.xml" "$OUT/address-editor-closed.xml"
+  if grep -Eq 'content-desc="Tabs, [0-9]+ open"' "$OUT/address-editor-closed.xml" &&
+     ! grep -Fq 'class="android.widget.EditText"' "$OUT/address-editor-closed.xml"; then
+    address_edit_closed=true
+    break
+  fi
+  adb shell input keyevent 4
+  sleep 0.5
+done
+if [[ "$address_edit_closed" != true ]]; then
+  echo "Android Back did not close the omnibox editor and restore the normal Tabs toolbar."
+  cat "$OUT/address-editor-closed.xml"
+  exit 1
+fi
 grep -Fq 'content-desc="Profiles"' "$OUT/home.xml" || {
   echo "The New Tab page is missing its profile shortcut."
   exit 1
