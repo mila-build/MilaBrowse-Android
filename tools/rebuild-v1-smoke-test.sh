@@ -1591,16 +1591,16 @@ done
 tap_node "$OUT/profile-icons-expanded.xml" desc "Cancel profile editing"
 wait_for_ui_text "Tabs" "tabs-after-profile-editor-cancel"
 dump_ui "/data/local/tmp/mila-tabs-after-profile-editor.xml" "$OUT/tabs-after-profile-editor.xml"
-python3 - "$OUT/browser-tools-sheet-profile-menu.xml" <<'PY'
+python3 - "$OUT/tabs-after-profile-editor.xml" <<'PY'
 import sys, re, xml.etree.ElementTree as ET
 hierarchy=ET.parse(sys.argv[1]).getroot()
 root_node=next(iter(hierarchy.findall("node")),None)
 root_bounds=list(map(int,re.findall(r"-?\d+",root_node.attrib.get("bounds","") if root_node is not None else "")))
-edit=next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")=="Edit profile"),None)
+tab_actions=next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")=="Tab actions"),None)
 scrim=next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")=="Close sheet"),None)
-if len(root_bounds)!=4 or edit is None or scrim is None:
-    raise SystemExit("The popup Tabs manager or its controls were not found.")
-bounds=list(map(int,re.findall(r"-?\d+",edit.attrib.get("bounds",""))))
+if len(root_bounds)!=4 or tab_actions is None or scrim is None:
+    raise SystemExit("The popup Tabs manager or its Tab actions control was not found.")
+bounds=list(map(int,re.findall(r"-?\d+",tab_actions.attrib.get("bounds",""))))
 scrim_bounds=list(map(int,re.findall(r"-?\d+",scrim.attrib.get("bounds",""))))
 if len(bounds)!=4 or len(scrim_bounds)!=4:
     raise SystemExit("Could not measure the bottom popup bounds.")
@@ -1609,13 +1609,17 @@ popup_height=root_bounds[3]-scrim_bounds[3]
 if root_height <= 0 or popup_height <= 0 or popup_height > root_height * 0.68:
     raise SystemExit(f"Tabs manager must remain a compact bottom popup: root={root_bounds}, popup={scrim_bounds}.")
 if bounds[1] < scrim_bounds[3]:
-    raise SystemExit(f"Tabs manager header escaped the popup bounds: edit={bounds}, popup={scrim_bounds}.")
+    raise SystemExit(f"Tabs manager Tab actions control escaped the popup bounds: actions={bounds}, popup={scrim_bounds}.")
 print(f"Compact Tabs/profile bottom popup verified: root={root_bounds}, popup height={popup_height}px.")
 PY
 adb shell screencap -p /sdcard/mila-browser-tools-sheet.png
 adb pull /sdcard/mila-browser-tools-sheet.png "$OUT/browser-tools-sheet.png" >/dev/null
 assert_not_black_screen "$OUT/browser-tools-sheet.png" "Profiles and tabs sheet"
-tap_node "$OUT/browser-tools-sheet-profile-menu.xml" desc "More tools"
+# More tools is an item in the Tab actions dropdown, not a standalone control.
+tap_node "$OUT/tabs-after-profile-editor.xml" desc "Tab actions"
+wait_for_ui_text "More tools" "tabs-more-tools-menu"
+dump_ui "/data/local/tmp/mila-tabs-more-tools-menu.xml" "$OUT/tabs-more-tools-menu.xml"
+tap_node "$OUT/tabs-more-tools-menu.xml" text "More tools"
 # A hosted Pixel emulator can raise a transient Pixel Launcher ANR dialog
 # between the hierarchy capture and the tap. dump_ui dismisses that system
 # overlay and returns a fresh app hierarchy. If the Tools transition did not
