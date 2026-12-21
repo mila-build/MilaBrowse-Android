@@ -2015,14 +2015,13 @@ private fun TabPreviewCard(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = if (previewSize == "Compact") 11.sp else 12.sp
                     )
-                    if (selectionMode) {
-                        Checkbox(
-                            checked = isSelected,
-                            onCheckedChange = { onToggleSelection() },
-                            modifier = Modifier.size(32.dp)
-                        )
-                    } else {
-                        IconButton(onClick = onTogglePin, modifier = Modifier.size(30.dp)) {
+                    if (!selectionMode) {
+                        Box(
+                            Modifier.size(24.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onTogglePin),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Icon(
                                 if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                                 contentDescription = if (isPinned) "Unpin tab" else "Pin tab",
