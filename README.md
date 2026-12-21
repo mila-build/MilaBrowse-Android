@@ -8,17 +8,14 @@ Mila Browse is a profile-based Android browser built on Android System WebView, 
 - **Published:** December 20, 2026
 - **Package:** `com.milagro.browser`
 - **Version code:** 53
-- **Signed APK:** 1,663,400 bytes (1.59 MiB)
+- **APK:** 1,663,400 bytes (1.59 MiB)
 - **APK SHA-256:** `ca0f033c7410d7bde016c7ce91c5edf88a8c1b4046155a29e2fe27f0754c1be3`
-- **Signing certificate SHA-256:** `51B43512C9D1A62CEF3957525152746AC4DBECA79792340070B2E00FB424B948`
 
-Download the [signed v0.51.0 APK](https://github.com/mila-build/MilaBrowse-Android/releases/download/v0.51.0/MilaBrowse-v0.51.0-release-signed.apk) or view the [release notes and validation report](https://github.com/mila-build/MilaBrowse-Android/releases/tag/v0.51.0).
-
-The release uses the established v0.43.0 signing identity. Existing installs signed with a different certificate must be backed up and uninstalled before installing this APK.
+Download the [v0.51.0 APK](https://github.com/mila-build/MilaBrowse-Android/releases/download/v0.51.0/MilaBrowse-v0.51.0-release-signed.apk) or view the [release notes](https://github.com/mila-build/MilaBrowse-Android/releases/tag/v0.51.0).
 
 ## Next update: v0.52.0
 
-The v0.52.0 full rebuild is consolidated on `feature/v052-full-rebuild`. It combines the New Tab and Settings work from the v0.52 branch with the cumulative browser/UI, download, interaction and Data Saver work from the v0.53 candidate and the follow-on v0.54 branch. This candidate is not released until the versioned APK passes its build, device, signature and release checks.
+The v0.52.0 full rebuild is consolidated on `feature/v052-full-rebuild`. It combines the New Tab and Settings work from the v0.52 branch with the cumulative browser/UI, download, interaction and Data Saver work from the v0.53 candidate and the follow-on v0.54 branch.
 
 - Rebuilds the full screen hierarchy as compact, icon-first UI with small secondary labels and consistent action/empty/loading/error states.
 - Keeps Tabs as a dedicated tab-management surface with a magnifier-triggered search field, thumbnail-first previews, profile switching, tab groups, selection, recently closed and bulk actions.
@@ -41,19 +38,8 @@ Mila Browse uses Android System WebView; it is not Chrome and does not claim gen
 
 Android WebView does not expose reliable public switches for disabling WebGL, blocking only animated images, enforcing a global page FPS cap, or providing Chrome's retired compression-proxy Data Saver. Mila does not present unsupported controls as working features. Normal images and website media stay enabled unless the user changes an applicable setting.
 
-## Build and release validation
-
-Release builds use Gradle, Android Gradle Plugin, Kotlin and Jetpack Compose, with R8 minification and resource shrinking. The protected release workflow requires:
-
-- Clean Gradle compilation, Android Lint and JVM unit tests.
-- Browser acceptance on Android API 31 and API 36.
-- APK ZIP/integrity checks, signature verification and the established signing certificate.
-- Unsigned and signed APK sizes strictly below 15,000,000 bytes, with size and largest-entry reports retained as release evidence.
-
 ## Repository layout
 
 - `app/` — Android application source, resources and unit tests.
-- `.github/workflows/` — clean builds, browser acceptance, APK audits and protected signing/release.
 - `tools/browser-fixtures/` — deterministic browser and site-behavior fixtures.
-- `tools/rebuild-v1-smoke-test.sh` — emulator acceptance suite used by API 31/API 36 jobs.
 - `analysis/` — reconstruction and release audit notes.
