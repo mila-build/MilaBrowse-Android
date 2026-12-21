@@ -2112,6 +2112,15 @@ PY
   cat "$OUT/tab-live-before-switch.log"
   exit 1
 }
+tab_live_page_start_before="$(python3 - "$OUT/tab-live-before-switch.log" "$live_tab_webview_id" <<'PY'
+import sys
+log_path, webview_id = sys.argv[1:3]
+lines = open(log_path, encoding="utf-8", errors="replace")
+owned = (line for line in lines if f"tab={webview_id}" in line)
+needle = "url=http://127.0.0.1:8765/tab-live-target.html"
+print(sum("PAGE_STARTED" in line and needle in line for line in owned))
+PY
+)"
 tab_live_page_finish_before="$(python3 - "$OUT/tab-live-before-switch.log" "$live_tab_webview_id" <<'PY'
 import sys
 log_path, webview_id = sys.argv[1:3]
@@ -2121,6 +2130,11 @@ needle = "url=http://127.0.0.1:8765/tab-live-target.html"
 print(sum("PAGE_FINISHED" in line and needle in line for line in owned))
 PY
 )"
+if (( tab_live_page_start_before < 1 )); then
+  echo "The live-tab fixture never began its initial WebView document load."
+  cat "$OUT/tab-live-before-switch.log"
+  exit 1
+fi
 if (( tab_live_page_finish_before < 1 )); then
   echo "The live-tab fixture never completed its initial WebView document load."
   cat "$OUT/tab-live-before-switch.log"
@@ -2215,10 +2229,11 @@ wait_for_live_timer_advance "$live_timer_after_switch" "Activity-resume" "/data/
 # changing tabs. Confirm that Chromium reactivated the same owning WebView and
 # did not reload or finish the document a second time.
 timeout -k 2 10 adb logcat -d -s MilaBrowseWebView:D > "$OUT/tab-live-after-switch.log" 2>&1 || true
-python3 - "$OUT/tab-live-after-switch.log" "$OUT/tab-live-before-switch.log" "$live_tab_webview_id" "$live_tab_state" "$tab_live_page_finish_before" <<'PY'
+python3 - "$OUT/tab-live-after-switch.log" "$OUT/tab-live-before-switch.log" "$live_tab_webview_id" "$live_tab_state" "$tab_live_page_start_before" "$tab_live_page_finish_before" <<'PY'
 import sys
 log_path, baseline_path, webview_id, token = sys.argv[1:5]
-before_count = int(sys.argv[5])
+before_start_count = int(sys.argv[5])
+before_finish_count = int(sys.argv[6])
 lines = open(log_path, encoding="utf-8", errors="replace").read().splitlines()
 baseline = open(baseline_path, encoding="utf-8", errors="replace").read().splitlines()
 if len(lines) < len(baseline) or lines[:len(baseline)] != baseline:
@@ -2231,28 +2246,30 @@ reactivated = [
     line for line in owned
     if "TAB_REACTIVATED_VISUAL_STATE_READY" in line and expected_url in line
 ]
-reloads = [
+reload_hints = [
     line for line in owned
     if "HISTORY_UPDATE" in line and "reload=true" in line
 ]
 needle = "url=http://127.0.0.1:8765/tab-live-target.html"
+started = [line for line in all_owned if "PAGE_STARTED" in line and needle in line]
 finished = [line for line in all_owned if "PAGE_FINISHED" in line and needle in line]
 print(f"Original WebView ID: {webview_id}")
-print(f"Original document PAGE_FINISHED count: {before_count}; current count for that WebView: {len(finished)}")
+print(f"Original document PAGE_STARTED count: {before_start_count}; current count for that WebView: {len(started)}")
+print(f"Original document PAGE_FINISHED count: {before_finish_count}; current count for that WebView: {len(finished)}")
 print(f"Post-switch reactivation callbacks for {token}: {len(reactivated)}")
-print(f"Post-switch reload events for original WebView: {len(reloads)}")
+print(f"Post-switch history reload hints (not document-load callbacks): {len(reload_hints)}")
 if not reactivated:
     print("Missing same-WebView reactivation callback after selecting the original tab.")
     raise SystemExit(1)
-if reloads:
-    print("The original tab reported a reload after it was switched back:")
-    print("\n".join(reloads))
+if len(started) != before_start_count:
+    print("The original WebView started a new document after switching tabs:")
+    print("\n".join(started[before_start_count:]))
     raise SystemExit(1)
-if len(finished) != before_count:
+if len(finished) != before_finish_count:
     print("The browser completed another document load after switching tabs:")
-    print("\n".join(finished[before_count:]))
+    print("\n".join(finished[before_finish_count:]))
     raise SystemExit(1)
-print("Original tab reactivated in the same WebView without a reload or second page-finished event.")
+print("Original tab reactivated in the same WebView; no new PAGE_STARTED or PAGE_FINISHED event occurred.")
 PY
 open_tabs_from_toolbar "tabs-final"
 cp "$OUT/tabs-final-tabs.xml" "$OUT/tabs-1.xml"

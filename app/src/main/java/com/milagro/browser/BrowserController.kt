@@ -2471,6 +2471,12 @@ class BrowserController(
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 val current = url ?: return
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    Log.d(
+                        "MilaBrowseWebView",
+                        "PAGE_STARTED tab=$tabId url=$current attached=${view.isAttachedToWindow} shown=${view.isShown}"
+                    )
+                }
                 updateTab(tabId) {
                     it.copy(url = current, title = fallbackPageTitle(current), loading = true, progress = 5, errorMessage = null)
                 }
