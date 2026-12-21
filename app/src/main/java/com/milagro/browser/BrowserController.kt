@@ -822,8 +822,9 @@ class BrowserController(
     }
 
     fun openTabsManager() {
-        sheet = MilaSheet.NONE
-        screen = MilaScreen.TABS
+        // Tabs stay in the compact profile/tab sheet instead of taking over the screen.
+        screen = MilaScreen.BROWSER
+        sheet = MilaSheet.PROFILES
     }
 
     /** Queue a manually entered URL in the selected profile's own Fetch namespace. */
