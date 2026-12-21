@@ -8,6 +8,12 @@ internal const val DEFAULT_ACTION_LABEL_MODE = "Icons only"
 internal fun normalizeActionLabelMode(value: String?): String =
     value?.takeIf { it in setOf("Icons only", "Small labels") } ?: DEFAULT_ACTION_LABEL_MODE
 
+/** Hide browser navigation chrome while the address editor is active. */
+internal fun shouldShowAddressToolbarNavigationActions(
+    showNavigationActions: Boolean,
+    editingAddress: Boolean
+): Boolean = showNavigationActions && !editingAddress
+
 data class BrowserProfile(
     val id: String,
     val name: String,
