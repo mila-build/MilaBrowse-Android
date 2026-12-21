@@ -4983,7 +4983,7 @@ private fun ToolIconAction(
 
 @Composable
 private fun TabsManagerScreen(controller: BrowserController) {
-    ProfilesSheet(controller, fullScreen = true)
+    ProfilesSheet(controller, fullScreen = false)
 }
 
 @Composable
