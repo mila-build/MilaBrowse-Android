@@ -2,6 +2,10 @@ package com.milagro.browser
 
 import android.graphics.BitmapFactory
 import android.content.Intent
+import androidx.core.app.NotificationManagerCompat
+import android.provider.Settings as AndroidSettings
+import android.os.Build
+import android.Manifest
 import android.speech.RecognizerIntent
 import android.widget.Toast
 import android.net.Uri
@@ -24,6 +28,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -37,6 +42,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,8 +51,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -63,6 +71,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.key
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -80,8 +90,28 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Flight
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
@@ -89,12 +119,19 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
@@ -128,6 +165,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -155,6 +196,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -173,6 +215,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -190,15 +233,42 @@ private val MilaText = Color(0xFF202124)
 private val MilaMuted = Color(0xFF687078)
 private val MilaStroke = Color(0xFFE4E9E7)
 
-private val profileIconKeys = listOf("person", "folder", "bookmark", "code", "home", "tabs", "secure", "web")
+private val LocalMilaCompactUi = compositionLocalOf { true }
+private val LocalMilaActionLabels = compositionLocalOf { false }
+private val LocalMilaIconScale = compositionLocalOf { 0.88f }
+private val LocalMilaCornerScale = compositionLocalOf { 1f }
+
+@Composable
+private fun milaIconSize(base: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
+    base * LocalMilaIconScale.current
+
+@Composable
+private fun milaCorner(base: androidx.compose.ui.unit.Dp): RoundedCornerShape =
+    RoundedCornerShape(base * LocalMilaCornerScale.current)
 
 private fun profileGlyph(key: String): ImageVector = when (key) {
+    "work" -> Icons.Default.Work
+    "school" -> Icons.Default.School
+    "shopping" -> Icons.Default.ShoppingBag
+    "travel" -> Icons.Default.Flight
+    "media" -> Icons.Default.MusicNote
+    "code" -> Icons.Default.Code
+    "secure" -> Icons.Default.Security
+    "games" -> Icons.Default.SportsEsports
+    "reading" -> Icons.Default.MenuBook
+    "fitness" -> Icons.Default.FitnessCenter
+    "food" -> Icons.Default.Restaurant
+    "pets" -> Icons.Default.Pets
+    "photos" -> Icons.Default.PhotoCamera
+    "business" -> Icons.Default.Business
+    "science" -> Icons.Default.Science
+    "world" -> Icons.Default.Public
+    "favorite" -> Icons.Default.Favorite
+    "car" -> Icons.Default.DirectionsCar
+    "home" -> Icons.Default.Home
     "folder" -> Icons.Default.Folder
     "bookmark" -> Icons.Default.BookmarkBorder
-    "code" -> Icons.Default.Code
-    "home" -> Icons.Default.Home
     "tabs" -> Icons.Default.Tab
-    "secure" -> Icons.Default.Security
     "web" -> Icons.Default.Web
     else -> Icons.Default.Person
 }
@@ -303,6 +373,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         )
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val snackbarHostState = remember { SnackbarHostState() }
     val sheetScope = rememberCoroutineScope()
     var suppressToolsSheetReturn by remember { mutableStateOf(false) }
     val navigateFromToolsSheet: (MilaScreen) -> Unit = { destination ->
@@ -374,14 +445,43 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         }
     }
 
+    LaunchedEffect(controller.undoVersion) {
+        if (controller.pendingUndoCount > 0 && controller.undoMessage.isNotBlank()) {
+            val result = snackbarHostState.showSnackbar(
+                message = controller.undoMessage,
+                actionLabel = "Undo",
+                withDismissAction = true,
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                controller.undoLastAction()
+            } else {
+                controller.commitPendingUndoActions()
+            }
+        }
+    }
+
     LaunchedEffect(controller.darkMode) {
         controller.setWebSurfaceColor(
             if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18)
             else android.graphics.Color.rgb(248, 250, 248)
         )
+        androidx.core.view.WindowInsetsControllerCompat(
+            activity.window,
+            activity.window.decorView
+        ).apply {
+            isAppearanceLightStatusBars = !controller.darkMode
+            isAppearanceLightNavigationBars = !controller.darkMode
+        }
     }
 
     MaterialTheme(colorScheme = scheme) {
+        CompositionLocalProvider(
+            LocalMilaCompactUi provides (controller.interfaceDensity == "Compact"),
+            LocalMilaActionLabels provides (controller.actionLabelMode == "Small labels"),
+            LocalMilaIconScale provides milaIconScaleForMode(controller.iconSizeMode),
+            LocalMilaCornerScale provides milaCornerScaleForStyle(controller.cornerStyle)
+        ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
@@ -434,6 +534,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     ) {
                         when (controller.screen) {
                             MilaScreen.BROWSER -> Unit
+                            MilaScreen.TABS -> TabsManagerScreen(controller)
                             MilaScreen.SETTINGS -> SettingsScreen(controller)
                             MilaScreen.SCRIPTS -> ScriptsScreen(controller)
                             MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
@@ -509,7 +610,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         MilaSheet.PROFILE_EDITOR -> controller.cancelProfileEditor()
                         // Only the Tools panel opened from Profiles returns there.
                         // The toolbar's independent three-dot menu closes to Browser.
-                        MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU ->
+                        MilaSheet.PROFILE_TOOLS, MilaSheet.TABS_TOOLS, MilaSheet.BROWSER_MENU ->
                             controller.sheet = toolsExitDestination(controller.sheet)
                         else -> controller.sheet = MilaSheet.NONE
                     }
@@ -537,6 +638,17 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             }
         }
 
+        Box(
+            modifier = Modifier.fillMaxSize().zIndex(50f),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
+                    .navigationBarsPadding()
+            )
+        }
+        }
     }
 }
 
@@ -553,6 +665,7 @@ private fun BrowserScreen(controller: BrowserController) {
     val toolbarOnBottom = controller.toolbarPosition == "Bottom"
     val splitToolbar = controller.toolbarPosition == "Split floating"
     var addressEditing by rememberSaveable(tab?.id) { mutableStateOf(false) }
+    var showRefreshCancelled by remember(tab?.id) { mutableStateOf(false) }
     val pageFocusManager = LocalFocusManager.current
 
     LaunchedEffect(controller.screen, tab?.id) {
@@ -627,6 +740,91 @@ private fun BrowserScreen(controller: BrowserController) {
                 }
             )
 
+            val refreshVisualProgress by animateFloatAsState(
+                targetValue = controller.pullToRefreshProgress,
+                animationSpec = tween(durationMillis = 110),
+                label = "pull-to-refresh-progress"
+            )
+            LaunchedEffect(controller.pullToRefreshCancelled, tab?.id) {
+                if (controller.pullToRefreshCancelled) {
+                    showRefreshCancelled = true
+                    // Keep this brief status visible long enough for users
+                    // and device accessibility services to observe it.
+                    kotlinx.coroutines.delay(3_000)
+                    showRefreshCancelled = false
+                } else {
+                    showRefreshCancelled = false
+                }
+            }
+            if (!isNewTab && (
+                    refreshVisualProgress > 0.01f ||
+                    controller.pageRefreshActive ||
+                    controller.pullToRefreshTracking ||
+                    showRefreshCancelled
+                )
+            ) {
+                Surface(
+                    modifier = Modifier.align(Alignment.TopCenter)
+                    .padding(top = 10.dp)
+                    .semantics {
+                        contentDescription = when {
+                            controller.pageRefreshActive -> "Refreshing page"
+                            controller.pullToRefreshReady -> "Release to refresh"
+                            showRefreshCancelled -> "Refresh cancelled"
+                            refreshVisualProgress > 0.01f -> "Pull down to refresh"
+                            else -> "Release to cancel refresh"
+                        }
+                    },
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.99f),
+                    shape = RoundedCornerShape(22.dp),
+                    shadowElevation = 5.dp,
+                    border = androidx.compose.foundation.BorderStroke(
+                        0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = null,
+                                tint = if (showRefreshCancelled) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                when {
+                                    controller.pageRefreshActive -> "Refreshing"
+                                    controller.pullToRefreshReady -> "Release to refresh"
+                                    showRefreshCancelled -> "Refresh cancelled"
+                                    refreshVisualProgress > 0.01f -> "Pull to refresh"
+                                    else -> "Release to cancel"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        if (controller.pageRefreshActive) {
+                            LinearProgressIndicator(
+                                modifier = Modifier.width(112.dp).height(3.dp)
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                progress = { refreshVisualProgress.coerceIn(0f, 1f) },
+                                modifier = Modifier.width(112.dp).height(3.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             if (isNewTab) {
                 NewTabPage(controller, Modifier.fillMaxSize())
             } else {
@@ -681,46 +879,261 @@ private fun BrowserScreen(controller: BrowserController) {
 
 @Composable
 private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modifier) {
+    val bookmarks = controller.bookmarksForCurrentProfile().take(8)
+    val recentPages = controller.historyForCurrentProfile()
+        .distinctBy { it.url }
+        .take(4)
+    val compactHome = controller.newTabDensity == "Compact"
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compactHome) 7.dp else 10.dp)
     ) {
-        Spacer(Modifier.weight(0.6f))
-        Image(
-            painter = painterResource(id = R.drawable.mila_logo),
-            contentDescription = "Mila Browse",
-            modifier = Modifier.size(136.dp)
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            "Mila Browse",
-            fontSize = 28.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        Spacer(Modifier.height(26.dp))
-        SearchField(
-            resetKey = controller.activeTabId,
-            onSubmit = { controller.navigate(it) },
-            placeholder = "Search or enter address",
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(20.dp))
-        if (controller.privateMode) {
+        // The address/search control already lives in the browser toolbar.
+        // Keep New Tab focused on shortcuts and saved content rather than
+        // repeating a second full-width search box and a large brand hero.
+        if (controller.showHomeQuickLinks || controller.privateMode) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = if (compactHome) 5.dp else 9.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                QuickAction(Icons.Default.VisibilityOff, "Close private") {
-                    controller.exitPrivateMode()
+                if (controller.privateMode) {
+                    QuickAction(Icons.Default.VisibilityOff, "Close private") {
+                        controller.exitPrivateMode()
+                    }
+                } else {
+                    QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") {
+                        controller.navigateToScreen(MilaScreen.BOOKMARKS)
+                    }
+                    QuickAction(Icons.Default.History, "History") {
+                        controller.navigateToScreen(MilaScreen.HISTORY)
+                    }
+                    QuickAction(Icons.Default.Tab, "Tabs") {
+                        controller.openTabsManager()
+                    }
+                    QuickAction(Icons.Default.Download, "Downloads") {
+                        controller.navigateToScreen(MilaScreen.DOWNLOADS)
+                    }
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+
+        if (controller.privateMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    Icons.Default.VisibilityOff,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    "Private session",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    "History is not saved",
+                    fontSize = 9.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            if (controller.showHomeSavedPages) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = if (compactHome) 2.dp else 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "SAVED",
+                        modifier = Modifier.weight(1f),
+                        fontSize = 9.sp,
+                        letterSpacing = 0.8.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    IconButton(
+                        onClick = { controller.navigateToScreen(MilaScreen.BOOKMARKS) },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "All bookmarks",
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+
+                if (bookmarks.isEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
+                            .clickable { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.BookmarkBorder,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            "No saved pages",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                } else {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        bookmarks.forEach { bookmark ->
+                            Surface(
+                                modifier = Modifier
+                                    .width(if (compactHome) 142.dp else 156.dp)
+                                    .height(if (compactHome) 48.dp else 52.dp)
+                                    .clickable { controller.navigate(bookmark.url) },
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                                shape = RoundedCornerShape(11.dp)
+                            ) {
+                                Row(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Bookmark,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Column(
+                                        Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                                    ) {
+                                        Text(
+                                            bookmark.title.ifBlank { Uri.parse(bookmark.url).host.orEmpty() },
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            Uri.parse(bookmark.url).host.orEmpty(),
+                                            fontSize = 8.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (controller.showHomeRecentPages && recentPages.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "RECENT",
+                        fontSize = 9.sp,
+                        letterSpacing = 0.8.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Column {
+                    recentPages.forEachIndexed { index, page ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(9.dp))
+                                .clickable { controller.navigate(page.url) }
+                                .padding(horizontal = 7.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Column(
+                                Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Text(
+                                    page.title.ifBlank { page.url },
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    Uri.parse(page.url).host ?: page.url,
+                                    fontSize = 8.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "Open ${page.title}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                        if (index < recentPages.lastIndex) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(if (compactHome) 8.dp else 12.dp))
     }
 }
 
@@ -801,6 +1214,21 @@ private fun AddressToolbar(
             setText(addressDisplayText)
         }
     }
+
+    // Entering address-edit mode changes the toolbar composition (Go/voice actions,
+    // suggestions and the editor's width). Request focus after that composition has
+    // settled; a synchronous request from the click listener can be lost during the
+    // AndroidView/Compose layout pass on Android 12 and newer.
+    LaunchedEffect(editingAddress, tab.id) {
+        if (editingAddress) {
+            addressInput.post {
+                addressInput.requestFocus()
+                addressInput.setSelection(addressInput.text.length)
+            }
+        } else if (addressInput.hasFocus()) {
+            addressInput.clearFocus()
+        }
+    }
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
@@ -856,12 +1284,16 @@ private fun AddressToolbar(
 
     val compactToolbar = controller.activeToolbarDensity == "Compact"
     val splitFloating = controller.toolbarPosition == "Split floating"
-    val toolbarHeight = if (compactToolbar) 48.dp else 56.dp
+    val toolbarHeight = if (compactToolbar) 52.dp else 60.dp
     val selectedGradient = milaGradients[controller.activeToolbarGradientIndex]
     val toolbarBorderBrush = Brush.horizontalGradient(
-        listOf(Color(selectedGradient.startColor.toInt()), Color(selectedGradient.endColor.toInt()))
+        listOf(
+            Color(selectedGradient.startColor.toInt()).copy(alpha = 0.42f),
+            Color(selectedGradient.endColor.toInt()).copy(alpha = 0.42f)
+        )
     )
     val engineOptions = listOf("Google", "Bing", "DuckDuckGo", "Brave")
+    val providerCaretTint = MaterialTheme.colorScheme.onSurfaceVariant
 
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
@@ -871,10 +1303,10 @@ private fun AddressToolbar(
         Surface(
             modifier = Modifier.weight(1f).milaAnimateContentSize(!controller.reducedMotionEnabled)
                 .semantics { contentDescription = "Browser toolbar" },
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            shape = milaCorner(26.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
             shadowElevation = if (splitFloating) 4.dp else 1.dp,
-            border = androidx.compose.foundation.BorderStroke(1.dp, toolbarBorderBrush)
+            border = androidx.compose.foundation.BorderStroke(0.8.dp, toolbarBorderBrush)
         ) {
             Column(
                 Modifier.fillMaxWidth().background(
@@ -887,73 +1319,72 @@ private fun AddressToolbar(
                 )
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(toolbarHeight).padding(start = 7.dp, end = 7.dp),
+                    modifier = Modifier.fillMaxWidth().height(toolbarHeight).padding(start = 8.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
+                    if (showNavigationActions && controller.activeToolbarShowHome) {
+                        IconButton(onClick = { exitAddressEditing(); controller.goHome() }, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Outlined.Home, contentDescription = "Home",
+                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(milaIconSize(22.dp)))
+                        }
+                    }
                     if (showNavigationActions && controller.activeToolbarShowBack) {
                         IconButton(onClick = { exitAddressEditing(); controller.goBackOrPreviousTab() }, enabled = controller.canNavigateBack, modifier = Modifier.size(38.dp)) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
-                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
-                        }
-                    }
-                    if (showNavigationActions && controller.activeToolbarShowHome) {
-                        IconButton(onClick = { exitAddressEditing(); controller.goHome() }, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Outlined.Home, contentDescription = "Home",
-                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(milaIconSize(20.dp)))
                         }
                     }
 
                     Surface(
-                        modifier = Modifier.weight(1f).height(40.dp)
-                            .clip(RoundedCornerShape(15.dp))
+                        modifier = Modifier.weight(1f).height(44.dp)
+                            .clip(milaCorner(18.dp))
                             .clickable(enabled = !editingAddress) {
                                 beginAddressEditing()
                                 addressInput.requestFocus()
                             }
                             .semantics { contentDescription = "Address bar" },
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f),
-                        shape = RoundedCornerShape(15.dp)
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+                        shape = milaCorner(18.dp)
                     ) {
                         Row(Modifier.fillMaxWidth().padding(start = 5.dp, end = 5.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            if (editingAddress || tab.url == "about:blank") {
-                                Box {
-                                    IconButton(onClick = { searchEngineMenuExpanded = true }, modifier = Modifier.size(32.dp)) {
-                                        SearchEngineMark(controller.searchEngine)
-                                    }
-                                    DropdownMenu(
-                                        expanded = searchEngineMenuExpanded,
-                                        onDismissRequest = { searchEngineMenuExpanded = false }
+                            Box {
+                                IconButton(
+                                    onClick = { searchEngineMenuExpanded = true },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(0.dp)
                                     ) {
-                                        engineOptions.forEach { engine ->
-                                            DropdownMenuItem(
-                                                text = { Text(engine) },
-                                                leadingIcon = { SearchEngineMark(engine) },
-                                                onClick = {
-                                                    controller.updateSearchEngine(engine)
-                                                    searchEngineMenuExpanded = false
-                                                }
-                                            )
+                                        SearchEngineMark(controller.searchEngine, size = 19.dp)
+                                        Canvas(Modifier.size(width = 7.dp, height = 6.dp)) {
+                                            val caret = Path().apply {
+                                                moveTo(0f, 0f)
+                                                lineTo(size.width, 0f)
+                                                lineTo(size.width / 2f, size.height)
+                                                close()
+                                            }
+                                            drawPath(caret, providerCaretTint)
                                         }
                                     }
                                 }
-                            } else if (controller.activeToolbarShowPageIcon) {
-                                val favicon = remember(tab.id, controller.pageFaviconRevision) {
-                                    controller.pageFaviconForTab(tab.id)
+                                DropdownMenu(
+                                    expanded = searchEngineMenuExpanded,
+                                    onDismissRequest = { searchEngineMenuExpanded = false }
+                                ) {
+                                    engineOptions.forEach { engine ->
+                                        DropdownMenuItem(
+                                            text = { Text(engine) },
+                                            leadingIcon = { SearchEngineMark(engine) },
+                                            onClick = {
+                                                controller.updateSearchEngine(engine)
+                                                searchEngineMenuExpanded = false
+                                            }
+                                        )
+                                    }
                                 }
-                                if (favicon != null) {
-                                    Image(bitmap = favicon.asImageBitmap(), contentDescription = "Website icon",
-                                        modifier = Modifier.size(19.dp).clip(CircleShape))
-                                } else {
-                                    Icon(
-                                        if (tab.url.startsWith("https://")) Icons.Default.Lock else Icons.Default.Web,
-                                        contentDescription = "Website icon",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Spacer(Modifier.width(2.dp))
                             }
 
                             AndroidView(
@@ -1028,13 +1459,28 @@ private fun AddressToolbar(
                                     },
                                     modifier = Modifier.size(30.dp)
                                 ) {
-                                    Icon(Icons.Default.Mic, contentDescription = "Voice input", modifier = Modifier.size(17.dp))
+                                    Icon(Icons.Default.Mic, contentDescription = "Voice input", modifier = Modifier.size(milaIconSize(17.dp)))
                                 }
                                 IconButton(onClick = submitAddress, modifier = Modifier.size(30.dp)) {
                                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Go",
-                                        modifier = Modifier.size(17.dp))
+                                        modifier = Modifier.size(milaIconSize(17.dp)))
                                 }
                             }
+                        }
+                    }
+
+                    if (showNavigationActions && controller.activeToolbarShowPageIcon &&
+                        tab.url != "about:blank" && !editingAddress
+                    ) {
+                        val currentFavicon = remember(tab.id, controller.pageFaviconRevision) {
+                            controller.pageFaviconForTab(tab.id)
+                        }
+                        if (currentFavicon != null) {
+                            Image(
+                                bitmap = currentFavicon.asImageBitmap(),
+                                contentDescription = "Current website icon",
+                                modifier = Modifier.size(milaIconSize(18.dp)).clip(CircleShape)
+                            )
                         }
                     }
 
@@ -1046,28 +1492,20 @@ private fun AddressToolbar(
                             modifier = Modifier.size(34.dp)
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = "Reload",
-                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(milaIconSize(18.dp)))
                         }
                     }
 
-                    if (showNavigationActions && controller.activeToolbarShowTabs) Surface(
-                        modifier = Modifier.width(40.dp).height(36.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { exitAddressEditing(); controller.openProfiles() }
-                            .semantics { contentDescription = "Tabs" },
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(controller.tabsForCurrentProfile().size.toString(),
-                                color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold)
+                    if (showNavigationActions && controller.activeToolbarShowTabs) {
+                        TabsCounterButton(controller.tabsForCurrentProfile().size) {
+                            exitAddressEditing()
+                            controller.openTabsManager()
                         }
                     }
                     if (showNavigationActions) {
                         IconButton(onClick = { exitAddressEditing(); controller.openBrowserMenu() }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Default.MoreVert, contentDescription = "More tools",
-                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(milaIconSize(20.dp)))
                         }
                     }
                 }
@@ -1091,7 +1529,7 @@ private fun AddressToolbar(
                     ) {
                         suggestions.forEach { suggestion ->
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                Modifier.fillMaxWidth().clip(milaCorner(12.dp))
                                     .clickable { chooseSuggestion(suggestion) }
                                     .padding(horizontal = 10.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1103,19 +1541,19 @@ private fun AddressToolbar(
                                         Icons.Default.BookmarkBorder,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(17.dp)
+                                        modifier = Modifier.size(milaIconSize(17.dp))
                                     )
                                     "Open tab" -> Icon(
                                         Icons.Default.Tab,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(17.dp)
+                                        modifier = Modifier.size(milaIconSize(17.dp))
                                     )
                                     else -> Icon(
                                         Icons.Default.History,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(17.dp)
+                                        modifier = Modifier.size(milaIconSize(17.dp))
                                     )
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -1128,6 +1566,30 @@ private fun AddressToolbar(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TabsCounterButton(count: Int, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.size(width = 44.dp, height = 40.dp)
+            .clip(milaCorner(11.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Tabs, $count open" },
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.28f),
+        shape = milaCorner(11.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            1.1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
+        )
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                count.toString(),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }
@@ -1151,7 +1613,7 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
             .milaAnimateContentSize(!controller.reducedMotionEnabled)
             .semantics { contentDescription = "Floating browser actions toolbar" },
-        shape = RoundedCornerShape(20.dp),
+        shape = milaCorner(20.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
         shadowElevation = 5.dp,
         border = androidx.compose.foundation.BorderStroke(1.dp, borderBrush)
@@ -1165,7 +1627,7 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
                 onClick = { onLeaveAddressEdit(); controller.goHome() },
                 modifier = Modifier.size(36.dp)
             ) {
-                Icon(Icons.Outlined.Home, contentDescription = "Home", modifier = Modifier.size(19.dp))
+                Icon(Icons.Outlined.Home, contentDescription = "Home", modifier = Modifier.size(milaIconSize(19.dp)))
             }
             if (controller.activeToolbarShowBack) {
                 IconButton(
@@ -1174,72 +1636,74 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
-                        modifier = Modifier.size(19.dp))
+                        modifier = Modifier.size(milaIconSize(19.dp)))
                 }
             }
             if (controller.activeToolbarShowReload && tab?.url != "about:blank") {
                 IconButton(onClick = { onLeaveAddressEdit(); controller.reload() }, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Default.Refresh, contentDescription = "Reload",
-                        modifier = Modifier.size(18.dp))
+                        modifier = Modifier.size(milaIconSize(18.dp)))
                 }
             }
             if (controller.activeToolbarShowTabs) {
-                Surface(
-                    modifier = Modifier.width(42.dp).height(36.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onLeaveAddressEdit(); controller.openProfiles() }
-                        .semantics { contentDescription = "Tabs" },
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.76f),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(controller.tabsForCurrentProfile().size.toString(),
-                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                TabsCounterButton(controller.tabsForCurrentProfile().size) {
+                    onLeaveAddressEdit()
+                    controller.openTabsManager()
                 }
             }
             IconButton(onClick = { onLeaveAddressEdit(); controller.openBrowserMenu() }, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Default.MoreVert, contentDescription = "More tools",
-                    modifier = Modifier.size(20.dp))
+                    modifier = Modifier.size(milaIconSize(20.dp)))
             }
         }
     }
 }
 
 @Composable
-private fun SearchEngineMark(engine: String) {
+private fun SearchEngineMark(
+    engine: String,
+    size: androidx.compose.ui.unit.Dp = 20.dp
+) {
+    val scaledSize = size * LocalMilaIconScale.current
     if (engine.equals("Google", ignoreCase = true)) {
-        Canvas(Modifier.size(24.dp).semantics { contentDescription = "$engine search engine" }) {
-            val strokeWidth = size.minDimension * 0.19f
-            val inset = strokeWidth / 2f
-            val diameter = size.minDimension - strokeWidth
-            val topLeft = Offset(inset, inset)
+        // The supplied toolbar reference uses the official multicolour Google G.
+        val blue = Color(0xFF4285F4)
+        val red = Color(0xFFEA4335)
+        val yellow = Color(0xFFFBBC05)
+        val green = Color(0xFF34A853)
+        Canvas(
+            Modifier.size(scaledSize).semantics {
+                contentDescription = "Google search engine"
+            }
+        ) {
+            val strokeWidth = this.size.minDimension * 0.18f
+            val diameter = this.size.minDimension - strokeWidth
+            val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
             val arcSize = Size(diameter, diameter)
-            val arcStroke = Stroke(width = strokeWidth)
-            // A compact four-colour Google-style G mark sized for the toolbar.
-            drawArc(Color(0xFFEA4335), 270f, 82f, false, topLeft, arcSize, style = arcStroke)
-            drawArc(Color(0xFFFBBC05), 0f, 82f, false, topLeft, arcSize, style = arcStroke)
-            drawArc(Color(0xFF34A853), 90f, 82f, false, topLeft, arcSize, style = arcStroke)
-            drawArc(Color(0xFF4285F4), 180f, 82f, false, topLeft, arcSize, style = arcStroke)
+            val style = Stroke(
+                width = strokeWidth,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+            // Canvas angles are clockwise from 3 o'clock:
+            // blue right, green lower-right, yellow lower-left, red upper-left.
+            drawArc(blue, -45f, 90f, false, topLeft, arcSize, style = style)
+            drawArc(green, 45f, 90f, false, topLeft, arcSize, style = style)
+            drawArc(yellow, 135f, 90f, false, topLeft, arcSize, style = style)
+            drawArc(red, 225f, 90f, false, topLeft, arcSize, style = style)
             drawLine(
-                color = Color(0xFF4285F4),
-                start = Offset(size.width * 0.50f, size.height * 0.50f),
-                end = Offset(size.width * 0.96f, size.height * 0.50f),
+                blue,
+                Offset(this.size.width * 0.53f, this.size.height * 0.5f),
+                Offset(this.size.width * 0.96f, this.size.height * 0.5f),
                 strokeWidth = strokeWidth
             )
         }
     } else {
-        Box(
-            Modifier.size(24.dp).semantics { contentDescription = "$engine search engine" },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                engine.take(1).uppercase(),
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        Icon(
+            Icons.Default.Search,
+            contentDescription = "$engine search engine",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(scaledSize)
+        )
     }
 }
 
@@ -1312,22 +1776,72 @@ private fun SearchField(
 }
 
 @Composable
-private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun MilaIconAction(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    containerColor: Color? = null,
+    iconSize: androidx.compose.ui.unit.Dp? = null,
+    onClick: () -> Unit
+) {
+    val compact = LocalMilaCompactUi.current
+    val showLabel = LocalMilaActionLabels.current
+    val tileSize = if (compact) 32.dp else 38.dp
+    val resolvedIconSize = (iconSize ?: if (compact) 18.dp else 21.dp) * LocalMilaIconScale.current
     Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = modifier
+            .heightIn(min = if (showLabel) if (compact) 52.dp else 62.dp else 48.dp)
+            .clip(milaCorner(if (compact) 13.dp else 16.dp))
+            .background(
+                containerColor ?: if (selected) {
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f)
+                } else {
+                    Color.Transparent
+                }
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(horizontal = 5.dp, vertical = if (compact) 4.dp else 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape, modifier = Modifier.size(46.dp)) {
+        Surface(
+            modifier = Modifier.size(tileSize),
+            color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+            shape = milaCorner(if (compact) 11.dp else 13.dp)
+        ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(resolvedIconSize)
+                )
             }
         }
-        Spacer(Modifier.height(5.dp))
-        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground)
+        if (showLabel) {
+            Text(
+                label,
+                fontSize = if (compact) 9.sp else 10.sp,
+                lineHeight = if (compact) 10.sp else 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
+}
+
+@Composable
+private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    MilaIconAction(
+        label = label,
+        icon = icon,
+        modifier = Modifier.width(if (LocalMilaCompactUi.current) 62.dp else 70.dp),
+        onClick = onClick
+    )
 }
 
 @Composable
@@ -1348,181 +1862,291 @@ private fun TabPreviewCard(
     dragModifier: Modifier = Modifier,
     animate: Boolean = true
 ) {
-    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, tab.thumbnailPath, showPreview) {
-        value = if (showPreview && !tab.thumbnailPath.isNullOrBlank()) {
+    // A blank/new tab has no page to preview. Its WebView thumbnail can otherwise
+    // capture the browser's own empty start page (including a fake mini address bar
+    // or provider mark), making the tab card look like a browser nested in itself.
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, tab.thumbnailPath, tab.url, showPreview) {
+        value = if (showPreview && tab.url != "about:blank" && !tab.thumbnailPath.isNullOrBlank()) {
             withContext(Dispatchers.IO) {
-                try { BitmapFactory.decodeFile(tab.thumbnailPath)?.asImageBitmap() } catch (_: Throwable) { null }
+                runCatching { BitmapFactory.decodeFile(tab.thumbnailPath)?.asImageBitmap() }.getOrNull()
             }
         } else null
     }
     val cardHeight = tabGridCardHeightDp(previewSize).dp
-    val imageHeight = tabGridPreviewHeightDp(previewSize).dp
-    val contentPadding = if (previewSize == "Compact") 9.dp else 13.dp
-    // Keep every card inside the same compact preview slot. The stored image
-    // still captures the full viewport; the grid crops it to a predictable card
-    // height so long portrait screenshots cannot stretch the tab layout.
-    val previewContainerModifier = Modifier.fillMaxWidth().height(imageHeight)
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(cardHeight).milaAnimateContentSize(animate).then(dragModifier).then(
-            if (isCurrent || isSelected) Modifier.border(
-                2.dp,
-                if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                RoundedCornerShape(20.dp)
-            ) else Modifier
-        ),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Box {
-            Column {
-                Box(previewContainerModifier
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)) {
-                    if (bitmap != null) {
-                        Image(
-                            bitmap!!,
-                            contentDescription = "Preview of ${tab.title}",
-                            modifier = Modifier.fillMaxSize(),
-                            // A consistent crop keeps the tab grid compact while
-                            // showing the latest visible portion of the saved screen.
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            alignment = Alignment.TopCenter
-                        )
-                    } else if (tab.url == "about:blank") {
-                        // A newly opened tab gets a recognizable Mila start-page
-                        // preview, not an empty rectangle or a generic plus icon.
-                        Column(
-                            Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 7.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
+    val compactCardHeight = tabGridCompactCardHeightDp(previewSize).dp
+    val previewHeight = tabGridPreviewHeightDp(previewSize).dp
+    val thumbnailWidth = when (previewSize) { "Spacious" -> 104.dp; "Comfortable" -> 92.dp; else -> 80.dp }
+    val domain = remember(tab.url) {
+        if (tab.url == "about:blank") "Blank tab"
+        else runCatching { Uri.parse(tab.url).host?.removePrefix("www.") }.getOrNull().orEmpty().ifBlank { tab.url }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // A normal phone now gets two preview columns. Narrow cards use a
+        // vertical page-preview-first layout instead of crushing title and
+        // 48dp actions into an unusable horizontal strip.
+        val compactGrid = maxWidth < 260.dp
+        Card(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth()
+                .height(if (compactGrid) compactCardHeight else cardHeight)
+                .milaAnimateContentSize(animate)
+                .then(dragModifier)
+                .then(
+                    if (isCurrent || isSelected) Modifier.border(
+                        1.5.dp,
+                        if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                        milaCorner(15.dp)
+                    ) else Modifier
+                ),
+            shape = milaCorner(15.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = if (isCurrent) 1.dp else 0.dp)
+        ) {
+            if (compactGrid) {
+                Column(
+                    Modifier.fillMaxSize().padding(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth().weight(1f)
+                            .clip(milaCorner(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (bitmap != null) {
+                            Image(
+                                bitmap!!,
+                                contentDescription = "Preview of ${tab.title}",
+                                modifier = Modifier.fillMaxSize().padding(2.dp),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                alignment = Alignment.TopCenter
+                            )
+                        } else {
                             Image(
                                 painter = painterResource(id = R.drawable.mila_logo),
-                                contentDescription = "Mila Browse start page preview",
-                                modifier = Modifier.size(if (previewSize == "Compact") 30.dp else 40.dp)
+                                contentDescription = null,
+                                modifier = Modifier.size(32.dp),
+                                alpha = if (tab.url == "about:blank") 0.70f else 0.34f
                             )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                "Mila Browse",
-                                fontSize = if (previewSize == "Compact") 9.sp else 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                        }
+                        if (tab.loading) {
+                            LinearProgressIndicator(
+                                progress = { tab.progress.coerceIn(0, 100) / 100f },
+                                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp)
                             )
-                            Spacer(Modifier.height(5.dp))
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(0.82f).height(if (previewSize == "Compact") 17.dp else 20.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(12.dp),
-                                border = androidx.compose.foundation.BorderStroke(0.7.dp, MilaStroke)
+                        }
+                        if (isCurrent || !groupName.isNullOrBlank() || isPinned) {
+                            Row(
+                                Modifier.align(Alignment.TopStart).padding(5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    Modifier.fillMaxSize().padding(horizontal = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                if (isCurrent) Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
+                                    shape = RoundedCornerShape(7.dp)
                                 ) {
-                                    Icon(Icons.Default.Search, null, tint = MilaMuted, modifier = Modifier.size(10.dp))
                                     Text(
-                                        "Search or type URL",
-                                        color = MilaMuted,
-                                        fontSize = if (previewSize == "Compact") 7.sp else 8.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Clip
+                                        "CURRENT",
+                                        Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontSize = 7.sp,
+                                        lineHeight = 8.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (!groupName.isNullOrBlank()) Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
+                                    shape = RoundedCornerShape(7.dp)
+                                ) {
+                                    Text(
+                                        groupName,
+                                        Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        fontSize = 7.sp,
+                                        lineHeight = 8.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                                if (isPinned) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                                        shape = CircleShape
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Bookmark,
+                                            "Pinned tab",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(3.dp).size(12.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Column(Modifier.fillMaxWidth().weight(0.38f), verticalArrangement = Arrangement.Center) {
+                        Text(
+                            tab.title.ifBlank { "New tab" },
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            domain,
+                            fontSize = 8.sp,
+                            lineHeight = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (selectionMode) {
+                            Checkbox(
+                                checked = isSelected,
+                                onCheckedChange = { onToggleSelection() },
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            )
+                        } else {
+                            if (!isRecentlyClosed) {
+                                IconButton(
+                                    onClick = onTogglePin,
+                                    modifier = Modifier.weight(1f).height(48.dp)
+                                ) {
+                                    Icon(
+                                        if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                        if (isPinned) "Unpin tab" else "Pin tab",
+                                        tint = if (isPinned) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(milaIconSize(17.dp))
                                     )
                                 }
                             }
+                            IconButton(
+                                onClick = onClose,
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) {
+                                Icon(
+                                    if (isRecentlyClosed) Icons.Default.History else Icons.Default.Close,
+                                    if (isRecentlyClosed) "Restore closed tab" else "Close tab",
+                                    modifier = Modifier.size(milaIconSize(17.dp))
+                                )
+                            }
                         }
-                    } else {
-                        Column(
-                            Modifier.fillMaxSize().padding(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Surface(Modifier.size(if (previewSize == "Compact") 42.dp else 54.dp), shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Web, null,
-                                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                    }
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxSize().padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        Modifier.width(thumbnailWidth).height(previewHeight)
+                            .clip(milaCorner(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (bitmap != null) {
+                            Image(
+                                bitmap!!,
+                                contentDescription = "Preview of ${tab.title}",
+                                modifier = Modifier.fillMaxSize().padding(2.dp),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                alignment = Alignment.TopCenter
+                            )
+                        } else {
+                            Image(
+                                painter = painterResource(id = R.drawable.mila_logo),
+                                contentDescription = null,
+                                modifier = Modifier.size(if (previewSize == "Compact") 30.dp else 32.dp),
+                                alpha = if (tab.url == "about:blank") 0.70f else 0.34f
+                            )
+                        }
+                        if (tab.loading) LinearProgressIndicator(
+                            progress = { tab.progress.coerceIn(0, 100) / 100f },
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp)
+                        )
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                        Text(
+                            tab.title.ifBlank { "New tab" },
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = if (previewSize == "Compact") 11.sp else 12.sp,
+                            lineHeight = 14.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            domain,
+                            fontSize = 8.sp,
+                            lineHeight = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (groupName != null || isCurrent || isPinned) {
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (isCurrent) Surface(
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text("Current", Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                                        color = MaterialTheme.colorScheme.primary, fontSize = 7.sp, lineHeight = 8.sp,
+                                        fontWeight = FontWeight.Bold)
+                                }
+                                if (!groupName.isNullOrBlank()) Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(groupName, Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer, fontSize = 7.sp, lineHeight = 8.sp,
+                                        maxLines = 1)
+                                }
+                                if (isPinned) Icon(Icons.Default.Bookmark, "Pinned tab",
+                                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
+                            }
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxHeight(),
+                        horizontalArrangement = Arrangement.spacedBy(0.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (selectionMode) {
+                            Checkbox(
+                                checked = isSelected,
+                                onCheckedChange = { onToggleSelection() },
+                                modifier = Modifier.size(48.dp)
+                            )
+                        } else {
+                            if (!isRecentlyClosed) {
+                                IconButton(onClick = onTogglePin, modifier = Modifier.size(48.dp)) {
+                                    Icon(
+                                        if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                        if (isPinned) "Unpin tab" else "Pin tab",
+                                        tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(milaIconSize(17.dp))
+                                    )
                                 }
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(Uri.parse(tab.url).host.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                                Icon(
+                                    if (isRecentlyClosed) Icons.Default.History else Icons.Default.Close,
+                                    if (isRecentlyClosed) "Restore closed tab" else "Close tab",
+                                    modifier = Modifier.size(milaIconSize(17.dp))
+                                )
+                            }
                         }
                     }
-                    if (tab.loading) LinearProgressIndicator(progress = { tab.progress / 100f },
-                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp))
-                }
-                Row(
-                    Modifier.fillMaxWidth().height(44.dp).padding(horizontal = contentPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        tab.title.ifBlank { "New tab" },
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = if (previewSize == "Compact") 12.sp else 13.sp
-                    )
-                    if (selectionMode) {
-                        Checkbox(
-                            checked = isSelected,
-                            onCheckedChange = { onToggleSelection() },
-                            modifier = Modifier.size(32.dp)
-                        )
-                    } else {
-                        IconButton(onClick = onTogglePin, modifier = Modifier.size(26.dp)) {
-                            Icon(
-                                if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                contentDescription = if (isPinned) "Unpin tab" else "Pin tab",
-                                tint = if (isPinned) MaterialTheme.colorScheme.primary else MilaMuted,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-                    if (groupName != null) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(groupName, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp), fontSize = 8.sp)
-                        }
-                    }
-                    if (isCurrent) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(99.dp)
-                        ) {
-                            Text(
-                                "Current",
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-            IconButton(onClick = if (selectionMode) onToggleSelection else onClose, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)) {
-                Box(Modifier.size(30.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f), CircleShape),
-                    contentAlignment = Alignment.Center) {
-                    Icon(
-                        when {
-                            selectionMode && isSelected -> Icons.Default.Check
-                            isRecentlyClosed -> Icons.Default.History
-                            else -> Icons.Default.Close
-                        },
-                        when {
-                            selectionMode -> "Toggle selected tab"
-                            isRecentlyClosed -> "Restore closed tab"
-                            else -> "Close tab"
-                        },
-                        modifier = Modifier.size(15.dp)
-                    )
                 }
             }
         }
@@ -1531,15 +2155,32 @@ private fun TabPreviewCard(
 
 @Composable
 private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolean = true) {
+    val showLabel = LocalMilaActionLabels.current
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(tabGridCardHeightDp(previewSize).dp).milaAnimateContentSize(animate),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        modifier = Modifier.fillMaxWidth().height(58.dp).milaAnimateContentSize(animate)
+            .semantics { contentDescription = "New tab" },
+        shape = milaCorner(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f)),
+        border = androidx.compose.foundation.BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.Add, "New tab", modifier = Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                Modifier.size(38.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.11f),
+                shape = CircleShape
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Add, null,
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(milaIconSize(20.dp)))
+                }
+            }
+            if (showLabel) {
+                Text("New tab", fontSize = 10.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -1553,14 +2194,20 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         Modifier
             .fillMaxWidth()
             .heightIn(max = 600.dp)
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
-            .padding(bottom = 28.dp),
+            .padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
         Text(
             if (controller.profileEditorId == null) "Create profile" else "Edit profile",
-            fontSize = 22.sp,
+            fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold
         )
         OutlinedTextField(
@@ -1570,36 +2217,95 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        FilterChip(
-            selected = selectorExpanded,
-            onClick = { selectorExpanded = !selectorExpanded },
-            label = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(profileGlyph(controller.profileDraftIconKey), null, modifier = Modifier.size(17.dp))
-                    Text("Icon & color")
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .clip(milaCorner(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = if (selectorExpanded) "Collapse profile icons" else "Expand profile icons"
+                ) { selectorExpanded = !selectorExpanded }
+                .semantics {
+                    contentDescription = if (selectorExpanded) "Collapse profile icons" else "Expand profile icons"
+                }
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(38.dp),
+                shape = CircleShape,
+                color = Color(milaPalettes[controller.profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].color.toInt())
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(profileGlyph(controller.profileDraftIconKey), null,
+                        tint = Color.White, modifier = Modifier.size(milaIconSize(21.dp)))
                 }
             }
-        )
-        if (selectorExpanded) {
-            Text("Icon", fontWeight = FontWeight.Medium, fontSize = 12.sp)
-            profileIconKeys.chunked(4).forEach { rowKeys ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    rowKeys.forEach { key ->
-                        FilterChip(
-                            selected = controller.profileDraftIconKey == key,
-                            onClick = { controller.profileDraftIconKey = key },
-                            label = { Text(key.replaceFirstChar { it.uppercase() }, fontSize = 10.sp) },
-                            leadingIcon = { Icon(profileGlyph(key), null, modifier = Modifier.size(15.dp)) }
-                        )
+            Text("Profile icon", modifier = Modifier.weight(1f),
+                fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text("20", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(
+                if (selectorExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = null,
+                modifier = Modifier.size(milaIconSize(20.dp))
+            )
+        }
+        AnimatedVisibility(visible = selectorExpanded) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .clip(milaCorner(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                profileIconKeys.chunked(5).forEach { rowKeys ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        rowKeys.forEach { key ->
+                            val selected = controller.profileDraftIconKey == key
+                            Box(
+                                modifier = Modifier.size(48.dp)
+                                    .clip(milaCorner(13.dp))
+                                    .then(
+                                        if (selected) Modifier.border(
+                                            1.5.dp,
+                                            MaterialTheme.colorScheme.primary,
+                                            milaCorner(13.dp)
+                                        ) else Modifier
+                                    )
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primaryContainer
+                                        else Color.Transparent
+                                    )
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClickLabel = "Choose $key profile icon"
+                                    ) { controller.profileDraftIconKey = key }
+                                    .semantics {
+                                        contentDescription = "$key profile icon"
+                                        this.selected = selected
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    profileGlyph(key),
+                                    contentDescription = null,
+                                    tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(milaIconSize(25.dp))
+                                )
+                            }
+                        }
+                        repeat(5 - rowKeys.size) { Spacer(Modifier.size(48.dp)) }
                     }
                 }
             }
-            Text("Color", fontWeight = FontWeight.Medium, fontSize = 12.sp)
         }
+        Text("Profile color", fontWeight = FontWeight.Medium, fontSize = 12.sp)
         if (selectorExpanded) milaPalettes.chunked(5).forEachIndexed { rowIndex, rowPalettes ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1643,16 +2349,49 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 fontSize = 11.sp
             )
         }
-        Button(onClick = { controller.saveProfileDraft() }, modifier = Modifier.fillMaxWidth()) {
-            Text("Save")
         }
-        TextButton(
-            onClick = {
-                controller.cancelProfileEditor()
-            },
-            modifier = Modifier.align(Alignment.CenterHorizontally)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Cancel")
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(
+                    onClick = { controller.cancelProfileEditor() },
+                    modifier = Modifier.size(48.dp).semantics {
+                        contentDescription = "Cancel profile editing"
+                    }
+                ) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = null,
+                        modifier = Modifier.size(milaIconSize(18.dp))
+                    )
+                }
+                if (LocalMilaActionLabels.current) {
+                    Text("Cancel", fontSize = 8.sp, lineHeight = 9.sp)
+                }
+            }
+            Spacer(Modifier.width(4.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(
+                    onClick = { controller.saveProfileDraft() },
+                    enabled = controller.profileDraftName.isNotBlank(),
+                    modifier = Modifier.size(48.dp).semantics {
+                        contentDescription = "Save profile"
+                    }
+                ) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(milaIconSize(19.dp))
+                    )
+                }
+                if (LocalMilaActionLabels.current) {
+                    Text("Save", fontSize = 8.sp, lineHeight = 9.sp)
+                }
+            }
         }
     }
 }
@@ -1664,24 +2403,60 @@ private fun SettingsCategoryRow(
     icon: ImageVector,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(15.dp))
+    val compact = LocalMilaCompactUi.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = if (compact) 58.dp else 64.dp)
+            .clip(milaCorner(15.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f))
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "$title. $summary" }
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        shape = RoundedCornerShape(15.dp)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            modifier = Modifier.size(36.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+            shape = milaCorner(12.dp)
         ) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-            Text(title, modifier = Modifier.weight(1f), fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = MilaMuted, modifier = Modifier.size(17.dp))
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(milaIconSize(19.dp))
+                )
+            }
         }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                title,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                summary,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(milaIconSize(16.dp))
+        )
     }
 }
 
@@ -1689,6 +2464,7 @@ private fun SettingsCategoryRow(
 private fun SettingsScreen(controller: BrowserController) {
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by rememberSaveable { mutableStateOf("") }
+    var searchActive by rememberSaveable { mutableStateOf(false) }
     var showClearData by rememberSaveable { mutableStateOf(false) }
     var clearHistory by rememberSaveable { mutableStateOf(true) }
     var clearSiteData by rememberSaveable { mutableStateOf(true) }
@@ -1697,7 +2473,14 @@ private fun SettingsScreen(controller: BrowserController) {
     fun returnFromCategory() {
         category = if (category == "Site permissions") "Privacy & security" else null
     }
-    BackHandler(enabled = category != null && controller.sheet == MilaSheet.NONE) { returnFromCategory() }
+    BackHandler(enabled = (category != null || searchActive) && controller.sheet == MilaSheet.NONE) {
+        if (searchActive) {
+            searchActive = false
+            filter = ""
+        } else {
+            returnFromCategory()
+        }
+    }
     if (category == "Appearance") {
         AppearanceSettingsContent(controller, onBack = { category = null })
         return
@@ -1708,12 +2491,21 @@ private fun SettingsScreen(controller: BrowserController) {
         "Privacy & security" -> "Safe Browsing, cookie controls, site permissions and profile-scoped data clearing. Android's selected Autofill/passkey provider handles credentials; Mila does not keep a password vault. Passkeys require the website's Digital Asset Links association for this app package and signing certificate; otherwise use the site's normal sign-in fallback."
         "Site permissions" -> "Review decisions for this profile and revoke individual site access. Location revocation follows WebView profile support; camera and microphone app permissions may also need Android system Settings."
         "Website behavior" -> "These controls affect website scripts, pop-ups and ordinary images. Disabling JavaScript, pop-ups or images can break sites; image blocking affects all network images rather than only large media."
-        "Performance" -> "Page cache and known-tracker blocking can reduce repeat requests. WebView does not expose reliable public switches for WebGL, animated-image-only blocking or a global FPS cap; Mila does not use a compression proxy."
+        "Performance" -> "Data Saver skips automatic network image requests while leaving page text, CSS and scripts available. WebView does not expose Chrome Lite-style page compression; cache and tracker controls are separate."
         "About" -> "Mila Browse version and application information."
         else -> ""
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader(category ?: "Settings", settingsGuide) {
+        ScreenHeader(
+            title = category ?: "Settings",
+            subtitle = settingsGuide,
+            actionIcon = if (category == null) Icons.Default.Search else null,
+            actionIconDescription = "Search settings",
+            onAction = {
+                searchActive = !searchActive
+                if (!searchActive) filter = ""
+            }
+        ) {
             if (category == null) controller.navigateToScreen(MilaScreen.BROWSER) else returnFromCategory()
         }
         Column(
@@ -1722,19 +2514,34 @@ private fun SettingsScreen(controller: BrowserController) {
         ) {
             when (category) {
                 null -> {
-                    OutlinedTextField(
-                        value = filter,
-                        onValueChange = { filter = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Search settings") },
-                        placeholder = { Text("Find a setting") }
-                    )
+                    AnimatedVisibility(visible = searchActive) {
+                        OutlinedTextField(
+                            value = filter,
+                            onValueChange = { filter = it },
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            placeholder = { Text("Search settings", fontSize = 11.sp) },
+                            leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(17.dp)) },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        filter = ""
+                                        searchActive = false
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Close settings search",
+                                        modifier = Modifier.size(17.dp))
+                                }
+                            }
+                        )
+                    }
                     if ("Appearance".contains(filter, ignoreCase = true) ||
                         "Theme palette toolbar tabs layout customizations motion animation blur reading reader typography text zoom".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
                             "Appearance",
-                            "Theme, toolbar, tabs, motion, reading and colors",
+                            "Icons, corners, toolbar, tabs, motion and colors",
                             Icons.Default.Tune
                         ) { category = "Appearance" }
                     }
@@ -1763,10 +2570,10 @@ private fun SettingsScreen(controller: BrowserController) {
                         ) { category = "Website behavior" }
                     }
                     if ("Performance".contains(filter, ignoreCase = true) ||
-                        "Network savings page cache tracker blocking".contains(filter, ignoreCase = true)) {
+                        "Data Saver network image savings page cache tracker blocking".contains(filter, ignoreCase = true)) {
                         SettingsCategoryRow(
                             "Performance",
-                            "Page cache and known-tracker blocking",
+                            "Data Saver, page cache and known-tracker blocking",
                             Icons.Default.Tune
                         ) { category = "Performance" }
                     }
@@ -1819,6 +2626,14 @@ private fun SettingsScreen(controller: BrowserController) {
                     SettingSwitch("Load images", null, controller.imagesEnabled, onChange = controller::updateImagesEnabled, helpText = "Allow ordinary page images to load. Turning this off blocks all network images, so it is not used as a Data Saver mode.")
                 }
                 "Performance" -> {
+                    SectionTitle("Data saving")
+                    SettingSwitch(
+                        "Data Saver",
+                        null,
+                        controller.dataSaverEnabled,
+                        onChange = controller::updateDataSaverEnabled,
+                        helpText = "Skip automatic network image requests to reduce page data. Text, CSS, JavaScript and media continue normally. This is not a compression proxy and does not rewrite website content."
+                    )
                     SectionTitle("Page performance")
                     SettingSwitch(
                         "Page cache",
@@ -1893,8 +2708,8 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = category != null && controller.sheet == MilaSheet.NONE) { category = null }
     val guide = when (category) {
-        null -> "All visual customization lives here: app theme, floating toolbar layout, tab-card sizing, previews, motion and palette."
-        "App appearance" -> "Choose light or dark browser surfaces. Dynamic palette uses Android system colors where available; it does not change website content."
+        null -> "All visual customization lives here: icon sizing, corner style, density, labels, toolbar, tabs, motion, reading and palette."
+        "App appearance" -> "Choose System, Light or Dark browser surfaces. System follows Android's current appearance. Dynamic palette uses Android system colors where available; it does not change website content."
         "Floating toolbar" -> "Choose Top, Bottom or Split placement; title, domain or subdomain labels; compact sizing; visible actions and gradient. Editing always exposes the full address. Hide optional actions to keep the pill quiet."
         "Tabs & browsing" -> "Tab cards use one shared dp size across profiles. Previews show the last captured viewport. Pull-to-refresh only triggers at the top of a page and does not consume normal scrolling."
         "Motion & surfaces" -> "Choose app transition motion and reduce CSS backdrop blur on pages. Normal browser scrolling and navigation remain unchanged."
@@ -1945,16 +2760,56 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                 }
                 "App appearance" -> {
                     SectionTitle("Theme")
-                    SettingSwitch(
-                        "Dark appearance", null, controller.darkMode,
-                        onChange = controller::updateDarkMode,
-                        helpText = "Use dark Mila Browse surfaces."
-                    )
+                    SettingChoice(
+                        "Theme mode",
+                        controller.themeMode,
+                        listOf("System", "Light", "Dark"),
+                        helpText = "System follows Android; Light and Dark force Mila Browse surfaces. Website pages keep their own appearance."
+                    ) { controller.updateThemeMode(it) }
+                    SectionTitle("Interface")
+                    SettingChoice(
+                        "Interface density",
+                        controller.interfaceDensity,
+                        listOf("Compact", "Comfortable")
+                    ) { controller.updateInterfaceDensity(it) }
+                    SettingChoice(
+                        "Action labels",
+                        controller.actionLabelMode,
+                        listOf("Icons only", "Small labels")
+                    ) { controller.updateActionLabelMode(it) }
+                    SettingChoice(
+                        "Icon size",
+                        controller.iconSizeMode,
+                        listOf("Small", "Standard", "Large")
+                    ) { controller.updateIconSizeMode(it) }
+                    SettingChoice(
+                        "Corner style",
+                        controller.cornerStyle,
+                        listOf("Soft", "Rounded", "Square")
+                    ) { controller.updateCornerStyle(it) }
                     SettingSwitch(
                         "Dynamic palette", null, controller.dynamicPalette,
                         onChange = controller::updateDynamicPalette,
                         helpText = "Use Android dynamic colors where supported."
                     )
+                    SectionTitle("New Tab layout")
+                    SettingSwitch(
+                        "Quick links", null, controller.showHomeQuickLinks,
+                        onChange = controller::updateHomeQuickLinks
+                    )
+                    SettingSwitch(
+                        "Saved pages", null, controller.showHomeSavedPages,
+                        onChange = controller::updateHomeSavedPages
+                    )
+                    SettingSwitch(
+                        "Recently visited", null, controller.showHomeRecentPages,
+                        onChange = controller::updateHomeRecentPages
+                    )
+                    SettingChoice(
+                        "New Tab density",
+                        controller.newTabDensity,
+                        listOf("Compact", "Comfortable")
+                    ) { controller.updateNewTabDensity(it) }
                 }
                 "Floating toolbar" -> {
                     SectionTitle("Layout")
@@ -2228,7 +3083,7 @@ private fun ScriptsScreen(controller: BrowserController) {
                 if (showScriptHelp) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = milaCorner(12.dp)
                     ) {
                         Text(
                             "Use a site match such as https://example.com/* or *://*.example.com/*. Imported scripts keep their source and metadata and start disabled. Scripts can read and change matching pages.",
@@ -2238,21 +3093,45 @@ private fun ScriptsScreen(controller: BrowserController) {
                         )
                     }
                 }
-                Button(onClick = { controller.saveScriptDraft() }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Check, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Save script")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            controller.isScriptEditorOpen = false
+                            controller.scriptEditorId = null
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Cancel script editing", modifier = Modifier.size(milaIconSize(18.dp)))
+                    }
+                    IconButton(
+                        onClick = { controller.saveScriptDraft() },
+                        enabled = scriptPatternValid,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = "Save script", modifier = Modifier.size(milaIconSize(19.dp)))
+                    }
                 }
             }
         } else {
             Column(Modifier.weight(1f)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(onClick = { controller.openScriptEditor(null) }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.Add, null)
-                        Spacer(Modifier.width(5.dp))
-                        Text("Write")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { controller.openScriptEditor(null) },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Write a user script",
+                            modifier = Modifier.size(milaIconSize(18.dp)))
                     }
-                    OutlinedButton(onClick = { picker.launch(arrayOf(
+                    IconButton(
+                        onClick = { picker.launch(arrayOf(
                             "text/*",
                             "application/javascript",
                             "application/x-javascript",
@@ -2261,10 +3140,11 @@ private fun ScriptsScreen(controller: BrowserController) {
                             "application/yaml",
                             "application/x-yaml",
                             "application/toml"
-                        )) }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.Folder, null)
-                        Spacer(Modifier.width(5.dp))
-                        Text("Import")
+                        )) },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.FileUpload, contentDescription = "Import a user script",
+                            modifier = Modifier.size(milaIconSize(18.dp)))
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -2272,35 +3152,23 @@ private fun ScriptsScreen(controller: BrowserController) {
                 if (scopedScripts.isEmpty()) {
                     EmptyState("No user scripts", "Write or import a script", Icons.Default.Code) { controller.openScriptEditor(null) }
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
                         items(scopedScripts, key = { it.id }) { script ->
-                            Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                                Column(Modifier.padding(13.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(script.name, fontWeight = FontWeight.SemiBold)
-                                            val scopeValid = isValidUserScriptMatchPattern(script.matchPattern)
-                                            Text(
-                                                if (scopeValid) script.matchPattern else "No site scope — edit before enabling",
-                                                fontSize = 11.sp,
-                                                color = MilaMuted,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        val scopeValid = isValidUserScriptMatchPattern(script.matchPattern)
-                                        Switch(
-                                            checked = script.enabled && scopeValid,
-                                            enabled = scopeValid,
-                                            onCheckedChange = { controller.updateUserScript(script.copy(enabled = it)) }
-                                        )
-                                    }
-                                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                                        TextButton(onClick = { controller.openScriptEditor(script) }) { Icon(Icons.Default.Edit, null); Text("Edit") }
-                                        TextButton(onClick = { controller.deleteUserScript(script.id) }) { Icon(Icons.Default.Delete, null); Text("Delete") }
-                                    }
+                            val scopeValid = isValidUserScriptMatchPattern(script.matchPattern)
+                            PageListRow(
+                                title = script.name,
+                                url = if (scopeValid) script.matchPattern else "No site scope — edit before enabling",
+                                icon = Icons.Default.Code,
+                                onClick = { controller.openScriptEditor(script) },
+                                onDelete = { controller.deleteUserScript(script.id) },
+                                trailingContent = {
+                                    Switch(
+                                        checked = script.enabled && scopeValid,
+                                        enabled = scopeValid,
+                                        onCheckedChange = { controller.updateUserScript(script.copy(enabled = it)) }
+                                    )
                                 }
-                            }
+                            )
                         }
                     }
                 }
@@ -2316,6 +3184,7 @@ private fun BookmarksScreen(controller: BrowserController) {
     val folders = controller.bookmarkFoldersForCurrentProfile
     var selectedFolder by rememberSaveable { mutableStateOf("All") }
     var query by rememberSaveable { mutableStateOf("") }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var sortMode by rememberSaveable { mutableStateOf("Recent") }
     var showNewFolder by rememberSaveable { mutableStateOf(false) }
     var newFolderName by rememberSaveable { mutableStateOf("") }
@@ -2372,29 +3241,49 @@ private fun BookmarksScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader(
             "Bookmarks",
-            "Saved pages for this profile",
-            actionLabel = if (bookmarks.isNotEmpty()) "Export" else null,
-            onAction = controller::shareBookmarkExport
+            "Profile-saved pages. Search and folder controls are kept out of the content until requested."
         ) { controller.navigateToScreen(MilaScreen.BROWSER) }
         Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedButton(onClick = { showNewFolder = true }) { Text("New folder", fontSize = 11.sp) }
-            OutlinedButton(onClick = { picker.launch(arrayOf("text/html", "text/*", "application/x-netscape-bookmark")) }) {
-                Text("Import", fontSize = 11.sp)
+            IconButton(onClick = { searchExpanded = !searchExpanded; if (!searchExpanded) query = "" },
+                modifier = Modifier.size(48.dp)) {
+                Icon(if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
+                    contentDescription = if (searchExpanded) "Close bookmark search" else "Search bookmarks",
+                    modifier = Modifier.size(milaIconSize(18.dp)))
+            }
+            IconButton(onClick = { showNewFolder = true }, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.CreateNewFolder, contentDescription = "New bookmark folder",
+                    modifier = Modifier.size(milaIconSize(18.dp)))
+            }
+            IconButton(
+                onClick = { picker.launch(arrayOf("text/html", "text/*", "application/x-netscape-bookmark")) },
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(Icons.Default.FileUpload, contentDescription = "Import bookmarks",
+                    modifier = Modifier.size(milaIconSize(18.dp)))
+            }
+            if (bookmarks.isNotEmpty()) {
+                IconButton(onClick = controller::shareBookmarkExport, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Share, contentDescription = "Export bookmarks",
+                        modifier = Modifier.size(milaIconSize(18.dp)))
+                }
             }
         }
-        if (bookmarks.isNotEmpty()) {
+        AnimatedVisibility(visible = searchExpanded && bookmarks.isNotEmpty()) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(44.dp),
                 singleLine = true,
-                placeholder = { Text("Search bookmarks") },
-                leadingIcon = { Icon(Icons.Default.Search, null) }
+                textStyle = MaterialTheme.typography.bodySmall,
+                placeholder = { Text("Search bookmarks", fontSize = 11.sp) },
+                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(milaIconSize(17.dp))) }
             )
+        }
+        if (bookmarks.isNotEmpty()) {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -2611,36 +3500,55 @@ private fun BookmarksScreen(controller: BrowserController) {
 @Composable
 private fun HistoryScreen(controller: BrowserController) {
     val history = controller.historyForCurrentProfile()
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     val visibleHistory = filterHistoryItems(history, query)
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader(
             "History",
-            "Recent pages from this profile",
-            onBack = { controller.navigateToScreen(MilaScreen.BROWSER) },
-            actionLabel = if (history.isNotEmpty()) "Clear" else null,
-            onAction = { confirmClear = true }
-        )
+            "Recent pages from this profile"
+        ) { controller.navigateToScreen(MilaScreen.BROWSER) }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { searchExpanded = !searchExpanded; if (!searchExpanded) query = "" },
+                modifier = Modifier.size(48.dp)) {
+                Icon(if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
+                    contentDescription = if (searchExpanded) "Close history search" else "Search history",
+                    modifier = Modifier.size(milaIconSize(18.dp)))
+            }
+            if (history.isNotEmpty()) {
+                IconButton(onClick = { confirmClear = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Delete, contentDescription = "Clear this profile's history",
+                        modifier = Modifier.size(milaIconSize(18.dp)))
+                }
+            }
+        }
         if (history.isEmpty()) {
             EmptyState("No history", "Pages you visit will appear here", Icons.Default.History) { controller.navigateToScreen(MilaScreen.BROWSER) }
         } else {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+            AnimatedVisibility(visible = searchExpanded) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(milaIconSize(17.dp))) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search", modifier = Modifier.size(milaIconSize(16.dp)))
+                            }
                         }
-                    }
-                },
-                placeholder = { Text("Search title or address") }
-            )
-            Spacer(Modifier.height(10.dp))
+                    },
+                    placeholder = { Text("Search title or address", fontSize = 11.sp) }
+                )
+            }
+            Spacer(Modifier.height(5.dp))
             if (visibleHistory.isEmpty()) {
                 EmptyState(
                     "No matching pages",
@@ -2711,7 +3619,7 @@ private fun ReadingListScreen(controller: BrowserController) {
                                 onDelete = { controller.removeOfflinePage(page.id) }
                             )
                         }
-                        IconButton(onClick = { controller.shareOfflinePage(page.id) }) {
+                        IconButton(onClick = { controller.shareOfflinePage(page.id) }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Default.Share, contentDescription = "Share offline article")
                         }
                         IconButton(onClick = {
@@ -2768,30 +3676,58 @@ private fun ReaderModeScreen(controller: BrowserController) {
         } else {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { controller.updateReaderTextScale(fontScale - 10) }) { Text("A−", fontSize = 12.sp) }
-                Text("$fontScale%", fontSize = 10.sp, color = pageText)
-                TextButton(onClick = { controller.updateReaderTextScale(fontScale + 10) }) { Text("A+", fontSize = 12.sp) }
-                TextButton(onClick = {
-                    controller.updateReaderLineSpacing(
-                        when (lineSpacing) {
-                            130 -> 150
-                            150 -> 175
-                            175 -> 200
-                            else -> 130
-                        }
+                IconButton(
+                    onClick = { controller.updateReaderTextScale(fontScale - 10) },
+                    enabled = fontScale > 80,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Text("A−", fontSize = 11.sp, color = pageText)
+                }
+                Text("$fontScale%", fontSize = 9.sp, color = pageText)
+                IconButton(
+                    onClick = { controller.updateReaderTextScale(fontScale + 10) },
+                    enabled = fontScale < 180,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Text("A+", fontSize = 11.sp, color = pageText)
+                }
+                FilterChip(
+                    selected = false,
+                    onClick = {
+                        controller.updateReaderLineSpacing(
+                            when (lineSpacing) {
+                                130 -> 150
+                                150 -> 175
+                                175 -> 200
+                                else -> 130
+                            }
+                        )
+                    },
+                    label = { Text("$lineSpacing%", fontSize = 9.sp) },
+                    leadingIcon = { Icon(Icons.Default.Tune, null, modifier = Modifier.size(milaIconSize(14.dp))) }
+                )
+                IconButton(
+                    onClick = { controller.updateReaderTheme(if (dark) "Light" else "Dark") },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        if (dark) Icons.Default.LightMode else Icons.Default.DarkMode,
+                        contentDescription = "Switch Reader theme",
+                        modifier = Modifier.size(milaIconSize(17.dp)),
+                        tint = pageText
                     )
-                }) { Text("Line $lineSpacing%", fontSize = 10.sp) }
-                TextButton(onClick = { controller.updateReaderTheme(if (dark) "Light" else "Dark") }) { Text(readerTheme, fontSize = 10.sp) }
-                IconButton(onClick = { showHelp = true }) {
-                    Icon(Icons.Default.HelpOutline, contentDescription = "Reader controls help", modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = { showHelp = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.HelpOutline, contentDescription = "Reader controls help",
+                        modifier = Modifier.size(milaIconSize(17.dp)), tint = pageText)
                 }
             }
             Text(
                 article.title,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = pageText,
                 modifier = Modifier.padding(bottom = 14.dp)
@@ -2820,71 +3756,618 @@ private fun ReaderModeScreen(controller: BrowserController) {
 
 @Composable
 private fun DownloadsScreen(controller: BrowserController) {
-    val downloads = controller.downloadsForCurrentProfile()
-    val scopeLabel = if (controller.privateMode) {
-        "Private session only. Transfers use an isolated in-app queue with pause and resume."
-    } else {
-        "This profile: ${controller.activeProfile?.name ?: "Personal"}. Standard transfers use Android DownloadManager; manual in-app pause/resume is not exposed by that API."
+    val context = LocalContext.current
+    var selectedProfileId by rememberSaveable(controller.privateMode, controller.activeProfileId) {
+        mutableStateOf(controller.activeProfileId)
     }
-    LaunchedEffect(controller.screen) {
-        while (controller.screen == MilaScreen.DOWNLOADS) {
-            controller.refreshDownloadProgress()
-            delay(900)
+    val selectedProfile = controller.profiles.firstOrNull { it.id == selectedProfileId }
+        ?: controller.activeProfile
+    val downloads = controller.downloadsForProfileId(selectedProfile?.id ?: controller.activeProfileId)
+    var notificationsEnabled by remember {
+        mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
+    }
+    var notificationPermissionRequested by rememberSaveable {
+        mutableStateOf(false)
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        notificationPermissionRequested = true
+        notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+    val notificationSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+    val enableDownloadNotifications = {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            !notificationPermissionRequested
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            notificationSettingsLauncher.launch(
+                Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
+            )
         }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader("Downloads", scopeLabel) { controller.navigateToScreen(MilaScreen.BROWSER) }
-        if (downloads.isEmpty()) {
-            EmptyState("No downloads", "Downloads will appear here", Icons.Default.Download) {
-                controller.navigateToScreen(MilaScreen.BROWSER)
-            }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                items(downloads, key = { it.id }) { item ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        PageListRow(
-                            item.title,
-                            item.status + " · " + Uri.parse(item.url).host.orEmpty(),
-                            Icons.Default.Download,
-                            onClick = { controller.openDownload(item) },
-                            onDelete = { controller.removeDownload(item) }
+    val profileLabel = if (controller.privateMode) "Private session" else {
+        selectedProfile?.name ?: "Personal"
+    }
+    var showAddDownload by rememberSaveable { mutableStateOf(false) }
+    var manualDownloadUrl by rememberSaveable { mutableStateOf("") }
+    var statusFilter by rememberSaveable(selectedProfileId, controller.privateMode) {
+        mutableStateOf("All")
+    }
+    var downloadsSearchExpanded by rememberSaveable(selectedProfileId, controller.privateMode) {
+        mutableStateOf(false)
+    }
+    var downloadsSearchQuery by rememberSaveable(selectedProfileId, controller.privateMode) {
+        mutableStateOf("")
+    }
+    var newestFirst by rememberSaveable(controller.activeProfileId, controller.privateMode) {
+        mutableStateOf(true)
+    }
+    var deletingDownload by remember { mutableStateOf<MilaDownload?>(null) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var showClearCompletedConfirmation by remember { mutableStateOf(false) }
+    var showQueueSettings by remember { mutableStateOf(false) }
+    var priorityMenuForId by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(controller.screen, controller.privateMode) {
+        if (!controller.privateMode) controller.profiles.forEach { controller.refreshDownloadsForProfile(it.id) }
+    }
+    LaunchedEffect(controller.screen, selectedProfileId) {
+        while (controller.screen == MilaScreen.DOWNLOADS) {
+            if (controller.privateMode) controller.refreshDownloadProgress()
+            else controller.refreshDownloadsForProfile(selectedProfile?.id ?: selectedProfileId)
+            delay(750)
+        }
+    }
+    val filtered = downloads.filter { item ->
+        val matchesStatus = when (statusFilter) {
+            "Active" -> item.status in setOf("Queued", "Downloading")
+            "Paused" -> item.status == "Paused"
+            "Complete" -> item.status == "Complete"
+            "Failed" -> item.status in setOf("Failed", "Cancelled")
+            else -> true
+        }
+        val query = downloadsSearchQuery.trim()
+        val matchesQuery = query.isBlank() ||
+            item.title.contains(query, ignoreCase = true) ||
+            item.url.contains(query, ignoreCase = true) ||
+            item.status.contains(query, ignoreCase = true)
+        matchesStatus && matchesQuery
+    }.let { rows ->
+        if (newestFirst) rows else rows.sortedBy { it.title.lowercase() }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+        ScreenHeader(
+            title = "Downloads",
+            subtitle = profileLabel,
+            actionIcon = Icons.Default.Add,
+            actionIconDescription = "Add download",
+            onAction = { showAddDownload = true }
+        ) {
+            controller.navigateToScreen(MilaScreen.BROWSER)
+        }
+        if (!controller.privateMode) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(top = 1.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                controller.profiles.forEach { profile ->
+                    val selected = profile.id == (selectedProfile?.id ?: selectedProfileId)
+                    val count = controller.downloadsForProfileId(profile.id).size
+                    Surface(
+                        modifier = Modifier.heightIn(min = 48.dp)
+                            .clip(milaCorner(13.dp))
+                            .clickable {
+                                selectedProfileId = profile.id
+                                statusFilter = "All"
+                                downloadsSearchExpanded = false
+                                downloadsSearchQuery = ""
+                                controller.refreshDownloadsForProfile(profile.id)
+                            },
+                        color = if (selected) Color(profile.accent).copy(alpha = 0.13f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        shape = milaCorner(14.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            if (selected) 1.dp else 0.5.dp,
+                            if (selected) Color(profile.accent).copy(alpha = 0.55f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                         )
-                        item.progressPercent?.let { percent ->
-                            LinearProgressIndicator(
-                                progress = { percent / 100f },
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
-                            )
-                            Text(
-                                "$percent% · ${formatDownloadBytes(item.downloadedBytes)} / ${formatDownloadBytes(item.totalBytes)}",
-                                modifier = Modifier.padding(horizontal = 10.dp),
-                                fontSize = 10.sp,
-                                color = MilaMuted
-                            )
-                        } ?: if (item.status == "Downloading") {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
-                        } else Unit
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
+                            Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            if (controller.canPauseDownload(item)) {
-                                TextButton(onClick = { controller.pauseDownload(item) }) { Text("Pause") }
-                            }
-                            if (controller.canResumeDownload(item)) {
-                                TextButton(onClick = { controller.resumeDownload(item) }) { Text("Resume") }
-                            }
-                            if (item.status == "Failed" || item.status == "Cancelled") {
-                                TextButton(onClick = { controller.retryDownload(item) }) { Text("Retry") }
-                            }
-                            if (!controller.privateMode && item.status == "Paused") {
-                                Text("Android will resume this download automatically", fontSize = 10.sp, color = MilaMuted)
-                            }
+                            Icon(profileGlyph(profile.iconKey), null, tint = Color(profile.accent),
+                                modifier = Modifier.size(milaIconSize(17.dp)))
+                            Text(profile.name, fontSize = 10.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                            Text(count.toString(), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
         }
+        if (!controller.privateMode && !notificationsEnabled) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp),
+                shape = milaCorner(12.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Default.NotificationsOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(milaIconSize(17.dp))
+                    )
+                    Text(
+                        "Download notifications are off",
+                        modifier = Modifier.weight(1f),
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    IconButton(
+                        onClick = enableDownloadNotifications,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.NotificationsActive,
+                            contentDescription = "Enable download notifications",
+                            modifier = Modifier.size(milaIconSize(18.dp))
+                        )
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(top = 2.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf("All", "Active", "Paused", "Complete", "Failed").forEach { filter ->
+                FilterChip(
+                    selected = statusFilter == filter,
+                    onClick = { statusFilter = filter },
+                    label = { Text(filter, fontSize = 10.sp) },
+                    modifier = Modifier.height(48.dp)
+                )
+            }
+            IconButton(
+                onClick = {
+                    downloadsSearchExpanded = !downloadsSearchExpanded
+                    if (!downloadsSearchExpanded) downloadsSearchQuery = ""
+                },
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    if (downloadsSearchExpanded) Icons.Default.Close else Icons.Default.Search,
+                    contentDescription = if (downloadsSearchExpanded) "Close download search" else "Search downloads",
+                    modifier = Modifier.size(milaIconSize(17.dp))
+                )
+            }
+            IconButton(onClick = { showQueueSettings = true }, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.Tune, contentDescription = "Download queue settings", modifier = Modifier.size(milaIconSize(17.dp)))
+            }
+            Box {
+                IconButton(onClick = { sortMenuExpanded = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Sort, contentDescription = "Sort downloads", modifier = Modifier.size(milaIconSize(17.dp)))
+                }
+                DropdownMenu(
+                    expanded = sortMenuExpanded,
+                    onDismissRequest = { sortMenuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Newest first") },
+                        onClick = { newestFirst = true; sortMenuExpanded = false }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Name A–Z") },
+                        onClick = { newestFirst = false; sortMenuExpanded = false }
+                    )
+                    if (downloads.any { it.status == "Complete" }) {
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Default.Delete, null) },
+                            text = { Text("Clear completed") },
+                            onClick = {
+                                sortMenuExpanded = false
+                                showClearCompletedConfirmation = true
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        AnimatedVisibility(visible = downloadsSearchExpanded) {
+            OutlinedTextField(
+                value = downloadsSearchQuery,
+                onValueChange = { downloadsSearchQuery = it },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                singleLine = true,
+                placeholder = { Text("Search downloads", fontSize = 10.sp) },
+                leadingIcon = {
+                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(milaIconSize(16.dp)))
+                },
+                trailingIcon = {
+                    IconButton(
+                        onClick = { downloadsSearchQuery = "" },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear download search", modifier = Modifier.size(milaIconSize(16.dp)))
+                    }
+                },
+                textStyle = MaterialTheme.typography.bodySmall
+            )
+        }
+        if (filtered.isEmpty()) {
+            EmptyState(
+                title = if (downloadsSearchQuery.isNotBlank()) "No matching downloads" else when (statusFilter) {
+                    "Active" -> "No active transfers"
+                    "Paused" -> "No paused transfers"
+                    "Complete" -> "No completed files"
+                    "Failed" -> "No failed transfers"
+                    else -> "No downloads"
+                },
+                subtitle = if (downloadsSearchQuery.isNotBlank()) {
+                    "No file name, URL or status matches “${downloadsSearchQuery.trim()}”."
+                } else {
+                    "Files downloaded in $profileLabel appear here."
+                },
+                icon = Icons.Default.Download
+            ) {
+                showAddDownload = true
+            }
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+            ) {
+                items(filtered, key = { "${it.profileId}:${it.source}:${it.id}" }) { item ->
+                    val statusColor = when (item.status) {
+                        "Failed", "Cancelled" -> MaterialTheme.colorScheme.error
+                        "Complete" -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Column(Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(milaCorner(13.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.26f))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Download,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(milaIconSize(19.dp))
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
+                                    Text(
+                                        item.title,
+                                        fontSize = 11.sp,
+                                        lineHeight = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        Uri.parse(item.url).host.orEmpty(),
+                                        fontSize = 8.sp,
+                                        lineHeight = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Surface(
+                                    color = statusColor.copy(alpha = 0.10f),
+                                    shape = RoundedCornerShape(7.dp)
+                                ) {
+                                    Text(
+                                        item.status.uppercase(Locale.ROOT),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                        fontSize = 7.sp,
+                                        lineHeight = 8.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.3.sp,
+                                        color = statusColor,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
+                            if (item.status in setOf("Downloading", "Queued", "Paused")) {
+                                item.progressPercent?.let { percent ->
+                                    LinearProgressIndicator(
+                                        progress = { percent.coerceIn(0, 100) / 100f },
+                                        modifier = Modifier.fillMaxWidth().height(3.dp)
+                                    )
+                                } ?: if (item.status == "Downloading") {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth().height(3.dp)
+                                    )
+                                } else Unit
+                            }
+
+                            val transferDetails = buildList {
+                                add(
+                                    if (item.totalBytes > 0L) {
+                                        "${item.progressPercent ?: 0}% · ${formatDownloadBytes(item.downloadedBytes)} / ${formatDownloadBytes(item.totalBytes)}"
+                                    } else {
+                                        formatDownloadBytes(item.downloadedBytes) + " downloaded"
+                                    }
+                                )
+                                if (item.speedBytesPerSecond > 0L) {
+                                    add("${formatDownloadBytes(item.speedBytesPerSecond)}/s")
+                                }
+                                if (item.etaMillis > 0L && item.status == "Downloading") {
+                                    add("${formatDownloadEta(item.etaMillis)} left")
+                                }
+                            }.joinToString("  ·  ")
+                            Text(
+                                item.errorMessage?.takeIf { item.status == "Failed" } ?: transferDetails,
+                                fontSize = 8.sp,
+                                lineHeight = 10.sp,
+                                color = if (item.status == "Failed") MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (item.status == "Complete") {
+                                    IconButton(
+                                        onClick = { controller.openDownload(item) },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Default.OpenInBrowser, "Open file", modifier = Modifier.size(milaIconSize(17.dp)))
+                                    }
+                                }
+                                if (controller.canPauseDownload(item)) {
+                                    IconButton(
+                                        onClick = { controller.pauseDownload(item) },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Default.Pause, "Pause transfer", modifier = Modifier.size(milaIconSize(17.dp)))
+                                    }
+                                }
+                                if (controller.canResumeDownload(item)) {
+                                    IconButton(
+                                        onClick = { controller.resumeDownload(item) },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Default.PlayArrow, "Resume transfer", modifier = Modifier.size(milaIconSize(18.dp)))
+                                    }
+                                }
+                                if (controller.canCancelDownload(item)) {
+                                    IconButton(
+                                        onClick = { controller.cancelDownload(item) },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Default.Close, "Cancel transfer", modifier = Modifier.size(milaIconSize(17.dp)))
+                                    }
+                                }
+                                if (item.source == "fetch" && !controller.privateMode) {
+                                    Box {
+                                        IconButton(
+                                            onClick = { priorityMenuForId = item.id },
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            Icon(Icons.Default.MoreVert, "Download priority", modifier = Modifier.size(milaIconSize(17.dp)))
+                                        }
+                                        DropdownMenu(
+                                            expanded = priorityMenuForId == item.id,
+                                            onDismissRequest = { priorityMenuForId = null }
+                                        ) {
+                                            listOf("High", "Normal", "Low").forEach { priority ->
+                                                DropdownMenuItem(
+                                                    text = { Text("$priority priority") },
+                                                    onClick = {
+                                                        controller.updateDownloadPriority(item, priority)
+                                                        priorityMenuForId = null
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (item.status == "Failed" || item.status == "Cancelled") {
+                                    IconButton(
+                                        onClick = { controller.retryDownload(item) },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Default.Refresh, "Retry transfer", modifier = Modifier.size(milaIconSize(17.dp)))
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { deletingDownload = item },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.Delete, "Delete download", modifier = Modifier.size(milaIconSize(17.dp)))
+                                }
+                            }
+                        }
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
+                            thickness = 0.6.dp
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (showClearCompletedConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showClearCompletedConfirmation = false },
+            title = { Text("Clear completed downloads?") },
+            text = {
+                Text("Remove ${downloads.count { it.status == "Complete" }} completed files and their saved queue entries from $profileLabel. Active and paused transfers will stay untouched.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    downloads.filter { it.status == "Complete" }.forEach(controller::removeDownload)
+                    showClearCompletedConfirmation = false
+                }) { Text("Clear completed") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearCompletedConfirmation = false }) { Text("Cancel") }
+            }
+        )
+    }
+    if (showAddDownload) {
+        AlertDialog(
+            onDismissRequest = { showAddDownload = false },
+            title = { Text("New download") },
+            text = {
+                OutlinedTextField(
+                    value = manualDownloadUrl,
+                    onValueChange = { manualDownloadUrl = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("https://example.com/file.zip", fontSize = 11.sp) },
+                    leadingIcon = { Icon(Icons.Default.Link, null, modifier = Modifier.size(milaIconSize(17.dp))) }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    controller.addManualDownload(selectedProfile?.id ?: selectedProfileId, manualDownloadUrl)
+                    manualDownloadUrl = ""
+                    showAddDownload = false
+                }, enabled = manualDownloadUrl.isNotBlank()) { Text("Add to queue") }
+            },
+            dismissButton = { TextButton(onClick = { showAddDownload = false }) { Text("Cancel") } }
+        )
+    }
+    deletingDownload?.let { item ->
+        AlertDialog(
+            onDismissRequest = { deletingDownload = null },
+            title = { Text("Delete download?") },
+            text = { Text("This removes the download and its partial or completed file from this profile.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    deletingDownload = null
+                    controller.removeDownload(item)
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingDownload = null }) { Text("Cancel") }
+            }
+        )
+    }
+    if (showQueueSettings) {
+        AlertDialog(
+            onDismissRequest = { showQueueSettings = false },
+            title = { Text("Download manager") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Concurrent transfers", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(1, 2, 4, 5, 8).forEach { limit ->
+                            FilterChip(
+                                selected = controller.downloadConcurrency == limit,
+                                onClick = { controller.updateDownloadConcurrency(limit) },
+                                label = { Text(limit.toString(), fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f),
+                        shape = milaCorner(12.dp)
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Speed,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(milaIconSize(17.dp))
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Per-file acceleration · up to 16 parts", fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Uses parallel byte ranges when the server supports them; otherwise the transfer falls back to one stream.",
+                                    fontSize = 9.sp,
+                                    lineHeight = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("Wi-Fi only", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                "Apply to new downloads in this profile.",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = controller.wifiOnlyDownloads,
+                            onCheckedChange = controller::updateWifiOnlyDownloads
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showQueueSettings = false }) { Text("Done") }
+            }
+        )
+    }
+}
+
+private fun formatDownloadEta(millis: Long): String {
+    if (millis <= 0L) return "—"
+    val seconds = (millis / 1000L).coerceAtLeast(1L)
+    val hours = seconds / 3600L
+    val minutes = (seconds % 3600L) / 60L
+    val remainingSeconds = seconds % 60L
+    return when {
+        hours > 0L -> String.format(java.util.Locale.ROOT, "%d:%02d:%02d", hours, minutes, remainingSeconds)
+        minutes > 0L -> String.format(java.util.Locale.ROOT, "%d:%02d", minutes, remainingSeconds)
+        else -> "${remainingSeconds}s"
     }
 }
 
@@ -2946,8 +4429,9 @@ private fun BrowserMenuSheet(
 ) {
     val canBack = controller.canNavigateBack
     val canForward = controller.activeTab?.canGoForward == true
-    val openedFromProfiles = controller.sheet == MilaSheet.PROFILE_TOOLS
-    var showHelp by rememberSaveable { mutableStateOf(false) }
+    val openedFromProfiles = controller.sheet == MilaSheet.PROFILE_TOOLS ||
+        controller.sheet == MilaSheet.TABS_TOOLS
+    val openedFromTabs = controller.sheet == MilaSheet.TABS_TOOLS
     var showTranslationPicker by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().heightIn(max = 520.dp)
@@ -2960,15 +4444,16 @@ private fun BrowserMenuSheet(
             IconButton(onClick = { controller.sheet = toolsExitDestination(controller.sheet) }) {
                 Icon(
                     if (openedFromProfiles) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
-                    contentDescription = if (openedFromProfiles) "Back to profiles" else "Close more tools"
+                    contentDescription = when {
+                        openedFromTabs -> "Back to tabs"
+                        openedFromProfiles -> "Back to profiles"
+                        else -> "Close more tools"
+                    }
                 )
             }
-            Text("More tools", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-            if (openedFromProfiles) {
-                IconButton(onClick = { showHelp = true }) {
-                    Icon(Icons.Default.HelpOutline, contentDescription = "More tools help")
-                }
-            }
+            Text("More tools", modifier = Modifier.weight(1f),
+                fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+
         }
         if (!openedFromProfiles) {
             SectionTitle("Navigation")
@@ -2977,11 +4462,17 @@ private fun BrowserMenuSheet(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (controller.activeToolbarShowBack) {
-                    CompactNavigationAction("Back", Icons.AutoMirrored.Filled.ArrowBack, Modifier.weight(1f)) {
-                        controller.sheet = MilaSheet.NONE
-                        if (canBack) controller.goBackOrPreviousTab()
-                    }
+                // The toolbar visibility setting only controls the standalone
+                // toolbar icon. Keep Back available in the navigation menu so
+                // hiding that icon never removes the browser's Back command.
+                CompactNavigationAction(
+                    "Back",
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    Modifier.weight(1f),
+                    enabled = canBack
+                ) {
+                    controller.sheet = MilaSheet.NONE
+                    if (canBack) controller.goBackOrPreviousTab()
                 }
                 CompactNavigationAction("Forward", Icons.AutoMirrored.Filled.ArrowForward, Modifier.weight(1f)) {
                     controller.sheet = MilaSheet.NONE
@@ -3022,7 +4513,7 @@ private fun BrowserMenuSheet(
                     }
                 }
                 item(key = "tool-tabs-profiles") {
-                    ToolIconAction("Tabs and profiles", Icons.Default.Tab) { controller.openProfiles() }
+                    ToolIconAction("Tabs and profiles", Icons.Default.Tab) { controller.openTabsManager() }
                 }
                 if (!controller.privateMode) {
                     item(key = "tool-site-permissions") {
@@ -3133,14 +4624,6 @@ private fun BrowserMenuSheet(
             }
         }
     }
-    if (showHelp) {
-        AlertDialog(
-            onDismissRequest = { showHelp = false },
-            title = { Text("Profile tools") },
-            text = { Text("Open a pill to see tools for this profile. Browser-wide actions stay in the browser menu.") },
-            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
-        )
-    }
     if (showTranslationPicker) {
         AlertDialog(
             onDismissRequest = { showTranslationPicker = false },
@@ -3180,110 +4663,241 @@ private fun ProfileMoreToolsContent(
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
     val groups = listOf("Sites", "Scripts", "Privacy", "Saved", "Activity")
-    var expandedGroup by rememberSaveable { mutableStateOf("Sites") }
+    var expandedGroup by rememberSaveable { mutableStateOf("") }
     var categoryHelp by rememberSaveable { mutableStateOf<String?>(null) }
-    val categoryHelpText = when (categoryHelp) {
+    val showLabels = LocalMilaActionLabels.current
+    val categoryHelpText = when (expandedGroup) {
         "Sites" -> "Open details for the current website, including its security and connection information."
         "Scripts" -> "Import, write, edit and control user scripts for this browser profile."
         "Privacy" -> "Review saved site permissions for this profile and remove individual grants."
         "Saved" -> "Open this profile's bookmarks and offline reading list, or save the current page."
         "Activity" -> "View this profile's browsing history and downloads."
-        else -> ""
+        else -> "Choose a category to reveal its actions here. Actions open their destination; category pills stay on this screen."
     }
+    val actions = when (expandedGroup) {
+        "Sites" -> listOf(Triple("Site info", Icons.Default.Info) { controller.openSiteInformation() })
+        "Scripts" -> listOf(Triple("Scripts", Icons.Default.Code) { onNavigateToScreen(MilaScreen.SCRIPTS) })
+        "Privacy" -> listOf(Triple("Permissions", Icons.Default.Security) { onNavigateToScreen(MilaScreen.SITE_PERMISSIONS) })
+        "Saved" -> listOf(
+            Triple("Bookmarks", Icons.Default.Bookmark) { onNavigateToScreen(MilaScreen.BOOKMARKS) },
+            Triple("Reading list", Icons.Default.Article) { onNavigateToScreen(MilaScreen.READING_LIST) },
+            Triple("Bookmark page", Icons.Default.BookmarkBorder) {
+                controller.sheet = MilaSheet.NONE
+                controller.addBookmark()
+            }
+        )
+        "Activity" -> listOf(
+            Triple("History", Icons.Default.History) { onNavigateToScreen(MilaScreen.HISTORY) },
+            Triple("Downloads", Icons.Default.Download) { onNavigateToScreen(MilaScreen.DOWNLOADS) }
+        )
+        else -> emptyList()
+    }
+    val icons = mapOf(
+        "Sites" to Icons.Default.Web,
+        "Scripts" to Icons.Default.Code,
+        "Privacy" to Icons.Default.Security,
+        "Saved" to Icons.Default.BookmarkBorder,
+        "Activity" to Icons.Default.History
+    )
+
     Column(
         Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().padding(start = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(expandedGroup.ifBlank { "Profile tools" },
-                modifier = Modifier.weight(1f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    expandedGroup.ifBlank { "Profile tools" },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    controller.activeProfile?.name ?: "Current profile",
+                    fontSize = 9.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             IconButton(
-                onClick = { categoryHelp = expandedGroup.ifBlank { "Sites" } },
-                modifier = Modifier.size(34.dp)
+                onClick = { categoryHelp = if (categoryHelp == expandedGroup) null else expandedGroup },
+                modifier = Modifier.size(48.dp)
             ) {
-                Icon(Icons.Default.HelpOutline,
+                Icon(
+                    Icons.Default.HelpOutline,
                     contentDescription = "Guide for ${expandedGroup.ifBlank { "profile tools" }}",
-                    modifier = Modifier.size(18.dp))
+                    modifier = Modifier.size(milaIconSize(17.dp))
+                )
             }
         }
-        groups.chunked(2).forEach { rowGroups ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                rowGroups.forEach { group ->
-                    val groupIcon = when (group) {
-                        "Sites" -> Icons.Default.Web
-                        "Scripts" -> Icons.Default.Code
-                        "Privacy" -> Icons.Default.Security
-                        "Saved" -> Icons.Default.BookmarkBorder
-                        else -> Icons.Default.History
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        FilterChip(
-                            selected = expandedGroup == group,
-                            onClick = { expandedGroup = if (expandedGroup == group) "" else group },
-                            leadingIcon = { Icon(groupIcon, null, modifier = Modifier.size(15.dp)) },
-                            label = { Text(group, fontSize = 12.sp) }
+
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            groups.forEach { group ->
+                val selected = expandedGroup == group
+                Surface(
+                    modifier = Modifier
+                        .widthIn(min = 56.dp)
+                        .heightIn(min = 48.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = if (selected) "Collapse $group" else "Expand $group"
+                        ) {
+                            expandedGroup = if (selected) "" else group
+                            categoryHelp = null
+                        }
+                        .semantics {
+                            contentDescription = "${if (selected) "Collapse" else "Expand"} $group"
+                            this.selected = selected
+                        },
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                    shape = CircleShape,
+                    border = androidx.compose.foundation.BorderStroke(
+                        if (selected) 1.dp else 0.5.dp,
+                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)
+                    )
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            icons[group] ?: Icons.Default.Tune,
+                            contentDescription = null,
+                            tint = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(milaIconSize(17.dp))
+                        )
+                        if (showLabels) {
+                            Text(
+                                group,
+                                fontSize = 8.sp,
+                                lineHeight = 9.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                        Icon(
+                            if (selected) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = null,
+                            tint = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(milaIconSize(15.dp))
                         )
                     }
                 }
             }
         }
-        val actions = when (expandedGroup) {
-            "Sites" -> listOf(Triple("Site info", Icons.Default.Info) { controller.openSiteInformation() })
-            "Scripts" -> listOf(Triple("Scripts", Icons.Default.Code) { onNavigateToScreen(MilaScreen.SCRIPTS) })
-            "Privacy" -> listOf(Triple("Permissions", Icons.Default.Security) { onNavigateToScreen(MilaScreen.SITE_PERMISSIONS) })
-            "Saved" -> listOf(
-                Triple("Bookmarks", Icons.Default.Bookmark) { onNavigateToScreen(MilaScreen.BOOKMARKS) },
-                Triple("Reading list", Icons.Default.Article) { onNavigateToScreen(MilaScreen.READING_LIST) },
-                Triple("Bookmark page", Icons.Default.BookmarkBorder) { controller.sheet = MilaSheet.NONE; controller.addBookmark() }
-            )
-            "Activity" -> listOf(
-                Triple("History", Icons.Default.History) { onNavigateToScreen(MilaScreen.HISTORY) },
-                Triple("Downloads", Icons.Default.Download) { onNavigateToScreen(MilaScreen.DOWNLOADS) }
-            )
-            else -> emptyList()
-        }
-        if (actions.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                actions.forEach { action -> ProfileToolActionRow(action.first, action.second, action.third) }
+
+        AnimatedVisibility(
+            visible = expandedGroup.isNotBlank() || categoryHelp == "",
+            enter = if (controller.reducedMotionEnabled) EnterTransition.None
+                else fadeIn(tween(130)) + slideInVertically(tween(130)) { it / 14 },
+            exit = if (controller.reducedMotionEnabled) ExitTransition.None
+                else fadeOut(tween(90)) + slideOutVertically(tween(90)) { it / 16 }
+        ) {
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                if (categoryHelp == expandedGroup) {
+                    Surface(
+                        Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f),
+                        shape = milaCorner(12.dp)
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.HelpOutline,
+                                null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(milaIconSize(16.dp))
+                            )
+                            Text(
+                                categoryHelpText,
+                                Modifier.weight(1f),
+                                fontSize = 9.sp,
+                                lineHeight = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            IconButton(
+                                onClick = { categoryHelp = null },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Default.Close, "Close guide", modifier = Modifier.size(milaIconSize(15.dp)))
+                            }
+                        }
+                    }
+                }
+                if (actions.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        actions.forEach { action ->
+                            ProfileToolActionRow(action.first, action.second, action.third)
+                        }
+                    }
+                } else if (expandedGroup.isNotBlank()) {
+                    Text(
+                        "No action is available for this page yet.",
+                        fontSize = 9.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
             }
         }
-    }
-    if (categoryHelp != null) {
-        AlertDialog(
-            onDismissRequest = { categoryHelp = null },
-            title = { Text(categoryHelp.orEmpty()) },
-            text = { Text(categoryHelpText) },
-            confirmButton = { TextButton(onClick = { categoryHelp = null }) { Text("OK") } }
-        )
     }
 }
 
 @Composable
 private fun ProfileToolActionRow(label: String, icon: ImageVector, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+    val showLabel = LocalMilaActionLabels.current
+    Surface(
+        modifier = Modifier
+            .widthIn(min = 76.dp)
+            .heightIn(min = 54.dp)
+            .clip(milaCorner(13.dp))
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
-        shape = RoundedCornerShape(15.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = milaCorner(13.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.40f)
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Column(
+            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
-            Text(label, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(milaIconSize(19.dp))
+            )
+            if (showLabel) {
+                Text(
+                    label,
+                    fontSize = 8.sp,
+                    lineHeight = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -3293,19 +4907,36 @@ private fun CompactNavigationAction(
     label: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
+    val showLabel = LocalMilaActionLabels.current
     Column(
-        modifier = modifier.heightIn(min = 58.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(horizontal = 5.dp, vertical = 5.dp),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(milaCorner(12.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f))
+            .padding(horizontal = 7.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
-        Text(label, fontSize = 10.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(
+            icon,
+            contentDescription = if (showLabel) null else label,
+            tint = if (enabled) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
+            modifier = Modifier.size(milaIconSize(19.dp))
+        )
+        if (showLabel) {
+            Text(
+                label,
+                fontSize = 8.sp,
+                lineHeight = 9.sp,
+                maxLines = 1,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -3315,48 +4946,60 @@ private fun ToolIconAction(
     icon: ImageVector,
     onClick: () -> Unit
 ) {
-    Card(
-        onClick = onClick,
+    val showLabel = LocalMilaActionLabels.current
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 78.dp)
+            .heightIn(min = 54.dp)
+            .clip(milaCorner(13.dp))
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
-        shape = RoundedCornerShape(17.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = milaCorner(13.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
     ) {
         Column(
-            Modifier.fillMaxSize().padding(vertical = 7.dp, horizontal = 3.dp),
+            Modifier.fillMaxSize().padding(vertical = 7.dp, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Icon(
                 icon,
                 contentDescription = null,
-                modifier = Modifier.size(25.dp),
+                modifier = Modifier.size(milaIconSize(20.dp)),
                 tint = MaterialTheme.colorScheme.primary
             )
-            Spacer(Modifier.height(5.dp))
-            Text(
-                label,
-                fontSize = 10.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (showLabel) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    label,
+                    fontSize = 8.sp,
+                    lineHeight = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun ProfilesSheet(controller: BrowserController) {
+private fun TabsManagerScreen(controller: BrowserController) {
+    ProfilesSheet(controller, fullScreen = true)
+}
+
+@Composable
+private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = false) {
     var deleteConfirmation by remember { mutableStateOf<BrowserProfile?>(null) }
     var groupDialogVisible by rememberSaveable { mutableStateOf(false) }
     var groupNameDraft by rememberSaveable { mutableStateOf("") }
     var tabSearchQuery by rememberSaveable { mutableStateOf("") }
+    var tabSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var selectedGroup by rememberSaveable { mutableStateOf("All") }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var showRecentlyClosed by rememberSaveable { mutableStateOf(false) }
     var bulkCloseAction by rememberSaveable { mutableStateOf("") }
+    var bulkMenuExpanded by rememberSaveable { mutableStateOf(false) }
     val selectedTabIds = remember { mutableStateListOf<String>() }
     val activeProfile = controller.activeProfile
     val profileTabs = controller.tabsForCurrentProfile()
@@ -3370,45 +5013,74 @@ private fun ProfilesSheet(controller: BrowserController) {
     }
     val profileBounds = remember { mutableMapOf<String, Rect>() }
     val tabBounds = remember { mutableMapOf<String, Rect>() }
+    BackHandler(enabled = tabSearchExpanded && (fullScreen || controller.sheet != MilaSheet.NONE)) {
+        tabSearchExpanded = false
+        tabSearchQuery = ""
+    }
 
     Column(
-        Modifier
-            .fillMaxWidth()
-            // Keep the profile manager a bottom popup, not a near-full-screen page.
-            // The tab grid owns the remaining height and scrolls vertically as needed.
-            .heightIn(max = 420.dp)
-            .padding(horizontal = 14.dp)
-            .padding(bottom = 16.dp)
+        if (fullScreen) Modifier.fillMaxSize().padding(horizontal = 18.dp).padding(top = 6.dp)
+        else Modifier.fillMaxWidth().heightIn(max = 420.dp)
+            .padding(horizontal = 14.dp).padding(bottom = 16.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(52.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            if (fullScreen) {
+                IconButton(
+                    onClick = { controller.navigateToScreen(MilaScreen.BROWSER) },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to browser", modifier = Modifier.size(milaIconSize(19.dp)))
+                }
+            }
             Text(
-                if (controller.privateMode) "Private" else "Profiles",
+                if (controller.privateMode) "Private" else "Tabs",
                 modifier = Modifier.weight(1f),
-                fontSize = 21.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
             )
+            IconButton(
+                onClick = {
+                    tabSearchExpanded = !tabSearchExpanded
+                    if (!tabSearchExpanded) tabSearchQuery = ""
+                },
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    if (tabSearchExpanded) Icons.Default.Close else Icons.Default.Search,
+                    contentDescription = if (tabSearchExpanded) "Close tab search" else "Search tabs",
+                    modifier = Modifier.size(milaIconSize(20.dp))
+                )
+            }
             if (!controller.privateMode) {
                 IconButton(
-                    enabled = activeProfile != null && controller.profileIsolationAvailable,
+                    enabled = activeProfile?.let {
+                        canEditProfile(it, controller.profileIsolationAvailable)
+                    } == true,
                     onClick = { activeProfile?.let(controller::openProfileEditor) }
-                ) { Icon(Icons.Default.Edit, "Edit profile") }
+                ) { Icon(Icons.Default.Edit, "Edit profile", modifier = Modifier.size(milaIconSize(17.dp))) }
                 IconButton(
                     enabled = controller.profileIsolationAvailable,
                     onClick = { controller.openProfileEditor() }
-                ) { Icon(Icons.Default.Add, "Add profile") }
+                ) { Icon(Icons.Default.Add, "Add profile", modifier = Modifier.size(milaIconSize(17.dp))) }
                 IconButton(
                     enabled = activeProfile != null && activeProfile.let {
                         canDeleteProfile(it, controller.profiles.size)
                     },
                     onClick = { deleteConfirmation = activeProfile }
-                ) { Icon(Icons.Default.Delete, "Delete profile") }
+                ) { Icon(Icons.Default.Delete, "Delete profile", modifier = Modifier.size(milaIconSize(17.dp))) }
             }
-            IconButton(onClick = controller::openProfileTools) {
-                Icon(Icons.Default.MoreVert, "More tools")
+            IconButton(
+                onClick = {
+                    if (fullScreen) controller.sheet = MilaSheet.TABS_TOOLS
+                    else controller.openProfileTools()
+                },
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(Icons.Default.MoreVert, "More tools", modifier = Modifier.size(milaIconSize(18.dp)))
             }
         }
 
@@ -3425,36 +5097,47 @@ private fun ProfilesSheet(controller: BrowserController) {
                 val selected = profile.id == controller.activeProfileId
                 Column(
                     modifier = Modifier
-                        .width(82.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .width(62.dp)
+                        .clip(milaCorner(15.dp))
                         .background(
-                            if (selected) Color(profile.accent).copy(alpha = 0.15f)
-                            else MaterialTheme.colorScheme.surfaceVariant
+                            if (selected) Color(profile.accent).copy(alpha = 0.14f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+                        )
+                        .then(
+                            if (selected) Modifier.border(
+                                1.dp,
+                                Color(profile.accent).copy(alpha = 0.58f),
+                                milaCorner(15.dp)
+                            ) else Modifier
                         )
                         .clickable(enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable)) {
                             controller.switchProfile(profile.id)
                         }
-                        .padding(horizontal = 7.dp, vertical = 8.dp)
+                        .semantics {
+                            contentDescription = "${profile.name} profile"
+                            this.selected = selected
+                        }
+                        .padding(horizontal = 7.dp, vertical = 7.dp)
                         .longPressReorderTarget(profile.id, profileBounds, controller::moveProfile),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Box(
-                        Modifier.size(34.dp).clip(CircleShape).background(Color(profile.accent)),
+                        Modifier.size(36.dp).clip(CircleShape).background(Color(profile.accent)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             profileGlyph(profile.iconKey),
-                            contentDescription = profile.name + " profile",
+                            contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(milaIconSize(22.dp))
                         )
                     }
                     Text(
                         profile.name,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        fontSize = 11.sp,
+                        fontSize = 9.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -3469,40 +5152,62 @@ private fun ProfilesSheet(controller: BrowserController) {
             }
         }
 
+        AnimatedVisibility(visible = tabSearchExpanded) {
+            OutlinedTextField(
+                value = tabSearchQuery,
+                onValueChange = { tabSearchQuery = it },
+                modifier = Modifier.fillMaxWidth().height(44.dp).padding(bottom = 4.dp),
+                singleLine = true,
+                placeholder = { Text(if (showRecentlyClosed) "Search closed tabs" else "Search tabs", fontSize = 11.sp) },
+                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(milaIconSize(17.dp))) },
+                trailingIcon = {
+                    IconButton(
+                        onClick = {
+                            tabSearchQuery = ""
+                            tabSearchExpanded = false
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Close tab search",
+                            modifier = Modifier.size(milaIconSize(17.dp)))
+                    }
+                },
+                textStyle = MaterialTheme.typography.bodySmall
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            OutlinedTextField(
-                value = tabSearchQuery,
-                onValueChange = { tabSearchQuery = it },
-                modifier = Modifier.weight(1f).height(48.dp),
-                singleLine = true,
-                placeholder = { Text(if (showRecentlyClosed) "Search closed tabs" else "Search tabs", fontSize = 12.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(17.dp)) },
-                textStyle = MaterialTheme.typography.bodySmall,
-            )
+            Spacer(Modifier.weight(1f))
             IconButton(
                 onClick = {
                     selectionMode = !selectionMode
                     selectedTabIds.clear()
                     showRecentlyClosed = false
                 },
-                enabled = !controller.privateMode && !showRecentlyClosed
+                enabled = !controller.privateMode && !showRecentlyClosed,
+                modifier = Modifier.size(36.dp)
             ) {
-                Icon(Icons.Default.Check, contentDescription = "Select multiple tabs")
+                Icon(Icons.Default.Check, contentDescription = "Select multiple tabs",
+                    modifier = Modifier.size(milaIconSize(17.dp)))
             }
-            TextButton(
+            IconButton(
                 onClick = {
                     showRecentlyClosed = !showRecentlyClosed
                     selectedTabIds.clear()
                     selectionMode = false
                     selectedGroup = "All"
                 },
-                enabled = !controller.privateMode
+                enabled = !controller.privateMode,
+                modifier = Modifier.size(48.dp)
             ) {
-                Text(if (showRecentlyClosed) "Open" else "Closed", fontSize = 10.sp)
+                Icon(
+                    if (showRecentlyClosed) Icons.Default.Tab else Icons.Default.History,
+                    contentDescription = if (showRecentlyClosed) "Show open tabs" else "Show recently closed tabs",
+                    modifier = Modifier.size(milaIconSize(18.dp))
+                )
             }
         }
         if (!showRecentlyClosed && groupNames.isNotEmpty()) {
@@ -3525,19 +5230,57 @@ private fun ProfilesSheet(controller: BrowserController) {
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("${selectedTabIds.size}", fontSize = 11.sp, color = MilaMuted)
-                TextButton(onClick = { groupDialogVisible = true }) { Text("Group", fontSize = 10.sp) }
-                TextButton(onClick = { controller.bookmarkTabs(selectedTabIds); selectedTabIds.clear() }, enabled = !controller.privateMode) { Text("Save", fontSize = 10.sp) }
-                TextButton(onClick = { controller.shareTabs(selectedTabIds); selectedTabIds.clear() }) { Text("Share", fontSize = 10.sp) }
-                TextButton(onClick = { controller.closeTabs(selectedTabIds); selectedTabIds.clear(); selectionMode = false }) { Text("Close", fontSize = 10.sp) }
+                Text("${selectedTabIds.size}", fontSize = 10.sp, color = MilaMuted)
+                IconButton(onClick = { groupDialogVisible = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Folder, contentDescription = "Group selected tabs", modifier = Modifier.size(milaIconSize(17.dp)))
+                }
+                IconButton(
+                    onClick = { controller.bookmarkTabs(selectedTabIds); selectedTabIds.clear() },
+                    enabled = !controller.privateMode,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Default.BookmarkBorder, contentDescription = "Bookmark selected tabs",
+                        modifier = Modifier.size(milaIconSize(17.dp)))
+                }
+                IconButton(
+                    onClick = { controller.shareTabs(selectedTabIds); selectedTabIds.clear() },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = "Share selected tabs",
+                        modifier = Modifier.size(milaIconSize(17.dp)))
+                }
+                IconButton(
+                    onClick = { controller.closeTabs(selectedTabIds); selectedTabIds.clear(); selectionMode = false },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = "Close selected tabs",
+                        modifier = Modifier.size(milaIconSize(17.dp)))
+                }
                 if (!controller.privateMode) {
-                    TextButton(onClick = { bulkCloseAction = "others" }) { Text("Others", fontSize = 10.sp) }
-                    TextButton(onClick = { bulkCloseAction = "all" }) { Text("All", fontSize = 10.sp) }
+                    Box {
+                        IconButton(onClick = { bulkMenuExpanded = true }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More bulk tab actions",
+                                modifier = Modifier.size(milaIconSize(17.dp)))
+                        }
+                        DropdownMenu(
+                            expanded = bulkMenuExpanded,
+                            onDismissRequest = { bulkMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Close other tabs") },
+                                onClick = { bulkMenuExpanded = false; bulkCloseAction = "others" }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Close all tabs") },
+                                onClick = { bulkMenuExpanded = false; bulkCloseAction = "all" }
+                            )
+                        }
+                    }
                 }
             }
         }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Adaptive(minSize = 156.dp),
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -3666,7 +5409,7 @@ private fun SharedSheetContent(
 ) {
     when (controller.sheet) {
         MilaSheet.PROFILES -> ProfilesSheet(controller)
-        MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU ->
+        MilaSheet.PROFILE_TOOLS, MilaSheet.TABS_TOOLS, MilaSheet.BROWSER_MENU ->
             BrowserMenuSheet(controller, onNavigateToScreen)
         MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
         MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
@@ -3726,7 +5469,7 @@ private fun PageContextMenuSheet(controller: BrowserController) {
                 FilterChip(
                     selected = expandedGroup == group,
                     onClick = { expandedGroup = if (expandedGroup == group) "" else group },
-                    leadingIcon = { Icon(icon, null, modifier = Modifier.size(15.dp)) },
+                    leadingIcon = { Icon(icon, null, modifier = Modifier.size(milaIconSize(15.dp))) },
                     label = { Text(group, fontSize = 12.sp) }
                 )
             }
@@ -3741,7 +5484,7 @@ private fun PageContextMenuSheet(controller: BrowserController) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(12.dp)
+                shape = milaCorner(12.dp)
             ) {
                 Column(Modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
                     Text(
@@ -3846,7 +5589,7 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
                     onClick = action.onClick,
                     modifier = Modifier.weight(1f).heightIn(min = 50.dp)
                         .semantics { contentDescription = action.label },
-                    shape = RoundedCornerShape(13.dp),
+                    shape = milaCorner(13.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Column(
@@ -3854,7 +5597,7 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(action.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                        Icon(action.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(milaIconSize(19.dp)))
                         Text(action.label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -3993,32 +5736,56 @@ private fun ScreenHeader(
     title: String,
     subtitle: String,
     actionLabel: String? = null,
+    actionIcon: ImageVector? = null,
+    actionIconDescription: String = "Action",
     onAction: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
-    var showHelp by rememberSaveable(title) { mutableStateOf(false) }
+    val compact = LocalMilaCompactUi.current
+    val resolvedActionIcon = actionIcon ?: when (actionLabel?.lowercase()) {
+        "export", "share" -> Icons.Default.Share
+        "clear", "delete" -> Icons.Default.Delete
+        "undo" -> Icons.Default.Undo
+        "edit" -> Icons.Default.Edit
+        "add" -> Icons.Default.Add
+        else -> null
+    }
+    val resolvedActionDescription = if (actionIcon != null) actionIconDescription
+        else actionLabel ?: actionIconDescription
+
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(if (compact) 56.dp else 60.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-        Text(title, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 24.sp)
-        if (subtitle.isNotBlank()) {
-            IconButton(onClick = { showHelp = true }) {
-                Icon(Icons.Default.HelpOutline, contentDescription = "$title help", modifier = Modifier.size(18.dp))
+        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
+                modifier = Modifier.size(milaIconSize(19.dp))
+            )
+        }
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            fontWeight = FontWeight.SemiBold,
+            fontSize = if (compact) 15.sp else 17.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        if (subtitle.isNotBlank()) SettingHelpIcon(title, subtitle)
+        if (resolvedActionIcon != null && onAction != null) {
+            IconButton(onClick = onAction, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    resolvedActionIcon,
+                    contentDescription = resolvedActionDescription,
+                    modifier = Modifier.size(milaIconSize(19.dp))
+                )
             }
         }
-        if (actionLabel != null && onAction != null) {
-            TextButton(onClick = onAction) { Text(actionLabel) }
-        }
-    }
-    if (showHelp && subtitle.isNotBlank()) {
-        AlertDialog(
-            onDismissRequest = { showHelp = false },
-            title = { Text(title) },
-            text = { Text(subtitle) },
-            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
-        )
     }
 }
 
@@ -4049,13 +5816,109 @@ private fun settingIconFor(title: String): ImageVector {
 
 @Composable
 private fun SectionTitle(title: String) {
+    val compact = LocalMilaCompactUi.current
     Text(
-        title,
-        modifier = Modifier.padding(top = 15.dp, bottom = 5.dp, start = 4.dp),
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary
+        title.uppercase(Locale.ROOT),
+        modifier = Modifier.padding(
+            top = if (compact) 11.dp else 15.dp,
+            bottom = if (compact) 4.dp else 6.dp,
+            start = 2.dp
+        ),
+        fontSize = 9.sp,
+        letterSpacing = 0.9.sp,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
     )
+}
+
+@Composable
+private fun SettingHelpIcon(title: String, message: String?) {
+    val help = message?.trim()?.takeIf { it.isNotEmpty() } ?: return
+    var expanded by rememberSaveable(title) { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.size(48.dp)
+        ) {
+            Icon(
+                Icons.Default.HelpOutline,
+                contentDescription = "$title help",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(milaIconSize(17.dp))
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            Column(
+                Modifier.width(260.dp).padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(
+                    title,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    help,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(
+                    onClick = { expanded = false },
+                    modifier = Modifier.align(Alignment.End),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) { Text("Done", fontSize = 10.sp) }
+            }
+        }
+    }
+}
+
+private fun defaultSettingHelp(title: String): String? = when (title) {
+    "Theme mode" -> "System follows Android's appearance. Light and Dark force Mila Browse controls and surfaces; website pages keep their own appearance."
+    "Interface density" -> "Apply Compact or Comfortable spacing across browser screens, sheets, settings and action tiles."
+    "Action labels" -> "Use a small caption under each icon, or hide visual captions while keeping full spoken accessibility names."
+    "Icon size" -> "Scale visible interface glyphs across browser controls, screens, cards and action rows. The 48dp touch targets remain accessible."
+    "Corner style" -> "Change the corner radius used by shared controls, pills, rows, cards and the browser toolbar."
+    "Dynamic palette" -> "Blend the selected Mila accent into browser surfaces. This changes the app UI, not website colors."
+    "Quick links" -> "Show or hide the New Tab shortcuts to Bookmarks, History, Tabs and Downloads. Private Mode keeps its Close private action available."
+    "Saved pages" -> "Show or hide profile bookmarks on New Tab. The list only uses the current profile's saved pages."
+    "Recently visited" -> "Show or hide the recent-pages list on New Tab. It only uses the current profile's browsing history."
+    "New Tab density" -> "Choose tighter spacing and smaller saved-page cards, or a more comfortable layout with larger touch targets."
+    "Toolbar placement" -> "Place the address toolbar at the top, bottom or in a split floating layout."
+    "Address label" -> "Choose whether the compact toolbar shows the page title, domain or full subdomain host. Editing always reveals the full address."
+    "Toolbar size" -> "Choose a compact toolbar or a taller, more comfortable touch layout."
+    "Back button" -> "Show or hide the Back control in the address toolbar. Android system Back remains available."
+    "Home button" -> "Show or hide the Home control in the address toolbar."
+    "Tabs button" -> "Show or hide the tab and profile switcher shortcut in the address toolbar."
+    "Reload button" -> "Show or hide the page reload control in the address toolbar."
+    "Website icon" -> "Show or hide the current website's favicon or connection icon."
+    "Address suggestions" -> "Show local matches from open tabs, bookmarks and history while editing. Typed text is not sent to a search provider before you submit it."
+    "Tab card size" -> "Change the size of tab cards. The same size is used across profiles."
+    "Tab previews" -> "Show or hide the saved visual preview on tab cards."
+    "Confirm closing tabs" -> "Ask before closing a tab, helping prevent accidental loss of an open page."
+    "Swipe to refresh" -> "Refresh the current page when you pull down from the top. Normal page scrolling is preserved."
+    "App animations" -> "Enable or reduce non-essential transitions in Mila Browse. This does not control animations inside every website."
+    "Reduce page blur" -> "Reduce CSS blur and backdrop-filter effects where the page override can do so safely. Some site styling may change."
+    "Webpage text size" -> "Set the default text zoom for web pages. Individual sites may apply their own layout and font rules."
+    "Reader text size" -> "Set the default text size used by Reader Mode."
+    "Reader line spacing" -> "Set the vertical spacing between lines in Reader Mode."
+    "Reader theme" -> "Choose the default light or dark colors for Reader Mode."
+    "Accent strength" -> "Adjust how strongly the selected palette color appears in browser controls."
+    "Search engine" -> "Choose which provider receives searches you explicitly submit from the address bar."
+    "Page cache" -> "Use the cache behavior managed by Android WebView. Site cache headers and expiry rules still apply."
+    "Block known trackers" -> "Block requests to a small built-in list of known tracking hosts. Some sites may lose analytics or embedded content."
+    "Safe Browsing" -> "Enable the installed WebView provider's Safe Browsing checks where supported."
+    "Third-party cookies" -> "Allow or block third-party cookies for the active browser profile."
+    "JavaScript" -> "Allow websites to execute JavaScript. Turning it off can break sign-in, media and interactive pages."
+    "Pop-up windows" -> "Allow websites to request additional windows or tabs. The browser still manages where those windows open."
+    "Load images" -> "Allow ordinary page images to load. Turning this off affects all network images; it is not selective image or data compression mode."
+    else -> null
 }
 
 @Composable
@@ -4067,18 +5930,50 @@ private fun SettingSwitch(
     onChange: (Boolean) -> Unit,
     helpText: String? = subtitle
 ) {
+    val compact = LocalMilaCompactUi.current
+    val guidance = helpText?.takeIf { it.isNotBlank() } ?: defaultSettingHelp(title)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(15.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable(enabled = enabled) { onChange(!checked) }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .heightIn(min = 56.dp)
+            .clip(milaCorner(13.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+            .clickable(enabled = enabled, role = Role.Switch) { onChange(!checked) }
+            .padding(start = 11.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(11.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(settingIconFor(title), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-        Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Icon(
+            settingIconFor(title),
+            contentDescription = null,
+            tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(milaIconSize(19.dp))
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Text(
+                title,
+                fontSize = if (compact) 11.sp else 12.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            subtitle?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    it,
+                    fontSize = 8.sp,
+                    lineHeight = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        SettingHelpIcon(title, guidance)
         Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
@@ -4091,31 +5986,72 @@ private fun SettingChoice(
     helpText: String? = null,
     onSelect: (String) -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    val compact = LocalMilaCompactUi.current
+    var expanded by rememberSaveable(title) { mutableStateOf(false) }
+    val guidance = helpText?.takeIf { it.isNotBlank() } ?: defaultSettingHelp(title)
     Box(Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(15.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 14.dp, vertical = 5.dp),
+                .heightIn(min = 56.dp)
+                .clip(milaCorner(13.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+                .clickable { expanded = true }
+                .padding(start = 11.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(settingIconFor(title), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            Text(title, Modifier.weight(1f).clickable { expanded = true }, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(current, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
-            IconButton(onClick = { expanded = true }) {
-                Icon(Icons.Default.ExpandMore, contentDescription = "$title options", tint = MaterialTheme.colorScheme.primary)
+            Icon(
+                settingIconFor(title),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(milaIconSize(19.dp))
+            )
+            Text(
+                title,
+                modifier = Modifier.weight(1f),
+                fontSize = if (compact) 11.sp else 12.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                shape = milaCorner(8.dp)
+            ) {
+                Text(
+                    current,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+            SettingHelpIcon(title, guidance)
+            IconButton(
+                onClick = { expanded = true },
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    Icons.Default.ExpandMore,
+                    contentDescription = "$title options",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(milaIconSize(18.dp))
+                )
             }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
             options.forEach { option ->
                 DropdownMenuItem(
                     modifier = Modifier.semantics(mergeDescendants = true) {
                         contentDescription = "$title option $option"
                     },
-                    text = { Text(option) },
+                    text = { Text(option, fontSize = 11.sp) },
                     leadingIcon = if (option == current) {
                         { Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
                     } else null,
@@ -4128,22 +6064,52 @@ private fun SettingChoice(
         }
     }
 }
+
 @Composable
-private fun SettingAction(title: String, subtitle: String?, icon: ImageVector, onClick: () -> Unit) {
+private fun SettingAction(
+    title: String,
+    subtitle: String?,
+    icon: ImageVector,
+    onClick: () -> Unit
+) {
+    val compact = LocalMilaCompactUi.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(15.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .heightIn(min = 56.dp)
+            .clip(milaCorner(13.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = title,
-            tint = MilaMuted, modifier = Modifier.size(18.dp))
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(milaIconSize(19.dp)))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                title,
+                fontSize = if (compact) 11.sp else 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            subtitle?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    it,
+                    fontSize = 8.sp,
+                    lineHeight = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = "Open $title",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(milaIconSize(16.dp))
+        )
     }
 }
 
@@ -4155,16 +6121,25 @@ private fun SettingActionHelpRow(
     onClick: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(milaCorner(13.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = title, modifier = Modifier.size(18.dp))
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(milaIconSize(19.dp)))
+        Text(title, Modifier.weight(1f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        SettingHelpIcon(title, helpText)
+        Icon(
+            Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = "Open $title",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(milaIconSize(16.dp))
+        )
     }
 }
 
@@ -4177,38 +6152,111 @@ private fun PageListRow(
     onDelete: (() -> Unit)?,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
-    Card(onClick = onClick, shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(url, fontSize = 11.sp, color = MilaMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val compact = LocalMilaCompactUi.current
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 60.dp)
+                .clip(milaCorner(10.dp))
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 7.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(34.dp),
+                shape = milaCorner(11.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        icon,
+                        null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(milaIconSize(17.dp))
+                    )
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    title,
+                    fontSize = if (compact) 10.sp else 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    url,
+                    fontSize = 8.sp,
+                    lineHeight = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             trailingContent?.invoke()
-            if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Remove") }
+            if (onDelete != null) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = "Remove $title",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(milaIconSize(16.dp))
+                    )
+                }
+            }
         }
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f),
+            thickness = 0.6.dp
+        )
     }
 }
 
 @Composable
-private fun EmptyState(title: String, subtitle: String, icon: ImageVector, action: (() -> Unit)? = null) {
+private fun EmptyState(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    action: (() -> Unit)? = null
+) {
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 42.dp, horizontal = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        Modifier.fillMaxWidth().padding(vertical = 30.dp, horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape, modifier = Modifier.size(70.dp)) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f),
+            shape = milaCorner(15.dp),
+            modifier = Modifier.size(48.dp)
+        ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                Icon(
+                    icon,
+                    null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(milaIconSize(22.dp))
+                )
             }
         }
-        Spacer(Modifier.height(14.dp))
-        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-        Spacer(Modifier.height(5.dp))
-        Text(subtitle, color = MilaMuted, fontSize = 13.sp)
+        Text(
+            title,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            subtitle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 9.sp,
+            lineHeight = 12.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
         if (action != null) {
-            Spacer(Modifier.height(14.dp))
-            Button(onClick = action) { Text("Continue") }
+            TextButton(onClick = action, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Open", fontSize = 10.sp)
+            }
         }
     }
 }

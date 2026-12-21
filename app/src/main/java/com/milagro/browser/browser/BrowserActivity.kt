@@ -1,6 +1,7 @@
 package com.milagro.browser.browser
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.os.Handler
@@ -16,14 +17,20 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.milagro.browser.BrowserController
 import com.milagro.browser.MilaBrowseApp
+import com.milagro.browser.resolveMilaDarkMode
 import android.webkit.WebStorage
 import android.webkit.WebViewDatabase
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
 
 private fun configureMilaWindow(activity: ComponentActivity) {
-    val darkMode = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
-        .getBoolean("darkMode", false)
+    val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
+    val legacyMode = if (prefs.getBoolean("darkMode", false)) "Dark" else "Light"
+    val themeMode = prefs.getString("themeMode", legacyMode)
+        ?.takeIf { it in setOf("System", "Light", "Dark") } ?: legacyMode
+    val systemIsDark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    val darkMode = resolveMilaDarkMode(themeMode, systemIsDark)
     val window = activity.window
     // Preserve the recovered launcher splash/window background until Compose paints
     // the app's opaque surface; replacing it here would hide the centred Mila mark.
@@ -331,6 +338,12 @@ class PrivateBrowserActivity : ComponentActivity() {
                 })
             }
         )
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        configureMilaWindow(this)
+        controller?.updateSystemThemeIfNeeded()
     }
 
     override fun onResume() {

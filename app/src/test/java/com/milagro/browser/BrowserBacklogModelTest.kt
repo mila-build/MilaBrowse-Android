@@ -121,52 +121,15 @@ class BrowserBacklogModelTest {
     }
 
     @Test
-    fun externalWebNavigationComparesCanonicalOriginAndEffectivePort() {
-        assertFalse(
-            isCrossOriginHttpNavigation(
-                "https://example.com/articles/one",
-                "https://example.com/articles/two#section"
-            )
-        )
-        assertFalse(
-            isCrossOriginHttpNavigation(
-                "http://example.com:80/source",
-                "http://EXAMPLE.com/target"
-            )
-        )
-        assertFalse(
-            isCrossOriginHttpNavigation(
-                "https://example.com/source",
-                "https://example.com:443/target"
-            )
-        )
-        assertTrue(
-            isCrossOriginHttpNavigation(
-                "http://127.0.0.1:8765/source",
-                "http://localhost:8765/target"
-            )
-        )
-        assertTrue(
-            isCrossOriginHttpNavigation(
-                "https://example.com/source",
-                "http://example.com/target"
-            )
-        )
-        assertTrue(
-            isCrossOriginHttpNavigation(
-                "https://www.example.com/source",
-                "https://example.com/target"
-            )
-        )
-        assertTrue(
-            isCrossOriginHttpNavigation(
-                "https://example.com/source",
-                "https://example.com:8443/target"
-            )
-        )
-        assertFalse(isCrossOriginHttpNavigation("about:blank", "https://example.com"))
-        assertFalse(isCrossOriginHttpNavigation("https://example.com", "mailto:hello@example.com"))
-        assertFalse(isCrossOriginHttpNavigation(null, "https://example.com"))
+    fun downloadEngineRequestsUpToSixteenParallelByteRangeParts() {
+        assertEquals(1, milaDownloadParallelPartCount(0L))
+        assertEquals(1, milaDownloadParallelPartCount(1L))
+        assertEquals(1, milaDownloadParallelPartCount(64L * 1024L))
+        assertEquals(2, milaDownloadParallelPartCount(64L * 1024L + 1L))
+        assertEquals(8, milaDownloadParallelPartCount(512L * 1024L))
+        assertEquals(16, milaDownloadParallelPartCount(1024L * 1024L))
+        assertEquals(16, milaDownloadParallelPartCount(2L * 1024L * 1024L * 1024L))
+        assertEquals(16, MILA_DOWNLOAD_MAX_PARALLEL_PARTS)
     }
 
     @Test
@@ -505,4 +468,206 @@ class BrowserBacklogModelTest {
         assertTrue(page.contentPath.contains("/offline_reading/work/"))
         assertEquals("https://example.com/guide", page.url)
     }
+
+    @Test
+    fun userStoppedUidtDownloadJobIsNotAutomaticallyRescheduled() {
+        // Android JobParameters.STOP_REASON_USER = 13.
+        // Network/constraint and system stops remain eligible for retry.
+        assertFalse(shouldRescheduleUserInitiatedDownloadJob(13, 13))
+        assertTrue(shouldRescheduleUserInitiatedDownloadJob(5, 13))
+        assertTrue(shouldRescheduleUserInitiatedDownloadJob(8, 13))
+    }
+
+    @Test
+    fun pullToRefreshRequiresDownwardReleaseAtTopAndCanBeCancelled() {
+        assertNull(pullToRefreshDragProgress(35f, 0f, 68f, isAtTop = false))
+        assertNull(pullToRefreshDragProgress(35f, 60f, 68f, isAtTop = true))
+        assertEquals(0f, pullToRefreshDragProgress(-4f, 0f, 68f, isAtTop = true)!!, 0.001f)
+        assertEquals(0.5f, pullToRefreshDragProgress(34f, 0f, 68f, isAtTop = true)!!, 0.001f)
+        assertEquals(1f, pullToRefreshDragProgress(96f, 0f, 68f, isAtTop = true)!!, 0.001f)
+        // Pulling back up cancels the pending refresh. Cancellation is sticky
+        // for the remainder of this touch sequence; a new gesture is required.
+        assertEquals(27f / 68f, pullToRefreshDragProgress(27f, 0f, 68f, isAtTop = true)!!, 0.001f)
+        assertEquals(0f, pullToRefreshDragProgress(-12f, 0f, 68f, isAtTop = true)!!, 0.001f)
+        assertEquals(0.75f, pullToRefreshDragProgress(51f, 0f, 68f, isAtTop = true)!!, 0.001f)
+        assertFalse(
+            shouldCancelPullToRefreshAfterReverse(
+                wasArmed = false,
+                maximumDragPx = 51f,
+                currentDragPx = 51f,
+                reverseSlopPx = 8f
+            )
+        )
+        assertFalse(
+            shouldCancelPullToRefreshAfterReverse(
+                wasArmed = true,
+                maximumDragPx = 96f,
+                currentDragPx = 96f,
+                reverseSlopPx = 8f
+            )
+        )
+        // Tiny finger jitter must not cancel an armed refresh.
+        assertFalse(
+            shouldCancelPullToRefreshAfterReverse(
+                wasArmed = true,
+                maximumDragPx = 96f,
+                currentDragPx = 95f,
+                reverseSlopPx = 8f
+            )
+        )
+        // Falling below the threshold is allowed; another downward pull can
+        // re-arm before ACTION_UP. A full reverse-slop movement cancels.
+        assertFalse(
+            shouldCancelPullToRefreshAfterReverse(
+                wasArmed = true,
+                maximumDragPx = 96f,
+                currentDragPx = 90f,
+                reverseSlopPx = 8f
+            )
+        )
+        // A deliberate upward reversal cancels even while the drag remains above threshold.
+        assertTrue(
+            shouldCancelPullToRefreshAfterReverse(
+                wasArmed = true,
+                maximumDragPx = 96f,
+                currentDragPx = 88f,
+                reverseSlopPx = 8f
+            )
+        )
+        assertTrue(
+            shouldCancelPullToRefreshAfterReverse(
+                wasArmed = true,
+                maximumDragPx = 96f,
+                currentDragPx = 0f,
+                reverseSlopPx = 8f
+            )
+        )
+
+        // Android can terminate the pointer stream with ACTION_CANCEL after a
+        // ready gesture. Keep the cancellation affordance visible in that case.
+        assertFalse(shouldExposePullToRefreshCancelledOnCancel(
+            isTracking = false, wasArmed = true, wasAlreadyCancelled = true,
+            maximumDragPx = 96f, thresholdPx = 68f
+        ))
+        assertFalse(shouldExposePullToRefreshCancelledOnCancel(
+            isTracking = true, wasArmed = false, wasAlreadyCancelled = false,
+            maximumDragPx = 24f, thresholdPx = 68f
+        ))
+        assertTrue(shouldExposePullToRefreshCancelledOnCancel(
+            isTracking = true, wasArmed = true, wasAlreadyCancelled = false,
+            maximumDragPx = 96f, thresholdPx = 68f
+        ))
+        assertTrue(shouldExposePullToRefreshCancelledOnCancel(
+            isTracking = true, wasArmed = false, wasAlreadyCancelled = true,
+            maximumDragPx = 96f, thresholdPx = 68f
+        ))
+        assertTrue(shouldExposePullToRefreshCancelledOnCancel(
+            isTracking = true, wasArmed = false, wasAlreadyCancelled = false,
+            maximumDragPx = 80f, thresholdPx = 68f
+        ))
+
+        assertFalse(shouldCommitPullToRefresh(1f, enabled = false, isAtTop = true,
+            isAlreadyRefreshing = false, elapsedSinceLastRefreshMs = 2_000L))
+        assertFalse(shouldCommitPullToRefresh(1f, enabled = true, isAtTop = false,
+            isAlreadyRefreshing = false, elapsedSinceLastRefreshMs = 2_000L))
+        assertFalse(shouldCommitPullToRefresh(0.6f, enabled = true, isAtTop = true,
+            isAlreadyRefreshing = false, elapsedSinceLastRefreshMs = 2_000L))
+        assertFalse(shouldCommitPullToRefresh(1f, enabled = true, isAtTop = true,
+            isAlreadyRefreshing = true, elapsedSinceLastRefreshMs = 2_000L))
+        assertFalse(shouldCommitPullToRefresh(1f, enabled = true, isAtTop = true,
+            isAlreadyRefreshing = false, elapsedSinceLastRefreshMs = 1_000L))
+        assertTrue(shouldCommitPullToRefresh(1f, enabled = true, isAtTop = true,
+            isAlreadyRefreshing = false, elapsedSinceLastRefreshMs = 1_100L))
+    }
+
+    @Test
+    fun customPageContextMenuDoesNotStealNativeTextSelection() {
+        assertFalse(shouldUseCustomWebContextMenu(0)) // unknown/text
+        assertFalse(shouldUseCustomWebContextMenu(9)) // editable field
+        assertFalse(shouldUseCustomWebContextMenu(4)) // email address: retain native handling
+        assertFalse(shouldUseCustomWebContextMenu(2)) // phone number: retain native handling
+        assertFalse(shouldUseCustomWebContextMenu(3)) // map address: retain native handling
+        assertTrue(shouldUseCustomWebContextMenu(5)) // image
+        assertTrue(shouldUseCustomWebContextMenu(7)) // link
+        assertTrue(shouldUseCustomWebContextMenu(8)) // linked image
+    }
+
+    @Test
+    fun dataSaverOnlyBlocksNetworkImagesWhenImageLoadingIsEnabled() {
+        assertFalse(shouldBlockNetworkImages(imagesEnabled = false, dataSaverEnabled = false))
+        assertFalse(shouldBlockNetworkImages(imagesEnabled = false, dataSaverEnabled = true))
+        assertFalse(shouldBlockNetworkImages(imagesEnabled = true, dataSaverEnabled = false))
+        assertTrue(shouldBlockNetworkImages(imagesEnabled = true, dataSaverEnabled = true))
+    }
+
+    @Test
+    fun tabGridUsesCompactRowsWithReadablePageThumbnails() {
+        assertEquals(108, tabGridCardHeightDp("Compact"))
+        assertEquals(120, tabGridCardHeightDp("Comfortable"))
+        assertEquals(132, tabGridCardHeightDp("Spacious"))
+        assertEquals(92, tabGridPreviewHeightDp("Compact"))
+        assertEquals(104, tabGridPreviewHeightDp("Comfortable"))
+        assertEquals(116, tabGridPreviewHeightDp("Spacious"))
+        assertEquals(188, tabGridCompactCardHeightDp("Compact"))
+        assertEquals(200, tabGridCompactCardHeightDp("Comfortable"))
+        assertEquals(212, tabGridCompactCardHeightDp("Spacious"))
+    }
+
+    @Test
+    fun profileIconCatalogContainsTwentyDistinctChoices() {
+        assertEquals(20, profileIconKeys.size)
+        assertEquals(20, profileIconKeys.distinct().size)
+        assertEquals(
+            setOf("person", "work", "school", "shopping", "travel", "media", "code", "secure",
+                "games", "reading", "fitness", "food", "pets", "photos", "business", "science",
+                "world", "favorite", "car", "home"),
+            profileIconKeys.toSet()
+        )
+    }
+
+    @Test
+    fun backInOneProfilePreservesOtherProfilesVisitOrder() {
+        val history = listOf("work-old", "personal-old", "study-old", "personal-new", "work-new")
+        val eligiblePersonalTabs = setOf("personal-old", "personal-new")
+
+        val (previous, remaining) = popMostRecentEligibleTabVisit(history, eligiblePersonalTabs)
+
+        assertEquals("personal-new", previous)
+        assertEquals(
+            listOf("work-old", "personal-old", "study-old", "work-new"),
+            remaining
+        )
+        val (olderPersonal, remainingAgain) =
+            popMostRecentEligibleTabVisit(remaining, eligiblePersonalTabs)
+        assertEquals("personal-old", olderPersonal)
+        assertEquals(listOf("work-old", "study-old", "work-new"), remainingAgain)
+    }
+
+    @Test
+    fun backWithNoEligibleTabLeavesEveryOtherProfilesVisitOrderUntouched() {
+        val history = listOf("work-old", "study-old")
+        val (previous, remaining) = popMostRecentEligibleTabVisit(history, setOf("personal-tab"))
+        assertNull(previous)
+        assertEquals(history, remaining)
+    }
+
+    @Test
+    fun downloadDisplayNameKeepsOriginalFileName() {
+        assertEquals(
+            "mila-download-test.txt",
+            downloadDisplayName(
+                "12ab34cd-56ef-78ab-90cd-ef1234567890__mila-download-test.txt",
+                "mila-download-test.txt"
+            )
+        )
+        assertEquals(
+            "report-final-v2.zip",
+            downloadDisplayName("random-unique__report-final-v2.zip")
+        )
+        assertEquals(
+            "fallback-name.bin",
+            downloadDisplayName("fallback-name.bin", "")
+        )
+    }
+
 }

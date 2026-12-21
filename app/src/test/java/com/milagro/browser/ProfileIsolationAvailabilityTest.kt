@@ -31,6 +31,18 @@ class ProfileIsolationAvailabilityTest {
     }
 
     @Test
+    fun personalProfileCanStillBeEditedWhenMultiProfileWebViewIsUnavailable() {
+        assertTrue(canEditProfile(personal, multiProfileAvailable = false))
+    }
+
+    @Test
+    fun secondaryProfileEditingStillRequiresMultiProfileWebView() {
+        assertFalse(canEditProfile(secondary, multiProfileAvailable = false))
+        assertTrue(canEditProfile(secondary, multiProfileAvailable = true))
+        assertFalse(canEditProfile(null, multiProfileAvailable = false))
+    }
+
+    @Test
     fun siteDataCannotFallBackToPersonalStorageForAnUnavailableSecondaryProfile() {
         assertFalse(canAccessProfileStorage(secondary, multiProfileAvailable = false))
         assertTrue(canAccessProfileStorage(personal, multiProfileAvailable = false))

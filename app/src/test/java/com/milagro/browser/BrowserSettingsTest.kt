@@ -7,6 +7,15 @@ import org.junit.Test
 
 class BrowserSettingsTest {
     @Test
+    fun actionLabelsDefaultToIconsOnlyAndSmallLabelsAreAnExplicitChoice() {
+        assertEquals("Icons only", DEFAULT_ACTION_LABEL_MODE)
+        assertEquals("Icons only", normalizeActionLabelMode(null))
+        assertEquals("Icons only", normalizeActionLabelMode("unexpected"))
+        assertEquals("Icons only", normalizeActionLabelMode("Icons only"))
+        assertEquals("Small labels", normalizeActionLabelMode("Small labels"))
+    }
+
+    @Test
     fun exitingToolsReturnsToTheOriginOnlyWhenOpenedFromProfiles() {
         assertEquals(MilaSheet.PROFILES, toolsExitDestination(MilaSheet.PROFILE_TOOLS))
         assertEquals(MilaSheet.NONE, toolsExitDestination(MilaSheet.BROWSER_MENU))
@@ -28,15 +37,17 @@ class BrowserSettingsTest {
 
     @Test
     fun tabGridPreviewAndNewTabCardsShareStableDpDimensions() {
-        assertEquals(162, tabGridCardHeightDp("Compact"))
-        assertEquals(184, tabGridCardHeightDp("Comfortable"))
-        assertEquals(208, tabGridCardHeightDp("Spacious"))
-        assertEquals(118, tabGridPreviewHeightDp("Compact"))
+        assertEquals(108, tabGridCardHeightDp("Compact"))
+        assertEquals(120, tabGridCardHeightDp("Comfortable"))
+        assertEquals(132, tabGridCardHeightDp("Spacious"))
+        assertEquals(92, tabGridPreviewHeightDp("Compact"))
+        assertEquals(104, tabGridPreviewHeightDp("Comfortable"))
+        assertEquals(116, tabGridPreviewHeightDp("Spacious"))
 
         listOf("Compact", "Comfortable", "Spacious", "unknown").forEach { size ->
             assertEquals(
                 tabGridCardHeightDp(size),
-                tabGridPreviewHeightDp(size) + 44
+                tabGridPreviewHeightDp(size) + 16
             )
         }
     }
@@ -104,6 +115,30 @@ class BrowserSettingsTest {
         assertEquals(null, privateProfile.toolbarShowBack)
         assertEquals(null, privateProfile.toolbarShowPageIcon)
         assertEquals(null, privateProfile.toolbarShowReload)
+    }
+
+    @Test
+    fun themeModeResolvesLightDarkAndSystemWithoutBreakingLegacyValues() {
+        assertFalse(resolveMilaDarkMode("Light", systemIsDark = false))
+        assertFalse(resolveMilaDarkMode("Light", systemIsDark = true))
+        assertTrue(resolveMilaDarkMode("Dark", systemIsDark = false))
+        assertTrue(resolveMilaDarkMode("Dark", systemIsDark = true))
+        assertFalse(resolveMilaDarkMode("System", systemIsDark = false))
+        assertTrue(resolveMilaDarkMode("System", systemIsDark = true))
+        assertFalse(resolveMilaDarkMode("unknown", systemIsDark = false))
+        assertTrue(resolveMilaDarkMode("unknown", systemIsDark = true))
+    }
+
+    @Test
+    fun globalIconSizeAndCornerChoicesMapToStableScaleFactors() {
+        assertEquals(0.88f, milaIconScaleForMode("Small"), 0.001f)
+        assertEquals(1f, milaIconScaleForMode("Standard"), 0.001f)
+        assertEquals(1.12f, milaIconScaleForMode("Large"), 0.001f)
+        assertEquals(1.25f, milaCornerScaleForStyle("Soft"), 0.001f)
+        assertEquals(1f, milaCornerScaleForStyle("Rounded"), 0.001f)
+        assertEquals(0f, milaCornerScaleForStyle("Square"), 0.001f)
+        assertEquals(0.88f, milaIconScaleForMode("unknown"), 0.001f)
+        assertEquals(1f, milaCornerScaleForStyle("unknown"), 0.001f)
     }
 
     @Test

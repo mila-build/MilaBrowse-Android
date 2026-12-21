@@ -104,8 +104,8 @@ jobs:
           unzip -t "$UNSIGNED_RELEASE_APK" > release-validation/unsigned-release-apk-zip-test.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$DEBUG_APK" > release-validation/debug-apk-badging.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$UNSIGNED_RELEASE_APK" > release-validation/release-apk-badging.txt
-          grep -q "package: name='com.milagro.browser' versionCode='53' versionName='0.51.0'" release-validation/debug-apk-badging.txt
-          grep -q "package: name='com.milagro.browser' versionCode='53' versionName='0.51.0'" release-validation/release-apk-badging.txt
+          grep -q "package: name='com.milagro.browser' versionCode='54' versionName='0.52.0'" release-validation/debug-apk-badging.txt
+          grep -q "package: name='com.milagro.browser' versionCode='54' versionName='0.52.0'" release-validation/release-apk-badging.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$DEBUG_APK" > release-validation/debug-apk-signature.txt
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$UNSIGNED_RELEASE_APK" > release-validation/unsigned-release-apk-alignment.txt
           RELEASE_SIZE_BYTES="$(stat -c '%s' "$UNSIGNED_RELEASE_APK")"
@@ -130,7 +130,7 @@ jobs:
       - name: Upload validated debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.51.0-protected-signing-validation-debug
+          name: MilaBrowse-v0.52.0-protected-signing-validation-debug
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/app-release-unsigned.apk
@@ -155,7 +155,7 @@ jobs:
       - name: Download validated debug APK
         uses: actions/download-artifact@v7
         with:
-          name: MilaBrowse-v0.51.0-protected-signing-validation-debug
+          name: MilaBrowse-v0.52.0-protected-signing-validation-debug
           path: emulator-input
 
       - name: Enable KVM access
@@ -197,7 +197,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.51.0-protected-signing-API${{ matrix.api }}-evidence
+          name: MilaBrowse-v0.52.0-protected-signing-API${{ matrix.api }}-evidence
           path: rebuild-evidence/
           if-no-files-found: warn
           retention-days: 30
@@ -215,16 +215,16 @@ jobs:
       - name: Download validated release inputs
         uses: actions/download-artifact@v7
         with:
-          name: MilaBrowse-v0.51.0-protected-signing-validation-debug
+          name: MilaBrowse-v0.52.0-protected-signing-validation-debug
           path: release-input
 
-      - name: Delete temporary v0.51.0 debug APK artifacts
+      - name: Delete temporary v0.52.0 debug APK artifacts
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          artifact_ids="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false and (.name == "MilaBrowse-v0.51.0-debug-build" or .name == "MilaBrowse-v0.51.0-protected-signing-validation-debug")) | .id')"
+          artifact_ids="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false and (.name == "MilaBrowse-v0.52.0-debug-build" or .name == "MilaBrowse-v0.52.0-protected-signing-validation-debug")) | .id')"
           if [[ -n "$artifact_ids" ]]; then
             while IFS= read -r artifact_id; do
               [[ -z "$artifact_id" ]] || gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/$artifact_id"
@@ -312,9 +312,9 @@ jobs:
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
-            --out release-output/MilaBrowse-v0.51.0-release-signed.apk \
+            --out release-output/MilaBrowse-v0.52.0-release-signed.apk \
             "$UNSIGNED_APK"
-          APK_SIZE_BYTES="$(stat -c '%s' release-output/MilaBrowse-v0.51.0-release-signed.apk)"
+          APK_SIZE_BYTES="$(stat -c '%s' release-output/MilaBrowse-v0.52.0-release-signed.apk)"
           APK_SIZE_MIB="$(awk -v bytes="$APK_SIZE_BYTES" 'BEGIN { printf "%.2f", bytes / 1048576 }')"
           SIGNED_UNSIGNED_SIZE_DELTA_BYTES="$((APK_SIZE_BYTES - UNSIGNED_APK_SIZE_BYTES))"
           SIGNED_UNSIGNED_SIZE_DELTA_MIB="$(awk -v bytes="$SIGNED_UNSIGNED_SIZE_DELTA_BYTES" 'BEGIN { printf "%.2f", bytes / 1048576 }')"
@@ -322,18 +322,18 @@ jobs:
             echo "Signed release APK exceeds the 15,000,000-byte limit: $APK_SIZE_BYTES bytes"
             exit 1
           fi
-          unzip -t release-output/MilaBrowse-v0.51.0-release-signed.apk > release-output/APK_ZIP_TEST.txt
+          unzip -t release-output/MilaBrowse-v0.52.0-release-signed.apk > release-output/APK_ZIP_TEST.txt
           printf '%s bytes\n' "$UNSIGNED_APK_SIZE_BYTES" > release-output/UNSIGNED_APK_SIZE_BYTES.txt
           printf '%s MiB\n' "$UNSIGNED_APK_SIZE_MIB" > release-output/UNSIGNED_APK_SIZE_MIB.txt
           printf '%s bytes\n' "$APK_SIZE_BYTES" > release-output/APK_SIZE_BYTES.txt
           printf '%s MiB\n' "$APK_SIZE_MIB" > release-output/APK_SIZE_MIB.txt
           printf '%s bytes\n' "$SIGNED_UNSIGNED_SIZE_DELTA_BYTES" > release-output/SIGNED_UNSIGNED_SIZE_DELTA_BYTES.txt
           printf '%s MiB\n' "$SIGNED_UNSIGNED_SIZE_DELTA_MIB" > release-output/SIGNED_UNSIGNED_SIZE_DELTA_MIB.txt
-          unzip -l release-output/MilaBrowse-v0.51.0-release-signed.apk | awk 'NR > 3 && $1 ~ /^[0-9]+$/ { print $1 "\t" $4 }' | sort -nr | head -n 30 > release-output/APK_LARGEST_ENTRIES.txt
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release-output/MilaBrowse-v0.51.0-release-signed.apk > release-output/APK_BADGING.txt
-          grep -q "package: name='com.milagro.browser' versionCode='53' versionName='0.51.0'" release-output/APK_BADGING.txt
+          unzip -l release-output/MilaBrowse-v0.52.0-release-signed.apk | awk 'NR > 3 && $1 ~ /^[0-9]+$/ { print $1 "\t" $4 }' | sort -nr | head -n 30 > release-output/APK_LARGEST_ENTRIES.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release-output/MilaBrowse-v0.52.0-release-signed.apk > release-output/APK_BADGING.txt
+          grep -q "package: name='com.milagro.browser' versionCode='54' versionName='0.52.0'" release-output/APK_BADGING.txt
           SIGNATURE_REPORT="$RUNNER_TEMP/mila-apk-signature-check.txt"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs release-output/MilaBrowse-v0.51.0-release-signed.apk > "$SIGNATURE_REPORT"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs release-output/MilaBrowse-v0.52.0-release-signed.apk > "$SIGNATURE_REPORT"
           EXPECTED_CERT_SHA256="$MILA_RELEASE_CERT_SHA256"
           APK_CERT_SHA256="$(awk '/Signer #1 certificate SHA-256 digest:/ {print toupper($NF); exit}' "$SIGNATURE_REPORT")"
           if [[ -z "$EXPECTED_CERT_SHA256" || "$APK_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
@@ -341,12 +341,12 @@ jobs:
             exit 1
           fi
           rm -f "$SIGNATURE_REPORT"
-          sha256sum release-output/MilaBrowse-v0.51.0-release-signed.apk > release-output/SHA256SUMS.txt
+          sha256sum release-output/MilaBrowse-v0.52.0-release-signed.apk > release-output/SHA256SUMS.txt
           {
             echo "# Mila Browse release"
             echo
             echo "- Package: com.milagro.browser"
-            echo "- Version: 0.51.0 (versionCode 53)"
+            echo "- Version: 0.52.0 (versionCode 54)"
             echo "- Build, lint and unit tests: passed"
             echo "- Android API 31 and API 36 emulator acceptance: passed"
             echo "- APK integrity and signature checks: passed"
@@ -385,13 +385,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v0.51.0"
+          TAG="v0.52.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "::error::Release $TAG already exists; refusing to overwrite a published release."
             exit 1
           fi
           gh release create "$TAG" \
-            release-output/MilaBrowse-v0.51.0-release-signed.apk#MilaBrowse-v0.51.0-release-signed.apk \
+            release-output/MilaBrowse-v0.52.0-release-signed.apk#MilaBrowse-v0.52.0-release-signed.apk \
             release-output/SHA256SUMS.txt \
             release-output/RELEASE_REPORT.md \
             release-output/UNSIGNED_APK_SIZE_BYTES.txt \
@@ -401,12 +401,42 @@ jobs:
             release-output/SIGNED_UNSIGNED_SIZE_DELTA_BYTES.txt \
             release-output/SIGNED_UNSIGNED_SIZE_DELTA_MIB.txt \
             release-output/APK_LARGEST_ENTRIES.txt \
-            --title "Mila Browse v0.51.0" \
+            --title "Mila Browse v0.52.0" \
             --notes-file release-output/RELEASE_REPORT.md
       - name: Upload final release evidence
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.51.0-signed-release-evidence
+          name: MilaBrowse-v0.52.0-signed-release-evidence
           path: release-output/
           if-no-files-found: error
           retention-days: 90
+
+  cleanup-superseded-version-branches:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.49.0'
+    name: Delete superseded v0.52 sub-branches and v0.53/v0.54 candidate branches
+    needs: [validate, emulator, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Remove obsolete candidate refs after all release gates pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for branch in \
+            feature/v052-full-rebuild \
+            feature/v052-ui-polish \
+            feature/v052-floating-browser-toolbar \
+            feature/v053-download-service \
+            feature/v053-full-ui \
+            feature/v053-visual-system \
+            feature/v054-full-rebuild; do
+            ref="refs/heads/$branch"
+            if gh api "repos/${GITHUB_REPOSITORY}/git/ref/$ref" >/dev/null 2>&1; then
+              echo "Deleting superseded candidate: $branch"
+              gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/ref/$ref"
+            else
+              echo "Candidate already absent: $branch"
+            fi
+          done

@@ -15,8 +15,8 @@
   <main>
     <h1>EXTERNAL_LINK_SOURCE_MARKER</h1>
     <p id="source-state" aria-live="polite">EXTERNAL_SOURCE_DOC_PENDING SOURCE_SCROLL_0</p>
-    <p>This source document stays alive in its original tab while the external destination opens in a child tab.</p>
-    <div class="spacer">Scroll position and this document identity must survive Back.</div>
+    <p>A tapped cross-origin link opens a foreground child tab. Android Back traverses the child's page history before returning to this exact source tab.</p>
+    <div class="spacer">The source document identity and scroll position must survive WebView Back.</div>
     <a id="cross-origin-target" href="http://localhost:8765/external-link-target.html">Open cross-origin destination</a>
   </main>
   <script>

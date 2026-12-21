@@ -3,6 +3,11 @@ package com.milagro.browser
 import kotlin.math.roundToInt
 import java.util.UUID
 
+internal const val DEFAULT_ACTION_LABEL_MODE = "Icons only"
+
+internal fun normalizeActionLabelMode(value: String?): String =
+    value?.takeIf { it in setOf("Icons only", "Small labels") } ?: DEFAULT_ACTION_LABEL_MODE
+
 data class BrowserProfile(
     val id: String,
     val name: String,
@@ -49,6 +54,10 @@ internal fun canAccessProfileStorage(profile: BrowserProfile?, multiProfileAvail
 
 internal fun canOpenIsolatedProfile(profile: BrowserProfile, multiProfileAvailable: Boolean): Boolean =
     canAccessProfileStorage(profile, multiProfileAvailable)
+
+/** Editing Personal changes only its local profile metadata and needs no second WebView store. */
+internal fun canEditProfile(profile: BrowserProfile?, multiProfileAvailable: Boolean): Boolean =
+    profile != null && (multiProfileAvailable || profile.id == "personal" || profile.isDefault)
 
 internal fun canDeleteProfile(profile: BrowserProfile, profileCount: Int): Boolean =
     profileCount > 1 && profile.id != "personal" && !profile.isDefault
@@ -171,19 +180,26 @@ internal fun tabPreviewBitmapDimensions(
 }
 
 /**
- * Shared fixed dp dimensions keep every tab preview and the New Tab tile aligned.
- * The footer slot is reserved once so content and loading state cannot resize cards.
+ * Wide thumbnail-first cards show the page capture beside tab metadata. Narrow
+ * two-column cards stack the preview and metadata so 48dp actions never get
+ * squeezed into a narrow horizontal row.
  */
-private const val TAB_GRID_FOOTER_HEIGHT_DP = 44
+private const val TAB_GRID_CARD_VERTICAL_PADDING_DP = 16
 
 internal fun tabGridCardHeightDp(previewSize: String): Int = when (previewSize) {
-    "Spacious" -> 208
-    "Comfortable" -> 184
-    else -> 162
+    "Spacious" -> 132
+    "Comfortable" -> 120
+    else -> 108
+}
+
+internal fun tabGridCompactCardHeightDp(previewSize: String): Int = when (previewSize) {
+    "Spacious" -> 212
+    "Comfortable" -> 200
+    else -> 188
 }
 
 internal fun tabGridPreviewHeightDp(previewSize: String): Int =
-    (tabGridCardHeightDp(previewSize) - TAB_GRID_FOOTER_HEIGHT_DP).coerceAtLeast(1)
+    (tabGridCardHeightDp(previewSize) - TAB_GRID_CARD_VERTICAL_PADDING_DP).coerceAtLeast(1)
 
 /** Keep blank start pages and unopened background tabs lightweight until selected. */
 internal fun shouldMaterializeWebViewForTab(
@@ -235,6 +251,21 @@ internal fun updateTabVisitHistoryForSelection(
 }
 
 /** Resolve a previous tab after the active WebView page history has been exhausted. */
+
+/**
+ * Take only the newest visit entry belonging to the active profile/session.
+ * Entries for other profiles remain in place so switching profiles does not
+ * silently erase their independent Back order.
+ */
+internal fun popMostRecentEligibleTabVisit(
+    history: List<String>,
+    eligibleTabIds: Set<String>
+): Pair<String?, List<String>> {
+    val index = history.indexOfLast { it in eligibleTabIds }
+    if (index < 0) return null to history
+    return history[index] to history.filterIndexed { itemIndex, _ -> itemIndex != index }
+}
+
 internal fun resolveBackTabId(
     tabs: List<BrowserTab>,
     currentTabId: String,
@@ -309,7 +340,12 @@ data class MilaDownload(
     val profileId: String = "personal",
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = -1L,
-    val mimeType: String? = null
+    val mimeType: String? = null,
+    val source: String = "system",
+    val filePath: String? = null,
+    val speedBytesPerSecond: Long = -1L,
+    val etaMillis: Long = -1L,
+    val errorMessage: String? = null
 ) {
     val progressPercent: Int?
         get() = downloadProgressPercent(downloadedBytes, totalBytes)
@@ -538,7 +574,7 @@ data class MilaReaderDocument(
 )
 
 enum class MilaScreen {
-    BROWSER, SETTINGS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS, SITE_PERMISSIONS, READER, READING_LIST
+    BROWSER, TABS, SETTINGS, SCRIPTS, BOOKMARKS, HISTORY, DOWNLOADS, SITE_PERMISSIONS, READER, READING_LIST
 }
 
 data class MilaPageContextMenu(
@@ -558,7 +594,7 @@ data class MilaPageContextMenu(
 }
 
 enum class MilaSheet {
-    NONE, PROFILES, PROFILE_TOOLS, BROWSER_MENU, SITE_INFO, SITE_PERMISSION,
+    NONE, PROFILES, PROFILE_TOOLS, TABS_TOOLS, BROWSER_MENU, SITE_INFO, SITE_PERMISSION,
     PROFILE_EDITOR, FIND_IN_PAGE, CLOSE_TAB, PAGE_CONTEXT_MENU
 }
 
@@ -568,7 +604,7 @@ enum class MilaSheet {
  */
 internal fun toolsExitDestination(sheet: MilaSheet): MilaSheet = when (sheet) {
     MilaSheet.PROFILE_TOOLS -> MilaSheet.PROFILES
-    MilaSheet.BROWSER_MENU -> MilaSheet.NONE
+    MilaSheet.TABS_TOOLS, MilaSheet.BROWSER_MENU -> MilaSheet.NONE
     else -> MilaSheet.NONE
 }
 
@@ -670,11 +706,31 @@ val milaGradients = listOf(
 
 internal val accentStrengthOptions = listOf("Subtle", "Soft", "Medium", "Strong")
 
+/** Resolve explicit or Android-system theme selection for browser surfaces. */
+internal fun resolveMilaDarkMode(themeMode: String, systemIsDark: Boolean): Boolean = when (themeMode) {
+    "Dark" -> true
+    "Light" -> false
+    else -> systemIsDark
+}
+
 internal fun accentStrengthSoftening(value: String): Float = when (value) {
     "Subtle" -> 0.32f
     "Soft" -> 0.22f
     "Medium" -> 0.10f
     else -> 0f
+}
+
+/** Live scale factors for the shared app icon and corner system. */
+internal fun milaIconScaleForMode(mode: String): Float = when (mode) {
+    "Standard" -> 1f
+    "Large" -> 1.12f
+    else -> 0.88f
+}
+
+internal fun milaCornerScaleForStyle(style: String): Float = when (style) {
+    "Soft" -> 1.25f
+    "Square" -> 0f
+    else -> 1f
 }
 internal fun normalizePageTextSize(value: Int): Int = value.coerceIn(80, 150)
 
@@ -785,26 +841,6 @@ internal fun isHttpOrHttpsUrl(rawUrl: String): Boolean {
     return !uri.rawAuthority.isNullOrBlank() &&
         (scheme.equals("http", ignoreCase = true) || scheme.equals("https", ignoreCase = true))
 }
-
-/**
- * Returns true when a user-triggered HTTP(S) navigation changes web origin.
- * Paths and fragments do not affect origin; scheme, host and effective port do.
- */
-internal fun isCrossOriginHttpNavigation(sourceUrl: String?, destinationUrl: String?): Boolean {
-    fun origin(rawUrl: String?): Triple<String, String, Int>? {
-        if (rawUrl.isNullOrBlank()) return null
-        val uri = runCatching { java.net.URI(rawUrl) }.getOrNull() ?: return null
-        val scheme = uri.scheme?.lowercase()?.takeIf { it == "http" || it == "https" } ?: return null
-        val host = uri.host?.lowercase()?.trimEnd('.')?.takeIf { it.isNotBlank() } ?: return null
-        val effectivePort = if (uri.port >= 0) uri.port else if (scheme == "https") 443 else 80
-        return Triple(scheme, host, effectivePort)
-    }
-
-    val source = origin(sourceUrl) ?: return false
-    val destination = origin(destinationUrl) ?: return false
-    return source != destination
-}
-
 
 /**
  * Validates the supported HTTP(S) userscript match-pattern grammar.
@@ -977,3 +1013,100 @@ internal fun filterBrowserTabs(
 
 internal fun normalizeTabGroupName(value: String?): String? =
     value?.trim()?.replace(Regex("\\s+"), " ")?.take(32)?.takeIf { it.isNotBlank() }
+
+
+// Pull-to-refresh is committed only on release. Small pointer jitter does
+// not cancel an armed gesture; a deliberate upward reversal by the configured
+// reverse slop cancels it, while a fresh downward movement can re-arm before up.
+internal fun pullToRefreshDragProgress(
+    deltaY: Float,
+    deltaX: Float,
+    thresholdPx: Float,
+    isAtTop: Boolean
+): Float? {
+    if (!isAtTop || thresholdPx <= 0f ||
+        kotlin.math.abs(deltaX) > thresholdPx * 0.75f
+    ) return null
+    return (deltaY.coerceAtLeast(0f) / thresholdPx).coerceIn(0f, 1f)
+}
+
+internal fun shouldCancelPullToRefreshAfterReverse(
+    wasArmed: Boolean,
+    maximumDragPx: Float,
+    currentDragPx: Float,
+    reverseSlopPx: Float
+): Boolean = wasArmed &&
+    maximumDragPx - currentDragPx >= reverseSlopPx.coerceAtLeast(0f)
+
+/** Preserve visible cancellation feedback when Android cancels an active touch stream. */
+internal fun shouldExposePullToRefreshCancelledOnCancel(
+    isTracking: Boolean,
+    wasArmed: Boolean,
+    wasAlreadyCancelled: Boolean,
+    maximumDragPx: Float,
+    thresholdPx: Float
+): Boolean = isTracking && (
+    wasArmed || wasAlreadyCancelled ||
+        (thresholdPx > 0f && maximumDragPx >= thresholdPx)
+)
+
+internal fun shouldRescheduleUserInitiatedDownloadJob(
+    stopReason: Int,
+    explicitUserStopReason: Int
+): Boolean = stopReason != explicitUserStopReason
+
+internal fun shouldCommitPullToRefresh(
+    progress: Float,
+    enabled: Boolean,
+    isAtTop: Boolean,
+    isAlreadyRefreshing: Boolean,
+    elapsedSinceLastRefreshMs: Long,
+    debounceMs: Long = 1_100L
+): Boolean =
+    enabled && isAtTop && !isAlreadyRefreshing &&
+        progress >= 1f && elapsedSinceLastRefreshMs >= debounceMs
+
+// Text and form-field long-press remains owned by WebView's native selector.
+// Android exposes image and anchor hit types, but no dedicated video hit type.
+// Unknown, email, phone, map and editable-field targets must retain WebView's
+// native long-press behavior instead of being guessed as custom page-menu targets.
+internal fun shouldUseCustomWebContextMenu(hitTestType: Int): Boolean =
+    hitTestType == 5 || hitTestType == 7 || hitTestType == 8
+
+/** WebView's blockNetworkImage only applies while automatic image loading is enabled. */
+internal fun shouldBlockNetworkImages(
+    imagesEnabled: Boolean,
+    dataSaverEnabled: Boolean
+): Boolean = imagesEnabled && dataSaverEnabled
+
+
+/** The profile editor presents the full, stable 20-glyph catalog. */
+internal val profileIconKeys = listOf(
+    "person",
+    "work",
+    "school",
+    "shopping",
+    "travel",
+    "media",
+    "code",
+    "secure",
+    "games",
+    "reading",
+    "fitness",
+    "food",
+    "pets",
+    "photos",
+    "business",
+    "science",
+    "world",
+    "favorite",
+    "car",
+    "home"
+)
+
+/** Keep random profile-scoped storage suffixes out of the visible Downloads list. */
+internal fun downloadDisplayName(
+    storedFileName: String,
+    suppliedDisplayName: String? = null
+): String = suppliedDisplayName?.takeIf { it.isNotBlank() }
+    ?: storedFileName.substringAfter("__", storedFileName)
