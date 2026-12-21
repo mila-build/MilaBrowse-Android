@@ -1806,7 +1806,7 @@ private fun TabPreviewCard(
                             shape = RoundedCornerShape(5.dp)
                         ) {
                             Text(
-                                "Active",
+                                "Current",
                                 Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 fontSize = 8.sp,
