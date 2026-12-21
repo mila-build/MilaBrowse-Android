@@ -2459,8 +2459,68 @@ private fun SettingsCategoryRow(
 }
 
 @Composable
+private fun SettingsCategoryAccordion(
+    title: String,
+    summary: String,
+    icon: ImageVector,
+    expanded: Boolean,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(milaCorner(15.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 58.dp)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = "$title. $summary. ${if (expanded) "Expanded" else "Collapsed"}" }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(34.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                shape = milaCorner(11.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(milaIconSize(18.dp)))
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface)
+                Text(summary, fontSize = 9.sp, lineHeight = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(
+                if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(milaIconSize(20.dp))
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
 private fun SettingsScreen(controller: BrowserController) {
-    var category by rememberSaveable { mutableStateOf<String?>(null) }
+    var expandedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by rememberSaveable { mutableStateOf("") }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var showClearData by rememberSaveable { mutableStateOf(false) }
@@ -2468,162 +2528,178 @@ private fun SettingsScreen(controller: BrowserController) {
     var clearSiteData by rememberSaveable { mutableStateOf(true) }
     var clearDownloads by rememberSaveable { mutableStateOf(false) }
     var clearOfflinePages by rememberSaveable { mutableStateOf(false) }
-    fun returnFromCategory() {
-        category = if (category == "Site permissions") "Privacy & security" else null
-    }
-    BackHandler(enabled = (category != null || searchActive) && controller.sheet == MilaSheet.NONE) {
+
+    BackHandler(
+        enabled = (expandedCategory != null || searchActive) && controller.sheet == MilaSheet.NONE
+    ) {
         if (searchActive) {
             searchActive = false
             filter = ""
         } else {
-            returnFromCategory()
+            expandedCategory = null
         }
     }
-    if (category == "Appearance") {
-        AppearanceSettingsContent(controller, onBack = { category = null })
-        return
-    }
-    val settingsGuide = when (category) {
-        null -> "Settings are grouped by purpose. Open a category to adjust browser behavior; use the single question-mark guide for details and platform limits."
-        "Search & home" -> "Choose the provider used for submitted searches. Address matches are local to open tabs, bookmarks and history; typed text is not sent remotely before you submit Search."
-        "Privacy & security" -> "Safe Browsing, cookie controls, site permissions and profile-scoped data clearing. Android's selected Autofill/passkey provider handles credentials; Mila does not keep a password vault. Passkeys require the website's Digital Asset Links association for this app package and signing certificate; otherwise use the site's normal sign-in fallback."
-        "Site permissions" -> "Review decisions for this profile and revoke individual site access. Location revocation follows WebView profile support; camera and microphone app permissions may also need Android system Settings."
-        "Website behavior" -> "These controls affect website scripts, pop-ups and ordinary images. Disabling JavaScript, pop-ups or images can break sites; image blocking affects all network images rather than only large media."
-        "Performance" -> "Data Saver skips automatic network image requests while leaving page text, CSS and scripts available. WebView does not expose Chrome Lite-style page compression; cache and tracker controls are separate."
-        "About" -> "Mila Browse version and application information."
-        else -> ""
-    }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader(
-            title = category ?: "Settings",
-            subtitle = settingsGuide,
-            actionIcon = if (category == null) Icons.Default.Search else null,
+            title = "Settings",
+            subtitle = "Expand a category to adjust its controls here. Use Search to find a setting.",
+            actionIcon = Icons.Default.Search,
             actionIconDescription = "Search settings",
             onAction = {
                 searchActive = !searchActive
                 if (!searchActive) filter = ""
             }
         ) {
-            if (category == null) controller.navigateToScreen(MilaScreen.BROWSER) else returnFromCategory()
+            controller.navigateToScreen(MilaScreen.BROWSER)
         }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            when (category) {
-                null -> {
-                    AnimatedVisibility(visible = searchActive) {
-                        OutlinedTextField(
-                            value = filter,
-                            onValueChange = { filter = it },
-                            modifier = Modifier.fillMaxWidth().height(46.dp),
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodySmall,
-                            placeholder = { Text("Search settings", fontSize = 11.sp) },
-                            leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(17.dp)) },
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = {
-                                        filter = ""
-                                        searchActive = false
-                                    },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Close settings search",
-                                        modifier = Modifier.size(17.dp))
-                                }
-                            }
-                        )
+            AnimatedVisibility(visible = searchActive) {
+                OutlinedTextField(
+                    value = filter,
+                    onValueChange = { filter = it },
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    placeholder = { Text("Search settings", fontSize = 11.sp) },
+                    leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(17.dp)) },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                filter = ""
+                                searchActive = false
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Close settings search",
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
-                    if ("Appearance".contains(filter, ignoreCase = true) ||
-                        "Theme palette toolbar tabs layout customizations motion animation blur reading reader typography text zoom".contains(filter, ignoreCase = true)) {
-                        SettingsCategoryRow(
-                            "Appearance",
-                            "Icons, corners, toolbar, tabs, motion and colors",
-                            Icons.Default.Tune
-                        ) { category = "Appearance" }
-                    }
-                    if ("Search & home".contains(filter, ignoreCase = true) ||
-                        "Search engine".contains(filter, ignoreCase = true)) {
-                        SettingsCategoryRow(
-                            "Search & home",
-                            "Choose your preferred search provider and start page",
-                            Icons.Default.Search
-                        ) { category = "Search & home" }
-                    }
-                    if ("Privacy & security".contains(filter, ignoreCase = true) ||
-                        "Safe Browsing third-party cookies".contains(filter, ignoreCase = true)) {
-                        SettingsCategoryRow(
-                            "Privacy & security",
-                            "Cookies, browser protection and profile site access",
-                            Icons.Default.Security
-                        ) { category = "Privacy & security" }
-                    }
-                    if ("Website behavior".contains(filter, ignoreCase = true) ||
-                        "JavaScript popups images".contains(filter, ignoreCase = true)) {
-                        SettingsCategoryRow(
-                            "Website behavior",
-                            "Choose how websites display and behave",
-                            Icons.Default.Web
-                        ) { category = "Website behavior" }
-                    }
-                    if ("Performance".contains(filter, ignoreCase = true) ||
-                        "Data Saver network image savings page cache tracker blocking".contains(filter, ignoreCase = true)) {
-                        SettingsCategoryRow(
-                            "Performance",
-                            "Data Saver, page cache and known-tracker blocking",
-                            Icons.Default.Tune
-                        ) { category = "Performance" }
-                    }
-                    if ("About".contains(filter, ignoreCase = true) ||
-                        "Version Mila Browse".contains(filter, ignoreCase = true)) {
-                        SettingsCategoryRow(
-                            "About",
-                            "Mila Browse version and application information",
-                            Icons.Default.Info
-                        ) { category = "About" }
-                    }
+                )
+            }
+
+            if ("Appearance".contains(filter, ignoreCase = true) ||
+                "Theme palette toolbar tabs layout customizations motion animation blur reading reader typography text zoom".contains(filter, ignoreCase = true)
+            ) {
+                SettingsCategoryAccordion(
+                    title = "Appearance",
+                    summary = "Colors, toolbar, tabs, motion and reading layout",
+                    icon = Icons.Default.Tune,
+                    expanded = expandedCategory == "Appearance",
+                    onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Appearance") }
+                ) {
+                    AppearanceSettingsContent(
+                        controller = controller,
+                        onBack = { expandedCategory = null },
+                        embedded = true
+                    )
                 }
-                "Search & home" -> {
+            }
+
+            if ("Search & home".contains(filter, ignoreCase = true) ||
+                "Search engine".contains(filter, ignoreCase = true)
+            ) {
+                SettingsCategoryAccordion(
+                    title = "Search & home",
+                    summary = "Choose your preferred search provider and start page",
+                    icon = Icons.Default.Search,
+                    expanded = expandedCategory == "Search & home",
+                    onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Search & home") }
+                ) {
                     SectionTitle("Search")
-                    SettingChoice("Search engine",
+                    SettingChoice(
+                        "Search engine",
                         controller.searchEngine,
                         listOf("Google", "Bing", "DuckDuckGo", "Brave"),
                         helpText = "Choose which search provider receives searches entered without a web address."
                     ) { controller.updateSearchEngine(it) }
                 }
-                "Privacy & security" -> {
+            }
+
+            if ("Privacy & security".contains(filter, ignoreCase = true) ||
+                "Safe Browsing third-party cookies site permissions clear browsing data".contains(filter, ignoreCase = true)
+            ) {
+                SettingsCategoryAccordion(
+                    title = "Privacy & security",
+                    summary = "Cookies, browser protection and profile site access",
+                    icon = Icons.Default.Security,
+                    expanded = expandedCategory == "Privacy & security",
+                    onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Privacy & security") }
+                ) {
                     SectionTitle("Privacy and security")
-                    SettingSwitch("Safe Browsing", null, controller.safeBrowsingEnabled, onChange = controller::updateSafeBrowsingEnabled, helpText = "Enable WebView Safe Browsing checks where supported by the installed provider.")
-                    SettingSwitch("Third-party cookies", null, controller.thirdPartyCookiesEnabled, onChange = controller::updateThirdPartyCookiesEnabled, helpText = "Allow or block third-party cookies for this profile.")
-                    SettingAction(
-                        "Site permissions",
-                        null,
-                        Icons.Default.Security
-                    ) { category = "Site permissions" }
+                    SettingSwitch(
+                        "Safe Browsing", null, controller.safeBrowsingEnabled,
+                        onChange = controller::updateSafeBrowsingEnabled,
+                        helpText = "Enable WebView Safe Browsing checks where supported by the installed provider."
+                    )
+                    SettingSwitch(
+                        "Third-party cookies", null, controller.thirdPartyCookiesEnabled,
+                        onChange = controller::updateThirdPartyCookiesEnabled,
+                        helpText = "Allow or block third-party cookies for this profile."
+                    )
+                    Text(
+                        "Site permissions · ${controller.activeProfile?.name ?: "Personal"}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    SitePermissionsContent(controller)
                     if (!controller.privateMode) {
                         SettingActionHelpRow(
                             "Clear browsing data",
                             Icons.Default.Delete,
-                            "Choose which data to remove from " + (controller.activeProfile?.name ?: "this profile") + ". Site data clearing includes cookies, cache and website storage. Download removal also deletes downloaded files."
+                            "Choose which data to remove from " + (controller.activeProfile?.name ?: "this profile") +
+                                ". Site data clearing includes cookies, cache and website storage. Download removal also deletes downloaded files."
                         ) { showClearData = true }
                     }
                 }
-                "Site permissions" -> {
-                    Text(
-                        "Saved for ${controller.activeProfile?.name ?: "Personal"}",
-                        fontSize = 12.sp,
-                        color = MilaMuted
-                    )
-                    SitePermissionsContent(controller)
-                }
-                "Website behavior" -> {
+            }
+
+            if ("Website behavior".contains(filter, ignoreCase = true) ||
+                "JavaScript popups images".contains(filter, ignoreCase = true)
+            ) {
+                SettingsCategoryAccordion(
+                    title = "Website behavior",
+                    summary = "Choose how websites display and behave",
+                    icon = Icons.Default.Web,
+                    expanded = expandedCategory == "Website behavior",
+                    onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Website behavior") }
+                ) {
                     SectionTitle("Website content")
-                    SettingSwitch("JavaScript", null, controller.websiteJavaScriptEnabled, onChange = controller::updateWebsiteJavaScriptEnabled, helpText = "Allow websites to execute JavaScript. Some sites may not work when disabled.")
-                    SettingSwitch("Pop-up windows", null, controller.popupsEnabled, onChange = controller::updatePopupsEnabled, helpText = "Allow websites to request opening additional windows and tabs.")
-                    SettingSwitch("Load images", null, controller.imagesEnabled, onChange = controller::updateImagesEnabled, helpText = "Allow ordinary page images to load. Turning this off blocks all network images, so it is not used as a Data Saver mode.")
+                    SettingSwitch(
+                        "JavaScript", null, controller.websiteJavaScriptEnabled,
+                        onChange = controller::updateWebsiteJavaScriptEnabled,
+                        helpText = "Allow websites to execute JavaScript. Some sites may not work when disabled."
+                    )
+                    SettingSwitch(
+                        "Pop-up windows", null, controller.popupsEnabled,
+                        onChange = controller::updatePopupsEnabled,
+                        helpText = "Allow websites to request opening additional windows and tabs."
+                    )
+                    SettingSwitch(
+                        "Load images", null, controller.imagesEnabled,
+                        onChange = controller::updateImagesEnabled,
+                        helpText = "Allow ordinary page images to load. Turning this off blocks all network images, so it is not used as a Data Saver mode."
+                    )
                 }
-                "Performance" -> {
+            }
+
+            if ("Performance".contains(filter, ignoreCase = true) ||
+                "Data Saver network image savings page cache tracker blocking".contains(filter, ignoreCase = true)
+            ) {
+                SettingsCategoryAccordion(
+                    title = "Performance",
+                    summary = "Data Saver, page cache and known-tracker blocking",
+                    icon = Icons.Default.Tune,
+                    expanded = expandedCategory == "Performance",
+                    onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Performance") }
+                ) {
                     SectionTitle("Data saving")
                     SettingSwitch(
                         "Data Saver",
@@ -2648,7 +2724,18 @@ private fun SettingsScreen(controller: BrowserController) {
                         helpText = "Blocks a small built-in list of common analytics and advertising request hosts. Some sites may lose embedded analytics or ad-supported content."
                     )
                 }
-                "About" -> {
+            }
+
+            if ("About".contains(filter, ignoreCase = true) ||
+                "Version Mila Browse".contains(filter, ignoreCase = true)
+            ) {
+                SettingsCategoryAccordion(
+                    title = "About",
+                    summary = "Mila Browse version and application information",
+                    icon = Icons.Default.Info,
+                    expanded = expandedCategory == "About",
+                    onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "About") }
+                ) {
                     SectionTitle("Application")
                     SettingAction("Mila Browse", "Version ${BuildConfig.VERSION_NAME}", Icons.Default.Info) {
                         controller.notifyToast("Mila Browse ${BuildConfig.VERSION_NAME}")
@@ -2700,9 +2787,8 @@ private fun SettingsScreen(controller: BrowserController) {
         )
     }
 }
-
 @Composable
-private fun AppearanceSettingsContent(controller: BrowserController, onBack: () -> Unit) {
+private fun AppearanceSettingsContent(controller: BrowserController, onBack: () -> Unit, embedded: Boolean = false) {
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = category != null && controller.sheet == MilaSheet.NONE) { category = null }
     val guide = when (category) {
@@ -2715,12 +2801,12 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
         "Mila palette & accent" -> "Choose the app palette and the strength of the active profile accent. The selected palette is applied immediately."
         else -> ""
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+    Column((if (embedded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).padding(horizontal = 18.dp)) {
         ScreenHeader(category ?: "Appearance", guide) {
             if (category == null) onBack() else category = null
         }
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            (if (embedded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             when (category) {
