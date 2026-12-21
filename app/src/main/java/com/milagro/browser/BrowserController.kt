@@ -819,8 +819,9 @@ class BrowserController(
     }
 
     fun openTabsManager() {
-        sheet = MilaSheet.NONE
-        screen = MilaScreen.TABS
+        // The profile/tab chooser is a compact bottom popup, not a separate full-screen route.
+        screen = MilaScreen.BROWSER
+        sheet = MilaSheet.PROFILES
     }
 
     /** Queue a manually entered URL in the selected profile's own Fetch namespace. */

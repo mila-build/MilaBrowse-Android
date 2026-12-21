@@ -878,262 +878,74 @@ private fun BrowserScreen(controller: BrowserController) {
 }
 
 @Composable
-private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modifier) {
-    val bookmarks = controller.bookmarksForCurrentProfile().take(8)
-    val recentPages = controller.historyForCurrentProfile()
-        .distinctBy { it.url }
-        .take(4)
-    val compactHome = controller.newTabDensity == "Compact"
+private fun ProfileSwitcherButton(controller: BrowserController) {
+    val accent = controller.activeProfile?.accent?.let { Color(it) }
+        ?: MaterialTheme.colorScheme.primary
+    IconButton(
+        onClick = controller::openProfiles,
+        modifier = Modifier.size(48.dp)
+    ) {
+        Icon(
+            if (controller.privateMode) Icons.Default.VisibilityOff else Icons.Default.Person,
+            contentDescription = "Profiles",
+            tint = if (controller.privateMode) MaterialTheme.colorScheme.primary else accent
+        )
+    }
+}
 
+@Composable
+private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(if (compactHome) 7.dp else 10.dp)
+            .padding(horizontal = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // The address/search control already lives in the browser toolbar.
-        // Keep New Tab focused on shortcuts and saved content rather than
-        // repeating a second full-width search box and a large brand hero.
-        if (controller.showHomeQuickLinks || controller.privateMode) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = if (compactHome) 5.dp else 9.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (controller.privateMode) {
-                    QuickAction(Icons.Default.VisibilityOff, "Close private") {
-                        controller.exitPrivateMode()
-                    }
-                } else {
-                    QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") {
-                        controller.navigateToScreen(MilaScreen.BOOKMARKS)
-                    }
-                    QuickAction(Icons.Default.History, "History") {
-                        controller.navigateToScreen(MilaScreen.HISTORY)
-                    }
-                    QuickAction(Icons.Default.Tab, "Tabs") {
-                        controller.openTabsManager()
-                    }
-                    QuickAction(Icons.Default.Download, "Downloads") {
-                        controller.navigateToScreen(MilaScreen.DOWNLOADS)
-                    }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ProfileSwitcherButton(controller)
+            Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.weight(0.6f))
+        Image(
+            painter = painterResource(id = R.drawable.mila_logo),
+            contentDescription = "Mila Browse",
+            modifier = Modifier.size(136.dp)
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Mila Browse",
+            fontSize = 28.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Spacer(Modifier.height(26.dp))
+        SearchField(
+            resetKey = controller.activeTabId,
+            onSubmit = { controller.navigate(it) },
+            placeholder = "Search or enter address",
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(20.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (!controller.privateMode) {
+                QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") {
+                    controller.navigateToScreen(MilaScreen.BOOKMARKS)
+                }
+            } else {
+                QuickAction(Icons.Default.VisibilityOff, "Close private") {
+                    controller.exitPrivateMode()
                 }
             }
         }
-
-        if (controller.privateMode) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    Icons.Default.VisibilityOff,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    "Private session",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    "History is not saved",
-                    fontSize = 9.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        } else {
-            if (controller.showHomeSavedPages) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = if (compactHome) 2.dp else 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "SAVED",
-                        modifier = Modifier.weight(1f),
-                        fontSize = 9.sp,
-                        letterSpacing = 0.8.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    IconButton(
-                        onClick = { controller.navigateToScreen(MilaScreen.BOOKMARKS) },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "All bookmarks",
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                }
-
-                if (bookmarks.isEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
-                            .clickable { controller.navigateToScreen(MilaScreen.BOOKMARKS) }
-                            .padding(horizontal = 10.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.BookmarkBorder,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            "No saved pages",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                } else {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        bookmarks.forEach { bookmark ->
-                            Surface(
-                                modifier = Modifier
-                                    .width(if (compactHome) 142.dp else 156.dp)
-                                    .height(if (compactHome) 48.dp else 52.dp)
-                                    .clickable { controller.navigate(bookmark.url) },
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                                shape = RoundedCornerShape(11.dp)
-                            ) {
-                                Row(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Bookmark,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Column(
-                                        Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(1.dp)
-                                    ) {
-                                        Text(
-                                            bookmark.title.ifBlank { Uri.parse(bookmark.url).host.orEmpty() },
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            Uri.parse(bookmark.url).host.orEmpty(),
-                                            fontSize = 8.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (controller.showHomeRecentPages && recentPages.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "RECENT",
-                        fontSize = 9.sp,
-                        letterSpacing = 0.8.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Column {
-                    recentPages.forEachIndexed { index, page ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(9.dp))
-                                .clickable { controller.navigate(page.url) }
-                                .padding(horizontal = 7.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.History,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Column(
-                                Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(1.dp)
-                            ) {
-                                Text(
-                                    page.title.ifBlank { page.url },
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    Uri.parse(page.url).host ?: page.url,
-                                    fontSize = 8.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = "Open ${page.title}",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
-                        if (index < recentPages.lastIndex) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(if (compactHome) 8.dp else 12.dp))
+        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -1664,47 +1476,17 @@ private fun SearchEngineMark(
     engine: String,
     size: androidx.compose.ui.unit.Dp = 20.dp
 ) {
-    val scaledSize = size * LocalMilaIconScale.current
-    if (engine.equals("Google", ignoreCase = true)) {
-        // The supplied toolbar reference uses the official multicolour Google G.
-        val blue = Color(0xFF4285F4)
-        val red = Color(0xFFEA4335)
-        val yellow = Color(0xFFFBBC05)
-        val green = Color(0xFF34A853)
-        Canvas(
-            Modifier.size(scaledSize).semantics {
-                contentDescription = "Google search engine"
-            }
-        ) {
-            val strokeWidth = this.size.minDimension * 0.18f
-            val diameter = this.size.minDimension - strokeWidth
-            val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
-            val arcSize = Size(diameter, diameter)
-            val style = Stroke(
-                width = strokeWidth,
-                cap = androidx.compose.ui.graphics.StrokeCap.Round
-            )
-            // Canvas angles are clockwise from 3 o'clock:
-            // blue right, green lower-right, yellow lower-left, red upper-left.
-            drawArc(blue, -45f, 90f, false, topLeft, arcSize, style = style)
-            drawArc(green, 45f, 90f, false, topLeft, arcSize, style = style)
-            drawArc(yellow, 135f, 90f, false, topLeft, arcSize, style = style)
-            drawArc(red, 225f, 90f, false, topLeft, arcSize, style = style)
-            drawLine(
-                blue,
-                Offset(this.size.width * 0.53f, this.size.height * 0.5f),
-                Offset(this.size.width * 0.96f, this.size.height * 0.5f),
-                strokeWidth = strokeWidth
-            )
-        }
-    } else {
-        Icon(
-            Icons.Default.Search,
-            contentDescription = "$engine search engine",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(scaledSize)
-        )
+    val iconRes = when (engine.lowercase(Locale.ROOT)) {
+        "bing" -> R.drawable.search_engine_bing
+        "duckduckgo" -> R.drawable.search_engine_duckduckgo
+        "brave" -> R.drawable.search_engine_brave
+        else -> R.drawable.search_engine_google
     }
+    Image(
+        painter = painterResource(id = iconRes),
+        contentDescription = "$engine search engine",
+        modifier = Modifier.size(size * LocalMilaIconScale.current)
+    )
 }
 
 @Composable
@@ -4408,7 +4190,7 @@ private fun ToolIconAction(
 
 @Composable
 private fun TabsManagerScreen(controller: BrowserController) {
-    ProfilesSheet(controller, fullScreen = true)
+    ProfilesSheet(controller)
 }
 
 @Composable
