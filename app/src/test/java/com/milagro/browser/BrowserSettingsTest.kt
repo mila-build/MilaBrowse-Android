@@ -7,6 +7,13 @@ import org.junit.Test
 
 class BrowserSettingsTest {
     @Test
+    fun settingsCategoryAccordionExpandsAnotherCategoryAndCollapsesWhenSelectedAgain() {
+        assertEquals("Privacy & security", toggleSettingsCategory(null, "Privacy & security"))
+        assertEquals("Website behavior", toggleSettingsCategory("Privacy & security", "Website behavior"))
+        assertEquals(null, toggleSettingsCategory("Website behavior", "Website behavior"))
+    }
+
+    @Test
     fun addressEditingHidesNavigationChromeWithoutChangingNormalToolbarVisibility() {
         assertTrue(shouldShowAddressToolbarNavigationActions(showNavigationActions = true, editingAddress = false))
         assertFalse(shouldShowAddressToolbarNavigationActions(showNavigationActions = true, editingAddress = true))
