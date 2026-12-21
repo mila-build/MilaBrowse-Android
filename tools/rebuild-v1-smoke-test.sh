@@ -2563,7 +2563,7 @@ PY
 dump_ui "/data/local/tmp/mila-appearance-theme-dark.xml" "$OUT/appearance-app-screen.xml"
 tap_node "$OUT/appearance-app-screen.xml" desc "Theme mode options"
 wait_for_ui_text "Light" "appearance-theme-mode-light"
-dump_ui "/data/local/tmp/mila-appearance-theme-light.xml" "$OUT/appearance-theme-mode-options.xml"
+dump_ui "/data/local/tmp/mila-appearance-theme-light.xml" "$OUT/appearance-theme-light.xml"
 tap_node "$OUT/appearance-theme-light.xml" desc "Theme mode option Light"
 sleep 0.35
 theme_preferences="$(read_browser_prefs)"
@@ -2578,7 +2578,7 @@ PY
 dump_ui "/data/local/tmp/mila-appearance-theme-light-restored.xml" "$OUT/appearance-app-screen.xml"
 tap_node "$OUT/appearance-app-screen.xml" desc "Theme mode options"
 wait_for_ui_text "System" "appearance-theme-mode-system"
-dump_ui "/data/local/tmp/mila-appearance-theme-system.xml" "$OUT/appearance-theme-mode-options.xml"
+dump_ui "/data/local/tmp/mila-appearance-theme-system.xml" "$OUT/appearance-theme-system.xml"
 tap_node "$OUT/appearance-theme-system.xml" desc "Theme mode option System"
 sleep 0.35
 theme_preferences="$(read_browser_prefs)"
