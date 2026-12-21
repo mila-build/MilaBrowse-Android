@@ -1042,7 +1042,8 @@ private fun AddressToolbar(
             isFocusable = false
             isFocusableInTouchMode = false
             isCursorVisible = false
-            isLongClickable = false
+            // Preserve Android's native long-press text selection and Copy actions.
+            isLongClickable = true
             setText(addressDisplayText)
         }
     }
