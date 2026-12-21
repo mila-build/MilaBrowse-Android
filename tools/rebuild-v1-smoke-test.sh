@@ -912,7 +912,7 @@ type_text_in_chunks() {
 }
 
 # Open the toolbar's three-dot overflow directly. This must not route through
-# Profiles and must expose a close action rather than "Back to profiles".
+# the Tabs/Profiles sheet and must expose a close action rather than a sheet-return action.
 open_more_menu() {
   # Keep nested retry loops from overwriting a caller's attempt counter.
   local attempt
@@ -923,8 +923,8 @@ open_more_menu() {
     dump_ui "/data/local/tmp/mila-$label-toolbar.xml" "$state_xml"
     if grep -Fq 'content-desc="Close more tools"' "$state_xml"; then
       cp "$state_xml" "$more_xml"
-      if grep -Fq 'content-desc="Back to tabs"' "$more_xml"; then
-        echo "The toolbar's independent More tools menu incorrectly offers Back to profiles."
+      if grep -Eq 'content-desc="Back to (tabs|profiles)"' "$more_xml"; then
+        echo "The toolbar's independent More tools menu unexpectedly exposes a sheet-return action."
         return 1
       fi
       return 0
@@ -1629,7 +1629,7 @@ tools_opened=false
 for attempt in $(seq 1 12); do
   sleep 1
   dump_ui "/data/local/tmp/mila-browser-tools-actions.xml" "$OUT/browser-tools-actions.xml"
-  if grep -Fq 'content-desc="Back to profiles"' "$OUT/browser-tools-actions.xml"; then
+  if grep -Fq 'content-desc="Back to tabs"' "$OUT/browser-tools-actions.xml"; then
     tools_opened=true
     break
   fi
@@ -1700,18 +1700,21 @@ if [[ "$tools_sheet_returned" != true ]]; then
   fi
 fi
 if [[ "$tools_sheet_returned" != true ]]; then
-  echo "Tools sheet could not be dismissed back to Profiles by drag or accessible close action."
+  echo "Tools sheet could not be dismissed back to the Tabs manager by drag or accessible close action."
   cat "$OUT/tools-swipe-attempt-3.xml"
   exit 1
 fi
 grep -Fq 'Personal' "$OUT/tools-swipe-dismissed.xml"
-grep -Fq 'content-desc="More tools"' "$OUT/tools-swipe-dismissed.xml"
-tap_node "$OUT/tools-swipe-dismissed.xml" desc "More tools"
+grep -Fq 'content-desc="Tab actions"' "$OUT/tools-swipe-dismissed.xml"
+tap_node "$OUT/tools-swipe-dismissed.xml" desc "Tab actions"
+wait_for_ui_text "More tools" "tabs-more-tools-menu-reopened"
+dump_ui "/data/local/tmp/mila-tabs-more-tools-menu-reopened.xml" "$OUT/tabs-more-tools-menu-reopened.xml"
+tap_node "$OUT/tabs-more-tools-menu-reopened.xml" text "More tools"
 tools_reopened=false
 for attempt in $(seq 1 12); do
   sleep 1
   dump_ui "/data/local/tmp/mila-browser-tools-actions-reopened.xml" "$OUT/browser-tools-actions.xml"
-  if grep -Fq 'content-desc="Back to profiles"' "$OUT/browser-tools-actions.xml"; then
+  if grep -Fq 'content-desc="Back to tabs"' "$OUT/browser-tools-actions.xml"; then
     tools_reopened=true
     break
   fi
