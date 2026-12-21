@@ -1355,9 +1355,24 @@ capture_gallery "04-search-engine-bing"
 # must stay in edit mode while text-selection actions are shown and dismissed.
 copy_center="$(find_center "$OUT/address-after-search-engine-selection.xml" class "android.widget.EditText")"
 read -r copy_x copy_y <<< "$copy_center"
-adb shell input swipe "$copy_x" "$copy_y" "$copy_x" "$copy_y" 1100
-sleep 0.5
+# Give the native IME connection a moment to settle after the provider change.
+sleep 1
+# Double-tap a URL word to request Android's native text-selection toolbar.
+adb shell input tap "$copy_x" "$copy_y"
+sleep 0.18
+adb shell input tap "$copy_x" "$copy_y"
+sleep 0.6
 dump_ui "/data/local/tmp/mila-omnibox-copy-menu.xml" "$OUT/omnibox-copy-menu.xml"
+if ! grep -Eq 'text="Copy"|content-desc="Copy"' "$OUT/omnibox-copy-menu.xml"; then
+  # Fall back to a stationary long-press if this runtime did not recognize the double-tap.
+  adb shell input swipe "$copy_x" "$copy_y" "$copy_x" "$copy_y" 1600
+  sleep 0.7
+  dump_ui "/data/local/tmp/mila-omnibox-copy-menu.xml" "$OUT/omnibox-copy-menu.xml"
+fi
+# Keep a screenshot even when the native Copy assertion fails, so the action
+# mode can be inspected rather than guessing from accessibility output alone.
+adb shell screencap -p /sdcard/mila-omnibox-copy-menu.png
+adb pull /sdcard/mila-omnibox-copy-menu.png "$OUT/omnibox-copy-menu.png" >/dev/null
 assert_omnibox_modal_overlay_isolated "$OUT/omnibox-copy-menu.xml"
 if ! grep -Eq 'text="Copy"|content-desc="Copy"' "$OUT/omnibox-copy-menu.xml"; then
   echo "Native omnibox long-press did not expose the Copy action."
@@ -3034,9 +3049,20 @@ assert_split_omnibox_clean "$OUT/split-omnibox-google-restored.xml"
 # selection toolbar. Copy must not bring the browser action pill back.
 address_edit_center="$(find_center "$OUT/split-omnibox-google-restored.xml" class "android.widget.EditText")"
 read -r copy_x copy_y <<< "$address_edit_center"
-adb shell input swipe "$copy_x" "$copy_y" "$copy_x" "$copy_y" 900
-wait_for_ui_text "Copy" "split-omnibox-copy-menu" 12
+# Double-tap a URL word first; if the native selection actions do not appear,
+# retry with a longer stationary long-press and keep the keyboard/editor alive.
+adb shell input tap "$copy_x" "$copy_y"
+sleep 0.18
+adb shell input tap "$copy_x" "$copy_y"
+sleep 0.6
 dump_ui "/data/local/tmp/mila-split-omnibox-copy-menu.xml" "$OUT/split-omnibox-copy-menu.xml"
+if ! grep -Eq 'text="Copy"|content-desc="Copy"' "$OUT/split-omnibox-copy-menu.xml"; then
+  adb shell input swipe "$copy_x" "$copy_y" "$copy_x" "$copy_y" 1600
+  sleep 0.7
+  dump_ui "/data/local/tmp/mila-split-omnibox-copy-menu.xml" "$OUT/split-omnibox-copy-menu.xml"
+fi
+wait_for_ui_text "Copy" "split-omnibox-copy-menu" 4
+
 adb shell screencap -p /sdcard/mila-split-omnibox-copy.png
 adb pull /sdcard/mila-split-omnibox-copy.png "$OUT/split-omnibox-copy.png" >/dev/null
 capture_gallery "24-split-omnibox-copy"
