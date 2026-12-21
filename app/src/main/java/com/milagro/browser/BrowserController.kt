@@ -80,8 +80,8 @@ private const val WEB_VIEW_STATES_KEY = "mila_webview_states"
 private const val MAX_WEBVIEW_STATE_PER_TAB_BYTES = 32 * 1024
 private const val MAX_SAVED_WEBVIEW_STATE_BYTES = 384 * 1024
 private const val MAX_SAVED_WEBVIEW_TABS = 12
-private const val MAX_PRIVATE_DOWNLOAD_CONCURRENCY = 3
-private const val DOWNLOAD_NOTIFICATION_REQUEST = 7203
+internal const val MAX_PRIVATE_DOWNLOAD_CONCURRENCY = 3
+internal const val DOWNLOAD_NOTIFICATION_REQUEST = 7203
 private val TRACKER_HOST_SUFFIXES = setOf(
     "google-analytics.com",
     "googletagmanager.com",
