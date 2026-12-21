@@ -1564,7 +1564,19 @@ if grep -Fq 'text="Search tabs"' "$OUT/tabs-search-collapsed.xml"; then
   exit 1
 fi
 
-tap_node "$OUT/tabs-search-collapsed.xml" desc "Edit profile"
+# Profile management lives under the Tabs sheet's Tab actions menu.
+# Open that menu before selecting Edit profile; the option is not a standalone
+# control in the collapsed Profiles grid.
+tap_node "$OUT/tabs-search-collapsed.xml" desc "Tab actions"
+wait_for_ui_text "Edit profile" "tabs-profile-actions-menu"
+dump_ui "/data/local/tmp/mila-tabs-profile-actions-menu.xml" "$OUT/tabs-profile-actions-menu.xml"
+for action in "Edit profile" "Add profile" "Delete profile" "More tools"; do
+  grep -Fq "text=\"$action\"" "$OUT/tabs-profile-actions-menu.xml" || {
+    echo "The Tabs actions menu is missing $action."
+    exit 1
+  }
+done
+tap_node "$OUT/tabs-profile-actions-menu.xml" text "Edit profile"
 wait_for_ui_text "Expand profile icons" "profile-icons-collapsed"
 dump_ui "/data/local/tmp/mila-profile-icons-collapsed.xml" "$OUT/profile-icons-collapsed.xml"
 tap_node "$OUT/profile-icons-collapsed.xml" desc "Expand profile icons"
@@ -1579,10 +1591,6 @@ done
 tap_node "$OUT/profile-icons-expanded.xml" desc "Cancel profile editing"
 wait_for_ui_text "Tabs" "tabs-after-profile-editor-cancel"
 dump_ui "/data/local/tmp/mila-tabs-after-profile-editor.xml" "$OUT/tabs-after-profile-editor.xml"
-grep -Fq 'content-desc="Edit profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
-grep -Fq 'content-desc="Add profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
-grep -Fq 'content-desc="Delete profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
-grep -Fq 'content-desc="More tools"' "$OUT/browser-tools-sheet-profile-menu.xml"
 python3 - "$OUT/browser-tools-sheet-profile-menu.xml" <<'PY'
 import sys, re, xml.etree.ElementTree as ET
 hierarchy=ET.parse(sys.argv[1]).getroot()
