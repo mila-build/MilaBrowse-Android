@@ -909,9 +909,6 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                         controller.exitPrivateMode()
                     }
                 } else {
-                    QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") {
-                        controller.navigateToScreen(MilaScreen.BOOKMARKS)
-                    }
                     QuickAction(Icons.Default.History, "History") {
                         controller.navigateToScreen(MilaScreen.HISTORY)
                     }
@@ -1293,6 +1290,7 @@ private fun AddressToolbar(
         )
     )
     val engineOptions = listOf("Google", "Bing", "DuckDuckGo", "Brave")
+    val toolbarNavigationActionsVisible = shouldShowAddressToolbarNavigationActions(showNavigationActions, editingAddress)
     val providerCaretTint = MaterialTheme.colorScheme.onSurfaceVariant
 
     Row(
@@ -1323,13 +1321,13 @@ private fun AddressToolbar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    if (showNavigationActions && controller.activeToolbarShowHome) {
+                    if (toolbarNavigationActionsVisible && controller.activeToolbarShowHome) {
                         IconButton(onClick = { exitAddressEditing(); controller.goHome() }, modifier = Modifier.size(44.dp)) {
                             Icon(Icons.Outlined.Home, contentDescription = "Home",
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(milaIconSize(22.dp)))
                         }
                     }
-                    if (showNavigationActions && controller.activeToolbarShowBack) {
+                    if (toolbarNavigationActionsVisible && controller.activeToolbarShowBack) {
                         IconButton(onClick = { exitAddressEditing(); controller.goBackOrPreviousTab() }, enabled = controller.canNavigateBack, modifier = Modifier.size(38.dp)) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(milaIconSize(20.dp)))
@@ -1469,7 +1467,7 @@ private fun AddressToolbar(
                         }
                     }
 
-                    if (showNavigationActions && controller.activeToolbarShowPageIcon &&
+                    if (toolbarNavigationActionsVisible && controller.activeToolbarShowPageIcon &&
                         tab.url != "about:blank" && !editingAddress
                     ) {
                         val currentFavicon = remember(tab.id, controller.pageFaviconRevision) {
@@ -1484,7 +1482,7 @@ private fun AddressToolbar(
                         }
                     }
 
-                    if (showNavigationActions && controller.activeToolbarShowReload &&
+                    if (toolbarNavigationActionsVisible && controller.activeToolbarShowReload &&
                         tab.url != "about:blank" && !editingAddress
                     ) {
                         IconButton(
@@ -1496,13 +1494,13 @@ private fun AddressToolbar(
                         }
                     }
 
-                    if (showNavigationActions && controller.activeToolbarShowTabs) {
+                    if (toolbarNavigationActionsVisible && controller.activeToolbarShowTabs) {
                         TabsCounterButton(controller.tabsForCurrentProfile().size) {
                             exitAddressEditing()
                             controller.openTabsManager()
                         }
                     }
-                    if (showNavigationActions) {
+                    if (toolbarNavigationActionsVisible) {
                         IconButton(onClick = { exitAddressEditing(); controller.openBrowserMenu() }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Default.MoreVert, contentDescription = "More tools",
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(milaIconSize(20.dp)))
