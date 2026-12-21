@@ -39,20 +39,47 @@ image = Image.open(screenshot).convert("L")
 width, height = image.size
 editor_center_y = (bounds[1] + bounds[3]) // 2
 copy_center_y = editor_center_y + round(height * 0.071)
-copy_region = image.crop((
-    round(width * 0.49),
-    max(0, copy_center_y - 38),
-    round(width * 0.60),
-    min(height, copy_center_y + 38),
-))
-ink_pixels = sum(1 for pixel in copy_region.getdata() if pixel < 125)
-if ink_pixels < 100:
+
+# Android versions expose different contextual-action sets. API 32 displays
+# an app icon followed by Open / Cut / Copy / Share; newer Android versions
+# can omit Open and show only Cut / Copy / Share. Find the action text clusters
+# in the screenshot instead of assuming Copy has a fixed screen X coordinate.
+pixels = image.load()
+top = max(0, copy_center_y - 34)
+bottom = min(height, copy_center_y + 35)
+left = round(width * 0.24)   # exclude the optional leading app icon
+right = round(width * 0.78)
+active_columns = []
+for x in range(left, right):
+    if any(pixels[x, y] < 125 for y in range(top, bottom)):
+        active_columns.append(x)
+
+groups = []
+if active_columns:
+    start = previous = active_columns[0]
+    for x in active_columns[1:]:
+        if x - previous > 8:
+            if previous - start + 1 >= 14:
+                groups.append((start, previous))
+            start = x
+        previous = x
+    if previous - start + 1 >= 14:
+        groups.append((start, previous))
+
+# Word labels are separated by large gaps; three labels means Cut / Copy /
+# Share, while four means Open / Cut / Copy / Share.
+if len(groups) == 3:
+    copy_index = 1
+elif len(groups) == 4:
+    copy_index = 2
+else:
     raise SystemExit(
-        "Android's system Copy label was not detected in the screenshot "
-        f"(dark pixels in Copy region: {ink_pixels})."
+        "Could not identify the native Copy action among the selection "
+        f"toolbar labels (detected {len(groups)} text groups: {groups})."
     )
 
-copy_x = round(width * 0.543)
+copy_left, copy_right = groups[copy_index]
+copy_x = (copy_left + copy_right) // 2
 print(copy_x, copy_center_y, expected_text)
 PY
 )" || {
