@@ -3045,18 +3045,13 @@ assert_split_omnibox_clean "$OUT/split-omnibox-google-restored.xml"
 # selection toolbar. Copy must not bring the browser action pill back.
 address_edit_center="$(find_center "$OUT/split-omnibox-google-restored.xml" class "android.widget.EditText")"
 read -r copy_x copy_y <<< "$address_edit_center"
-# Double-tap a URL word first; if the native selection actions do not appear,
-# retry with a longer stationary long-press and keep the keyboard/editor alive.
+# Start from the caret and issue one native long-press. Avoid double-tapping
+# first, since a selected word turns the next long-press into drag-and-drop.
 adb shell input tap "$copy_x" "$copy_y"
-sleep 0.18
-adb shell input tap "$copy_x" "$copy_y"
-sleep 0.6
+sleep 0.25
+adb shell input swipe "$copy_x" "$copy_y" "$copy_x" "$copy_y" 1500
+sleep 0.8
 dump_ui "/data/local/tmp/mila-split-omnibox-copy-menu.xml" "$OUT/split-omnibox-copy-menu.xml"
-if ! grep -Eq 'text="Copy"|content-desc="Copy"' "$OUT/split-omnibox-copy-menu.xml"; then
-  adb shell input swipe "$copy_x" "$copy_y" "$copy_x" "$copy_y" 1600
-  sleep 0.7
-  dump_ui "/data/local/tmp/mila-split-omnibox-copy-menu.xml" "$OUT/split-omnibox-copy-menu.xml"
-fi
 wait_for_ui_text "Copy" "split-omnibox-copy-menu" 4
 
 adb shell screencap -p /sdcard/mila-split-omnibox-copy.png
