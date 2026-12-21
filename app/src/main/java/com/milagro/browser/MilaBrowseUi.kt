@@ -25,6 +25,8 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
@@ -44,6 +46,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -2647,7 +2650,7 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
         SettingsCategoryDisclosure(
             "Mila palette & accent",
             "${milaPalettes[controller.activePaletteIndex].name} · ${controller.accentStrength} accent",
-            Icons.Default.Palette,
+            Icons.Default.Tune,
             expanded = expanded == "Mila palette & accent",
             onClick = { expanded = if (expanded == "Mila palette & accent") null else "Mila palette & accent" }
         ) {
