@@ -4749,7 +4749,6 @@ private fun ProfileMoreToolsContent(
     val groups = listOf("Sites", "Scripts", "Privacy", "Saved", "Activity")
     var expandedGroup by rememberSaveable { mutableStateOf("") }
     var categoryHelp by rememberSaveable { mutableStateOf<String?>(null) }
-    val showLabels = LocalMilaActionLabels.current
     val categoryHelpText = when (expandedGroup) {
         "Sites" -> "Open details for the current website, including its security and connection information."
         "Scripts" -> "Import, write, edit and control user scripts for this browser profile."
@@ -4818,17 +4817,17 @@ private fun ProfileMoreToolsContent(
         }
 
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             groups.forEach { group ->
                 val selected = expandedGroup == group
                 Surface(
                     modifier = Modifier
-                        .widthIn(min = 56.dp)
-                        .heightIn(min = 48.dp)
-                        .clip(CircleShape)
+                        .weight(1f)
+                        .heightIn(min = 54.dp)
+                        .clip(milaCorner(13.dp))
                         .clickable(
                             role = Role.Button,
                             onClickLabel = if (selected) "Collapse $group" else "Expand $group"
@@ -4837,22 +4836,22 @@ private fun ProfileMoreToolsContent(
                             categoryHelp = null
                         }
                         .semantics {
-                            contentDescription = "${if (selected) "Collapse" else "Expand"} $group"
+                            contentDescription = "$group category"
                             this.selected = selected
                         },
                     color = if (selected) MaterialTheme.colorScheme.primaryContainer
                         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                    shape = CircleShape,
+                    shape = milaCorner(13.dp),
                     border = androidx.compose.foundation.BorderStroke(
                         if (selected) 1.dp else 0.5.dp,
-                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.52f)
                         else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)
                     )
                 ) {
-                    Row(
-                        Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Icon(
                             icons[group] ?: Icons.Default.Tune,
@@ -4861,21 +4860,15 @@ private fun ProfileMoreToolsContent(
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(milaIconSize(17.dp))
                         )
-                        if (showLabels) {
-                            Text(
-                                group,
-                                fontSize = 8.sp,
-                                lineHeight = 9.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1
-                            )
-                        }
-                        Icon(
-                            if (selected) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = null,
-                            tint = if (selected) MaterialTheme.colorScheme.primary
+                        Text(
+                            group,
+                            fontSize = 8.sp,
+                            lineHeight = 9.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(milaIconSize(15.dp))
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
