@@ -1234,6 +1234,14 @@ grep -Fq 'content-desc="Bing search engine"' "$OUT/address-after-search-engine-s
   echo "Selecting Bing closed address editing or failed to update the selected engine mark."
   exit 1
 }
+python3 - "$OUT/address-after-search-engine-selection.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+count=sum(1 for node in root.iter("node") if node.attrib.get("content-desc")=="Bing search engine")
+if count < 2:
+    raise SystemExit(f"Both the toolbar and home search field must switch to Bing; found {count} accessible nodes.")
+print(f"Selected Bing logo is present in both omnibox fields ({count} accessible nodes).")
+PY
 adb shell screencap -p /sdcard/mila-search-engine-bing-selected.png
 adb pull /sdcard/mila-search-engine-bing-selected.png "$OUT/search-engine-bing-selected.png" >/dev/null
 grep -Fq 'content-desc="Voice input"' "$OUT/address-after-search-engine-selection.xml" || {
