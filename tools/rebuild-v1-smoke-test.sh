@@ -1114,6 +1114,13 @@ install_out="$(adb shell pm install -t -r /data/local/tmp/mila-browse-debug.apk 
 printf '%s\n' "$install_out"
 grep -q '^Success' <<< "$install_out"
 
+# Emulator quick-boot snapshots are cached between CI runs. Reset the app's
+# private data so every API run starts from a clean Mila Browse profile, tab,
+# history, bookmark, download, and WebView storage state.
+clear_out="$(adb shell pm clear com.milagro.browser 2>&1)"
+printf '%s\n' "$clear_out"
+grep -q '^Success' <<< "$clear_out"
+
 echo "[2/10] Verify compact New Tab and single toolbar address field"
 adb shell am force-stop com.milagro.browser
 start_out="$(start_activity com.milagro.browser/.browser.BrowserActivity 2>&1)"
