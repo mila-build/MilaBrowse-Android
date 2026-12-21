@@ -1528,9 +1528,15 @@ grep -Fq 'content-desc="Profiles"' "$OUT/home.xml" || {
   echo "The New Tab page is missing its profile shortcut."
   exit 1
 }
-echo "[3/10] Verify Tabs manager, hidden search, profile selector and 20 glyphs"
+echo "[3/10] Verify Profiles manager, visible profile actions, search and 20 glyphs"
 open_profile_menu "browser-tools-sheet"
-grep -Fq 'text="Tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"
+grep -Fq 'text="Profiles"' "$OUT/browser-tools-sheet-profile-menu.xml"
+for action in "Edit profile" "Add profile" "Delete profile" "More tools"; do
+  grep -Fq "content-desc=\"$action\"" "$OUT/browser-tools-sheet-profile-menu.xml" || {
+    echo "The Profiles manager is missing its visible $action icon."
+    exit 1
+  }
+done
 grep -Fq 'content-desc="Search tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"
 if grep -Fq 'text="Search tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"; then
   echo "Tabs search field is visible before the magnifier is tapped."
@@ -1589,7 +1595,7 @@ for glyph in person work school shopping travel media code secure games reading 
   }
 done
 tap_node "$OUT/profile-icons-expanded.xml" desc "Cancel profile editing"
-wait_for_ui_text "Tabs" "tabs-after-profile-editor-cancel"
+wait_for_ui_text "Profiles" "tabs-after-profile-editor-cancel"
 dump_ui "/data/local/tmp/mila-tabs-after-profile-editor.xml" "$OUT/tabs-after-profile-editor.xml"
 python3 - "$OUT/tabs-after-profile-editor.xml" <<'PY'
 import sys, re, xml.etree.ElementTree as ET
@@ -1680,7 +1686,7 @@ for attempt in $(seq 1 3); do
   adb shell input swipe "$((display_width / 2))" "$tools_handle_y" "$((display_width / 2))" "$((display_height * 88 / 100))" 650
   sleep 0.5
   dump_ui "/data/local/tmp/mila-tools-swipe-dismissed.xml" "$OUT/tools-swipe-attempt-$attempt.xml"
-  if grep -Fq 'text="Tabs"' "$OUT/tools-swipe-attempt-$attempt.xml"; then
+  if grep -Fq 'text="Profiles"' "$OUT/tools-swipe-attempt-$attempt.xml"; then
     cp "$OUT/tools-swipe-attempt-$attempt.xml" "$OUT/tools-swipe-dismissed.xml"
     tools_sheet_returned=true
     break
@@ -1693,7 +1699,7 @@ if [[ "$tools_sheet_returned" != true ]]; then
     tap_node "$last_tools_hierarchy" desc "Close sheet"
     sleep 1
     dump_ui "/data/local/tmp/mila-tools-scrim-dismissed.xml" "$OUT/tools-swipe-dismissed.xml"
-    if grep -Fq 'text="Tabs"' "$OUT/tools-swipe-dismissed.xml"; then
+    if grep -Fq 'text="Profiles"' "$OUT/tools-swipe-dismissed.xml"; then
       tools_sheet_returned=true
       echo "Tools sheet returned to Profiles through the accessible scrim-close action."
     fi
@@ -1891,7 +1897,7 @@ done
 # popup. Dismissing it returns to the popup; Android Back then closes the popup.
 dump_ui "/data/local/tmp/mila-after-profile-tools.xml" "$OUT/after-profile-tools.xml"
 tap_node "$OUT/after-profile-tools.xml" desc "Close sheet"
-wait_for_ui_text "Tabs" "browser-after-profile-tools-tabs"
+wait_for_ui_text "Profiles" "browser-after-profile-tools-tabs"
 dump_ui "/data/local/tmp/mila-after-profile-tools-tabs.xml" "$OUT/after-profile-tools-tabs.xml"
 press_system_back
 wait_for_ui_text "Address bar" "browser-after-profile-tools"
@@ -4433,7 +4439,7 @@ tap_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
 wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "recent-closed-follow-up"
 dump_ui "/data/local/tmp/mila-recent-closed-toolbar.xml" "$OUT/recent-closed-toolbar.xml"
 tap_node "$OUT/recent-closed-toolbar.xml" desc-prefix "Tabs, "
-wait_for_ui_text "Tabs" "recent-closed-tabs-sheet"
+wait_for_ui_text "Profiles" "recent-closed-tabs-sheet"
 dump_ui "/data/local/tmp/mila-recent-closed-tabs.xml" "$OUT/recent-closed-tabs.xml"
 tap_node "$OUT/recent-closed-tabs.xml" desc "Close tab"
 # Respect the app's default close-confirmation setting before checking that
@@ -4446,11 +4452,11 @@ fi
 # Closing the active tab selects its return tab and dismisses the Profiles
 # sheet. Reopen the tab grid before checking its Recently Closed filter.
 dump_ui "/data/local/tmp/mila-recent-closed-after-close.xml" "$OUT/recent-closed-after-close.xml"
-if ! grep -Fq 'text="Tabs"' "$OUT/recent-closed-after-close.xml"; then
+if ! grep -Fq 'text="Profiles"' "$OUT/recent-closed-after-close.xml"; then
   wait_for_ui_text "Address bar" "recent-closed-close-return"
   dump_ui "/data/local/tmp/mila-recent-closed-return-toolbar.xml" "$OUT/recent-closed-return-toolbar.xml"
   tap_node "$OUT/recent-closed-return-toolbar.xml" desc-prefix "Tabs, "
-  wait_for_ui_text "Tabs" "recent-closed-tabs-sheet-reopened"
+  wait_for_ui_text "Profiles" "recent-closed-tabs-sheet-reopened"
 fi
 wait_for_ui_text "Show recently closed tabs" "recently-closed-filter-icon"
 dump_ui "/data/local/tmp/mila-recently-closed-filter.xml" "$OUT/recently-closed-filter.xml"
@@ -4613,7 +4619,7 @@ fi
   echo "- Compact New Tab with one toolbar address field, no duplicate search/brand hero, icon-first shortcuts and compact Saved/Recent sections: passed"
   echo "- Search field accepted typed text and loaded visible local WebView content: passed"
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
-  echo "- Tab counter opened the dedicated full-screen Tabs manager with profile strip, icon-only search, thumbnail-first adaptive tab grid, and tab-management actions: passed"
+  echo "- Tab counter opened the Profiles manager with profile strip, visible profile tools, two-column screenshot cards, and tab-management actions: passed"
   echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
   echo "- Reader Mode extracts cloned article text, strips page chrome/forms without mutating the original DOM, and exposes text/spacing/theme controls: passed"
   echo "- Settings keeps visual, toolbar, tab, motion and Reader controls centralized under Appearance: passed"
