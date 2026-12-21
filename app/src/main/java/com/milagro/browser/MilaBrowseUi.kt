@@ -1016,6 +1016,7 @@ private fun AddressToolbar(
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_VARIATION_URI or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO
             textSize = 13f
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, 0)
@@ -1106,7 +1107,6 @@ private fun AddressToolbar(
         )
     )
     val engineOptions = listOf("Google", "Bing", "DuckDuckGo", "Brave")
-    val providerCaretTint = MaterialTheme.colorScheme.onSurfaceVariant
 
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
@@ -1172,15 +1172,6 @@ private fun AddressToolbar(
                                         horizontalArrangement = Arrangement.spacedBy(0.dp)
                                     ) {
                                         SearchEngineMark(controller.searchEngine, size = 19.dp)
-                                        Canvas(Modifier.size(width = 7.dp, height = 6.dp)) {
-                                            val caret = Path().apply {
-                                                moveTo(0f, 0f)
-                                                lineTo(size.width, 0f)
-                                                lineTo(size.width / 2f, size.height)
-                                                close()
-                                            }
-                                            drawPath(caret, providerCaretTint)
-                                        }
                                     }
                                 }
                                 DropdownMenu(
@@ -1274,9 +1265,34 @@ private fun AddressToolbar(
                                 ) {
                                     Icon(Icons.Default.Mic, contentDescription = "Voice input", modifier = Modifier.size(milaIconSize(17.dp)))
                                 }
-                                IconButton(onClick = submitAddress, modifier = Modifier.size(30.dp)) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Go",
-                                        modifier = Modifier.size(milaIconSize(17.dp)))
+                                if (addressQuery.isBlank()) {
+                                    IconButton(
+                                        onClick = {
+                                            val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a search or web address")
+                                            }
+                                            runCatching { voiceLauncher.launch(speechIntent) }
+                                                .onFailure {
+                                                    Toast.makeText(context, "Voice input isn't available on this device", Toast.LENGTH_SHORT).show()
+                                                }
+                                        },
+                                        modifier = Modifier.size(30.dp)
+                                    ) {
+                                        Icon(Icons.Default.Mic, contentDescription = "Voice input", modifier = Modifier.size(milaIconSize(17.dp)))
+                                    }
+                                } else {
+                                    IconButton(
+                                        onClick = {
+                                            addressInput.setText("")
+                                            addressInput.requestFocus()
+                                            addressInput.setSelection(0)
+                                        },
+                                        modifier = Modifier.size(30.dp)
+                                    ) {
+                                        Icon(Icons.Default.Close, contentDescription = "Clear address", modifier = Modifier.size(milaIconSize(17.dp)))
+                                    }
                                 }
                             }
                         }
@@ -1505,6 +1521,7 @@ private fun SearchField(
         EditText(context).apply {
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             textSize = 16f
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, 0)
@@ -1550,8 +1567,8 @@ private fun SearchField(
             )
             IconButton(onClick = { submitSearch() }) {
                 Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = "Go",
+                    Icons.Default.Search,
+                    contentDescription = "Search",
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
@@ -3870,16 +3887,26 @@ private fun ProfileMoreToolsContent(
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
     val groups = listOf("Sites", "Scripts", "Privacy", "Saved", "Activity")
+    val icons = listOf(
+        Icons.Default.Web,
+        Icons.Default.Code,
+        Icons.Default.Security,
+        Icons.Default.BookmarkBorder,
+        Icons.Default.History
+    )
+    val paletteBase = controller.activePaletteIndex.coerceIn(0, milaPalettes.lastIndex)
+    val categoryColors = groups.indices.map { index ->
+        Color(milaPalettes[(paletteBase + index * 5) % milaPalettes.size].color.toInt())
+    }
     var expandedGroup by rememberSaveable { mutableStateOf("") }
     var categoryHelp by rememberSaveable { mutableStateOf<String?>(null) }
-    val showLabels = LocalMilaActionLabels.current
     val categoryHelpText = when (expandedGroup) {
         "Sites" -> "Open details for the current website, including its security and connection information."
         "Scripts" -> "Import, write, edit and control user scripts for this browser profile."
         "Privacy" -> "Review saved site permissions for this profile and remove individual grants."
         "Saved" -> "Open this profile's bookmarks and offline reading list, or save the current page."
         "Activity" -> "View this profile's browsing history and downloads."
-        else -> "Choose a category to reveal its actions here. Actions open their destination; category pills stay on this screen."
+        else -> "Choose a category to reveal its actions here. Actions open their destination."
     }
     val actions = when (expandedGroup) {
         "Sites" -> listOf(Triple("Site info", Icons.Default.Info) { controller.openSiteInformation() })
@@ -3899,26 +3926,19 @@ private fun ProfileMoreToolsContent(
         )
         else -> emptyList()
     }
-    val icons = mapOf(
-        "Sites" to Icons.Default.Web,
-        "Scripts" to Icons.Default.Code,
-        "Privacy" to Icons.Default.Security,
-        "Saved" to Icons.Default.BookmarkBorder,
-        "Activity" to Icons.Default.History
-    )
 
     Column(
         Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 2.dp),
+            Modifier.fillMaxWidth().height(38.dp).padding(start = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    expandedGroup.ifBlank { "Profile tools" },
-                    fontSize = 13.sp,
+                    "Profile tools",
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -3930,28 +3950,35 @@ private fun ProfileMoreToolsContent(
             }
             IconButton(
                 onClick = { categoryHelp = if (categoryHelp == expandedGroup) null else expandedGroup },
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(34.dp)
             ) {
                 Icon(
                     Icons.Default.HelpOutline,
                     contentDescription = "Guide for ${expandedGroup.ifBlank { "profile tools" }}",
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(milaIconSize(17.dp))
                 )
             }
         }
 
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            groups.forEach { group ->
+            groups.forEachIndexed { index, group ->
                 val selected = expandedGroup == group
+                val categoryColor = categoryColors[index]
+                val tileColor = blendColor(
+                    MaterialTheme.colorScheme.surface,
+                    categoryColor,
+                    if (selected) 0.18f else 0.075f
+                )
                 Surface(
                     modifier = Modifier
-                        .widthIn(min = 56.dp)
-                        .heightIn(min = 48.dp)
-                        .clip(CircleShape)
+                        .weight(1f)
+                        .height(64.dp)
+                        .clip(milaCorner(14.dp))
                         .clickable(
                             role = Role.Button,
                             onClickLabel = if (selected) "Collapse $group" else "Expand $group"
@@ -3963,42 +3990,34 @@ private fun ProfileMoreToolsContent(
                             contentDescription = "${if (selected) "Collapse" else "Expand"} $group"
                             this.selected = selected
                         },
-                    color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                    shape = CircleShape,
+                    color = tileColor,
+                    shape = milaCorner(14.dp),
                     border = androidx.compose.foundation.BorderStroke(
-                        if (selected) 1.dp else 0.5.dp,
-                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)
+                        if (selected) 1.2.dp else 0.6.dp,
+                        if (selected) categoryColor.copy(alpha = 0.78f)
+                        else categoryColor.copy(alpha = 0.22f)
                     )
                 ) {
-                    Row(
-                        Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Column(
+                        Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Icon(
-                            icons[group] ?: Icons.Default.Tune,
+                            icons[index],
                             contentDescription = null,
-                            tint = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(milaIconSize(17.dp))
+                            tint = categoryColor,
+                            modifier = Modifier.size(milaIconSize(19.dp))
                         )
-                        if (showLabels) {
-                            Text(
-                                group,
-                                fontSize = 8.sp,
-                                lineHeight = 9.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1
-                            )
-                        }
-                        Icon(
-                            if (selected) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = null,
-                            tint = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(milaIconSize(15.dp))
+                        Text(
+                            group,
+                            fontSize = 8.5.sp,
+                            lineHeight = 9.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
                         )
                     }
                 }
@@ -4042,7 +4061,7 @@ private fun ProfileMoreToolsContent(
                             )
                             IconButton(
                                 onClick = { categoryHelp = null },
-                                modifier = Modifier.size(48.dp)
+                                modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(Icons.Default.Close, "Close guide", modifier = Modifier.size(milaIconSize(15.dp)))
                             }
@@ -4073,7 +4092,6 @@ private fun ProfileMoreToolsContent(
 
 @Composable
 private fun ProfileToolActionRow(label: String, icon: ImageVector, onClick: () -> Unit) {
-    val showLabel = LocalMilaActionLabels.current
     Surface(
         modifier = Modifier
             .widthIn(min = 76.dp)
@@ -4095,16 +4113,14 @@ private fun ProfileToolActionRow(label: String, icon: ImageVector, onClick: () -
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(milaIconSize(19.dp))
             )
-            if (showLabel) {
-                Text(
-                    label,
-                    fontSize = 8.sp,
-                    lineHeight = 9.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                label,
+                fontSize = 8.sp,
+                lineHeight = 9.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
