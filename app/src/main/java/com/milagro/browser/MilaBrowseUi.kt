@@ -887,7 +887,10 @@ private fun BrowserScreen(controller: BrowserController) {
                     onEditingAddressChange = { addressEditing = it }
                 )
             }
-        } else if (isBrowserScreen && !isNewTab && splitToolbar) {
+        } else if (isBrowserScreen && !isNewTab && splitToolbar && !addressEditing) {
+            // The floating navigation pill is a separate toolbar surface. Keep
+            // it out of the way for the full omnibox edit session, including
+            // provider selection and Android text-selection/copy actions.
             BrowserActionsPill(controller) {
                 addressEditing = false
                 pageFocusManager.clearFocus()

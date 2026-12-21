@@ -2847,8 +2847,16 @@ for option in "Toolbar placement option Top" "Toolbar placement option Bottom" "
     exit 1
   }
 done
-tap_node "$OUT/settings-toolbar-placement-options.xml" desc "Toolbar placement option Top"
+tap_node "$OUT/settings-toolbar-placement-options.xml" desc "Toolbar placement option Split"
 wait_for_ui_text "Toolbar placement" "appearance-toolbar-placement-restored"
+toolbar_preferences="$(read_browser_prefs)"
+python3 - "$toolbar_preferences" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+node = root.find("./string[@name='toolbarPosition']")
+if node is None or (node.text or "") != "Split floating":
+    raise SystemExit("Split toolbar placement did not persist as Split floating.")
+PY
 for control in "Website icon" "Address suggestions"; do
   ensure_setting_text_reachable "$OUT/appearance-toolbar.xml" "$control" "/sdcard/mila-appearance-toolbar-scroll.xml"
   grep -Fq "text=\"$control\"" "$OUT/appearance-toolbar.xml" || {
@@ -2916,6 +2924,76 @@ press_system_back
 wait_for_ui_text "Address bar" "toolbar-home-enabled"
 dump_ui "/data/local/tmp/mila-toolbar-home-enabled.xml" "$OUT/toolbar-home-enabled.xml"
 grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-home-enabled.xml"
+
+# The Split layout has a separate floating action pill below the address bar.
+# It is visible when collapsed, but must disappear as soon as address editing
+# begins and remain absent for search-engine selection and Android Copy.
+grep -Fq 'content-desc="Floating browser actions toolbar"' "$OUT/toolbar-home-enabled.xml" || {
+  echo "Split toolbar is missing its collapsed floating action pill."
+  exit 1
+}
+tap_clickable_ancestor "$OUT/toolbar-home-enabled.xml" desc "Address bar"
+wait_for_ui_text "Voice input" "split-omnibox-edit"
+dump_ui "/data/local/tmp/mila-split-omnibox-edit.xml" "$OUT/split-omnibox-edit.xml"
+adb shell screencap -p /sdcard/mila-split-omnibox-edit.png
+adb pull /sdcard/mila-split-omnibox-edit.png "$OUT/split-omnibox-edit.png" >/dev/null
+capture_gallery "22-split-omnibox-edit"
+assert_split_omnibox_clean() {
+  local xml="$1"
+  if grep -Fq 'content-desc="Floating browser actions toolbar"' "$xml" ||
+     grep -Eq 'content-desc="Tabs, [0-9]+ open"|content-desc="More tools"|content-desc="Reload"|content-desc="Home"|content-desc="Back"' "$xml"; then
+    echo "The Split floating navigation actions must be hidden while editing the omnibox: $xml"
+    exit 1
+  fi
+}
+assert_split_omnibox_clean "$OUT/split-omnibox-edit.xml"
+
+tap_clickable_ancestor "$OUT/split-omnibox-edit.xml" desc "Google search engine"
+wait_for_ui_text "Bing" "split-omnibox-provider-picker"
+dump_ui "/data/local/tmp/mila-split-omnibox-provider-picker.xml" "$OUT/split-omnibox-provider-picker.xml"
+adb shell screencap -p /sdcard/mila-split-omnibox-provider-picker.png
+adb pull /sdcard/mila-split-omnibox-provider-picker.png "$OUT/split-omnibox-provider-picker.png" >/dev/null
+capture_gallery "23-split-omnibox-provider"
+assert_split_omnibox_clean "$OUT/split-omnibox-provider-picker.xml"
+tap_node "$OUT/split-omnibox-provider-picker.xml" text "Bing"
+wait_for_ui_text "Bing search engine" "split-omnibox-bing-selected"
+dump_ui "/data/local/tmp/mila-split-omnibox-bing-selected.xml" "$OUT/split-omnibox-bing-selected.xml"
+assert_split_omnibox_clean "$OUT/split-omnibox-bing-selected.xml"
+tap_clickable_ancestor "$OUT/split-omnibox-bing-selected.xml" desc "Bing search engine"
+wait_for_ui_text "Google" "split-omnibox-restore-google-picker"
+dump_ui "/data/local/tmp/mila-split-omnibox-restore-google-picker.xml" "$OUT/split-omnibox-restore-google-picker.xml"
+tap_node "$OUT/split-omnibox-restore-google-picker.xml" text "Google"
+wait_for_ui_text "Voice input" "split-omnibox-google-restored"
+dump_ui "/data/local/tmp/mila-split-omnibox-google-restored.xml" "$OUT/split-omnibox-google-restored.xml"
+assert_split_omnibox_clean "$OUT/split-omnibox-google-restored.xml"
+
+# Long-press a word in the address editor to expose Android's native text
+# selection toolbar. Copy must not bring the browser action pill back.
+address_edit_center="$(find_center "$OUT/split-omnibox-google-restored.xml" class "android.widget.EditText")"
+read -r copy_x copy_y <<< "$address_edit_center"
+adb shell input swipe "$copy_x" "$copy_y" "$copy_x" "$copy_y" 900
+wait_for_ui_text "Copy" "split-omnibox-copy-menu" 12
+dump_ui "/data/local/tmp/mila-split-omnibox-copy-menu.xml" "$OUT/split-omnibox-copy-menu.xml"
+adb shell screencap -p /sdcard/mila-split-omnibox-copy.png
+adb pull /sdcard/mila-split-omnibox-copy.png "$OUT/split-omnibox-copy.png" >/dev/null
+capture_gallery "24-split-omnibox-copy"
+assert_split_omnibox_clean "$OUT/split-omnibox-copy-menu.xml"
+tap_node "$OUT/split-omnibox-copy-menu.xml" text "Copy"
+
+# A tap on the page exits address editing. The split action pill should return
+# only after the selection/keyboard interaction has ended.
+display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+adb shell input tap 2 "$((display_height / 2))"
+sleep 0.5
+dump_ui "/data/local/tmp/mila-split-omnibox-collapsed-again.xml" "$OUT/split-omnibox-collapsed-again.xml"
+grep -Fq 'content-desc="Floating browser actions toolbar"' "$OUT/split-omnibox-collapsed-again.xml" || {
+  echo "The split floating action pill did not return after leaving omnibox edit mode."
+  exit 1
+}
+
+grep -Eq 'content-desc="Tabs, [0-9]+ open"' "$OUT/toolbar-home-enabled.xml"
 grep -Eq 'content-desc="Tabs, [0-9]+ open"' "$OUT/toolbar-home-enabled.xml" || {
   echo "The live Tabs counter is missing after enabling toolbar actions."
   exit 1
