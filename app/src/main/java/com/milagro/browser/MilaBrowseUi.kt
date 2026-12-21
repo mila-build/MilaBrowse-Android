@@ -963,7 +963,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
         SearchField(
             resetKey = controller.activeTabId,
             onSubmit = { controller.navigate(it) },
-            placeholder = "Search with Mila Browse",
+            placeholder = "",
             searchEngine = controller.searchEngine,
             modifier = Modifier.fillMaxWidth()
         )
@@ -1008,20 +1008,10 @@ private fun AddressToolbar(
     val tab = controller.activeTab ?: return
     var addressQuery by rememberSaveable(tab.id) { mutableStateOf("") }
     var searchEngineMenuExpanded by rememberSaveable(tab.id) { mutableStateOf(false) }
+    // Only the editable address field submits searches. Do not add a second
+    // synthetic "Search with <provider>" link above the same query.
     val suggestions = if (editingAddress && controller.addressSuggestionsEnabled) {
-        buildList {
-            controller.localOmniboxSuggestions(addressQuery).forEach(::add)
-            addressQuery.trim().takeIf { it.isNotBlank() }?.let { query ->
-                add(
-                    0,
-                    MilaOmniboxSuggestion(
-                        title = "Search with ${controller.searchEngine}",
-                        url = query,
-                        source = "Search"
-                    )
-                )
-            }
-        }
+        controller.localOmniboxSuggestions(addressQuery)
     } else emptyList()
     val focusManager = LocalFocusManager.current
     val addressDisplayText = toolbarAddressDisplayText(tab, controller.addressDisplayMode)
