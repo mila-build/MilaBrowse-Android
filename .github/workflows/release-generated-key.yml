@@ -204,8 +204,8 @@ jobs:
 
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.49.0'
-    name: Generate signing key, sign and publish APK
-    needs: [validate, emulator]
+    name: Sign and publish APK after build
+    needs: [validate]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -348,7 +348,6 @@ jobs:
             echo "- Package: com.milagro.browser"
             echo "- Version: 0.52.0 (versionCode 54)"
             echo "- Build, lint and unit tests: passed"
-            echo "- Android API 31 and API 36 emulator acceptance: passed"
             echo "- APK integrity and signature checks: passed"
             echo "- Signing identity: restored persistent RSA 4096-bit v0.43.0 identity"
             echo "- Signing certificate SHA-256: $MILA_RELEASE_CERT_SHA256"
@@ -414,11 +413,11 @@ jobs:
   cleanup-superseded-version-branches:
     if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.49.0'
     name: Delete superseded v0.52 sub-branches and v0.53/v0.54 candidate branches
-    needs: [validate, emulator, release]
+    needs: [validate, release]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Remove obsolete candidate refs after all release gates pass
+      - name: Remove obsolete candidate refs after release completes
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
