@@ -8,6 +8,14 @@ import org.junit.Test
 
 class BrowserBacklogModelTest {
     @Test
+    fun profileAndTabsToolsReturnToTheCombinedProfilesSurface() {
+        assertEquals(MilaSheet.PROFILES, toolsExitDestination(MilaSheet.PROFILE_TOOLS))
+        assertEquals(MilaSheet.PROFILES, toolsExitDestination(MilaSheet.TABS_TOOLS))
+        assertEquals(MilaSheet.NONE, toolsExitDestination(MilaSheet.BROWSER_MENU))
+        assertEquals(MilaSheet.NONE, toolsExitDestination(MilaSheet.SITE_INFO))
+    }
+
+    @Test
     fun toolbarPlacementUsesConciseSplitLabelWithoutChangingStoredMode() {
         assertEquals("Top", normalizeToolbarPosition("Top"))
         assertEquals("Bottom", normalizeToolbarPosition("Bottom"))
