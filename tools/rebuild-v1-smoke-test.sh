@@ -1332,7 +1332,12 @@ grep -Fq 'content-desc="Clear address"' "$OUT/address-after-search-engine-select
 python3 - "$OUT/address-after-search-engine-selection.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
-count=sum(1 for node in root.iter("node") if node.attrib.get("content-desc")=="Bing search engine")
+toolbar=next((node for node in root.iter("node")
+              if node.attrib.get("content-desc")=="Browser toolbar"),None)
+if toolbar is None:
+    raise SystemExit("The browser toolbar is missing after selecting Bing.")
+count=sum(1 for node in toolbar.iter("node")
+          if node.attrib.get("content-desc")=="Bing search engine")
 if count != 1:
     raise SystemExit(f"The page omnibox must show one selected Bing provider mark; found {count}.")
 PY
