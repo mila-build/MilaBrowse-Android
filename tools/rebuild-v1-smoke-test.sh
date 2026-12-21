@@ -1143,13 +1143,15 @@ root=ET.parse(sys.argv[1]).getroot()
 labels=[node.attrib.get("text","") for node in root.iter("node")]
 descriptions=[node.attrib.get("content-desc","") for node in root.iter("node")]
 if "Search or type URL" not in labels:
-    raise SystemExit("The one toolbar address/search field is missing.")
-if "Search or enter address" in labels:
-    raise SystemExit("The obsolete duplicate New Tab search field is still visible.")
-if "Mila Browse" in labels or "A better place to start" in labels:
-    raise SystemExit("The obsolete New Tab brand hero is still visible.")
+    raise SystemExit("The browser toolbar address field is missing.")
+if "Search or enter address" not in labels:
+    raise SystemExit("The v0.51 New Tab search field is missing.")
+if "Mila Browse" not in labels:
+    raise SystemExit("The branded Mila Browse home title is missing.")
 if "Home" not in descriptions:
-    raise SystemExit("The compact toolbar Home action is missing.")
+    raise SystemExit("The browser toolbar Home action is missing.")
+if "Profiles" not in descriptions:
+    raise SystemExit("The profile shortcut is missing from the New Tab page.")
 raise SystemExit(0)
 PY
   then
@@ -1164,11 +1166,12 @@ import sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
 labels=[node.attrib.get("text","") for node in root.iter("node")]
 descriptions=[node.attrib.get("content-desc","") for node in root.iter("node")]
-print("Toolbar placeholder present:", "Search or type URL" in labels)
-print("Old duplicate field present:", "Search or enter address" in labels)
-print("Old hero present:", "Mila Browse" in labels or "A better place to start" in labels)
+print("Toolbar address field present:", "Search or type URL" in labels)
+print("Home search field present:", "Search or enter address" in labels)
+print("Branded home title present:", "Mila Browse" in labels)
+print("Profile shortcut present:", "Profiles" in descriptions)
 print("Home action present:", "Home" in descriptions)
-raise SystemExit("The compact New Tab layout did not satisfy the single-toolbar hierarchy.")
+raise SystemExit("The restored v0.51 New Tab layout is incomplete.")
 PY
 fi
 assert_toolbar_safe_area "$OUT/home.xml"
@@ -1208,6 +1211,14 @@ grep -Fq 'content-desc="Google search engine"' "$OUT/address-edit-mode.xml" || {
 tap_clickable_ancestor "$OUT/address-edit-mode.xml" desc "Google search engine"
 wait_for_ui_text "Bing" "address-search-engine-picker"
 dump_ui "/data/local/tmp/mila-address-search-engine-picker.xml" "$OUT/address-search-engine-picker.xml"
+for engine in Google Bing DuckDuckGo Brave; do
+  grep -Fq "content-desc=\"$engine search engine\"" "$OUT/address-search-engine-picker.xml" || {
+    echo "The search-engine picker is missing the $engine provider mark."
+    exit 1
+  }
+done
+adb shell screencap -p /sdcard/mila-search-engine-picker.png
+adb pull /sdcard/mila-search-engine-picker.png "$OUT/search-engine-picker.png" >/dev/null
 tap_node "$OUT/address-search-engine-picker.xml" text "Bing"
 wait_for_ui_text "Voice input" "address-after-search-engine-selection"
 dump_ui "/data/local/tmp/mila-address-after-search-engine-selection.xml" "$OUT/address-after-search-engine-selection.xml"
@@ -1215,11 +1226,13 @@ grep -Fq 'content-desc="Bing search engine"' "$OUT/address-after-search-engine-s
   echo "Selecting Bing closed address editing or failed to update the selected engine mark."
   exit 1
 }
+adb shell screencap -p /sdcard/mila-search-engine-bing-selected.png
+adb pull /sdcard/mila-search-engine-bing-selected.png "$OUT/search-engine-bing-selected.png" >/dev/null
 grep -Fq 'content-desc="Voice input"' "$OUT/address-after-search-engine-selection.xml" || {
   echo "Selecting a search engine unexpectedly exited address-edit mode."
   exit 1
 }
-tap_node "$OUT/address-after-search-engine-selection.xml" text "SAVED"
+tap_node "$OUT/address-after-search-engine-selection.xml" text "Mila Browse"
 wait_for_ui_text "Search or type URL" "address-page-tap-collapse"
 dump_ui "/data/local/tmp/mila-address-page-tap-collapse.xml" "$OUT/address-page-tap-collapse.xml"
 if grep -Fq 'content-desc="Voice input"' "$OUT/address-page-tap-collapse.xml"; then
@@ -1241,22 +1254,12 @@ grep -Fq 'text="Search or type URL"' "$OUT/home.xml" || {
   echo "New Tab toolbar is missing the Search or type URL placeholder."
   exit 1
 }
-if grep -Fq 'content-desc="Profiles"' "$OUT/home.xml"; then
-  echo "A detached profile shortcut is still floating below the New Tab toolbar."
+grep -Fq 'content-desc="Profiles"' "$OUT/home.xml" || {
+  echo "The restored New Tab page is missing its profile shortcut."
   exit 1
-fi
-for shortcut in "Bookmarks" "History" "Tabs" "Downloads"; do
-  # Icon-first mode exposes the quick-link name as Compose accessibility
-  # content-description, not visible Text. Accept either presentation so
-  # accessibility remains testable without forcing labels into the UI.
-  if ! grep -Fq "text=\"$shortcut\"" "$OUT/home.xml" &&
-     ! grep -Fq "content-desc=\"$shortcut\"" "$OUT/home.xml"; then
-    echo "The New Tab page is missing its $shortcut quick link."
-    exit 1
-  fi
-done
-grep -Fq 'text="SAVED"' "$OUT/home.xml" || {
-  echo "The New Tab page is missing the profile-scoped Saved pages section."
+}
+grep -Fq 'content-desc="Bookmarks"' "$OUT/home.xml" || {
+  echo "The restored New Tab page is missing its Bookmarks shortcut."
   exit 1
 }
 
@@ -1321,14 +1324,20 @@ hierarchy=ET.parse(sys.argv[1]).getroot()
 root_node=next(iter(hierarchy.findall("node")),None)
 root_bounds=list(map(int,re.findall(r"-?\d+",root_node.attrib.get("bounds","") if root_node is not None else "")))
 edit=next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")=="Edit profile"),None)
-if len(root_bounds)!=4 or edit is None:
-    raise SystemExit("Full-screen Tabs root or header controls were not found.")
+scrim=next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")=="Close sheet"),None)
+if len(root_bounds)!=4 or edit is None or scrim is None:
+    raise SystemExit("The popup Tabs manager or its controls were not found.")
 bounds=list(map(int,re.findall(r"-?\d+",edit.attrib.get("bounds",""))))
-if len(root_bounds)!=4 or root_bounds[3]-root_bounds[1] < 600:
-    raise SystemExit(f"Tabs manager is not a dedicated full-screen surface: root={root_bounds}")
-if len(bounds)!=4 or bounds[1] > root_bounds[1] + 240:
-    raise SystemExit(f"Tabs manager header was not kept at the top: edit={bounds}, root={root_bounds}")
-print(f"Dedicated full-screen Tabs manager verified: root={root_bounds}, header y={bounds[1]}.")
+scrim_bounds=list(map(int,re.findall(r"-?\d+",scrim.attrib.get("bounds",""))))
+if len(bounds)!=4 or len(scrim_bounds)!=4:
+    raise SystemExit("Could not measure the bottom popup bounds.")
+root_height=root_bounds[3]-root_bounds[1]
+popup_height=root_bounds[3]-scrim_bounds[3]
+if root_height <= 0 or popup_height <= 0 or popup_height > root_height * 0.68:
+    raise SystemExit(f"Tabs manager must remain a compact bottom popup: root={root_bounds}, popup={scrim_bounds}.")
+if bounds[1] < scrim_bounds[3]:
+    raise SystemExit(f"Tabs manager header escaped the popup bounds: edit={bounds}, popup={scrim_bounds}.")
+print(f"Compact Tabs/profile bottom popup verified: root={root_bounds}, popup height={popup_height}px.")
 PY
 adb shell screencap -p /sdcard/mila-browser-tools-sheet.png
 adb pull /sdcard/mila-browser-tools-sheet.png "$OUT/browser-tools-sheet.png" >/dev/null
@@ -1343,7 +1352,7 @@ tools_opened=false
 for attempt in $(seq 1 12); do
   sleep 1
   dump_ui "/data/local/tmp/mila-browser-tools-actions.xml" "$OUT/browser-tools-actions.xml"
-  if grep -Fq 'content-desc="Back to tabs"' "$OUT/browser-tools-actions.xml"; then
+  if grep -Fq 'content-desc="Back to profiles"' "$OUT/browser-tools-actions.xml"; then
     tools_opened=true
     break
   fi
@@ -1425,7 +1434,7 @@ tools_reopened=false
 for attempt in $(seq 1 12); do
   sleep 1
   dump_ui "/data/local/tmp/mila-browser-tools-actions-reopened.xml" "$OUT/browser-tools-actions.xml"
-  if grep -Fq 'content-desc="Back to tabs"' "$OUT/browser-tools-actions.xml"; then
+  if grep -Fq 'content-desc="Back to profiles"' "$OUT/browser-tools-actions.xml"; then
     tools_reopened=true
     break
   fi
@@ -1580,9 +1589,8 @@ for forbidden in "Back" "Forward" "Home" "New tab" "Settings" "Customizations"; 
     exit 1
   fi
 done
-# The profile-specific More Tools panel was opened over the full-screen Tabs
-# manager. Dismissing that nested panel returns to Tabs (not a Profiles sheet);
-# Android Back must then leave the Tabs manager and restore the browser toolbar.
+# The profile-specific More Tools panel is nested inside the compact Profiles/Tabs
+# popup. Dismissing it returns to the popup; Android Back then closes the popup.
 dump_ui "/data/local/tmp/mila-after-profile-tools.xml" "$OUT/after-profile-tools.xml"
 tap_node "$OUT/after-profile-tools.xml" desc "Close sheet"
 wait_for_ui_text "Tabs" "browser-after-profile-tools-tabs"
