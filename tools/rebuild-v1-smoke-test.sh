@@ -1357,18 +1357,14 @@ copy_center="$(find_center "$OUT/address-after-search-engine-selection.xml" clas
 read -r copy_x copy_y <<< "$copy_center"
 # Give the native IME connection a moment to settle after the provider change.
 sleep 1
-# Double-tap a URL word to request Android's native text-selection toolbar.
+# Start from the collapsed caret and long-press once. Double-tapping first can
+# select a URL word, so a follow-up long-press starts drag-and-drop instead of
+# opening Android's native Copy selection menu.
 adb shell input tap "$copy_x" "$copy_y"
-sleep 0.18
-adb shell input tap "$copy_x" "$copy_y"
-sleep 0.6
+sleep 0.25
+adb shell input swipe "$copy_x" "$copy_y" "$copy_x" "$copy_y" 1500
+sleep 0.8
 dump_ui "/data/local/tmp/mila-omnibox-copy-menu.xml" "$OUT/omnibox-copy-menu.xml"
-if ! grep -Eq 'text="Copy"|content-desc="Copy"' "$OUT/omnibox-copy-menu.xml"; then
-  # Fall back to a stationary long-press if this runtime did not recognize the double-tap.
-  adb shell input swipe "$copy_x" "$copy_y" "$copy_x" "$copy_y" 1600
-  sleep 0.7
-  dump_ui "/data/local/tmp/mila-omnibox-copy-menu.xml" "$OUT/omnibox-copy-menu.xml"
-fi
 # Keep a screenshot even when the native Copy assertion fails, so the action
 # mode can be inspected rather than guessing from accessibility output alone.
 adb shell screencap -p /sdcard/mila-omnibox-copy-menu.png
