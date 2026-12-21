@@ -721,6 +721,10 @@ open_profile_menu() {
   for attempt in $(seq 1 20); do
     dump_ui "/data/local/tmp/mila-$label-profile-toolbar.xml" "$toolbar_xml"
     if grep -Fq 'content-desc="Tabs"' "$toolbar_xml"; then
+      grep -Fq 'content-desc="Profiles"' "$toolbar_xml" || {
+        echo "The separate Profiles switcher is missing from the browser toolbar for $label."
+        return 1
+      }
       tap_node "$toolbar_xml" desc "Tabs"
       sleep 1
       dump_ui "/data/local/tmp/mila-$label-profile-menu.xml" "$OUT/$label-profile-menu.xml"
@@ -1134,10 +1138,10 @@ grep -Fq 'text="Search or type URL"' "$OUT/home.xml" || {
   echo "New Tab toolbar is missing the Search or type URL placeholder."
   exit 1
 }
-if grep -Fq 'content-desc="Profiles"' "$OUT/home.xml"; then
-  echo "A detached profile shortcut is still floating below the New Tab toolbar."
+grep -Fq 'content-desc="Profiles"' "$OUT/home.xml" || {
+  echo "The New Tab page is missing its Profiles switcher."
   exit 1
-fi
+}
 for shortcut in "Bookmarks" "History" "Tabs" "Downloads"; do
   grep -Fq "text=\"$shortcut\"" "$OUT/home.xml" || {
     echo "The New Tab page is missing its $shortcut quick link."
@@ -1149,9 +1153,9 @@ grep -Fq 'text="Saved pages"' "$OUT/home.xml" || {
   exit 1
 }
 
-echo "[3/10] Verify Tabs manager, hidden search, profile selector and 20 glyphs"
+echo "[3/10] Verify Profiles manager, hidden search, profile selector and 20 glyphs"
 open_profile_menu "browser-tools-sheet"
-grep -Fq 'text="Tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"
+grep -Fq 'text="Profiles"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="Search tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"
 if grep -Fq 'text="Search tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"; then
   echo "Tabs search field is visible before the magnifier is tapped."
@@ -1198,7 +1202,7 @@ for glyph in person work school shopping travel media code secure games reading 
   }
 done
 tap_node "$OUT/profile-icons-expanded.xml" text "Cancel"
-wait_for_ui_text "Tabs" "tabs-after-profile-editor-cancel"
+wait_for_ui_text "Profiles" "tabs-after-profile-editor-cancel"
 dump_ui "/data/local/tmp/mila-tabs-after-profile-editor.xml" "$OUT/tabs-after-profile-editor.xml"
 grep -Fq 'content-desc="Edit profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="Add profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
@@ -1281,7 +1285,7 @@ for attempt in $(seq 1 3); do
   adb shell input swipe "$((display_width / 2))" "$tools_handle_y" "$((display_width / 2))" "$((display_height * 88 / 100))" 650
   sleep 0.5
   dump_ui "/data/local/tmp/mila-tools-swipe-dismissed.xml" "$OUT/tools-swipe-attempt-$attempt.xml"
-  if grep -Fq 'text="Tabs"' "$OUT/tools-swipe-attempt-$attempt.xml"; then
+  if grep -Fq 'text="Profiles"' "$OUT/tools-swipe-attempt-$attempt.xml"; then
     cp "$OUT/tools-swipe-attempt-$attempt.xml" "$OUT/tools-swipe-dismissed.xml"
     tools_sheet_returned=true
     break
@@ -1294,7 +1298,7 @@ if [[ "$tools_sheet_returned" != true ]]; then
     tap_node "$last_tools_hierarchy" desc "Close sheet"
     sleep 1
     dump_ui "/data/local/tmp/mila-tools-scrim-dismissed.xml" "$OUT/tools-swipe-dismissed.xml"
-    if grep -Fq 'text="Tabs"' "$OUT/tools-swipe-dismissed.xml"; then
+    if grep -Fq 'text="Profiles"' "$OUT/tools-swipe-dismissed.xml"; then
       tools_sheet_returned=true
       echo "Tools sheet returned to Profiles through the accessible scrim-close action."
     fi
@@ -1428,7 +1432,7 @@ done
 # A second outside tap closes Profiles and returns to the browser.
 dump_ui "/data/local/tmp/mila-after-profile-tools.xml" "$OUT/after-profile-tools.xml"
 tap_node "$OUT/after-profile-tools.xml" desc "Close sheet"
-wait_for_ui_text "Tabs" "browser-after-profile-tools-profiles"
+wait_for_ui_text "Profiles" "browser-after-profile-tools-profiles"
 dump_ui "/data/local/tmp/mila-after-profile-tools-profiles.xml" "$OUT/after-profile-tools-profiles.xml"
 tap_node "$OUT/after-profile-tools-profiles.xml" desc "Close sheet"
 wait_for_ui_text "Address bar" "browser-after-profile-tools"
@@ -1879,6 +1883,25 @@ if [[ "$tab_card_count" -lt 2 ]]; then
   echo "Expected at least two tab preview cards; found $tab_card_count."
   exit 1
 fi
+python3 - "$OUT/tabs-1.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+centers = []
+for node in root.iter("node"):
+    if node.attrib.get("content-desc") != "Close tab":
+        continue
+    bounds = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
+    if len(bounds) == 4:
+        centers.append(((bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2))
+two_column = any(
+    abs(left[1] - right[1]) <= 48 and abs(left[0] - right[0]) >= 90
+    for index, left in enumerate(centers)
+    for right in centers[index + 1:]
+)
+if not two_column:
+    raise SystemExit("Tab preview cards did not render as two columns.")
+print("Two-column tab preview layout verified.")
+PY
 python3 - "$OUT/tabs-1.xml" <<'PY'
 import sys, re, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
@@ -3308,7 +3331,7 @@ tap_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
 wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "recent-closed-follow-up"
 dump_ui "/data/local/tmp/mila-recent-closed-toolbar.xml" "$OUT/recent-closed-toolbar.xml"
 tap_node "$OUT/recent-closed-toolbar.xml" desc "Tabs"
-wait_for_ui_text "Tabs" "recent-closed-tabs-sheet"
+wait_for_ui_text "Profiles" "recent-closed-tabs-sheet"
 dump_ui "/data/local/tmp/mila-recent-closed-tabs.xml" "$OUT/recent-closed-tabs.xml"
 tap_node "$OUT/recent-closed-tabs.xml" desc "Close tab"
 # Respect the app's default close-confirmation setting before checking that
@@ -3321,11 +3344,11 @@ fi
 # Closing the active tab selects its return tab and dismisses the Profiles
 # sheet. Reopen the tab grid before checking its Recently Closed filter.
 dump_ui "/data/local/tmp/mila-recent-closed-after-close.xml" "$OUT/recent-closed-after-close.xml"
-if ! grep -Fq 'text="Tabs"' "$OUT/recent-closed-after-close.xml"; then
+if ! grep -Fq 'text="Profiles"' "$OUT/recent-closed-after-close.xml"; then
   wait_for_ui_text "Address bar" "recent-closed-close-return"
   dump_ui "/data/local/tmp/mila-recent-closed-return-toolbar.xml" "$OUT/recent-closed-return-toolbar.xml"
   tap_node "$OUT/recent-closed-return-toolbar.xml" desc "Tabs"
-  wait_for_ui_text "Tabs" "recent-closed-tabs-sheet-reopened"
+  wait_for_ui_text "Profiles" "recent-closed-tabs-sheet-reopened"
 fi
 wait_for_ui_text "Show recently closed tabs" "recently-closed-filter-icon"
 dump_ui "/data/local/tmp/mila-recently-closed-filter.xml" "$OUT/recently-closed-filter.xml"
