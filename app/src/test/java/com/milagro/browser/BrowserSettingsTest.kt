@@ -7,6 +7,13 @@ import org.junit.Test
 
 class BrowserSettingsTest {
     @Test
+    fun addressEditingHidesNavigationChromeWithoutChangingNormalToolbarVisibility() {
+        assertTrue(shouldShowAddressToolbarNavigationActions(showNavigationActions = true, editingAddress = false))
+        assertFalse(shouldShowAddressToolbarNavigationActions(showNavigationActions = true, editingAddress = true))
+        assertFalse(shouldShowAddressToolbarNavigationActions(showNavigationActions = false, editingAddress = false))
+    }
+
+    @Test
     fun actionLabelsDefaultToIconsOnlyAndSmallLabelsAreAnExplicitChoice() {
         assertEquals("Icons only", DEFAULT_ACTION_LABEL_MODE)
         assertEquals("Icons only", normalizeActionLabelMode(null))
