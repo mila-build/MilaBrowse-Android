@@ -140,6 +140,7 @@ import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
@@ -2166,12 +2167,20 @@ private fun SettingsCategoryRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Icon(
-            if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-            contentDescription = if (expanded) "Collapse $title" else "Expand $title",
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(milaIconSize(20.dp))
-        )
+        Surface(
+            modifier = Modifier.size(30.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = if (expanded) 0.18f else 0.10f)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    if (expanded) Icons.Default.Remove else Icons.Default.Add,
+                    contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(milaIconSize(18.dp))
+                )
+            }
+        }
     }
 }
 
@@ -3826,7 +3835,7 @@ private fun ProfileMoreToolsContent(
     val icons = listOf(
         Icons.Default.Web,
         Icons.Default.Code,
-        Icons.Default.Lock,
+        Icons.Default.Security,
         Icons.Default.BookmarkBorder,
         Icons.Default.History
     )
@@ -3847,7 +3856,7 @@ private fun ProfileMoreToolsContent(
     val actions = when (expandedGroup) {
         "Sites" -> listOf(Triple("Site info", Icons.Default.Info) { controller.openSiteInformation() })
         "Scripts" -> listOf(Triple("User scripts", Icons.Default.Code) { onNavigateToScreen(MilaScreen.SCRIPTS) })
-        "Privacy" -> listOf(Triple("Site permissions", Icons.Default.Lock) { onNavigateToScreen(MilaScreen.SITE_PERMISSIONS) })
+        "Privacy" -> listOf(Triple("Site permissions", Icons.Default.Security) { onNavigateToScreen(MilaScreen.SITE_PERMISSIONS) })
         "Saved" -> listOf(
             Triple("Bookmarks", Icons.Default.Bookmark) { onNavigateToScreen(MilaScreen.BOOKMARKS) },
             Triple("Reading list", Icons.Default.Article) { onNavigateToScreen(MilaScreen.READING_LIST) },
@@ -3899,63 +3908,43 @@ private fun ProfileMoreToolsContent(
             }
         }
 
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            groups.forEachIndexed { index, group ->
-                val selected = expandedGroup == group
-                val categoryColor = categoryColors[index]
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(58.dp)
-                        .clip(milaCorner(13.dp))
-                        .clickable(
-                            role = Role.Button,
-                            onClickLabel = if (selected) "Collapse $group" else "Expand $group"
-                        ) {
-                            expandedGroup = if (selected) "" else group
-                            categoryHelp = null
-                        }
-                        .semantics {
-                            contentDescription = "${if (selected) "Collapse" else "Expand"} $group"
-                            this.selected = selected
-                        },
-                    color = blendColor(
-                        MaterialTheme.colorScheme.surface,
-                        categoryColor,
-                        if (selected) 0.17f else 0.06f
-                    ),
-                    shape = milaCorner(13.dp),
-                    border = androidx.compose.foundation.BorderStroke(
-                        if (selected) 1.3.dp else 0.6.dp,
-                        if (selected) categoryColor.copy(alpha = 0.86f)
-                        else categoryColor.copy(alpha = 0.25f)
-                    )
-                ) {
-                    Column(
-                        Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            icons[index],
-                            contentDescription = null,
-                            tint = categoryColor,
-                            modifier = Modifier.size(milaIconSize(19.dp))
+        // Three generous category tiles on the first row and two centred on
+        // the second row. This keeps every category readable on narrow phones
+        // instead of squeezing five tiny labels into one line.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val tileWidth = (maxWidth - 14.dp) / 3
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    groups.take(3).forEachIndexed { index, group ->
+                        ProfileToolCategoryTile(
+                            group = group,
+                            icon = icons[index],
+                            accent = categoryColors[index],
+                            selected = expandedGroup == group,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                expandedGroup = if (expandedGroup == group) "" else group
+                                categoryHelp = null
+                            }
                         )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            group,
-                            fontSize = 8.5.sp,
-                            lineHeight = 9.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally)
+                ) {
+                    groups.drop(3).forEachIndexed { offset, group ->
+                        val index = offset + 3
+                        ProfileToolCategoryTile(
+                            group = group,
+                            icon = icons[index],
+                            accent = categoryColors[index],
+                            selected = expandedGroup == group,
+                            modifier = Modifier.width(tileWidth),
+                            onClick = {
+                                expandedGroup = if (expandedGroup == group) "" else group
+                                categoryHelp = null
+                            }
                         )
                     }
                 }
@@ -4017,6 +4006,65 @@ private fun ProfileMoreToolsContent(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ProfileToolCategoryTile(
+    group: String,
+    icon: ImageVector,
+    accent: Color,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .height(70.dp)
+            .clip(milaCorner(14.dp))
+            .clickable(
+                role = Role.Button,
+                onClickLabel = if (selected) "Collapse $group" else "Expand $group",
+                onClick = onClick
+            )
+            .semantics {
+                contentDescription = "${if (selected) "Collapse" else "Expand"} $group"
+                this.selected = selected
+            },
+        color = blendColor(
+            MaterialTheme.colorScheme.surface,
+            accent,
+            if (selected) 0.19f else 0.075f
+        ),
+        shape = milaCorner(14.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            if (selected) 1.5.dp else 0.8.dp,
+            accent.copy(alpha = if (selected) 0.92f else 0.38f)
+        )
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(milaIconSize(23.dp))
+            )
+            Spacer(Modifier.height(5.dp))
+            Text(
+                group,
+                fontSize = 11.sp,
+                lineHeight = 12.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

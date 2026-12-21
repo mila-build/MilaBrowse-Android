@@ -1249,7 +1249,7 @@ if ! grep -Fq 'content-desc="Address bar"' "$OUT/address-after-collapsed-swipe.x
   exit 1
 fi
 tap_clickable_ancestor "$OUT/address-after-collapsed-swipe.xml" desc "Address bar"
-wait_for_ui_text "Voice input" "address-edit-mode"
+wait_for_ui_text "Clear address" "address-edit-mode"
 dump_ui "/data/local/tmp/mila-address-edit-mode.xml" "$OUT/address-edit-mode.xml"
 assert_omnibox_edit_mode_isolated "$OUT/address-edit-mode.xml"
 adb shell screencap -p /sdcard/mila-omnibox-edit.png
@@ -1270,7 +1270,7 @@ read -r address_edit_x address_edit_y <<< "$address_edit_center"
 adb shell input swipe "$address_edit_x" "$address_edit_y" "$((address_edit_x + 165))" "$address_edit_y" 360
 sleep 0.35
 dump_ui "/data/local/tmp/mila-address-after-edit-swipe.xml" "$OUT/address-after-edit-swipe.xml"
-grep -Fq 'content-desc="Voice input"' "$OUT/address-after-edit-swipe.xml" || {
+grep -Fq 'content-desc="Clear address"' "$OUT/address-after-edit-swipe.xml" || {
   echo "A swipe inside the active omnibox collapsed address editing."
   exit 1
 }
@@ -1292,14 +1292,14 @@ adb shell screencap -p /sdcard/mila-search-engine-picker.png
 adb pull /sdcard/mila-search-engine-picker.png "$OUT/search-engine-picker.png" >/dev/null
 capture_gallery "03-search-engine-picker"
 tap_node "$OUT/address-search-engine-picker.xml" text "Bing"
-wait_for_ui_text "Voice input" "address-after-search-engine-selection"
+wait_for_ui_text "Clear address" "address-after-search-engine-selection"
 dump_ui "/data/local/tmp/mila-address-after-search-engine-selection.xml" "$OUT/address-after-search-engine-selection.xml"
 assert_omnibox_edit_mode_isolated "$OUT/address-after-search-engine-selection.xml"
 grep -Fq 'content-desc="Bing search engine"' "$OUT/address-after-search-engine-selection.xml" || {
   echo "Selecting Bing closed address editing or failed to update the selected engine mark."
   exit 1
 }
-grep -Fq 'content-desc="Voice input"' "$OUT/address-after-search-engine-selection.xml" || {
+grep -Fq 'content-desc="Clear address"' "$OUT/address-after-search-engine-selection.xml" || {
   echo "Selecting a search engine unexpectedly exited address-edit mode."
   exit 1
 }
@@ -2959,7 +2959,7 @@ grep -Fq 'content-desc="Floating browser actions toolbar"' "$OUT/toolbar-home-en
   exit 1
 }
 tap_clickable_ancestor "$OUT/toolbar-home-enabled.xml" desc "Address bar"
-wait_for_ui_text "Voice input" "split-omnibox-edit"
+wait_for_ui_text "Clear address" "split-omnibox-edit"
 dump_ui "/data/local/tmp/mila-split-omnibox-edit.xml" "$OUT/split-omnibox-edit.xml"
 adb shell screencap -p /sdcard/mila-split-omnibox-edit.png
 adb pull /sdcard/mila-split-omnibox-edit.png "$OUT/split-omnibox-edit.png" >/dev/null
@@ -2989,7 +2989,7 @@ tap_clickable_ancestor "$OUT/split-omnibox-bing-selected.xml" desc "Bing search 
 wait_for_ui_text "Google" "split-omnibox-restore-google-picker"
 dump_ui "/data/local/tmp/mila-split-omnibox-restore-google-picker.xml" "$OUT/split-omnibox-restore-google-picker.xml"
 tap_node "$OUT/split-omnibox-restore-google-picker.xml" text "Google"
-wait_for_ui_text "Voice input" "split-omnibox-google-restored"
+wait_for_ui_text "Clear address" "split-omnibox-google-restored"
 dump_ui "/data/local/tmp/mila-split-omnibox-google-restored.xml" "$OUT/split-omnibox-google-restored.xml"
 assert_split_omnibox_clean "$OUT/split-omnibox-google-restored.xml"
 
