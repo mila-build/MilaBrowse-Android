@@ -1,6 +1,10 @@
 # Mila Browse
 
-Mila Browse is a profile-based web browser for Android, built with Kotlin, Jetpack Compose, and Android System WebView.
+## About
+
+Mila Browse is an Android web browser built to make everyday browsing more organized and adaptable. Browsing profiles help keep tabs and browsing data separate by profile, while tab tools make it easier to manage multiple pages. The browser also brings together private browsing sessions, downloads, bookmarks, a Reading List, reader mode, and per-site controls in one interface.
+
+Built with Kotlin and Jetpack Compose, Mila Browse uses Android System WebView to display websites and integrates with Android features such as sharing, file uploads, and printing.
 
 ## Features
 
