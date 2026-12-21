@@ -1171,7 +1171,13 @@ private fun AddressToolbar(
                             .clip(milaCorner(18.dp))
                             .clickable(enabled = !editingAddress) {
                                 beginAddressEditing()
-                                addressInput.requestFocus()
+                                addressInput.post {
+                                    addressInput.requestFocus()
+                                    addressInput.setSelection(addressInput.text.length)
+                                    (context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                                        as? android.view.inputmethod.InputMethodManager)
+                                        ?.showSoftInput(addressInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                                }
                             }
                             .semantics { contentDescription = "Address bar" },
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
@@ -1181,7 +1187,23 @@ private fun AddressToolbar(
                             verticalAlignment = Alignment.CenterVertically) {
                             Box {
                                 IconButton(
-                                    onClick = { searchEngineMenuExpanded = true },
+                                    onClick = {
+                                        if (!editingAddress) {
+                                            addressInput.isFocusable = true
+                                            addressInput.isFocusableInTouchMode = true
+                                            addressInput.isCursorVisible = true
+                                            addressInput.isLongClickable = true
+                                            beginAddressEditing()
+                                            addressInput.post {
+                                                addressInput.requestFocus()
+                                                addressInput.setSelection(addressInput.text.length)
+                                                (context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                                                    as? android.view.inputmethod.InputMethodManager)
+                                                    ?.showSoftInput(addressInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                                            }
+                                        }
+                                        searchEngineMenuExpanded = true
+                                    },
                                     modifier = Modifier.size(40.dp)
                                 ) {
                                     Row(
@@ -1232,10 +1254,23 @@ private fun AddressToolbar(
                                     // native long-press selection and Copy remain available.
                                     view.setOnTouchListener(null)
                                     view.setOnClickListener {
-                                        if (!editingAddress) beginAddressEditing()
-                                        if (editingAddress) {
+                                        if (!editingAddress) {
+                                            // Android invokes this only after a touch-slop-valid
+                                            // tap. A swipe must never focus the collapsed field.
+                                            view.isFocusable = true
+                                            view.isFocusableInTouchMode = true
+                                            view.isCursorVisible = true
+                                            view.isLongClickable = true
+                                            beginAddressEditing()
+                                        }
+                                        view.post {
+                                            view.isFocusable = true
+                                            view.isFocusableInTouchMode = true
                                             view.requestFocus()
                                             view.setSelection(view.text.length)
+                                            (context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                                                as? android.view.inputmethod.InputMethodManager)
+                                                ?.showSoftInput(view, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
                                         }
                                     }
                                     view.setOnEditorActionListener { _, _, _ -> submitAddress(); true }
