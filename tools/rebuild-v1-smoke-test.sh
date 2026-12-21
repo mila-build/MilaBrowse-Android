@@ -88,6 +88,28 @@ ensure_gesture_navigation() {
   echo "Android system navigation configured for real edge-back gestures."
 }
 
+assert_omnibox_edit_mode_isolated() {
+  local hierarchy="$1"
+  python3 - "$hierarchy" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+descs = [n.attrib.get("content-desc", "") for n in root.iter("node")]
+forbidden = [
+    d for d in descs
+    if d == "More tools" or d in ("Home", "Back", "Reload") or d.startswith("Tabs, ")
+]
+if forbidden:
+    raise SystemExit(
+        "Omnibox edit mode must hide browser navigation, tab and overflow controls; "
+        f"still visible: {forbidden}"
+    )
+address = next((n for n in root.iter("node") if n.attrib.get("content-desc") == "Address bar"), None)
+if address is None:
+    raise SystemExit("Address field disappeared in editing mode.")
+print("Editing omnibox occupies the toolbar without Home/Back/Tabs/More controls.")
+PY
+}
+
 dump_ui() {
   local requested_remote="$1" local_file="$2"
   local remote="/data/local/tmp/$(basename "$requested_remote")"

@@ -1151,13 +1151,13 @@ private fun AddressToolbar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    if (showNavigationActions && controller.activeToolbarShowHome) {
+                    if (!editingAddress && showNavigationActions && controller.activeToolbarShowHome) {
                         IconButton(onClick = { exitAddressEditing(); controller.goHome() }, modifier = Modifier.size(44.dp)) {
                             Icon(Icons.Outlined.Home, contentDescription = "Home",
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(milaIconSize(22.dp)))
                         }
                     }
-                    if (showNavigationActions && controller.activeToolbarShowBack) {
+                    if (!editingAddress && showNavigationActions && controller.activeToolbarShowBack) {
                         IconButton(onClick = { exitAddressEditing(); controller.goBackOrPreviousTab() }, enabled = controller.canNavigateBack, modifier = Modifier.size(38.dp)) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(milaIconSize(20.dp)))
@@ -1328,13 +1328,13 @@ private fun AddressToolbar(
                         }
                     }
 
-                    if (showNavigationActions && controller.activeToolbarShowTabs) {
+                    if (!editingAddress && showNavigationActions && controller.activeToolbarShowTabs) {
                         TabsCounterButton(controller.tabsForCurrentProfile().size) {
                             exitAddressEditing()
                             controller.openTabsManager()
                         }
                     }
-                    if (showNavigationActions) {
+                    if (!editingAddress && showNavigationActions) {
                         IconButton(onClick = { exitAddressEditing(); controller.openBrowserMenu() }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Default.MoreVert, contentDescription = "More tools",
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(milaIconSize(20.dp)))
