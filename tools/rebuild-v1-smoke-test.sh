@@ -1474,7 +1474,18 @@ address_edit_closed=false
 for attempt in $(seq 1 3); do
   dump_ui "/data/local/tmp/mila-address-editor-closed.xml" "$OUT/address-editor-closed.xml"
   if grep -Eq 'content-desc="Tabs, [0-9]+ open"' "$OUT/address-editor-closed.xml" &&
-     ! grep -Fq 'class="android.widget.EditText"' "$OUT/address-editor-closed.xml"; then
+     python3 - "$OUT/address-editor-closed.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+focused = [
+    node.attrib.get("text", "")
+    for node in root.iter("node")
+    if node.attrib.get("class") == "android.widget.EditText"
+    and node.attrib.get("focused") == "true"
+]
+raise SystemExit(1 if focused else 0)
+PY
+  then
     address_edit_closed=true
     break
   fi
