@@ -230,25 +230,7 @@ jobs:
           disable-linux-hw-accel: false
           disable-animations: true
           emulator-boot-timeout: 600
-          script: |
-            set -euo pipefail
-            timeout 180 bash -c 'until adb shell service check package 2>&1 | grep -q "found"; do sleep 1; done'
-            timeout 180 bash -c 'until adb shell service check activity 2>&1 | grep -q "found"; do sleep 1; done'
-            runtime_api="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
-            if [[ "$runtime_api" != "${{ matrix.api }}" ]]; then
-              echo "Expected Android API ${{ matrix.api }}, emulator booted API $runtime_api."
-              exit 1
-            fi
-            if [[ "${{ matrix.api }}" == "37" ]]; then
-              page_size="$(adb shell getconf PAGE_SIZE | tr -d '\r')"
-              if [[ "$page_size" != "16384" ]]; then
-                echo "Android API 37.1 must boot with 16 KB pages; device reported $page_size."
-                exit 1
-              fi
-              echo "Android API 37.1 16 KB page-size runtime verified."
-            fi
-            echo "Android runtime API $runtime_api is ready; launching the complete Mila Browse in-app suite."
-            bash tools/rebuild-v1-smoke-test.sh "$GITHUB_WORKSPACE/emulator-input/app/build/outputs/apk/debug/app-debug.apk"
+          script: bash "$GITHUB_WORKSPACE/tools/run-emulator-acceptance.sh" "${{ matrix.api }}" "$GITHUB_WORKSPACE/emulator-input/app/build/outputs/apk/debug/app-debug.apk"
 
       - name: Upload API ${{ matrix.api }} evidence
         if: always()
