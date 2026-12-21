@@ -65,6 +65,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            **/*.gradle*
+            **/gradle-wrapper.properties
 
       - name: Install Android API 37.1 and Build Tools
         shell: bash
@@ -147,7 +151,16 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        api: [32, 36, 37]
+        include:
+          - api: 32
+            platform_api_level: "32"
+            system_image_api_level: "32"
+          - api: 36
+            platform_api_level: "36"
+            system_image_api_level: "36"
+          - api: 37
+            platform_api_level: "37.1"
+            system_image_api_level: "37"
     steps:
       - name: Check out smoke-test source
         uses: actions/checkout@v7
@@ -172,6 +185,8 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/requirements-smoke.txt
 
       - name: Install pinned screenshot analysis dependencies
         shell: bash
@@ -183,15 +198,36 @@ jobs:
       - name: Run Mila Browse smoke tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
+          api-level: ${{ matrix.platform_api_level }}
+          system-image-api-level: ${{ matrix.system_image_api_level }}
           target: google_apis
           arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -gpu auto -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 4096 -cores 4
+          profile: pixel_7_pro
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          emulator-options: >-
+            -no-window
+            -gpu swiftshader_indirect
+            -noaudio
+            -no-boot-anim
+            -camera-back none
+            -camera-front none
+            -no-snapshot-save
           disable-linux-hw-accel: false
           disable-animations: true
           emulator-boot-timeout: 600
-          script: bash tools/rebuild-v1-smoke-test.sh "$GITHUB_WORKSPACE/emulator-input/app/build/outputs/apk/debug/app-debug.apk"
+          script: |
+            set -euo pipefail
+            timeout 180 bash -c 'until adb shell service check package 2>&1 | grep -q "found"; do sleep 1; done'
+            timeout 180 bash -c 'until adb shell service check activity 2>&1 | grep -q "found"; do sleep 1; done'
+            runtime_api="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+            if [[ "$runtime_api" != "${{ matrix.api }}" ]]; then
+              echo "Expected Android API ${{ matrix.api }}, emulator booted API $runtime_api."
+              exit 1
+            fi
+            echo "Android runtime API $runtime_api is ready; launching the complete Mila Browse in-app suite."
+            bash tools/rebuild-v1-smoke-test.sh "$GITHUB_WORKSPACE/emulator-input/app/build/outputs/apk/debug/app-debug.apk"
 
       - name: Upload API ${{ matrix.api }} evidence
         if: always()
@@ -223,6 +259,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            **/*.gradle*
+            **/gradle-wrapper.properties
 
       - name: Install Android API 37.1 and Build Tools
         shell: bash
