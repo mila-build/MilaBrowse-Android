@@ -13,6 +13,68 @@ capture_gallery() {
   adb pull "$remote" "$OUT/gallery-$name.png" >/dev/null
 }
 
+tap_native_copy_action() {
+  local screenshot="$1" editor_xml="$2" label="$3"
+  local target expected_x expected_y expected_text
+  target="$(python3 - "$screenshot" "$editor_xml" <<'PY'
+import re
+import sys
+import xml.etree.ElementTree as ET
+from PIL import Image
+
+screenshot, xml_path = sys.argv[1:3]
+root = ET.parse(xml_path).getroot()
+editor = next((node for node in root.iter("node")
+               if node.attrib.get("class") == "android.widget.EditText"), None)
+if editor is None:
+    raise SystemExit("The active omnibox EditText was not found.")
+bounds = [int(value) for value in re.findall(r"-?\d+", editor.attrib.get("bounds", ""))]
+if len(bounds) != 4:
+    raise SystemExit("The active omnibox EditText has invalid bounds.")
+expected_text = editor.attrib.get("text", "").strip()
+if not expected_text:
+    raise SystemExit("The active omnibox editor has no text to copy.")
+
+image = Image.open(screenshot).convert("L")
+width, height = image.size
+editor_center_y = (bounds[1] + bounds[3]) // 2
+copy_center_y = editor_center_y + round(height * 0.071)
+copy_region = image.crop((
+    round(width * 0.49),
+    max(0, copy_center_y - 38),
+    round(width * 0.60),
+    min(height, copy_center_y + 38),
+))
+ink_pixels = sum(1 for pixel in copy_region.getdata() if pixel < 125)
+if ink_pixels < 100:
+    raise SystemExit(
+        "Android's system Copy label was not detected in the screenshot "
+        f"(dark pixels in Copy region: {ink_pixels})."
+    )
+
+copy_x = round(width * 0.543)
+print(copy_x, copy_center_y, expected_text)
+PY
+)" || {
+    echo "Could not locate Android's system-owned Copy action in $screenshot."
+    return 1
+  }
+  read -r expected_x expected_y expected_text <<< "$target"
+  echo "Detected Android system Copy action at $expected_x,$expected_y."
+  adb shell input tap "$expected_x" "$expected_y"
+  sleep 0.4
+  if ! timeout -k 2 8 adb shell dumpsys clipboard > "$OUT/$label-clipboard.txt" 2>&1; then
+    echo "Could not read Android clipboard state after tapping Copy."
+    return 1
+  fi
+  if ! grep -Fq "$expected_text" "$OUT/$label-clipboard.txt"; then
+    echo "Android clipboard does not contain the selected address after Copy."
+    cat "$OUT/$label-clipboard.txt"
+    return 1
+  fi
+  echo "Android clipboard contains the selected address after Copy."
+}
+
 finish() {
   rc=$?
   trap - EXIT
@@ -1363,19 +1425,16 @@ sleep 1
 adb shell input tap "$copy_x" "$copy_y"
 sleep 0.25
 adb shell input swipe "$copy_x" "$copy_y" "$copy_x" "$copy_y" 1500
-wait_for_ui_text "Copy" "omnibox-copy-menu" 4
+sleep 0.8
 dump_ui "/data/local/tmp/mila-omnibox-copy-menu.xml" "$OUT/omnibox-copy-menu.xml"
-# Keep a screenshot even when the native Copy assertion fails, so the action
-# mode can be inspected rather than guessing from accessibility output alone.
+# Android draws this contextual toolbar in a system-owned overlay, which is not
+# included in the app-only uiautomator tree. Verify its visible Copy label from
+# the screenshot, tap that action, then verify the clipboard contains the URL.
 adb shell screencap -p /sdcard/mila-omnibox-copy-menu.png
 adb pull /sdcard/mila-omnibox-copy-menu.png "$OUT/omnibox-copy-menu.png" >/dev/null
 assert_omnibox_modal_overlay_isolated "$OUT/omnibox-copy-menu.xml"
-if ! grep -Eq 'text="Copy"|content-desc="Copy"' "$OUT/omnibox-copy-menu.xml"; then
-  echo "Native omnibox long-press did not expose the Copy action."
-  exit 1
-fi
 capture_gallery "05-omnibox-copy-menu"
-tap_node "$OUT/omnibox-copy-menu.xml" text "Copy"
+tap_native_copy_action "$OUT/omnibox-copy-menu.png" "$OUT/address-after-search-engine-selection.xml" "omnibox"
 sleep 0.3
 dump_ui "/data/local/tmp/mila-omnibox-after-copy.xml" "$OUT/omnibox-after-copy.xml"
 assert_omnibox_edit_mode_isolated "$OUT/omnibox-after-copy.xml"
@@ -3052,13 +3111,11 @@ sleep 0.25
 adb shell input swipe "$copy_x" "$copy_y" "$copy_x" "$copy_y" 1500
 sleep 0.8
 dump_ui "/data/local/tmp/mila-split-omnibox-copy-menu.xml" "$OUT/split-omnibox-copy-menu.xml"
-wait_for_ui_text "Copy" "split-omnibox-copy-menu" 4
-
 adb shell screencap -p /sdcard/mila-split-omnibox-copy.png
 adb pull /sdcard/mila-split-omnibox-copy.png "$OUT/split-omnibox-copy.png" >/dev/null
 capture_gallery "24-split-omnibox-copy"
 assert_split_omnibox_clean "$OUT/split-omnibox-copy-menu.xml"
-tap_node "$OUT/split-omnibox-copy-menu.xml" text "Copy"
+tap_native_copy_action "$OUT/split-omnibox-copy.png" "$OUT/split-omnibox-google-restored.xml" "split-omnibox"
 
 # A tap on the page exits address editing. The split action pill should return
 # only after the selection/keyboard interaction has ended.
