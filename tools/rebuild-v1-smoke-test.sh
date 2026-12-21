@@ -1153,7 +1153,7 @@ grep -q '^Success' <<< "$clear_out"
 echo "[2/10] Verify the branded New Tab search field and browser omnibox"
 adb shell am force-stop com.milagro.browser
 start_out="$(start_activity com.milagro.browser/.browser.BrowserActivity 2>&1)"
-printf '%s\\n' "$start_out"
+printf '%s\n' "$start_out"
 grep -q 'Starting: Intent' <<< "$start_out"
 assert_browser_activity "Initial cold launch"
 wait_for_ui_text "Mila Browse" "initial-home"
@@ -2990,7 +2990,6 @@ grep -Fq 'content-desc="Floating browser actions toolbar"' "$OUT/split-omnibox-c
   exit 1
 }
 
-grep -Eq 'content-desc="Tabs, [0-9]+ open"' "$OUT/toolbar-home-enabled.xml"
 grep -Eq 'content-desc="Tabs, [0-9]+ open"' "$OUT/toolbar-home-enabled.xml" || {
   echo "The live Tabs counter is missing after enabling toolbar actions."
   exit 1
