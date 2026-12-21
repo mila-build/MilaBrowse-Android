@@ -599,12 +599,13 @@ enum class MilaSheet {
 }
 
 /**
- * Profiles owns its nested Tools panel, so exiting that panel returns to Profiles.
- * The toolbar's three-dot menu is independent and closes straight to the browser.
+ * The Tabs manager and Profiles both own their nested Tools panel, so either
+ * entry path returns to the combined Profiles/Tabs surface. The toolbar's
+ * three-dot menu is independent and closes straight to the browser.
  */
 internal fun toolsExitDestination(sheet: MilaSheet): MilaSheet = when (sheet) {
-    MilaSheet.PROFILE_TOOLS -> MilaSheet.PROFILES
-    MilaSheet.TABS_TOOLS, MilaSheet.BROWSER_MENU -> MilaSheet.NONE
+    MilaSheet.PROFILE_TOOLS, MilaSheet.TABS_TOOLS -> MilaSheet.PROFILES
+    MilaSheet.BROWSER_MENU -> MilaSheet.NONE
     else -> MilaSheet.NONE
 }
 
