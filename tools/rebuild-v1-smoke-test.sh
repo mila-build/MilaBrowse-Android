@@ -6,6 +6,13 @@ APK_PATH="${1:?Pass app-debug.apk}"
 OUT="rebuild-evidence"
 mkdir -p "$OUT"
 
+capture_gallery() {
+  local name="$1"
+  local remote="/sdcard/mila-gallery-$name.png"
+  adb shell screencap -p "$remote"
+  adb pull "$remote" "$OUT/gallery-$name.png" >/dev/null
+}
+
 finish() {
   rc=$?
   trap - EXIT
@@ -1193,6 +1200,7 @@ print("Brand/search positions:",nodes)
 PY
 adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
+capture_gallery "01-home"
 assert_not_black_screen "$OUT/home.png" "New Tab"
 grep -Fq 'content-desc="Google search engine"' "$OUT/home.xml" || {
   echo "The New Tab home is missing its selected Google search-provider icon."
@@ -1207,12 +1215,37 @@ if count < 2:
 print(f"Selected search engine icon is present in both omnibox fields ({count} accessible nodes).")
 PY
 
-# Address editing must keep its search-engine picker usable and return to the
-# compact toolbar when the user taps back into the page.
-tap_clickable_ancestor "$OUT/home.xml" desc "Address bar"
+# A swipe across the collapsed omnibox must not focus the EditText or open the
+# keyboard. Only a completed tap is allowed to alter the toolbar/viewport.
+address_center="$(find_center "$OUT/home.xml" desc "Address bar")"
+read -r address_x address_y <<< "$address_center"
+adb shell input swipe "$address_x" "$address_y" "$((address_x + 190))" "$address_y" 420
+sleep 0.5
+dump_ui "/data/local/tmp/mila-address-after-collapsed-swipe.xml" "$OUT/address-after-collapsed-swipe.xml"
+if grep -Fq 'content-desc="Voice input"' "$OUT/address-after-collapsed-swipe.xml"; then
+  echo "A swipe across the collapsed omnibox unexpectedly entered address-edit mode."
+  exit 1
+fi
+if ! grep -Fq 'content-desc="Address bar"' "$OUT/address-after-collapsed-swipe.xml"; then
+  echo "The omnibox disappeared after a swipe."
+  exit 1
+fi
+tap_clickable_ancestor "$OUT/address-after-collapsed-swipe.xml" desc "Address bar"
 wait_for_ui_text "Voice input" "address-edit-mode"
 dump_ui "/data/local/tmp/mila-address-edit-mode.xml" "$OUT/address-edit-mode.xml"
-grep -Fq 'content-desc="Google search engine"' "$OUT/address-edit-mode.xml" || {
+adb shell screencap -p /sdcard/mila-omnibox-edit.png
+adb pull /sdcard/mila-omnibox-edit.png "$OUT/omnibox-edit.png" >/dev/null
+capture_gallery "02-omnibox-edit"
+address_edit_center="$(find_center "$OUT/address-edit-mode.xml" desc "Address bar")"
+read -r address_edit_x address_edit_y <<< "$address_edit_center"
+adb shell input swipe "$address_edit_x" "$address_edit_y" "$((address_edit_x + 165))" "$address_edit_y" 360
+sleep 0.35
+dump_ui "/data/local/tmp/mila-address-after-edit-swipe.xml" "$OUT/address-after-edit-swipe.xml"
+grep -Fq 'content-desc="Voice input"' "$OUT/address-after-edit-swipe.xml" || {
+  echo "A swipe inside the active omnibox collapsed address editing."
+  exit 1
+}
+grep -Fq 'content-desc="Google search engine"' "$OUT/address-after-edit-swipe.xml" || {
   echo "Address editing is missing the search-provider picker."
   exit 1
 }
@@ -1462,7 +1495,7 @@ fi
 
 # This is This Profile -> More Tools, not the browser-wide overflow.
 # It must contain exactly the five profile-scoped pills and one shared guide button.
-for profile_pill in "Sites" "Scripts" "Privacy" "Saved" "Activity"; do
+for profile_pill in "Sites" "Scripts" "Privacy" "Saved" "History"; do
   grep -Fq "content-desc=\"Expand $profile_pill\"" "$OUT/browser-tools-actions.xml" || {
     echo "Profile More Tools is missing the accessible $profile_pill category tile."
     exit 1
@@ -1474,6 +1507,7 @@ for profile_pill in "Sites" "Scripts" "Privacy" "Saved" "Activity"; do
 done
 adb shell screencap -p /sdcard/mila-profile-tools-categories.png
 adb pull /sdcard/mila-profile-tools-categories.png "$OUT/profile-tools-categories.png" >/dev/null
+capture_gallery "03-more-tools"
 guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/browser-tools-actions.xml" | wc -l | tr -d ' ')"
 [[ "$guide_count" == "1" ]] || {
   echo "Profile More Tools should expose exactly one contextual guide button; found $guide_count."
@@ -1500,6 +1534,7 @@ grep -Fq 'content-desc="Site info"' "$OUT/profile-tools-sites-expanded.xml" || {
 }
 adb shell screencap -p /sdcard/mila-profile-tools-sites.png
 adb pull /sdcard/mila-profile-tools-sites.png "$OUT/profile-tools-sites.png" >/dev/null
+capture_gallery "04-tools-sites"
 grep -Fq 'content-desc="Guide for Sites"' "$OUT/profile-tools-sites-expanded.xml" || {
   echo "The one help action did not follow the expanded Sites pill."
   exit 1
@@ -1550,12 +1585,13 @@ grep -Fq 'content-desc="Collapse Scripts"' "$OUT/profile-tools-scripts-selected.
   echo "Scripts pill did not show its upward collapse chevron."
   exit 1
 }
-grep -Fq 'content-desc="Scripts"' "$OUT/profile-tools-scripts-selected.xml" || {
-  echo "Scripts category did not expose its inline action."
+grep -Fq 'content-desc="User scripts"' "$OUT/profile-tools-scripts-selected.xml" || {
+  echo "Scripts category did not expose its user-script action."
   exit 1
 }
 adb shell screencap -p /sdcard/mila-profile-tools-scripts.png
 adb pull /sdcard/mila-profile-tools-scripts.png "$OUT/profile-tools-scripts.png" >/dev/null
+capture_gallery "05-tools-scripts"
 guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/profile-tools-scripts-selected.xml" | wc -l | tr -d ' ')"
 [[ "$guide_count" == "1" ]] || {
   echo "More Tools must keep one guide button after changing categories."
@@ -1565,11 +1601,11 @@ guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/profile-tools-scripts-se
 # Exercise the remaining inline categories, checking their upward arrows and
 # action names on the same More Tools surface. No category-pill tap may navigate.
 profile_tools_xml="$OUT/profile-tools-scripts-selected.xml"
-for category in Privacy Saved Activity; do
+for category in Privacy Saved History; do
   case "$category" in
-    Privacy) expected_actions=("Permissions") ;;
-    Saved) expected_actions=("Bookmarks" "Reading list" "Bookmark page") ;;
-    Activity) expected_actions=("History" "Downloads") ;;
+    Privacy) expected_actions=("Site permissions") ;;
+    Saved) expected_actions=("Bookmarks" "Reading list" "Save page") ;;
+    History) expected_actions=("History" "Downloads") ;;
   esac
   category_slug="$(printf '%s' "$category" | tr '[:upper:]' '[:lower:]')"
   category_xml="$OUT/profile-tools-$category_slug-expanded.xml"
@@ -1591,6 +1627,11 @@ for category in Privacy Saved Activity; do
   fi
   adb shell screencap -p "/sdcard/mila-profile-tools-$category_slug.png"
   adb pull "/sdcard/mila-profile-tools-$category_slug.png" "$OUT/profile-tools-$category_slug.png" >/dev/null
+  case "$category" in
+    Privacy) capture_gallery "06-tools-privacy" ;;
+    Saved) capture_gallery "07-tools-saved" ;;
+    History) capture_gallery "08-tools-history" ;;
+  esac
   for action in "${expected_actions[@]}"; do
     grep -Fq "content-desc=\"$action\"" "$category_xml" || {
       echo "$category did not expose its inline $action action."
@@ -1600,10 +1641,10 @@ for category in Privacy Saved Activity; do
   done
   profile_tools_xml="$category_xml"
 done
-tap_node "$profile_tools_xml" desc "Collapse Activity"
+tap_node "$profile_tools_xml" desc "Collapse History"
 sleep 0.35
 dump_ui "/data/local/tmp/mila-profile-tools-all-collapsed.xml" "$OUT/browser-tools-actions.xml"
-for category in Sites Scripts Privacy Saved Activity; do
+for category in Sites Scripts Privacy Saved History; do
   grep -Fq "content-desc=\"Expand $category\"" "$OUT/browser-tools-actions.xml" || {
     echo "$category did not return to its collapsed downward-chevron state."
     exit 1
@@ -1661,33 +1702,51 @@ if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/settings-screen.x
   exit 1
 fi
 tap_node "$OUT/settings-screen.xml" text "Search & home"
-wait_for_ui_text "Search engine" "settings-search-subpage"
+wait_for_ui_text "Search engine" "settings-search-expanded-inline"
 dump_ui "/data/local/tmp/mila-settings-search.xml" "$OUT/settings-search.xml"
 adb shell screencap -p /sdcard/mila-settings-search.png
 adb pull /sdcard/mila-settings-search.png "$OUT/settings-search.png" >/dev/null
-grep -Fq 'Search engine' "$OUT/settings-search.xml"
-tap_node "$OUT/settings-search.xml" desc "Back"
-wait_for_ui_text "Privacy &amp; security" "settings-privacy-root"
-dump_ui "/data/local/tmp/mila-settings-privacy-root.xml" "$OUT/settings-privacy-root.xml"
-tap_node "$OUT/settings-privacy-root.xml" text "Privacy & security"
-wait_for_ui_text "Safe Browsing" "settings-privacy-subpage"
+capture_gallery "17-settings-search-home"
+grep -Fq 'text="Settings"' "$OUT/settings-search.xml"
+grep -Fq 'content-desc="Collapse Search & home"' "$OUT/settings-search.xml" || {
+  echo "Search & home did not show its expanded disclosure state."
+  exit 1
+}
+grep -Fq 'text="Privacy &amp; security"' "$OUT/settings-search.xml" || {
+  echo "Expanding Search & home navigated away instead of keeping sibling categories visible."
+  exit 1
+}
+tap_node "$OUT/settings-search.xml" text "Search & home"
+wait_for_ui_text "Privacy &amp; security" "settings-root-after-search"
+dump_ui "/data/local/tmp/mila-settings-after-search.xml" "$OUT/settings-root-after-search.xml"
+tap_node "$OUT/settings-root-after-search.xml" text "Privacy & security"
+wait_for_ui_text "Safe Browsing" "settings-privacy-expanded-inline"
 dump_ui "/data/local/tmp/mila-settings-privacy.xml" "$OUT/settings-privacy.xml"
 adb shell screencap -p /sdcard/mila-settings-privacy.png
 adb pull /sdcard/mila-settings-privacy.png "$OUT/settings-privacy.png" >/dev/null
-grep -Fq 'Safe Browsing' "$OUT/settings-privacy.xml"
+capture_gallery "18-settings-privacy"
+grep -Fq 'text="Settings"' "$OUT/settings-privacy.xml"
+grep -Fq 'content-desc="Collapse Privacy & security"' "$OUT/settings-privacy.xml" || {
+  echo "Privacy & security did not show its expanded disclosure state."
+  exit 1
+}
 grep -Fq 'Third-party cookies' "$OUT/settings-privacy.xml"
 grep -Fq 'Site permissions' "$OUT/settings-privacy.xml"
 tap_node "$OUT/settings-privacy.xml" text "Site permissions"
-wait_for_ui_text "No site permissions" "settings-site-permissions-subpage"
+wait_for_ui_text "Saved for Personal" "settings-site-permissions-inline"
 dump_ui "/data/local/tmp/mila-settings-site-permissions.xml" "$OUT/settings-site-permissions.xml"
 grep -Fq 'Saved for Personal' "$OUT/settings-site-permissions.xml" || {
-  echo "Site permission management does not identify the active profile."
+  echo "Inline site permission management does not identify the active profile."
   exit 1
 }
-tap_node "$OUT/settings-site-permissions.xml" desc "Back"
-wait_for_ui_text "Safe Browsing" "settings-privacy-returned"
-press_system_back
-wait_for_ui_text "Search &amp; home" "settings-root-after-privacy"
+tap_node "$OUT/settings-site-permissions.xml" text "Site permissions"
+sleep 0.3
+dump_ui "/data/local/tmp/mila-settings-privacy-collapsed-permissions.xml" "$OUT/settings-privacy.xml"
+tap_node "$OUT/settings-privacy.xml" text "Privacy & security"
+sleep 0.3
+dump_ui "/data/local/tmp/mila-settings-root-after-privacy.xml" "$OUT/settings-screen.xml"
+grep -Fq 'text="Search &amp; home"' "$OUT/settings-screen.xml"
+grep -Fq 'text="Website behavior"' "$OUT/settings-screen.xml"
 press_system_back
 wait_for_ui_text "Search or type URL" "home-after-settings"
 
@@ -2519,18 +2578,20 @@ fi
 tap_node "$OUT/settings-appearance-root.xml" text "Appearance"
 wait_for_ui_text "Floating toolbar" "appearance-under-settings"
 dump_ui "/data/local/tmp/mila-appearance-under-settings.xml" "$OUT/appearance-under-settings.xml"
+capture_gallery "10-settings-appearance"
 for item in "App appearance" "Floating toolbar" "Tabs &amp; browsing" "Motion &amp; surfaces" "Reading appearance" "Mila palette &amp; accent"; do
   grep -Fq "$item" "$OUT/appearance-under-settings.xml" || {
     echo "Settings -> Appearance is missing $item."
     exit 1
   }
 done
-assert_screen_header_help "$OUT/appearance-under-settings.xml" "appearance-root" "Appearance" "All visual customization lives here"
+assert_screen_header_help "$OUT/appearance-under-settings.xml" "appearance-root" "Settings" "All visual customization lives here"
 
 # All New Tab visual content controls live in Settings -> Appearance -> App appearance.
 tap_node "$OUT/appearance-under-settings.xml" text "App appearance"
 wait_for_ui_text "New Tab density" "appearance-app-screen"
 dump_ui "/data/local/tmp/mila-appearance-app-screen.xml" "$OUT/appearance-app-screen.xml"
+capture_gallery "11-appearance-app"
 for control in "Theme mode" "Dynamic palette" "Action labels" "Icon size" "Corner style" "Quick links" "Saved pages" "Recently visited" "New Tab density"; do
   grep -Fq "text=\"$control\"" "$OUT/appearance-app-screen.xml" || {
     echo "Settings -> Appearance -> App appearance is missing $control."
@@ -2679,7 +2740,11 @@ node=root.find("./string[@name='newTabDensity']")
 if node is None or (node.text or "") != "Comfortable":
     raise SystemExit("Comfortable New Tab density was not restored.")
 PY
-assert_screen_header_help "$OUT/appearance-app-screen.xml" "appearance-app" "App appearance" "Choose light or dark browser surfaces"
+grep -Fq 'text="Settings"' "$OUT/appearance-app-screen.xml"
+grep -Fq 'content-desc="Collapse App appearance"' "$OUT/appearance-app-screen.xml" || {
+  echo "App appearance is not visibly expanded inline."
+  exit 1
+}
 tap_node "$OUT/appearance-app-screen.xml" text "Saved pages"
 sleep 0.35
 home_preferences="$(read_browser_prefs)"
@@ -2711,7 +2776,12 @@ dump_ui "/data/local/tmp/mila-appearance-root-after-app.xml" "$OUT/appearance-un
 tap_node "$OUT/appearance-under-settings.xml" text "Floating toolbar"
 wait_for_ui_text "Toolbar placement" "appearance-toolbar-screen"
 dump_ui "/data/local/tmp/mila-appearance-toolbar.xml" "$OUT/appearance-toolbar.xml"
-assert_screen_header_help "$OUT/appearance-toolbar.xml" "appearance-toolbar" "Floating toolbar" "Top, Bottom or Split placement"
+capture_gallery "12-appearance-floating-toolbar"
+grep -Fq 'text="Settings"' "$OUT/appearance-toolbar.xml"
+grep -Fq 'content-desc="Collapse Floating toolbar"' "$OUT/appearance-toolbar.xml" || {
+  echo "Floating toolbar did not expand inline."
+  exit 1
+}
 toolbar_controls=("Toolbar placement" "Address label" "Toolbar size" "Back button" "Home button" "Tabs button" "Reload button")
 for control in "${toolbar_controls[@]}"; do
   grep -Fq "text=\"$control\"" "$OUT/appearance-toolbar.xml" || {
@@ -2770,7 +2840,8 @@ dump_ui "/data/local/tmp/mila-appearance-motion-row.xml" "$OUT/appearance-motion
 tap_node "$OUT/appearance-motion-row.xml" text "Motion & surfaces"
 wait_for_ui_text "Reduce page blur" "appearance-motion-screen"
 dump_ui "/data/local/tmp/mila-appearance-motion.xml" "$OUT/appearance-motion.xml"
-assert_screen_header_help "$OUT/appearance-motion.xml" "appearance-motion" "Motion & surfaces" "Choose app transition motion"
+capture_gallery "14-appearance-motion"
+grep -Fq 'content-desc="Collapse Motion & surfaces"' "$OUT/appearance-motion.xml"
 for control in "App animations" "Reduce page blur"; do
   grep -Fq "text=\"$control\"" "$OUT/appearance-motion.xml" || {
     echo "Appearance -> Motion & surfaces is missing $control."
@@ -2784,7 +2855,8 @@ dump_ui "/data/local/tmp/mila-appearance-reading-row.xml" "$OUT/appearance-readi
 tap_node "$OUT/appearance-reading-row.xml" text "Reading appearance"
 wait_for_ui_text "Reader text size" "appearance-reading-screen"
 dump_ui "/data/local/tmp/mila-appearance-reading.xml" "$OUT/appearance-reading.xml"
-assert_screen_header_help "$OUT/appearance-reading.xml" "appearance-reading" "Reading appearance" "persistent Reader Mode text size"
+capture_gallery "15-appearance-reading"
+grep -Fq 'content-desc="Collapse Reading appearance"' "$OUT/appearance-reading.xml"
 for control in "Webpage text size" "Reader text size" "Reader line spacing" "Reader theme"; do
   grep -Fq "text=\"$control\"" "$OUT/appearance-reading.xml" || {
     echo "Appearance -> Reading appearance is missing $control."
@@ -2798,13 +2870,23 @@ dump_ui "/data/local/tmp/mila-appearance-tabs-row.xml" "$OUT/appearance-tabs-row
 tap_node "$OUT/appearance-tabs-row.xml" text "Tabs & browsing"
 wait_for_ui_text "Tab card size" "appearance-tabs-screen"
 dump_ui "/data/local/tmp/mila-appearance-tabs.xml" "$OUT/appearance-tabs.xml"
-assert_screen_header_help "$OUT/appearance-tabs.xml" "appearance-tabs" "Tabs & browsing" "shared dp size across profiles"
+capture_gallery "13-appearance-tabs-browsing"
+grep -Fq 'content-desc="Collapse Tabs & browsing"' "$OUT/appearance-tabs.xml"
 for control in "Tab card size" "Tab previews" "Confirm closing tabs" "Swipe to refresh"; do
   grep -Fq "text=\"$control\"" "$OUT/appearance-tabs.xml" || {
     echo "Settings -> Appearance -> Tabs & browsing is missing $control."
     exit 1
   }
 done
+press_system_back
+tap_node "$OUT/appearance-tabs.xml" text "Mila palette & accent"
+wait_for_ui_text "Accent strength" "appearance-palette-expanded"
+dump_ui "/data/local/tmp/mila-appearance-palette.xml" "$OUT/appearance-palette.xml"
+capture_gallery "16-appearance-palette"
+grep -Fq 'content-desc="Collapse Mila palette & accent"' "$OUT/appearance-palette.xml" || {
+  echo "Mila palette & accent did not expand inline."
+  exit 1
+}
 press_system_back
 press_system_back
 press_system_back
@@ -2855,6 +2937,7 @@ for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Websi
 done
 adb shell screencap -p /sdcard/mila-settings.png
 adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
+capture_gallery "09-settings-root"
 assert_not_black_screen "$OUT/settings.png" "Settings landing page"
 
 grep -Fq 'content-desc="Search settings"' "$OUT/settings-root.xml" || {
@@ -2889,10 +2972,10 @@ if grep -Fq 'text="Search settings"' "$OUT/settings-root.xml"; then
 fi
 
 tap_node "$OUT/settings-root.xml" text "Search & home"
-wait_for_ui_text "Search engine" "settings-search"
-dump_ui "/data/local/tmp/mila-settings-search.xml" "$OUT/settings-search.xml"
+wait_for_ui_text "Search engine" "settings-search-inline"
+dump_ui "/data/local/tmp/mila-settings-search-inline.xml" "$OUT/settings-search.xml"
 grep -Fq "Search engine" "$OUT/settings-search.xml"
-tap_node "$OUT/settings-search.xml" desc "Back"
+tap_node "$OUT/settings-search.xml" text "Search & home"
 wait_for_ui_text "Privacy &amp; security" "settings-privacy-root"
 dump_ui "/data/local/tmp/mila-settings-privacy-root.xml" "$OUT/settings-privacy-root.xml"
 tap_node "$OUT/settings-privacy-root.xml" text "Privacy & security"
@@ -2900,7 +2983,7 @@ wait_for_ui_text "Safe Browsing" "settings-privacy"
 dump_ui "/data/local/tmp/mila-settings-privacy.xml" "$OUT/settings-privacy.xml"
 grep -Fq "Safe Browsing" "$OUT/settings-privacy.xml"
 grep -Fq "Third-party cookies" "$OUT/settings-privacy.xml"
-assert_screen_header_help "$OUT/settings-privacy.xml" "settings-privacy-guide" "Privacy & security" "Autofill/passkey provider"
+grep -Fq 'content-desc="Collapse Privacy & security"' "$OUT/settings-privacy.xml"
 tap_node "$OUT/settings-privacy.xml" text "Clear browsing data"
 wait_for_ui_text "Downloaded files" "settings-clear-data"
 dump_ui "/data/local/tmp/mila-settings-clear-data.xml" "$OUT/settings-clear-data.xml"
@@ -2913,24 +2996,26 @@ done
 tap_node "$OUT/settings-clear-data.xml" text "Cancel"
 wait_for_ui_text "Safe Browsing" "settings-privacy-after-clear-dismiss"
 dump_ui "/data/local/tmp/mila-settings-privacy-after-clear.xml" "$OUT/settings-privacy-after-clear.xml"
-tap_node "$OUT/settings-privacy-after-clear.xml" desc "Back"
+tap_node "$OUT/settings-privacy-after-clear.xml" text "Privacy & security"
 wait_for_ui_text "Website behavior" "settings-website-root"
 dump_ui "/data/local/tmp/mila-settings-website-root.xml" "$OUT/settings-website-root.xml"
 tap_node "$OUT/settings-website-root.xml" text "Website behavior"
 wait_for_ui_text "Pop-up windows" "settings-website"
 dump_ui "/data/local/tmp/mila-settings-website.xml" "$OUT/settings-website.xml"
+capture_gallery "19-settings-website-behavior"
 for setting in "JavaScript" "Pop-up windows" "Load images"; do
   grep -Fq "$setting" "$OUT/settings-website.xml" || {
     echo "Website behavior settings page is missing $setting."
     exit 1
   }
 done
-tap_node "$OUT/settings-website.xml" desc "Back"
-wait_for_ui_text "Search &amp; home" "settings-after-website-root"
+tap_node "$OUT/settings-website.xml" text "Website behavior"
+wait_for_ui_text "Performance" "settings-after-website-root"
 dump_ui "/data/local/tmp/mila-settings-after-website.xml" "$OUT/settings-after-website.xml"
 tap_node "$OUT/settings-after-website.xml" text "Performance"
 wait_for_ui_text "Block known trackers" "settings-performance"
 dump_ui "/data/local/tmp/mila-settings-performance.xml" "$OUT/settings-performance.xml"
+capture_gallery "20-settings-performance"
 # Performance exposes only working controls; platform limitations live behind one guide.
 for setting in "Data Saver" "Page cache" "Block known trackers"; do
   grep -Fq "$setting" "$OUT/settings-performance.xml" || {
@@ -2938,7 +3023,8 @@ for setting in "Data Saver" "Page cache" "Block known trackers"; do
     exit 1
   }
 done
-assert_screen_header_help "$OUT/settings-performance.xml" "settings-performance-guide" "Performance" "Data Saver skips automatic network image requests"
+grep -Fq 'text="Settings"' "$OUT/settings-performance.xml"
+grep -Fq 'content-desc="Collapse Performance"' "$OUT/settings-performance.xml"
 tap_node "$OUT/settings-performance.xml" text "Data Saver"
 sleep 0.35
 data_saver_on_prefs="$(read_browser_prefs)"
@@ -2968,8 +3054,8 @@ grep -Fq 'App animations' "$OUT/appearance-motion.xml" || {
   echo "App animations was not verified under Settings -> Appearance -> Motion & surfaces."
   exit 1
 }
-tap_node "$OUT/settings-performance.xml" desc "Back"
-wait_for_ui_text "Search &amp; home" "settings-after-performance-root"
+tap_node "$OUT/settings-performance.xml" text "Performance"
+wait_for_ui_text "About" "settings-after-performance-root"
 dump_ui "/data/local/tmp/mila-settings-after-performance.xml" "$OUT/settings-after-performance-root.xml"
 tap_node "$OUT/settings-after-performance-root.xml" text "About"
 wait_for_ui_text "Version 0.52.0" "settings-about-version"
@@ -2978,7 +3064,8 @@ grep -Fq 'Version 0.52.0' "$OUT/settings-about.xml" || {
   echo "About does not display the actual app version in its action subtitle."
   exit 1
 }
-tap_node "$OUT/settings-about.xml" desc "Back"
+grep -Fq 'content-desc="Collapse About"' "$OUT/settings-about.xml"
+tap_node "$OUT/settings-about.xml" text "About"
 wait_for_ui_text "Search &amp; home" "settings-after-about-root"
 press_system_back
 sleep 1
