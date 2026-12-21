@@ -5,6 +5,13 @@ import org.junit.Test
 
 class ProfileDownloadEngineTest {
     @Test
+    fun parallelDownloadSizingKeepsTheExpectedPartSizeAndCeiling() {
+        assertEquals(64L * 1024L, MILA_DOWNLOAD_TARGET_PART_BYTES)
+        assertEquals(16, MILA_DOWNLOAD_MAX_PARALLEL_PARTS)
+        assertEquals(5, ProfileDownloadEngine.DEFAULT_DOWNLOAD_CONCURRENCY)
+    }
+
+    @Test
     fun emptyAndNegativeLengthsUseOnePart() {
         assertEquals(1, milaDownloadParallelPartCount(0L))
         assertEquals(1, milaDownloadParallelPartCount(-1L))
