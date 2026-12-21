@@ -113,6 +113,32 @@ print("Editing omnibox occupies the toolbar without Home/Back/Tabs/More controls
 PY
 }
 
+# Search-provider and native text-selection menus are separate Android
+# accessibility windows. Their hierarchy contains only the popup itself, so
+# assert that the popup does not surface browser actions without requiring the
+# underlying Address bar node to be duplicated into the dialog's tree.
+assert_omnibox_modal_overlay_isolated() {
+  local hierarchy="$1"
+  python3 - "$hierarchy" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+descs = [n.attrib.get("content-desc", "") for n in root.iter("node")]
+forbidden = [
+    d for d in descs
+    if d in (
+        "More tools", "Home", "Back", "Reload", "Current website icon",
+        "Floating browser actions toolbar", "Tab actions"
+    ) or d.startswith("Tabs, ")
+]
+if forbidden:
+    raise SystemExit(
+        "An omnibox popup must not expose browser navigation, tabs or overflow; "
+        f"still visible: {forbidden}"
+    )
+print("Omnibox popup exposes no browser navigation, tabs or overflow controls.")
+PY
+}
+
 dump_ui() {
   local requested_remote="$1" local_file="$2"
   local remote="/data/local/tmp/$(basename "$requested_remote")"
@@ -1281,7 +1307,7 @@ grep -Fq 'content-desc="Google search engine"' "$OUT/address-after-edit-swipe.xm
 tap_clickable_ancestor "$OUT/address-edit-mode.xml" desc "Google search engine"
 wait_for_ui_text "Bing" "address-search-engine-picker"
 dump_ui "/data/local/tmp/mila-address-search-engine-picker.xml" "$OUT/address-search-engine-picker.xml"
-assert_omnibox_edit_mode_isolated "$OUT/address-search-engine-picker.xml"
+assert_omnibox_modal_overlay_isolated "$OUT/address-search-engine-picker.xml"
 for engine in Google Bing DuckDuckGo Brave; do
   grep -Fq "content-desc=\"$engine search engine\"" "$OUT/address-search-engine-picker.xml" || {
     echo "The search-engine picker is missing the $engine provider mark."
@@ -1321,7 +1347,7 @@ read -r copy_x copy_y <<< "$copy_center"
 adb shell input swipe "$copy_x" "$copy_y" "$copy_x" "$copy_y" 1100
 sleep 0.5
 dump_ui "/data/local/tmp/mila-omnibox-copy-menu.xml" "$OUT/omnibox-copy-menu.xml"
-assert_omnibox_edit_mode_isolated "$OUT/omnibox-copy-menu.xml"
+assert_omnibox_modal_overlay_isolated "$OUT/omnibox-copy-menu.xml"
 if ! grep -Eq 'text="Copy"|content-desc="Copy"' "$OUT/omnibox-copy-menu.xml"; then
   echo "Native omnibox long-press did not expose the Copy action."
   exit 1
