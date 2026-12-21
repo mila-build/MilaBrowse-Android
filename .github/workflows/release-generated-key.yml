@@ -155,12 +155,15 @@ jobs:
           - api: 32
             platform_api_level: "32"
             system_image_api_level: "32"
+            emulator_target: "google_apis"
           - api: 36
             platform_api_level: "36"
             system_image_api_level: "36"
+            emulator_target: "google_apis"
           - api: 37
             platform_api_level: "37.1"
-            system_image_api_level: "37"
+            system_image_api_level: "37.1"
+            emulator_target: "google_apis_ps16k"
     steps:
       - name: Check out smoke-test source
         uses: actions/checkout@v7
@@ -200,7 +203,7 @@ jobs:
         with:
           api-level: ${{ matrix.platform_api_level }}
           system-image-api-level: ${{ matrix.system_image_api_level }}
-          target: google_apis
+          target: ${{ matrix.emulator_target }}
           arch: x86_64
           profile: pixel_7_pro
           cores: 4
@@ -225,6 +228,14 @@ jobs:
             if [[ "$runtime_api" != "${{ matrix.api }}" ]]; then
               echo "Expected Android API ${{ matrix.api }}, emulator booted API $runtime_api."
               exit 1
+            fi
+            if [[ "${{ matrix.api }}" == "37" ]]; then
+              page_size="$(adb shell getconf PAGE_SIZE | tr -d '\r')"
+              if [[ "$page_size" != "16384" ]]; then
+                echo "Android API 37.1 must boot with 16 KB pages; device reported $page_size."
+                exit 1
+              fi
+              echo "Android API 37.1 16 KB page-size runtime verified."
             fi
             echo "Android runtime API $runtime_api is ready; launching the complete Mila Browse in-app suite."
             bash tools/rebuild-v1-smoke-test.sh "$GITHUB_WORKSPACE/emulator-input/app/build/outputs/apk/debug/app-debug.apk"
