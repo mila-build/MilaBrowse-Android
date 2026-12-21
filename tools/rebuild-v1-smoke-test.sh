@@ -2841,9 +2841,8 @@ assert_download_scope_help "$OUT/downloads-personal.xml" "downloads-personal" "T
 tap_node "$OUT/downloads-personal.xml" desc "Back"
 sleep 1
 dump_ui /sdcard/mila-browser-after-download.xml "$OUT/browser-after-download.xml"
-# The current toolbar calls this destination "Tabs" (the old "Profiles" label
-# belonged to a previous UI). Verify that Back returned to the active browser
-# page with its address and tab controls still visible.
+# The browser's Tabs counter remains separate from the restored
+# Profiles manager. Verify Back returned to the active browser page.
 grep -Fq 'content-desc="Address bar"' "$OUT/browser-after-download.xml" || {
   echo "Back from Downloads did not return to the browser address toolbar."
   exit 1
