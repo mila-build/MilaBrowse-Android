@@ -174,7 +174,7 @@ internal fun tabPreviewBitmapDimensions(
  * Larger thumbnail-first slots make real page previews legible in the two-column grid.
  * The footer remains fixed so title and tab actions never resize the thumbnail area.
  */
-private const val TAB_GRID_FOOTER_HEIGHT_DP = 44
+private const val TAB_GRID_FOOTER_HEIGHT_DP = 52
 
 internal fun tabGridCardHeightDp(previewSize: String): Int = when (previewSize) {
     "Spacious" -> 240
