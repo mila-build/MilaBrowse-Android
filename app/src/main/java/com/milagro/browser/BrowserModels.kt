@@ -14,6 +14,10 @@ internal fun shouldShowAddressToolbarNavigationActions(
     editingAddress: Boolean
 ): Boolean = showNavigationActions && !editingAddress
 
+/** Toggle one expanded Settings section; selecting it twice collapses the section. */
+internal fun toggleSettingsCategory(current: String?, selected: String): String? =
+    if (current == selected) null else selected
+
 data class BrowserProfile(
     val id: String,
     val name: String,
