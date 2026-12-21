@@ -345,8 +345,13 @@ PY
 }
 
 assert_toolbar_visible() {
-  local image="$1"
-  python3 - "$image" <<'PY'
+  local image="$1" density
+  density="$(adb shell wm density | awk -F': ' '/Physical density/ {print $2; exit}' | tr -d '\r')"
+  if [[ ! "$density" =~ ^[0-9]+$ ]]; then
+    density="$(adb shell wm density | awk -F': ' '/Override density/ {print $2; exit}' | tr -d '\r')"
+  fi
+  [[ "$density" =~ ^[0-9]+$ ]] || density=420
+  python3 - "$image" "$density" <<'PY'
 import struct, sys, zlib
 path=sys.argv[1]
 data=open(path,"rb").read()
@@ -392,7 +397,13 @@ for y in range(height):
             row[i]=(row[i]+predictor)&255
         elif filt!=0:
             raise SystemExit(f"Invalid PNG filter {filt}")
-    if 63 <= y < 216:
+    # Derive the address-bar crop from the Android display density instead
+    # of assuming the old Pixel 2's fixed physical-pixel coordinates. The crop
+    # covers the toolbar below the status bar across phone-sized Pixel profiles.
+    density = int(sys.argv[2])
+    toolbar_top = round(24 * density / 160)
+    toolbar_bottom = round(82 * density / 160)
+    if toolbar_top <= y < toolbar_bottom:
         for x in range(width):
             i=x*bpp
             pixel=(row[i],row[i+1],row[i+2])
