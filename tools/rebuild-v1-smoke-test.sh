@@ -1234,6 +1234,10 @@ adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
 capture_gallery "01-home"
 assert_not_black_screen "$OUT/home.png" "New Tab"
+if grep -Fq 'Search with Mila Browse' "$OUT/home.xml"; then
+  echo "New Tab is showing the duplicate Search with Mila Browse prompt."
+  exit 1
+fi
 python3 - "$OUT/home.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
@@ -1321,6 +1325,10 @@ tap_node "$OUT/address-search-engine-picker.xml" text "Bing"
 wait_for_ui_text "Clear address" "address-after-search-engine-selection"
 dump_ui "/data/local/tmp/mila-address-after-search-engine-selection.xml" "$OUT/address-after-search-engine-selection.xml"
 assert_omnibox_edit_mode_isolated "$OUT/address-after-search-engine-selection.xml"
+if grep -Fq 'text="Search with Bing"' "$OUT/address-after-search-engine-selection.xml"; then
+  echo "The duplicate Search with Bing action must not appear beside the editable field."
+  exit 1
+fi
 grep -Fq 'content-desc="Bing search engine"' "$OUT/address-after-search-engine-selection.xml" || {
   echo "Selecting Bing closed address editing or failed to update the selected engine mark."
   exit 1
