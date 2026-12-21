@@ -28,10 +28,6 @@ permissions:
   contents: write
   actions: write
 
-concurrency:
-  group: mila-browse-generated-release
-  cancel-in-progress: false
-
 jobs:
   cleanup-obsolete-signing-artifacts:
     if: github.event_name == 'push'
