@@ -1463,13 +1463,17 @@ fi
 # This is This Profile -> More Tools, not the browser-wide overflow.
 # It must contain exactly the five profile-scoped pills and one shared guide button.
 for profile_pill in "Sites" "Scripts" "Privacy" "Saved" "Activity"; do
-  # Icon-only mode deliberately hides visible chip text. Verify the stable
-  # accessible expand/collapse action instead of forcing labels onto the UI.
   grep -Fq "content-desc=\"Expand $profile_pill\"" "$OUT/browser-tools-actions.xml" || {
-    echo "Profile More Tools is missing the accessible $profile_pill category pill."
+    echo "Profile More Tools is missing the accessible $profile_pill category tile."
+    exit 1
+  }
+  grep -Fq "text=\"$profile_pill\"" "$OUT/browser-tools-actions.xml" || {
+    echo "Profile More Tools is missing the visible $profile_pill label."
     exit 1
   }
 done
+adb shell screencap -p /sdcard/mila-profile-tools-categories.png
+adb pull /sdcard/mila-profile-tools-categories.png "$OUT/profile-tools-categories.png" >/dev/null
 guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/browser-tools-actions.xml" | wc -l | tr -d ' ')"
 [[ "$guide_count" == "1" ]] || {
   echo "Profile More Tools should expose exactly one contextual guide button; found $guide_count."
@@ -1577,10 +1581,12 @@ for category in Privacy Saved Activity; do
     fi
   done
   if [[ "$category_expanded" != true ]]; then
-    echo "$category pill did not expand inline with its upward chevron and category guide."
+    echo "$category pill did not expand inline with its selected state and category guide."
     cat "$category_xml"
     exit 1
   fi
+  adb shell screencap -p "/sdcard/mila-profile-tools-$category_slug.png"
+  adb pull "/sdcard/mila-profile-tools-$category_slug.png" "$OUT/profile-tools-$category_slug.png" >/dev/null
   for action in "${expected_actions[@]}"; do
     grep -Fq "content-desc=\"$action\"" "$category_xml" || {
       echo "$category did not expose its inline $action action."
@@ -1637,6 +1643,8 @@ fi
 tap_node "$settings_menu_xml" desc "Settings"
 wait_for_ui_text "Search &amp; home" "settings-screen"
 dump_ui "/data/local/tmp/mila-settings-screen.xml" "$OUT/settings-screen.xml"
+adb shell screencap -p /sdcard/mila-settings-screen.png
+adb pull /sdcard/mila-settings-screen.png "$OUT/settings-screen.png" >/dev/null
 grep -Fq 'text="Settings"' "$OUT/settings-screen.xml"
 for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
   grep -Fq "$category" "$OUT/settings-screen.xml" || {
@@ -1651,6 +1659,8 @@ fi
 tap_node "$OUT/settings-screen.xml" text "Search & home"
 wait_for_ui_text "Search engine" "settings-search-subpage"
 dump_ui "/data/local/tmp/mila-settings-search.xml" "$OUT/settings-search.xml"
+adb shell screencap -p /sdcard/mila-settings-search.png
+adb pull /sdcard/mila-settings-search.png "$OUT/settings-search.png" >/dev/null
 grep -Fq 'Search engine' "$OUT/settings-search.xml"
 tap_node "$OUT/settings-search.xml" desc "Back"
 wait_for_ui_text "Privacy &amp; security" "settings-privacy-root"
@@ -1658,6 +1668,8 @@ dump_ui "/data/local/tmp/mila-settings-privacy-root.xml" "$OUT/settings-privacy-
 tap_node "$OUT/settings-privacy-root.xml" text "Privacy & security"
 wait_for_ui_text "Safe Browsing" "settings-privacy-subpage"
 dump_ui "/data/local/tmp/mila-settings-privacy.xml" "$OUT/settings-privacy.xml"
+adb shell screencap -p /sdcard/mila-settings-privacy.png
+adb pull /sdcard/mila-settings-privacy.png "$OUT/settings-privacy.png" >/dev/null
 grep -Fq 'Safe Browsing' "$OUT/settings-privacy.xml"
 grep -Fq 'Third-party cookies' "$OUT/settings-privacy.xml"
 grep -Fq 'Site permissions' "$OUT/settings-privacy.xml"

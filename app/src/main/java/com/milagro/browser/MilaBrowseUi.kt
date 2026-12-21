@@ -1249,22 +1249,6 @@ private fun AddressToolbar(
                             )
 
                             if (editingAddress) {
-                                IconButton(
-                                    onClick = {
-                                        val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a search or web address")
-                                        }
-                                        runCatching { voiceLauncher.launch(speechIntent) }
-                                            .onFailure {
-                                                Toast.makeText(context, "Voice input isn't available on this device", Toast.LENGTH_SHORT).show()
-                                            }
-                                    },
-                                    modifier = Modifier.size(30.dp)
-                                ) {
-                                    Icon(Icons.Default.Mic, contentDescription = "Voice input", modifier = Modifier.size(milaIconSize(17.dp)))
-                                }
                                 if (addressQuery.isBlank()) {
                                     IconButton(
                                         onClick = {
