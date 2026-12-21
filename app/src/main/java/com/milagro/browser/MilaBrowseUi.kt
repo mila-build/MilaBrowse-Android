@@ -963,7 +963,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
         SearchField(
             resetKey = controller.activeTabId,
             onSubmit = { controller.navigate(it) },
-            placeholder = "",
+            placeholder = "Search with Mila Browse",
             searchEngine = controller.searchEngine,
             modifier = Modifier.fillMaxWidth()
         )
@@ -1406,13 +1406,7 @@ private fun AddressToolbar(
                                     )
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    // Keep the search action and its click target, but hide
-                                    // its redundant "Search with <provider>" link label.
-                                    if (suggestion.source != "Search") {
-                                        Text(suggestion.title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    Text(suggestion.url, fontSize = 10.sp, color = MilaMuted,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(suggestion.title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
