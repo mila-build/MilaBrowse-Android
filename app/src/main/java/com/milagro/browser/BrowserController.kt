@@ -193,8 +193,10 @@ class BrowserController(
     var pageCacheEnabled by mutableStateOf(true)
     var dataSaverEnabled by mutableStateOf(false)
     var swipeToRefreshEnabled by mutableStateOf(true)
-    var downloadConcurrency by mutableIntStateOf(5)\n        internal set
-    var wifiOnlyDownloads by mutableStateOf(false)\n        internal set
+    var downloadConcurrency by mutableIntStateOf(5)
+        internal set
+    var wifiOnlyDownloads by mutableStateOf(false)
+        internal set
     var pullToRefreshProgress by mutableFloatStateOf(0f)
         private set
     var pullToRefreshReady by mutableStateOf(false)
@@ -223,7 +225,8 @@ class BrowserController(
     var readerLineSpacing by mutableIntStateOf(150)
     var readerTheme by mutableStateOf("Light")
     var pageTextSize by mutableStateOf(100)
-    var toastText by mutableStateOf("")\n        internal set
+    var toastText by mutableStateOf("")
+        internal set
     private val pendingUndoActions = mutableListOf<PendingBrowserUndo>()
     var undoMessage by mutableStateOf("")
         private set
