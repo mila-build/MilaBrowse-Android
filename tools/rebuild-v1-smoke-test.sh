@@ -345,7 +345,14 @@ focused = [
     if node.attrib.get("class") == "android.widget.EditText"
     and node.attrib.get("focused") == "true"
 ]
-raise SystemExit(0 if len(focused) == 1 and focused[0] == expected else 1)
+# UiAutomation exposes the focused empty omnibox's Android hint as its text.
+# Accept that one explicit placeholder only when the expected editor value is
+# empty; all non-empty values (especially pasted URLs) remain exact matches.
+matches = len(focused) == 1 and (
+    focused[0] == expected
+    or (expected == "" and focused[0] == "Search or enter address")
+)
+raise SystemExit(0 if matches else 1)
 PY
     then
       echo "$label editor contains the exact expected value."
@@ -364,6 +371,8 @@ focused = [
     and node.attrib.get("focused") == "true"
 ]
 print("Expected:", repr(sys.argv[2]))
+if sys.argv[2] == "":
+    print("Accepted empty-field accessibility hint: 'Search or enter address'")
 print("Focused editor values:", [repr(value) for value in focused])
 raise SystemExit(1)
 PY
