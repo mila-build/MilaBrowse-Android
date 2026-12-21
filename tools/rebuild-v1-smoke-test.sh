@@ -889,7 +889,7 @@ open_private_mode_from_personal() {
 open_private_new_tab_url() {
   local url="$1" label="$2" marker="$3" center x y
   dump_ui "/data/local/tmp/mila-$label-current.xml" "$OUT/$label-current.xml"
-  if grep -Fq 'text="Search or type URL"' "$OUT/$label-current.xml"; then
+  if grep -Fq 'content-desc="Profiles"' "$OUT/$label-current.xml"; then
     cp "$OUT/$label-current.xml" "$OUT/$label-home.xml"
   else
     open_tabs_from_toolbar "$label"
@@ -898,7 +898,7 @@ open_private_new_tab_url() {
     sleep 2
     dump_ui "/data/local/tmp/mila-$label-home.xml" "$OUT/$label-home.xml"
   fi
-  center="$(find_center "$OUT/$label-home.xml" text "Search or type URL")"
+  center="$(find_center "$OUT/$label-home.xml" class "android.widget.EditText")"
   read -r x y <<< "$center"
   adb shell input tap "$x" "$y"
   echo "$label: entering exact address; hyphens use Android KEYCODE_MINUS."
@@ -1150,13 +1150,13 @@ clear_out="$(adb shell pm clear com.milagro.browser 2>&1)"
 printf '%s\n' "$clear_out"
 grep -q '^Success' <<< "$clear_out"
 
-echo "[2/10] Verify compact New Tab and single toolbar address field"
+echo "[2/10] Verify the branded New Tab search field and browser omnibox"
 adb shell am force-stop com.milagro.browser
 start_out="$(start_activity com.milagro.browser/.browser.BrowserActivity 2>&1)"
-printf '%s\n' "$start_out"
+printf '%s\\n' "$start_out"
 grep -q 'Starting: Intent' <<< "$start_out"
 assert_browser_activity "Initial cold launch"
-wait_for_ui_text "Search or type URL" "initial-home"
+wait_for_ui_text "Mila Browse" "initial-home"
 home_layout_ready=false
 for attempt in $(seq 1 12); do
   dump_ui /sdcard/mila-home.xml "$OUT/home.xml"
@@ -1171,16 +1171,23 @@ import sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
 labels=[node.attrib.get("text","") for node in root.iter("node")]
 descriptions=[node.attrib.get("content-desc","") for node in root.iter("node")]
-if "Search or type URL" not in labels:
-    raise SystemExit("The browser toolbar address field is missing.")
-if "Search or enter address" not in labels:
-    raise SystemExit("The v0.51 New Tab search field is missing.")
+classes=[node.attrib.get("class","") for node in root.iter("node")]
 if "Mila Browse" not in labels:
-    raise SystemExit("The branded Mila Browse home title is missing.")
-if "Home" not in descriptions:
-    raise SystemExit("The browser toolbar Home action is missing.")
+    raise SystemExit("The branded Mila Browse New Tab title is missing.")
+if "android.widget.EditText" not in classes:
+    raise SystemExit("The New Tab search field is missing.")
 if "Profiles" not in descriptions:
     raise SystemExit("The profile shortcut is missing from the New Tab page.")
+if not any(value.startswith("Tabs, ") for value in descriptions):
+    raise SystemExit("The New Tab page is missing its tab counter.")
+if "More browser tools" not in descriptions:
+    raise SystemExit("The New Tab page is missing its browser tools menu.")
+if "Search" not in descriptions:
+    raise SystemExit("The New Tab search action is missing.")
+if "Google search engine" not in descriptions:
+    raise SystemExit("The New Tab search field is missing its selected provider mark.")
+if "Address bar" in descriptions or "Search or type URL" in labels:
+    raise SystemExit("A duplicate browser address toolbar is visible on the New Tab page.")
 raise SystemExit(0)
 PY
   then
@@ -1190,56 +1197,42 @@ PY
   sleep 1
 done
 if [[ "$home_layout_ready" != true ]]; then
-  python3 - "$OUT/home.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.parse(sys.argv[1]).getroot()
-labels=[node.attrib.get("text","") for node in root.iter("node")]
-descriptions=[node.attrib.get("content-desc","") for node in root.iter("node")]
-print("Toolbar address field present:", "Search or type URL" in labels)
-print("Home search field present:", "Search or enter address" in labels)
-print("Branded home title present:", "Mila Browse" in labels)
-print("Profile shortcut present:", "Profiles" in descriptions)
-print("Home action present:", "Home" in descriptions)
-raise SystemExit("The restored v0.51 New Tab layout is incomplete.")
-PY
-fi
-assert_toolbar_safe_area "$OUT/home.xml"
-grep -Fq 'content-desc="Home"' "$OUT/home.xml" || {
-  echo "The uploaded omnibox toolbar is missing its leading Home action."
+  cat "$OUT/home.xml"
+  echo "The current branded New Tab layout is incomplete."
   exit 1
-}
-python3 - "$OUT/home.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET, re
-root=ET.parse(sys.argv[1]).getroot()
-nodes=[]
-for node in root.iter("node"):
-    label=node.attrib.get("text","")
-    if label == "Search or type URL":
-        bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
-        if len(bounds)==4:
-            nodes.append((label,(bounds[1]+bounds[3])//2))
-print("Brand/search positions:",nodes)
-PY
+fi
 adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
 capture_gallery "01-home"
 assert_not_black_screen "$OUT/home.png" "New Tab"
-grep -Fq 'content-desc="Google search engine"' "$OUT/home.xml" || {
-  echo "The New Tab home is missing its selected Google search-provider icon."
-  exit 1
-}
 python3 - "$OUT/home.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
 count=sum(1 for node in root.iter("node") if node.attrib.get("content-desc")=="Google search engine")
-if count < 2:
-    raise SystemExit(f"Both the toolbar and home search field must show the selected engine logo; found {count}.")
-print(f"Selected search engine icon is present in both omnibox fields ({count} accessible nodes).")
+if count != 1:
+    raise SystemExit(f"The New Tab search field must show one selected engine mark; found {count}.")
+print("New Tab shows one selected search-provider mark beside its single search field.")
 PY
 
-# A swipe across the collapsed omnibox must not focus the EditText or open the
-# keyboard. Only a completed tap is allowed to alter the toolbar/viewport.
-address_center="$(find_center "$OUT/home.xml" desc "Address bar")"
+# New Tab uses its own single SearchField. Submit a local browser fixture first,
+# then exercise the page omnibox (which is only present once a page is open).
+search_url='http://127.0.0.1:8765/search-target.html'
+home_search_center="$(find_center "$OUT/home.xml" class "android.widget.EditText")"
+read -r home_search_x home_search_y <<< "$home_search_center"
+adb shell input tap "$home_search_x" "$home_search_y"
+wait_for_address_editor_focus "new-tab-search"
+type_text_in_chunks "$search_url"
+wait_for_focused_edit_text_exact "$search_url" "new-tab-search-entered"
+adb shell input keyevent 66
+wait_for_saved_url "search-target.html" "new-tab-search-navigation"
+wait_for_ui_text "WEBSITE_CONTENT_RENDERED" "new-tab-page-rendered"
+wait_for_ui_text "Address bar" "page-toolbar-after-new-tab-search"
+dump_ui "/data/local/tmp/mila-page-toolbar-after-new-tab-search.xml" "$OUT/page-toolbar-after-new-tab-search.xml"
+assert_toolbar_safe_area "$OUT/page-toolbar-after-new-tab-search.xml"
+
+# A swipe across the collapsed page omnibox must not focus the EditText or open
+# the keyboard. A completed tap enters a focused address-edit mode.
+address_center="$(find_center "$OUT/page-toolbar-after-new-tab-search.xml" desc "Address bar")"
 read -r address_x address_y <<< "$address_center"
 adb shell input swipe "$address_x" "$address_y" "$((address_x + 190))" "$address_y" 420
 sleep 0.5
@@ -1258,6 +1251,16 @@ dump_ui "/data/local/tmp/mila-address-edit-mode.xml" "$OUT/address-edit-mode.xml
 adb shell screencap -p /sdcard/mila-omnibox-edit.png
 adb pull /sdcard/mila-omnibox-edit.png "$OUT/omnibox-edit.png" >/dev/null
 capture_gallery "02-omnibox-edit"
+for forbidden in 'content-desc="Home"' 'content-desc="Back"' 'content-desc="Reload"' 'content-desc="More tools"'; do
+  if grep -Fq "$forbidden" "$OUT/address-edit-mode.xml"; then
+    echo "The normal page toolbar must hide navigation actions while editing: $forbidden"
+    exit 1
+  fi
+done
+if grep -Eq 'content-desc="Tabs, [0-9]+ open"' "$OUT/address-edit-mode.xml"; then
+  echo "The Tabs action is still visible while editing the omnibox."
+  exit 1
+fi
 address_edit_center="$(find_center "$OUT/address-edit-mode.xml" desc "Address bar")"
 read -r address_edit_x address_edit_y <<< "$address_edit_center"
 adb shell input swipe "$address_edit_x" "$address_edit_y" "$((address_edit_x + 165))" "$address_edit_y" 360
@@ -1282,6 +1285,7 @@ for engine in Google Bing DuckDuckGo Brave; do
 done
 adb shell screencap -p /sdcard/mila-search-engine-picker.png
 adb pull /sdcard/mila-search-engine-picker.png "$OUT/search-engine-picker.png" >/dev/null
+capture_gallery "03-search-engine-picker"
 tap_node "$OUT/address-search-engine-picker.xml" text "Bing"
 wait_for_ui_text "Voice input" "address-after-search-engine-selection"
 dump_ui "/data/local/tmp/mila-address-after-search-engine-selection.xml" "$OUT/address-after-search-engine-selection.xml"
@@ -1289,22 +1293,25 @@ grep -Fq 'content-desc="Bing search engine"' "$OUT/address-after-search-engine-s
   echo "Selecting Bing closed address editing or failed to update the selected engine mark."
   exit 1
 }
-python3 - "$OUT/address-after-search-engine-selection.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.parse(sys.argv[1]).getroot()
-count=sum(1 for node in root.iter("node") if node.attrib.get("content-desc")=="Bing search engine")
-if count < 2:
-    raise SystemExit(f"Both the toolbar and home search field must switch to Bing; found {count} accessible nodes.")
-print(f"Selected Bing logo is present in both omnibox fields ({count} accessible nodes).")
-PY
-adb shell screencap -p /sdcard/mila-search-engine-bing-selected.png
-adb pull /sdcard/mila-search-engine-bing-selected.png "$OUT/search-engine-bing-selected.png" >/dev/null
 grep -Fq 'content-desc="Voice input"' "$OUT/address-after-search-engine-selection.xml" || {
   echo "Selecting a search engine unexpectedly exited address-edit mode."
   exit 1
 }
-tap_node "$OUT/address-after-search-engine-selection.xml" text "Mila Browse"
-wait_for_ui_text "Search or type URL" "address-page-tap-collapse"
+python3 - "$OUT/address-after-search-engine-selection.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+count=sum(1 for node in root.iter("node") if node.attrib.get("content-desc")=="Bing search engine")
+if count != 1:
+    raise SystemExit(f"The page omnibox must show one selected Bing provider mark; found {count}.")
+PY
+adb shell screencap -p /sdcard/mila-search-engine-bing-selected.png
+adb pull /sdcard/mila-search-engine-bing-selected.png "$OUT/search-engine-bing-selected.png" >/dev/null
+capture_gallery "04-search-engine-bing"
+
+# Tapping visible page content collapses editing. Restore the default provider
+# from the collapsed omnibox after the keyboard has closed.
+tap_node "$OUT/address-after-search-engine-selection.xml" text "WEBSITE_CONTENT_RENDERED"
+wait_for_ui_text "Address bar" "address-page-tap-collapse"
 dump_ui "/data/local/tmp/mila-address-page-tap-collapse.xml" "$OUT/address-page-tap-collapse.xml"
 if grep -Fq 'content-desc="Voice input"' "$OUT/address-page-tap-collapse.xml"; then
   echo "A page tap did not collapse address editing back to the normal toolbar."
@@ -1314,26 +1321,16 @@ tap_clickable_ancestor "$OUT/address-page-tap-collapse.xml" desc "Bing search en
 wait_for_ui_text "Google" "address-restore-search-engine"
 dump_ui "/data/local/tmp/mila-address-restore-search-engine.xml" "$OUT/address-restore-search-engine.xml"
 tap_node "$OUT/address-restore-search-engine.xml" text "Google"
-wait_for_ui_text "Search or type URL" "address-restored-default-engine"
+wait_for_ui_text "Address bar" "address-restored-default-engine"
 dump_ui "/data/local/tmp/mila-address-restored-default-engine.xml" "$OUT/address-restored-default-engine.xml"
 grep -Fq 'content-desc="Google search engine"' "$OUT/address-restored-default-engine.xml" || {
   echo "The address toolbar could not restore its original default Google search provider."
   exit 1
 }
-
-grep -Fq 'text="Search or type URL"' "$OUT/home.xml" || {
-  echo "New Tab toolbar is missing the Search or type URL placeholder."
-  exit 1
-}
 grep -Fq 'content-desc="Profiles"' "$OUT/home.xml" || {
-  echo "The restored New Tab page is missing its profile shortcut."
+  echo "The New Tab page is missing its profile shortcut."
   exit 1
 }
-grep -Fq 'content-desc="Bookmarks"' "$OUT/home.xml" || {
-  echo "The restored New Tab page is missing its Bookmarks shortcut."
-  exit 1
-}
-
 echo "[3/10] Verify Tabs manager, hidden search, profile selector and 20 glyphs"
 open_profile_menu "browser-tools-sheet"
 grep -Fq 'text="Tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"
@@ -1351,8 +1348,8 @@ grep -Fq 'content-desc="New tab"' "$OUT/browser-tools-sheet-profile-menu.xml" ||
   echo "The Tabs grid is missing its icon-only New tab action."
   exit 1
 }
-if grep -Fq 'Search or type URL' "$OUT/browser-tools-sheet-profile-menu.xml"; then
-  echo "A tab preview is drawing a fake miniature address/search field."
+if grep -Fq 'Search with Mila Browse' "$OUT/browser-tools-sheet-profile-menu.xml"; then
+  echo "A tab preview is drawing a fake miniature New Tab search field."
   exit 1
 fi
 tap_node "$OUT/browser-tools-sheet-profile-menu.xml" desc "Search tabs"
@@ -1770,7 +1767,7 @@ dump_ui "/data/local/tmp/mila-settings-root-after-privacy.xml" "$OUT/settings-sc
 grep -Fq 'text="Search &amp; home"' "$OUT/settings-screen.xml"
 grep -Fq 'text="Website behavior"' "$OUT/settings-screen.xml"
 press_system_back
-wait_for_ui_text "Search or type URL" "home-after-settings"
+wait_for_ui_text "Mila Browse" "home-after-settings"
 
 # The three-dot menu is independent: system Back and its close button both
 # return directly to the browser, never through the Profiles sheet.
@@ -1781,7 +1778,7 @@ if grep -Fq 'content-desc="Back to tabs"' "$OUT/toolbar-overflow-back-navigation
   exit 1
 fi
 press_system_back
-wait_for_ui_text "Search or type URL" "home-after-browser-tools-back"
+wait_for_ui_text "Mila Browse" "home-after-browser-tools-back"
 dump_ui "/data/local/tmp/mila-toolbar-overflow-back-return.xml" "$OUT/toolbar-overflow-back-return.xml"
 if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/toolbar-overflow-back-return.xml"; then
   echo "System Back from the toolbar overflow incorrectly opened Profiles."
@@ -1789,7 +1786,7 @@ if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/toolbar-overflow
 fi
 open_more_menu "toolbar-overflow-close-button"
 tap_node "$OUT/toolbar-overflow-close-button-more.xml" desc "Close more tools"
-wait_for_ui_text "Search or type URL" "home-after-browser-tools-close"
+wait_for_ui_text "Mila Browse" "home-after-browser-tools-close"
 dump_ui "/data/local/tmp/mila-toolbar-overflow-close-return.xml" "$OUT/toolbar-overflow-close-return.xml"
 if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/toolbar-overflow-close-return.xml"; then
   echo "Close more tools returned to Profiles instead of the browser."
@@ -3396,7 +3393,7 @@ open_tabs_from_toolbar "tabs-personal-seed"
 tap_new_tab_from_profile_sheet "$OUT/tabs-personal-seed-tabs.xml" "personal-seed"
 sleep 2
 dump_ui "/data/local/tmp/mila-personal-seed-home.xml" "$OUT/personal-seed-home.xml"
-center="$(find_center "$OUT/personal-seed-home.xml" text "Search or type URL")"
+center="$(find_center "$OUT/personal-seed-home.xml" class "android.widget.EditText")"
 read -r seed_x seed_y <<< "$center"
 adb shell input tap "$seed_x" "$seed_y"
 type_text_in_chunks 'http://127.0.0.1:8765/storage-set.html'
@@ -3410,7 +3407,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   tap_new_tab_from_profile_sheet "$OUT/tabs-qa-profile-tabs.xml" "qa-profile"
   sleep 2
   dump_ui "/data/local/tmp/mila-qa-profile-home.xml" "$OUT/qa-profile-home.xml"
-  center="$(find_center "$OUT/qa-profile-home.xml" text "Search or type URL")"
+  center="$(find_center "$OUT/qa-profile-home.xml" class "android.widget.EditText")"
   read -r qa_x qa_y <<< "$center"
   adb shell input tap "$qa_x" "$qa_y"
   type_text_in_chunks 'http://127.0.0.1:8765/storage-check.html'
@@ -3422,7 +3419,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   tap_new_tab_from_profile_sheet "$OUT/tabs-personal-check-tabs.xml" "personal-check"
   sleep 2
   dump_ui "/data/local/tmp/mila-personal-check-home.xml" "$OUT/personal-check-home.xml"
-  center="$(find_center "$OUT/personal-check-home.xml" text "Search or type URL")"
+  center="$(find_center "$OUT/personal-check-home.xml" class "android.widget.EditText")"
   read -r owner_x owner_y <<< "$center"
   adb shell input tap "$owner_x" "$owner_y"
   type_text_in_chunks 'http://127.0.0.1:8765/storage-check.html'
@@ -3756,7 +3753,7 @@ if grep -Fq 'complete website-data clearing support' "$OUT/private-home.xml"; th
   PRIVATE_MODE_SUPPORTED=false
 fi
 if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
-center="$(find_center "$OUT/private-home.xml" text "Search or type URL")"
+center="$(find_center "$OUT/private-home.xml" class "android.widget.EditText")"
 read -r private_sx private_sy <<< "$center"
 adb shell input tap "$private_sx" "$private_sy"
 sleep 1
