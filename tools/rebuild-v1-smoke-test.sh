@@ -1363,7 +1363,7 @@ sleep 1
 adb shell input tap "$copy_x" "$copy_y"
 sleep 0.25
 adb shell input swipe "$copy_x" "$copy_y" "$copy_x" "$copy_y" 1500
-sleep 0.8
+wait_for_ui_text "Copy" "omnibox-copy-menu" 4
 dump_ui "/data/local/tmp/mila-omnibox-copy-menu.xml" "$OUT/omnibox-copy-menu.xml"
 # Keep a screenshot even when the native Copy assertion fails, so the action
 # mode can be inspected rather than guessing from accessibility output alone.
