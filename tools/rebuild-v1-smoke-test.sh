@@ -1332,14 +1332,20 @@ grep -Fq 'content-desc="Clear address"' "$OUT/address-after-search-engine-select
 python3 - "$OUT/address-after-search-engine-selection.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
-toolbar=next((node for node in root.iter("node")
-              if node.attrib.get("content-desc")=="Browser toolbar"),None)
-if toolbar is None:
-    raise SystemExit("The browser toolbar is missing after selecting Bing.")
-count=sum(1 for node in toolbar.iter("node")
+parents={child: parent for parent in root.iter("node") for child in parent}
+editor=next((node for node in root.iter("node")
+             if node.attrib.get("class")=="android.widget.EditText"
+             and node.attrib.get("focused")=="true"),None)
+if editor is None:
+    raise SystemExit("The address editor is not focused after selecting Bing.")
+holder=parents.get(editor)
+address_row=parents.get(holder) if holder is not None else None
+if address_row is None:
+    raise SystemExit("The focused address editor has no address-row container.")
+count=sum(1 for node in address_row.iter("node")
           if node.attrib.get("content-desc")=="Bing search engine")
 if count != 1:
-    raise SystemExit(f"The page omnibox must show one selected Bing provider mark; found {count}.")
+    raise SystemExit(f"The address row must show one selected Bing provider mark; found {count}.")
 PY
 adb shell screencap -p /sdcard/mila-search-engine-bing-selected.png
 adb pull /sdcard/mila-search-engine-bing-selected.png "$OUT/search-engine-bing-selected.png" >/dev/null
