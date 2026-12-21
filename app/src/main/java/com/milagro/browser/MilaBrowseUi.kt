@@ -1027,10 +1027,6 @@ private fun AddressToolbar(
     val context = LocalContext.current
     val addressTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val addressHintColor = MilaMuted.toArgb()
-    val addressTouchStart = remember(tab.id) { FloatArray(2) }
-    val addressTouchSlop = remember(context) {
-        android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    }
     val addressInput = remember(tab.id) {
         EditText(context).apply {
             setSingleLine(true)
@@ -1042,8 +1038,8 @@ private fun AddressToolbar(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, 0)
             background = null
-            isFocusable = true
-            isFocusableInTouchMode = true
+            isFocusable = false
+            isFocusableInTouchMode = false
             isCursorVisible = false
             isLongClickable = false
             setText(addressDisplayText)
@@ -1225,43 +1221,22 @@ private fun AddressToolbar(
                                     } else {
                                         "Search or enter address"
                                     }
+                                    view.isFocusable = editingAddress
+                                    view.isFocusableInTouchMode = editingAddress
                                     view.isCursorVisible = editingAddress
                                     view.isLongClickable = editingAddress
-                                    // In the collapsed toolbar, distinguish a genuine tap from a
-                                    // drag before focusing the EditText. Focusing on ACTION_DOWN
-                                    // previously opened the keyboard during an ordinary swipe and
-                                    // briefly resized the WebView viewport. While editing, keep
-                                    // Android's native cursor and text-selection gestures unchanged.
-                                    view.setOnTouchListener { target, event ->
-                                        if (editingAddress) {
-                                            false
-                                        } else {
-                                            when (event.actionMasked) {
-                                                android.view.MotionEvent.ACTION_DOWN -> {
-                                                    addressTouchStart[0] = event.x
-                                                    addressTouchStart[1] = event.y
-                                                    true
-                                                }
-                                                android.view.MotionEvent.ACTION_MOVE -> true
-                                                android.view.MotionEvent.ACTION_UP -> {
-                                                    val dx = event.x - addressTouchStart[0]
-                                                    val dy = event.y - addressTouchStart[1]
-                                                    if (dx * dx + dy * dy <= addressTouchSlop * addressTouchSlop) {
-                                                        target.performClick()
-                                                    }
-                                                    true
-                                                }
-                                                android.view.MotionEvent.ACTION_CANCEL -> true
-                                                else -> true
-                                            }
-                                        }
-                                    }
-                                    // performClick fires only after touch-slop confirms a tap,
-                                    // preserving accessibility semantics without swipe-to-focus.
+                                    // Keep native EditText gesture dispatch. In the collapsed
+                                    // state it is not focusable, so a swipe cannot summon the IME
+                                    // or resize the WebView viewport. Android's own touch-slop
+                                    // recognizer cancels clicks on drags. Once editing begins,
+                                    // native long-press selection and Copy remain available.
+                                    view.setOnTouchListener(null)
                                     view.setOnClickListener {
                                         if (!editingAddress) beginAddressEditing()
-                                        view.requestFocus()
-                                        view.setSelection(view.text.length)
+                                        if (editingAddress) {
+                                            view.requestFocus()
+                                            view.setSelection(view.text.length)
+                                        }
                                     }
                                     view.setOnEditorActionListener { _, _, _ -> submitAddress(); true }
                                     if (!editingAddress && !view.hasFocus() &&
@@ -1307,8 +1282,8 @@ private fun AddressToolbar(
                         }
                     }
 
-                    if (showNavigationActions && controller.activeToolbarShowPageIcon &&
-                        tab.url != "about:blank" && !editingAddress
+                    if (!editingAddress && showNavigationActions && controller.activeToolbarShowPageIcon &&
+                        tab.url != "about:blank"
                     ) {
                         val currentFavicon = remember(tab.id, controller.pageFaviconRevision) {
                             controller.pageFaviconForTab(tab.id)
@@ -1322,8 +1297,8 @@ private fun AddressToolbar(
                         }
                     }
 
-                    if (showNavigationActions && controller.activeToolbarShowReload &&
-                        tab.url != "about:blank" && !editingAddress
+                    if (!editingAddress && showNavigationActions && controller.activeToolbarShowReload &&
+                        tab.url != "about:blank"
                     ) {
                         IconButton(
                             onClick = { exitAddressEditing(); controller.reload() },

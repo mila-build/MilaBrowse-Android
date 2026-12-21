@@ -96,7 +96,10 @@ root = ET.parse(sys.argv[1]).getroot()
 descs = [n.attrib.get("content-desc", "") for n in root.iter("node")]
 forbidden = [
     d for d in descs
-    if d == "More tools" or d in ("Home", "Back", "Reload") or d.startswith("Tabs, ")
+    if d in (
+        "More tools", "Home", "Back", "Reload", "Current website icon",
+        "Floating browser actions toolbar", "Tab actions"
+    ) or d.startswith("Tabs, ")
 ]
 if forbidden:
     raise SystemExit(
@@ -1248,6 +1251,7 @@ fi
 tap_clickable_ancestor "$OUT/address-after-collapsed-swipe.xml" desc "Address bar"
 wait_for_ui_text "Voice input" "address-edit-mode"
 dump_ui "/data/local/tmp/mila-address-edit-mode.xml" "$OUT/address-edit-mode.xml"
+assert_omnibox_edit_mode_isolated "$OUT/address-edit-mode.xml"
 adb shell screencap -p /sdcard/mila-omnibox-edit.png
 adb pull /sdcard/mila-omnibox-edit.png "$OUT/omnibox-edit.png" >/dev/null
 capture_gallery "02-omnibox-edit"
@@ -1277,6 +1281,7 @@ grep -Fq 'content-desc="Google search engine"' "$OUT/address-after-edit-swipe.xm
 tap_clickable_ancestor "$OUT/address-edit-mode.xml" desc "Google search engine"
 wait_for_ui_text "Bing" "address-search-engine-picker"
 dump_ui "/data/local/tmp/mila-address-search-engine-picker.xml" "$OUT/address-search-engine-picker.xml"
+assert_omnibox_edit_mode_isolated "$OUT/address-search-engine-picker.xml"
 for engine in Google Bing DuckDuckGo Brave; do
   grep -Fq "content-desc=\"$engine search engine\"" "$OUT/address-search-engine-picker.xml" || {
     echo "The search-engine picker is missing the $engine provider mark."
@@ -1289,6 +1294,7 @@ capture_gallery "03-search-engine-picker"
 tap_node "$OUT/address-search-engine-picker.xml" text "Bing"
 wait_for_ui_text "Voice input" "address-after-search-engine-selection"
 dump_ui "/data/local/tmp/mila-address-after-search-engine-selection.xml" "$OUT/address-after-search-engine-selection.xml"
+assert_omnibox_edit_mode_isolated "$OUT/address-after-search-engine-selection.xml"
 grep -Fq 'content-desc="Bing search engine"' "$OUT/address-after-search-engine-selection.xml" || {
   echo "Selecting Bing closed address editing or failed to update the selected engine mark."
   exit 1
@@ -1307,6 +1313,29 @@ PY
 adb shell screencap -p /sdcard/mila-search-engine-bing-selected.png
 adb pull /sdcard/mila-search-engine-bing-selected.png "$OUT/search-engine-bing-selected.png" >/dev/null
 capture_gallery "04-search-engine-bing"
+
+# Copy is a native long-press EditText action. The editor and isolated toolbar
+# must stay in edit mode while text-selection actions are shown and dismissed.
+copy_center="$(find_center "$OUT/address-after-search-engine-selection.xml" class "android.widget.EditText")"
+read -r copy_x copy_y <<< "$copy_center"
+adb shell input swipe "$copy_x" "$copy_y" "$copy_x" "$copy_y" 1100
+sleep 0.5
+dump_ui "/data/local/tmp/mila-omnibox-copy-menu.xml" "$OUT/omnibox-copy-menu.xml"
+assert_omnibox_edit_mode_isolated "$OUT/omnibox-copy-menu.xml"
+if ! grep -Eq 'text="Copy"|content-desc="Copy"' "$OUT/omnibox-copy-menu.xml"; then
+  echo "Native omnibox long-press did not expose the Copy action."
+  exit 1
+fi
+capture_gallery "05-omnibox-copy-menu"
+tap_node "$OUT/omnibox-copy-menu.xml" text "Copy"
+sleep 0.3
+dump_ui "/data/local/tmp/mila-omnibox-after-copy.xml" "$OUT/omnibox-after-copy.xml"
+assert_omnibox_edit_mode_isolated "$OUT/omnibox-after-copy.xml"
+grep -Fq 'content-desc="Address bar"' "$OUT/omnibox-after-copy.xml" || {
+  echo "Copying the URL closed the omnibox editor."
+  exit 1
+}
+capture_gallery "06-omnibox-after-copy"
 
 # Tapping visible page content collapses editing. Restore the default provider
 # from the collapsed omnibox after the keyboard has closed.

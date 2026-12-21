@@ -198,15 +198,13 @@ jobs:
           python -m pip install --disable-pip-version-check -r tools/requirements-smoke.txt
           python3 -c "import numpy; from PIL import Image; print('NumPy', numpy.__version__, 'Pillow', Image.__version__ if hasattr(Image, '__version__') else 'available')"
 
-      - name: Cache Android emulator images and quick-boot snapshots
+      - name: Cache Android system images only
         uses: actions/cache@v6
         with:
           path: |
-            ~/.android/avd/*
-            ~/.android/adb*
             ~/.android/debug.keystore
             /usr/local/lib/android/sdk/system-images
-          key: mila-android-avd-${{ runner.os }}-${{ matrix.api }}-${{ matrix.system_image_api_level }}-${{ matrix.emulator_target }}-x86_64-pixel-7-pro-${{ hashFiles('.github/workflows/release-generated-key.yml') }}
+          key: mila-android-system-image-${{ runner.os }}-${{ matrix.api }}-${{ matrix.system_image_api_level }}-${{ matrix.emulator_target }}-x86_64-pixel-7-pro-${{ hashFiles('.github/workflows/release-generated-key.yml') }}
 
       - name: Run Mila Browse smoke tests
         uses: reactivecircus/android-emulator-runner@v2
@@ -216,7 +214,7 @@ jobs:
           target: ${{ matrix.emulator_target }}
           arch: x86_64
           profile: pixel_7_pro
-          force-avd-creation: false
+          force-avd-creation: true
           cores: 4
           ram-size: 4096M
           heap-size: 512M
@@ -225,6 +223,7 @@ jobs:
             -gpu swiftshader_indirect
             -noaudio
             -no-boot-anim
+            -no-snapshot
             -camera-back none
             -camera-front none
           disable-linux-hw-accel: false
