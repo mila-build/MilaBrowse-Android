@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="web_upload_camera" path="web_upload_camera/" />
+    <external-files-path name="mila_profile_downloads" path="Download/" />
 </paths>

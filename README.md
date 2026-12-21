@@ -1,54 +1,59 @@
 # Mila Browse for Android
 
-Mila Browse is a profile-based Android browser built on Android System WebView. The published v0.50.0 release remains separate from the next v0.51.0 feature branch.
+Mila Browse is a profile-based Android browser built on Android System WebView, with profile-scoped browsing data and a native Android interface.
 
-## Published release
+## Latest published release
 
-- **Latest published version:** v0.50.0
-- **Published:** December 18, 2026
+- **Version:** v0.51.0
+- **Published:** December 20, 2026
 - **Package:** `com.milagro.browser`
-- **Version code:** 52
-- **Signed APK:** 13,679,317 bytes
-- **APK size ceiling:** strictly below 15,000,000 bytes
+- **Version code:** 53
+- **Signed APK:** 1,663,400 bytes (1.59 MiB)
+- **APK SHA-256:** `ca0f033c7410d7bde016c7ce91c5edf88a8c1b4046155a29e2fe27f0754c1be3`
 - **Signing certificate SHA-256:** `51B43512C9D1A62CEF3957525152746AC4DBECA79792340070B2E00FB424B948`
 
-The v0.50.0 APK is available from the [GitHub Releases page](https://github.com/mila-build/MilaBrowse-Android/releases/tag/v0.50.0).
+Download the [signed v0.51.0 APK](https://github.com/mila-build/MilaBrowse-Android/releases/download/v0.51.0/MilaBrowse-v0.51.0-release-signed.apk) or view the [release notes and validation report](https://github.com/mila-build/MilaBrowse-Android/releases/tag/v0.51.0).
 
-## v0.51.0 candidate branch
+The release uses the established v0.43.0 signing identity. Existing installs signed with a different certificate must be backed up and uninstalled before installing this APK.
 
-The current development branch is `feature/v051-browser-completion`. It is **not released**. Its pull request must pass the clean-source and protected-signing builds, JVM tests, Android API 31 and API 36 emulator acceptance, signature verification and the strict APK-size gate before publishing.
+## Next update: v0.52.0
 
-### Browser capabilities being validated
+The v0.52.0 full rebuild is consolidated on `feature/v052-full-rebuild`. It combines the New Tab and Settings work from the v0.52 branch with the cumulative browser/UI, download, interaction and Data Saver work from the v0.53 candidate and the follow-on v0.54 branch. This candidate is not released until the versioned APK passes its build, device, signature and release checks.
 
-- Isolated profiles and private browsing, with profile-scoped cookies, history, bookmarks, downloads, scripts and saved reading data.
-- Long-press profile and tab reordering, pinned and grouped tabs, tab search, multi-select, bulk close, recently closed tabs and WebView back/forward restoration where the provider can save it.
-- Per-tab Desktop Site, local-only omnibox suggestions and optional explicit voice input.
-- A compact long-press context popup with expandable Link, Video and Image categories.
-- Built-in Reader Mode with adjustable text size, line spacing and light/dark appearance.
-- Offline reading-list entries, profile-scoped clear-data controls, bookmark folders and HTML import/export.
-- Android file/photo/video/document uploads, including multi-selection and camera capture.
-- A profile-aware Downloads screen. Normal profiles use Android DownloadManager for durable system-managed transfers and notifications; private-mode transfers use a separate resumable in-app queue.
-- Site-permission review and revocation, actual TLS certificate details, native sharing, print-to-PDF, translation handoff and pinned home-screen shortcuts.
-- WebView's Android Autofill support and WebAuthn for app-associated relying parties where the installed WebView and site Digital Asset Links permit it.
+- Rebuilds the full screen hierarchy as compact, icon-first UI with small secondary labels and consistent action/empty/loading/error states.
+- Keeps Tabs as a dedicated tab-management surface with a magnifier-triggered search field, thumbnail-first previews, profile switching, tab groups, selection, recently closed and bulk actions.
+- Matches the uploaded omnibox reference: a single capsule with Home, the selected provider mark and small dropdown caret, address field, outlined tab counter and overflow.
+- Restores WebView-native page long-press and text selection; pull-to-refresh tracks the finger, refreshes on release and can be cancelled by dragging back up.
+- Preserves the five profile-scoped More Tools expanders—Sites, Scripts, Privacy, Saved and Activity—with inline content and directional chevrons.
+- Includes the 20 distinct profile glyphs and per-profile persisted settings.
+- Uses persistent, isolated download queues for each regular profile, parallel transfers, status/progress/speed/ETA, pause/resume/retry/priority and per-profile queue selection. Active queues are handed to Android 14+ user-initiated transfer jobs or the Android 8–13 dataSync foreground-service fallback; Private Mode remains session-only.
+- Carries New Tab saved pages/quick links, visible Settings summaries and contextual help, centralizes visual configuration under Settings → Appearance, and includes network-image Data Saver controls with WebView platform limits clearly stated.
 
-### Platform boundaries
+## Browser capabilities
 
-Mila Browse uses Android System WebView; it is not Chromium Chrome and does not claim Chrome extension compatibility. Offline reading stores extracted article text, not a full offline copy of every image, video, script or interactive resource. Android DownloadManager does not expose app-controlled pause/resume controls for ordinary profile transfers; the system manages those transfers, while private-mode transfers have app-level pause/resume. There is no compression proxy or Chrome Lite mode. Ordinary images stay enabled unless the user explicitly disables image loading. Android WebView does not expose reliable public switches for disabling WebGL, blocking only animated GIFs or enforcing an app-controlled page frame-rate cap. Cross-device encrypted sync and generic PWA installation are not advertised as implemented features.
+The current implementation includes profile-aware tabs, cross-origin child tabs, tab search/reordering/pinning/groups, recently closed tabs, per-tab Desktop Site, local-first address suggestions, reader mode, translation handoff, bookmarks and HTML import/export, Reading List, profile-aware downloads, native file uploads, and profile-scoped privacy controls.
 
-## Build and validation
+Private browsing runs in an isolated Android process and does not persist session tabs to normal history, bookmarks, downloads, offline reading or Recently Closed after the session ends.
 
-The release uses Gradle with Android Gradle Plugin, Kotlin and Jetpack Compose. Release builds enable R8 minification and resource shrinking. CI reports APK bytes and the largest APK entries, verifies APK integrity and signing identity, and fails when either unsigned or signed APK size is **15,000,000 bytes or larger**.
+## Platform boundaries
 
-The emulator matrix covers API 31 and API 36. CI evidence is retained on each workflow run. The signed release is produced only by the protected release workflow after all gates pass.
+Mila Browse uses Android System WebView; it is not Chrome and does not claim general Chrome extension compatibility. Offline reading stores extracted article text rather than a complete copy of every image, video, script or interactive resource. New regular-profile downloads use the app-managed Fetch queue, with pause/resume and parallel transfer handling where the server supports the required HTTP behavior. Legacy Android DownloadManager entries remain visible for compatibility but retain the platform's limited controls. Private Mode uses a separate ephemeral queue.
 
-## Repository structure
+Android WebView does not expose reliable public switches for disabling WebGL, blocking only animated images, enforcing a global page FPS cap, or providing Chrome's retired compression-proxy Data Saver. Mila does not present unsupported controls as working features. Normal images and website media stay enabled unless the user changes an applicable setting.
+
+## Build and release validation
+
+Release builds use Gradle, Android Gradle Plugin, Kotlin and Jetpack Compose, with R8 minification and resource shrinking. The protected release workflow requires:
+
+- Clean Gradle compilation, Android Lint and JVM unit tests.
+- Browser acceptance on Android API 31 and API 36.
+- APK ZIP/integrity checks, signature verification and the established signing certificate.
+- Unsigned and signed APK sizes strictly below 15,000,000 bytes, with size and largest-entry reports retained as release evidence.
+
+## Repository layout
 
 - `app/` — Android application source, resources and unit tests.
-- `.github/workflows/` — clean rebuild, Android acceptance, deep APK audit and protected signing/release workflows.
-- `tools/browser-fixtures/` — local browser test fixtures.
-- `tools/rebuild-v1-smoke-test.sh` — UI and browser acceptance checks used by the API 31/API 36 emulator jobs.
-- `analysis/` — versioned architecture and release audit records.
-
-## Contributing
-
-Keep browser state profile-scoped, preserve live WebView instances during ordinary tab/profile switches, and let Android own text input and window insets; avoid app-level viewport workarounds. Do not add a UI toggle for a WebView capability unless the installed provider exposes a real, testable API for it. All user-facing surfaces should default to recognizable icons and short labels, with explanatory copy behind a compact question-mark help control.
+- `.github/workflows/` — clean builds, browser acceptance, APK audits and protected signing/release.
+- `tools/browser-fixtures/` — deterministic browser and site-behavior fixtures.
+- `tools/rebuild-v1-smoke-test.sh` — emulator acceptance suite used by API 31/API 36 jobs.
+- `analysis/` — reconstruction and release audit notes.

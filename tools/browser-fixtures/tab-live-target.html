@@ -55,6 +55,22 @@
       documentIdentity.textContent = liveDocumentMarker;
       documentIdentity.setAttribute("aria-label", liveDocumentMarker);
       documentState.textContent = "LIVE_DOCUMENT_READY";
+      const timerNode = document.createElement("p");
+      timerNode.id = "live-timer";
+      // Keep the tick readable in the accessibility tree without announcing
+      // every mutation as a live status. A five-second update cadence previously prevented
+      // Android 12 WebView 91 UiAutomator from ever reaching its idle state,
+      // so the browser acceptance suite cannot inspect the page after a link
+      // navigation. Fifteen-second ticks still prove that the same JavaScript
+      // document advances after tab switching and after Activity resume.
+      timerNode.setAttribute("aria-live", "off");
+      timerNode.textContent = "LIVE_TIMER_TICK_0";
+      document.querySelector("main").appendChild(timerNode);
+      let timerTicks = 0;
+      window.setInterval(() => {
+        timerTicks += 1;
+        timerNode.textContent = "LIVE_TIMER_TICK_" + timerTicks;
+      }, 15000);
       // Keep the page title stable for tab labels/previews. A dedicated native
       // button node exposes the one-time identity through WebView accessibility
       // on both API 31 and API 36, including providers that omit heading text.
