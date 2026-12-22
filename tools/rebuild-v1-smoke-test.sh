@@ -1290,31 +1290,25 @@ PY
 python3 - "$OUT/early-tabs-two-profile-menu.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-def box(node):
-    values = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
-    return values if len(values) == 4 else None
-cards = {}
-thumbs = {}
+cards = []
 for node in root.iter("node"):
-    desc = node.attrib.get("content-desc", "")
-    if desc.startswith("Tab card "):
-        b = box(node)
-        if b: cards[desc.removeprefix("Tab card ")] = b
-    elif desc.startswith("Tab thumbnail "):
-        b = box(node)
-        if b: thumbs[desc.removeprefix("Tab thumbnail ")] = b
+    if node.attrib.get("content-desc", "").startswith("Tab card "):
+        values = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+        if len(values) == 4:
+            cards.append(values)
 if len(cards) < 2:
-    raise SystemExit(f"Expected semantics bounds for at least two tab cards, got {len(cards)}.")
-for tab_id, card in cards.items():
-    thumb = thumbs.get(tab_id)
-    if thumb is None:
-        raise SystemExit(f"Tab {tab_id} is missing its own thumbnail preview region.")
-    card_height = card[3] - card[1]
-    thumb_height = thumb[3] - thumb[1]
-    ratio = thumb_height / max(1, card_height)
-    if not 0.34 <= ratio <= 0.78:
-        raise SystemExit(f"Tab {tab_id} preview-to-card height ratio is poorly balanced: {ratio:.2f}.")
-print(f"Tab preview/card proportions passed for {len(cards)} cards.")
+    raise SystemExit(f"Expected accessibility bounds for at least two tab preview cards, got {len(cards)}.")
+ratios = []
+for box in cards:
+    width = box[2] - box[0]
+    height = box[3] - box[1]
+    ratio = height / max(1, width)
+    ratios.append(ratio)
+    if not 0.70 <= ratio <= 1.35:
+        raise SystemExit(f"Tab preview card proportions are unbalanced: {ratio:.2f} (bounds={box}).")
+if max(ratios) - min(ratios) > 0.15:
+    raise SystemExit(f"Tab preview cards do not share a consistent shape: {ratios}.")
+print(f"Balanced two-column tab cards passed: {ratios}.")
 PY
 press_system_back
 sleep 1
