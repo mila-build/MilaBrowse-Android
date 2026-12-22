@@ -167,6 +167,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
@@ -342,10 +343,7 @@ private fun blendColor(base: Color, accent: Color, amount: Float): Color {
 fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val context = LocalContext.current
     val globalPaletteAccent = milaPalettes[controller.paletteIndex.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
-    val baseAccent = Color(
-        if (controller.privateMode) globalPaletteAccent
-        else milaPalettes[controller.activePaletteIndex.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
-    )
+    val baseAccent = Color(globalPaletteAccent)
     val accentSoftening = accentStrengthSoftening(controller.accentStrength)
     val accent = softenAccent(baseAccent, accentSoftening)
     val dynamicLightBackground = if (controller.dynamicPalette) blendColor(MilaBackground, accent, 0.065f) else MilaBackground
@@ -377,8 +375,17 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             onBackground = MilaText
         )
     }
+    val profileAccent = if (controller.privateMode) accent
+        else controller.activeProfile?.accent?.let(::Color) ?: accent
+    val profileScheme = scheme.copy(
+        primary = profileAccent,
+        secondary = profileAccent,
+        tertiary = profileAccent
+    )
+    val screenScheme = if (controller.screen == MilaScreen.SETTINGS) scheme else profileScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val snackbarHostState = remember { SnackbarHostState() }
+    val toastHostState = remember { SnackbarHostState() }
     val sheetScope = rememberCoroutineScope()
     var suppressToolsSheetReturn by remember { mutableStateOf(false) }
     val navigateFromToolsSheet: (MilaScreen) -> Unit = { destination ->
@@ -445,7 +452,12 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     LaunchedEffect(controller.toastText) {
         val message = controller.toastText
         if (message.isNotBlank()) {
-            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+            toastHostState.currentSnackbarData?.dismiss()
+            toastHostState.showSnackbar(
+                message = message,
+                withDismissAction = true,
+                duration = SnackbarDuration.Short
+            )
             controller.consumeToast()
         }
     }
@@ -480,7 +492,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         }
     }
 
-    MaterialTheme(colorScheme = scheme) {
+    MaterialTheme(colorScheme = screenScheme) {
         CompositionLocalProvider(
             LocalMilaCompactUi provides (controller.interfaceDensity == "Compact"),
             LocalMilaActionLabels provides (controller.actionLabelMode == "Small labels"),
@@ -672,6 +684,22 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             modifier = Modifier.fillMaxSize().zIndex(50f),
             contentAlignment = Alignment.BottomCenter
         ) {
+            SnackbarHost(
+                hostState = toastHostState,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 72.dp)
+                    .navigationBarsPadding(),
+                snackbar = { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        modifier = Modifier.widthIn(max = 420.dp),
+                        shape = CircleShape,
+                        containerColor = scheme.inverseSurface,
+                        contentColor = scheme.inverseOnSurface,
+                        actionColor = profileAccent,
+                        dismissActionContentColor = scheme.inverseOnSurface
+                    )
+                }
+            )
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
@@ -2562,6 +2590,7 @@ private fun SettingsCategoryAccordion(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize(tween(durationMillis = 180))
             .clip(milaCorner(18.dp))
             .background(
                 if (expanded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.26f)
