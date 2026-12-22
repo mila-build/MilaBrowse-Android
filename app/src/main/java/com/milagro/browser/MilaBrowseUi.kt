@@ -923,7 +923,8 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
     } else {
         controller.activeProfile?.name?.takeIf { it.isNotBlank() } ?: "Personal"
     }
-    val iconTint = if (privateMode) MaterialTheme.colorScheme.primary else accent
+    val profileIcon = if (privateMode) Icons.Default.VisibilityOff
+        else profileGlyph(controller.activeProfile?.iconKey ?: "person")
     val pillShape = RoundedCornerShape(50)
 
     Row(
@@ -935,22 +936,15 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
             .border(1.dp, accent.copy(alpha = 0.20f), pillShape)
             .clickable(role = Role.Button, onClick = controller::openProfiles)
             .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .background(accent.copy(alpha = 0.18f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                if (privateMode) Icons.Default.VisibilityOff else Icons.Default.Person,
-                contentDescription = "Profiles",
-                tint = iconTint,
-                modifier = Modifier.size(15.dp)
-            )
-        }
+        Icon(
+            profileIcon,
+            contentDescription = "Profiles",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
         Text(
             text = profileName,
             modifier = Modifier.widthIn(max = 82.dp),
@@ -961,6 +955,12 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (!privateMode) {
+            Box(
+                Modifier.size(7.dp).background(accent, CircleShape)
+                    .semantics { contentDescription = "Current profile color indicator" }
+            )
+        }
         Icon(
             Icons.Default.ExpandMore,
             contentDescription = null,
