@@ -1925,6 +1925,30 @@ if stop is None or stop.attrib.get("enabled") != "false":
     raise SystemExit("Stop should remain visible but disabled when the current page is idle.")
 print("Stop is exposed and correctly disabled while the current page is idle.")
 PY
+python3 - "$OUT/profile-tools-sites-expanded.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+labels = ("Stop", "Clear Cache", "Site info")
+bounds = {}
+for node in root.iter("node"):
+    label = node.attrib.get("content-desc", "")
+    if label in labels:
+        raw = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+        if len(raw) == 4:
+            bounds[label] = raw
+missing = [label for label in labels if label not in bounds]
+if missing:
+    raise SystemExit("Missing visible Sites action pills: " + ", ".join(missing))
+ordered = [bounds[label] for label in labels]
+centers = [(box[1] + box[3]) // 2 for box in ordered]
+if max(centers) - min(centers) > 5:
+    raise SystemExit(f"Sites action pills are not vertically aligned: {centers}")
+if any(left[2] > right[0] for left, right in zip(ordered, ordered[1:])):
+    raise SystemExit(f"Sites action pills overlap: {ordered}")
+if max(box[2] for box in ordered) > 1080 or min(box[0] for box in ordered) < 0:
+    raise SystemExit(f"A Sites action pill is clipped by the screen edge: {ordered}")
+print("Stop, Clear Cache and Site info all fit as aligned, non-overlapping profile pills.")
+PY
 adb shell screencap -p /sdcard/mila-profile-tools-sites-actions.png
 adb pull /sdcard/mila-profile-tools-sites-actions.png "$OUT/profile-tools-sites-actions.png" >/dev/null
 assert_not_black_screen "$OUT/profile-tools-sites-actions.png" "Profile More Tools Stop and Clear Cache actions"
