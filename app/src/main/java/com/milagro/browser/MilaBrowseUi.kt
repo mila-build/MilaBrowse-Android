@@ -2759,7 +2759,7 @@ private fun SettingsScreen(controller: BrowserController) {
     val searchableSettingsGroups = remember {
         listOf(
             "Appearance" to listOf(
-                "theme mode system light dark amoled",
+                "theme mode system light dark amoled oled black",
                 "dynamic palette mila palette accent strength",
                 "interface density action labels icon size corner style",
                 "quick links saved pages recently visited new tab density",
@@ -2773,7 +2773,7 @@ private fun SettingsScreen(controller: BrowserController) {
             "Browsing & websites" to listOf(
                 "website behavior javascript pop up windows load images",
                 "tabs tab card size tab previews confirm closing tabs swipe to refresh",
-                "webpage text size reader text size reader line spacing reader theme"
+                "webpage text size reader text size reader line spacing reader theme light dark"
             ),
             "Privacy & security" to listOf(
                 "safe browsing protection",
