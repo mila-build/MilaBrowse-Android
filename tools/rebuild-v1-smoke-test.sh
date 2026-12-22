@@ -1209,6 +1209,8 @@ if "Search with Mila Browse" not in values:
     raise SystemExit("The New Tab search field is missing its reference placeholder.")
 if "Profiles" not in descriptions:
     raise SystemExit("The top-left profile switcher is missing.")
+if "Personal" not in labels:
+    raise SystemExit("The compact profile selector is missing its active profile label.")
 if "More tools" not in descriptions:
     raise SystemExit("The top-right overflow control is missing.")
 if not any(re.fullmatch(r"Tabs, \d+ open", value) for value in descriptions):

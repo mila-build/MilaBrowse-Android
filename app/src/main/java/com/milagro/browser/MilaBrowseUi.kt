@@ -885,16 +885,57 @@ private fun BrowserScreen(controller: BrowserController) {
 
 @Composable
 private fun ProfileSwitcherButton(controller: BrowserController) {
+    val privateMode = controller.privateMode
     val accent = controller.activeProfile?.accent?.let { Color(it) }
         ?: MaterialTheme.colorScheme.primary
-    IconButton(
-        onClick = controller::openProfiles,
-        modifier = Modifier.size(48.dp)
+    val profileName = if (privateMode) {
+        "Private"
+    } else {
+        controller.activeProfile?.name?.takeIf { it.isNotBlank() } ?: "Personal"
+    }
+    val iconTint = if (privateMode) MaterialTheme.colorScheme.primary else accent
+    val pillShape = RoundedCornerShape(50)
+
+    Row(
+        modifier = Modifier
+            .height(36.dp)
+            .animateContentSize()
+            .clip(pillShape)
+            .background(accent.copy(alpha = 0.08f))
+            .border(1.dp, accent.copy(alpha = 0.20f), pillShape)
+            .clickable(role = Role.Button, onClick = controller::openProfiles)
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .background(accent.copy(alpha = 0.18f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (privateMode) Icons.Default.VisibilityOff else Icons.Default.Person,
+                contentDescription = "Profiles",
+                tint = iconTint,
+                modifier = Modifier.size(15.dp)
+            )
+        }
+        Text(
+            text = profileName,
+            modifier = Modifier.widthIn(max = 82.dp),
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
         Icon(
-            if (controller.privateMode) Icons.Default.VisibilityOff else Icons.Default.Person,
-            contentDescription = "Profiles",
-            tint = if (controller.privateMode) MaterialTheme.colorScheme.primary else accent
+            Icons.Default.ExpandMore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
         )
     }
 }
