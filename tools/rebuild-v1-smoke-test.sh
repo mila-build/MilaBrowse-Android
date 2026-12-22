@@ -4829,6 +4829,11 @@ wait_for_ui_text "Show recently closed tabs" "recently-closed-filter-icon"
 dump_ui "/data/local/tmp/mila-recently-closed-filter.xml" "$OUT/recently-closed-filter.xml"
 tap_node "$OUT/recently-closed-filter.xml" desc "Show recently closed tabs"
 wait_for_ui_text "Show open tabs" "recently-closed-mode"
+wait_for_ui_text "Recently closed" "recently-closed-content-banner"
+dump_ui "/data/local/tmp/mila-recently-closed-content.xml" "$OUT/recently-closed-content.xml"
+adb shell screencap -p /sdcard/mila-recently-closed-content.png
+adb pull /sdcard/mila-recently-closed-content.png "$OUT/recently-closed-content.png" >/dev/null
+assert_not_black_screen "$OUT/recently-closed-content.png" "Recently Closed content panel"
 wait_for_ui_text "Mila History Delete Fixture" "recently-closed-item"
 dump_ui "/data/local/tmp/mila-recently-closed-item.xml" "$OUT/recently-closed-item.xml"
 tap_node "$OUT/recently-closed-item.xml" text "Mila History Delete Fixture"
