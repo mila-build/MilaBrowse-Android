@@ -2085,37 +2085,75 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolea
         ) {
             if (compactGrid) {
                 Column(
-                    Modifier.fillMaxSize().padding(10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                    Modifier.fillMaxSize().padding(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Surface(
-                        Modifier.size(48.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
-                        shape = CircleShape
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .clip(milaCorner(12.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.26f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.Add,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(milaIconSize(24.dp))
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Surface(
+                                Modifier.size(34.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+                                shape = CircleShape
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.Add,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(milaIconSize(19.dp))
+                                    )
+                                }
+                            }
+                            Text(
+                                "Open new tab",
+                                fontSize = 8.sp,
+                                lineHeight = 9.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-                    Spacer(Modifier.height(9.dp))
-                    Text(
-                        "New tab",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        "Open a fresh page",
-                        fontSize = 9.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(
+                        Modifier.fillMaxWidth().height(28.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            "New tab",
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                        Text(
+                            "Start page",
+                            fontSize = 8.sp,
+                            lineHeight = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TabPreviewActionButton(
+                            description = "Create new tab",
+                            icon = Icons.Default.Add,
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = onClick
+                        )
+                    }
                 }
             } else {
                 Row(
