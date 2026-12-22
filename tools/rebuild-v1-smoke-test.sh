@@ -2300,9 +2300,8 @@ if grep -Eq 'content-desc="Address bar"|content-desc="Browser toolbar"' "$OUT/br
   exit 1
 fi
 
-# Settings is in the lower Application group of the scrollable Tools sheet.
-# Open More Tools at its default top position, scroll to Application, and tap
-# the freshly captured Settings node rather than a stale off-screen hierarchy.
+# Settings is a gear in the general More Tools header (not a grid tile).
+# Open the menu and verify the gear is aligned to the right of its title.
 open_more_menu "settings-split"
 for navigation_action in "Back" "Forward" "Home"; do
   grep -Fq "text=\"$navigation_action\"" "$OUT/settings-split-more.xml" || {
@@ -2336,6 +2335,36 @@ if grep -Fq 'text="Settings"' "$settings_menu_xml"; then
   echo "Settings still appears as a duplicate grid tile in general More Tools."
   exit 1
 fi
+python3 - "$settings_menu_xml" <<'PY'
+import re, sys
+import xml.etree.ElementTree as ET
+
+root = ET.parse(sys.argv[1]).getroot()
+def bounds_for(node):
+    raw = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+    return raw if len(raw) == 4 else None
+
+title_nodes = [
+    node for node in root.iter("node")
+    if node.attrib.get("text") == "More tools" and bounds_for(node)
+]
+settings_nodes = [
+    node for node in root.iter("node")
+    if node.attrib.get("content-desc") == "Settings" and bounds_for(node)
+]
+if not title_nodes or not settings_nodes:
+    raise SystemExit("The general More Tools header title or Settings gear is missing.")
+title = max(title_nodes, key=lambda node: (bounds_for(node)[2] - bounds_for(node)[0]))
+gear = max(settings_nodes, key=lambda node: (bounds_for(node)[2] - bounds_for(node)[0]))
+tb, gb = bounds_for(title), bounds_for(gear)
+title_center_y = (tb[1] + tb[3]) // 2
+gear_center_y = (gb[1] + gb[3]) // 2
+if gb[0] <= tb[0] or abs(gear_center_y - title_center_y) > 48:
+    raise SystemExit(
+        f"Settings gear is not aligned beside the More Tools title: title={tb}, gear={gb}"
+    )
+print("Settings is an aligned header gear beside More tools, not a grid tile.")
+PY
 tap_node "$settings_menu_xml" desc "Settings"
 wait_for_ui_text "Search &amp; home" "settings-screen"
 dump_ui "/data/local/tmp/mila-settings-screen.xml" "$OUT/settings-screen.xml"
