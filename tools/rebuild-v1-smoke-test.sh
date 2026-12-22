@@ -1373,7 +1373,7 @@ root=ET.parse(sys.argv[1]).getroot()
 node=next((n for n in root.iter("node") if n.attrib.get("class")=="android.widget.ScrollView" and n.attrib.get("scrollable")=="true"),None)
 if node is None:
     raise SystemExit("Profile editor does not expose its scrollable content region.")
-bounds=list(map(int,re.findall(r"-?\\d+",node.attrib.get("bounds",""))))
+bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
 if len(bounds)!=4 or bounds[3]-bounds[1]<240:
     raise SystemExit(f"Invalid profile editor scroll bounds: {node.attrib.get('bounds')!r}")
 left,top,right,bottom=bounds
