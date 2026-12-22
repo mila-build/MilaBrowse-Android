@@ -52,24 +52,25 @@
       state.textContent = token + " " + liveDocumentMarker;
       state.setAttribute("aria-label", token + " " + liveDocumentMarker);
       state.setAttribute("role", "heading");
-      documentIdentity.textContent = liveDocumentMarker;
-      documentIdentity.setAttribute("aria-label", liveDocumentMarker);
       documentState.textContent = "LIVE_DOCUMENT_READY";
-      const timerNode = document.createElement("p");
-      timerNode.id = "live-timer";
-      // Keep the tick readable in the accessibility tree without announcing
-      // every mutation as a live status. A five-second update cadence previously prevented
-      // Android 12 WebView 91 UiAutomator from ever reaching its idle state,
-      // so the browser acceptance suite cannot inspect the page after a link
-      // navigation. Fifteen-second ticks still prove that the same JavaScript
-      // document advances after tab switching and after Activity resume.
-      timerNode.setAttribute("aria-live", "off");
-      timerNode.textContent = "LIVE_TIMER_TICK_0";
-      document.querySelector("main").appendChild(timerNode);
+      // Keep the document identity and its changing timer in the existing
+      // accessible button. Several older WebView providers reliably expose this
+      // focusable node to UiAutomator but omit dynamically appended paragraph
+      // siblings after navigation/refresh. This preserves the same-document
+      // assertion while making the advancing timer observable on API 31/36.
+      documentIdentity.setAttribute("aria-live", "off");
       let timerTicks = 0;
+      const updateAccessibleTimer = () => {
+        const accessibleState = liveDocumentMarker + " LIVE_TIMER_TICK_" + timerTicks;
+        documentIdentity.textContent = accessibleState;
+        documentIdentity.setAttribute("aria-label", accessibleState);
+      };
+      updateAccessibleTimer();
+      // Fifteen-second ticks avoid making older WebView 91 accessibility snapshots
+      // continuously busy while still proving the same document advances.
       window.setInterval(() => {
         timerTicks += 1;
-        timerNode.textContent = "LIVE_TIMER_TICK_" + timerTicks;
+        updateAccessibleTimer();
       }, 15000);
       // Keep the page title stable for tab labels/previews. A dedicated native
       // button node exposes the one-time identity through WebView accessibility
