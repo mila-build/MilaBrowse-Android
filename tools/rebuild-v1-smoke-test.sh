@@ -1969,6 +1969,9 @@ if missing:
     raise SystemExit("Missing visible Sites action pills: " + ", ".join(missing))
 ordered = [bounds[label] for label in labels]
 centers = [(box[1] + box[3]) // 2 for box in ordered]
+heights = [box[3] - box[1] for box in ordered]
+if max(heights) > 120:
+    raise SystemExit(f"Profile action pills are not compact enough: {heights}")
 if max(centers) - min(centers) > 5:
     raise SystemExit(f"Sites action pills are not vertically aligned: {centers}")
 if any(left[2] > right[0] for left, right in zip(ordered, ordered[1:])):
@@ -2016,11 +2019,11 @@ for top, entries in sorted(rows.items()):
     if any(left[2] > right[0] for left, right in zip(boxes, boxes[1:])):
         raise SystemExit(f"More tools category pills overlap in row {top}: {boxes}")
 heights = [box[3] - box[1] for box in bounds.values()]
-if max(heights) > 156:
-    raise SystemExit(f"More tools category pills are too tall: {heights}")
+if max(heights) > 135:
+    raise SystemExit(f"Profile More tools category pills must retain compact profile-pill sizing: {heights}")
 if min(box[0] for box in bounds.values()) < 0 or max(box[2] for box in bounds.values()) > 1080:
     raise SystemExit("A More tools category pill is clipped by the screen edge.")
-print("All five More tools categories fit in two aligned, non-overlapping rows.")
+print("All five compact profile-style categories fit in two aligned, non-overlapping rows.")
 PY
 
 tap_node "$OUT/profile-tools-sites-expanded.xml" desc "Guide for Sites"

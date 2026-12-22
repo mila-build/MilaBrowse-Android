@@ -4883,7 +4883,7 @@ private fun ProfileMoreToolsContent(
 
     Column(
         Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Row(
             Modifier.fillMaxWidth().padding(start = 2.dp),
@@ -4916,12 +4916,12 @@ private fun ProfileMoreToolsContent(
 
         Column(
             Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             groups.chunked(3).forEach { categoryRow ->
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     categoryRow.forEach { group ->
@@ -4930,7 +4930,7 @@ private fun ProfileMoreToolsContent(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(42.dp)
+                                .height(36.dp)
                                 .clip(CircleShape)
                                 .clickable(
                                     role = Role.Button,
@@ -4943,32 +4943,31 @@ private fun ProfileMoreToolsContent(
                                     contentDescription = "$group category"
                                     this.selected = selected
                                 },
-                            color = categoryTint.copy(alpha = if (selected) 0.15f else 0.055f),
+                            color = categoryTint.copy(alpha = if (selected) 0.16f else 0.075f),
                             shape = CircleShape,
                             border = androidx.compose.foundation.BorderStroke(
                                 if (selected) 1.dp else 0.7.dp,
-                                categoryTint.copy(alpha = if (selected) 0.58f else 0.20f)
+                                categoryTint.copy(alpha = if (selected) 0.58f else 0.26f)
                             )
                         ) {
                             Row(
-                                Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     icons[group] ?: Icons.Default.Tune,
                                     contentDescription = null,
-                                    tint = categoryTint,
-                                    modifier = Modifier.size(milaIconSize(15.dp))
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(milaIconSize(16.dp))
                                 )
                                 Text(
                                     group,
                                     modifier = Modifier.weight(1f),
-                                    fontSize = 10.5.sp,
+                                    fontSize = 10.sp,
                                     lineHeight = 12.sp,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (selected) categoryTint
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -4998,8 +4997,8 @@ private fun ProfileMoreToolsContent(
                 )
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                    Modifier.fillMaxWidth().padding(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (categoryHelp == expandedGroup) {
                         Surface(
@@ -5087,7 +5086,7 @@ private fun ProfileToolActionRow(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .height(34.dp)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics {
@@ -5095,36 +5094,30 @@ private fun ProfileToolActionRow(
                 if (!enabled) disabled()
             },
         shape = CircleShape,
-        color = accent.copy(alpha = if (enabled) 0.065f else 0.035f),
+        color = accent.copy(alpha = if (enabled) 0.075f else 0.035f),
         border = androidx.compose.foundation.BorderStroke(
             if (enabled) 0.7.dp else 0.5.dp,
-            accent.copy(alpha = if (enabled) 0.24f else 0.12f)
+            accent.copy(alpha = if (enabled) 0.26f else 0.12f)
         )
     ) {
         Row(
             Modifier.fillMaxSize().padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier.size(20.dp).background(
-                    accent.copy(alpha = if (enabled) 0.12f else 0.06f),
-                    CircleShape
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                    alpha = if (enabled) 1f else 0.48f
                 ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = if (enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
-                    modifier = Modifier.size(milaIconSize(13.dp))
-                )
-            }
+                modifier = Modifier.size(milaIconSize(15.dp))
+            )
             Text(
                 label,
                 modifier = Modifier.weight(1f),
-                fontSize = 10.sp,
-                lineHeight = 11.sp,
+                fontSize = 9.sp,
+                lineHeight = 10.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface
