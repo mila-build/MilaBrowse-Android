@@ -5122,6 +5122,7 @@ private fun ProfileToolActionRow(
             }
             Text(
                 label,
+                modifier = Modifier.weight(1f),
                 fontSize = 10.sp,
                 lineHeight = 11.sp,
                 maxLines = 2,
