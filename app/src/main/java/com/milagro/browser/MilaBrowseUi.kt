@@ -1911,33 +1911,53 @@ private fun TabPreviewCard(
 
 @Composable
 private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolean = true) {
-    val showLabel = LocalMilaActionLabels.current
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(58.dp).milaAnimateContentSize(animate)
+        modifier = Modifier.fillMaxWidth()
+            .height(tabGridCompactCardHeightDp(previewSize).dp)
+            .milaAnimateContentSize(animate)
             .semantics { contentDescription = "New tab" },
-        shape = milaCorner(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f)),
-        border = androidx.compose.foundation.BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
+        shape = milaCorner(15.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
+        ),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Column(
+            Modifier.fillMaxSize().padding(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Surface(
-                Modifier.size(38.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.11f),
+                Modifier.size(48.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
                 shape = CircleShape
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Add, null,
-                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(milaIconSize(20.dp)))
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(milaIconSize(24.dp))
+                    )
                 }
             }
-            if (showLabel) {
-                Text("New tab", fontSize = 10.sp, fontWeight = FontWeight.Medium)
-            }
+            Spacer(Modifier.height(9.dp))
+            Text(
+                "New tab",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "Open a fresh page",
+                fontSize = 9.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -4747,6 +4767,11 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         tabSearchExpanded = false
         tabSearchQuery = ""
     }
+    LaunchedEffect(controller.sheet, controller.activeTabId, controller.showTabPreviews) {
+        if (controller.sheet == MilaSheet.PROFILES) {
+            controller.refreshActiveTabPreview()
+        }
+    }
 
     Column(
         if (fullScreen) Modifier.fillMaxSize().padding(horizontal = 18.dp).padding(top = 6.dp)
@@ -4754,63 +4779,126 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
             .padding(horizontal = 14.dp).padding(bottom = 16.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(52.dp),
+            modifier = Modifier.fillMaxWidth().height(44.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             if (fullScreen) {
                 IconButton(
                     onClick = { controller.navigateToScreen(MilaScreen.BROWSER) },
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to browser", modifier = Modifier.size(milaIconSize(19.dp)))
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back to browser",
+                        modifier = Modifier.size(milaIconSize(18.dp))
+                    )
                 }
             }
             Text(
-                if (controller.privateMode) "Private" else "Tabs",
+                if (controller.privateMode) "Private" else "Profiles",
                 modifier = Modifier.weight(1f),
-                fontSize = 16.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold
             )
+            Text(
+                if (showRecentlyClosed) recentlyClosed.size.toString() else profileTabs.size.toString(),
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 7.dp)
+            )
+        }
+
+        Row(
+            Modifier.fillMaxWidth().height(40.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             IconButton(
                 onClick = {
                     tabSearchExpanded = !tabSearchExpanded
                     if (!tabSearchExpanded) tabSearchQuery = ""
                 },
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(36.dp)
             ) {
                 Icon(
                     if (tabSearchExpanded) Icons.Default.Close else Icons.Default.Search,
                     contentDescription = if (tabSearchExpanded) "Close tab search" else "Search tabs",
-                    modifier = Modifier.size(milaIconSize(20.dp))
+                    modifier = Modifier.size(milaIconSize(18.dp))
                 )
             }
             if (!controller.privateMode) {
                 IconButton(
+                    onClick = {
+                        selectionMode = !selectionMode
+                        selectedTabIds.clear()
+                        showRecentlyClosed = false
+                    },
+                    enabled = !showRecentlyClosed,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = if (selectionMode) "Stop selecting tabs" else "Select multiple tabs",
+                        tint = if (selectionMode) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(milaIconSize(17.dp))
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        showRecentlyClosed = !showRecentlyClosed
+                        selectedTabIds.clear()
+                        selectionMode = false
+                        selectedGroup = "All"
+                    },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        if (showRecentlyClosed) Icons.Default.Tab else Icons.Default.History,
+                        contentDescription = if (showRecentlyClosed) "Show open tabs" else "Show recently closed tabs",
+                        modifier = Modifier.size(milaIconSize(18.dp))
+                    )
+                }
+                IconButton(
                     enabled = activeProfile?.let {
                         canEditProfile(it, controller.profileIsolationAvailable)
                     } == true,
-                    onClick = { activeProfile?.let(controller::openProfileEditor) }
-                ) { Icon(Icons.Default.Edit, "Edit profile", modifier = Modifier.size(milaIconSize(17.dp))) }
+                    onClick = { activeProfile?.let(controller::openProfileEditor) },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(Icons.Default.Edit, contentDescription = "Edit profile",
+                        modifier = Modifier.size(milaIconSize(17.dp)))
+                }
                 IconButton(
                     enabled = controller.profileIsolationAvailable,
-                    onClick = { controller.openProfileEditor() }
-                ) { Icon(Icons.Default.Add, "Add profile", modifier = Modifier.size(milaIconSize(17.dp))) }
+                    onClick = { controller.openProfileEditor() },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Add profile",
+                        modifier = Modifier.size(milaIconSize(18.dp)))
+                }
                 IconButton(
                     enabled = activeProfile != null && activeProfile.let {
                         canDeleteProfile(it, controller.profiles.size)
                     },
-                    onClick = { deleteConfirmation = activeProfile }
-                ) { Icon(Icons.Default.Delete, "Delete profile", modifier = Modifier.size(milaIconSize(17.dp))) }
+                    onClick = { deleteConfirmation = activeProfile },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete profile",
+                        modifier = Modifier.size(milaIconSize(17.dp)))
+                }
             }
             IconButton(
                 onClick = {
                     if (fullScreen) controller.sheet = MilaSheet.TABS_TOOLS
                     else controller.openProfileTools()
                 },
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(36.dp)
             ) {
-                Icon(Icons.Default.MoreVert, "More tools", modifier = Modifier.size(milaIconSize(18.dp)))
+                Icon(Icons.Default.MoreVert, contentDescription = "More tools",
+                    modifier = Modifier.size(milaIconSize(18.dp)))
             }
         }
 
@@ -4827,7 +4915,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 val selected = profile.id == controller.activeProfileId
                 Column(
                     modifier = Modifier
-                        .width(62.dp)
+                        .width(82.dp)
                         .clip(milaCorner(15.dp))
                         .background(
                             if (selected) Color(profile.accent).copy(alpha = 0.14f)
@@ -4867,7 +4955,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         profile.name,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -4904,41 +4992,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 },
                 textStyle = MaterialTheme.typography.bodySmall
             )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Spacer(Modifier.weight(1f))
-            IconButton(
-                onClick = {
-                    selectionMode = !selectionMode
-                    selectedTabIds.clear()
-                    showRecentlyClosed = false
-                },
-                enabled = !controller.privateMode && !showRecentlyClosed,
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(Icons.Default.Check, contentDescription = "Select multiple tabs",
-                    modifier = Modifier.size(milaIconSize(17.dp)))
-            }
-            IconButton(
-                onClick = {
-                    showRecentlyClosed = !showRecentlyClosed
-                    selectedTabIds.clear()
-                    selectionMode = false
-                    selectedGroup = "All"
-                },
-                enabled = !controller.privateMode,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    if (showRecentlyClosed) Icons.Default.Tab else Icons.Default.History,
-                    contentDescription = if (showRecentlyClosed) "Show open tabs" else "Show recently closed tabs",
-                    modifier = Modifier.size(milaIconSize(18.dp))
-                )
-            }
         }
         if (!showRecentlyClosed && groupNames.isNotEmpty()) {
             Row(
@@ -5010,7 +5063,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
             }
         }
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 156.dp),
+            columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),

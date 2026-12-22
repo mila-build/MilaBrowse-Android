@@ -2962,6 +2962,40 @@ class BrowserController(
         } catch (_: Throwable) { }
     }
 
+    /**
+     * Refresh the active tab's saved preview when Profiles opens. This captures
+     * the existing live WebView after Chromium publishes its next visual frame.
+     * It does not navigate, reload or recreate the page.
+     */
+    fun refreshActiveTabPreview() {
+        if (privateMode || !showTabPreviews || !activityResumed) return
+        val tabId = activeTabId
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (tab.url == "about:blank") return
+        val view = webViews[tabId] ?: return
+        view.post {
+            if (
+                privateMode || !showTabPreviews || !activityResumed ||
+                webViews[tabId] !== view || activeTabId != tabId ||
+                !view.isAttachedToWindow || view.width <= 0 || view.height <= 0
+            ) return@post
+            view.invalidate()
+            view.postVisualStateCallback(
+                android.os.SystemClock.uptimeMillis(),
+                object : WebView.VisualStateCallback() {
+                    override fun onComplete(requestId: Long) {
+                        if (
+                            privateMode || !showTabPreviews || !activityResumed ||
+                            webViews[tabId] !== view || activeTabId != tabId
+                        ) return
+                        val latest = tabs.firstOrNull { it.id == tabId } ?: return
+                        capturePreview(view, latest)
+                    }
+                }
+            )
+        }
+    }
+
     private fun capturePreview(view: WebView, tab: BrowserTab) {
         // Private pages and browser windows without actual system window focus must
         // never persist thumbnails into the shared app files directory. onPause alone

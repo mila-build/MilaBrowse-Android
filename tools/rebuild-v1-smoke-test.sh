@@ -1170,7 +1170,7 @@ if "Profiles" not in descriptions:
     raise SystemExit("The top-left profile switcher is missing.")
 if "More tools" not in descriptions:
     raise SystemExit("The top-right overflow control is missing.")
-if not any(re.fullmatch(r"Tabs, \\d+ open", value) for value in descriptions):
+if not any(re.fullmatch(r"Tabs, \d+ open", value) for value in descriptions):
     raise SystemExit("The top-right live tab-count button is missing.")
 if "Google search engine" not in descriptions:
     raise SystemExit("The home search field is missing the selected Google logo.")
@@ -1207,9 +1207,15 @@ adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
 assert_not_black_screen "$OUT/home.png" "Screenshot-matched New Tab"
 
-echo "[3/10] Verify Tabs manager, hidden search, profile selector and 20 glyphs"
+echo "[3/10] Verify Profiles manager, visible actions, search and 20 glyphs"
 open_profile_menu "browser-tools-sheet"
-grep -Fq 'text="Tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"
+grep -Fq 'text="Profiles"' "$OUT/browser-tools-sheet-profile-menu.xml"
+for action in "Edit profile" "Add profile" "Delete profile" "More tools"; do
+  grep -Fq "content-desc=\"$action\"" "$OUT/browser-tools-sheet-profile-menu.xml" || {
+    echo "The Profiles manager is missing its visible $action action."
+    exit 1
+  }
+done
 grep -Fq 'content-desc="Search tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"
 if grep -Fq 'text="Search tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"; then
   echo "Tabs search field is visible before the magnifier is tapped."
@@ -1232,14 +1238,14 @@ tap_node "$OUT/browser-tools-sheet-profile-menu.xml" desc "Search tabs"
 wait_for_ui_text "Search tabs" "tabs-search-expanded"
 dump_ui "/data/local/tmp/mila-tabs-search-expanded.xml" "$OUT/tabs-search-expanded.xml"
 grep -Fq 'text="Search tabs"' "$OUT/tabs-search-expanded.xml" || {
-  echo "Tapping the Tabs magnifier did not reveal its search field."
+  echo "Tapping the Profiles magnifier did not reveal its search field."
   exit 1
 }
 tap_node "$OUT/tabs-search-expanded.xml" desc "Close tab search"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-tabs-search-collapsed.xml" "$OUT/tabs-search-collapsed.xml"
 if grep -Fq 'text="Search tabs"' "$OUT/tabs-search-collapsed.xml"; then
-  echo "Closing Tabs search left the search field permanently visible."
+  echo "Closing Profiles search left the search field permanently visible."
   exit 1
 fi
 
@@ -1256,7 +1262,7 @@ for glyph in person work school shopping travel media code secure games reading 
   }
 done
 tap_node "$OUT/profile-icons-expanded.xml" desc "Cancel profile editing"
-wait_for_ui_text "Tabs" "tabs-after-profile-editor-cancel"
+wait_for_ui_text "Profiles" "tabs-after-profile-editor-cancel"
 dump_ui "/data/local/tmp/mila-tabs-after-profile-editor.xml" "$OUT/tabs-after-profile-editor.xml"
 grep -Fq 'content-desc="Edit profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="Add profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
@@ -1269,9 +1275,9 @@ root_node=next(iter(hierarchy.findall("node")),None)
 root_bounds=list(map(int,re.findall(r"-?\d+",root_node.attrib.get("bounds","") if root_node is not None else "")))
 sheet_scrim=next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")=="Close sheet"),None)
 edit=next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")=="Edit profile"),None)
-tabs=next((n for n in hierarchy.iter("node") if n.attrib.get("text")=="Tabs"),None)
-if len(root_bounds)!=4 or sheet_scrim is None or edit is None or tabs is None:
-    raise SystemExit("Compact Tabs sheet, scrim, title or profile controls were not found.")
+profiles=next((n for n in hierarchy.iter("node") if n.attrib.get("text")=="Profiles"),None)
+if len(root_bounds)!=4 or sheet_scrim is None or edit is None or profiles is None:
+    raise SystemExit("Compact Profiles sheet, scrim, title or profile controls were not found.")
 scrim_bounds=list(map(int,re.findall(r"-?\d+",sheet_scrim.attrib.get("bounds",""))))
 edit_bounds=list(map(int,re.findall(r"-?\d+",edit.attrib.get("bounds",""))))
 if len(scrim_bounds)!=4 or len(edit_bounds)!=4:
@@ -1280,12 +1286,12 @@ root_height=root_bounds[3]-root_bounds[1]
 sheet_top=scrim_bounds[3]
 sheet_height=root_bounds[3]-sheet_top
 if scrim_bounds[1]!=root_bounds[1] or sheet_top <= root_bounds[1]+root_height*0.20:
-    raise SystemExit(f"Tabs must open as a modal bottom sheet, not a full-screen surface: scrim={scrim_bounds}, root={root_bounds}")
+    raise SystemExit(f"Profiles must open as a modal bottom sheet, not a full-screen surface: scrim={scrim_bounds}, root={root_bounds}")
 if sheet_height<=0 or sheet_height>=root_height*0.80:
-    raise SystemExit(f"Tabs bottom sheet is not compact: top={sheet_top}, root={root_bounds}")
+    raise SystemExit(f"Profiles bottom sheet is not compact: top={sheet_top}, root={root_bounds}")
 if edit_bounds[1] < sheet_top or edit_bounds[1] > sheet_top+220:
-    raise SystemExit(f"Tabs header controls are not aligned near the top of the sheet: edit={edit_bounds}, sheet_top={sheet_top}")
-print(f"Compact Profiles/Tabs bottom sheet verified: root={root_bounds}, sheet_top={sheet_top}, sheet_height={sheet_height}px.")
+    raise SystemExit(f"Profiles header controls are not aligned near the top of the sheet: edit={edit_bounds}, sheet_top={sheet_top}")
+print(f"Compact Profiles bottom sheet verified: root={root_bounds}, sheet_top={sheet_top}, sheet_height={sheet_height}px.")
 PY
 adb shell screencap -p /sdcard/mila-browser-tools-sheet.png
 adb pull /sdcard/mila-browser-tools-sheet.png "$OUT/browser-tools-sheet.png" >/dev/null
@@ -1351,7 +1357,7 @@ for attempt in $(seq 1 3); do
   adb shell input swipe "$((display_width / 2))" "$tools_handle_y" "$((display_width / 2))" "$((display_height * 88 / 100))" 650
   sleep 0.5
   dump_ui "/data/local/tmp/mila-tools-swipe-dismissed.xml" "$OUT/tools-swipe-attempt-$attempt.xml"
-  if grep -Fq 'text="Tabs"' "$OUT/tools-swipe-attempt-$attempt.xml"; then
+  if grep -Fq 'text="Profiles"' "$OUT/tools-swipe-attempt-$attempt.xml"; then
     cp "$OUT/tools-swipe-attempt-$attempt.xml" "$OUT/tools-swipe-dismissed.xml"
     tools_sheet_returned=true
     break
@@ -1364,7 +1370,7 @@ if [[ "$tools_sheet_returned" != true ]]; then
     tap_node "$last_tools_hierarchy" desc "Close sheet"
     sleep 1
     dump_ui "/data/local/tmp/mila-tools-scrim-dismissed.xml" "$OUT/tools-swipe-dismissed.xml"
-    if grep -Fq 'text="Tabs"' "$OUT/tools-swipe-dismissed.xml"; then
+    if grep -Fq 'text="Profiles"' "$OUT/tools-swipe-dismissed.xml"; then
       tools_sheet_returned=true
       echo "Tools sheet returned to Profiles through the accessible scrim-close action."
     fi
@@ -1570,7 +1576,7 @@ done
 # Back must then leave the sheet and restore the browser toolbar.
 dump_ui "/data/local/tmp/mila-after-profile-tools.xml" "$OUT/after-profile-tools.xml"
 tap_node "$OUT/after-profile-tools.xml" desc "Close sheet"
-wait_for_ui_text "Tabs" "browser-after-profile-tools-tabs"
+wait_for_ui_text "Profiles" "browser-after-profile-tools-tabs"
 dump_ui "/data/local/tmp/mila-after-profile-tools-tabs.xml" "$OUT/after-profile-tools-tabs.xml"
 press_system_back
 wait_for_ui_text "Address bar" "browser-after-profile-tools"
@@ -3995,7 +4001,7 @@ tap_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
 wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "recent-closed-follow-up"
 dump_ui "/data/local/tmp/mila-recent-closed-toolbar.xml" "$OUT/recent-closed-toolbar.xml"
 tap_node "$OUT/recent-closed-toolbar.xml" desc-prefix "Tabs, "
-wait_for_ui_text "Tabs" "recent-closed-tabs-sheet"
+wait_for_ui_text "Profiles" "recent-closed-tabs-sheet"
 dump_ui "/data/local/tmp/mila-recent-closed-tabs.xml" "$OUT/recent-closed-tabs.xml"
 tap_node "$OUT/recent-closed-tabs.xml" desc "Close tab"
 # Respect the app's default close-confirmation setting before checking that
@@ -4008,11 +4014,11 @@ fi
 # Closing the active tab selects its return tab and dismisses the Profiles
 # sheet. Reopen the tab grid before checking its Recently Closed filter.
 dump_ui "/data/local/tmp/mila-recent-closed-after-close.xml" "$OUT/recent-closed-after-close.xml"
-if ! grep -Fq 'text="Tabs"' "$OUT/recent-closed-after-close.xml"; then
+if ! grep -Fq 'text="Profiles"' "$OUT/recent-closed-after-close.xml"; then
   wait_for_ui_text "Address bar" "recent-closed-close-return"
   dump_ui "/data/local/tmp/mila-recent-closed-return-toolbar.xml" "$OUT/recent-closed-return-toolbar.xml"
   tap_node "$OUT/recent-closed-return-toolbar.xml" desc-prefix "Tabs, "
-  wait_for_ui_text "Tabs" "recent-closed-tabs-sheet-reopened"
+  wait_for_ui_text "Profiles" "recent-closed-tabs-sheet-reopened"
 fi
 wait_for_ui_text "Show recently closed tabs" "recently-closed-filter-icon"
 dump_ui "/data/local/tmp/mila-recently-closed-filter.xml" "$OUT/recently-closed-filter.xml"
@@ -4175,7 +4181,7 @@ fi
   echo "- Screenshot-matched New Tab with profile, live tab count, Tools menu, compact centered Mila branding, selected provider logo and search action: passed"
   echo "- Search field accepted typed text and loaded visible local WebView content: passed"
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
-  echo "- Tab counter opened the compact Profiles/Tabs bottom sheet with profile strip, icon-only search, thumbnail-first adaptive tab grid, and tab-management actions: passed"
+  echo "- Tab counter opened the compact Profiles bottom sheet with visible profile actions, profile strip, and two-column screenshot-first tab grid: passed"
   echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
   echo "- Reader Mode extracts cloned article text, strips page chrome/forms without mutating the original DOM, and exposes text/spacing/theme controls: passed"
   echo "- Settings keeps visual, toolbar, tab, motion and Reader controls centralized under Appearance: passed"
