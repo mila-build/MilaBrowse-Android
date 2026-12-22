@@ -217,6 +217,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -5099,7 +5100,10 @@ private fun ProfileToolActionRow(
             .height(36.dp)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
+            .semantics {
+                contentDescription = label
+                if (!enabled) disabled()
+            },
         shape = CircleShape,
         color = if (enabled) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)
             else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.16f),
