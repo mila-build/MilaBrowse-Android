@@ -2762,13 +2762,13 @@ private fun SettingsScreen(controller: BrowserController) {
                 "theme mode system light dark amoled oled black",
                 "dynamic palette mila palette accent strength",
                 "interface density action labels icon size corner style",
-                "quick links saved pages recently visited new tab density",
                 "floating toolbar toolbar placement address label toolbar size visible toolbar actions back button home button tabs button reload button website icon toolbar gradient",
                 "app animations reduce page blur restore appearance browser layout defaults"
             ),
             "Search & home" to listOf(
                 "search engine google bing duckduckgo brave provider",
-                "address suggestions"
+                "address suggestions",
+                "quick links saved pages recently visited new tab density"
             ),
             "Browsing & websites" to listOf(
                 "website behavior javascript pop up windows load images",
