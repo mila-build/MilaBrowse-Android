@@ -5551,40 +5551,56 @@ class BrowserController(
         updateActiveToolbarProfile { it.withToolbarPreferences(showTabs = value) }
     }
 
+    /**
+     * Restore the Settings-owned appearance and browser-layout controls to their
+     * clean-install defaults. Toolbar options are profile-aware, so update both
+     * the current profile and the app-level fallback values used by legacy profiles.
+     * Profile accent colors are deliberately independent and remain untouched.
+     */
     fun restoreToolbarDefaults() {
-        toolbarDensity = "Compact"
-        toolbarPosition = "Top"
-        addressDisplayMode = "Page title"
-        toolbarGradientIndex = 0
-        toolbarShowBack = false
-        toolbarShowPageIcon = true
-        toolbarShowReload = false
-        toolbarShowHome = true
-        toolbarShowTabs = true
-        interfaceDensity = "Compact"
-        actionLabelMode = DEFAULT_ACTION_LABEL_MODE
-        iconSizeMode = "Small"
-        cornerStyle = "Rounded"
         updateThemeMode("System")
-        persistSetting("toolbarPosition", toolbarPosition)
-        persistSetting("addressDisplayMode", addressDisplayMode)
-        persistSetting("interfaceDensity", interfaceDensity)
-        persistSetting("actionLabelMode", actionLabelMode)
-        persistSetting("iconSizeMode", iconSizeMode)
-        persistSetting("cornerStyle", cornerStyle)
+        updateDynamicPalette(false)
+        paletteIndex = 0
+        persistSetting("paletteIndex", paletteIndex)
+        updateAccentStrength("Strong")
+
+        setPreviews(true)
+        updateHomeQuickLinks(true)
+        updateHomeSavedPages(true)
+        updateHomeRecentPages(true)
+        updateNewTabDensity("Compact")
+
+        updateInterfaceDensity("Compact")
+        updateActionLabelMode(DEFAULT_ACTION_LABEL_MODE)
+        updateIconSizeMode("Small")
+        updateCornerStyle("Rounded")
+        updateReducedMotion(false)
+        updateReduceBlur(false)
+
+        updateTabPreviewSize("Compact")
+        updateToolbarDensity("Compact")
+        updateToolbarPosition("Top")
+        updateAddressDisplayMode("Page title")
+        setToolbarGradient(0)
+        updateToolbarShowBack(false)
+        updateToolbarShowPageIcon(false)
+        updateToolbarShowReload(false)
+        updateToolbarShowHome(true)
+        updateToolbarShowTabs(true)
+
+        // These profile-specific controls also keep a global fallback for
+        // older profile records. Persist both so reset remains consistent after
+        // switching profiles or restarting the app.
+        persistSetting("toolbarDensity", toolbarDensity)
+        persistSetting("toolbarGradientIndex", toolbarGradientIndex)
+        persistSetting("toolbarShowBack", toolbarShowBack)
+        persistSetting("toolbarShowPageIcon", toolbarShowPageIcon)
+        persistSetting("toolbarShowReload", toolbarShowReload)
+        persistSetting("toolbarShowHome", toolbarShowHome)
+        persistSetting("toolbarShowTabs", toolbarShowTabs)
+
         updatePageCacheEnabled(true)
         updateSwipeToRefreshEnabled(true)
-        updateActiveToolbarProfile {
-            it.copy(
-                toolbarDensity = "Compact",
-                toolbarGradientIndex = 0,
-                toolbarShowBack = true,
-                toolbarShowPageIcon = true,
-                toolbarShowReload = false,
-                toolbarShowHome = false,
-                toolbarShowTabs = true
-            )
-        }
     }
 
     /** Toolbar/New Tab overflow: independent of Profiles and always closes to Browser. */
