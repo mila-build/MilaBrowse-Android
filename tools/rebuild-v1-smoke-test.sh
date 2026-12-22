@@ -1272,7 +1272,7 @@ python3 - "$OUT/browser-tools-sheet-profile-menu.xml" <<'PY'
 import sys, re, xml.etree.ElementTree as ET
 hierarchy=ET.parse(sys.argv[1]).getroot()
 root_node=next(iter(hierarchy.findall("node")),None)
-root_bounds=list(map(int,re.findall(r"-?\\d+",root_node.attrib.get("bounds","") if root_node is not None else "")))
+root_bounds=list(map(int,re.findall(r"-?\d+",root_node.attrib.get("bounds","") if root_node is not None else "")))
 sheet_scrim=next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")=="Close sheet"),None)
 profiles=next((n for n in hierarchy.iter("node") if n.attrib.get("text")=="Profiles"),None)
 control_names=("Search tabs","Select multiple tabs","Show recently closed tabs","Edit profile","Add profile","Delete profile","More tools")
@@ -1280,9 +1280,9 @@ controls={name:next((n for n in hierarchy.iter("node") if n.attrib.get("content-
 missing=[name for name,node in controls.items() if node is None]
 if len(root_bounds)!=4 or sheet_scrim is None or profiles is None or missing:
     raise SystemExit(f"Compact Profiles sheet, scrim, title or header controls were not found: {missing}")
-scrim_bounds=list(map(int,re.findall(r"-?\\d+",sheet_scrim.attrib.get("bounds",""))))
-profiles_bounds=list(map(int,re.findall(r"-?\\d+",profiles.attrib.get("bounds",""))))
-control_bounds={name:list(map(int,re.findall(r"-?\\d+",node.attrib.get("bounds","")))) for name,node in controls.items()}
+scrim_bounds=list(map(int,re.findall(r"-?\d+",sheet_scrim.attrib.get("bounds",""))))
+profiles_bounds=list(map(int,re.findall(r"-?\d+",profiles.attrib.get("bounds",""))))
+control_bounds={name:list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds","")))) for name,node in controls.items()}
 if len(scrim_bounds)!=4 or len(profiles_bounds)!=4 or any(len(bounds)!=4 for bounds in control_bounds.values()):
     raise SystemExit("Profiles header bounds were missing or malformed.")
 root_height=root_bounds[3]-root_bounds[1]
