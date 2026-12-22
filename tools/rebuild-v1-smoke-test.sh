@@ -1210,7 +1210,7 @@ assert_not_black_screen "$OUT/home.png" "Screenshot-matched New Tab"
 echo "[3/10] Verify Profiles manager, visible actions, search and 20 glyphs"
 open_profile_menu "browser-tools-sheet"
 grep -Fq 'text="Profiles"' "$OUT/browser-tools-sheet-profile-menu.xml"
-for action in "Edit profile" "Add profile" "Delete profile" "More tools"; do
+for action in "Select multiple tabs" "Show recently closed tabs" "Edit profile" "Add profile" "Delete profile" "More tools"; do
   grep -Fq "content-desc=\"$action\"" "$OUT/browser-tools-sheet-profile-menu.xml" || {
     echo "The Profiles manager is missing its visible $action action."
     exit 1
@@ -1272,16 +1272,19 @@ python3 - "$OUT/browser-tools-sheet-profile-menu.xml" <<'PY'
 import sys, re, xml.etree.ElementTree as ET
 hierarchy=ET.parse(sys.argv[1]).getroot()
 root_node=next(iter(hierarchy.findall("node")),None)
-root_bounds=list(map(int,re.findall(r"-?\d+",root_node.attrib.get("bounds","") if root_node is not None else "")))
+root_bounds=list(map(int,re.findall(r"-?\\d+",root_node.attrib.get("bounds","") if root_node is not None else "")))
 sheet_scrim=next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")=="Close sheet"),None)
-edit=next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")=="Edit profile"),None)
 profiles=next((n for n in hierarchy.iter("node") if n.attrib.get("text")=="Profiles"),None)
-if len(root_bounds)!=4 or sheet_scrim is None or edit is None or profiles is None:
-    raise SystemExit("Compact Profiles sheet, scrim, title or profile controls were not found.")
-scrim_bounds=list(map(int,re.findall(r"-?\d+",sheet_scrim.attrib.get("bounds",""))))
-edit_bounds=list(map(int,re.findall(r"-?\d+",edit.attrib.get("bounds",""))))
-if len(scrim_bounds)!=4 or len(edit_bounds)!=4:
-    raise SystemExit("Tabs sheet bounds were missing or malformed.")
+control_names=("Search tabs","Select multiple tabs","Show recently closed tabs","Edit profile","Add profile","Delete profile","More tools")
+controls={name:next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")==name),None) for name in control_names}
+missing=[name for name,node in controls.items() if node is None]
+if len(root_bounds)!=4 or sheet_scrim is None or profiles is None or missing:
+    raise SystemExit(f"Compact Profiles sheet, scrim, title or header controls were not found: {missing}")
+scrim_bounds=list(map(int,re.findall(r"-?\\d+",sheet_scrim.attrib.get("bounds",""))))
+profiles_bounds=list(map(int,re.findall(r"-?\\d+",profiles.attrib.get("bounds",""))))
+control_bounds={name:list(map(int,re.findall(r"-?\\d+",node.attrib.get("bounds","")))) for name,node in controls.items()}
+if len(scrim_bounds)!=4 or len(profiles_bounds)!=4 or any(len(bounds)!=4 for bounds in control_bounds.values()):
+    raise SystemExit("Profiles header bounds were missing or malformed.")
 root_height=root_bounds[3]-root_bounds[1]
 sheet_top=scrim_bounds[3]
 sheet_height=root_bounds[3]-sheet_top
@@ -1289,9 +1292,12 @@ if scrim_bounds[1]!=root_bounds[1] or sheet_top <= root_bounds[1]+root_height*0.
     raise SystemExit(f"Profiles must open as a modal bottom sheet, not a full-screen surface: scrim={scrim_bounds}, root={root_bounds}")
 if sheet_height<=0 or sheet_height>=root_height*0.80:
     raise SystemExit(f"Profiles bottom sheet is not compact: top={sheet_top}, root={root_bounds}")
-if edit_bounds[1] < sheet_top or edit_bounds[1] > sheet_top+220:
-    raise SystemExit(f"Profiles header controls are not aligned near the top of the sheet: edit={edit_bounds}, sheet_top={sheet_top}")
-print(f"Compact Profiles bottom sheet verified: root={root_bounds}, sheet_top={sheet_top}, sheet_height={sheet_height}px.")
+header_centers=[(profiles_bounds[1]+profiles_bounds[3])//2]
+header_centers.extend((bounds[1]+bounds[3])//2 for bounds in control_bounds.values())
+if max(header_centers)-min(header_centers)>54:
+    raise SystemExit(f"Profiles title and controls are not aligned in one horizontal header row: centers={header_centers}")
+print(f"Compact Profiles sheet and single-line header verified: root={root_bounds}, sheet_top={sheet_top}, sheet_height={sheet_height}px.")
+
 PY
 adb shell screencap -p /sdcard/mila-browser-tools-sheet.png
 adb pull /sdcard/mila-browser-tools-sheet.png "$OUT/browser-tools-sheet.png" >/dev/null
