@@ -1933,7 +1933,7 @@ bounds = {}
 for node in root.iter("node"):
     label = node.attrib.get("content-desc", "")
     if label in labels:
-        raw = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+        raw = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
         if len(raw) == 4:
             bounds[label] = raw
 missing = [label for label in labels if label not in bounds]
