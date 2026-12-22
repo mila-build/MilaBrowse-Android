@@ -132,6 +132,34 @@ class BrowserSettingsTest {
     }
 
     @Test
+    fun freshInstallUsesSystemThemeWhileLegacyUsersKeepTheirSavedPreference() {
+        assertEquals("System", initialMilaThemeMode(storedThemeMode = null, legacyDarkMode = null))
+        assertEquals("Light", initialMilaThemeMode(storedThemeMode = null, legacyDarkMode = false))
+        assertEquals("Dark", initialMilaThemeMode(storedThemeMode = null, legacyDarkMode = true))
+        assertEquals("AMOLED", initialMilaThemeMode(storedThemeMode = "AMOLED", legacyDarkMode = false))
+        assertEquals("System", initialMilaThemeMode(storedThemeMode = "invalid", legacyDarkMode = null))
+    }
+
+    @Test
+    fun matchingSettingsCategoriesPrefersExactMultiWordSettingNames() {
+        val groups = listOf(
+            "Appearance" to listOf("theme mode system light dark amoled oled black", "dynamic palette mila colors"),
+            "Search & home" to listOf("search engine google bing duckduckgo brave provider", "address suggestions"),
+            "Browsing & websites" to listOf("javascript pop up windows images", "tabs tab previews swipe to refresh", "reader text size reader line spacing"),
+            "Privacy & security" to listOf("safe browsing protection", "third party cookies", "clear browsing data history cookies cache site data downloads offline reading"),
+            "Performance" to listOf("data saver data saving image requests", "page cache resource reuse", "block known trackers")
+        )
+
+        assertEquals(listOf("Appearance"), matchingSettingsCategories("AMOLED", groups))
+        assertEquals(listOf("Browsing & websites"), matchingSettingsCategories("tab previews", groups))
+        assertEquals(listOf("Privacy & security"), matchingSettingsCategories("third-party cookies", groups))
+        assertEquals(listOf("Search & home"), matchingSettingsCategories("search engine", groups))
+        assertEquals(listOf("Performance"), matchingSettingsCategories("Page cache", groups))
+        assertEquals(listOf("Privacy & security", "Performance"), matchingSettingsCategories("cache", groups))
+        assertEquals(groups.map { it.first }, matchingSettingsCategories("", groups))
+    }
+
+    @Test
     fun themeModeResolvesLightDarkAndSystemWithoutBreakingLegacyValues() {
         assertFalse(resolveMilaDarkMode("Light", systemIsDark = false))
         assertFalse(resolveMilaDarkMode("Light", systemIsDark = true))
