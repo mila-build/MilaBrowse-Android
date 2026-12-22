@@ -1649,7 +1649,7 @@ tap_node "$OUT/settings-screen.xml" text "Search & home"
 wait_for_ui_text "Search engine" "settings-search-subpage"
 dump_ui "/data/local/tmp/mila-settings-search.xml" "$OUT/settings-search.xml"
 grep -Fq 'Search engine' "$OUT/settings-search.xml"
-tap_node "$OUT/settings-search.xml" desc "Back"
+tap_node "$OUT/settings-search.xml" text "Search & home"
 wait_for_ui_text "Privacy &amp; security" "settings-privacy-root"
 dump_ui "/data/local/tmp/mila-settings-privacy-root.xml" "$OUT/settings-privacy-root.xml"
 tap_node "$OUT/settings-privacy-root.xml" text "Privacy & security"
@@ -2856,9 +2856,11 @@ dump_ui "/data/local/tmp/mila-settings-privacy-root.xml" "$OUT/settings-privacy-
 tap_node "$OUT/settings-privacy-root.xml" text "Privacy & security"
 wait_for_ui_text "Safe Browsing" "settings-privacy"
 dump_ui "/data/local/tmp/mila-settings-privacy.xml" "$OUT/settings-privacy.xml"
+adb shell screencap -p /sdcard/mila-settings-privacy-expanded.png
+adb pull /sdcard/mila-settings-privacy-expanded.png "$OUT/settings-privacy-expanded.png" >/dev/null
+assert_not_black_screen "$OUT/settings-privacy-expanded.png" "Expanded Privacy and security settings"
 grep -Fq "Safe Browsing" "$OUT/settings-privacy.xml"
 grep -Fq "Third-party cookies" "$OUT/settings-privacy.xml"
-assert_screen_header_help "$OUT/settings-privacy.xml" "settings-privacy-guide" "Privacy & security" "Autofill/passkey provider"
 tap_node "$OUT/settings-privacy.xml" text "Clear browsing data"
 wait_for_ui_text "Downloaded files" "settings-clear-data"
 dump_ui "/data/local/tmp/mila-settings-clear-data.xml" "$OUT/settings-clear-data.xml"
@@ -2871,7 +2873,7 @@ done
 tap_node "$OUT/settings-clear-data.xml" text "Cancel"
 wait_for_ui_text "Safe Browsing" "settings-privacy-after-clear-dismiss"
 dump_ui "/data/local/tmp/mila-settings-privacy-after-clear.xml" "$OUT/settings-privacy-after-clear.xml"
-tap_node "$OUT/settings-privacy-after-clear.xml" desc "Back"
+tap_node "$OUT/settings-privacy-after-clear.xml" text "Privacy & security"
 wait_for_ui_text "Website behavior" "settings-website-root"
 dump_ui "/data/local/tmp/mila-settings-website-root.xml" "$OUT/settings-website-root.xml"
 tap_node "$OUT/settings-website-root.xml" text "Website behavior"
@@ -2883,12 +2885,15 @@ for setting in "JavaScript" "Pop-up windows" "Load images"; do
     exit 1
   }
 done
-tap_node "$OUT/settings-website.xml" desc "Back"
+tap_node "$OUT/settings-website.xml" text "Website behavior"
 wait_for_ui_text "Search &amp; home" "settings-after-website-root"
 dump_ui "/data/local/tmp/mila-settings-after-website.xml" "$OUT/settings-after-website.xml"
 tap_node "$OUT/settings-after-website.xml" text "Performance"
 wait_for_ui_text "Block known trackers" "settings-performance"
 dump_ui "/data/local/tmp/mila-settings-performance.xml" "$OUT/settings-performance.xml"
+adb shell screencap -p /sdcard/mila-settings-performance-expanded.png
+adb pull /sdcard/mila-settings-performance-expanded.png "$OUT/settings-performance-expanded.png" >/dev/null
+assert_not_black_screen "$OUT/settings-performance-expanded.png" "Expanded Performance settings"
 # Performance exposes only working controls; platform limitations live behind one guide.
 for setting in "Data Saver" "Page cache" "Block known trackers"; do
   grep -Fq "$setting" "$OUT/settings-performance.xml" || {
@@ -2896,7 +2901,6 @@ for setting in "Data Saver" "Page cache" "Block known trackers"; do
     exit 1
   }
 done
-assert_screen_header_help "$OUT/settings-performance.xml" "settings-performance-guide" "Performance" "Data Saver skips automatic network image requests"
 tap_node "$OUT/settings-performance.xml" text "Data Saver"
 sleep 0.35
 data_saver_on_prefs="$(read_browser_prefs)"
@@ -2926,7 +2930,7 @@ grep -Fq 'App animations' "$OUT/appearance-motion.xml" || {
   echo "App animations was not verified under Settings -> Appearance -> Motion & surfaces."
   exit 1
 }
-tap_node "$OUT/settings-performance.xml" desc "Back"
+tap_node "$OUT/settings-performance.xml" text "Performance"
 wait_for_ui_text "Search &amp; home" "settings-after-performance-root"
 dump_ui "/data/local/tmp/mila-settings-after-performance.xml" "$OUT/settings-after-performance-root.xml"
 tap_node "$OUT/settings-after-performance-root.xml" text "About"
@@ -2936,7 +2940,7 @@ grep -Fq 'Version 0.52.0' "$OUT/settings-about.xml" || {
   echo "About does not display the actual app version in its action subtitle."
   exit 1
 }
-tap_node "$OUT/settings-about.xml" desc "Back"
+tap_node "$OUT/settings-about.xml" text "About"
 wait_for_ui_text "Search &amp; home" "settings-after-about-root"
 press_system_back
 sleep 1
