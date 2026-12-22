@@ -1287,10 +1287,10 @@ if python3 - "$OUT/profile-menu-personal-profile-menu.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
 node=next((n for n in root.iter("node") if n.attrib.get("content-desc")=="Add profile"),None)
-raise SystemExit(0 if node is not None and node.attrib.get("enabled")=="true" and node.attrib.get("clickable")=="true" else 1)
+raise SystemExit(0 if node is not None and node.attrib.get("enabled")=="true" else 1)
 PY
 then
-  tap_node "$OUT/profile-menu-personal-profile-menu.xml" desc "Add profile"
+  tap_clickable_ancestor "$OUT/profile-menu-personal-profile-menu.xml" desc "Add profile"
   sleep 2
   dump_ui /sdcard/mila-profile-editor.xml "$OUT/profile-editor.xml"
   grep -q 'Create profile' "$OUT/profile-editor.xml"
@@ -1393,22 +1393,28 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   adb pull /sdcard/mila-profile-personal-restored.png "$OUT/profile-personal-restored.png" >/dev/null
   assert_not_black_screen "$OUT/profile-personal-restored.png" "Personal profile restored"
 else
-  python3 - "$OUT/profile-menu-personal-current.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-personal = next(
-    (node for node in root.iter("node") if node.attrib.get("content-desc") == "Personal profile"),
-    None,
-)
-if personal is None or personal.attrib.get("selected") != "true":
-    raise SystemExit("The unsupported-isolation path did not stay in the selected Personal profile.")
-add = next(
-    (node for node in root.iter("node") if node.attrib.get("content-desc") == "Add profile"),
-    None,
-)
+  profile_state="$(read_browser_prefs)"
+  python3 - "$profile_state" "$OUT/profile-menu-personal-current.xml" <<'PY'
+import sys, json, xml.etree.ElementTree as ET
+prefs = ET.fromstring(sys.argv[1])
+profiles_node = prefs.find("./string[@name='profiles']")
+tabs_node = prefs.find("./string[@name='tabs']")
+active_profile_node = prefs.find("./string[@name='activeProfileId']")
+profiles = json.loads(profiles_node.text or "[]") if profiles_node is not None else []
+tabs = json.loads(tabs_node.text or "[]") if tabs_node is not None else []
+personal = next((p for p in profiles if p.get("id") == "personal" or p.get("isDefault")), None)
+if personal is None:
+    raise SystemExit("The Personal profile is missing from the persisted profile store.")
+active_profile_id = active_profile_node.text if active_profile_node is not None else personal.get("id")
+if active_profile_id != personal.get("id"):
+    raise SystemExit(f"The unsupported-isolation path changed active profile: expected Personal={personal.get('id')!r}, actual={active_profile_id!r}.")
+if not any(t.get("profileId") == personal.get("id") and not t.get("isPrivate") for t in tabs):
+    raise SystemExit("Personal no longer has a retained, non-private tab.")
+ui = ET.parse(sys.argv[2]).getroot()
+add = next((n for n in ui.iter("node") if n.attrib.get("content-desc") == "Add profile"), None)
 if add is None or add.attrib.get("enabled") != "false":
-    raise SystemExit("Add profile must stay disabled when isolated WebView profiles are unsupported.")
-print("Personal remains selected; Add profile stays disabled without WebView MULTI_PROFILE support.")
+    raise SystemExit("Add profile must be disabled when isolated WebView profiles are unsupported.")
+print("Persisted state confirms Personal remains active with its own tab; Add profile is disabled without WebView MULTI_PROFILE support.")
 PY
   adb shell screencap -p /sdcard/mila-profile-personal-restored.png
   adb pull /sdcard/mila-profile-personal-restored.png "$OUT/profile-personal-restored.png" >/dev/null
