@@ -616,9 +616,9 @@ class BrowserBacklogModelTest {
         assertEquals(92, tabGridPreviewHeightDp("Compact"))
         assertEquals(104, tabGridPreviewHeightDp("Comfortable"))
         assertEquals(116, tabGridPreviewHeightDp("Spacious"))
-        assertEquals(172, tabGridCompactCardHeightDp("Compact"))
-        assertEquals(180, tabGridCompactCardHeightDp("Comfortable"))
-        assertEquals(188, tabGridCompactCardHeightDp("Spacious"))
+        assertEquals(188, tabGridCompactCardHeightDp("Compact"))
+        assertEquals(196, tabGridCompactCardHeightDp("Comfortable"))
+        assertEquals(204, tabGridCompactCardHeightDp("Spacious"))
     }
 
     @Test
