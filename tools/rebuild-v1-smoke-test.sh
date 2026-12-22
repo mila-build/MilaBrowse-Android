@@ -2036,7 +2036,7 @@ if "screenScheme = if (controller.screen == MilaScreen.SETTINGS) scheme else pro
     raise SystemExit("Profile-owned screens must use their profile accent while Settings retains general Mila colors.")
 if "toastHostState.showSnackbar(" not in source or "containerColor = scheme.inverseSurface" not in source:
     raise SystemExit("Activity feedback must use the floating Mila toast surface.")
-appearance = section("private fun AppearanceSettingsContent(", "@Composable\\nprivate fun ScriptsScreen(")
+appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(controller: BrowserController) {")
 if "SettingsCategoryAccordion(" in appearance or "ScreenHeader(" in appearance:
     raise SystemExit("Appearance must expose its controls directly without a second nested Settings screen.")
 if '"Theme mode"' not in appearance or "milaThemeModeOptions" not in appearance:
