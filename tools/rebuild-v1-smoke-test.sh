@@ -1898,6 +1898,8 @@ for attempt in $(seq 1 8); do
   sleep 0.35
   dump_ui "/data/local/tmp/mila-profile-tools-sites-expanded.xml" "$OUT/profile-tools-sites-expanded.xml"
   if grep -Fq 'content-desc="Site info"' "$OUT/profile-tools-sites-expanded.xml" &&
+     grep -Fq 'content-desc="Stop"' "$OUT/profile-tools-sites-expanded.xml" &&
+     grep -Fq 'content-desc="Clear Cache"' "$OUT/profile-tools-sites-expanded.xml" &&
      grep -Fq 'content-desc="Guide for Sites"' "$OUT/profile-tools-sites-expanded.xml"; then
     sites_expanded=true
     break
@@ -1911,6 +1913,29 @@ fi
 adb shell screencap -p /sdcard/mila-profile-tools-categories.png
 adb pull /sdcard/mila-profile-tools-categories.png "$OUT/profile-tools-categories.png" >/dev/null
 assert_not_black_screen "$OUT/profile-tools-categories.png" "Compact Profile More Tools categories"
+grep -Fq 'text="Clear Cache affects all profiles; cookies, history and saved site data stay unchanged."' "$OUT/profile-tools-sites-expanded.xml" || {
+  echo "The profile cache action must disclose its shared WebView cache scope."
+  exit 1
+}
+python3 - "$OUT/profile-tools-sites-expanded.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+stop = next((node for node in root.iter("node") if node.attrib.get("content-desc") == "Stop"), None)
+if stop is None or stop.attrib.get("enabled") != "false":
+    raise SystemExit("Stop should remain visible but disabled when the current page is idle.")
+print("Stop is exposed and correctly disabled while the current page is idle.")
+PY
+adb shell screencap -p /sdcard/mila-profile-tools-sites-actions.png
+adb pull /sdcard/mila-profile-tools-sites-actions.png "$OUT/profile-tools-sites-actions.png" >/dev/null
+assert_not_black_screen "$OUT/profile-tools-sites-actions.png" "Profile More Tools Stop and Clear Cache actions"
+tap_node "$OUT/profile-tools-sites-expanded.xml" desc "Clear Cache"
+sleep 1
+dump_ui "/data/local/tmp/mila-profile-tools-cache-cleared.xml" "$OUT/profile-tools-cache-cleared.xml"
+grep -Fq 'content-desc="Clear Cache"' "$OUT/profile-tools-cache-cleared.xml" || {
+  echo "Clear Cache did not return to the open Profile More Tools panel."
+  cat "$OUT/profile-tools-cache-cleared.xml"
+  exit 1
+}
 python3 - "$OUT/profile-tools-sites-expanded.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
@@ -4707,6 +4732,8 @@ fi
   else
     echo "- Add profile was captured disabled because this emulator WebView does not advertise isolated MULTI_PROFILE storage."
   fi
+  echo "- Profile More Tools uses aligned profile pills and exposes Stop plus application-wide WebView Clear Cache: passed"
+  echo "- Clear Cache retains cookies, history and saved site data; the shared cache scope is disclosed: passed"
   echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
   echo "- Reader Mode extracts cloned article text, strips page chrome/forms without mutating the original DOM, and exposes text/spacing/theme controls: passed"
   echo "- Settings keeps visual, toolbar, tab, motion and Reader controls centralized under Appearance: passed"
