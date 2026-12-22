@@ -1774,6 +1774,9 @@ grep -Fq 'text="Search tabs"' "$OUT/tabs-search-expanded.xml" || {
   echo "Tapping the Profiles magnifier did not reveal its search field."
   exit 1
 }
+adb shell screencap -p /sdcard/mila-tabs-search-content.png
+adb pull /sdcard/mila-tabs-search-content.png "$OUT/tabs-search-content.png" >/dev/null
+assert_not_black_screen "$OUT/tabs-search-content.png" "Profiles tab search content"
 tap_node "$OUT/tabs-search-expanded.xml" desc "Close tab search"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-tabs-search-collapsed.xml" "$OUT/tabs-search-collapsed.xml"
@@ -1781,8 +1784,23 @@ if grep -Fq 'text="Search tabs"' "$OUT/tabs-search-collapsed.xml"; then
   echo "Closing Profiles search left the search field permanently visible."
   exit 1
 fi
+tap_node "$OUT/tabs-search-collapsed.xml" desc "Select multiple tabs"
+wait_for_ui_text "Select tabs" "tabs-selection-panel"
+dump_ui "/data/local/tmp/mila-tabs-selection-panel.xml" "$OUT/tabs-selection-panel.xml"
+grep -Fq 'text="Select all"' "$OUT/tabs-selection-panel.xml" || {
+  echo "The Select control did not open its real selection actions panel."
+  exit 1
+}
+adb shell screencap -p /sdcard/mila-tabs-selection-panel.png
+adb pull /sdcard/mila-tabs-selection-panel.png "$OUT/tabs-selection-panel.png" >/dev/null
+assert_not_black_screen "$OUT/tabs-selection-panel.png" "Profile Manager tab selection actions"
+tap_node "$OUT/tabs-selection-panel.xml" text "Select all"
+wait_for_ui_text "selected" "tabs-selection-all"
+tap_node "$OUT/tabs-selection-panel.xml" text "Done"
+sleep 0.4
+dump_ui "/data/local/tmp/mila-tabs-selection-finished.xml" "$OUT/tabs-selection-finished.xml"
 
-tap_node "$OUT/tabs-search-collapsed.xml" desc "Edit profile"
+tap_node "$OUT/tabs-selection-finished.xml" desc "Edit profile"
 wait_for_ui_text "Expand profile icons" "profile-icons-collapsed"
 dump_ui "/data/local/tmp/mila-profile-icons-collapsed.xml" "$OUT/profile-icons-collapsed.xml"
 tap_node "$OUT/profile-icons-collapsed.xml" desc "Expand profile icons"
@@ -2030,6 +2048,23 @@ if 'item(key = "tool-settings")' in general or 'ToolIconAction("Settings"' in ge
     raise SystemExit("Settings must not be duplicated as a General More tools tile.")
 if "tint = if (enabled) accent" not in actions or "horizontalArrangement = Arrangement.Center" not in actions:
     raise SystemExit("Profile More tools action pills must center their profile-accent icon and label.")
+icon_orb = section("private fun MilaIconOrb(", "private fun milaCorner(")
+if "Brush.radialGradient" not in icon_orb or "Brush.sweepGradient" not in icon_orb:
+    raise SystemExit("Mila content icons must restore the colored circular refraction treatment.")
+if "MilaIconOrb(" not in profile or "MilaIconOrb(" not in actions:
+    raise SystemExit("Profile category and action icons must use the shared profile-colored circular treatment.")
+history = section("private fun HistoryVisitRow(", "private fun ReadingListScreen(")
+if "Remove from history" not in history or "History actions for $title" not in history:
+    raise SystemExit("History row actions must be available through the item menu.")
+if 'contentDescription = "Remove $title"' in history:
+    raise SystemExit("History must not show the old dedicated trash button.")
+if "historySectionTitle" not in history or "groupedHistory" not in history:
+    raise SystemExit("History must render the visit list in date groups.")
+tabs_manager = section("private fun ProfilesSheet(", "@Composable\nprivate fun SharedSheetContent(")
+if '"Select tabs"' not in tabs_manager or '"Select all"' not in tabs_manager:
+    raise SystemExit("Profile Manager Select must open a working selection panel.")
+if '"Recently closed"' not in tabs_manager or "available to restore" not in tabs_manager:
+    raise SystemExit("Profile Manager Recently Closed must have its own restore content.")
 if "tint = profileAccent" not in source:
     raise SystemExit("Profile editor lost its accent-colored profile glyphs.")
 if "tint = Color(profile.accent)" not in source:
@@ -4468,9 +4503,8 @@ wait_for_saved_url "storage-check.html" "owner-storage-check"
 wait_for_ui_text "PERSONAL_STORAGE_INTACT" "owner-storage-after-private"
 fi
 
-# Add a unique, newest History entry so its deletion can be verified even
-# when LazyColumn keeps the same number of visible rows after removing an item.
-echo "Verify profile-scoped History deletion and clear confirmation"
+# Add a unique History visit and verify the new grouped, non-trash History design.
+echo "Verify profile History grouping, search, row actions, Undo and clear confirmation"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/history-delete-fixture.html' >/dev/null
 wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "history-delete-fixture"
 sleep 2
@@ -4484,18 +4518,45 @@ dump_ui "/data/local/tmp/mila-history-management-activity.xml" "$OUT/history-man
 tap_node "$OUT/history-management-activity.xml" desc "History"
 wait_for_ui_text "History" "history-management-screen"
 dump_ui "/data/local/tmp/mila-history-management.xml" "$OUT/history-management.xml"
-assert_screen_header_help "$OUT/history-management.xml" "history-management" "History" "Recent pages from this profile"
-if ! grep -Fq 'history-delete-fixture.html' "$OUT/history-management.xml"; then
-  echo "History did not record the unique deletion fixture page."
+assert_screen_header_help "$OUT/history-management.xml" "history-management" "History" "Recent pages saved in"
+if ! grep -Fq 'text="TODAY"' "$OUT/history-management.xml" ||
+   ! grep -Fq 'Mila History Delete Fixture' "$OUT/history-management.xml" ||
+   ! grep -Fq '127.0.0.1' "$OUT/history-management.xml"; then
+  echo "History did not render the latest visit inside its Today group with page title and host."
   exit 1
 fi
-if ! grep -Fq 'content-desc="Remove"' "$OUT/history-management.xml"; then
-  echo "History entries did not expose individual Remove actions."
+if ! grep -Fq 'content-desc="History actions for Mila History Delete Fixture"' "$OUT/history-management.xml"; then
+  echo "History item overflow actions are missing."
   exit 1
 fi
-# recordHistory inserts the latest visit at index zero, so the first Remove
-# action belongs to the unique fixture page that was just opened.
-tap_node "$OUT/history-management.xml" desc "Remove"
+if grep -Fq 'content-desc="Remove Mila History Delete Fixture"' "$OUT/history-management.xml"; then
+  echo "History still exposes a dedicated trash/remove button on every row."
+  exit 1
+fi
+adb shell screencap -p /sdcard/mila-history-management.png
+adb pull /sdcard/mila-history-management.png "$OUT/history-management.png" >/dev/null
+assert_not_black_screen "$OUT/history-management.png" "Date-grouped profile History"
+
+tap_node "$OUT/history-management.xml" desc "Search history"
+wait_for_ui_text "Search title or address" "history-search-field"
+dump_ui "/data/local/tmp/mila-history-search.xml" "$OUT/history-search.xml"
+adb shell screencap -p /sdcard/mila-history-search.png
+adb pull /sdcard/mila-history-search.png "$OUT/history-search.png" >/dev/null
+assert_not_black_screen "$OUT/history-search.png" "Profile History search content"
+tap_node "$OUT/history-search.xml" desc "Close history search"
+sleep 0.35
+dump_ui "/data/local/tmp/mila-history-search-closed.xml" "$OUT/history-search-closed.xml"
+
+tap_node "$OUT/history-search-closed.xml" desc "History actions for Mila History Delete Fixture"
+dump_ui "/data/local/tmp/mila-history-item-menu.xml" "$OUT/history-item-menu.xml"
+grep -Fq 'text="Remove from history"' "$OUT/history-item-menu.xml" || {
+  echo "History overflow menu is missing Remove from history."
+  exit 1
+}
+adb shell screencap -p /sdcard/mila-history-item-menu.png
+adb pull /sdcard/mila-history-item-menu.png "$OUT/history-item-menu.png" >/dev/null
+assert_not_black_screen "$OUT/history-item-menu.png" "History item actions menu"
+tap_node "$OUT/history-item-menu.xml" text "Remove from history"
 wait_for_ui_text "Undo" "history-single-remove-undo"
 dump_ui "/data/local/tmp/mila-history-single-remove-undo.xml" "$OUT/history-single-remove-undo.xml"
 grep -Fq 'text="Undo"' "$OUT/history-single-remove-undo.xml" || {
@@ -4503,19 +4564,21 @@ grep -Fq 'text="Undo"' "$OUT/history-single-remove-undo.xml" || {
   exit 1
 }
 tap_node "$OUT/history-single-remove-undo.xml" text "Undo"
-wait_for_ui_text "history-delete-fixture.html" "history-single-remove-restored"
+wait_for_ui_text "Mila History Delete Fixture" "history-single-remove-restored"
 dump_ui "/data/local/tmp/mila-history-after-undo.xml" "$OUT/history-after-undo.xml"
-grep -Fq 'history-delete-fixture.html' "$OUT/history-after-undo.xml" || {
+grep -Fq 'Mila History Delete Fixture' "$OUT/history-after-undo.xml" || {
   echo "Undo did not restore the exact removed History entry."
   exit 1
 }
-tap_node "$OUT/history-after-undo.xml" desc "Clear this profile's history"
+tap_node "$OUT/history-after-undo.xml" desc "History options"
+dump_ui "/data/local/tmp/mila-history-options.xml" "$OUT/history-options.xml"
+tap_node "$OUT/history-options.xml" text "Clear profile history"
 wait_for_ui_text "Clear this profile's history?" "history-clear-confirmation"
 dump_ui "/data/local/tmp/mila-history-clear-confirmation.xml" "$OUT/history-clear-confirmation.xml"
 tap_node "$OUT/history-clear-confirmation.xml" text "Clear history"
-wait_for_ui_text "No history" "history-cleared"
+wait_for_ui_text "No history yet" "history-cleared"
 dump_ui "/data/local/tmp/mila-history-cleared.xml" "$OUT/history-cleared.xml"
-grep -Fq 'No history' "$OUT/history-cleared.xml" || {
+grep -Fq 'No history yet' "$OUT/history-cleared.xml" || {
   echo "Clearing the active profile did not return History to its empty state."
   exit 1
 }
