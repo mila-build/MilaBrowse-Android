@@ -1485,12 +1485,18 @@ if [[ "$stable_add_profile_enabled" == "true" ]]; then
   tap_node "$OUT/profile-icon-selected.xml" desc "Expand profile colors"
   wait_for_ui_text "Choose profile color" "profile-color-picker"
   dump_ui "/data/local/tmp/mila-profile-color-picker.xml" "$OUT/profile-color-picker.xml"
-  scroll_points="$(python3 - "$OUT/profile-color-picker.xml" <<'PY'
+  # On taller emulator layouts the full palette (including Teal) fits inside the
+  # editor and Compose correctly reports that its ScrollView cannot scroll.
+  # Only compute a swipe when the target swatch is not already visible.
+  if grep -Fq 'content-desc="Profile color Teal"' "$OUT/profile-color-picker.xml"; then
+    scroll_points="0 0 0"
+  else
+    scroll_points="$(python3 - "$OUT/profile-color-picker.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
-node=next((n for n in root.iter("node") if n.attrib.get("class")=="android.widget.ScrollView" and n.attrib.get("scrollable")=="true"),None)
+node=next((n for n in root.iter("node") if n.attrib.get("class")=="android.widget.ScrollView"),None)
 if node is None:
-    raise SystemExit("Profile editor does not expose its scrollable content region.")
+    raise SystemExit("Profile editor does not expose its Compose scroll container.")
 bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
 if len(bounds)!=4 or bounds[3]-bounds[1]<240:
     raise SystemExit(f"Invalid profile editor scroll bounds: {node.attrib.get('bounds')!r}")
@@ -1503,7 +1509,8 @@ if not (top<end_y<start_y<bottom):
     raise SystemExit(f"Invalid in-bounds profile scroll gesture: {top=} {bottom=} {start_y=} {end_y=}")
 print(x,start_y,end_y)
 PY
-  )"
+    )"
+  fi
   read -r profile_scroll_x profile_scroll_start profile_scroll_end <<< "$scroll_points"
   teal_visible=false
   for attempt in $(seq 1 8); do
@@ -1512,8 +1519,10 @@ PY
       teal_visible=true
       break
     fi
-    adb shell input swipe "$profile_scroll_x" "$profile_scroll_start" "$profile_scroll_x" "$profile_scroll_end" 420
-    sleep 0.45
+    if [[ "$profile_scroll_start" -gt 0 ]]; then
+      adb shell input swipe "$profile_scroll_x" "$profile_scroll_start" "$profile_scroll_x" "$profile_scroll_end" 420
+      sleep 0.45
+    fi
   done
   if [[ "$teal_visible" != true ]]; then
     echo "The separate profile color panel did not reveal its Teal swatch."
@@ -1986,13 +1995,18 @@ grep -Fq 'text="Clear Cache affects all profiles; cookies, history and saved sit
   exit 1
 }
 
-python3 - "app/src/main/java/com/milagro/browser/MilaBrowseUi.kt" <<'PY'
+python3 - "app/src/main/java/com/milagro/browser/MilaBrowseUi.kt" "app/src/main/java/com/milagro/browser/BrowserController.kt" <<'PY'
 import sys
 source = open(sys.argv[1], encoding="utf-8").read()
+controller = open(sys.argv[2], encoding="utf-8").read()
 def section(start, end):
     left = source.index(start)
     right = source.index(end, left)
     return source[left:right]
+def controller_section(start, end):
+    left = controller.index(start)
+    right = controller.index(end, left)
+    return controller[left:right]
 general = section("private fun BrowserMenuSheet(", "private fun ProfileMoreToolsContent(")
 profile = section("private fun ProfileMoreToolsContent(", "private fun ProfileToolActionRow(")
 actions = section("private fun ProfileToolActionRow(", "private fun CompactNavigationAction(")
@@ -2010,7 +2024,19 @@ if "tint = accent," not in source:
     raise SystemExit("Profiles list lost its per-profile icon tint.")
 if "tint = if (privateMode) MaterialTheme.colorScheme.primary else accent" not in source:
     raise SystemExit("Home profile switcher lost its profile accent icon tint.")
-print("Profile icon tints and centered More tools pills passed source guards.")
+palette_getter = controller_section("val activePaletteIndex: Int", "val activeToolbarDensity:")
+palette_setter = controller_section("fun setPalette(value: Int)", "fun updateSearchEngine(value: String)")
+if "paletteIndex.coerceIn(0, milaPalettes.lastIndex)" not in palette_getter or "activeProfile" in palette_getter:
+    raise SystemExit("Settings palette selection must remain app-wide and independent of the selected profile.")
+if "updateProfile(" in palette_setter:
+    raise SystemExit("Changing general Mila colors must not overwrite the active profile's saved accent.")
+if "val baseAccent = Color(globalPaletteAccent)" not in source:
+    raise SystemExit("App surfaces are not using the general Mila palette.")
+if "screenScheme = if (controller.screen == MilaScreen.SETTINGS) scheme else profileScheme" not in source:
+    raise SystemExit("Profile-owned screens must use their profile accent while Settings retains general Mila colors.")
+if "toastHostState.showSnackbar(" not in source or "containerColor = scheme.inverseSurface" not in source:
+    raise SystemExit("Activity feedback must use the floating Mila toast surface.")
+print("Independent app/profile palettes, profile icon tints and centered More tools pills passed source guards.")
 PY
 
 python3 - "$OUT/profile-tools-sites-expanded.xml" <<'PY'
@@ -4907,6 +4933,8 @@ fi
   echo "- Bookmarks support profile folders, import/export, title/URL editing, search and Recent/A–Z sorting: passed"
   echo "- Reading List articles support profile-scoped rename, share, open and remove: passed"
   echo "- Profile editor uses separate compact icon and color selectors with accent-tinted glyphs and coordinated palette swatches: passed"
+  echo "- General Mila palette remains app-wide while each profile keeps its saved accent across profile-scoped screens: passed"
+  echo "- Activity feedback uses the floating Mila toast surface; page navigation, screen opening, file opening, profile saves/deletes and confirmed tab closing report feedback: passed"
   echo "- Long-press context popup shows a compact title/target URL preview: passed"
   echo "- WebView single/multiple upload forms opened Android's picker and cancellation/reopen returned without a stuck callback: passed"
   echo "- The active tab shows a Current pill in the Profiles tab grid: passed"
