@@ -4918,8 +4918,8 @@ private fun ProfileMoreToolsContent(
         }
 
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 1.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            Modifier.fillMaxWidth().padding(vertical = 1.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             groups.forEach { group ->
@@ -4927,7 +4927,7 @@ private fun ProfileMoreToolsContent(
                 val categoryTint = MaterialTheme.colorScheme.primary
                 Surface(
                     modifier = Modifier
-                        .widthIn(min = 72.dp, max = 94.dp)
+                        .weight(1f)
                         .height(36.dp)
                         .clip(CircleShape)
                         .clickable(
@@ -4951,12 +4951,12 @@ private fun ProfileMoreToolsContent(
                     )
                 ) {
                     Row(
-                        Modifier.fillMaxSize().padding(horizontal = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        Modifier.fillMaxSize().padding(horizontal = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
-                            Modifier.size(20.dp).background(
+                            Modifier.size(17.dp).background(
                                 if (selected) categoryTint.copy(alpha = 0.16f)
                                 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f),
                                 CircleShape
@@ -4968,14 +4968,14 @@ private fun ProfileMoreToolsContent(
                                 contentDescription = null,
                                 tint = if (selected) categoryTint
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(milaIconSize(13.dp))
+                                modifier = Modifier.size(milaIconSize(11.dp))
                             )
                         }
                         Text(
                             group,
-                            modifier = Modifier.weight(1f, fill = false),
-                            fontSize = 9.sp,
-                            lineHeight = 10.sp,
+                            modifier = Modifier.weight(1f),
+                            fontSize = 8.sp,
+                            lineHeight = 9.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (selected) categoryTint
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -4987,7 +4987,7 @@ private fun ProfileMoreToolsContent(
                                 Icons.Default.Check,
                                 contentDescription = null,
                                 tint = categoryTint,
-                                modifier = Modifier.size(milaIconSize(12.dp))
+                                modifier = Modifier.size(milaIconSize(10.dp))
                             )
                         }
                     }
