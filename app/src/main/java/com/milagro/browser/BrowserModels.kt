@@ -721,6 +721,15 @@ internal val milaThemeModeOptions = listOf("System", "Light", "Dark", "AMOLED")
 internal fun normalizeMilaThemeMode(value: String?, fallback: String = "Light"): String =
     value?.takeIf { it in milaThemeModeOptions } ?: fallback.takeIf { it in milaThemeModeOptions } ?: "Light"
 
+/**
+ * Use Android's theme on a fresh install, but preserve an existing legacy dark-mode
+ * preference when upgrading before the new themeMode preference has been written.
+ */
+internal fun initialMilaThemeMode(storedThemeMode: String?, legacyDarkMode: Boolean?): String {
+    val fallback = legacyDarkMode?.let { if (it) "Dark" else "Light" } ?: "System"
+    return normalizeMilaThemeMode(storedThemeMode, fallback)
+}
+
 /** Resolve explicit or Android-system theme selection for browser surfaces. */
 internal fun resolveMilaDarkMode(themeMode: String, systemIsDark: Boolean): Boolean = when (themeMode) {
     "Dark", "AMOLED" -> true
@@ -736,17 +745,43 @@ internal fun resolveMilaSurfaceColor(themeMode: String, systemIsDark: Boolean): 
     else -> if (systemIsDark) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
 }
 
+private fun normalizeSettingsSearchText(value: String): String =
+    value.lowercase()
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .trim()
+        .replace(Regex("\\s+"), " ")
+
 /** Search across a Settings category name and its actual setting labels/keywords. */
 internal fun settingsCategoryMatches(query: String, title: String, keywords: List<String>): Boolean {
-    // Treat common punctuation in visible labels (for example "Third-party")
-    // as word separators so searches work with or without the hyphen.
-    val normalizedQuery = query.lowercase().replace('-', ' ').trim()
-    val tokens = normalizedQuery.split(Regex("\\s+")).filter { it.isNotBlank() }
-    if (tokens.isEmpty()) return true
-    val searchableText = (title + " " + keywords.joinToString(" "))
-        .lowercase()
-        .replace('-', ' ')
+    val normalizedQuery = normalizeSettingsSearchText(query)
+    if (normalizedQuery.isBlank()) return true
+    val tokens = normalizedQuery.split(' ')
+    val searchableText = normalizeSettingsSearchText(title + " " + keywords.joinToString(" "))
     return tokens.all { token -> searchableText.contains(token) }
+}
+
+/**
+ * Prefer exact multi-word setting names over broader token-only matches.
+ * For example, "Page cache" belongs to Performance even though Privacy also
+ * offers a separate "Cookies, cache & site data" clearing action.
+ */
+internal fun matchingSettingsCategories(
+    query: String,
+    groups: List<Pair<String, List<String>>>
+): List<String> {
+    val normalizedQuery = normalizeSettingsSearchText(query)
+    if (normalizedQuery.isBlank()) return groups.map { it.first }
+
+    val exactPhraseMatches = groups.filter { (title, keywords) ->
+        normalizeSettingsSearchText(title + " " + keywords.joinToString(" "))
+            .contains(normalizedQuery)
+    }.map { it.first }
+
+    return exactPhraseMatches.ifEmpty {
+        groups.filter { (title, keywords) ->
+            settingsCategoryMatches(normalizedQuery, title, keywords)
+        }.map { it.first }
+    }
 }
 
 internal fun accentStrengthSoftening(value: String): Float = when (value) {
