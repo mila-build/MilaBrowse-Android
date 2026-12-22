@@ -2956,8 +2956,21 @@ echo "Live tab owner: $live_tab_webview_id; initial page-finished count: $tab_li
 wait_for_ui_text "LIVE_TIMER_TICK_" "tab-live-timer-before-switch"
 live_timer_before_switch="$(extract_live_timer_tick "$OUT/wait-tab-live-timer-before-switch.xml")"
 open_tabs_from_toolbar "tabs-first"
-if ! grep -Fq 'Mila Browser Render Check' "$OUT/tabs-first-tabs.xml"; then
-  echo "The tab preview does not display the loaded document title."
+# The live fixture title is tokenized to prove the exact document survived.
+# Wait for WebView.onReceivedTitle and the Profiles sheet to expose that same
+# title rather than checking an unrelated title from an older fixture.
+live_title_visible=false
+for attempt in $(seq 1 15); do
+  if grep -Fq 'TAB_DOCUMENT_LIVE_' "$OUT/tabs-first-tabs.xml"; then
+    live_title_visible=true
+    break
+  fi
+  sleep 0.5
+  dump_ui "/data/local/tmp/mila-tabs-first-title.xml" "$OUT/tabs-first-tabs.xml"
+done
+if [[ "$live_title_visible" != true ]]; then
+  echo "The tab preview does not display the loaded live-document title."
+  cat "$OUT/tabs-first-tabs.xml"
   exit 1
 fi
 live_preview_ready=false
