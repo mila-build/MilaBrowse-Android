@@ -191,6 +191,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
@@ -2742,6 +2744,8 @@ private fun SettingsScreen(controller: BrowserController) {
     var expandedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by rememberSaveable { mutableStateOf("") }
     var searchActive by rememberSaveable { mutableStateOf(false) }
+    val searchFocusRequester = remember { FocusRequester() }
+    val searchKeyboardController = LocalSoftwareKeyboardController.current
     var showClearData by rememberSaveable { mutableStateOf(false) }
     var clearHistory by rememberSaveable { mutableStateOf(true) }
     var clearSiteData by rememberSaveable { mutableStateOf(true) }
@@ -2788,6 +2792,14 @@ private fun SettingsScreen(controller: BrowserController) {
             expandedCategory = matchingCategories.first()
         }
     }
+    LaunchedEffect(searchActive) {
+        if (searchActive) {
+            searchFocusRequester.requestFocus()
+            searchKeyboardController?.show()
+        } else {
+            searchKeyboardController?.hide()
+        }
+    }
 
     BackHandler(
         enabled = (expandedCategory != null || searchActive) && controller.sheet == MilaSheet.NONE
@@ -2822,7 +2834,8 @@ private fun SettingsScreen(controller: BrowserController) {
                     colors = milaSearchFieldColors(),
                     value = filter,
                     onValueChange = { filter = it },
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                        .focusRequester(searchFocusRequester),
                     singleLine = true,
                     shape = CircleShape,
                     textStyle = MaterialTheme.typography.bodySmall,
