@@ -165,7 +165,9 @@ class BrowserSettingsTest {
         )
 
         assertEquals(listOf("Appearance"), matchingSettingsCategories("AMOLED", groups))
+        assertEquals(listOf("Appearance"), matchingSettingsCategories("OLED", groups))
         assertEquals(listOf("Browsing & websites"), matchingSettingsCategories("tab previews", groups))
+        assertEquals(listOf("Browsing & websites"), matchingSettingsCategories("Dark", groups))
         assertEquals(listOf("Privacy & security"), matchingSettingsCategories("third-party cookies", groups))
         assertEquals(listOf("Search & home"), matchingSettingsCategories("search engine", groups))
         assertEquals(listOf("Performance"), matchingSettingsCategories("Page cache", groups))
