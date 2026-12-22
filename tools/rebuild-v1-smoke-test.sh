@@ -2177,7 +2177,7 @@ for left in cards:
         left_center=(left[1]+left[3])//2
         right_center=(right[1]+right[3])//2
         if abs(left_center-right_center)<=8 and abs((left[0]+left[2])//2-(right[0]+right[2])//2)>100:
-            if max(left[0],right[0]) < min(left[2],right[2]) or max(left[1],right[1]) < min(left[3],right[3]):
+            if max(left[0],right[0]) < min(left[2],right[2]) and max(left[1],right[1]) < min(left[3],right[3]):
                 raise SystemExit("Tab close targets overlap.")
             row_pairs.append((left_center,right_center))
 if not row_pairs:
