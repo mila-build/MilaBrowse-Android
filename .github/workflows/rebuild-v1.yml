@@ -322,7 +322,9 @@ jobs:
         id: smoke
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
+          # Android 17's SDK package is extension-qualified as 37.0; keep
+          # the matrix key and displayed test level at API 37.
+          api-level: ${{ matrix.api == 37 && '37.0' || matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_2
