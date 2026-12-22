@@ -194,7 +194,7 @@ internal fun tabPreviewBitmapDimensions(
  * two-column cards stack the preview and metadata so 48dp actions never get
  * squeezed into a narrow horizontal row.
  */
-private const val TAB_GRID_CARD_VERTICAL_PADDING_DP = 16
+private const val TAB_GRID_CARD_VERTICAL_PADDING_DP = 8
 
 internal fun tabGridCardHeightDp(previewSize: String): Int = when (previewSize) {
     "Spacious" -> 132
