@@ -1191,7 +1191,7 @@ grep -Fq 'content-desc="Google search engine"' "$OUT/address-edit-mode.xml" || {
   exit 1
 }
 for forbidden in "History" "Tabs" "Downloads" "SAVED" "No saved pages"; do
-  if grep -Fq "text=\\"$forbidden\\"" "$OUT/address-edit-mode.xml"; then
+  if grep -Fq "text=\"$forbidden\"" "$OUT/address-edit-mode.xml"; then
     echo "Address-edit mode must hide the New Tab content behind the active editor: $forbidden"
     exit 1
   fi
