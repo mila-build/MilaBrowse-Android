@@ -2692,6 +2692,14 @@ for attempt in 1 2; do
   tap_new_tab_from_profile_sheet "$OUT/tabs-1.xml" "tabs-add-$attempt"
   sleep 2
   dump_ui "/sdcard/mila-home-tabs.xml" "$OUT/home-tabs.xml"
+  grep -Fq 'text="Mila Browse"' "$OUT/home-tabs.xml" || {
+    echo "Opening New tab did not render the Mila Browse Home screen."
+    exit 1
+  }
+  grep -Fq 'Search with Mila Browse' "$OUT/home-tabs.xml" || {
+    echo "The newly opened Mila Home is missing its branded search field."
+    exit 1
+  }
   open_tabs_from_toolbar "tabs-return-$attempt"
   cp "$OUT/tabs-return-$attempt-tabs.xml" "$OUT/tabs-1.xml"
 done
@@ -2703,6 +2711,10 @@ if [[ "$tab_card_count" -lt 2 ]]; then
   echo "Expected at least two tab preview cards; found $tab_card_count."
   exit 1
 fi
+grep -Fq 'text="Mila Home"' "$OUT/tabs-1.xml" || {
+  echo "A newly created about:blank tab is missing its Mila Home preview label."
+  exit 1
+}
 python3 - "$OUT/tabs-1.xml" <<'PY'
 import sys, re, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
@@ -4698,7 +4710,7 @@ fi
   echo "- Search field accepted typed text and loaded visible local WebView content: passed"
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
   echo "- Tab counter opened the compact Profiles bottom sheet with visible profile actions, profile strip, and two-column screenshot-first tab grid: passed"
-  echo "- Two-tab Profiles grid screenshot, aligned preview actions and New tab tile geometry were checked immediately after Home capture: passed"
+  echo "- Two-tab Profiles grid screenshot, aligned preview actions and the floating New tab profile-strip icon were checked: passed"
   if [[ "$PROFILE_CREATED" == true ]]; then
     echo "- QAProfile editor, icon/color picker, isolated profile creation and Personal/QAProfile round-trip screenshots were captured: passed"
     echo "- Profile color palette scroll exposed and selected the Teal swatch from its second row: passed"
