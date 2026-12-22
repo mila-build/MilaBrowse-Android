@@ -2023,6 +2023,9 @@ if max(heights) > 135:
     raise SystemExit(f"Profile More tools category pills must retain compact profile-pill sizing: {heights}")
 if min(box[0] for box in bounds.values()) < 0 or max(box[2] for box in bounds.values()) > 1080:
     raise SystemExit("A More tools category pill is clipped by the screen edge.")
+widths = [box[2] - box[0] for box in bounds.values()]
+if max(widths) - min(widths) > 8:
+    raise SystemExit(f"Profile category pills do not use a consistent three-column width: {widths}")
 print("All five compact profile-style categories fit in two aligned, non-overlapping rows.")
 PY
 

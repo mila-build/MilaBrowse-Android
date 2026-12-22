@@ -4977,6 +4977,9 @@ private fun ProfileMoreToolsContent(
                             }
                         }
                     }
+                    if (categoryRow.size < 3) {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
