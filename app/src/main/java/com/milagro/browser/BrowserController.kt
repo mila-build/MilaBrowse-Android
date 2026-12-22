@@ -5588,7 +5588,7 @@ class BrowserController(
         updateToolbarShowHome(true)
         updateToolbarShowTabs(true)
 
-        // These profile-specific controls also keep a global fallback for
+        // These profile-aware controls also keep app-level fallback values for
         // older profile records. Persist both so reset remains consistent after
         // switching profiles or restarting the app.
         persistSetting("toolbarDensity", toolbarDensity)
