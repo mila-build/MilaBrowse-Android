@@ -1504,7 +1504,7 @@ if personal is None:
 active_profile_id = active_profile_node.text if active_profile_node is not None else personal.get("id")
 if active_profile_id != personal.get("id"):
     raise SystemExit(f"The unsupported-isolation path changed active profile: expected Personal={personal.get('id')!r}, actual={active_profile_id!r}.")
-if not any(t.get("profileId") == personal.get("id") and not t.get("isPrivate") for t in tabs):
+if not any(t.get("profile") == personal.get("id") and not t.get("isPrivate") for t in tabs):
     raise SystemExit("Personal no longer has a retained, non-private tab.")
 ui = ET.parse(sys.argv[2]).getroot()
 def find_add_button(node, ancestors):
