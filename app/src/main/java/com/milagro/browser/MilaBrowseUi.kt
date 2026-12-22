@@ -235,6 +235,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 private val MilaBackground = Color(0xFFF8FAF8)
 private val MilaSurface = Color(0xFFFFFFFF)
@@ -246,10 +250,60 @@ private val LocalMilaCompactUi = compositionLocalOf { true }
 private val LocalMilaActionLabels = compositionLocalOf { false }
 private val LocalMilaIconScale = compositionLocalOf { 0.88f }
 private val LocalMilaCornerScale = compositionLocalOf { 1f }
+private val LocalHistoryProfileAccent = compositionLocalOf { Color(0xFF356FCA) }
 
 @Composable
 private fun milaIconSize(base: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
     base * LocalMilaIconScale.current
+
+/**
+ * Profile-aware colored icon well used in tool and screen content.
+ * Header and toolbar IconButtons intentionally remain plain glyphs.
+ */
+@Composable
+private fun MilaIconOrb(
+    icon: ImageVector,
+    tint: Color = MaterialTheme.colorScheme.primary,
+    size: androidx.compose.ui.unit.Dp = 27.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 15.dp,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null
+) {
+    Box(
+        modifier = modifier.size(size).clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        tint.copy(alpha = 0.28f),
+                        tint.copy(alpha = 0.13f),
+                        tint.copy(alpha = 0.045f)
+                    )
+                )
+            )
+            .border(
+                androidx.compose.foundation.BorderStroke(
+                    0.8.dp,
+                    Brush.sweepGradient(
+                        listOf(
+                            tint.copy(alpha = 0.48f),
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                            tint.copy(alpha = 0.18f),
+                            tint.copy(alpha = 0.48f)
+                        )
+                    )
+                ),
+                CircleShape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.align(Alignment.TopStart).padding(size * 0.16f).size(size * 0.19f)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.54f), CircleShape)
+        )
+        Icon(icon, contentDescription = contentDescription, tint = tint,
+            modifier = Modifier.size(milaIconSize(iconSize)))
+    }
+}
 
 @Composable
 private fun milaCorner(base: androidx.compose.ui.unit.Dp): RoundedCornerShape =
@@ -512,7 +566,10 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             LocalMilaCompactUi provides (controller.interfaceDensity == "Compact"),
             LocalMilaActionLabels provides (controller.actionLabelMode == "Small labels"),
             LocalMilaIconScale provides milaIconScaleForMode(controller.iconSizeMode),
-            LocalMilaCornerScale provides milaCornerScaleForStyle(controller.cornerStyle)
+            LocalMilaCornerScale provides milaCornerScaleForStyle(controller.cornerStyle),
+            LocalHistoryProfileAccent provides (
+                controller.activeProfile?.accent?.let(::Color) ?: MaterialTheme.colorScheme.primary
+            )
         ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -3825,77 +3882,181 @@ private fun BookmarksScreen(controller: BrowserController) {
     }
 }
 
+private fun historySectionTitle(visitedAt: Long, today: LocalDate): String {
+    val date = Instant.ofEpochMilli(visitedAt).atZone(ZoneId.systemDefault()).toLocalDate()
+    return when {
+        date == today -> "Today"
+        date == today.minusDays(1) -> "Yesterday"
+        date.isAfter(today.minusDays(7)) -> "Previous 7 days"
+        else -> date.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+    }
+}
+
+private fun formatHistoryVisitTime(visitedAt: Long, today: LocalDate): String {
+    val visit = Instant.ofEpochMilli(visitedAt).atZone(ZoneId.systemDefault())
+    val date = visit.toLocalDate()
+    val time = visit.format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))
+    return when {
+        date == today -> "Today · $time"
+        date == today.minusDays(1) -> "Yesterday · $time"
+        else -> visit.format(DateTimeFormatter.ofPattern("EEE, MMM d · h:mm a", Locale.getDefault()))
+    }
+}
+
+@Composable
+private fun HistoryVisitRow(
+    item: MilaHistoryItem,
+    profileAccent: Color,
+    onOpen: () -> Unit,
+    onRemove: () -> Unit
+) {
+    var menuExpanded by remember(item.id) { mutableStateOf(false) }
+    val host = Uri.parse(item.url).host.orEmpty().removePrefix("www.")
+    val title = item.title.trim().ifBlank { host.ifBlank { item.url } }
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(milaCorner(15.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+            .border(0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), milaCorner(15.dp))
+            .clickable(role = Role.Button, onClick = onOpen)
+            .padding(start = 10.dp, end = 5.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        MilaIconOrb(Icons.Default.History, tint = profileAccent, size = 38.dp, iconSize = 19.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(host.ifBlank { item.url }, fontSize = 9.sp, lineHeight = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(formatHistoryVisitTime(item.visitedAt, LocalDate.now()), fontSize = 8.sp, lineHeight = 10.sp,
+                color = profileAccent.copy(alpha = 0.92f), fontWeight = FontWeight.Medium)
+        }
+        Box {
+            IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.MoreVert, contentDescription = "History actions for $title",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(milaIconSize(18.dp)))
+            }
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                DropdownMenuItem(
+                    text = { Text("Open page") },
+                    leadingIcon = { MilaIconOrb(Icons.Default.OpenInBrowser, size = 25.dp, iconSize = 13.dp) },
+                    onClick = { menuExpanded = false; onOpen() }
+                )
+                DropdownMenuItem(
+                    text = { Text("Remove from history") },
+                    leadingIcon = {
+                        MilaIconOrb(Icons.Default.Delete, tint = MaterialTheme.colorScheme.error,
+                            size = 25.dp, iconSize = 13.dp)
+                    },
+                    onClick = { menuExpanded = false; onRemove() }
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun HistoryScreen(controller: BrowserController) {
     val history = controller.historyForCurrentProfile()
     var query by rememberSaveable { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    var historyMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     val visibleHistory = filterHistoryItems(history, query)
+    val today = LocalDate.now()
+    val groupedHistory = remember(visibleHistory, today) {
+        visibleHistory.sortedByDescending { it.visitedAt }
+            .groupBy { historySectionTitle(it.visitedAt, today) }.toList()
+    }
+    val profileAccent = controller.activeProfile?.accent?.let(::Color)
+        ?: MaterialTheme.colorScheme.primary
+
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        ScreenHeader(
-            "History",
-            "Recent pages from this profile"
-        ) { controller.navigateToScreen(MilaScreen.BROWSER) }
+        ScreenHeader("History", "Recent pages saved in ${controller.activeProfile?.name ?: "this profile"}") {
+            controller.navigateToScreen(MilaScreen.BROWSER)
+        }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            IconButton(onClick = { searchExpanded = !searchExpanded; if (!searchExpanded) query = "" },
-                modifier = Modifier.size(48.dp)) {
-                Icon(if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
+            IconButton(
+                onClick = { searchExpanded = !searchExpanded; if (!searchExpanded) query = "" },
+                modifier = Modifier.size(42.dp)
+            ) {
+                Icon(
+                    if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
                     contentDescription = if (searchExpanded) "Close history search" else "Search history",
-                    modifier = Modifier.size(milaIconSize(18.dp)))
+                    modifier = Modifier.size(milaIconSize(18.dp))
+                )
             }
+            Text("${visibleHistory.size} ${if (visibleHistory.size == 1) "visit" else "visits"}",
+                modifier = Modifier.weight(1f), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (history.isNotEmpty()) {
-                IconButton(onClick = { confirmClear = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.Delete, contentDescription = "Clear this profile's history",
-                        modifier = Modifier.size(milaIconSize(18.dp)))
+                Box {
+                    IconButton(onClick = { historyMenuExpanded = true }, modifier = Modifier.size(42.dp)) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "History options",
+                            modifier = Modifier.size(milaIconSize(18.dp)))
+                    }
+                    DropdownMenu(expanded = historyMenuExpanded, onDismissRequest = { historyMenuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Clear profile history") },
+                            leadingIcon = {
+                                MilaIconOrb(Icons.Default.Delete, tint = MaterialTheme.colorScheme.error,
+                                    size = 25.dp, iconSize = 13.dp)
+                            },
+                            onClick = { historyMenuExpanded = false; confirmClear = true }
+                        )
+                    }
                 }
             }
         }
-        if (history.isEmpty()) {
-            EmptyState("No history", "Pages you visit will appear here", Icons.Default.History) { controller.navigateToScreen(MilaScreen.BROWSER) }
-        } else {
-            AnimatedVisibility(visible = searchExpanded) {
-                OutlinedTextField(
-                    colors = milaSearchFieldColors(),
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(milaIconSize(17.dp))) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }, modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear search", modifier = Modifier.size(milaIconSize(16.dp)))
-                            }
-                        }
-                    },
-                    placeholder = { Text("Search title or address", fontSize = 11.sp) }
-                )
-            }
-            Spacer(Modifier.height(5.dp))
-            if (visibleHistory.isEmpty()) {
-                EmptyState(
-                    "No matching pages",
-                    "Try another title or web address",
-                    Icons.Default.Search
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(visibleHistory, key = { it.id }) { item ->
-                        PageListRow(
-                            item.title,
-                            item.url,
-                            Icons.Default.History,
-                            onClick = { controller.openHistory(item) },
-                            onDelete = { controller.removeHistoryEntry(item.id) }
+        AnimatedVisibility(visible = searchExpanded) {
+            OutlinedTextField(
+                colors = milaSearchFieldColors(),
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall,
+                leadingIcon = {
+                    MilaIconOrb(Icons.Default.Search, tint = profileAccent, size = 25.dp, iconSize = 14.dp)
+                },
+                trailingIcon = {
+                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear search",
+                            modifier = Modifier.size(milaIconSize(16.dp)))
+                    }
+                },
+                placeholder = { Text("Search title or address", fontSize = 11.sp) }
+            )
+        }
+        Spacer(Modifier.height(5.dp))
+        when {
+            history.isEmpty() -> EmptyState(
+                "No history yet", "Pages you visit in this profile will appear here.", Icons.Default.History
+            ) { controller.navigateToScreen(MilaScreen.BROWSER) }
+            visibleHistory.isEmpty() -> EmptyState(
+                "No matching pages", "Try another page title or web address.", Icons.Default.Search
+            )
+            else -> LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                groupedHistory.forEach { (section, entries) ->
+                    item(key = "history-section-$section") {
+                        Text(section.uppercase(Locale.ROOT),
+                            modifier = Modifier.fillMaxWidth().padding(start = 3.dp, top = 9.dp, bottom = 1.dp),
+                            fontSize = 9.sp, letterSpacing = 0.85.sp, fontWeight = FontWeight.Bold,
+                            color = profileAccent)
+                    }
+                    items(entries, key = { it.id }) { item ->
+                        HistoryVisitRow(
+                            item = item,
+                            profileAccent = profileAccent,
+                            onOpen = { controller.openHistory(item) },
+                            onRemove = { controller.removeHistoryEntry(item.id) }
                         )
                     }
                 }
@@ -3905,6 +4066,10 @@ private fun HistoryScreen(controller: BrowserController) {
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
+            shape = milaCorner(22.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             title = { Text("Clear this profile's history?") },
             text = {
                 Text("This removes visited pages from ${controller.activeProfile?.name ?: "this profile"} only. Other profiles, bookmarks and downloads are unchanged.")
@@ -3916,9 +4081,7 @@ private fun HistoryScreen(controller: BrowserController) {
                     query = ""
                 }) { Text("Clear history") }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
-            }
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } }
         )
     }
 }
@@ -5102,20 +5265,12 @@ private fun ProfileMoreToolsContent(
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    Modifier.size(17.dp).background(
-                                        categoryTint.copy(alpha = if (selected) 0.18f else 0.10f),
-                                        CircleShape
-                                    ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        icons[group] ?: Icons.Default.Tune,
-                                        contentDescription = null,
-                                        tint = categoryTint,
-                                        modifier = Modifier.size(milaIconSize(11.dp))
-                                    )
-                                }
+                                MilaIconOrb(
+                                    icons[group] ?: Icons.Default.Tune,
+                                    tint = categoryTint,
+                                    size = 19.dp,
+                                    iconSize = 11.dp
+                                )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     group,
@@ -5267,21 +5422,13 @@ private fun ProfileToolActionRow(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier.size(19.dp).background(
-                    accent.copy(alpha = if (enabled) 0.12f else 0.06f),
-                    CircleShape
-                ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = if (enabled) accent
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
-                    modifier = Modifier.size(milaIconSize(12.dp))
-                )
-            }
+            MilaIconOrb(
+                icon,
+                tint = if (enabled) accent
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
+                size = 20.dp,
+                iconSize = 12.dp
+            )
             Spacer(Modifier.width(4.dp))
             Text(
                 label,
@@ -5369,20 +5516,7 @@ private fun ToolIconAction(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                modifier = Modifier.size(27.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                shape = CircleShape
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(milaIconSize(15.dp)),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
+            MilaIconOrb(icon, size = 27.dp, iconSize = 15.dp)
             Text(
                 label,
                 modifier = Modifier.weight(1f),
@@ -5393,6 +5527,35 @@ private fun ToolIconAction(
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Medium
             )
+        }
+    }
+}
+
+@Composable
+private fun TabSelectionAction(
+    label: String,
+    icon: ImageVector,
+    tint: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.height(34.dp).clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = label
+                if (!enabled) disabled()
+            },
+        shape = CircleShape,
+        color = tint.copy(alpha = if (enabled) 0.075f else 0.035f),
+        border = androidx.compose.foundation.BorderStroke(0.7.dp, tint.copy(alpha = if (enabled) 0.28f else 0.12f))
+    ) {
+        Row(Modifier.padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            MilaIconOrb(icon, tint = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant,
+                size = 21.dp, iconSize = 12.dp)
+            Text(label, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -5416,6 +5579,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     var bulkMenuExpanded by rememberSaveable { mutableStateOf(false) }
     val selectedTabIds = remember { mutableStateListOf<String>() }
     val activeProfile = controller.activeProfile
+    val profileAccent = activeProfile?.accent?.let(::Color) ?: MaterialTheme.colorScheme.primary
     val profileTabs = controller.tabsForCurrentProfile()
     val recentlyClosed = controller.recentlyClosedForCurrentProfile()
     val groupNames = profileTabs.mapNotNull { it.groupName }.distinct().sorted()
@@ -5592,12 +5756,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    profileGlyph(profile.iconKey),
-                                    contentDescription = null,
-                                    tint = accent,
-                                    modifier = Modifier.size(milaIconSize(16.dp))
-                                )
+                                MilaIconOrb(profileGlyph(profile.iconKey), tint = accent, size = 21.dp, iconSize = 12.dp)
                                 Text(
                                     profile.name,
                                     modifier = Modifier.widthIn(max = 82.dp),
@@ -5639,12 +5798,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 )
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Default.Add,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(milaIconSize(18.dp))
-                    )
+                    MilaIconOrb(Icons.Default.Add, size = 25.dp, iconSize = 15.dp)
                 }
             }
         }
@@ -5657,7 +5811,9 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 modifier = Modifier.fillMaxWidth().height(44.dp).padding(bottom = 4.dp),
                 singleLine = true,
                 placeholder = { Text(if (showRecentlyClosed) "Search closed tabs" else "Search tabs", fontSize = 11.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(milaIconSize(17.dp))) },
+                leadingIcon = {
+                    MilaIconOrb(Icons.Default.Search, tint = profileAccent, size = 25.dp, iconSize = 14.dp)
+                },
                 trailingIcon = {
                     IconButton(
                         onClick = {
@@ -5687,104 +5843,158 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 }
             }
         }
-        if (selectionMode && selectedTabIds.isNotEmpty()) {
+        if (showRecentlyClosed) {
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.CenterVertically
+                Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(milaCorner(15.dp))
+                    .background(profileAccent.copy(alpha = 0.075f))
+                    .border(0.7.dp, profileAccent.copy(alpha = 0.24f), milaCorner(15.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Text("${selectedTabIds.size}", fontSize = 10.sp, color = MilaMuted)
-                IconButton(onClick = { groupDialogVisible = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.Folder, contentDescription = "Group selected tabs", modifier = Modifier.size(milaIconSize(17.dp)))
+                MilaIconOrb(Icons.Default.History, tint = profileAccent, size = 34.dp, iconSize = 18.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Recently closed", fontSize = 11.sp, lineHeight = 13.sp,
+                        fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("${visibleTabs.size} ${if (visibleTabs.size == 1) "tab" else "tabs"} available to restore",
+                        fontSize = 9.sp, lineHeight = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(
-                    onClick = { controller.bookmarkTabs(selectedTabIds); selectedTabIds.clear() },
-                    enabled = !controller.privateMode,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(Icons.Default.BookmarkBorder, contentDescription = "Bookmark selected tabs",
-                        modifier = Modifier.size(milaIconSize(17.dp)))
-                }
-                IconButton(
-                    onClick = { controller.shareTabs(selectedTabIds); selectedTabIds.clear() },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = "Share selected tabs",
-                        modifier = Modifier.size(milaIconSize(17.dp)))
-                }
-                IconButton(
-                    onClick = { controller.closeTabs(selectedTabIds); selectedTabIds.clear(); selectionMode = false },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(Icons.Default.Close, contentDescription = "Close selected tabs",
-                        modifier = Modifier.size(milaIconSize(17.dp)))
-                }
-                if (!controller.privateMode) {
-                    Box {
-                        IconButton(onClick = { bulkMenuExpanded = true }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More bulk tab actions",
-                                modifier = Modifier.size(milaIconSize(17.dp)))
+                Text("RESTORE", fontSize = 8.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.55.sp, color = profileAccent)
+            }
+        }
+        if (selectionMode && !showRecentlyClosed) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp),
+                shape = milaCorner(15.dp),
+                color = profileAccent.copy(alpha = 0.055f),
+                border = androidx.compose.foundation.BorderStroke(0.7.dp, profileAccent.copy(alpha = 0.22f))
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        MilaIconOrb(Icons.Default.Check, tint = profileAccent, size = 27.dp, iconSize = 15.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("Select tabs", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface)
+                            Text("${selectedTabIds.size} selected · ${visibleTabs.size} shown",
+                                fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        DropdownMenu(
-                            expanded = bulkMenuExpanded,
-                            onDismissRequest = { bulkMenuExpanded = false }
+                        TextButton(
+                            onClick = {
+                                val visibleIds = visibleTabs.map { it.id }
+                                if (visibleIds.isNotEmpty() && visibleIds.all { it in selectedTabIds }) {
+                                    selectedTabIds.removeAll(visibleIds.toSet())
+                                } else visibleIds.forEach { if (it !in selectedTabIds) selectedTabIds.add(it) }
+                            },
+                            enabled = visibleTabs.isNotEmpty(),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 3.dp)
                         ) {
-                            DropdownMenuItem(
-                                text = { Text("Close other tabs") },
-                                onClick = { bulkMenuExpanded = false; bulkCloseAction = "others" }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Close all tabs") },
-                                onClick = { bulkMenuExpanded = false; bulkCloseAction = "all" }
-                            )
+                            Text(if (visibleTabs.isNotEmpty() && visibleTabs.all { it.id in selectedTabIds }) "Clear all" else "Select all",
+                                fontSize = 9.sp)
+                        }
+                        TextButton(onClick = { selectedTabIds.clear(); selectionMode = false },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 3.dp)) {
+                            Text("Done", fontSize = 9.sp)
+                        }
+                    }
+                    if (selectedTabIds.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            TabSelectionAction("Group", Icons.Default.Folder, profileAccent) { groupDialogVisible = true }
+                            TabSelectionAction("Save", Icons.Default.BookmarkBorder, profileAccent,
+                                enabled = !controller.privateMode) {
+                                controller.bookmarkTabs(selectedTabIds)
+                                selectedTabIds.clear()
+                            }
+                            TabSelectionAction("Share", Icons.Default.Share, profileAccent) {
+                                controller.shareTabs(selectedTabIds)
+                                selectedTabIds.clear()
+                            }
+                            TabSelectionAction("Close", Icons.Default.Close, MaterialTheme.colorScheme.error) {
+                                controller.closeTabs(selectedTabIds)
+                                selectedTabIds.clear()
+                                selectionMode = false
+                            }
+                            if (!controller.privateMode) {
+                                Box {
+                                    TabSelectionAction("More", Icons.Default.MoreVert, profileAccent) { bulkMenuExpanded = true }
+                                    DropdownMenu(expanded = bulkMenuExpanded, onDismissRequest = { bulkMenuExpanded = false }) {
+                                        DropdownMenuItem(text = { Text("Close other tabs") }, onClick = {
+                                            bulkMenuExpanded = false
+                                            bulkCloseAction = "others"
+                                        })
+                                        DropdownMenuItem(text = { Text("Close all tabs") }, onClick = {
+                                            bulkMenuExpanded = false
+                                            bulkCloseAction = "all"
+                                        })
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            gridItems(visibleTabs, key = { it.id }) { tab ->
-                val recentlyClosedItem = showRecentlyClosed
-                TabPreviewCard(
-                    tab = tab,
-                    showPreview = !recentlyClosedItem && controller.showTabPreviews,
-                    previewSize = controller.tabPreviewSize,
-                    animate = !controller.reducedMotionEnabled,
-                    onClick = {
-                        if (recentlyClosedItem) {
-                            controller.reopenRecentlyClosedTab(tab.id)
-                            showRecentlyClosed = false
-                        } else if (selectionMode) {
+        if (visibleTabs.isEmpty()) {
+            EmptyState(
+                when {
+                    showRecentlyClosed && tabSearchQuery.isNotBlank() -> "No matching closed tabs"
+                    showRecentlyClosed -> "No recently closed tabs"
+                    tabSearchQuery.isNotBlank() -> "No matching tabs"
+                    else -> "No open tabs"
+                },
+                when {
+                    showRecentlyClosed -> "Tabs you close in this profile will appear here for quick restoration."
+                    tabSearchQuery.isNotBlank() -> "Try another page title or web address."
+                    else -> "Open a new tab to start browsing."
+                },
+                if (showRecentlyClosed) Icons.Default.History else Icons.Default.Tab
+            )
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                gridItems(visibleTabs, key = { it.id }) { tab ->
+                    val recentlyClosedItem = showRecentlyClosed
+                    TabPreviewCard(
+                        tab = tab,
+                        showPreview = !recentlyClosedItem && controller.showTabPreviews,
+                        previewSize = controller.tabPreviewSize,
+                        animate = !controller.reducedMotionEnabled,
+                        onClick = {
+                            if (recentlyClosedItem) {
+                                controller.reopenRecentlyClosedTab(tab.id)
+                                showRecentlyClosed = false
+                            } else if (selectionMode) {
+                                if (tab.id in selectedTabIds) selectedTabIds.remove(tab.id) else selectedTabIds.add(tab.id)
+                            } else controller.selectTab(tab.id)
+                        },
+                        onClose = {
+                            if (recentlyClosedItem) controller.reopenRecentlyClosedTab(tab.id)
+                            else controller.requestCloseTab(tab.id)
+                        },
+                        isCurrent = !recentlyClosedItem && tab.id == controller.activeTabId,
+                        isPinned = !recentlyClosedItem && tab.isPinned,
+                        groupName = if (recentlyClosedItem) "Closed" else tab.groupName,
+                        selectionMode = selectionMode,
+                        isRecentlyClosed = recentlyClosedItem,
+                        isSelected = tab.id in selectedTabIds,
+                        onToggleSelection = {
                             if (tab.id in selectedTabIds) selectedTabIds.remove(tab.id) else selectedTabIds.add(tab.id)
-                        } else {
-                            controller.selectTab(tab.id)
-                        }
-                    },
-                    onClose = {
-                        if (recentlyClosedItem) controller.reopenRecentlyClosedTab(tab.id)
-                        else controller.requestCloseTab(tab.id)
-                    },
-                    isCurrent = !recentlyClosedItem && tab.id == controller.activeTabId,
-                    isPinned = !recentlyClosedItem && tab.isPinned,
-                    groupName = if (recentlyClosedItem) "Closed" else tab.groupName,
-                    selectionMode = selectionMode,
-                    isRecentlyClosed = recentlyClosedItem,
-                    isSelected = tab.id in selectedTabIds,
-                    onToggleSelection = {
-                        if (tab.id in selectedTabIds) selectedTabIds.remove(tab.id) else selectedTabIds.add(tab.id)
-                    },
-                    onTogglePin = { if (!recentlyClosedItem) controller.togglePinTab(tab.id) },
-                    dragModifier = if (recentlyClosedItem) Modifier else
-                        Modifier.longPressReorderTarget(tab.id, tabBounds) { fromId, toId ->
-                            controller.moveTabWithinProfile(controller.activeProfileId, fromId, toId)
-                        }
-                )
+                        },
+                        onTogglePin = { if (!recentlyClosedItem) controller.togglePinTab(tab.id) },
+                        dragModifier = if (recentlyClosedItem) Modifier else
+                            Modifier.longPressReorderTarget(tab.id, tabBounds) { fromId, toId ->
+                                controller.moveTabWithinProfile(controller.activeProfileId, fromId, toId)
+                            }
+                    )
+                }
             }
         }
     }
@@ -6433,22 +6643,13 @@ private fun SettingSwitch(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Surface(
-            modifier = Modifier.size(28.dp),
-            color = if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.82f),
-            shape = CircleShape
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    settingIconFor(title),
-                    contentDescription = null,
-                    tint = if (checked) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(milaIconSize(16.dp))
-                )
-            }
-        }
+        MilaIconOrb(
+            settingIconFor(title),
+            tint = if (checked) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            size = 28.dp,
+            iconSize = 16.dp
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(1.dp)
@@ -6506,12 +6707,7 @@ private fun SettingChoice(
             if (title == "Search engine") {
                 SearchEngineMark(current, size = 19.dp)
             } else {
-                Icon(
-                    settingIconFor(title),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(milaIconSize(19.dp))
-                )
+                MilaIconOrb(settingIconFor(title), size = 27.dp, iconSize = 15.dp)
             }
             Text(
                 title,
@@ -6595,7 +6791,7 @@ private fun SettingAction(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(milaIconSize(19.dp)))
+        MilaIconOrb(icon, size = 29.dp, iconSize = 16.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
                 title,
@@ -6643,7 +6839,7 @@ private fun SettingActionHelpRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(milaIconSize(19.dp)))
+        MilaIconOrb(icon, size = 27.dp, iconSize = 15.dp)
         Text(title, Modifier.weight(1f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
         SettingHelpIcon(title, helpText)
         Icon(
@@ -6676,20 +6872,12 @@ private fun PageListRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Surface(
-                modifier = Modifier.size(34.dp),
-                shape = milaCorner(11.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        icon,
-                        null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(milaIconSize(17.dp))
-                    )
-                }
-            }
+            MilaIconOrb(
+                icon,
+                tint = LocalHistoryProfileAccent.current,
+                size = 36.dp,
+                iconSize = 18.dp
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     title,
