@@ -1925,6 +1925,45 @@ private fun TabPreviewCard(
                                 )
                             }
                         }
+                        Surface(
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
+                            shape = CircleShape,
+                            shadowElevation = 1.dp,
+                            border = androidx.compose.foundation.BorderStroke(
+                                0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                            )
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 1.dp, vertical = 1.dp),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (selectionMode) {
+                                    Checkbox(
+                                        checked = isSelected,
+                                        onCheckedChange = { onToggleSelection() },
+                                        modifier = Modifier.size(40.dp)
+                                    )
+                                } else {
+                                    if (!isRecentlyClosed) {
+                                        TabPreviewActionButton(
+                                            description = if (isPinned) "Unpin tab" else "Pin tab",
+                                            icon = if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                            tint = if (isPinned) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            onClick = onTogglePin
+                                        )
+                                    }
+                                    TabPreviewActionButton(
+                                        description = if (isRecentlyClosed) "Restore closed tab" else "Close tab",
+                                        icon = if (isRecentlyClosed) Icons.Default.History else Icons.Default.Close,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        onClick = onClose
+                                    )
+                                }
+                            }
+                        }
                     }
                     Box(
                         Modifier.fillMaxWidth().height(18.dp),
@@ -1939,35 +1978,6 @@ private fun TabPreviewCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().height(36.dp),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (selectionMode) {
-                            Checkbox(
-                                checked = isSelected,
-                                onCheckedChange = { onToggleSelection() },
-                                modifier = Modifier.size(40.dp)
-                            )
-                        } else {
-                            if (!isRecentlyClosed) {
-                                TabPreviewActionButton(
-                                    description = if (isPinned) "Unpin tab" else "Pin tab",
-                                    icon = if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                    tint = if (isPinned) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    onClick = onTogglePin
-                                )
-                            }
-                            TabPreviewActionButton(
-                                description = if (isRecentlyClosed) "Restore closed tab" else "Close tab",
-                                icon = if (isRecentlyClosed) Icons.Default.History else Icons.Default.Close,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                onClick = onClose
-                            )
-                        }
                     }
                 }
             } else {
