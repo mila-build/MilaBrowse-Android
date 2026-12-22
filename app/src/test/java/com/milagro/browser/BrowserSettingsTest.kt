@@ -9,8 +9,8 @@ class BrowserSettingsTest {
     @Test
     fun settingsCategoryAccordionExpandsAnotherCategoryAndCollapsesWhenSelectedAgain() {
         assertEquals("Privacy & security", toggleSettingsCategory(null, "Privacy & security"))
-        assertEquals("Website behavior", toggleSettingsCategory("Privacy & security", "Website behavior"))
-        assertEquals(null, toggleSettingsCategory("Website behavior", "Website behavior"))
+        assertEquals("Browsing & websites", toggleSettingsCategory("Privacy & security", "Browsing & websites"))
+        assertEquals(null, toggleSettingsCategory("Browsing & websites", "Browsing & websites"))
     }
 
     @Test
