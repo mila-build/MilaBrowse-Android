@@ -4941,7 +4941,7 @@ private fun BrowserMenuSheet(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 6.dp)
             ) {
                 item(key = "tools-profile-heading", span = { GridItemSpan(maxLineSpan) }) {
-                    SectionTitle(if (controller.privateMode) "Private session" else "This profile")
+                    SectionTitle(if (controller.privateMode) "Private session" else "Page tools")
                 }
                 item(key = "tool-desktop-site") {
                     ToolIconAction(
@@ -4952,21 +4952,10 @@ private fun BrowserMenuSheet(
                         controller.updateDesktopSite(!controller.activeDesktopSite)
                     }
                 }
-                if (!controller.privateMode) {
-                    item(key = "tool-site-permissions") {
-                        ToolIconAction("Site permissions", Icons.Default.Security) {
-                            onNavigateToScreen(MilaScreen.SITE_PERMISSIONS)
-                        }
-                    }
-                    item(key = "tool-bookmark-page") {
-                        ToolIconAction("Bookmark page", Icons.Default.Bookmark) {
-                            controller.sheet = MilaSheet.NONE
-                            controller.addBookmark()
-                        }
-                    }
-                    item(key = "tool-bookmarks") {
-                        ToolIconAction("Bookmarks", Icons.Default.Bookmark) {
-                            onNavigateToScreen(MilaScreen.BOOKMARKS)
+                if (controller.activeTab?.loading == true) {
+                    item(key = "tool-stop-loading") {
+                        ToolIconAction("Stop loading", Icons.Default.Pause) {
+                            controller.stopCurrentPageLoading()
                         }
                     }
                 }
@@ -4989,13 +4978,6 @@ private fun BrowserMenuSheet(
                     ToolIconAction("Save offline", Icons.Default.Download) {
                         controller.sheet = MilaSheet.NONE
                         controller.saveCurrentPageOffline()
-                    }
-                }
-                if (!controller.privateMode) {
-                    item(key = "tool-reading-list") {
-                        ToolIconAction("Reading list", Icons.Default.BookmarkBorder) {
-                            onNavigateToScreen(MilaScreen.READING_LIST)
-                        }
                     }
                 }
                 item(key = "tool-share") {
@@ -5021,6 +5003,11 @@ private fun BrowserMenuSheet(
                     }
                 }
                 if (controller.privateMode) {
+                    item(key = "tool-private-downloads") {
+                        ToolIconAction("Downloads", Icons.Default.Download) {
+                            onNavigateToScreen(MilaScreen.DOWNLOADS)
+                        }
+                    }
                     item(key = "tool-close-private") {
                         ToolIconAction("Close private mode", Icons.Default.VisibilityOff) {
                             controller.sheet = MilaSheet.NONE
@@ -5035,13 +5022,22 @@ private fun BrowserMenuSheet(
                         }
                     }
                 }
-                item(key = "tools-app-heading", span = { GridItemSpan(maxLineSpan) }) {
-                    SectionTitle("Application")
+                item(key = "tools-browser-heading", span = { GridItemSpan(maxLineSpan) }) {
+                    SectionTitle("Browser")
                 }
-                item(key = "tool-downloads") {
-                    ToolIconAction("Downloads", Icons.Default.Download) {
-                        onNavigateToScreen(MilaScreen.DOWNLOADS)
+                item(key = "tool-clear-cache") {
+                    ToolIconAction("Clear cache", Icons.Default.Refresh) {
+                        controller.clearWebViewResourceCache()
                     }
+                }
+                item(key = "tool-clear-cache-scope", span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        "Clears the shared temporary WebView cache across all profiles; cookies and saved data remain.",
+                        fontSize = 9.sp,
+                        lineHeight = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 1.dp)
+                    )
                 }
             }
         }
@@ -5084,25 +5080,19 @@ private fun ProfileMoreToolsContent(
     controller: BrowserController,
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
-    val groups = listOf("Sites", "Scripts", "Privacy", "Saved", "Activity")
+    val groups = listOf("Scripts", "Privacy", "Saved", "Activity")
     var expandedGroup by rememberSaveable { mutableStateOf("") }
     var categoryHelp by rememberSaveable { mutableStateOf<String?>(null) }
     val profileAccent = controller.activeProfile?.accent?.let(::Color)
         ?: MaterialTheme.colorScheme.primary
     val categoryHelpText = when (expandedGroup) {
-        "Sites" -> "Open details for the current website. Stop halts its current load; Clear Cache clears the shared app-wide WebView HTTP cache."
         "Scripts" -> "Import, write, edit and control user scripts for this browser profile."
         "Privacy" -> "Review saved site permissions for this profile and remove individual grants."
         "Saved" -> "Open this profile's bookmarks and offline reading list, or save the current page."
         "Activity" -> "View this profile's browsing history and downloads."
-        else -> "Choose a category to reveal its actions here. Actions open their destination; category pills stay on this screen."
+        else -> "Choose an important profile category to reveal its actions here."
     }
     val actions = when (expandedGroup) {
-        "Sites" -> listOf(
-            Triple("Stop", Icons.Default.Pause) { controller.stopCurrentPageLoading() },
-            Triple("Clear Cache", Icons.Default.Refresh) { controller.clearWebViewResourceCache() },
-            Triple("Site info", Icons.Default.Info) { controller.openSiteInformation() }
-        )
         "Scripts" -> listOf(Triple("Scripts", Icons.Default.Code) { onNavigateToScreen(MilaScreen.SCRIPTS) })
         "Privacy" -> listOf(Triple("Permissions", Icons.Default.Security) { onNavigateToScreen(MilaScreen.SITE_PERMISSIONS) })
         "Saved" -> listOf(
@@ -5120,7 +5110,6 @@ private fun ProfileMoreToolsContent(
         else -> emptyList()
     }
     val icons = mapOf(
-        "Sites" to Icons.Default.Web,
         "Scripts" to Icons.Default.Code,
         "Privacy" to Icons.Default.Security,
         "Saved" to Icons.Default.BookmarkBorder,
@@ -5160,7 +5149,7 @@ private fun ProfileMoreToolsContent(
             Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            groups.chunked(3).forEach { categoryRow ->
+            groups.chunked(2).forEach { categoryRow ->
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -5223,7 +5212,7 @@ private fun ProfileMoreToolsContent(
                             }
                         }
                     }
-                    if (categoryRow.size < 3) {
+                    if (categoryRow.size < 2) {
                         Spacer(Modifier.weight(1f))
                     }
                 }
@@ -5305,15 +5294,6 @@ private fun ProfileMoreToolsContent(
                             fontSize = 9.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 4.dp)
-                        )
-                    }
-                    if (expandedGroup == "Sites") {
-                        Text(
-                            "Clear Cache affects all profiles; cookies, history and saved site data stay unchanged.",
-                            fontSize = 8.sp,
-                            lineHeight = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 2.dp)
                         )
                     }
                 }

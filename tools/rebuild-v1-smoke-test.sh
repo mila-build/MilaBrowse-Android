@@ -913,6 +913,28 @@ switch_profile_from_toolbar() {
   wait_for_active_profile "$profile" "$label"
 }
 
+open_profile_tool_action() {
+  local label="$1" category="$2" action="$3"
+  local profile_xml tools_xml action_xml category_slug
+  category_slug="$(printf '%s' "$category" | tr '[:upper:]' '[:lower:]')"
+  open_profile_menu "$label"
+  profile_xml="$OUT/$label-profile-menu.xml"
+  tap_node "$profile_xml" desc "More tools"
+  wait_for_ui_text "Guide for profile tools" "$label-profile-tools"
+  tools_xml="$OUT/$label-profile-tools.xml"
+  dump_ui "/data/local/tmp/mila-$label-profile-tools.xml" "$tools_xml"
+  tap_node "$tools_xml" desc "$category category"
+  wait_for_ui_text "$action" "$label-profile-tools-$category_slug"
+  action_xml="$OUT/$label-profile-$category_slug-actions.xml"
+  dump_ui "/data/local/tmp/mila-$label-profile-$category_slug-actions.xml" "$action_xml"
+  grep -Fq "content-desc=\"$action\"" "$action_xml" || {
+    echo "Profile $category tools did not expose $action for $label."
+    cat "$action_xml"
+    return 1
+  }
+  tap_node "$action_xml" desc "$action"
+}
+
 open_private_mode_from_personal() {
   open_more_menu "personal-tools-private"
   ensure_menu_item_reachable "$OUT/personal-tools-private-more.xml" "Private browsing" "/sdcard/mila-personal-tools-private-scroll.xml"
@@ -1957,7 +1979,7 @@ fi
 
 # This is This Profile -> More Tools, not the browser-wide overflow.
 # It must contain five visibly labeled profile-scoped chips arranged in a readable two-row layout and one shared guide button.
-for profile_pill in "Sites" "Scripts" "Privacy" "Saved" "Activity"; do
+for profile_pill in "Scripts" "Privacy" "Saved" "Activity"; do
   grep -Fq "content-desc=\"$profile_pill category\"" "$OUT/browser-tools-actions.xml" || {
     echo "Profile More Tools is missing the accessible $profile_pill category chip."
     exit 1
@@ -1968,8 +1990,8 @@ for profile_pill in "Sites" "Scripts" "Privacy" "Saved" "Activity"; do
   }
 done
 category_count="$(grep -o 'content-desc="[A-Za-z]* category"' "$OUT/browser-tools-actions.xml" | wc -l | tr -d ' ')"
-[[ "$category_count" == "5" ]] || {
-  echo "Profile More Tools must expose exactly five category chips; found $category_count."
+[[ "$category_count" == "4" ]] || {
+  echo "Profile More Tools must expose exactly four profile-specific categories; found $category_count."
   exit 1
 }
 guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/browser-tools-actions.xml" | wc -l | tr -d ' ')"
@@ -1986,32 +2008,31 @@ grep -Fq "text=\"$ACTIVE_PROFILE_NAME\"" "$OUT/browser-tools-actions.xml" || {
   exit 1
 }
 
-# Category chips intentionally use selection styling rather than visible arrows.
-tap_node "$OUT/browser-tools-actions.xml" desc "Sites category"
-sites_expanded=false
+# Scripts is profile-specific; page controls and shared cache actions remain in General.
+tap_node "$OUT/browser-tools-actions.xml" desc "Scripts category"
+scripts_expanded=false
 for attempt in $(seq 1 8); do
   sleep 0.35
-  dump_ui "/data/local/tmp/mila-profile-tools-sites-expanded.xml" "$OUT/profile-tools-sites-expanded.xml"
-  if grep -Fq 'content-desc="Site info"' "$OUT/profile-tools-sites-expanded.xml" &&
-     grep -Fq 'content-desc="Stop"' "$OUT/profile-tools-sites-expanded.xml" &&
-     grep -Fq 'content-desc="Clear Cache"' "$OUT/profile-tools-sites-expanded.xml" &&
-     grep -Fq 'content-desc="Guide for Sites"' "$OUT/profile-tools-sites-expanded.xml"; then
-    sites_expanded=true
+  dump_ui "/data/local/tmp/mila-profile-tools-scripts-expanded.xml" "$OUT/profile-tools-scripts-expanded.xml"
+  if grep -Fq 'content-desc="Scripts"' "$OUT/profile-tools-scripts-expanded.xml" &&
+     grep -Fq 'content-desc="Guide for Scripts"' "$OUT/profile-tools-scripts-expanded.xml"; then
+    scripts_expanded=true
     break
   fi
 done
-if [[ "$sites_expanded" != true ]]; then
-  echo "Sites category did not reveal its action and contextual guide inline."
-  cat "$OUT/profile-tools-sites-expanded.xml"
+if [[ "$scripts_expanded" != true ]]; then
+  echo "Scripts category did not reveal its profile-owned action and contextual guide."
+  cat "$OUT/profile-tools-scripts-expanded.xml"
+  exit 1
+fi
+if grep -Eq 'content-desc="(Stop|Clear Cache|Site info|Site information)"' "$OUT/profile-tools-scripts-expanded.xml"; then
+  echo "Profile More Tools still exposes page-only or browser-wide actions."
+  cat "$OUT/profile-tools-scripts-expanded.xml"
   exit 1
 fi
 adb shell screencap -p /sdcard/mila-profile-tools-categories.png
 adb pull /sdcard/mila-profile-tools-categories.png "$OUT/profile-tools-categories.png" >/dev/null
-assert_not_black_screen "$OUT/profile-tools-categories.png" "Compact Profile More Tools categories"
-grep -Fq 'text="Clear Cache affects all profiles; cookies, history and saved site data stay unchanged."' "$OUT/profile-tools-sites-expanded.xml" || {
-  echo "The profile cache action must disclose its shared WebView cache scope."
-  exit 1
-}
+assert_not_black_screen "$OUT/profile-tools-categories.png" "Four profile-specific More Tools categories"
 
 python3 - "app/src/main/java/com/milagro/browser/MilaBrowseUi.kt" "app/src/main/java/com/milagro/browser/BrowserController.kt" "app/src/main/java/com/milagro/browser/BrowserModels.kt" <<'PY'
 import sys
@@ -2031,6 +2052,25 @@ profile = section("private fun ProfileMoreToolsContent(", "private fun ProfileTo
 actions = section("private fun ProfileToolActionRow(", "private fun CompactNavigationAction(")
 if 'item(key = "tool-scripts")' in general or 'ToolIconAction("User scripts"' in general:
     raise SystemExit("General browser More tools still contains User scripts.")
+for duplicate_key in (
+    'item(key = "tool-site-permissions")',
+    'item(key = "tool-bookmark-page")',
+    'item(key = "tool-bookmarks")',
+    'item(key = "tool-reading-list")',
+    'item(key = "tool-downloads")'
+):
+    if duplicate_key in general:
+        raise SystemExit("General More tools duplicates a profile-owned library or activity action: " + duplicate_key)
+if 'item(key = "tool-private-downloads")' not in general:
+    raise SystemExit("Private Mode must retain its session-only Downloads destination.")
+if 'item(key = "tool-clear-cache")' not in general or 'item(key = "tool-stop-loading")' not in general:
+    raise SystemExit("General More tools must retain browser-wide cache and current-page Stop actions.")
+if 'ToolIconAction("Site information"' not in general:
+    raise SystemExit("General More tools must retain current-page Site information.")
+if 'val groups = listOf("Scripts", "Privacy", "Saved", "Activity")' not in profile or 'groups.chunked(2)' not in profile:
+    raise SystemExit("Profile More tools must contain only the four balanced profile-specific categories.")
+if '"Sites"' in profile or 'controller.clearWebViewResourceCache()' in profile or 'stopCurrentPageLoading()' in profile:
+    raise SystemExit("Profile More tools still contains page-only or browser-wide actions.")
 if "tint = categoryTint" not in profile or "horizontalArrangement = Arrangement.Center" not in profile:
     raise SystemExit("Profile More tools categories must center their accent-tinted icon and label inside each pill.")
 if '"Profile tools"' in profile:
@@ -2241,56 +2281,10 @@ if not all(label in performance for label in ('"Data Saver"', '"Page cache"', '"
 print("Settings categories, New Tab ownership, complete search index, System-theme migration, Mila dialog controls, independent palettes and AMOLED surfaces passed source guards.")
 PY
 
-python3 - "$OUT/profile-tools-sites-expanded.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-stop = next((node for node in root.iter("node") if node.attrib.get("content-desc") == "Stop"), None)
-if stop is None:
-    raise SystemExit("Stop action is missing from Profile More Tools.")
-print("Stop is accessible; its enabled state follows the active tab's actual loading state.")
-PY
-python3 - "$OUT/profile-tools-sites-expanded.xml" <<'PY'
+python3 - "$OUT/browser-tools-actions.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-labels = ("Stop", "Clear Cache", "Site info")
-bounds = {}
-for node in root.iter("node"):
-    label = node.attrib.get("content-desc", "")
-    if label in labels:
-        raw = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
-        if len(raw) == 4:
-            bounds[label] = raw
-missing = [label for label in labels if label not in bounds]
-if missing:
-    raise SystemExit("Missing visible Sites action pills: " + ", ".join(missing))
-ordered = [bounds[label] for label in labels]
-centers = [(box[1] + box[3]) // 2 for box in ordered]
-heights = [box[3] - box[1] for box in ordered]
-if max(heights) > 120:
-    raise SystemExit(f"Profile action pills are not compact enough: {heights}")
-if max(centers) - min(centers) > 5:
-    raise SystemExit(f"Sites action pills are not vertically aligned: {centers}")
-if any(left[2] > right[0] for left, right in zip(ordered, ordered[1:])):
-    raise SystemExit(f"Sites action pills overlap: {ordered}")
-if max(box[2] for box in ordered) > 1080 or min(box[0] for box in ordered) < 0:
-    raise SystemExit(f"A Sites action pill is clipped by the screen edge: {ordered}")
-print("Stop, Clear Cache and Site info all fit as aligned, non-overlapping profile pills.")
-PY
-adb shell screencap -p /sdcard/mila-profile-tools-sites-actions.png
-adb pull /sdcard/mila-profile-tools-sites-actions.png "$OUT/profile-tools-sites-actions.png" >/dev/null
-assert_not_black_screen "$OUT/profile-tools-sites-actions.png" "Profile More Tools Stop and Clear Cache actions"
-tap_node "$OUT/profile-tools-sites-expanded.xml" desc "Clear Cache"
-sleep 1
-dump_ui "/data/local/tmp/mila-profile-tools-cache-cleared.xml" "$OUT/profile-tools-cache-cleared.xml"
-grep -Fq 'content-desc="Clear Cache"' "$OUT/profile-tools-cache-cleared.xml" || {
-  echo "Clear Cache did not return to the open Profile More Tools panel."
-  cat "$OUT/profile-tools-cache-cleared.xml"
-  exit 1
-}
-python3 - "$OUT/profile-tools-sites-expanded.xml" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-categories = ("Sites", "Scripts", "Privacy", "Saved", "Activity")
+categories = ("Scripts", "Privacy", "Saved", "Activity")
 bounds = {}
 for node in root.iter("node"):
     label = node.attrib.get("content-desc", "")
@@ -2300,87 +2294,50 @@ for node in root.iter("node"):
             bounds[label.removesuffix(" category")] = raw
 missing = [name for name in categories if name not in bounds]
 if missing:
-    raise SystemExit("Missing visible More tools category pills: " + ", ".join(missing))
+    raise SystemExit("Missing visible profile-specific categories: " + ", ".join(missing))
 rows = {}
 for name in categories:
     box = bounds[name]
     rows.setdefault(box[1], []).append((name, box))
-if len(rows) != 2:
-    raise SystemExit(f"More tools categories should fit in two rows, found {len(rows)}.")
+if len(rows) != 2 or any(len(entries) != 2 for entries in rows.values()):
+    raise SystemExit(f"Four profile categories must form two balanced rows of two: {rows}")
 for top, entries in sorted(rows.items()):
     centers = [(box[1] + box[3]) // 2 for _, box in entries]
     if max(centers) - min(centers) > 6:
-        raise SystemExit(f"More tools pills are not aligned within row {top}: {centers}")
+        raise SystemExit(f"Profile category pills are not aligned within row {top}: {centers}")
     boxes = [box for _, box in sorted(entries, key=lambda item: item[1][0])]
     if any(left[2] > right[0] for left, right in zip(boxes, boxes[1:])):
-        raise SystemExit(f"More tools category pills overlap in row {top}: {boxes}")
+        raise SystemExit(f"Profile category pills overlap in row {top}: {boxes}")
 heights = [box[3] - box[1] for box in bounds.values()]
 if max(heights) > 135:
-    raise SystemExit(f"Profile More tools category pills must retain compact profile-pill sizing: {heights}")
+    raise SystemExit(f"Profile category pills must remain compact: {heights}")
 if min(box[0] for box in bounds.values()) < 0 or max(box[2] for box in bounds.values()) > 1080:
-    raise SystemExit("A More tools category pill is clipped by the screen edge.")
+    raise SystemExit("A profile category pill is clipped by the screen edge.")
 widths = [box[2] - box[0] for box in bounds.values()]
 if max(widths) - min(widths) > 8:
-    raise SystemExit(f"Profile category pills do not use a consistent three-column width: {widths}")
-print("All five compact profile-style categories fit in two aligned, non-overlapping rows.")
+    raise SystemExit(f"Profile category pills do not use a consistent two-column width: {widths}")
+print("The four profile-only categories fit in two aligned, non-overlapping rows.")
 PY
 
-tap_node "$OUT/profile-tools-sites-expanded.xml" desc "Guide for Sites"
+tap_node "$OUT/profile-tools-scripts-expanded.xml" desc "Guide for Scripts"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-profile-tools-guide.xml" "$OUT/profile-tools-guide.xml"
-grep -Fq "Open details for the current website" "$OUT/profile-tools-guide.xml" || {
-  echo "The single profile-tools guide did not explain the selected Sites category."
+grep -Fq "Import, write, edit and control user scripts for this browser profile." "$OUT/profile-tools-guide.xml" || {
+  echo "The Scripts guide did not explain its profile-specific scope."
   cat "$OUT/profile-tools-guide.xml"
   exit 1
 }
 tap_node "$OUT/profile-tools-guide.xml" desc "Close guide"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-profile-tools-after-guide.xml" "$OUT/profile-tools-after-guide.xml"
-grep -Fq 'content-desc="Guide for Sites"' "$OUT/profile-tools-after-guide.xml" || {
-  echo "The profile-tools sheet did not return to the selected Sites category after dismissing its guide."
+grep -Fq 'content-desc="Guide for Scripts"' "$OUT/profile-tools-after-guide.xml" || {
+  echo "Dismissing the Scripts guide did not restore its selected category."
   cat "$OUT/profile-tools-after-guide.xml"
   exit 1
 }
-tap_node "$OUT/profile-tools-after-guide.xml" desc "Sites category"
-sites_collapsed=false
-for attempt in $(seq 1 8); do
-  sleep 0.35
-  dump_ui "/data/local/tmp/mila-profile-tools-sites-collapsed.xml" "$OUT/profile-tools-sites-collapsed.xml"
-  if grep -Fq 'content-desc="Guide for profile tools"' "$OUT/profile-tools-sites-collapsed.xml" &&
-     ! grep -Fq 'text="Profile tools"' "$OUT/profile-tools-sites-collapsed.xml"; then
-    sites_collapsed=true
-    break
-  fi
-done
-if [[ "$sites_collapsed" != true ]]; then
-  echo "Sites category did not collapse when its selected chip was tapped again."
-  exit 1
-fi
 
-tap_node "$OUT/profile-tools-sites-collapsed.xml" desc "Scripts category"
-scripts_category_selected=false
-for attempt in $(seq 1 8); do
-  sleep 0.35
-  dump_ui "/data/local/tmp/mila-profile-tools-scripts-selected.xml" "$OUT/profile-tools-scripts-selected.xml"
-  if grep -Fq 'content-desc="Guide for Scripts"' "$OUT/profile-tools-scripts-selected.xml" &&
-     grep -Fq 'content-desc="Scripts"' "$OUT/profile-tools-scripts-selected.xml"; then
-    scripts_category_selected=true
-    break
-  fi
-done
-if [[ "$scripts_category_selected" != true ]]; then
-  echo "Selecting Scripts did not update the inline actions and the shared contextual guide."
-  cat "$OUT/profile-tools-scripts-selected.xml"
-  exit 1
-fi
-guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/profile-tools-scripts-selected.xml" | wc -l | tr -d ' ')"
-[[ "$guide_count" == "1" ]] || {
-  echo "More Tools must keep one guide button after changing categories."
-  exit 1
-}
-
-# Switch categories in place, checking that their actions follow the selection.
-profile_tools_xml="$OUT/profile-tools-scripts-selected.xml"
+# Switch through the profile-owned groups and verify their actions follow the active category.
+profile_tools_xml="$OUT/profile-tools-after-guide.xml"
 for category in Privacy Saved Activity; do
   case "$category" in
     Privacy) expected_actions=("Permissions") ;;
@@ -2400,7 +2357,7 @@ for category in Privacy Saved Activity; do
     fi
   done
   if [[ "$category_expanded" != true ]]; then
-    echo "$category category did not become the active inline category."
+    echo "$category category did not become the active inline group."
     cat "$category_xml"
     exit 1
   fi
@@ -2419,12 +2376,11 @@ for category in Privacy Saved Activity; do
   if [[ "$category" == "Saved" ]]; then
     adb shell screencap -p /sdcard/mila-profile-tools-saved-pills.png
     adb pull /sdcard/mila-profile-tools-saved-pills.png "$OUT/profile-tools-saved-pills.png" >/dev/null
-    assert_not_black_screen "$OUT/profile-tools-saved-pills.png" "Profile More Tools Saved action pills"
+    assert_not_black_screen "$OUT/profile-tools-saved-pills.png" "Profile Saved actions"
   fi
   profile_tools_xml="$category_xml"
 done
 
-# Tapping the selected Activity chip collapses the action area without arrows.
 tap_node "$profile_tools_xml" desc "Activity category"
 tools_categories_collapsed=false
 for attempt in $(seq 1 8); do
@@ -2437,12 +2393,12 @@ for attempt in $(seq 1 8); do
   fi
 done
 if [[ "$tools_categories_collapsed" != true ]]; then
-  echo "The selected category did not collapse back to the compact Profile tools header."
+  echo "The selected Activity category did not collapse to the compact profile tools header."
   exit 1
 fi
-for category in Sites Scripts Privacy Saved Activity; do
+for category in Scripts Privacy Saved Activity; do
   grep -Fq "content-desc=\"$category category\"" "$OUT/browser-tools-actions.xml" || {
-    echo "$category category chip disappeared after collapsing its content."
+    echo "$category category disappeared after collapsing its content."
     exit 1
   }
   grep -Fq "text=\"$category\"" "$OUT/browser-tools-actions.xml" || {
@@ -2450,9 +2406,9 @@ for category in Sites Scripts Privacy Saved Activity; do
     exit 1
   }
 done
-for forbidden in "Back" "Forward" "Home" "New tab" "Settings" "Customizations"; do
+for forbidden in "Back" "Forward" "Home" "New tab" "Settings" "Customizations" "Stop" "Clear Cache" "Site info" "Clear cache" "Site information" "Desktop site"; do
   if grep -Fq "text=\"$forbidden\"" "$OUT/browser-tools-actions.xml"; then
-    echo "Profile More Tools incorrectly contains browser/global action: $forbidden"
+    echo "Profile More Tools incorrectly contains browser/page action: $forbidden"
     exit 1
   fi
 done
@@ -2483,12 +2439,31 @@ for navigation_action in "Back" "Forward" "Home"; do
     exit 1
   }
 done
-for tool_action in "Desktop site" "Site permissions"; do
-  grep -Fq "text=\"$tool_action\"" "$OUT/settings-split-more.xml" || {
-    echo "More Tools action pill is missing its visible $tool_action label."
+grep -Fq 'text="Desktop site"' "$OUT/settings-split-more.xml" || {
+  echo "General More Tools is missing Desktop site."
+  exit 1
+}
+ensure_menu_item_reachable "$OUT/settings-split-more.xml" "Site information" "/sdcard/mila-general-site-info-scroll.xml"
+grep -Fq 'content-desc="Site information"' "$OUT/settings-split-more.xml" || {
+  echo "General More Tools must retain current-page Site information."
+  exit 1
+}
+for duplicate in "Site permissions" "Bookmark page" "Bookmarks" "Reading list" "Downloads"; do
+  if grep -Fq "content-desc=\"$duplicate\"" "$OUT/settings-split-more.xml" ||
+     grep -Fq "text=\"$duplicate\"" "$OUT/settings-split-more.xml"; then
+    echo "General More Tools still exposes the profile-owned $duplicate action."
     exit 1
-  }
+  fi
 done
+ensure_menu_item_reachable "$OUT/settings-split-more.xml" "Clear cache" "/sdcard/mila-general-clear-cache-scroll.xml"
+grep -Fq 'content-desc="Clear cache"' "$OUT/settings-split-more.xml" || {
+  echo "General More Tools does not expose shared browser cache."
+  exit 1
+}
+grep -Fq "Clears the shared temporary WebView cache across all profiles" "$OUT/settings-split-more.xml" || {
+  echo "General More Tools does not disclose the shared cache scope."
+  exit 1
+}
 if ! grep -Fq 'content-desc="Settings"' "$OUT/settings-split-more.xml"; then
   echo "The Settings gear is missing from the general More Tools header."
   exit 1
@@ -2750,13 +2725,12 @@ for control in "More tools" "Address bar"; do
   fi
 done
 open_more_menu "navigation-overflow"
-# Navigation and This profile begin at the top of the overflow list. Application
-# is below the fold on the hosted Pixel viewport, so scroll the actual inner list
-# before asserting the Application group and its child actions.
+# Navigation and Page tools begin at the top of the overflow list. Browser cache
+# is below the fold on the hosted Pixel viewport, so scroll the actual inner grid.
 # The standalone Back toolbar button is an optional Appearance setting.
 # Its menu command remains present (disabled when there is no page history), so
 # hiding the toolbar icon never removes browser navigation from More Tools.
-for control in "Back" "Forward" "Home" "NAVIGATION" "THIS PROFILE"; do
+for control in "Back" "Forward" "Home" "NAVIGATION" "PAGE TOOLS"; do
   if ! grep -Eq "(content-desc|text)=\"$control\"" "$OUT/navigation-overflow-more.xml"; then
     echo "Toolbar overflow is missing the accessible $control action or section."
     exit 1
@@ -2765,10 +2739,11 @@ done
 navigation_application_xml="$OUT/navigation-overflow-more.xml"
 application_visible=false
 for attempt in $(seq 1 6); do
-  if grep -Fq "APPLICATION" "$navigation_application_xml" &&
-     grep -Fq 'content-desc="Downloads"' "$navigation_application_xml" &&
+  if grep -Fq "BROWSER" "$navigation_application_xml" &&
+     grep -Fq 'content-desc="Clear cache"' "$navigation_application_xml" &&
      grep -Fq 'content-desc="Reader mode"' "$navigation_application_xml" &&
-     grep -Fq 'content-desc="Settings"' "$navigation_application_xml"; then
+     grep -Fq 'content-desc="Settings"' "$navigation_application_xml" &&
+     ! grep -Eq 'content-desc="(Bookmarks|Reading list|Downloads|Site permissions)"' "$navigation_application_xml"; then
     application_visible=true
     break
   fi
@@ -2779,7 +2754,7 @@ for attempt in $(seq 1 6); do
   navigation_application_xml="$visible_xml"
 done
 if [[ "$application_visible" != true ]]; then
-  echo "Toolbar overflow did not expose Downloads and Reader mode in Application plus the Settings header action."
+  echo "General More Tools did not expose Browser cache and Reader mode without profile-library duplicates."
   exit 1
 fi
 
@@ -2793,15 +2768,11 @@ if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/navigation-overf
 fi
 
 echo "Verify current-page bookmarking uses the active profile store"
-open_more_menu "bookmark-current-page"
-tap_node "$OUT/bookmark-current-page-more.xml" desc "Bookmark page"
+open_profile_tool_action "bookmark-current-page" "Saved" "Bookmark page"
 wait_for_bookmark "http://127.0.0.1:8765/search-target.html" "current-page-bookmark"
 
 echo "Verify bookmark editing, sorting and folder management UI"
-open_more_menu "bookmark-manager"
-bookmark_menu_xml="$OUT/bookmark-manager-more.xml"
-ensure_menu_item_reachable "$bookmark_menu_xml" "Bookmarks" "/sdcard/mila-bookmark-manager-scroll.xml"
-tap_node "$bookmark_menu_xml" desc "Bookmarks"
+open_profile_tool_action "bookmark-manager" "Saved" "Bookmarks"
 wait_for_ui_text "A–Z" "bookmark-manager-screen"
 dump_ui "/data/local/tmp/mila-bookmark-manager.xml" "$OUT/bookmark-manager.xml"
 grep -Fq 'text="Recent"' "$OUT/bookmark-manager.xml"
@@ -4284,9 +4255,7 @@ grep -Fq 'text="Mila Downloads Test"' "$OUT/browser-after-download.xml" || {
 }
 if [[ "$PROFILE_CREATED" == true ]]; then
   switch_profile_from_toolbar "switch-qa-download" "QAProfile"
-  open_more_menu "more-download-qa"
-  ensure_menu_item_reachable "$OUT/more-download-qa-more.xml" "Downloads" "/sdcard/mila-more-download-qa-scroll.xml"
-  tap_node "$OUT/more-download-qa-more.xml" desc "Downloads"
+  open_profile_tool_action "more-download-qa" "Activity" "Downloads"
   sleep 2
   dump_ui /sdcard/mila-downloads-qa.xml "$OUT/downloads-qa.xml"
   if grep -q 'mila-download-test.txt' "$OUT/downloads-qa.xml" ||
@@ -4320,9 +4289,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   tap_node "$OUT/downloads-qa-created.xml" desc "Back"
   sleep 1
   switch_profile_from_toolbar "switch-personal-download" "Personal"
-  open_more_menu "more-download-personal-after-qa"
-  ensure_menu_item_reachable "$OUT/more-download-personal-after-qa-more.xml" "Downloads" "/sdcard/mila-more-download-personal-after-qa-scroll.xml"
-  tap_node "$OUT/more-download-personal-after-qa-more.xml" desc "Downloads"
+  open_profile_tool_action "more-download-personal-after-qa" "Activity" "Downloads"
   wait_for_ui_text "mila-download-test.txt" "personal-download-after-qa"
   dump_ui "/data/local/tmp/mila-downloads-personal-after-qa.xml" "$OUT/downloads-personal-after-qa.xml"
   personal_download_count="$(grep -o 'mila-download-test.txt' "$OUT/downloads-personal-after-qa.xml" | wc -l | tr -d ' ')"
@@ -4507,9 +4474,7 @@ if (( private_cache_after_close != 0 )); then
 fi
 
 # Personal must still see exactly its original OS-managed download, not the private file.
-open_more_menu "private-personal-download-menu"
-ensure_menu_item_reachable "$OUT/private-personal-download-menu-more.xml" "Downloads" "/sdcard/mila-private-personal-download-scroll.xml"
-tap_node "$OUT/private-personal-download-menu-more.xml" desc "Downloads"
+open_profile_tool_action "private-personal-download-menu" "Activity" "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-personal-downloads-after-private.xml" "$OUT/personal-downloads-after-private.xml"
 personal_download_count="$(grep -o 'mila-download-test.txt' "$OUT/personal-downloads-after-private.xml" | wc -l | tr -d ' ')"
@@ -4691,10 +4656,7 @@ offline_menu_xml="$OUT/save-offline-more.xml"
 ensure_menu_item_reachable "$offline_menu_xml" "Save offline" "/sdcard/mila-save-offline-menu-scroll.xml"
 tap_node "$offline_menu_xml" desc "Save offline"
 sleep 2
-open_more_menu "reading-list"
-reading_menu_xml="$OUT/reading-list-more.xml"
-ensure_menu_item_reachable "$reading_menu_xml" "Reading list" "/sdcard/mila-reading-list-menu-scroll.xml"
-tap_node "$reading_menu_xml" desc "Reading list"
+open_profile_tool_action "reading-list" "Saved" "Reading list"
 wait_for_ui_text "Mila Reader Fixture" "reading-list-screen"
 dump_ui "/data/local/tmp/mila-reading-list.xml" "$OUT/reading-list.xml"
 grep -Fq 'content-desc="Share offline article"' "$OUT/reading-list.xml"
@@ -5056,9 +5018,9 @@ fi
   else
     echo "- Add profile was captured disabled because this emulator WebView does not advertise isolated MULTI_PROFILE storage."
   fi
-  echo "- Profile More Tools uses aligned profile pills and exposes Stop plus application-wide WebView Clear Cache: passed"
-  echo "- Clear Cache retains cookies, history and saved site data; the shared cache scope is disclosed: passed"
-  echo "- Overflow keeps per-profile tools separate, puts Downloads in Application, and opens Settings from the More Tools header: passed"
+  echo "- Profile More Tools keeps four balanced profile-only groups: Scripts, Privacy, Saved and Activity: passed"
+  echo "- General More Tools owns page actions and shared browser cache; regular-profile libraries and Downloads appear only under Profiles: passed"
+  echo "- Private Mode retains its own session-only Downloads action; cache scope is disclosed as shared across profiles: passed"
   echo "- Reader Mode extracts cloned article text, strips page chrome/forms without mutating the original DOM, and exposes text/spacing/theme controls: passed"
   echo "- Settings exposes one flat Appearance section with System, Light, Dark and AMOLED, Dynamic palette and Mila palette/accent: passed"
   echo "- Browsing & websites owns tabs, refresh and Reader settings; Performance contains only Data Saver, cache and tracker controls: passed"
