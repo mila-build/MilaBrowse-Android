@@ -2472,11 +2472,35 @@ for home_control in "Quick links" "Saved pages" "Recently visited" "New Tab dens
     exit 1
   }
 done
-grep -Fq 'text="Settings"' "$OUT/settings-search-inline.xml" || {
+
+# Move New Tab preferences away from their defaults; the later Restore action
+# must bring them back to the clean-install values.
+for home_control in "Quick links" "Saved pages" "Recently visited"; do
+  tap_node "$OUT/settings-search-inline.xml" text "$home_control"
+done
+tap_node "$OUT/settings-search-inline.xml" desc "New Tab density options"
+wait_for_ui_text "New Tab density option Comfortable" "settings-newtab-density-options"
+dump_ui "/data/local/tmp/mila-settings-newtab-density-options.xml" "$OUT/settings-newtab-density-options.xml"
+tap_node "$OUT/settings-newtab-density-options.xml" desc "New Tab density option Comfortable"
+sleep 0.4
+home_preferences_before_reset="$(read_browser_prefs)"
+python3 - "$home_preferences_before_reset" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.fromstring(sys.argv[1])
+for name in ("showHomeQuickLinks", "showHomeSavedPages", "showHomeRecentPages"):
+    node=root.find(f"./boolean[@name='{name}']")
+    if node is None or node.attrib.get("value") != "false":
+        raise SystemExit(f"{name} did not change before restore-defaults verification.")
+density=root.find("./string[@name='newTabDensity']")
+if density is None or density.text != "Comfortable":
+    raise SystemExit("New Tab density did not change before restore-defaults verification.")
+PY
+dump_ui "/data/local/tmp/mila-settings-search-home-modified.xml" "$OUT/settings-search-home-modified.xml"
+grep -Fq 'text="Settings"' "$OUT/settings-search-home-modified.xml" || {
   echo "Expanding Search & home left the Settings screen."
   exit 1
 }
-tap_node "$OUT/settings-search-inline.xml" text "Search & home"
+tap_node "$OUT/settings-search-home-modified.xml" text "Search & home"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-settings-search-collapsed.xml" "$OUT/settings-search-collapsed.xml"
 if grep -Fq 'text="Search engine"' "$OUT/settings-search-collapsed.xml" ||
@@ -3503,33 +3527,66 @@ if node is None or node.attrib.get("value") != "true":
     raise SystemExit("Dynamic palette switch did not turn on.")
 PY
 
-# Restore clean-install defaults after the theme and palette checks.
-dump_ui "/data/local/tmp/mila-settings-dynamic-on.xml" "$OUT/settings-dynamic-on.xml"
-tap_node "$OUT/settings-dynamic-on.xml" desc "Theme mode options"
-wait_for_ui_text "System" "settings-theme-system-restore"
-dump_ui "/data/local/tmp/mila-settings-theme-system-restore.xml" "$OUT/settings-theme-system-restore.xml"
-tap_node "$OUT/settings-theme-system-restore.xml" desc "Theme mode option System"
-sleep 0.3
-dump_ui "/data/local/tmp/mila-settings-system-restored.xml" "$OUT/settings-system-restored.xml"
-tap_node "$OUT/settings-system-restored.xml" desc "Palette Ocean"
-sleep 0.3
-dump_ui "/data/local/tmp/mila-settings-ocean-restored.xml" "$OUT/settings-ocean-restored.xml"
-tap_node "$OUT/settings-ocean-restored.xml" text "Dynamic palette"
-sleep 0.3
-theme_preferences="$(read_browser_prefs)"
-python3 - "$theme_preferences" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.fromstring(sys.argv[1])
-mode=root.find("./string[@name='themeMode']")
-palette=root.find("./int[@name='paletteIndex']")
-dynamic=root.find("./boolean[@name='dynamicPalette']")
-if mode is None or mode.text != "System":
-    raise SystemExit("System theme mode was not restored after AMOLED verification.")
-if palette is None or palette.attrib.get("value") != "0":
-    raise SystemExit("The default Ocean app palette was not restored after palette verification.")
-if dynamic is None or dynamic.attrib.get("value") != "false":
-    raise SystemExit("Dynamic palette was not restored after AMOLED verification.")
+# Restore the complete Appearance and browser-layout defaults from the Settings action.
+ensure_setting_text_reachable "$OUT/settings-dynamic-on.xml" "Restore appearance & browser layout defaults" "/sdcard/mila-settings-restore-defaults.xml"
+tap_node "$OUT/settings-dynamic-on.xml" text "Restore appearance & browser layout defaults"
+sleep 0.8
+settings_restored_preferences="$(read_browser_prefs)"
+printf '%s\n' "$settings_restored_preferences" > "$OUT/settings-appearance-restored.xml"
+python3 - "$OUT/settings-appearance-restored.xml" "$OUT/settings-profile-colors-after.xml" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+def value(tag, name):
+    node=root.find(f"./{tag}[@name='{name}']")
+    return None if node is None else node.attrib.get("value", node.text)
+expected = {
+    ("string", "themeMode"): "System",
+    ("boolean", "dynamicPalette"): "false",
+    ("int", "paletteIndex"): "0",
+    ("string", "accentStrength"): "Strong",
+    ("boolean", "showTabPreviews"): "true",
+    ("boolean", "showHomeQuickLinks"): "true",
+    ("boolean", "showHomeSavedPages"): "true",
+    ("boolean", "showHomeRecentPages"): "true",
+    ("string", "newTabDensity"): "Compact",
+    ("string", "interfaceDensity"): "Compact",
+    ("string", "iconSizeMode"): "Small",
+    ("string", "cornerStyle"): "Rounded",
+    ("string", "tabPreviewSize"): "Compact",
+    ("string", "toolbarDensity"): "Compact",
+    ("string", "toolbarPosition"): "Top",
+    ("string", "addressDisplayMode"): "Page title",
+    ("int", "toolbarGradientIndex"): "0",
+    ("boolean", "toolbarShowBack"): "false",
+    ("boolean", "toolbarShowPageIcon"): "false",
+    ("boolean", "toolbarShowReload"): "false",
+    ("boolean", "toolbarShowHome"): "true",
+    ("boolean", "toolbarShowTabs"): "true",
+    ("boolean", "reducedMotionEnabled"): "false",
+    ("boolean", "reduceBlurEnabled"): "false",
+    ("boolean", "pageCacheEnabled"): "true",
+    ("boolean", "swipeToRefreshEnabled"): "true"
+}
+for (tag,name), expected_value in expected.items():
+    actual=value(tag,name)
+    if actual != expected_value:
+        raise SystemExit(f"Restore defaults failed for {name}: expected {expected_value!r}, got {actual!r}")
+# Resetting app-wide palette colors must not rewrite any profile's saved accent.
+profiles_node=root.find("./string[@name='profiles']")
+before_root=ET.parse(sys.argv[2]).getroot()
+before_node=before_root.find("./string[@name='profiles']")
+if profiles_node is None or before_node is None or not profiles_node.text or not before_node.text:
+    raise SystemExit("Saved profiles are required to verify accent isolation after reset.")
+def accents(node):
+    return {entry["id"]: entry.get("accent") for entry in json.loads(node.text)}
+if accents(profiles_node) != accents(before_node):
+    raise SystemExit("Restore appearance defaults changed a profile's saved accent.")
+print("Appearance and browser layout reset restored palette, New Tab, tab previews, toolbar, motion and browser settings without changing profile accents.")
 PY
+dump_ui "/data/local/tmp/mila-settings-appearance-restored.xml" "$OUT/settings-appearance-restored.xml"
+adb shell screencap -p /sdcard/mila-settings-appearance-restored.png
+adb pull /sdcard/mila-settings-appearance-restored.png "$OUT/settings-appearance-restored.png" >/dev/null
+assert_not_black_screen "$OUT/settings-appearance-restored.png" "Restored Appearance defaults"
 
 # Browsing owns tabs, page gestures and Reader typography; Performance owns
 # data-saving and resource behavior only.
