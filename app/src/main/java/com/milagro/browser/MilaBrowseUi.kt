@@ -2821,8 +2821,11 @@ private fun SettingsScreen(controller: BrowserController) {
         matchingSettingsCategories(filter, searchableSettingsGroups)
     }
     LaunchedEffect(filter, matchingCategories) {
-        if (filter.isNotBlank() && matchingCategories.size == 1) {
-            expandedCategory = matchingCategories.first()
+        if (filter.isNotBlank()) {
+            // Keep the open accordion in sync with the current query. A previous
+            // single-match result must not remain expanded for a later multi-match
+            // or no-match query.
+            expandedCategory = matchingCategories.singleOrNull()
         }
     }
     LaunchedEffect(searchActive) {
