@@ -2598,39 +2598,40 @@ private fun SettingsCategoryAccordion(
     content: @Composable () -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val shape = milaCorner(20.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize(tween(durationMillis = 180))
-            .clip(milaCorner(18.dp))
+            .animateContentSize(tween(durationMillis = 210))
+            .clip(shape)
             .background(
-                if (expanded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.26f)
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.20f)
+                if (expanded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f)
             )
             .border(
-                if (expanded) 1.dp else 0.6.dp,
-                if (expanded) accent.copy(alpha = 0.42f)
-                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
-                milaCorner(18.dp)
+                if (expanded) 1.dp else 0.7.dp,
+                if (expanded) accent.copy(alpha = 0.40f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
+                shape
             )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = 56.dp)
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics {
                     contentDescription = "$title. $summary. ${if (expanded) "Expanded" else "Collapsed"}"
                     this.selected = expanded
                 }
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
-                modifier = Modifier.size(28.dp),
-                color = if (expanded) accent.copy(alpha = 0.17f)
-                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
+                modifier = Modifier.size(32.dp),
+                color = if (expanded) accent.copy(alpha = 0.18f)
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.82f),
                 shape = CircleShape
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -2638,25 +2639,47 @@ private fun SettingsCategoryAccordion(
                         icon,
                         contentDescription = null,
                         tint = accent,
-                        modifier = Modifier.size(milaIconSize(16.dp))
+                        modifier = Modifier.size(milaIconSize(17.dp))
                     )
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(title, fontSize = 11.sp, lineHeight = 13.sp,
-                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                Text(summary, fontSize = 8.sp, lineHeight = 10.sp,
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    title,
+                    fontSize = 12.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    summary,
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            if (expanded) Box(Modifier.size(6.dp).background(accent, CircleShape))
+            if (expanded) {
+                Box(Modifier.size(7.dp).background(accent, CircleShape))
+            }
         }
         AnimatedVisibility(visible = expanded) {
-            Column(
-                Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(start = 9.dp, end = 9.dp, bottom = 9.dp),
+                shape = milaCorner(16.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+                border = androidx.compose.foundation.BorderStroke(
+                    0.6.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)
+                )
             ) {
-                content()
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    content()
+                }
             }
         }
     }
