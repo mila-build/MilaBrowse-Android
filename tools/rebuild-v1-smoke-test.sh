@@ -1995,10 +1995,11 @@ grep -Fq 'text="Clear Cache affects all profiles; cookies, history and saved sit
   exit 1
 }
 
-python3 - "app/src/main/java/com/milagro/browser/MilaBrowseUi.kt" "app/src/main/java/com/milagro/browser/BrowserController.kt" <<'PY'
+python3 - "app/src/main/java/com/milagro/browser/MilaBrowseUi.kt" "app/src/main/java/com/milagro/browser/BrowserController.kt" "app/src/main/java/com/milagro/browser/BrowserModels.kt" <<'PY'
 import sys
 source = open(sys.argv[1], encoding="utf-8").read()
 controller = open(sys.argv[2], encoding="utf-8").read()
+models = open(sys.argv[3], encoding="utf-8").read()
 def section(start, end):
     left = source.index(start)
     right = source.index(end, left)
@@ -2042,6 +2043,14 @@ if "val baseAccent = Color(globalPaletteAccent)" not in source:
     raise SystemExit("App surfaces are not using the general Mila palette.")
 if "screenScheme = if (controller.screen == MilaScreen.SETTINGS) scheme else profileScheme" not in source:
     raise SystemExit("Profile-owned screens must use their profile accent while Settings retains general Mila colors.")
+if "matchingSettingsCategories(filter, searchableSettingsGroups)" not in source:
+    raise SystemExit("Settings search must use exact multi-word setting matches to prefer the true owning category.")
+if "exactPhraseMatches.ifEmpty" not in models or "matchingSettingsCategories(" not in models:
+    raise SystemExit("The Settings search resolver is missing exact setting-name prioritization.")
+if "initialMilaThemeMode(" not in models or "prefs.contains(\"darkMode\")" not in controller:
+    raise SystemExit("Fresh installs must use System while legacy dark-mode preferences remain compatible.")
+if "SettingCheckOption(" not in source or 'SettingCheckOption("History"' not in source:
+    raise SystemExit("Clear browsing data must use the Mila-styled checkable option rows.")
 if "toastHostState.showSnackbar(" not in source or "containerColor = scheme.inverseSurface" not in source:
     raise SystemExit("Activity feedback must use the floating Mila toast surface.")
 appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(controller: BrowserController) {")
@@ -2063,7 +2072,7 @@ if any(label in performance for label in ('"Tab card size"', '"Reader theme"', '
     raise SystemExit("Performance contains controls belonging to another settings area.")
 if not all(label in performance for label in ('"Data Saver"', '"Page cache"', '"Block known trackers"')):
     raise SystemExit("Performance is missing its data/cache/tracker controls.")
-print("Independent palettes, flat Appearance, AMOLED surfaces, grouped Settings and centered profile pills passed source guards.")
+print("Settings search ownership, System-theme migration, Mila dialog controls, independent palettes, flat Appearance, AMOLED surfaces and grouped controls passed source guards.")
 PY
 
 python3 - "$OUT/profile-tools-sites-expanded.xml" <<'PY'
