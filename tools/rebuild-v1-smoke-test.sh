@@ -1304,18 +1304,27 @@ then
   press_system_back
   sleep 1
   dump_ui /sdcard/mila-profile-editor-ready.xml "$OUT/profile-editor-ready.xml"
-  tap_node "$OUT/profile-editor-ready.xml" text "Icon & color"
-  wait_for_ui_text "Code" "profile-icon-picker"
+  adb shell screencap -p /sdcard/mila-profile-editor-filled.png
+  adb pull /sdcard/mila-profile-editor-filled.png "$OUT/profile-editor-filled.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-editor-filled.png" "QAProfile name entered"
+  # The current editor expands its icon grid through the accessible
+  # "Expand profile icons" control; individual glyphs expose their key as
+  # "$key profile icon" rather than a title-cased text label.
+  tap_node "$OUT/profile-editor-ready.xml" desc "Expand profile icons"
+  wait_for_ui_text "code profile icon" "profile-icon-picker"
   dump_ui "/data/local/tmp/mila-profile-icon-picker.xml" "$OUT/profile-icon-picker.xml"
   adb shell screencap -p /sdcard/mila-profile-icon-picker.png
   adb pull /sdcard/mila-profile-icon-picker.png "$OUT/profile-icon-picker.png" >/dev/null
   assert_not_black_screen "$OUT/profile-icon-picker.png" "Profile icon picker"
-  grep -Fq 'text="Code"' "$OUT/profile-icon-picker.xml"
+  grep -Fq 'content-desc="code profile icon"' "$OUT/profile-icon-picker.xml"
   grep -Fq 'content-desc="Profile color Teal"' "$OUT/profile-icon-picker.xml"
-  tap_node "$OUT/profile-icon-picker.xml" text "Code"
+  tap_node "$OUT/profile-icon-picker.xml" desc "code profile icon"
   dump_ui "/data/local/tmp/mila-profile-icon-color-expanded.xml" "$OUT/profile-icon-color-expanded.xml"
   tap_node "$OUT/profile-icon-color-expanded.xml" desc "Profile color Teal"
   dump_ui "/data/local/tmp/mila-profile-editor-ready.xml" "$OUT/profile-editor-ready.xml"
+  adb shell screencap -p /sdcard/mila-profile-icon-teal-selected.png
+  adb pull /sdcard/mila-profile-icon-teal-selected.png "$OUT/profile-icon-teal-selected.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-icon-teal-selected.png" "Code icon and Teal color selected"
   save_center="$(find_center "$OUT/profile-editor-ready.xml" desc "Save profile")"
   read -r svx svy <<< "$save_center"
   adb shell input tap "$svx" "$svy"
