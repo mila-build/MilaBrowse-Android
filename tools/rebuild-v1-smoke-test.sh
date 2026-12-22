@@ -1183,6 +1183,9 @@ grep -Fq 'content-desc="Google search engine"' "$OUT/home.xml" || {
 tap_clickable_ancestor "$OUT/home.xml" desc "Address bar"
 wait_for_ui_text "Voice input" "address-edit-mode"
 dump_ui "/data/local/tmp/mila-address-edit-mode.xml" "$OUT/address-edit-mode.xml"
+adb shell screencap -p /sdcard/mila-address-edit-mode.png
+adb pull /sdcard/mila-address-edit-mode.png "$OUT/address-edit-mode.png" >/dev/null
+assert_not_black_screen "$OUT/address-edit-mode.png" "Address edit mode"
 grep -Fq 'content-desc="Google search engine"' "$OUT/address-edit-mode.xml" || {
   echo "Address editing is missing the search-provider picker."
   exit 1
@@ -1190,6 +1193,9 @@ grep -Fq 'content-desc="Google search engine"' "$OUT/address-edit-mode.xml" || {
 tap_clickable_ancestor "$OUT/address-edit-mode.xml" desc "Google search engine"
 wait_for_ui_text "Bing" "address-search-engine-picker"
 dump_ui "/data/local/tmp/mila-address-search-engine-picker.xml" "$OUT/address-search-engine-picker.xml"
+adb shell screencap -p /sdcard/mila-address-search-engine-picker.png
+adb pull /sdcard/mila-address-search-engine-picker.png "$OUT/address-search-engine-picker.png" >/dev/null
+assert_not_black_screen "$OUT/address-search-engine-picker.png" "Search-provider picker"
 tap_node "$OUT/address-search-engine-picker.xml" text "Bing"
 wait_for_ui_text "Voice input" "address-after-search-engine-selection"
 dump_ui "/data/local/tmp/mila-address-after-search-engine-selection.xml" "$OUT/address-after-search-engine-selection.xml"
