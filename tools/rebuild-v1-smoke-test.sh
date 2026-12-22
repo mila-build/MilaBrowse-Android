@@ -2106,7 +2106,7 @@ recent_label = tabs_manager.index('Text("Recently closed"')
 recent_start = tabs_manager.rfind("if (showRecentlyClosed) {", 0, recent_label)
 recent_panel = tabs_manager[recent_start:selection_start]
 tab_grid = tabs_manager[selection_end:]
-selection_actions = section("private fun TabSelectionAction(", "@Composable\\nprivate fun TabsManagerScreen(")
+selection_actions = section("private fun TabSelectionAction(", "private fun TabsManagerScreen(")
 if "MilaIconOrb(" not in search_panel or "value = tabSearchQuery" not in search_panel or "onValueChange = { tabSearchQuery = it }" not in search_panel:
     raise SystemExit("Profile Manager Search must keep its profile-colored search field and live filtering input.")
 if "MilaIconOrb(" not in selection_panel or '"Select tabs"' not in selection_panel or '"Select all"' not in selection_panel:
