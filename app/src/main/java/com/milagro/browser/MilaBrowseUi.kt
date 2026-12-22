@@ -1622,9 +1622,21 @@ private fun TabPreviewCard(
     // capture the browser's own empty start page (including a fake mini address bar
     // or provider mark), making the tab card look like a browser nested in itself.
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, tab.thumbnailPath, tab.url, showPreview) {
-        value = if (showPreview && tab.url != "about:blank" && !tab.thumbnailPath.isNullOrBlank()) {
+        val previewPath = tab.thumbnailPath
+        value = if (showPreview && tab.url != "about:blank" && !previewPath.isNullOrBlank()) {
             withContext(Dispatchers.IO) {
-                runCatching { BitmapFactory.decodeFile(tab.thumbnailPath)?.asImageBitmap() }.getOrNull()
+                runCatching {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(previewPath, bounds)
+                    var sampleSize = 1
+                    while (bounds.outWidth / sampleSize > 720 || bounds.outHeight / sampleSize > 1100) {
+                        sampleSize *= 2
+                    }
+                    val decodeOptions = BitmapFactory.Options().apply {
+                        inSampleSize = sampleSize
+                    }
+                    BitmapFactory.decodeFile(previewPath, decodeOptions)?.asImageBitmap()
+                }.getOrNull()
             }
         } else null
     }
@@ -1911,53 +1923,104 @@ private fun TabPreviewCard(
 
 @Composable
 private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolean = true) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth()
-            .height(tabGridCompactCardHeightDp(previewSize).dp)
-            .milaAnimateContentSize(animate)
-            .semantics { contentDescription = "New tab" },
-        shape = milaCorner(15.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
-        ),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(
-            Modifier.fillMaxSize().padding(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Match the actual tab card mode and height for this grid cell. In
+        // particular, wide/tablet cells use the compact horizontal card height
+        // instead of leaving a tall New tab tile beside short tab previews.
+        val compactGrid = maxWidth < 260.dp
+        Card(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth()
+                .height(
+                    (if (compactGrid) tabGridCompactCardHeightDp(previewSize)
+                    else tabGridCardHeightDp(previewSize)).dp
+                )
+                .milaAnimateContentSize(animate)
+                .semantics { contentDescription = "New tab" },
+            shape = milaCorner(15.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
+            ),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
-            Surface(
-                Modifier.size(48.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
-                shape = CircleShape
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Default.Add,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(milaIconSize(24.dp))
+            if (compactGrid) {
+                Column(
+                    Modifier.fillMaxSize().padding(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Surface(
+                        Modifier.size(48.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+                        shape = CircleShape
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Add,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(milaIconSize(24.dp))
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(9.dp))
+                    Text(
+                        "New tab",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "Open a fresh page",
+                        fontSize = 9.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            } else {
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        Modifier.size(48.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+                        shape = CircleShape
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Add,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(milaIconSize(24.dp))
+                            )
+                        }
+                    }
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            "New tab",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "Open a fresh page",
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(9.dp))
-            Text(
-                "New tab",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                "Open a fresh page",
-                fontSize = 9.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
