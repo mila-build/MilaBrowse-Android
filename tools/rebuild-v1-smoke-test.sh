@@ -2341,7 +2341,7 @@ import xml.etree.ElementTree as ET
 
 root = ET.parse(sys.argv[1]).getroot()
 def bounds_for(node):
-    raw = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+    raw = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
     return raw if len(raw) == 4 else None
 
 title_nodes = [
