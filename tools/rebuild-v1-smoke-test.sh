@@ -7,6 +7,7 @@ OUT="rebuild-evidence"
 mkdir -p "$OUT"
 SEARCH_PROVIDER_PICKER_FAILED=false
 SEARCH_PROVIDER_PICKER_FAILED_ENGINE=""
+PROFILE_CREATED=false
 
 finish() {
   rc=$?
@@ -830,7 +831,7 @@ open_more_menu() {
       return 0
     fi
     if grep -Fq 'content-desc="More tools"' "$state_xml"; then
-      tap_node "$state_xml" desc "More tools" status-bar-relative
+      tap_clickable_ancestor "$state_xml" desc "More tools" status-bar-relative
     fi
     sleep 0.5
   done
@@ -1239,6 +1240,180 @@ assert_new_tab_header_safe_area "$OUT/home.xml"
 adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
 assert_not_black_screen "$OUT/home.png" "Screenshot-matched New Tab"
+
+echo "[2A] Capture aligned two-tab preview grid and new-profile flow"
+open_profile_menu "early-tabs-one"
+adb shell screencap -p /sdcard/mila-profiles-one-tab.png
+adb pull /sdcard/mila-profiles-one-tab.png "$OUT/profiles-one-tab.png" >/dev/null
+assert_not_black_screen "$OUT/profiles-one-tab.png" "Profiles grid before second tab"
+tap_new_tab_from_profile_sheet "$OUT/early-tabs-one-profile-menu.xml" "early-tabs-add-second"
+sleep 2
+open_profile_menu "early-tabs-two"
+dump_ui "/data/local/tmp/mila-early-tabs-two.xml" "$OUT/early-tabs-two-profile-menu.xml"
+grep -Fq 'content-desc="New tab"' "$OUT/early-tabs-two-profile-menu.xml"
+tab_card_count="$(grep -o 'content-desc="Close tab"' "$OUT/early-tabs-two-profile-menu.xml" | wc -l | tr -d ' ')"
+if (( tab_card_count < 2 )); then
+  echo "Profiles grid did not show two open tab previews after New tab: $tab_card_count."
+  exit 1
+fi
+adb shell screencap -p /sdcard/mila-tabs-two-tabs.png
+adb pull /sdcard/mila-tabs-two-tabs.png "$OUT/tabs-grid-two-tabs.png" >/dev/null
+assert_not_black_screen "$OUT/tabs-grid-two-tabs.png" "Two-tab Profiles preview grid"
+python3 - "$OUT/early-tabs-two-profile-menu.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+cards=[]
+for node in root.iter("node"):
+    if node.attrib.get("content-desc")=="Close tab":
+        b=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
+        if len(b)==4:
+            cards.append(b)
+if len(cards)<2:
+    raise SystemExit(f"Expected two tab preview action targets, got {len(cards)}.")
+centers=[((b[0]+b[2])//2,(b[1]+b[3])//2) for b in cards]
+left,right=sorted(centers,key=lambda p:p[0])[:2]
+if right[0]-left[0] < 100:
+    raise SystemExit(f"Two tab previews are not in separate columns: {centers}.")
+if abs(right[1]-left[1]) > 8:
+    raise SystemExit(f"First-row tab preview action controls are vertically misaligned: {centers}.")
+print(f"Two-column tab preview layout passed: {centers}.")
+PY
+press_system_back
+sleep 1
+# Profile chips select a profile without dismissing the sheet or recreating pages.
+open_profile_menu "profile-menu-personal"
+grep -q 'Personal' "$OUT/profile-menu-personal-profile-menu.xml"
+if python3 - "$OUT/profile-menu-personal-profile-menu.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+node=next((n for n in root.iter("node") if n.attrib.get("content-desc")=="Add profile"),None)
+raise SystemExit(0 if node is not None and node.attrib.get("enabled")=="true" and node.attrib.get("clickable")=="true" else 1)
+PY
+then
+  tap_node "$OUT/profile-menu-personal-profile-menu.xml" desc "Add profile"
+  sleep 2
+  dump_ui /sdcard/mila-profile-editor.xml "$OUT/profile-editor.xml"
+  grep -q 'Create profile' "$OUT/profile-editor.xml"
+  adb shell screencap -p /sdcard/mila-profile-editor-empty.png
+  adb pull /sdcard/mila-profile-editor-empty.png "$OUT/profile-editor-empty.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-editor-empty.png" "New profile editor"
+  center="$(find_center "$OUT/profile-editor.xml" text "Name")"
+  read -r nx ny <<< "$center"
+  adb shell input tap "$nx" "$ny"
+  adb shell input text 'QAProfile'
+  press_system_back
+  sleep 1
+  dump_ui /sdcard/mila-profile-editor-ready.xml "$OUT/profile-editor-ready.xml"
+  tap_node "$OUT/profile-editor-ready.xml" text "Icon & color"
+  wait_for_ui_text "Code" "profile-icon-picker"
+  dump_ui "/data/local/tmp/mila-profile-icon-picker.xml" "$OUT/profile-icon-picker.xml"
+  adb shell screencap -p /sdcard/mila-profile-icon-picker.png
+  adb pull /sdcard/mila-profile-icon-picker.png "$OUT/profile-icon-picker.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-icon-picker.png" "Profile icon picker"
+  grep -Fq 'text="Code"' "$OUT/profile-icon-picker.xml"
+  grep -Fq 'content-desc="Profile color Teal"' "$OUT/profile-icon-picker.xml"
+  tap_node "$OUT/profile-icon-picker.xml" text "Code"
+  dump_ui "/data/local/tmp/mila-profile-icon-color-expanded.xml" "$OUT/profile-icon-color-expanded.xml"
+  tap_node "$OUT/profile-icon-color-expanded.xml" desc "Profile color Teal"
+  dump_ui "/data/local/tmp/mila-profile-editor-ready.xml" "$OUT/profile-editor-ready.xml"
+  save_center="$(find_center "$OUT/profile-editor-ready.xml" desc "Save profile")"
+  read -r svx svy <<< "$save_center"
+  adb shell input tap "$svx" "$svy"
+  sleep 2
+  dump_ui /sdcard/mila-profile-menu-created.xml "$OUT/profile-menu-created-profile-menu.xml"
+  grep -q 'QAProfile' "$OUT/profile-menu-created-profile-menu.xml"
+  grep -q 'Personal' "$OUT/profile-menu-created-profile-menu.xml"
+  # Saving a profile intentionally opens it. Verify its chip is selected and
+  # its own blank tab is visible before switching back to Personal.
+  grep -Fq 'content-desc="QAProfile profile"' "$OUT/profile-menu-created-profile-menu.xml"
+  grep -Fq 'text="New tab"' "$OUT/profile-menu-created-profile-menu.xml" || {
+    echo "The new profile did not open with its own fresh tab."
+    exit 1
+  }
+  adb shell screencap -p /sdcard/mila-profile-qa-created.png
+  adb pull /sdcard/mila-profile-qa-created.png "$OUT/profile-qa-created.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-qa-created.png" "New QAProfile selected with its own tab"
+  profile_state="$(read_browser_prefs)"
+  python3 - "$profile_state" <<'PY'
+import sys, json, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+raw = root.find("./string[@name='profiles']")
+profiles = json.loads(raw.text if raw is not None and raw.text else "[]")
+qa = next((profile for profile in profiles if profile.get("name") == "QAProfile"), None)
+if qa is None:
+    raise SystemExit("QAProfile was not persisted.")
+if qa.get("icon") != "code":
+    raise SystemExit(f"QAProfile icon did not persist: {qa.get('icon')!r}")
+if qa.get("accent") != (0xFF0891B2 - 2**32):
+    raise SystemExit(f"QAProfile Teal accent did not persist: {qa.get('accent')!r}")
+print("QAProfile icon=code and coordinated Teal accent persisted in the profile store.")
+PY
+  PROFILE_CREATED=true
+else
+  PROFILE_CREATED=false
+  echo "Secondary profile creation unavailable: installed WebView does not support isolated MULTI_PROFILE storage; keeping the action disabled rather than sharing website data."
+  adb shell screencap -p /sdcard/mila-profile-add-unavailable.png
+  adb pull /sdcard/mila-profile-add-unavailable.png "$OUT/profile-add-unavailable.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-add-unavailable.png" "Secure profile isolation unavailable state"
+fi
+adb shell screencap -p /sdcard/mila-profiles.png
+adb pull /sdcard/mila-profiles.png "$OUT/profiles.png" >/dev/null
+assert_not_black_screen "$OUT/profiles.png" "Profile menu"
+# Verify Personal is available in every build. A second isolated profile is
+# only created on WebView providers that advertise MULTI_PROFILE; older
+# providers must keep Add profile disabled and must not be given a fake shared
+# storage fallback. Exercise the round-trip only after real QAProfile creation.
+dump_ui "/data/local/tmp/mila-profile-menu-personal-current.xml" "$OUT/profile-menu-personal-current.xml"
+grep -Fq 'text="Personal"' "$OUT/profile-menu-personal-current.xml" || {
+  echo "The current profile sheet did not expose the Personal profile."
+  cat "$OUT/profile-menu-personal-current.xml"
+  exit 1
+}
+if [[ "$PROFILE_CREATED" == true ]]; then
+  tap_node "$OUT/profile-menu-personal-current.xml" text "Personal"
+  sleep 2
+  dump_ui "/data/local/tmp/mila-profile-menu-personal-selected.xml" "$OUT/profile-menu-personal-selected.xml"
+  grep -Fq 'content-desc="Personal profile"' "$OUT/profile-menu-personal-selected.xml"
+  adb shell screencap -p /sdcard/mila-profile-personal-selected.png
+  adb pull /sdcard/mila-profile-personal-selected.png "$OUT/profile-personal-selected.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-personal-selected.png" "Personal profile selected"
+  tap_node "$OUT/profile-menu-personal-selected.xml" desc "QAProfile profile"
+  sleep 2
+  dump_ui "/data/local/tmp/mila-profile-menu-qa-reopened.xml" "$OUT/profile-menu-qa-reopened.xml"
+  grep -Fq 'content-desc="QAProfile profile"' "$OUT/profile-menu-qa-reopened.xml"
+  grep -Fq 'text="New tab"' "$OUT/profile-menu-qa-reopened.xml"
+  adb shell screencap -p /sdcard/mila-profile-qa-reopened.png
+  adb pull /sdcard/mila-profile-qa-reopened.png "$OUT/profile-qa-reopened.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-qa-reopened.png" "QAProfile reopened with its own tab"
+  tap_node "$OUT/profile-menu-qa-reopened.xml" desc "Personal profile"
+  sleep 2
+  dump_ui "/data/local/tmp/mila-profile-menu-personal-restored.xml" "$OUT/profile-menu-personal-restored.xml"
+  grep -Fq 'content-desc="Personal profile"' "$OUT/profile-menu-personal-restored.xml"
+  adb shell screencap -p /sdcard/mila-profile-personal-restored.png
+  adb pull /sdcard/mila-profile-personal-restored.png "$OUT/profile-personal-restored.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-personal-restored.png" "Personal profile restored"
+else
+  python3 - "$OUT/profile-menu-personal-current.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+personal = next(
+    (node for node in root.iter("node") if node.attrib.get("content-desc") == "Personal profile"),
+    None,
+)
+if personal is None or personal.attrib.get("selected") != "true":
+    raise SystemExit("The unsupported-isolation path did not stay in the selected Personal profile.")
+add = next(
+    (node for node in root.iter("node") if node.attrib.get("content-desc") == "Add profile"),
+    None,
+)
+if add is None or add.attrib.get("enabled") != "false":
+    raise SystemExit("Add profile must stay disabled when isolated WebView profiles are unsupported.")
+print("Personal remains selected; Add profile stays disabled without WebView MULTI_PROFILE support.")
+PY
+  adb shell screencap -p /sdcard/mila-profile-personal-restored.png
+  adb pull /sdcard/mila-profile-personal-restored.png "$OUT/profile-personal-restored.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-personal-restored.png" "Personal profile retained when isolated profiles are unavailable"
+fi
 
 echo "[3/10] Verify Profiles manager, visible actions, search and 20 glyphs"
 open_profile_menu "browser-tools-sheet"
@@ -2313,142 +2488,8 @@ open_tabs_from_toolbar "tabs-final"
 cp "$OUT/tabs-final-tabs.xml" "$OUT/tabs-1.xml"
 press_system_back
 sleep 1
-# Profile chips select a profile without dismissing the sheet or recreating pages.
-open_profile_menu "profile-menu-personal"
-grep -q 'Personal' "$OUT/profile-menu-personal-profile-menu.xml"
-if python3 - "$OUT/profile-menu-personal-profile-menu.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.parse(sys.argv[1]).getroot()
-node=next((n for n in root.iter("node") if n.attrib.get("content-desc")=="Add profile"),None)
-raise SystemExit(0 if node is not None and node.attrib.get("enabled")=="true" and node.attrib.get("clickable")=="true" else 1)
-PY
-then
-  tap_node "$OUT/profile-menu-personal-profile-menu.xml" desc "Add profile"
-  sleep 2
-  dump_ui /sdcard/mila-profile-editor.xml "$OUT/profile-editor.xml"
-  grep -q 'Create profile' "$OUT/profile-editor.xml"
-  adb shell screencap -p /sdcard/mila-profile-editor-empty.png
-  adb pull /sdcard/mila-profile-editor-empty.png "$OUT/profile-editor-empty.png" >/dev/null
-  assert_not_black_screen "$OUT/profile-editor-empty.png" "New profile editor"
-  center="$(find_center "$OUT/profile-editor.xml" text "Name")"
-  read -r nx ny <<< "$center"
-  adb shell input tap "$nx" "$ny"
-  adb shell input text 'QAProfile'
-  press_system_back
-  sleep 1
-  dump_ui /sdcard/mila-profile-editor-ready.xml "$OUT/profile-editor-ready.xml"
-  tap_node "$OUT/profile-editor-ready.xml" text "Icon & color"
-  wait_for_ui_text "Code" "profile-icon-picker"
-  dump_ui "/data/local/tmp/mila-profile-icon-picker.xml" "$OUT/profile-icon-picker.xml"
-  adb shell screencap -p /sdcard/mila-profile-icon-picker.png
-  adb pull /sdcard/mila-profile-icon-picker.png "$OUT/profile-icon-picker.png" >/dev/null
-  assert_not_black_screen "$OUT/profile-icon-picker.png" "Profile icon picker"
-  grep -Fq 'text="Code"' "$OUT/profile-icon-picker.xml"
-  grep -Fq 'content-desc="Profile color Teal"' "$OUT/profile-icon-picker.xml"
-  tap_node "$OUT/profile-icon-picker.xml" text "Code"
-  dump_ui "/data/local/tmp/mila-profile-icon-color-expanded.xml" "$OUT/profile-icon-color-expanded.xml"
-  tap_node "$OUT/profile-icon-color-expanded.xml" desc "Profile color Teal"
-  dump_ui "/data/local/tmp/mila-profile-editor-ready.xml" "$OUT/profile-editor-ready.xml"
-  save_center="$(find_center "$OUT/profile-editor-ready.xml" desc "Save profile")"
-  read -r svx svy <<< "$save_center"
-  adb shell input tap "$svx" "$svy"
-  sleep 2
-  dump_ui /sdcard/mila-profile-menu-created.xml "$OUT/profile-menu-created-profile-menu.xml"
-  grep -q 'QAProfile' "$OUT/profile-menu-created-profile-menu.xml"
-  grep -q 'Personal' "$OUT/profile-menu-created-profile-menu.xml"
-  # Saving a profile intentionally opens it. Verify its chip is selected and
-  # its own blank tab is visible before switching back to Personal.
-  grep -Fq 'content-desc="QAProfile profile"' "$OUT/profile-menu-created-profile-menu.xml"
-  grep -Fq 'text="New tab"' "$OUT/profile-menu-created-profile-menu.xml" || {
-    echo "The new profile did not open with its own fresh tab."
-    exit 1
-  }
-  adb shell screencap -p /sdcard/mila-profile-qa-created.png
-  adb pull /sdcard/mila-profile-qa-created.png "$OUT/profile-qa-created.png" >/dev/null
-  assert_not_black_screen "$OUT/profile-qa-created.png" "New QAProfile selected with its own tab"
-  profile_state="$(read_browser_prefs)"
-  python3 - "$profile_state" <<'PY'
-import sys, json, xml.etree.ElementTree as ET
-root = ET.fromstring(sys.argv[1])
-raw = root.find("./string[@name='profiles']")
-profiles = json.loads(raw.text if raw is not None and raw.text else "[]")
-qa = next((profile for profile in profiles if profile.get("name") == "QAProfile"), None)
-if qa is None:
-    raise SystemExit("QAProfile was not persisted.")
-if qa.get("icon") != "code":
-    raise SystemExit(f"QAProfile icon did not persist: {qa.get('icon')!r}")
-if qa.get("accent") != (0xFF0891B2 - 2**32):
-    raise SystemExit(f"QAProfile Teal accent did not persist: {qa.get('accent')!r}")
-print("QAProfile icon=code and coordinated Teal accent persisted in the profile store.")
-PY
-  PROFILE_CREATED=true
-else
-  PROFILE_CREATED=false
-  echo "Secondary profile creation unavailable: installed WebView does not support isolated MULTI_PROFILE storage; keeping the action disabled rather than sharing website data."
-  adb shell screencap -p /sdcard/mila-profile-add-unavailable.png
-  adb pull /sdcard/mila-profile-add-unavailable.png "$OUT/profile-add-unavailable.png" >/dev/null
-  assert_not_black_screen "$OUT/profile-add-unavailable.png" "Secure profile isolation unavailable state"
-fi
-adb shell screencap -p /sdcard/mila-profiles.png
-adb pull /sdcard/mila-profiles.png "$OUT/profiles.png" >/dev/null
-assert_not_black_screen "$OUT/profiles.png" "Profile menu"
-# Verify Personal is available in every build. A second isolated profile is
-# only created on WebView providers that advertise MULTI_PROFILE; older
-# providers must keep Add profile disabled and must not be given a fake shared
-# storage fallback. Exercise the round-trip only after real QAProfile creation.
-dump_ui "/data/local/tmp/mila-profile-menu-personal-current.xml" "$OUT/profile-menu-personal-current.xml"
-grep -Fq 'text="Personal"' "$OUT/profile-menu-personal-current.xml" || {
-  echo "The current profile sheet did not expose the Personal profile."
-  cat "$OUT/profile-menu-personal-current.xml"
-  exit 1
-}
-if [[ "$PROFILE_CREATED" == true ]]; then
-  tap_node "$OUT/profile-menu-personal-current.xml" text "Personal"
-  sleep 2
-  dump_ui "/data/local/tmp/mila-profile-menu-personal-selected.xml" "$OUT/profile-menu-personal-selected.xml"
-  grep -Fq 'content-desc="Personal profile"' "$OUT/profile-menu-personal-selected.xml"
-  adb shell screencap -p /sdcard/mila-profile-personal-selected.png
-  adb pull /sdcard/mila-profile-personal-selected.png "$OUT/profile-personal-selected.png" >/dev/null
-  assert_not_black_screen "$OUT/profile-personal-selected.png" "Personal profile selected"
-  tap_node "$OUT/profile-menu-personal-selected.xml" desc "QAProfile profile"
-  sleep 2
-  dump_ui "/data/local/tmp/mila-profile-menu-qa-reopened.xml" "$OUT/profile-menu-qa-reopened.xml"
-  grep -Fq 'content-desc="QAProfile profile"' "$OUT/profile-menu-qa-reopened.xml"
-  grep -Fq 'text="New tab"' "$OUT/profile-menu-qa-reopened.xml"
-  adb shell screencap -p /sdcard/mila-profile-qa-reopened.png
-  adb pull /sdcard/mila-profile-qa-reopened.png "$OUT/profile-qa-reopened.png" >/dev/null
-  assert_not_black_screen "$OUT/profile-qa-reopened.png" "QAProfile reopened with its own tab"
-  tap_node "$OUT/profile-menu-qa-reopened.xml" desc "Personal profile"
-  sleep 2
-  dump_ui "/data/local/tmp/mila-profile-menu-personal-restored.xml" "$OUT/profile-menu-personal-restored.xml"
-  grep -Fq 'content-desc="Personal profile"' "$OUT/profile-menu-personal-restored.xml"
-  adb shell screencap -p /sdcard/mila-profile-personal-restored.png
-  adb pull /sdcard/mila-profile-personal-restored.png "$OUT/profile-personal-restored.png" >/dev/null
-  assert_not_black_screen "$OUT/profile-personal-restored.png" "Personal profile restored"
-else
-  python3 - "$OUT/profile-menu-personal-current.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-personal = next(
-    (node for node in root.iter("node") if node.attrib.get("content-desc") == "Personal profile"),
-    None,
-)
-if personal is None or personal.attrib.get("selected") != "true":
-    raise SystemExit("The unsupported-isolation path did not stay in the selected Personal profile.")
-add = next(
-    (node for node in root.iter("node") if node.attrib.get("content-desc") == "Add profile"),
-    None,
-)
-if add is None or add.attrib.get("enabled") != "false":
-    raise SystemExit("Add profile must stay disabled when isolated WebView profiles are unsupported.")
-print("Personal remains selected; Add profile stays disabled without WebView MULTI_PROFILE support.")
-PY
-  adb shell screencap -p /sdcard/mila-profile-personal-restored.png
-  adb pull /sdcard/mila-profile-personal-restored.png "$OUT/profile-personal-restored.png" >/dev/null
-  assert_not_black_screen "$OUT/profile-personal-restored.png" "Personal profile retained when isolated profiles are unavailable"
-fi
-press_system_back
-sleep 1
+# Profile creation and switching are captured immediately after New Tab startup,
+# before unrelated browser, network, or long-duration timer checks.
 
 echo "Verify Settings opens in place without restarting or reloading the live page"
 browser_pid_before="$(adb shell pidof com.milagro.browser | tr -d '\r')"
@@ -4330,6 +4371,12 @@ fi
   echo "- Search field accepted typed text and loaded visible local WebView content: passed"
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
   echo "- Tab counter opened the compact Profiles bottom sheet with visible profile actions, profile strip, and two-column screenshot-first tab grid: passed"
+  echo "- Two-tab Profiles grid screenshot, aligned preview actions and New tab tile geometry were checked immediately after Home capture: passed"
+  if [[ "$PROFILE_CREATED" == true ]]; then
+    echo "- QAProfile editor, icon/color picker, isolated profile creation and Personal/QAProfile round-trip screenshots were captured: passed"
+  else
+    echo "- Add profile was captured disabled because this emulator WebView does not advertise isolated MULTI_PROFILE storage."
+  fi
   echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
   echo "- Reader Mode extracts cloned article text, strips page chrome/forms without mutating the original DOM, and exposes text/spacing/theme controls: passed"
   echo "- Settings keeps visual, toolbar, tab, motion and Reader controls centralized under Appearance: passed"
