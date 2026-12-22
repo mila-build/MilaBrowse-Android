@@ -1865,7 +1865,7 @@ private fun TabPreviewCard(
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth().height(38.dp),
+                        Modifier.fillMaxWidth().height(48.dp),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -2037,19 +2037,25 @@ private fun TabPreviewActionButton(
 ) {
     Box(
         Modifier
-            .size(38.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f))
-            .border(
-                0.6.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f),
-                CircleShape
-            )
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(milaIconSize(15.dp)))
+        Surface(
+            modifier = Modifier.size(34.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
+            shape = CircleShape,
+            border = androidx.compose.foundation.BorderStroke(
+                0.6.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)
+            )
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(milaIconSize(15.dp)))
+            }
+        }
     }
 }
 @Composable
