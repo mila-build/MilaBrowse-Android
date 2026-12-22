@@ -2050,6 +2050,8 @@ if "screenScheme = if (controller.screen == MilaScreen.SETTINGS) scheme else pro
     raise SystemExit("Profile-owned screens must use their profile accent while Settings retains general Mila colors.")
 if "matchingSettingsCategories(filter, searchableSettingsGroups)" not in source:
     raise SystemExit("Settings search must use exact multi-word setting matches to prefer the true owning category.")
+if "expandedCategory = matchingCategories.singleOrNull()" not in source:
+    raise SystemExit("Settings search must clear stale expanded categories for multi-match and no-match queries.")
 if "exactPhraseMatches.ifEmpty" not in models or "matchingSettingsCategories(" not in models:
     raise SystemExit("The Settings search resolver is missing exact setting-name prioritization.")
 settings_root = section("private fun SettingsScreen(", "private fun AppearanceSettingsContent(")
