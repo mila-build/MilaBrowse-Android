@@ -2355,36 +2355,61 @@ fi
 adb shell screencap -p /sdcard/mila-profiles.png
 adb pull /sdcard/mila-profiles.png "$OUT/profiles.png" >/dev/null
 assert_not_black_screen "$OUT/profiles.png" "Profile menu"
-# Explicitly switch into Personal and back into QAProfile. Capture both states
-# so this tests profile switching, not only profile creation persistence.
+# Verify Personal is available in every build. A second isolated profile is
+# only created on WebView providers that advertise MULTI_PROFILE; older
+# providers must keep Add profile disabled and must not be given a fake shared
+# storage fallback. Exercise the round-trip only after real QAProfile creation.
 dump_ui "/data/local/tmp/mila-profile-menu-personal-current.xml" "$OUT/profile-menu-personal-current.xml"
 grep -Fq 'text="Personal"' "$OUT/profile-menu-personal-current.xml" || {
   echo "The current profile sheet did not expose the Personal profile."
   cat "$OUT/profile-menu-personal-current.xml"
   exit 1
 }
-tap_node "$OUT/profile-menu-personal-current.xml" text "Personal"
-sleep 2
-dump_ui "/data/local/tmp/mila-profile-menu-personal-selected.xml" "$OUT/profile-menu-personal-selected.xml"
-grep -Fq 'content-desc="Personal profile"' "$OUT/profile-menu-personal-selected.xml"
-adb shell screencap -p /sdcard/mila-profile-personal-selected.png
-adb pull /sdcard/mila-profile-personal-selected.png "$OUT/profile-personal-selected.png" >/dev/null
-assert_not_black_screen "$OUT/profile-personal-selected.png" "Personal profile selected"
-tap_node "$OUT/profile-menu-personal-selected.xml" desc "QAProfile profile"
-sleep 2
-dump_ui "/data/local/tmp/mila-profile-menu-qa-reopened.xml" "$OUT/profile-menu-qa-reopened.xml"
-grep -Fq 'content-desc="QAProfile profile"' "$OUT/profile-menu-qa-reopened.xml"
-grep -Fq 'text="New tab"' "$OUT/profile-menu-qa-reopened.xml"
-adb shell screencap -p /sdcard/mila-profile-qa-reopened.png
-adb pull /sdcard/mila-profile-qa-reopened.png "$OUT/profile-qa-reopened.png" >/dev/null
-assert_not_black_screen "$OUT/profile-qa-reopened.png" "QAProfile reopened with its own tab"
-tap_node "$OUT/profile-menu-qa-reopened.xml" desc "Personal profile"
-sleep 2
-dump_ui "/data/local/tmp/mila-profile-menu-personal-restored.xml" "$OUT/profile-menu-personal-restored.xml"
-grep -Fq 'content-desc="Personal profile"' "$OUT/profile-menu-personal-restored.xml"
-adb shell screencap -p /sdcard/mila-profile-personal-restored.png
-adb pull /sdcard/mila-profile-personal-restored.png "$OUT/profile-personal-restored.png" >/dev/null
-assert_not_black_screen "$OUT/profile-personal-restored.png" "Personal profile restored"
+if [[ "$PROFILE_CREATED" == true ]]; then
+  tap_node "$OUT/profile-menu-personal-current.xml" text "Personal"
+  sleep 2
+  dump_ui "/data/local/tmp/mila-profile-menu-personal-selected.xml" "$OUT/profile-menu-personal-selected.xml"
+  grep -Fq 'content-desc="Personal profile"' "$OUT/profile-menu-personal-selected.xml"
+  adb shell screencap -p /sdcard/mila-profile-personal-selected.png
+  adb pull /sdcard/mila-profile-personal-selected.png "$OUT/profile-personal-selected.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-personal-selected.png" "Personal profile selected"
+  tap_node "$OUT/profile-menu-personal-selected.xml" desc "QAProfile profile"
+  sleep 2
+  dump_ui "/data/local/tmp/mila-profile-menu-qa-reopened.xml" "$OUT/profile-menu-qa-reopened.xml"
+  grep -Fq 'content-desc="QAProfile profile"' "$OUT/profile-menu-qa-reopened.xml"
+  grep -Fq 'text="New tab"' "$OUT/profile-menu-qa-reopened.xml"
+  adb shell screencap -p /sdcard/mila-profile-qa-reopened.png
+  adb pull /sdcard/mila-profile-qa-reopened.png "$OUT/profile-qa-reopened.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-qa-reopened.png" "QAProfile reopened with its own tab"
+  tap_node "$OUT/profile-menu-qa-reopened.xml" desc "Personal profile"
+  sleep 2
+  dump_ui "/data/local/tmp/mila-profile-menu-personal-restored.xml" "$OUT/profile-menu-personal-restored.xml"
+  grep -Fq 'content-desc="Personal profile"' "$OUT/profile-menu-personal-restored.xml"
+  adb shell screencap -p /sdcard/mila-profile-personal-restored.png
+  adb pull /sdcard/mila-profile-personal-restored.png "$OUT/profile-personal-restored.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-personal-restored.png" "Personal profile restored"
+else
+  python3 - "$OUT/profile-menu-personal-current.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+personal = next(
+    (node for node in root.iter("node") if node.attrib.get("content-desc") == "Personal profile"),
+    None,
+)
+if personal is None or personal.attrib.get("selected") != "true":
+    raise SystemExit("The unsupported-isolation path did not stay in the selected Personal profile.")
+add = next(
+    (node for node in root.iter("node") if node.attrib.get("content-desc") == "Add profile"),
+    None,
+)
+if add is None or add.attrib.get("enabled") != "false":
+    raise SystemExit("Add profile must stay disabled when isolated WebView profiles are unsupported.")
+print("Personal remains selected; Add profile stays disabled without WebView MULTI_PROFILE support.")
+PY
+  adb shell screencap -p /sdcard/mila-profile-personal-restored.png
+  adb pull /sdcard/mila-profile-personal-restored.png "$OUT/profile-personal-restored.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-personal-restored.png" "Personal profile retained when isolated profiles are unavailable"
+fi
 press_system_back
 sleep 1
 
