@@ -1039,11 +1039,12 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
+        MilaIconOrb(
             profileIcon,
             contentDescription = "Profiles",
             tint = if (privateMode) MaterialTheme.colorScheme.primary else accent,
-            modifier = Modifier.size(16.dp)
+            size = 21.dp,
+            iconSize = 12.dp
         )
         Text(
             text = profileName,
@@ -2245,19 +2246,7 @@ private fun TabPreviewActionButton(
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            modifier = Modifier.size(27.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
-            shape = CircleShape,
-            border = androidx.compose.foundation.BorderStroke(
-                0.6.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)
-            )
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(milaIconSize(14.dp)))
-            }
-        }
+        MilaIconOrb(icon, tint = tint, size = 27.dp, iconSize = 14.dp)
     }
 }
 @Composable
@@ -2494,11 +2483,11 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
+                    MilaIconOrb(
                         profileGlyph(controller.profileDraftIconKey),
-                        contentDescription = null,
                         tint = profileAccent,
-                        modifier = Modifier.size(milaIconSize(17.dp))
+                        size = 21.dp,
+                        iconSize = 12.dp
                     )
                     Text("Profile icon", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -2570,8 +2559,12 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(profileGlyph(key), contentDescription = null, tint = profileAccent,
-                                        modifier = Modifier.size(milaIconSize(23.dp)))
+                                    MilaIconOrb(
+                                        profileGlyph(key),
+                                        tint = profileAccent,
+                                        size = 29.dp,
+                                        iconSize = 18.dp
+                                    )
                                 }
                             }
                             repeat(5 - rowKeys.size) { Spacer(Modifier.size(44.dp)) }
@@ -2717,21 +2710,7 @@ private fun SettingsCategoryAccordion(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Surface(
-                modifier = Modifier.size(32.dp),
-                color = if (expanded) accent.copy(alpha = 0.18f)
-                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.82f),
-                shape = CircleShape
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(milaIconSize(17.dp))
-                    )
-                }
-            }
+            MilaIconOrb(icon, tint = accent, size = 32.dp, iconSize = 17.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     title,
@@ -2802,21 +2781,12 @@ private fun SettingCheckOption(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Surface(
-            modifier = Modifier.size(28.dp),
-            shape = CircleShape,
-            color = if (checked) accent.copy(alpha = 0.14f)
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.82f)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = if (checked) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(milaIconSize(16.dp))
-                )
-            }
-        }
+        MilaIconOrb(
+            icon,
+            tint = if (checked) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            size = 28.dp,
+            iconSize = 16.dp
+        )
         Text(
             title,
             modifier = Modifier.weight(1f),
@@ -4379,11 +4349,11 @@ private fun DownloadsScreen(controller: BrowserController) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
+                            MilaIconOrb(
                                 profileGlyph(profile.iconKey),
-                                null,
                                 tint = Color(profile.accent),
-                                modifier = Modifier.size(milaIconSize(16.dp))
+                                size = 23.dp,
+                                iconSize = 13.dp
                             )
                             Text(
                                 profile.name,
@@ -4410,11 +4380,11 @@ private fun DownloadsScreen(controller: BrowserController) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
+                    MilaIconOrb(
                         Icons.Default.NotificationsOff,
-                        contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(milaIconSize(17.dp))
+                        size = 25.dp,
+                        iconSize = 14.dp
                     )
                     Text(
                         "Download notifications are off",
@@ -5470,12 +5440,12 @@ private fun CompactNavigationAction(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
+            MilaIconOrb(
                 icon,
-                contentDescription = null,
                 tint = if (enabled) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
-                modifier = Modifier.size(milaIconSize(15.dp))
+                size = 21.dp,
+                iconSize = 13.dp
             )
             Spacer(Modifier.width(5.dp))
             Text(
@@ -6269,20 +6239,7 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            Modifier.size(26.dp),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    action.icon,
-                                    null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(milaIconSize(14.dp))
-                                )
-                            }
-                        }
+                        MilaIconOrb(action.icon, size = 26.dp, iconSize = 14.dp)
                         Text(
                             action.label,
                             modifier = Modifier.weight(1f),
@@ -6307,7 +6264,12 @@ private fun SiteInfoSheet(controller: BrowserController) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Site information", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (secure) Icons.Default.Lock else Icons.Default.Web, null, tint = if (secure) Color(0xFF18864B) else Color(0xFFB36B24), modifier = Modifier.size(28.dp))
+            MilaIconOrb(
+                if (secure) Icons.Default.Lock else Icons.Default.Web,
+                tint = if (secure) Color(0xFF18864B) else Color(0xFFB36B24),
+                size = 32.dp,
+                iconSize = 17.dp
+            )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(Uri.parse(url).host ?: "New tab", fontWeight = FontWeight.SemiBold)
@@ -6342,7 +6304,7 @@ private fun SitePermissionSheet(controller: BrowserController) {
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Security, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+            MilaIconOrb(Icons.Default.Security, size = 32.dp, iconSize = 17.dp)
             Spacer(Modifier.width(10.dp))
             Text("Site permission", fontWeight = FontWeight.SemiBold, fontSize = 21.sp)
         }
@@ -6363,7 +6325,7 @@ private fun SitePermissionSheet(controller: BrowserController) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Button(onClick = { controller.approveSitePermission() }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Check, null)
+            MilaIconOrb(Icons.Default.Check, size = 22.dp, iconSize = 13.dp)
             Spacer(Modifier.width(8.dp))
             Text("Allow")
         }
