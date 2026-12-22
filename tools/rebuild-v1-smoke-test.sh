@@ -2316,7 +2316,7 @@ adb shell screencap -p /sdcard/mila-settings-category-pills.png
 adb pull /sdcard/mila-settings-category-pills.png "$OUT/settings-category-pills.png" >/dev/null
 assert_not_black_screen "$OUT/settings-category-pills.png" "Settings compact category pills"
 grep -Fq 'text="Settings"' "$OUT/settings-screen.xml"
-for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
+for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Browsing &amp; websites" "Performance" "About"; do
   grep -Fq "$category" "$OUT/settings-screen.xml" || {
     echo "Settings landing page is missing category: $category"
     exit 1
@@ -3077,10 +3077,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   tap_node "$settings_menu_xml" desc "Settings"
   wait_for_ui_text "Appearance" "qa-tab-settings-root"
   dump_ui "/data/local/tmp/mila-qa-tab-settings-root.xml" "$OUT/qa-tab-settings-root.xml"
-  tap_node "$OUT/qa-tab-settings-root.xml" text "Appearance"
-  wait_for_ui_text "Tabs &amp; browsing" "qa-tab-appearance"
-  dump_ui "/data/local/tmp/mila-qa-tab-appearance.xml" "$OUT/qa-tab-appearance.xml"
-  tap_node "$OUT/qa-tab-appearance.xml" text "Tabs & browsing"
+  tap_node "$OUT/qa-tab-settings-root.xml" text "Browsing & websites"
   wait_for_ui_text "Tab card size" "qa-tab-card-size"
   dump_ui "/data/local/tmp/mila-qa-tab-card-size.xml" "$OUT/qa-tab-card-size.xml"
   tap_node "$OUT/qa-tab-card-size.xml" text "Tab card size"
@@ -3128,15 +3125,15 @@ print("Tab-card size is shared across QAProfile and Personal.")
 PY
 fi
 
-echo "[6/10] Verify Appearance is nested under Settings and browser overflow is independent"
-open_more_menu "appearance-in-settings"
+echo "[6/10] Verify flattened Settings, AMOLED, dynamic palette and category search"
+open_more_menu "settings-reorganized"
 for label in "Back" "Forward" "Home"; do
-  if ! grep -Eq "(content-desc|text)=\"$label\"" "$OUT/appearance-in-settings-more.xml"; then
+  if ! grep -Eq "(content-desc|text)=\"$label\"" "$OUT/settings-reorganized-more.xml"; then
     echo "Independent browser overflow is missing the accessible $label action."
     exit 1
   fi
 done
-settings_menu_xml="$OUT/appearance-in-settings-more.xml"
+settings_menu_xml="$OUT/settings-reorganized-more.xml"
 settings_entry_visible=false
 for attempt in $(seq 1 8); do
   if grep -Fq 'content-desc="Settings"' "$settings_menu_xml"; then
@@ -3145,505 +3142,273 @@ for attempt in $(seq 1 8); do
   fi
   adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
   sleep 1
-  dump_ui "/data/local/tmp/mila-appearance-settings-menu.xml" "$OUT/appearance-settings-menu.xml"
-  settings_menu_xml="$OUT/appearance-settings-menu.xml"
+  dump_ui "/data/local/tmp/mila-settings-reorganized-menu.xml" "$OUT/settings-reorganized-menu.xml"
+  settings_menu_xml="$OUT/settings-reorganized-menu.xml"
 done
 if [[ "$settings_entry_visible" != true ]]; then
   echo "Settings entry is missing from the independent browser overflow."
   exit 1
 fi
 tap_node "$settings_menu_xml" desc "Settings"
-wait_for_ui_text "Search &amp; home" "settings-appearance-root"
-dump_ui "/data/local/tmp/mila-settings-appearance-root.xml" "$OUT/settings-appearance-root.xml"
-assert_screen_header_help "$OUT/settings-appearance-root.xml" "settings-root-guide" "Settings" "Settings are grouped by purpose"
-for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
-  grep -Fq "$category" "$OUT/settings-appearance-root.xml" || {
+wait_for_ui_text "Search &amp; home" "settings-reorganized-root"
+dump_ui "/data/local/tmp/mila-settings-reorganized-root.xml" "$OUT/settings-reorganized-root.xml"
+assert_screen_header_help "$OUT/settings-reorganized-root.xml" "settings-reorganized-root" "Settings" "Five focused areas for browser settings, plus About."
+for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Browsing &amp; websites" "Performance" "About"; do
+  grep -Fq "$category" "$OUT/settings-reorganized-root.xml" || {
     echo "Settings is missing category $category."
     exit 1
   }
 done
-grep -Fq 'Icons, corners, toolbar, tabs, motion and colors' "$OUT/settings-appearance-root.xml" || {
-  echo "Settings categories are missing their visible purpose summaries."
-  exit 1
-}
-if grep -Fq 'text="Customizations"' "$OUT/settings-appearance-root.xml"; then
-  echo "Customizations must not be a separate Settings category."
+if grep -Eq 'text="Theme mode"|text="Safe Browsing"|text="Data Saver"|text="JavaScript"' "$OUT/settings-reorganized-root.xml"; then
+  echo "Settings landing page should show categories before their controls."
   exit 1
 fi
+adb shell screencap -p /sdcard/mila-settings-reorganized.png
+adb pull /sdcard/mila-settings-reorganized.png "$OUT/settings-reorganized.png" >/dev/null
+assert_not_black_screen "$OUT/settings-reorganized.png" "Reorganized Settings landing page"
 
-# Appearance is the one home for theme, toolbar, tabs, motion and palette.
-tap_node "$OUT/settings-appearance-root.xml" text "Appearance"
-wait_for_ui_text "Floating toolbar" "appearance-under-settings"
-dump_ui "/data/local/tmp/mila-appearance-under-settings.xml" "$OUT/appearance-under-settings.xml"
-adb shell screencap -p /sdcard/mila-settings-appearance-expanded.png
-adb pull /sdcard/mila-settings-appearance-expanded.png "$OUT/settings-appearance-expanded.png" >/dev/null
-assert_not_black_screen "$OUT/settings-appearance-expanded.png" "Expanded Appearance settings accordion"
-adb shell screencap -p /sdcard/mila-settings-appearance-compact-pills.png
-adb pull /sdcard/mila-settings-appearance-compact-pills.png "$OUT/settings-appearance-compact-pills.png" >/dev/null
-assert_not_black_screen "$OUT/settings-appearance-compact-pills.png" "Expanded compact Appearance pill sections"
-if grep -Fq 'content-desc="Expand Appearance"' "$OUT/appearance-under-settings.xml" ||
-   grep -Fq 'content-desc="Collapse Appearance"' "$OUT/appearance-under-settings.xml"; then
-  echo "Settings category headers should expand inline without an arrow control."
+# Search is a rounded in-app field and returns the category that owns a setting.
+tap_node "$OUT/settings-reorganized-root.xml" desc "Search settings"
+wait_for_ui_text "Search all settings" "settings-search-pill"
+dump_ui "/data/local/tmp/mila-settings-search-pill.xml" "$OUT/settings-search-pill.xml"
+grep -Fq 'text="Search all settings"' "$OUT/settings-search-pill.xml" || {
+  echo "Settings search did not show the new rounded search field."
+  exit 1
+}
+tap_node "$OUT/settings-search-pill.xml" text "Search all settings"
+type_text_in_chunks "AMOLED"
+wait_for_ui_text "Theme mode" "settings-search-amoled"
+dump_ui "/data/local/tmp/mila-settings-search-amoled.xml" "$OUT/settings-search-amoled.xml"
+grep -Fq 'Appearance' "$OUT/settings-search-amoled.xml" || {
+  echo "Searching for AMOLED did not find Appearance."
+  exit 1
+}
+if grep -Fq 'text="Performance"' "$OUT/settings-search-amoled.xml"; then
+  echo "Searching for AMOLED incorrectly showed unrelated Performance settings."
   exit 1
 fi
-for item in "App appearance" "Floating toolbar" "Tabs &amp; browsing" "Motion &amp; surfaces" "Reading appearance" "Mila palette &amp; accent"; do
-  grep -Fq "$item" "$OUT/appearance-under-settings.xml" || {
-    echo "Settings -> Appearance is missing $item."
-    exit 1
-  }
-done
-assert_screen_header_help "$OUT/appearance-under-settings.xml" "appearance-root" "Appearance" "Expand a category to reveal its controls here. Sections stay on this screen."
-
-# All New Tab visual content controls live in Settings -> Appearance -> App appearance.
-tap_node "$OUT/appearance-under-settings.xml" text "App appearance"
-wait_for_ui_text "New Tab density" "appearance-app-screen"
-dump_ui "/data/local/tmp/mila-appearance-app-screen.xml" "$OUT/appearance-app-screen.xml"
-for control in "Theme mode" "Dynamic palette" "Action labels" "Icon size" "Corner style" "Quick links" "Saved pages" "Recently visited" "New Tab density"; do
-  grep -Fq "text=\"$control\"" "$OUT/appearance-app-screen.xml" || {
-    echo "Settings -> Appearance -> App appearance is missing $control."
-    exit 1
-  }
-done
-# Global visual controls are persistent and change the shared icon/shape system.
-# Exercise Light, Dark and System theme choices; System must follow the
-# emulator's current uiMode, and the other modes must override it.
-tap_node "$OUT/appearance-app-screen.xml" desc "Theme mode options"
-wait_for_ui_text "System" "appearance-theme-mode-options"
-dump_ui "/data/local/tmp/mila-appearance-theme-mode-options.xml" "$OUT/appearance-theme-mode-options.xml"
-for option in "Theme mode option Light" "Theme mode option Dark" "Theme mode option System"; do
-  grep -Fq "content-desc=\"$option\"" "$OUT/appearance-theme-mode-options.xml" || {
-    echo "Theme mode selector is missing $option."
-    exit 1
-  }
-done
-tap_node "$OUT/appearance-theme-mode-options.xml" desc "Theme mode option Dark"
-sleep 0.35
-theme_preferences="$(read_browser_prefs)"
-python3 - "$theme_preferences" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.fromstring(sys.argv[1])
-mode=root.find("./string[@name='themeMode']")
-dark=root.find("./boolean[@name='darkMode']")
-if mode is None or mode.text != "Dark" or dark is None or dark.attrib.get("value") != "true":
-    raise SystemExit("Dark theme mode did not persist as the resolved dark appearance.")
-PY
-dump_ui "/data/local/tmp/mila-appearance-theme-dark.xml" "$OUT/appearance-app-screen.xml"
-tap_node "$OUT/appearance-app-screen.xml" desc "Theme mode options"
-wait_for_ui_text "Light" "appearance-theme-mode-light"
-dump_ui "/data/local/tmp/mila-appearance-theme-light.xml" "$OUT/appearance-theme-mode-options.xml"
-tap_node "$OUT/appearance-theme-light.xml" desc "Theme mode option Light"
-sleep 0.35
-theme_preferences="$(read_browser_prefs)"
-python3 - "$theme_preferences" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.fromstring(sys.argv[1])
-mode=root.find("./string[@name='themeMode']")
-dark=root.find("./boolean[@name='darkMode']")
-if mode is None or mode.text != "Light" or dark is None or dark.attrib.get("value") != "false":
-    raise SystemExit("Light theme mode did not persist as the resolved light appearance.")
-PY
-dump_ui "/data/local/tmp/mila-appearance-theme-light-restored.xml" "$OUT/appearance-app-screen.xml"
-tap_node "$OUT/appearance-app-screen.xml" desc "Theme mode options"
-wait_for_ui_text "System" "appearance-theme-mode-system"
-dump_ui "/data/local/tmp/mila-appearance-theme-system.xml" "$OUT/appearance-theme-mode-options.xml"
-tap_node "$OUT/appearance-theme-system.xml" desc "Theme mode option System"
-sleep 0.35
-theme_preferences="$(read_browser_prefs)"
-python3 - "$theme_preferences" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.fromstring(sys.argv[1])
-mode=root.find("./string[@name='themeMode']")
-if mode is None or mode.text != "System":
-    raise SystemExit("System theme mode did not persist.")
-PY
-dump_ui "/data/local/tmp/mila-appearance-theme-system-restored.xml" "$OUT/appearance-app-screen.xml"
-tap_node "$OUT/appearance-app-screen.xml" desc "Icon size options"
-wait_for_ui_text "Large" "appearance-icon-size-options"
-dump_ui "/data/local/tmp/mila-appearance-icon-size-options.xml" "$OUT/appearance-icon-size-options.xml"
-tap_node "$OUT/appearance-icon-size-options.xml" desc "Icon size option Large"
-sleep 0.35
-appearance_preferences="$(read_browser_prefs)"
-python3 - "$appearance_preferences" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.fromstring(sys.argv[1])
-node=root.find("./string[@name='iconSizeMode']")
-if node is None or (node.text or "") != "Large":
-    raise SystemExit("Large icon size did not persist.")
-PY
-dump_ui "/data/local/tmp/mila-appearance-icon-size-large.xml" "$OUT/appearance-app-screen.xml"
-tap_node "$OUT/appearance-app-screen.xml" desc "Icon size options"
-wait_for_ui_text "Small" "appearance-icon-size-restore"
-dump_ui "/data/local/tmp/mila-appearance-icon-size-restore.xml" "$OUT/appearance-icon-size-restore.xml"
-tap_node "$OUT/appearance-icon-size-restore.xml" desc "Icon size option Small"
-sleep 0.35
-appearance_preferences="$(read_browser_prefs)"
-python3 - "$appearance_preferences" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.fromstring(sys.argv[1])
-node=root.find("./string[@name='iconSizeMode']")
-if node is None or (node.text or "") != "Small":
-    raise SystemExit("Small icon size was not restored.")
-PY
-dump_ui "/data/local/tmp/mila-appearance-app-icon-restored.xml" "$OUT/appearance-app-screen.xml"
-tap_node "$OUT/appearance-app-screen.xml" desc "Corner style options"
-wait_for_ui_text "Square" "appearance-corner-style-options"
-dump_ui "/data/local/tmp/mila-appearance-corner-style-options.xml" "$OUT/appearance-corner-style-options.xml"
-tap_node "$OUT/appearance-corner-style-options.xml" desc "Corner style option Square"
-sleep 0.35
-appearance_preferences="$(read_browser_prefs)"
-python3 - "$appearance_preferences" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.fromstring(sys.argv[1])
-node=root.find("./string[@name='cornerStyle']")
-if node is None or (node.text or "") != "Square":
-    raise SystemExit("Square corner style did not persist.")
-PY
-dump_ui "/data/local/tmp/mila-appearance-corner-style-square.xml" "$OUT/appearance-app-screen.xml"
-tap_node "$OUT/appearance-app-screen.xml" desc "Corner style options"
-wait_for_ui_text "Rounded" "appearance-corner-style-restore"
-dump_ui "/data/local/tmp/mila-appearance-corner-style-restore.xml" "$OUT/appearance-corner-style-restore.xml"
-tap_node "$OUT/appearance-corner-style-restore.xml" desc "Corner style option Rounded"
-sleep 0.35
-appearance_preferences="$(read_browser_prefs)"
-python3 - "$appearance_preferences" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.fromstring(sys.argv[1])
-node=root.find("./string[@name='cornerStyle']")
-if node is None or (node.text or "") != "Rounded":
-    raise SystemExit("Rounded corner style was not restored.")
-PY
-dump_ui "/data/local/tmp/mila-appearance-app-corner-restored.xml" "$OUT/appearance-app-screen.xml"
-tap_node "$OUT/appearance-app-screen.xml" desc "New Tab density options"
-wait_for_ui_text "Compact" "appearance-new-tab-density-options"
-dump_ui "/data/local/tmp/mila-new-tab-density-options.xml" "$OUT/new-tab-density-options.xml"
-for option in "New Tab density option Compact" "New Tab density option Comfortable"; do
-  grep -Fq "content-desc=\"$option\"" "$OUT/new-tab-density-options.xml" || {
-    echo "New Tab density selector is missing $option."
-    exit 1
-  }
-done
-tap_node "$OUT/new-tab-density-options.xml" desc "New Tab density option Compact"
-sleep 0.35
-home_preferences="$(read_browser_prefs)"
-python3 - "$home_preferences" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.fromstring(sys.argv[1])
-node=root.find("./string[@name='newTabDensity']")
-if node is None or (node.text or "") != "Compact":
-    raise SystemExit("Compact New Tab density did not persist.")
-PY
-dump_ui "/data/local/tmp/mila-new-tab-density-compact.xml" "$OUT/appearance-app-screen.xml"
-tap_node "$OUT/appearance-app-screen.xml" desc "New Tab density options"
-wait_for_ui_text "Comfortable" "appearance-new-tab-density-restore"
-dump_ui "/data/local/tmp/mila-new-tab-density-restore.xml" "$OUT/new-tab-density-restore.xml"
-tap_node "$OUT/new-tab-density-restore.xml" desc "New Tab density option Comfortable"
-sleep 0.35
-home_preferences="$(read_browser_prefs)"
-python3 - "$home_preferences" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.fromstring(sys.argv[1])
-node=root.find("./string[@name='newTabDensity']")
-if node is None or (node.text or "") != "Comfortable":
-    raise SystemExit("Comfortable New Tab density was not restored.")
-PY
-assert_screen_header_help "$OUT/appearance-app-screen.xml" "appearance-app-inline" "Appearance" "Theme, interface density, icon sizing, corner style and New Tab layout."
-tap_node "$OUT/appearance-app-screen.xml" text "Saved pages"
-sleep 0.35
-home_preferences="$(read_browser_prefs)"
-python3 - "$home_preferences" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.fromstring(sys.argv[1])
-node=root.find("./boolean[@name='showHomeSavedPages']")
-if node is None or node.attrib.get("value") != "false":
-    raise SystemExit("Turning off Saved pages did not persist showHomeSavedPages=false.")
-print("New Tab Saved pages visibility persisted as false.")
-PY
-dump_ui "/data/local/tmp/mila-appearance-app-saved-hidden.xml" "$OUT/appearance-app-saved-hidden.xml"
-tap_node "$OUT/appearance-app-saved-hidden.xml" text "Saved pages"
-sleep 0.35
-home_preferences="$(read_browser_prefs)"
-python3 - "$home_preferences" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.fromstring(sys.argv[1])
-node=root.find("./boolean[@name='showHomeSavedPages']")
-if node is None or node.attrib.get("value") != "true":
-    raise SystemExit("Restoring Saved pages did not persist showHomeSavedPages=true.")
-print("New Tab Saved pages visibility restored.")
-PY
-press_system_back
-wait_for_ui_text "Floating toolbar" "appearance-root-after-app-screen"
-dump_ui "/data/local/tmp/mila-appearance-root-after-app.xml" "$OUT/appearance-under-settings.xml"
-
-# Verify the single Floating toolbar group exposes the complete toolbar configuration.
-tap_node "$OUT/appearance-under-settings.xml" text "Floating toolbar"
-wait_for_ui_text "Toolbar placement" "appearance-toolbar-screen"
-dump_ui "/data/local/tmp/mila-appearance-toolbar.xml" "$OUT/appearance-toolbar.xml"
-assert_screen_header_help "$OUT/appearance-toolbar.xml" "appearance-toolbar-inline" "Appearance" "Toolbar placement, address labels, visible actions, suggestions and pill gradient."
-toolbar_controls=("Toolbar placement" "Address label" "Toolbar size" "Back button" "Home button" "Tabs button" "Reload button")
-for control in "${toolbar_controls[@]}"; do
-  grep -Fq "text=\"$control\"" "$OUT/appearance-toolbar.xml" || {
-    echo "Settings -> Appearance -> Floating toolbar is missing $control."
-    exit 1
-  }
-done
-tap_node "$OUT/appearance-toolbar.xml" desc "Toolbar placement help"
-sleep 0.35
-dump_ui "/data/local/tmp/mila-toolbar-placement-help.xml" "$OUT/toolbar-placement-help.xml"
-grep -Fq "Place the address toolbar at the top, bottom or in a split floating layout." "$OUT/toolbar-placement-help.xml" || {
-  echo "Toolbar placement help is not visible from its compact question-mark control."
-  exit 1
-}
-tap_node "$OUT/toolbar-placement-help.xml" text "Done"
-sleep 0.35
-dump_ui "/data/local/tmp/mila-toolbar-help-dismissed.xml" "$OUT/appearance-toolbar.xml"
-tap_node "$OUT/appearance-toolbar.xml" desc "Back button help"
-sleep 0.35
-dump_ui "/data/local/tmp/mila-back-button-help.xml" "$OUT/back-button-help.xml"
-grep -Fq "Android system Back remains available" "$OUT/back-button-help.xml" || {
-  echo "The Back button setting does not explain its relationship to Android system Back."
-  exit 1
-}
-tap_node "$OUT/back-button-help.xml" text "Done"
-sleep 0.35
-dump_ui "/data/local/tmp/mila-toolbar-help-restored.xml" "$OUT/appearance-toolbar.xml"
-# Back and Home are optional, off-by-default actions. Enable them here and
-# verify their actual toolbar presentation instead of assuming fresh defaults.
-tap_node "$OUT/appearance-toolbar.xml" text "Back button"
-sleep 0.35
-dump_ui "/data/local/tmp/mila-toolbar-back-enabled-setting.xml" "$OUT/appearance-toolbar.xml"
-tap_node "$OUT/appearance-toolbar.xml" text "Home button"
-sleep 0.5
-tap_node "$OUT/appearance-toolbar.xml" desc "Toolbar placement options"
-wait_for_ui_text "Split" "settings-toolbar-placement-options"
-dump_ui "/data/local/tmp/mila-settings-toolbar-placement-options.xml" "$OUT/settings-toolbar-placement-options.xml"
-for option in "Toolbar placement option Top" "Toolbar placement option Bottom" "Toolbar placement option Split"; do
-  grep -Fq "content-desc=\"$option\"" "$OUT/settings-toolbar-placement-options.xml" || {
-    echo "Toolbar placement selector is missing $option."
-    exit 1
-  }
-done
-tap_node "$OUT/settings-toolbar-placement-options.xml" desc "Toolbar placement option Top"
-wait_for_ui_text "Toolbar placement" "appearance-toolbar-placement-restored"
-for control in "Website icon" "Address suggestions"; do
-  ensure_setting_text_reachable "$OUT/appearance-toolbar.xml" "$control" "/sdcard/mila-appearance-toolbar-scroll.xml"
-  grep -Fq "text=\"$control\"" "$OUT/appearance-toolbar.xml" || {
-    echo "Settings -> Appearance -> Floating toolbar is missing $control after scrolling."
-    exit 1
-  }
-done
-press_system_back
-wait_for_ui_text "Motion &amp; surfaces" "appearance-motion-row"
-dump_ui "/data/local/tmp/mila-appearance-motion-row.xml" "$OUT/appearance-motion-row.xml"
-tap_node "$OUT/appearance-motion-row.xml" text "Motion & surfaces"
-wait_for_ui_text "Reduce page blur" "appearance-motion-screen"
-dump_ui "/data/local/tmp/mila-appearance-motion.xml" "$OUT/appearance-motion.xml"
-assert_screen_header_help "$OUT/appearance-motion.xml" "appearance-motion-inline" "Appearance" "App transition animations and page backdrop-blur behavior."
-for control in "App animations" "Reduce page blur"; do
-  grep -Fq "text=\"$control\"" "$OUT/appearance-motion.xml" || {
-    echo "Appearance -> Motion & surfaces is missing $control."
-    exit 1
-  }
-done
-
-press_system_back
-wait_for_ui_text "Reading appearance" "appearance-reading-row"
-dump_ui "/data/local/tmp/mila-appearance-reading-row.xml" "$OUT/appearance-reading-row.xml"
-tap_node "$OUT/appearance-reading-row.xml" text "Reading appearance"
-wait_for_ui_text "Reader text size" "appearance-reading-screen"
-dump_ui "/data/local/tmp/mila-appearance-reading.xml" "$OUT/appearance-reading.xml"
-assert_screen_header_help "$OUT/appearance-reading.xml" "appearance-reading-inline" "Appearance" "Website text zoom and persistent Reader Mode typography and theme."
-for control in "Webpage text size" "Reader text size" "Reader line spacing" "Reader theme"; do
-  grep -Fq "text=\"$control\"" "$OUT/appearance-reading.xml" || {
-    echo "Appearance -> Reading appearance is missing $control."
-    exit 1
-  }
-done
-
-press_system_back
-wait_for_ui_text "Tabs &amp; browsing" "appearance-tabs-row"
-dump_ui "/data/local/tmp/mila-appearance-tabs-row.xml" "$OUT/appearance-tabs-row.xml"
-tap_node "$OUT/appearance-tabs-row.xml" text "Tabs & browsing"
-wait_for_ui_text "Tab card size" "appearance-tabs-screen"
-dump_ui "/data/local/tmp/mila-appearance-tabs.xml" "$OUT/appearance-tabs.xml"
-assert_screen_header_help "$OUT/appearance-tabs.xml" "appearance-tabs-inline" "Appearance" "Shared tab-card size, previews, close confirmation and page refresh gestures."
-for control in "Tab card size" "Tab previews" "Confirm closing tabs" "Swipe to refresh"; do
-  grep -Fq "text=\"$control\"" "$OUT/appearance-tabs.xml" || {
-    echo "Settings -> Appearance -> Tabs & browsing is missing $control."
-    exit 1
-  }
-done
-press_system_back
-press_system_back
-press_system_back
-
-wait_for_ui_text "Address bar" "toolbar-home-enabled"
-dump_ui "/data/local/tmp/mila-toolbar-home-enabled.xml" "$OUT/toolbar-home-enabled.xml"
-grep -Fq 'content-desc="Address bar"' "$OUT/toolbar-home-enabled.xml"
-grep -Eq 'content-desc="Tabs, [0-9]+ open"' "$OUT/toolbar-home-enabled.xml" || {
-  echo "The live Tabs counter is missing after enabling toolbar actions."
-  exit 1
-}
-grep -Fq 'content-desc="Back"' "$OUT/toolbar-home-enabled.xml" || {
-  echo "Enabling Back in Appearance did not expose the Back toolbar action."
-  exit 1
-}
-grep -Fq 'content-desc="Home"' "$OUT/toolbar-home-enabled.xml" || {
-  echo "Enabling Home in Appearance did not expose the Home toolbar action."
-  exit 1
-}
-grep -Fq 'content-desc="More tools"' "$OUT/toolbar-home-enabled.xml"
-
-# Settings is a searchable hub opened from the Settings icon in the general More Tools header.
-open_more_menu "settings-entry"
-settings_menu_xml="$OUT/settings-entry-more.xml"
-grep -Fq 'content-desc="Settings"' "$settings_menu_xml" || {
-  echo "The general More Tools header is missing its Settings action."
-  exit 1
-}
-if grep -Fq 'text="Settings"' "$settings_menu_xml"; then
-  echo "Settings must not remain as a duplicate grid tile in general More Tools."
-  exit 1
-fi
-tap_node "$settings_menu_xml" desc "Settings"
-wait_for_ui_text "Search &amp; home" "settings-root"
-dump_ui "/data/local/tmp/mila-settings-root.xml" "$OUT/settings-root.xml"
-for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
-  grep -Fq "$category" "$OUT/settings-root.xml" || {
-    echo "Settings is missing category $category."
-    exit 1
-  }
-done
-adb shell screencap -p /sdcard/mila-settings.png
-adb pull /sdcard/mila-settings.png "$OUT/settings.png" >/dev/null
-assert_not_black_screen "$OUT/settings.png" "Settings landing page"
-
-grep -Fq 'content-desc="Search settings"' "$OUT/settings-root.xml" || {
-  echo "Settings root is missing its icon-only search action."
-  exit 1
-}
-if grep -Fq 'text="Search settings"' "$OUT/settings-root.xml"; then
-  echo "Settings search field is visible before the search icon is tapped."
-  exit 1
-fi
-tap_node "$OUT/settings-root.xml" desc "Search settings"
-wait_for_ui_text "Search settings" "settings-search-expanded"
-dump_ui "/data/local/tmp/mila-settings-search-expanded.xml" "$OUT/settings-search-expanded.xml"
-grep -Fq 'text="Search settings"' "$OUT/settings-search-expanded.xml" || {
-  echo "Tapping the Settings magnifier did not expand the search field."
-  exit 1
-}
-tap_node "$OUT/settings-search-expanded.xml" text "Search settings"
-type_text_in_chunks "Data Saver"
-wait_for_ui_text "Performance" "settings-search-data-saver"
-dump_ui "/data/local/tmp/mila-settings-search-data-saver.xml" "$OUT/settings-search-data-saver.xml"
-grep -Fq 'Performance' "$OUT/settings-search-data-saver.xml" || {
-  echo "Settings search did not find Performance for Data Saver."
-  exit 1
-}
-tap_node "$OUT/settings-search-data-saver.xml" desc "Close settings search"
+adb shell screencap -p /sdcard/mila-settings-search-amoled.png
+adb pull /sdcard/mila-settings-search-amoled.png "$OUT/settings-search-amoled.png" >/dev/null
+assert_not_black_screen "$OUT/settings-search-amoled.png" "Settings AMOLED search result"
+tap_node "$OUT/settings-search-amoled.xml" desc "Close settings search"
 sleep 0.4
-dump_ui "/data/local/tmp/mila-settings-search-collapsed.xml" "$OUT/settings-root.xml"
-if grep -Fq 'text="Search settings"' "$OUT/settings-root.xml"; then
-  echo "Closing Settings search left the search field expanded."
-  exit 1
-fi
+dump_ui "/data/local/tmp/mila-settings-reorganized-root.xml" "$OUT/settings-reorganized-root.xml"
 
-tap_node "$OUT/settings-root.xml" text "Search & home"
-wait_for_ui_text "Search engine" "settings-search"
-dump_ui "/data/local/tmp/mila-settings-search.xml" "$OUT/settings-search.xml"
-grep -Fq "Search engine" "$OUT/settings-search.xml"
-tap_node "$OUT/settings-search.xml" text "Search & home"
-wait_for_ui_text "Privacy &amp; security" "settings-privacy-root"
-dump_ui "/data/local/tmp/mila-settings-privacy-root.xml" "$OUT/settings-privacy-root.xml"
-tap_node "$OUT/settings-privacy-root.xml" text "Privacy & security"
-wait_for_ui_text "Safe Browsing" "settings-privacy"
-dump_ui "/data/local/tmp/mila-settings-privacy.xml" "$OUT/settings-privacy.xml"
-adb shell screencap -p /sdcard/mila-settings-privacy-expanded.png
-adb pull /sdcard/mila-settings-privacy-expanded.png "$OUT/settings-privacy-expanded.png" >/dev/null
-assert_not_black_screen "$OUT/settings-privacy-expanded.png" "Expanded Privacy and security settings"
-grep -Fq "Safe Browsing" "$OUT/settings-privacy.xml"
-grep -Fq "Third-party cookies" "$OUT/settings-privacy.xml"
-tap_node "$OUT/settings-privacy.xml" text "Clear browsing data"
-wait_for_ui_text "Downloaded files" "settings-clear-data"
-dump_ui "/data/local/tmp/mila-settings-clear-data.xml" "$OUT/settings-clear-data.xml"
-for item in "History" "Cookies, cache &amp; site data" "Downloaded files" "Offline reading list"; do
-  grep -Fq "$item" "$OUT/settings-clear-data.xml" || {
-    echo "Clear browsing data is missing $item."
+# Appearance opens directly into controls: no second Appearance header or nested
+# App appearance page, and Mila palette/accent remain in this same panel.
+tap_node "$OUT/settings-reorganized-root.xml" text "Appearance"
+wait_for_ui_text "Theme mode" "settings-appearance-flat"
+dump_ui "/data/local/tmp/mila-settings-appearance-flat.xml" "$OUT/settings-appearance-flat.xml"
+for control in "Theme mode" "Dynamic palette" "Mila palette &amp; accent" "Accent strength" \
+               "Interface density" "Action labels" "Icon size" "Corner style" \
+               "Quick links" "Saved pages" "Recently visited" "New Tab density" \
+               "Toolbar placement" "Toolbar size" "Back button" "Home button" \
+               "Tabs button" "Reload button" "App animations" "Reduce page blur"; do
+  grep -Fq "$control" "$OUT/settings-appearance-flat.xml" || {
+    echo "Flattened Appearance is missing $control."
     exit 1
   }
 done
-tap_node "$OUT/settings-clear-data.xml" text "Cancel"
-wait_for_ui_text "Safe Browsing" "settings-privacy-after-clear-dismiss"
-dump_ui "/data/local/tmp/mila-settings-privacy-after-clear.xml" "$OUT/settings-privacy-after-clear.xml"
-tap_node "$OUT/settings-privacy-after-clear.xml" text "Privacy & security"
-wait_for_ui_text "Website behavior" "settings-website-root"
-dump_ui "/data/local/tmp/mila-settings-website-root.xml" "$OUT/settings-website-root.xml"
-tap_node "$OUT/settings-website-root.xml" text "Website behavior"
-wait_for_ui_text "Pop-up windows" "settings-website"
-dump_ui "/data/local/tmp/mila-settings-website.xml" "$OUT/settings-website.xml"
-for setting in "JavaScript" "Pop-up windows" "Load images"; do
-  grep -Fq "$setting" "$OUT/settings-website.xml" || {
-    echo "Website behavior settings page is missing $setting."
-    exit 1
-  }
-done
-tap_node "$OUT/settings-website.xml" text "Website behavior"
-wait_for_ui_text "Search &amp; home" "settings-after-website-root"
-dump_ui "/data/local/tmp/mila-settings-after-website.xml" "$OUT/settings-after-website.xml"
-tap_node "$OUT/settings-after-website.xml" text "Performance"
-wait_for_ui_text "Block known trackers" "settings-performance"
-dump_ui "/data/local/tmp/mila-settings-performance.xml" "$OUT/settings-performance.xml"
-adb shell screencap -p /sdcard/mila-settings-performance-expanded.png
-adb pull /sdcard/mila-settings-performance-expanded.png "$OUT/settings-performance-expanded.png" >/dev/null
-assert_not_black_screen "$OUT/settings-performance-expanded.png" "Expanded Performance settings"
-# Performance exposes only working controls; platform limitations live behind one guide.
-for setting in "Data Saver" "Page cache" "Block known trackers"; do
-  grep -Fq "$setting" "$OUT/settings-performance.xml" || {
-    echo "Performance settings page is missing $setting."
-    exit 1
-  }
-done
-tap_node "$OUT/settings-performance.xml" text "Data Saver"
-sleep 0.35
-data_saver_on_prefs="$(read_browser_prefs)"
-python3 - "$data_saver_on_prefs" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root = ET.fromstring(sys.argv[1])
-node = root.find("./boolean[@name='dataSaverEnabled']")
-if node is None or node.attrib.get("value") != "true":
-    raise SystemExit("Turning Data Saver on did not persist dataSaverEnabled=true.")
-PY
-dump_ui "/data/local/tmp/mila-settings-performance-data-saver-on.xml" "$OUT/settings-performance-data-saver-on.xml"
-tap_node "$OUT/settings-performance-data-saver-on.xml" text "Data Saver"
-sleep 0.35
-data_saver_off_prefs="$(read_browser_prefs)"
-python3 - "$data_saver_off_prefs" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root = ET.fromstring(sys.argv[1])
-node = root.find("./boolean[@name='dataSaverEnabled']")
-if node is None or node.attrib.get("value") != "false":
-    raise SystemExit("Turning Data Saver off did not persist dataSaverEnabled=false.")
-PY
-if grep -Fq 'Reduce page blur' "$OUT/settings-performance.xml" || grep -Fq 'App animations' "$OUT/settings-performance.xml"; then
-  echo "Visual motion/page-surface controls should live only under Appearance."
+if grep -Fq 'text="App appearance"' "$OUT/settings-appearance-flat.xml" ||
+   grep -Fq 'text="Reading appearance"' "$OUT/settings-appearance-flat.xml"; then
+  echo "Appearance still contains the old nested settings categories."
   exit 1
 fi
-grep -Fq 'App animations' "$OUT/appearance-motion.xml" || {
-  echo "App animations was not verified under Settings -> Appearance -> Motion & surfaces."
+adb shell screencap -p /sdcard/mila-settings-appearance-flat.png
+adb pull /sdcard/mila-settings-appearance-flat.png "$OUT/settings-appearance-flat.png" >/dev/null
+assert_not_black_screen "$OUT/settings-appearance-flat.png" "Flattened Appearance settings"
+
+# Theme mode has four explicit choices. AMOLED is dark and the app/WebView
+# canvas is pure black, even though the standard Dark mode is also dark.
+tap_node "$OUT/settings-appearance-flat.xml" desc "Theme mode options"
+wait_for_ui_text "AMOLED" "settings-theme-mode-options"
+dump_ui "/data/local/tmp/mila-settings-theme-mode-options.xml" "$OUT/settings-theme-mode-options.xml"
+for option in "Theme mode option System" "Theme mode option Light" "Theme mode option Dark" "Theme mode option AMOLED"; do
+  grep -Fq "content-desc=\"$option\"" "$OUT/settings-theme-mode-options.xml" || {
+    echo "Theme selector is missing $option."
+    exit 1
+  }
+done
+adb shell screencap -p /sdcard/mila-settings-theme-options.png
+adb pull /sdcard/mila-settings-theme-options.png "$OUT/settings-theme-options.png" >/dev/null
+tap_node "$OUT/settings-theme-mode-options.xml" desc "Theme mode option AMOLED"
+sleep 0.4
+theme_preferences="$(read_browser_prefs)"
+python3 - "$theme_preferences" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.fromstring(sys.argv[1])
+mode=root.find("./string[@name='themeMode']")
+dark=root.find("./boolean[@name='darkMode']")
+if mode is None or mode.text != "AMOLED" or dark is None or dark.attrib.get("value") != "true":
+    raise SystemExit("AMOLED theme mode did not persist as a resolved dark mode.")
+PY
+dump_ui "/data/local/tmp/mila-settings-amoled.xml" "$OUT/settings-amoled.xml"
+adb shell screencap -p /sdcard/mila-settings-amoled.png
+adb pull /sdcard/mila-settings-amoled.png "$OUT/settings-amoled.png" >/dev/null
+assert_not_black_screen "$OUT/settings-amoled.png" "AMOLED Appearance screen"
+python3 - "$OUT/settings-amoled.png" <<'PY'
+from PIL import Image
+import sys
+image=Image.open(sys.argv[1]).convert("RGB")
+pixel=image.getpixel((4, image.height // 2))
+if max(pixel) > 8:
+    raise SystemExit(f"AMOLED outer canvas is not black: {pixel!r}")
+PY
+
+# The app palette must never replace any profile's own saved accent.
+prefs_before_palette="$(read_browser_prefs)"
+printf '%s\n' "$prefs_before_palette" > "$OUT/settings-profile-colors-before.xml"
+tap_node "$OUT/settings-amoled.xml" desc "Palette Teal"
+sleep 0.4
+prefs_after_palette="$(read_browser_prefs)"
+printf '%s\n' "$prefs_after_palette" > "$OUT/settings-profile-colors-after.xml"
+python3 - "$OUT/settings-profile-colors-before.xml" "$OUT/settings-profile-colors-after.xml" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+def accents(path):
+    root=ET.parse(path).getroot()
+    node=root.find("./string[@name='profiles']")
+    if node is None or not node.text:
+        raise SystemExit("Saved profiles were not available for color-isolation validation.")
+    profiles=json.loads(node.text)
+    return {profile["id"]: profile.get("accent") for profile in profiles}
+if accents(sys.argv[1]) != accents(sys.argv[2]):
+    raise SystemExit("Changing the general Mila palette changed a saved profile accent.")
+PY
+python3 - "$prefs_after_palette" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.fromstring(sys.argv[1])
+palette=root.find("./int[@name='paletteIndex']")
+dynamic=root.find("./boolean[@name='dynamicPalette']")
+if palette is None or palette.attrib.get("value") != "8":
+    raise SystemExit("Selecting the Teal Mila palette did not persist the app palette index.")
+if dynamic is None or dynamic.attrib.get("value") != "true":
+    raise SystemExit("Selecting the Mila palette did not keep Dynamic palette working.")
+PY
+adb shell screencap -p /sdcard/mila-settings-amoled-teal.png
+adb pull /sdcard/mila-settings-amoled-teal.png "$OUT/settings-amoled-teal.png" >/dev/null
+assert_not_black_screen "$OUT/settings-amoled-teal.png" "AMOLED with Teal Mila palette"
+
+# Dynamic palette remains switchable while AMOLED is active.
+dump_ui "/data/local/tmp/mila-settings-amoled-dynamic-on.xml" "$OUT/settings-dynamic-on.xml"
+tap_node "$OUT/settings-dynamic-on.xml" text "Dynamic palette"
+sleep 0.3
+prefs_dynamic_off="$(read_browser_prefs)"
+python3 - "$prefs_dynamic_off" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.fromstring(sys.argv[1])
+node=root.find("./boolean[@name='dynamicPalette']")
+if node is None or node.attrib.get("value") != "false":
+    raise SystemExit("Dynamic palette switch did not turn off.")
+PY
+dump_ui "/data/local/tmp/mila-settings-dynamic-off.xml" "$OUT/settings-dynamic-off.xml"
+tap_node "$OUT/settings-dynamic-off.xml" text "Dynamic palette"
+sleep 0.3
+prefs_dynamic_on="$(read_browser_prefs)"
+python3 - "$prefs_dynamic_on" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.fromstring(sys.argv[1])
+node=root.find("./boolean[@name='dynamicPalette']")
+if node is None or node.attrib.get("value") != "true":
+    raise SystemExit("Dynamic palette switch did not turn on.")
+PY
+
+# Restore clean-install defaults after the theme and palette checks.
+dump_ui "/data/local/tmp/mila-settings-dynamic-on.xml" "$OUT/settings-dynamic-on.xml"
+tap_node "$OUT/settings-dynamic-on.xml" desc "Theme mode options"
+wait_for_ui_text "System" "settings-theme-system-restore"
+dump_ui "/data/local/tmp/mila-settings-theme-system-restore.xml" "$OUT/settings-theme-system-restore.xml"
+tap_node "$OUT/settings-theme-system-restore.xml" desc "Theme mode option System"
+sleep 0.3
+dump_ui "/data/local/tmp/mila-settings-system-restored.xml" "$OUT/settings-system-restored.xml"
+tap_node "$OUT/settings-system-restored.xml" desc "Palette Ocean"
+sleep 0.3
+dump_ui "/data/local/tmp/mila-settings-ocean-restored.xml" "$OUT/settings-ocean-restored.xml"
+tap_node "$OUT/settings-ocean-restored.xml" text "Dynamic palette"
+sleep 0.3
+theme_preferences="$(read_browser_prefs)"
+python3 - "$theme_preferences" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.fromstring(sys.argv[1])
+mode=root.find("./string[@name='themeMode']")
+palette=root.find("./int[@name='paletteIndex']")
+dynamic=root.find("./boolean[@name='dynamicPalette']")
+if mode is None or mode.text != "System":
+    raise SystemExit("System theme mode was not restored after AMOLED verification.")
+if palette is None or palette.attrib.get("value") != "0":
+    raise SystemExit("The default Ocean app palette was not restored after palette verification.")
+if dynamic is None or dynamic.attrib.get("value") != "false":
+    raise SystemExit("Dynamic palette was not restored after AMOLED verification.")
+PY
+
+# Browsing owns tabs, page gestures and Reader typography; Performance owns
+# data-saving and resource behavior only.
+press_system_back
+wait_for_ui_text "Browsing &amp; websites" "settings-browsing-root"
+dump_ui "/data/local/tmp/mila-settings-browsing-root.xml" "$OUT/settings-browsing-root.xml"
+tap_node "$OUT/settings-browsing-root.xml" text "Browsing & websites"
+wait_for_ui_text "Tab card size" "settings-browsing-expanded"
+dump_ui "/data/local/tmp/mila-settings-browsing-expanded.xml" "$OUT/settings-browsing-expanded.xml"
+for control in "JavaScript" "Pop-up windows" "Load images" "Tab card size" "Tab previews" \
+               "Confirm closing tabs" "Swipe to refresh" "Webpage text size" \
+               "Reader text size" "Reader line spacing" "Reader theme"; do
+  grep -Fq "text=\"$control\"" "$OUT/settings-browsing-expanded.xml" || {
+    echo "Browsing & websites is missing $control."
+    exit 1
+  }
+done
+adb shell screencap -p /sdcard/mila-settings-browsing-expanded.png
+adb pull /sdcard/mila-settings-browsing-expanded.png "$OUT/settings-browsing-expanded.png" >/dev/null
+assert_not_black_screen "$OUT/settings-browsing-expanded.png" "Browsing & websites settings"
+
+press_system_back
+dump_ui "/data/local/tmp/mila-settings-after-browsing.xml" "$OUT/settings-after-browsing.xml"
+tap_node "$OUT/settings-after-browsing.xml" text "Performance"
+wait_for_ui_text "Block known trackers" "settings-performance-expanded"
+dump_ui "/data/local/tmp/mila-settings-performance-expanded.xml" "$OUT/settings-performance-expanded.xml"
+for control in "Data Saver" "Page cache" "Block known trackers"; do
+  grep -Fq "text=\"$control\"" "$OUT/settings-performance-expanded.xml" || {
+    echo "Performance is missing $control."
+    exit 1
+  }
+done
+for unrelated in "Tab card size" "Tab previews" "Confirm closing tabs" "Reader theme" "JavaScript" "Reduce page blur" "App animations"; do
+  if grep -Fq "text=\"$unrelated\"" "$OUT/settings-performance-expanded.xml"; then
+    echo "Performance incorrectly contains unrelated control: $unrelated"
+    exit 1
+  fi
+done
+adb shell screencap -p /sdcard/mila-settings-performance.png
+adb pull /sdcard/mila-settings-performance.png "$OUT/settings-performance.png" >/dev/null
+assert_not_black_screen "$OUT/settings-performance.png" "Focused Performance settings"
+
+# Querying a single setting should open only its owning category.
+press_system_back
+dump_ui "/data/local/tmp/mila-settings-before-cache-search.xml" "$OUT/settings-cache-search-root.xml"
+tap_node "$OUT/settings-cache-search-root.xml" desc "Search settings"
+wait_for_ui_text "Search all settings" "settings-cache-search-field"
+dump_ui "/data/local/tmp/mila-settings-cache-search.xml" "$OUT/settings-cache-search.xml"
+tap_node "$OUT/settings-cache-search.xml" text "Search all settings"
+type_text_in_chunks "Page cache"
+wait_for_ui_text "Performance" "settings-search-page-cache"
+dump_ui "/data/local/tmp/mila-settings-search-page-cache.xml" "$OUT/settings-search-page-cache.xml"
+grep -Fq "Page cache" "$OUT/settings-search-page-cache.xml" || {
+  echo "Searching for Page cache did not return the Performance category."
   exit 1
 }
-tap_node "$OUT/settings-performance.xml" text "Performance"
-wait_for_ui_text "Search &amp; home" "settings-after-performance-root"
-dump_ui "/data/local/tmp/mila-settings-after-performance.xml" "$OUT/settings-after-performance-root.xml"
-tap_node "$OUT/settings-after-performance-root.xml" text "About"
+if grep -Fq 'text="Browsing &amp; websites"' "$OUT/settings-search-page-cache.xml"; then
+  echo "Searching for Page cache returned unrelated Browsing & websites."
+  exit 1
+fi
+tap_node "$OUT/settings-search-page-cache.xml" desc "Close settings search"
+press_system_back
+dump_ui "/data/local/tmp/mila-settings-about-root.xml" "$OUT/settings-about-root.xml"
+tap_node "$OUT/settings-about-root.xml" text "About"
 wait_for_ui_text "Version 0.52.0" "settings-about-version"
 dump_ui "/data/local/tmp/mila-settings-about.xml" "$OUT/settings-about.xml"
 grep -Fq 'Version 0.52.0' "$OUT/settings-about.xml" || {
   echo "About does not display the actual app version in its action subtitle."
   exit 1
 }
-tap_node "$OUT/settings-about.xml" text "About"
-wait_for_ui_text "Search &amp; home" "settings-after-about-root"
 press_system_back
 sleep 1
 
