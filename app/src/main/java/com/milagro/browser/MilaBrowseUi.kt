@@ -2041,6 +2041,7 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolea
 @Composable
 private fun ProfileEditorSheet(controller: BrowserController) {
     var selectorExpanded by rememberSaveable(controller.profileEditorId) { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
 
     Column(
         Modifier
@@ -2076,7 +2077,10 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 .clickable(
                     role = Role.Button,
                     onClickLabel = if (selectorExpanded) "Collapse profile icons" else "Expand profile icons"
-                ) { selectorExpanded = !selectorExpanded }
+                ) {
+                    if (!selectorExpanded) focusManager.clearFocus()
+                    selectorExpanded = !selectorExpanded
+                }
                 .semantics {
                     contentDescription = if (selectorExpanded) "Collapse profile icons" else "Expand profile icons"
                 }
