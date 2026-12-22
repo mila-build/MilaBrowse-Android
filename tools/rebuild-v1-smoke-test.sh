@@ -1435,7 +1435,15 @@ if [[ "$stable_add_profile_enabled" == "true" ]]; then
   adb pull /sdcard/mila-profile-editor-empty.png "$OUT/profile-editor-empty.png" >/dev/null
   assert_not_black_screen "$OUT/profile-editor-empty.png" "New profile editor"
   grep -Fq 'text="Profile icon"' "$OUT/profile-editor.xml" || {
-    echo "Create profile does not show the compact profile icon pill label."
+    echo "Create profile does not show its separate profile icon control."
+    exit 1
+  }
+  grep -Fq 'text="Profile color"' "$OUT/profile-editor.xml" || {
+    echo "Create profile does not show its separate profile color control."
+    exit 1
+  }
+  grep -Fq 'content-desc="Expand profile colors"' "$OUT/profile-editor.xml" || {
+    echo "Create profile still combines its icon and color selectors."
     exit 1
   }
   if grep -Fq 'text="20"' "$OUT/profile-editor.xml"; then
@@ -1451,8 +1459,8 @@ if [[ "$stable_add_profile_enabled" == "true" ]]; then
   wait_for_focused_edit_text_ready "profile-name"
   type_text_in_chunks 'QAProfile'
   wait_for_focused_edit_text_exact 'QAProfile' "profile-name-entered"
-  # Hide the IME while leaving the profile editor open; the customization
-  # selector also clears focus as a second safeguard when it is expanded.
+  # Hide the IME while leaving the profile editor open; either compact picker
+  # clears focus as a second safeguard when it is expanded.
   adb shell input keyevent 4
   sleep 0.7
   dump_ui /sdcard/mila-profile-editor-ready.xml "$OUT/profile-editor-ready.xml"
@@ -1464,23 +1472,20 @@ if [[ "$stable_add_profile_enabled" == "true" ]]; then
   adb shell screencap -p /sdcard/mila-profile-editor-filled.png
   adb pull /sdcard/mila-profile-editor-filled.png "$OUT/profile-editor-filled.png" >/dev/null
   assert_not_black_screen "$OUT/profile-editor-filled.png" "QAProfile name entered with keyboard dismissed"
-  # Expanding profile customization clears TextField focus and lets the IME
-  # leave the sheet, so the icon/color grid and fixed Save/Cancel row stay clear.
+  # Icon and color use independent compact pills and independently expanded panels.
   tap_node "$OUT/profile-editor-ready.xml" desc "Expand profile icons"
   wait_for_ui_text "code profile icon" "profile-icon-picker"
-  # The current editor expands its icon grid through the accessible
-  # "Expand profile icons" control; individual glyphs expose their key as
-  # "$key profile icon" rather than a title-cased text label.
   dump_ui "/data/local/tmp/mila-profile-icon-picker.xml" "$OUT/profile-icon-picker.xml"
   adb shell screencap -p /sdcard/mila-profile-icon-picker.png
   adb pull /sdcard/mila-profile-icon-picker.png "$OUT/profile-icon-picker.png" >/dev/null
   assert_not_black_screen "$OUT/profile-icon-picker.png" "Profile icon picker"
   grep -Fq 'content-desc="code profile icon"' "$OUT/profile-icon-picker.xml"
-  # The second palette row is intentionally below the first viewport. Select
-  # the icon first, then scroll strictly inside the editor's ScrollView so the
-  # gesture cannot drag the modal sheet or hit the dimmed page behind it.
   tap_node "$OUT/profile-icon-picker.xml" desc "code profile icon"
-  scroll_points="$(python3 - "$OUT/profile-icon-picker.xml" <<'PY'
+  dump_ui "/data/local/tmp/mila-profile-icon-selected.xml" "$OUT/profile-icon-selected.xml"
+  tap_node "$OUT/profile-icon-selected.xml" desc "Expand profile colors"
+  wait_for_ui_text "Choose profile color" "profile-color-picker"
+  dump_ui "/data/local/tmp/mila-profile-color-picker.xml" "$OUT/profile-color-picker.xml"
+  scroll_points="$(python3 - "$OUT/profile-color-picker.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
 node=next((n for n in root.iter("node") if n.attrib.get("class")=="android.widget.ScrollView" and n.attrib.get("scrollable")=="true"),None)
@@ -1502,8 +1507,8 @@ PY
   read -r profile_scroll_x profile_scroll_start profile_scroll_end <<< "$scroll_points"
   teal_visible=false
   for attempt in $(seq 1 8); do
-    dump_ui "/data/local/tmp/mila-profile-icon-color-expanded.xml" "$OUT/profile-icon-color-expanded.xml"
-    if grep -Fq 'content-desc="Profile color Teal"' "$OUT/profile-icon-color-expanded.xml"; then
+    dump_ui "/data/local/tmp/mila-profile-color-picker.xml" "$OUT/profile-color-picker.xml"
+    if grep -Fq 'content-desc="Profile color Teal"' "$OUT/profile-color-picker.xml"; then
       teal_visible=true
       break
     fi
@@ -1511,16 +1516,16 @@ PY
     sleep 0.45
   done
   if [[ "$teal_visible" != true ]]; then
-    echo "The profile color panel did not scroll far enough to reveal its Teal swatch."
-    cat "$OUT/profile-icon-color-expanded.xml"
+    echo "The separate profile color panel did not reveal its Teal swatch."
+    cat "$OUT/profile-color-picker.xml"
     adb shell screencap -p /sdcard/mila-profile-color-scroll-failed.png
     adb pull /sdcard/mila-profile-color-scroll-failed.png "$OUT/profile-color-scroll-failed.png" >/dev/null
     exit 1
   fi
-  adb shell screencap -p /sdcard/mila-profile-color-picker-scrolled.png
-  adb pull /sdcard/mila-profile-color-picker-scrolled.png "$OUT/profile-color-picker-scrolled.png" >/dev/null
-  assert_not_black_screen "$OUT/profile-color-picker-scrolled.png" "Scrolled profile color picker showing Teal"
-  tap_node "$OUT/profile-icon-color-expanded.xml" desc "Profile color Teal"
+  adb shell screencap -p /sdcard/mila-profile-color-picker.png
+  adb pull /sdcard/mila-profile-color-picker.png "$OUT/profile-color-picker.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-color-picker.png" "Separate profile color picker showing Teal"
+  tap_node "$OUT/profile-color-picker.xml" desc "Profile color Teal"
   dump_ui "/data/local/tmp/mila-profile-editor-ready.xml" "$OUT/profile-editor-ready.xml"
   adb shell screencap -p /sdcard/mila-profile-icon-teal-selected.png
   adb pull /sdcard/mila-profile-icon-teal-selected.png "$OUT/profile-icon-teal-selected.png" >/dev/null
@@ -4845,7 +4850,7 @@ fi
   echo "- Two-tab Profiles grid screenshot, aligned preview actions and the floating New tab profile-strip icon were checked: passed"
   if [[ "$PROFILE_CREATED" == true ]]; then
     echo "- QAProfile editor, icon/color picker, isolated profile creation and Personal/QAProfile round-trip screenshots were captured: passed"
-    echo "- Profile color palette scroll exposed and selected the Teal swatch from its second row: passed"
+    echo "- Separate profile color picker exposed and selected the Teal swatch: passed"
   else
     echo "- Add profile was captured disabled because this emulator WebView does not advertise isolated MULTI_PROFILE storage."
   fi
@@ -4866,7 +4871,7 @@ fi
   echo "- History entries could be cleared for the active profile with confirmation and the empty state verified: passed"
   echo "- Bookmarks support profile folders, import/export, title/URL editing, search and Recent/A–Z sorting: passed"
   echo "- Reading List articles support profile-scoped rename, share, open and remove: passed"
-  echo "- Profile editor icon/color pill exposes vector glyphs and coordinated palette swatches: passed"
+  echo "- Profile editor uses separate compact icon and color selectors with accent-tinted glyphs and coordinated palette swatches: passed"
   echo "- Long-press context popup shows a compact title/target URL preview: passed"
   echo "- WebView single/multiple upload forms opened Android's picker and cancellation/reopen returned without a stuck callback: passed"
   echo "- The active tab shows a Current pill in the Profiles tab grid: passed"

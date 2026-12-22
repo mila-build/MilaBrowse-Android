@@ -942,7 +942,7 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
         Icon(
             profileIcon,
             contentDescription = "Profiles",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (privateMode) MaterialTheme.colorScheme.primary else accent,
             modifier = Modifier.size(16.dp)
         )
         Text(
@@ -955,12 +955,6 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        if (!privateMode) {
-            Box(
-                Modifier.size(7.dp).background(accent, CircleShape)
-                    .semantics { contentDescription = "Current profile color indicator" }
-            )
-        }
         Icon(
             Icons.Default.ExpandMore,
             contentDescription = null,
@@ -2286,7 +2280,7 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolea
 
 @Composable
 private fun ProfileEditorSheet(controller: BrowserController) {
-    var selectorExpanded by rememberSaveable(controller.profileEditorId) { mutableStateOf(false) }
+    var expandedProfilePicker by rememberSaveable(controller.profileEditorId) { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
 
     Column(
@@ -2345,182 +2339,163 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         )
-        Surface(
-            modifier = Modifier.fillMaxWidth()
-                .height(42.dp)
-                .clip(CircleShape)
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = if (selectorExpanded) "Collapse profile icons" else "Expand profile icons"
-                ) {
-                    if (!selectorExpanded) focusManager.clearFocus()
-                    selectorExpanded = !selectorExpanded
-                }
-                .semantics {
-                    contentDescription = if (selectorExpanded) "Collapse profile icons" else "Expand profile icons"
-                    this.selected = selectorExpanded
-                },
-            shape = CircleShape,
-            color = profileAccent.copy(alpha = 0.075f),
-            border = androidx.compose.foundation.BorderStroke(1.dp, profileAccent.copy(alpha = 0.28f))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            Surface(
+                modifier = Modifier.weight(1f).height(42.dp).clip(CircleShape)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (expandedProfilePicker == "icons") "Collapse profile icons" else "Expand profile icons"
+                    ) {
+                        if (expandedProfilePicker != "icons") focusManager.clearFocus()
+                        expandedProfilePicker = if (expandedProfilePicker == "icons") "" else "icons"
+                    }
+                    .semantics {
+                        contentDescription = if (expandedProfilePicker == "icons") "Collapse profile icons" else "Expand profile icons"
+                        this.selected = expandedProfilePicker == "icons"
+                    },
+                shape = CircleShape,
+                color = profileAccent.copy(alpha = 0.075f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, profileAccent.copy(alpha = 0.28f))
             ) {
-                Icon(
-                    profileGlyph(controller.profileDraftIconKey),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(milaIconSize(18.dp))
-                )
-                Text(
-                    "Profile icon",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
-                Box(
-                    Modifier.padding(horizontal = 2.dp).width(1.dp).height(18.dp)
-                        .background(profileAccent.copy(alpha = 0.30f))
-                )
-                Box(
-                    Modifier.size(21.dp).clip(CircleShape)
-                        .background(profileAccent)
-                        .semantics {
-                            contentDescription = "Current profile color ${milaPalettes[controller.profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].name}"
-                        }
-                )
-                Text(
-                    "Profile color",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
-                Spacer(Modifier.weight(1f))
-                Icon(
-                    if (selectorExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(milaIconSize(17.dp))
-                )
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        profileGlyph(controller.profileDraftIconKey),
+                        contentDescription = null,
+                        tint = profileAccent,
+                        modifier = Modifier.size(milaIconSize(17.dp))
+                    )
+                    Text("Profile icon", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Icon(
+                        if (expandedProfilePicker == "icons") Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null, tint = profileAccent, modifier = Modifier.size(milaIconSize(16.dp))
+                    )
+                }
+            }
+            Surface(
+                modifier = Modifier.weight(1f).height(42.dp).clip(CircleShape)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (expandedProfilePicker == "colors") "Collapse profile colors" else "Expand profile colors"
+                    ) {
+                        if (expandedProfilePicker != "colors") focusManager.clearFocus()
+                        expandedProfilePicker = if (expandedProfilePicker == "colors") "" else "colors"
+                    }
+                    .semantics {
+                        contentDescription = if (expandedProfilePicker == "colors") "Collapse profile colors" else "Expand profile colors"
+                        this.selected = expandedProfilePicker == "colors"
+                    },
+                shape = CircleShape,
+                color = profileAccent.copy(alpha = 0.075f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, profileAccent.copy(alpha = 0.28f))
+            ) {
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(Modifier.size(17.dp).clip(CircleShape).background(profileAccent))
+                    Text("Profile color", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Icon(
+                        if (expandedProfilePicker == "colors") Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null, tint = profileAccent, modifier = Modifier.size(milaIconSize(16.dp))
+                    )
+                }
             }
         }
-        AnimatedVisibility(visible = selectorExpanded) {
+        AnimatedVisibility(visible = expandedProfilePicker == "icons") {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = milaCorner(16.dp),
+                modifier = Modifier.fillMaxWidth(), shape = milaCorner(15.dp),
                 color = profileAccent.copy(alpha = 0.055f),
                 border = androidx.compose.foundation.BorderStroke(0.8.dp, profileAccent.copy(alpha = 0.22f))
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 9.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(
-                        "Choose profile icon",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Text("Choose profile icon", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                        color = profileAccent)
                     profileIconKeys.chunked(5).forEach { rowKeys ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically) {
                             rowKeys.forEach { key ->
                                 val selected = controller.profileDraftIconKey == key
                                 Box(
-                                    modifier = Modifier.size(48.dp)
-                                        .clip(milaCorner(13.dp))
-                                        .then(
-                                            if (selected) Modifier.border(
-                                                1.5.dp, MaterialTheme.colorScheme.outline,
-                                                milaCorner(13.dp)
-                                            ) else Modifier
-                                        )
-                                        .background(
-                                            if (selected) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-                                            else Color.Transparent
-                                        )
-                                        .clickable(
-                                            role = Role.Button,
-                                            onClickLabel = "Choose $key profile icon"
-                                        ) { controller.profileDraftIconKey = key }
+                                    modifier = Modifier.size(44.dp).clip(milaCorner(12.dp))
+                                        .then(if (selected) Modifier.border(1.5.dp, profileAccent, milaCorner(12.dp)) else Modifier)
+                                        .background(if (selected) profileAccent.copy(alpha = 0.15f) else Color.Transparent)
+                                        .clickable(role = Role.Button, onClickLabel = "Choose $key profile icon") {
+                                            controller.profileDraftIconKey = key
+                                        }
                                         .semantics {
                                             contentDescription = "$key profile icon"
                                             this.selected = selected
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        profileGlyph(key),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(milaIconSize(24.dp))
-                                    )
+                                    Icon(profileGlyph(key), contentDescription = null, tint = profileAccent,
+                                        modifier = Modifier.size(milaIconSize(23.dp)))
                                 }
                             }
-                            repeat(5 - rowKeys.size) { Spacer(Modifier.size(48.dp)) }
+                            repeat(5 - rowKeys.size) { Spacer(Modifier.size(44.dp)) }
                         }
                     }
-                    HorizontalDivider(color = profileAccent.copy(alpha = 0.20f))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Profile color",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                }
+            }
+        }
+        AnimatedVisibility(visible = expandedProfilePicker == "colors") {
+            Surface(
+                modifier = Modifier.fillMaxWidth(), shape = milaCorner(15.dp),
+                color = profileAccent.copy(alpha = 0.055f),
+                border = androidx.compose.foundation.BorderStroke(0.8.dp, profileAccent.copy(alpha = 0.22f))
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Choose profile color", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                            color = profileAccent)
                         Spacer(Modifier.weight(1f))
-                        Text(
-                            milaPalettes[controller.profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].name,
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Text(milaPalettes[controller.profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].name,
+                            fontSize = 10.sp, fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     milaPalettes.chunked(5).forEachIndexed { rowIndex, rowPalettes ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically) {
                             rowPalettes.forEachIndexed { indexInRow, palette ->
                                 val index = rowIndex * 5 + indexInRow
                                 Box(
-                                    modifier = Modifier.size(48.dp)
-                                        .accessibleSwatch("Profile color ${palette.name}") {
-                                            controller.profileDraftAccent = index
-                                        },
+                                    modifier = Modifier.size(44.dp).accessibleSwatch("Profile color ${palette.name}") {
+                                        controller.profileDraftAccent = index
+                                    },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Box(
-                                        Modifier.size(26.dp).clip(CircleShape)
+                                        Modifier.size(25.dp).clip(CircleShape)
                                             .background(Color(palette.color.toInt()))
-                                            .then(
-                                                if (controller.profileDraftAccent == index) {
-                                                    Modifier.border(2.dp, profileAccent, CircleShape)
-                                                } else Modifier
-                                            ),
+                                            .then(if (controller.profileDraftAccent == index)
+                                                Modifier.border(2.dp, profileAccent, CircleShape) else Modifier),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (controller.profileDraftAccent == index) {
-                                            Icon(
-                                                Icons.Default.Check, null, tint = Color.White,
-                                                modifier = Modifier.size(13.dp)
-                                            )
+                                            Icon(Icons.Default.Check, null, tint = Color.White,
+                                                modifier = Modifier.size(13.dp))
                                         }
                                     }
                                 }
                             }
-                            repeat(5 - rowPalettes.size) { Spacer(Modifier.size(48.dp)) }
+                            repeat(5 - rowPalettes.size) { Spacer(Modifier.size(44.dp)) }
                         }
                     }
                 }
@@ -4067,7 +4042,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                             Icon(
                                 profileGlyph(profile.iconKey),
                                 null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = Color(profile.accent),
                                 modifier = Modifier.size(milaIconSize(16.dp))
                             )
                             Text(
@@ -4077,9 +4052,6 @@ private fun DownloadsScreen(controller: BrowserController) {
                                 overflow = TextOverflow.Ellipsis,
                                 fontSize = 10.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                            )
-                            Box(
-                                Modifier.size(7.dp).background(Color(profile.accent), CircleShape)
                             )
                             Text(count.toString(), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -5429,7 +5401,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 Icon(
                                     profileGlyph(profile.iconKey),
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = accent,
                                     modifier = Modifier.size(milaIconSize(16.dp))
                                 )
                                 Text(
