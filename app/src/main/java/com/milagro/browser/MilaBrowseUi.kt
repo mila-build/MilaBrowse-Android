@@ -5980,6 +5980,7 @@ private fun FindSheet(controller: BrowserController) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Find in page", fontWeight = FontWeight.SemiBold, fontSize = 21.sp)
         OutlinedTextField(
+            colors = milaSearchFieldColors(),
             value = query,
             onValueChange = {
                 query = it
