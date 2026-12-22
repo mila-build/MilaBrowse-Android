@@ -4781,7 +4781,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         Row(
             modifier = Modifier.fillMaxWidth().height(44.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            horizontalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             if (fullScreen) {
                 IconButton(
@@ -4801,104 +4801,95 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold
             )
-            Text(
-                if (showRecentlyClosed) recentlyClosed.size.toString() else profileTabs.size.toString(),
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 7.dp)
-            )
-        }
-
-        Row(
-            Modifier.fillMaxWidth().height(40.dp)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = {
-                    tabSearchExpanded = !tabSearchExpanded
-                    if (!tabSearchExpanded) tabSearchQuery = ""
-                },
-                modifier = Modifier.size(36.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                Icon(
-                    if (tabSearchExpanded) Icons.Default.Close else Icons.Default.Search,
-                    contentDescription = if (tabSearchExpanded) "Close tab search" else "Search tabs",
-                    modifier = Modifier.size(milaIconSize(18.dp))
-                )
-            }
-            if (!controller.privateMode) {
                 IconButton(
                     onClick = {
-                        selectionMode = !selectionMode
-                        selectedTabIds.clear()
-                        showRecentlyClosed = false
+                        tabSearchExpanded = !tabSearchExpanded
+                        if (!tabSearchExpanded) tabSearchQuery = ""
                     },
-                    enabled = !showRecentlyClosed,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
-                        Icons.Default.Check,
-                        contentDescription = if (selectionMode) "Stop selecting tabs" else "Select multiple tabs",
-                        tint = if (selectionMode) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(milaIconSize(17.dp))
+                        if (tabSearchExpanded) Icons.Default.Close else Icons.Default.Search,
+                        contentDescription = if (tabSearchExpanded) "Close tab search" else "Search tabs",
+                        modifier = Modifier.size(milaIconSize(16.dp))
                     )
+                }
+                if (!controller.privateMode) {
+                    IconButton(
+                        onClick = {
+                            selectionMode = !selectionMode
+                            selectedTabIds.clear()
+                            showRecentlyClosed = false
+                        },
+                        enabled = !showRecentlyClosed,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Check,
+                            contentDescription = if (selectionMode) "Stop selecting tabs" else "Select multiple tabs",
+                            tint = if (selectionMode) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(milaIconSize(16.dp))
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            showRecentlyClosed = !showRecentlyClosed
+                            selectedTabIds.clear()
+                            selectionMode = false
+                            selectedGroup = "All"
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            if (showRecentlyClosed) Icons.Default.Tab else Icons.Default.History,
+                            contentDescription = if (showRecentlyClosed) "Show open tabs" else "Show recently closed tabs",
+                            modifier = Modifier.size(milaIconSize(16.dp))
+                        )
+                    }
+                    IconButton(
+                        enabled = activeProfile?.let {
+                            canEditProfile(it, controller.profileIsolationAvailable)
+                        } == true,
+                        onClick = { activeProfile?.let(controller::openProfileEditor) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = "Edit profile",
+                            modifier = Modifier.size(milaIconSize(16.dp)))
+                    }
+                    IconButton(
+                        enabled = controller.profileIsolationAvailable,
+                        onClick = { controller.openProfileEditor() },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Add profile",
+                            modifier = Modifier.size(milaIconSize(17.dp)))
+                    }
+                    IconButton(
+                        enabled = activeProfile != null && activeProfile.let {
+                            canDeleteProfile(it, controller.profiles.size)
+                        },
+                        onClick = { deleteConfirmation = activeProfile },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = "Delete profile",
+                            modifier = Modifier.size(milaIconSize(16.dp)))
+                    }
                 }
                 IconButton(
                     onClick = {
-                        showRecentlyClosed = !showRecentlyClosed
-                        selectedTabIds.clear()
-                        selectionMode = false
-                        selectedGroup = "All"
+                        if (fullScreen) controller.sheet = MilaSheet.TABS_TOOLS
+                        else controller.openProfileTools()
                     },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
-                    Icon(
-                        if (showRecentlyClosed) Icons.Default.Tab else Icons.Default.History,
-                        contentDescription = if (showRecentlyClosed) "Show open tabs" else "Show recently closed tabs",
-                        modifier = Modifier.size(milaIconSize(18.dp))
-                    )
+                    Icon(Icons.Default.MoreVert, contentDescription = "More tools",
+                        modifier = Modifier.size(milaIconSize(16.dp)))
                 }
-                IconButton(
-                    enabled = activeProfile?.let {
-                        canEditProfile(it, controller.profileIsolationAvailable)
-                    } == true,
-                    onClick = { activeProfile?.let(controller::openProfileEditor) },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(Icons.Default.Edit, contentDescription = "Edit profile",
-                        modifier = Modifier.size(milaIconSize(17.dp)))
-                }
-                IconButton(
-                    enabled = controller.profileIsolationAvailable,
-                    onClick = { controller.openProfileEditor() },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add profile",
-                        modifier = Modifier.size(milaIconSize(18.dp)))
-                }
-                IconButton(
-                    enabled = activeProfile != null && activeProfile.let {
-                        canDeleteProfile(it, controller.profiles.size)
-                    },
-                    onClick = { deleteConfirmation = activeProfile },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete profile",
-                        modifier = Modifier.size(milaIconSize(17.dp)))
-                }
-            }
-            IconButton(
-                onClick = {
-                    if (fullScreen) controller.sheet = MilaSheet.TABS_TOOLS
-                    else controller.openProfileTools()
-                },
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(Icons.Default.MoreVert, contentDescription = "More tools",
-                    modifier = Modifier.size(milaIconSize(18.dp)))
             }
         }
 
