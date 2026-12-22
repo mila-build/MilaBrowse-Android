@@ -1367,7 +1367,7 @@ tools_opened=false
 for attempt in $(seq 1 12); do
   sleep 1
   dump_ui "/data/local/tmp/mila-browser-tools-actions.xml" "$OUT/browser-tools-actions.xml"
-  if grep -Fq 'content-desc="Back to tabs"' "$OUT/browser-tools-actions.xml"; then
+  if grep -Fq 'content-desc="Back to profiles"' "$OUT/browser-tools-actions.xml"; then
     tools_opened=true
     break
   fi
@@ -1449,7 +1449,7 @@ tools_reopened=false
 for attempt in $(seq 1 12); do
   sleep 1
   dump_ui "/data/local/tmp/mila-browser-tools-actions-reopened.xml" "$OUT/browser-tools-actions.xml"
-  if grep -Fq 'content-desc="Back to tabs"' "$OUT/browser-tools-actions.xml"; then
+  if grep -Fq 'content-desc="Back to profiles"' "$OUT/browser-tools-actions.xml"; then
     tools_reopened=true
     break
   fi
