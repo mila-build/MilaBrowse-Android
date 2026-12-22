@@ -1667,9 +1667,7 @@ fi
 
 echo "[4/10] Verify search submission and persisted page navigation"
 search_url='http://127.0.0.1:8765/search-target.html'
-# The overflow flow can change the address bar's editor width (provider, voice and
-# Go actions appear only in edit mode). Never tap coordinates from the older
-# pre-menu Home snapshot; use the currently rendered native EditText bounds.
+# Use the native EditText bounds on the screenshot-matched Home search field.
 dump_ui "/data/local/tmp/mila-home-before-search.xml" "$OUT/home-before-search.xml"
 center="$(find_center "$OUT/home-before-search.xml" class "android.widget.EditText")"
 read -r sx sy <<< "$center"
@@ -1678,8 +1676,9 @@ wait_for_address_editor_focus "search"
 type_text_in_chunks "$search_url"
 # Exact editor equality prevents an extra leading character from being accepted
 # as a substring and then normalized into an invalid navigation host.
-wait_for_focused_edit_text_exact "$search_url" "address-entered"
-adb shell input keyevent 66
+wait_for_focused_edit_text_exact "$search_url" "home-search-entered"
+dump_ui "/data/local/tmp/mila-home-search-ready.xml" "$OUT/home-search-ready.xml"
+tap_node "$OUT/home-search-ready.xml" desc "Search"
 wait_for_saved_url "search-target.html" "render-target"
 wait_for_ui_text "WEBSITE_CONTENT_RENDERED" "search-rendered"
 title_visible=false
