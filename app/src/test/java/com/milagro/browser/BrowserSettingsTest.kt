@@ -157,7 +157,7 @@ class BrowserSettingsTest {
             "Browsing & websites" to listOf(
                 "javascript pop up windows load images",
                 "tabs tab card size tab previews confirm closing tabs swipe to refresh",
-                "webpage text size reader text size reader line spacing reader theme"
+                "webpage text size reader text size reader line spacing reader theme light dark"
             ),
             "Privacy & security" to listOf(
                 "safe browsing protection",
