@@ -4933,7 +4933,6 @@ private fun ProfileMoreToolsContent(
 
 @Composable
 private fun ProfileToolActionRow(label: String, icon: ImageVector, onClick: () -> Unit) {
-    val showLabel = LocalMilaActionLabels.current
     Surface(
         modifier = Modifier
             .widthIn(min = 76.dp)
@@ -4969,16 +4968,15 @@ private fun ProfileToolActionRow(label: String, icon: ImageVector, onClick: () -
                     modifier = Modifier.size(milaIconSize(13.dp))
                 )
             }
-            if (showLabel) {
-                Text(
-                    label,
-                    fontSize = 9.sp,
-                    lineHeight = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                label,
+                fontSize = 9.sp,
+                lineHeight = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }
