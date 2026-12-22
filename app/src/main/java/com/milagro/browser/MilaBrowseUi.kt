@@ -4847,7 +4847,7 @@ private fun ProfileMoreToolsContent(
     var expandedGroup by rememberSaveable { mutableStateOf("") }
     var categoryHelp by rememberSaveable { mutableStateOf<String?>(null) }
     val categoryHelpText = when (expandedGroup) {
-        "Sites" -> "Stop the current page load, clear the shared WebView HTTP cache, or open details for the current website."
+        "Sites" -> "Open details for the current website. Stop halts its current load; Clear Cache clears the shared app-wide WebView HTTP cache."
         "Scripts" -> "Import, write, edit and control user scripts for this browser profile."
         "Privacy" -> "Review saved site permissions for this profile and remove individual grants."
         "Saved" -> "Open this profile's bookmarks and offline reading list, or save the current page."
