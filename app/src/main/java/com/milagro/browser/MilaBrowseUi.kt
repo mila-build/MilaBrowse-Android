@@ -825,7 +825,11 @@ private fun BrowserScreen(controller: BrowserController) {
             }
 
             if (isNewTab) {
-                NewTabPage(controller, Modifier.fillMaxSize())
+                // Keep the Home shortcuts and Saved pages out of the way while
+                // the address editor owns the viewport and keyboard focus.
+                if (!addressEditing) {
+                    NewTabPage(controller, Modifier.fillMaxSize())
+                }
             } else {
                 val visibleError = tab?.errorMessage
                 if (!visibleError.isNullOrBlank()) {
