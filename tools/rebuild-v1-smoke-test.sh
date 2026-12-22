@@ -2071,6 +2071,13 @@ if "searchFocusRequester.requestFocus()" not in source or "searchKeyboardControl
     raise SystemExit("Settings search must focus its field and open the keyboard when activated.")
 if ".toggleable(" not in source or "Checkbox(checked = checked, onCheckedChange = null)" not in source:
     raise SystemExit("Clear-data option rows must expose one accessible toggle control each.")
+tab_card = section("private fun TabPreviewCard(", "@Composable\\nprivate fun TabPreviewActionButton(")
+if "val pageTitle = tab.title.trim().takeIf" not in tab_card or "val previewTitle = pageTitle ?: domain" not in tab_card:
+    raise SystemExit("Tab previews must resolve the real page title independently from the website domain.")
+if "Preview of $previewTitle ($domain)" not in tab_card or "fontSize = 9.sp" not in tab_card:
+    raise SystemExit("Tab previews must expose the real title in semantics and visible card content.")
+if "pageTitle?.let" not in tab_card:
+    raise SystemExit("Tab previews must display the page title alongside the domain.")
 if "toastHostState.showSnackbar(" not in source or "containerColor = scheme.inverseSurface" not in source:
     raise SystemExit("Activity feedback must use the floating Mila toast surface.")
 appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(controller: BrowserController) {")
@@ -2978,7 +2985,7 @@ for attempt in $(seq 1 15); do
   # The actual preview is a saved JPEG in the profile tab store, not an
   # accessibility label. Validate the persisted bitmap and owning tab record.
   if grep -Fq 'content-desc="Close tab"' "$OUT/tabs-first-tabs.xml" &&
-     grep -Fq 'Mila Browser Render Check' "$OUT/tabs-first-tabs.xml" &&
+     grep -Fq 'TAB_DOCUMENT_LIVE_' "$OUT/tabs-first-tabs.xml" &&
      assert_tab_preview_bitmap "$live_tab_state" "live-tab"; then
     live_preview_ready=true
     break
