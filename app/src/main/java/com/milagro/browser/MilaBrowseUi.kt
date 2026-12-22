@@ -2924,9 +2924,12 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
                 onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Motion & surfaces") }
             ) {
                 SectionTitle("Motion")
-                SettingSwitch("App animations", null, !controller.reducedMotionEnabled) {
-                    controller.updateReducedMotion(!it)
-                }
+                SettingSwitch(
+                    "App animations",
+                    null,
+                    !controller.reducedMotionEnabled,
+                    onChange = { enabled -> controller.updateReducedMotion(!enabled) }
+                )
                 SectionTitle("Page surfaces")
                 SettingSwitch("Reduce page blur", null, controller.reduceBlurEnabled, onChange = controller::updateReduceBlur)
             }
