@@ -1298,51 +1298,41 @@ def bounds(node):
     return values if len(values) == 4 else None
 def center(box):
     return ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
+cards = [
+    bounds(node) for node in root.iter("node")
+    if node.attrib.get("content-desc", "").startswith("Preview of New tab")
+]
+cards = sorted((box for box in cards if box is not None), key=lambda box: center(box)[0])
+domains = [
+    bounds(node) for node in root.iter("node")
+    if node.attrib.get("text", "") == "Mila Home"
+]
+domains = [box for box in domains if box is not None]
 close_buttons = [
     bounds(node) for node in root.iter("node")
     if node.attrib.get("content-desc") == "Close tab"
 ]
 close_buttons = [box for box in close_buttons if box is not None]
-titles = [
-    bounds(node) for node in root.iter("node")
-    if node.attrib.get("text", "") == "New tab"
-]
-titles = [box for box in titles if box is not None]
-domains = [
-    bounds(node) for node in root.iter("node")
-    if node.attrib.get("text", "") == "Start page"
-]
-domains = [box for box in domains if box is not None]
-if len(close_buttons) < 2:
-    raise SystemExit(f"Expected two open-tab close controls, got {len(close_buttons)}.")
-# The Add tab card also has a New tab label. Anchor real tab title rows to
-# the row of Close tab controls so the add-card is never counted as a tab.
-action_row_y = sum(center(box)[1] for box in close_buttons) / len(close_buttons)
-card_titles = sorted(
-    (box for box in titles if 0 < action_row_y - center(box)[1] <= 240),
-    key=lambda box: center(box)[0]
-)
-if len(card_titles) < 2:
-    raise SystemExit(f"Expected two visible tab title rows above their actions, got {len(card_titles)}.")
-card_titles = card_titles[:2]
-card_domains = []
-for title in card_titles:
-    title_x, title_y = center(title)
-    candidates = []
-    for domain in domains:
-        domain_x, domain_y = center(domain)
-        if 0 < domain_y - title_y <= 80 and abs(domain_x - title_x) <= 80:
-            candidates.append((abs(domain_x - title_x) + domain_y - title_y, domain))
-    if not candidates:
-        raise SystemExit(f"Tab title at {(title_x, title_y)} has no matching domain row.")
-    card_domains.append(min(candidates, key=lambda item: item[0])[1])
-for label, boxes in (("title", card_titles), ("domain", card_domains)):
+if len(cards) != 2:
+    raise SystemExit(f"Expected two accessible Mila Home preview cards, got {len(cards)}.")
+if len(domains) != 2:
+    raise SystemExit(f"Expected two visible Mila Home domain labels (without page titles), got {len(domains)}.")
+if len(close_buttons) != 2:
+    raise SystemExit(f"Expected two close actions on the preview cards, got {len(close_buttons)}.")
+for label, boxes in (("preview card", cards), ("domain-only label", domains), ("close action", close_buttons)):
     centers = [center(box) for box in boxes]
     if centers[1][0] - centers[0][0] < 100:
-        raise SystemExit(f"Tab {label} rows are not in separate columns: {centers}.")
-    if abs(centers[1][1] - centers[0][1]) > 8:
-        raise SystemExit(f"Tab {label} rows are not aligned: {centers}.")
-print("Two-column tab title and domain rows are visible and aligned.")
+        raise SystemExit(f"Tab {label}s are not in separate columns: {centers}.")
+    if abs(centers[1][1] - centers[0][1]) > 10:
+        raise SystemExit(f"Tab {label}s are not horizontally aligned: {centers}.")
+for index, card in enumerate(cards):
+    domain = domains[index]
+    close = close_buttons[index]
+    if not (card[0] <= domain[0] and domain[2] <= card[2] and card[1] <= domain[1] and domain[3] <= card[3]):
+        raise SystemExit(f"Mila Home domain label {index + 1} falls outside its tab card: {domain} / {card}.")
+    if not (card[0] <= close[0] and close[2] <= card[2] and card[1] <= close[1] and close[3] <= card[3]):
+        raise SystemExit(f"Close action {index + 1} falls outside its tab card: {close} / {card}.")
+print("Two-column tab cards, larger Mila Home previews, domain-only labels and overlaid close actions passed.")
 PY
 press_system_back
 sleep 1
@@ -1532,7 +1522,7 @@ if max(centers) - min(centers) > 8:
     raise SystemExit(f"Profile pills are vertically misaligned: {centers}")
 print(f"Compact profile pill geometry passed: {heights}")
 PY
-  grep -Fq 'text="New tab"' "$OUT/profile-menu-created-profile-menu.xml" || {
+  grep -Fq 'content-desc="New tab"' "$OUT/profile-menu-created-profile-menu.xml" || {
     echo "The new profile did not open with its own fresh tab."
     exit 1
   }
@@ -1594,7 +1584,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   sleep 2
   dump_ui "/data/local/tmp/mila-profile-menu-qa-reopened.xml" "$OUT/profile-menu-qa-reopened.xml"
   grep -Fq 'content-desc="QAProfile profile"' "$OUT/profile-menu-qa-reopened.xml"
-  grep -Fq 'text="New tab"' "$OUT/profile-menu-qa-reopened.xml"
+  grep -Fq 'content-desc="New tab"' "$OUT/profile-menu-qa-reopened.xml"
   adb shell screencap -p /sdcard/mila-profile-qa-reopened.png
   adb pull /sdcard/mila-profile-qa-reopened.png "$OUT/profile-qa-reopened.png" >/dev/null
   assert_not_black_screen "$OUT/profile-qa-reopened.png" "QAProfile reopened with its own tab"
