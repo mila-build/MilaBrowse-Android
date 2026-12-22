@@ -820,7 +820,7 @@ type_text_in_chunks() {
 }
 
 # Open the toolbar's three-dot overflow directly. This must not route through
-# Profiles and must expose a close action rather than "Back to profiles".
+# Profiles and must expose a back-to-browser action rather than "Back to profiles".
 open_more_menu() {
   # Keep nested retry loops from overwriting a caller's attempt counter.
   local attempt
@@ -829,7 +829,7 @@ open_more_menu() {
   local more_xml="$OUT/$label-more.xml"
   for attempt in $(seq 1 20); do
     dump_ui "/data/local/tmp/mila-$label-toolbar.xml" "$state_xml"
-    if grep -Fq 'content-desc="Close more tools"' "$state_xml"; then
+    if grep -Fq 'content-desc="Back to browser"' "$state_xml"; then
       cp "$state_xml" "$more_xml"
       if grep -Fq 'content-desc="Back to tabs"' "$more_xml"; then
         echo "The toolbar's independent More tools menu incorrectly offers Back to profiles."
@@ -2175,12 +2175,18 @@ for navigation_action in "Back" "Forward" "Home"; do
     exit 1
   }
 done
-for tool_action in "New tab" "Desktop site" "Tabs and profiles" "Site permissions"; do
+for tool_action in "Desktop site" "Site permissions"; do
   grep -Fq "text=\"$tool_action\"" "$OUT/settings-split-more.xml" || {
     echo "More Tools action pill is missing its visible $tool_action label."
     cat "$OUT/settings-split-more.xml"
     exit 1
   }
+done
+for duplicate in "New tab" "Tabs and profiles" "History"; do
+  if grep -Fq "text=\"$duplicate\"" "$OUT/settings-split-more.xml"; then
+    echo "More Tools still duplicates the $duplicate action from Profiles."
+    exit 1
+  fi
 done
 adb shell screencap -p /sdcard/mila-browser-tools-pill-grid.png
 adb pull /sdcard/mila-browser-tools-pill-grid.png "$OUT/browser-tools-pill-grid.png" >/dev/null
@@ -2253,7 +2259,7 @@ wait_for_ui_text "Mila Browse" "home-after-settings"
 # The three-dot menu is independent: system Back and its close button both
 # return directly to the browser, never through the Profiles sheet.
 open_more_menu "toolbar-overflow-back-navigation"
-grep -Fq 'content-desc="Close more tools"' "$OUT/toolbar-overflow-back-navigation-more.xml"
+grep -Fq 'content-desc="Back to browser"' "$OUT/toolbar-overflow-back-navigation-more.xml"
 if grep -Fq 'content-desc="Back to tabs"' "$OUT/toolbar-overflow-back-navigation-more.xml"; then
   echo "Independent toolbar overflow incorrectly points back to Profiles."
   exit 1
@@ -2266,7 +2272,7 @@ if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/toolbar-overflow
   exit 1
 fi
 open_more_menu "toolbar-overflow-close-button"
-tap_node "$OUT/toolbar-overflow-close-button-more.xml" desc "Close more tools"
+tap_node "$OUT/toolbar-overflow-close-button-more.xml" desc "Back to browser"
 wait_for_ui_text "Mila Browse" "home-after-browser-tools-close"
 dump_ui "/data/local/tmp/mila-toolbar-overflow-close-return.xml" "$OUT/toolbar-overflow-close-return.xml"
 if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/toolbar-overflow-close-return.xml"; then
@@ -4332,9 +4338,14 @@ echo "Verify profile-scoped History deletion and clear confirmation"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/history-delete-fixture.html' >/dev/null
 wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "history-delete-fixture"
 sleep 2
-open_more_menu "history-management"
-ensure_menu_item_reachable "$OUT/history-management-more.xml" "History" "/sdcard/mila-history-management-menu-scroll.xml"
-tap_node "$OUT/history-management-more.xml" desc "History"
+open_profile_menu "history-management"
+tap_node "$OUT/history-management-profile-menu.xml" desc "More tools"
+wait_for_ui_text "Profile tools" "history-management-profile-tools"
+dump_ui "/data/local/tmp/mila-history-management-more.xml" "$OUT/history-management-more.xml"
+tap_node "$OUT/history-management-more.xml" desc "Activity category"
+wait_for_ui_text "History" "history-management-activity"
+dump_ui "/data/local/tmp/mila-history-management-activity.xml" "$OUT/history-management-activity.xml"
+tap_node "$OUT/history-management-activity.xml" desc "History"
 wait_for_ui_text "History" "history-management-screen"
 dump_ui "/data/local/tmp/mila-history-management.xml" "$OUT/history-management.xml"
 assert_screen_header_help "$OUT/history-management.xml" "history-management" "History" "Recent pages from this profile"
@@ -4458,8 +4469,8 @@ tap_node "$OUT/translation-picker.xml" text "Close"
 # Dismiss the parent explicitly when it remains visible instead of sending a
 # second system Back gesture, which can race with dialog dismissal on API 31.
 dump_ui "/data/local/tmp/mila-translation-picker-after-close.xml" "$OUT/translation-picker-after-close.xml"
-if grep -Fq 'content-desc="Close more tools"' "$OUT/translation-picker-after-close.xml"; then
-  tap_node "$OUT/translation-picker-after-close.xml" desc "Close more tools"
+if grep -Fq 'content-desc="Back to browser"' "$OUT/translation-picker-after-close.xml"; then
+  tap_node "$OUT/translation-picker-after-close.xml" desc "Back to browser"
 fi
 wait_for_ui_text "Address bar" "translation-picker-returned"
 
