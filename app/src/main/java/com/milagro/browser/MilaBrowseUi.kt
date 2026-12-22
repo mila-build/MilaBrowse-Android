@@ -346,12 +346,23 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val baseAccent = Color(globalPaletteAccent)
     val accentSoftening = accentStrengthSoftening(controller.accentStrength)
     val accent = softenAccent(baseAccent, accentSoftening)
+    val amoledTheme = controller.themeMode == "AMOLED"
     val dynamicLightBackground = if (controller.dynamicPalette) blendColor(MilaBackground, accent, 0.065f) else MilaBackground
     val dynamicLightSurface = if (controller.dynamicPalette) blendColor(MilaSurface, accent, 0.045f) else MilaSurface
-    val dynamicDarkBackground = if (controller.dynamicPalette) blendColor(Color(0xFF111512), accent, 0.10f) else Color(0xFF111512)
-    val dynamicDarkSurface = if (controller.dynamicPalette) blendColor(Color(0xFF1B211E), accent, 0.12f) else Color(0xFF1B211E)
+    // AMOLED keeps the main canvas truly black. Dynamic palette remains active
+    // on elevated surfaces and controls without tinting the OLED black backdrop.
+    val darkBackgroundBase = if (amoledTheme) Color.Black else Color(0xFF111512)
+    val darkSurfaceBase = if (amoledTheme) Color(0xFF050505) else Color(0xFF1B211E)
+    val darkVariantBase = if (amoledTheme) Color(0xFF111111) else Color(0xFF252D29)
+    val dynamicDarkBackground = if (amoledTheme) Color.Black
+        else if (controller.dynamicPalette) blendColor(darkBackgroundBase, accent, 0.10f) else darkBackgroundBase
+    val dynamicDarkSurface = if (controller.dynamicPalette) {
+        blendColor(darkSurfaceBase, accent, if (amoledTheme) 0.055f else 0.12f)
+    } else darkSurfaceBase
     val lightVariant = if (controller.dynamicPalette) blendColor(Color(0xFFF1F4F2), accent, 0.18f) else Color(0xFFF1F4F2)
-    val darkVariant = if (controller.dynamicPalette) blendColor(Color(0xFF252D29), accent, 0.22f) else Color(0xFF252D29)
+    val darkVariant = if (controller.dynamicPalette) {
+        blendColor(darkVariantBase, accent, if (amoledTheme) 0.075f else 0.22f)
+    } else darkVariantBase
     val scheme = if (controller.darkMode) {
         darkColorScheme(
             primary = accent,
@@ -2695,10 +2706,11 @@ private fun SettingsScreen(controller: BrowserController) {
                     colors = milaSearchFieldColors(),
                     value = filter,
                     onValueChange = { filter = it },
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
                     singleLine = true,
+                    shape = CircleShape,
                     textStyle = MaterialTheme.typography.bodySmall,
-                    placeholder = { Text("Search settings", fontSize = 11.sp) },
+                    placeholder = { Text("Search all settings", fontSize = 11.sp) },
                     leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(17.dp)) },
                     trailingIcon = {
                         IconButton(
@@ -2728,16 +2740,12 @@ private fun SettingsScreen(controller: BrowserController) {
                     expanded = expandedCategory == "Appearance",
                     onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Appearance") }
                 ) {
-                    AppearanceSettingsContent(
-                        controller = controller,
-                        onBack = { expandedCategory = null },
-                        embedded = true
-                    )
+                    AppearanceSettingsContent(controller)
                 }
             }
 
             if ("Search & home".contains(filter, ignoreCase = true) ||
-                "Search engine".contains(filter, ignoreCase = true)
+                "Search engine address suggestions provider Google Bing DuckDuckGo Brave".contains(filter, ignoreCase = true)
             ) {
                 SettingsCategoryAccordion(
                     title = "Search & home",
@@ -2753,6 +2761,13 @@ private fun SettingsScreen(controller: BrowserController) {
                         listOf("Google", "Bing", "DuckDuckGo", "Brave"),
                         helpText = "Choose which search provider receives searches entered without a web address."
                     ) { controller.updateSearchEngine(it) }
+                    SettingSwitch(
+                        "Address suggestions",
+                        null,
+                        controller.addressSuggestionsEnabled,
+                        onChange = controller::updateAddressSuggestionsEnabled,
+                        helpText = "Show suggestions while editing the address or search field."
+                    )
                 }
             }
 
@@ -2795,12 +2810,12 @@ private fun SettingsScreen(controller: BrowserController) {
                 }
             }
 
-            if ("Website behavior".contains(filter, ignoreCase = true) ||
-                "JavaScript popups images".contains(filter, ignoreCase = true)
+            if ("Browsing & websites".contains(filter, ignoreCase = true) ||
+                "Website behavior JavaScript popups images tabs tab previews confirm close swipe refresh webpage text Reader Mode typography".contains(filter, ignoreCase = true)
             ) {
                 SettingsCategoryAccordion(
-                    title = "Website behavior",
-                    summary = "Choose how websites display and behave",
+                    title = "Browsing & websites",
+                    summary = "Website behavior, tabs, page text and Reader Mode",
                     icon = Icons.Default.Web,
                     expanded = expandedCategory == "Website behavior",
                     onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Website behavior") }
@@ -2821,6 +2836,38 @@ private fun SettingsScreen(controller: BrowserController) {
                         onChange = controller::updateImagesEnabled,
                         helpText = "Allow ordinary page images to load. Turning this off blocks all network images, so it is not used as a Data Saver mode."
                     )
+                    SectionTitle("Tabs & browsing")
+                    SettingChoice("Tab card size", controller.tabPreviewSize, listOf("Compact", "Comfortable", "Spacious")) {
+                        controller.updateTabPreviewSize(it)
+                    }
+                    SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
+                    SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
+                    SettingSwitch("Swipe to refresh", null, controller.swipeToRefreshEnabled, onChange = controller::updateSwipeToRefreshEnabled)
+                    SectionTitle("Page text & Reader Mode")
+                    SettingChoice(
+                        "Webpage text size",
+                        "${controller.pageTextSize}%",
+                        listOf("80%", "90%", "100%", "110%", "125%", "150%")
+                    ) {
+                        controller.updatePageTextSize(it.removeSuffix("%").toIntOrNull() ?: 100)
+                    }
+                    SettingChoice(
+                        "Reader text size",
+                        "${controller.readerTextScale}%",
+                        listOf("80%", "90%", "100%", "110%", "125%", "150%", "180%")
+                    ) {
+                        controller.updateReaderTextScale(it.removeSuffix("%").toIntOrNull() ?: 100)
+                    }
+                    SettingChoice(
+                        "Reader line spacing",
+                        "${controller.readerLineSpacing}%",
+                        listOf("130%", "150%", "175%", "200%")
+                    ) {
+                        controller.updateReaderLineSpacing(it.removeSuffix("%").toIntOrNull() ?: 150)
+                    }
+                    SettingChoice("Reader theme", controller.readerTheme, listOf("Light", "Dark")) {
+                        controller.updateReaderTheme(it)
+                    }
                 }
             }
 
