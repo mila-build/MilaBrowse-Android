@@ -2215,6 +2215,8 @@ if "Preview of $previewTitle ($domain)" not in tab_card or "fontSize = 9.sp" not
     raise SystemExit("Tab previews must expose the real title in semantics and visible card content.")
 if "pageTitle?.let" not in tab_card:
     raise SystemExit("Tab previews must display the page title alongside the domain.")
+if "val tabActionTint = MaterialTheme.colorScheme.primary" not in tab_card or tab_card.count("tint = tabActionTint") != 4:
+    raise SystemExit("Tab bookmark and close actions must use the active profile color in compact and wide card layouts.")
 if "toastHostState.showSnackbar(" not in source or "containerColor = scheme.inverseSurface" not in source:
     raise SystemExit("Activity feedback must use the floating Mila toast surface.")
 appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(controller: BrowserController) {")

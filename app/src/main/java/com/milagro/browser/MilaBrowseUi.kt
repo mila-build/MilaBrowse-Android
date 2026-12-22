@@ -1904,6 +1904,9 @@ private fun TabPreviewCard(
         !blankTab && it.isNotBlank() && it != tab.url && it != "New tab" && it != domain
     }
     val previewTitle = pageTitle ?: domain
+    // The active screen scheme resolves to the active profile's accent.
+    // Keep tab-card actions visually tied to that profile in both grid layouts.
+    val tabActionTint = MaterialTheme.colorScheme.primary
     val outline = when {
         isSelected -> MaterialTheme.colorScheme.tertiary
         isCurrent -> MaterialTheme.colorScheme.primary
@@ -2038,15 +2041,14 @@ private fun TabPreviewCard(
                                         TabPreviewActionButton(
                                             description = if (isPinned) "Unpin tab" else "Pin tab",
                                             icon = if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                            tint = if (isPinned) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            tint = tabActionTint,
                                             onClick = onTogglePin
                                         )
                                     }
                                     TabPreviewActionButton(
                                         description = if (isRecentlyClosed) "Restore closed tab" else "Close tab",
                                         icon = if (isRecentlyClosed) Icons.Default.History else Icons.Default.Close,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = tabActionTint,
                                         onClick = onClose
                                     )
                                 }
@@ -2196,8 +2198,7 @@ private fun TabPreviewCard(
                                     TabPreviewActionButton(
                                         description = if (isPinned) "Unpin tab" else "Pin tab",
                                         icon = if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                        tint = if (isPinned) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = tabActionTint,
                                         onClick = onTogglePin
                                     )
                                 }
