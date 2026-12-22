@@ -2243,9 +2243,13 @@ reactivated = [
     line for line in owned
     if "TAB_REACTIVATED_VISUAL_STATE_READY" in line and expected_url in line
 ]
+# This test deliberately pull-to-refreshes the page before hiding its tab,
+# which creates a newer document token. Only a reload of that exact current
+# token after selection/app-resume is a tab-retention regression; older tokens
+# belong to the already-verified pull-to-refresh navigation.
 reloads = [
     line for line in owned
-    if "HISTORY_UPDATE" in line and "reload=true" in line
+    if "HISTORY_UPDATE" in line and expected_url in line and "reload=true" in line
 ]
 needle = "url=http://127.0.0.1:8765/tab-live-target.html"
 finished = [line for line in owned if "PAGE_FINISHED" in line and needle in line]
