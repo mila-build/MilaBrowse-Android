@@ -1197,7 +1197,7 @@ for forbidden in "History" "Tabs" "Downloads" "SAVED" "No saved pages"; do
   fi
 done
 for forbidden in "Home" "Back" "More tools" "Reload" "Tabs"; do
-  if grep -Fq "content-desc=\\"$forbidden\\"" "$OUT/address-edit-mode.xml"; then
+  if grep -Fq "content-desc=\"$forbidden\"" "$OUT/address-edit-mode.xml"; then
     echo "Address-edit mode must hide browser navigation controls: $forbidden"
     exit 1
   fi
