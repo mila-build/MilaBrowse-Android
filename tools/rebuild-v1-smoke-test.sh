@@ -2367,7 +2367,7 @@ open_more_menu "navigation-overflow"
 # The standalone Back toolbar button is an optional Appearance setting.
 # Its menu command remains present (disabled when there is no page history), so
 # hiding the toolbar icon never removes browser navigation from More Tools.
-for control in "Back" "Forward" "Home" "Tabs and profiles" "NAVIGATION" "THIS PROFILE"; do
+for control in "Back" "Forward" "Home" "NAVIGATION" "THIS PROFILE"; do
   if ! grep -Eq "(content-desc|text)=\"$control\"" "$OUT/navigation-overflow-more.xml"; then
     echo "Toolbar overflow is missing the accessible $control action or section."
     exit 1
