@@ -51,7 +51,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -426,44 +425,41 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
         ) {
             ProfileSwitcherButton(controller)
             Spacer(Modifier.weight(1f))
+            TabCountButton(controller)
+            Spacer(Modifier.width(4.dp))
+            IconButton(
+                onClick = controller::openBrowserMenu,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    Icons.Default.MoreVert,
+                    contentDescription = "More options",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
         }
-        Spacer(Modifier.weight(0.6f))
+
+        Spacer(Modifier.weight(1f))
         Image(
             painter = painterResource(id = R.drawable.mila_logo),
             contentDescription = "Mila Browse",
-            modifier = Modifier.size(136.dp)
+            modifier = Modifier.size(44.dp)
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
         Text(
             "Mila Browse",
-            fontSize = 28.sp,
+            fontSize = 22.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground
         )
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(16.dp))
         SearchField(
             resetKey = controller.activeTabId,
+            searchEngine = controller.searchEngine,
             onSubmit = { controller.navigate(it) },
-            placeholder = "Search or enter address",
+            placeholder = "Search with Mila Browse",
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(Modifier.height(20.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (!controller.privateMode) {
-                QuickAction(Icons.Default.BookmarkBorder, "Bookmarks") {
-                    controller.navigateToScreen(MilaScreen.BOOKMARKS)
-                }
-            }
-            if (controller.privateMode) {
-                QuickAction(Icons.Default.VisibilityOff, "Close private") {
-                    controller.exitPrivateMode()
-                }
-            }
-        }
         Spacer(Modifier.weight(1f))
     }
 }
@@ -603,8 +599,48 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
 }
 
 @Composable
+private fun TabCountButton(controller: BrowserController) {
+    val tabCount = controller.tabsForCurrentProfile().size
+    Surface(
+        modifier = Modifier
+            .width(42.dp)
+            .height(38.dp)
+            .clickable(onClick = controller::openProfiles)
+            .semantics { contentDescription = "Open $tabCount tabs" },
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF707579))
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                tabCount.toString(),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchEngineLogo(searchEngine: String) {
+    val logo = when (searchEngine.lowercase()) {
+        "bing" -> R.drawable.search_engine_bing
+        "duckduckgo" -> R.drawable.search_engine_duckduckgo
+        "brave" -> R.drawable.search_engine_brave
+        else -> R.drawable.search_engine_google
+    }
+    Image(
+        painter = painterResource(id = logo),
+        contentDescription = "$searchEngine search engine",
+        modifier = Modifier.size(22.dp)
+    )
+}
+
+@Composable
 private fun SearchField(
     resetKey: String,
+    searchEngine: String,
     onSubmit: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier
@@ -627,15 +663,13 @@ private fun SearchField(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary)
+            SearchEngineLogo(searchEngine)
             BasicTextField(
                 state = textState,
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                // This field is the browser omnibox: keep URL-like input literal.
-                // URI input prevents the system IME from autocorrecting host/path text
-                // (for example, splitting "privatestorage" into separate words).
+                // Keep URL-like input literal so host/path text is not autocorrected.
                 keyboardOptions = KeyboardOptions(
                     autoCorrectEnabled = false,
                     keyboardType = KeyboardType.Uri,
@@ -644,40 +678,21 @@ private fun SearchField(
                 onKeyboardAction = { submitSearch() },
                 decorator = { innerTextField ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (textState.text.isEmpty()) Text(placeholder, color = MilaMuted, fontSize = 14.sp)
+                        if (textState.text.isEmpty()) {
+                            Text(placeholder, color = MilaMuted, fontSize = 16.sp)
+                        }
                         innerTextField()
                     }
                 }
             )
-            IconButton(
-                onClick = { submitSearch() }
-            ) {
+            IconButton(onClick = { submitSearch() }) {
                 Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = "Go",
+                    Icons.Default.Search,
+                    contentDescription = "Search",
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape, modifier = Modifier.size(46.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            }
-        }
-        Spacer(Modifier.height(5.dp))
-        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground)
     }
 }
 
