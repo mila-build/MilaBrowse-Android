@@ -2687,6 +2687,57 @@ private fun SettingsCategoryAccordion(
 }
 
 @Composable
+private fun SettingCheckOption(
+    title: String,
+    icon: ImageVector,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f))
+            .border(
+                0.6.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
+                CircleShape
+            )
+            .clickable(role = Role.Checkbox) { onChange(!checked) }
+            .padding(start = 10.dp, end = 5.dp, top = 3.dp, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Surface(
+            modifier = Modifier.size(28.dp),
+            shape = CircleShape,
+            color = if (checked) accent.copy(alpha = 0.14f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.82f)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (checked) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(milaIconSize(16.dp))
+                )
+            }
+        }
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Checkbox(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
 private fun SettingsScreen(controller: BrowserController) {
     var expandedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by rememberSaveable { mutableStateOf("") }
@@ -2724,9 +2775,7 @@ private fun SettingsScreen(controller: BrowserController) {
         )
     }
     val matchingCategories = remember(filter) {
-        searchableSettingsGroups.filter { (title, keywords) ->
-            settingsCategoryMatches(filter, title, keywords)
-        }.map { it.first }
+        matchingSettingsCategories(filter, searchableSettingsGroups)
     }
     LaunchedEffect(filter, matchingCategories) {
         if (filter.isNotBlank() && matchingCategories.size == 1) {
@@ -2997,25 +3046,29 @@ private fun SettingsScreen(controller: BrowserController) {
     if (showClearData) {
         AlertDialog(
             onDismissRequest = { showClearData = false },
-            title = { Text("Clear browsing data") },
+            shape = milaCorner(22.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            title = { Text("Clear browsing data", fontWeight = FontWeight.SemiBold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(controller.activeProfile?.name ?: "This profile", color = MilaMuted, fontSize = 11.sp)
-                    Row(Modifier.fillMaxWidth().clickable { clearHistory = !clearHistory }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(clearHistory, onCheckedChange = { clearHistory = it })
-                        Text("History", fontSize = 13.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(
+                        "Choose what to remove from ${controller.activeProfile?.name ?: "this profile"}.",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    SettingCheckOption("History", Icons.Default.History, clearHistory) { clearHistory = it }
+                    SettingCheckOption(
+                        "Cookies, cache & site data",
+                        Icons.Default.Security,
+                        clearSiteData
+                    ) { clearSiteData = it }
+                    SettingCheckOption("Downloaded files", Icons.Default.Download, clearDownloads) {
+                        clearDownloads = it
                     }
-                    Row(Modifier.fillMaxWidth().clickable { clearSiteData = !clearSiteData }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(clearSiteData, onCheckedChange = { clearSiteData = it })
-                        Text("Cookies, cache & site data", fontSize = 13.sp)
-                    }
-                    Row(Modifier.fillMaxWidth().clickable { clearDownloads = !clearDownloads }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(clearDownloads, onCheckedChange = { clearDownloads = it })
-                        Text("Downloaded files", fontSize = 13.sp)
-                    }
-                    Row(Modifier.fillMaxWidth().clickable { clearOfflinePages = !clearOfflinePages }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(clearOfflinePages, onCheckedChange = { clearOfflinePages = it })
-                        Text("Offline reading list", fontSize = 13.sp)
+                    SettingCheckOption("Offline reading list", Icons.Default.Article, clearOfflinePages) {
+                        clearOfflinePages = it
                     }
                 }
             },
@@ -3033,7 +3086,12 @@ private fun SettingsScreen(controller: BrowserController) {
                     }
                 ) { Text("Clear selected") }
             },
-            dismissButton = { TextButton(onClick = { showClearData = false }) { Text("Cancel") } }
+            dismissButton = {
+                TextButton(
+                    onClick = { showClearData = false },
+                    shape = CircleShape
+                ) { Text("Cancel") }
+            }
         )
     }
 }
