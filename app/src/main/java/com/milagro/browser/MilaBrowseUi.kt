@@ -489,10 +489,11 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         }
     }
 
-    LaunchedEffect(controller.darkMode) {
+    LaunchedEffect(controller.darkMode, controller.themeMode) {
+        // Re-run when Dark changes to AMOLED even though both resolve to dark;
+        // their WebView backing surfaces are intentionally different.
         controller.setWebSurfaceColor(
-            if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18)
-            else android.graphics.Color.rgb(248, 250, 248)
+            resolveMilaSurfaceColor(controller.themeMode, systemIsDark = controller.darkMode)
         )
         androidx.core.view.WindowInsetsControllerCompat(
             activity.window,
@@ -2813,7 +2814,7 @@ private fun SettingsScreen(controller: BrowserController) {
             if ("Appearance" in matchingCategories) {
                 SettingsCategoryAccordion(
                     title = "Appearance",
-                    summary = "Colors, toolbar, tabs, motion and reading layout",
+                    summary = "Theme, Mila colors, interface and toolbar layout",
                     icon = Icons.Default.Tune,
                     expanded = expandedCategory == "Appearance",
                     onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Appearance") }
@@ -2947,7 +2948,7 @@ private fun SettingsScreen(controller: BrowserController) {
                 SettingsCategoryAccordion(
                     title = "Performance",
                     summary = "Data Saver, page cache and known-tracker blocking",
-                    icon = Icons.Default.Tune,
+                    icon = Icons.Default.Speed,
                     expanded = expandedCategory == "Performance",
                     onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Performance") }
                 ) {
