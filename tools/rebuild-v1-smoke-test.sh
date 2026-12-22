@@ -2047,6 +2047,15 @@ if "matchingSettingsCategories(filter, searchableSettingsGroups)" not in source:
     raise SystemExit("Settings search must use exact multi-word setting matches to prefer the true owning category.")
 if "exactPhraseMatches.ifEmpty" not in models or "matchingSettingsCategories(" not in models:
     raise SystemExit("The Settings search resolver is missing exact setting-name prioritization.")
+settings_root = section("private fun SettingsScreen(", "private fun AppearanceSettingsContent(")
+expected_order = ['title = "Appearance"', 'title = "Search & home"', 'title = "Browsing & websites"', 'title = "Privacy & security"', 'title = "Performance"', 'title = "About"']
+positions = [settings_root.find(label) for label in expected_order]
+if any(position < 0 for position in positions) or positions != sorted(positions):
+    raise SystemExit("Settings categories must be ordered Appearance, Search, Browsing, Privacy, Performance, About.")
+search_index = settings_root[settings_root.index("val searchableSettingsGroups = remember {"):settings_root.index("val matchingCategories")]
+required_search_labels = ("website icon", "toolbar gradient", "downloaded files", "offline reading list", "reader theme light dark")
+if any(label not in search_index.lower() for label in required_search_labels):
+    raise SystemExit("Settings search index is missing one or more visible control labels.")
 if "initialMilaThemeMode(" not in models or "prefs.contains(\"darkMode\")" not in controller:
     raise SystemExit("Fresh installs must use System while legacy dark-mode preferences remain compatible.")
 if "SettingCheckOption(" not in source or 'SettingCheckOption("History"' not in source:
