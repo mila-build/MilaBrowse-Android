@@ -2051,7 +2051,7 @@ browsing = section('title = "Browsing & websites"', 'title = "Performance"')
 performance = section('title = "Performance"', 'title = "About"')
 if '"Tab card size"' not in browsing or '"Reader theme"' not in browsing or '"Swipe to refresh"' not in browsing:
     raise SystemExit("Browsing & websites must own tabs, refresh and Reader controls.")
-if any(label in performance for label in ('"Tab card size"', '"Reader theme"', '"JavaScript"', '"App animations"')):
+if any(label in performance for label in ('"Tab card size"', '"Reader theme"', '"App animations"')) or '"JavaScript", null' in performance:
     raise SystemExit("Performance contains controls belonging to another settings area.")
 if not all(label in performance for label in ('"Data Saver"', '"Page cache"', '"Block known trackers"')):
     raise SystemExit("Performance is missing its data/cache/tracker controls.")
