@@ -1972,7 +1972,7 @@ private fun TabPreviewCard(
                 }
             } else {
                 Row(
-                    Modifier.fillMaxSize().padding(8.dp),
+                    Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
