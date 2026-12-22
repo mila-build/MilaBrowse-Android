@@ -1429,15 +1429,22 @@ if [[ "$tools_reopened" != true ]]; then
 fi
 
 # This is This Profile -> More Tools, not the browser-wide overflow.
-# It must contain exactly the five profile-scoped pills and one shared guide button.
+# It must contain five visibly labeled, compact profile-scoped chips and one shared guide button.
 for profile_pill in "Sites" "Scripts" "Privacy" "Saved" "Activity"; do
-  # Icon-only mode deliberately hides visible chip text. Verify the stable
-  # accessible expand/collapse action instead of forcing labels onto the UI.
-  grep -Fq "content-desc=\"Expand $profile_pill\"" "$OUT/browser-tools-actions.xml" || {
-    echo "Profile More Tools is missing the accessible $profile_pill category pill."
+  grep -Fq "content-desc=\"$profile_pill category\"" "$OUT/browser-tools-actions.xml" || {
+    echo "Profile More Tools is missing the accessible $profile_pill category chip."
+    exit 1
+  }
+  grep -Fq "text=\"$profile_pill\"" "$OUT/browser-tools-actions.xml" || {
+    echo "Profile More Tools is missing the visible $profile_pill category label."
     exit 1
   }
 done
+category_count="$(grep -o 'content-desc="[A-Za-z]* category"' "$OUT/browser-tools-actions.xml" | wc -l | tr -d ' ')"
+[[ "$category_count" == "5" ]] || {
+  echo "Profile More Tools must expose exactly five category chips; found $category_count."
+  exit 1
+}
 guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/browser-tools-actions.xml" | wc -l | tr -d ' ')"
 [[ "$guide_count" == "1" ]] || {
   echo "Profile More Tools should expose exactly one contextual guide button; found $guide_count."
@@ -1447,25 +1454,32 @@ grep -Fq 'content-desc="Guide for profile tools"' "$OUT/browser-tools-actions.xm
   echo "The collapsed More Tools state does not expose its single guide affordance."
   exit 1
 }
-grep -Fq 'content-desc="Expand Sites"' "$OUT/browser-tools-actions.xml" || {
-  echo "Sites pill is missing its downward expand chevron."
+grep -Fq 'text="Personal"' "$OUT/browser-tools-actions.xml" || {
+  echo "The compact More Tools category row is covering the active profile name."
   exit 1
 }
-tap_node "$OUT/browser-tools-actions.xml" desc "Expand Sites"
-sleep 0.35
-dump_ui "/data/local/tmp/mila-profile-tools-sites-expanded.xml" "$OUT/profile-tools-sites-expanded.xml"
-grep -Fq 'content-desc="Collapse Sites"' "$OUT/profile-tools-sites-expanded.xml" || {
-  echo "Sites pill did not switch to its upward collapse chevron."
+
+# Category chips intentionally use selection styling rather than visible arrows.
+tap_node "$OUT/browser-tools-actions.xml" desc "Sites category"
+sites_expanded=false
+for attempt in $(seq 1 8); do
+  sleep 0.35
+  dump_ui "/data/local/tmp/mila-profile-tools-sites-expanded.xml" "$OUT/profile-tools-sites-expanded.xml"
+  if grep -Fq 'content-desc="Site info"' "$OUT/profile-tools-sites-expanded.xml" &&
+     grep -Fq 'content-desc="Guide for Sites"' "$OUT/profile-tools-sites-expanded.xml"; then
+    sites_expanded=true
+    break
+  fi
+done
+if [[ "$sites_expanded" != true ]]; then
+  echo "Sites category did not reveal its action and contextual guide inline."
+  cat "$OUT/profile-tools-sites-expanded.xml"
   exit 1
-}
-grep -Fq 'content-desc="Site info"' "$OUT/profile-tools-sites-expanded.xml" || {
-  echo "Sites content did not expand inline below its pill."
-  exit 1
-}
-grep -Fq 'content-desc="Guide for Sites"' "$OUT/profile-tools-sites-expanded.xml" || {
-  echo "The one help action did not follow the expanded Sites pill."
-  exit 1
-}
+fi
+adb shell screencap -p /sdcard/mila-profile-tools-categories.png
+adb pull /sdcard/mila-profile-tools-categories.png "$OUT/profile-tools-categories.png" >/dev/null
+assert_not_black_screen "$OUT/profile-tools-categories.png" "Compact Profile More Tools categories"
+
 tap_node "$OUT/profile-tools-sites-expanded.xml" desc "Guide for Sites"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-profile-tools-guide.xml" "$OUT/profile-tools-guide.xml"
@@ -1475,55 +1489,52 @@ grep -Fq "Open details for the current website" "$OUT/profile-tools-guide.xml" |
   exit 1
 }
 tap_node "$OUT/profile-tools-guide.xml" desc "Close guide"
-# The category guide expands inside the More Tools sheet; dismiss it in place
-# and capture fresh bounds before selecting the next category.
 sleep 0.4
 dump_ui "/data/local/tmp/mila-profile-tools-after-guide.xml" "$OUT/profile-tools-after-guide.xml"
 grep -Fq 'content-desc="Guide for Sites"' "$OUT/profile-tools-after-guide.xml" || {
-  echo "The profile-tools sheet did not return to the Sites category after dismissing its guide."
+  echo "The profile-tools sheet did not return to the selected Sites category after dismissing its guide."
   cat "$OUT/profile-tools-after-guide.xml"
   exit 1
 }
-tap_node "$OUT/profile-tools-after-guide.xml" desc "Collapse Sites"
-sleep 0.35
-dump_ui "/data/local/tmp/mila-profile-tools-sites-collapsed.xml" "$OUT/profile-tools-sites-collapsed.xml"
-grep -Fq 'content-desc="Expand Sites"' "$OUT/profile-tools-sites-collapsed.xml" || {
-  echo "Sites did not collapse in the same More Tools surface."
+tap_node "$OUT/profile-tools-after-guide.xml" desc "Sites category"
+sites_collapsed=false
+for attempt in $(seq 1 8); do
+  sleep 0.35
+  dump_ui "/data/local/tmp/mila-profile-tools-sites-collapsed.xml" "$OUT/profile-tools-sites-collapsed.xml"
+  if grep -Fq 'content-desc="Guide for profile tools"' "$OUT/profile-tools-sites-collapsed.xml" &&
+     grep -Fq 'text="Profile tools"' "$OUT/profile-tools-sites-collapsed.xml"; then
+    sites_collapsed=true
+    break
+  fi
+done
+if [[ "$sites_collapsed" != true ]]; then
+  echo "Sites category did not collapse when its selected chip was tapped again."
   exit 1
-}
-tap_node "$OUT/profile-tools-sites-collapsed.xml" desc "Expand Scripts"
-# Verify the state transition using fresh accessibility snapshots, not a fixed
-# delay or stale bounds. This also accounts for API-level Compose frame timing.
+fi
+
+tap_node "$OUT/profile-tools-sites-collapsed.xml" desc "Scripts category"
 scripts_category_selected=false
 for attempt in $(seq 1 8); do
   sleep 0.35
   dump_ui "/data/local/tmp/mila-profile-tools-scripts-selected.xml" "$OUT/profile-tools-scripts-selected.xml"
-  if grep -Fq 'content-desc="Guide for Scripts"' "$OUT/profile-tools-scripts-selected.xml"; then
+  if grep -Fq 'content-desc="Guide for Scripts"' "$OUT/profile-tools-scripts-selected.xml" &&
+     grep -Fq 'content-desc="Scripts"' "$OUT/profile-tools-scripts-selected.xml"; then
     scripts_category_selected=true
     break
   fi
 done
 if [[ "$scripts_category_selected" != true ]]; then
-  echo "The single More Tools guide did not follow the selected Scripts category after tapping its fresh, visible chip bounds."
+  echo "Selecting Scripts did not update the inline actions and the shared contextual guide."
   cat "$OUT/profile-tools-scripts-selected.xml"
   exit 1
 fi
-grep -Fq 'content-desc="Collapse Scripts"' "$OUT/profile-tools-scripts-selected.xml" || {
-  echo "Scripts pill did not show its upward collapse chevron."
-  exit 1
-}
-grep -Fq 'content-desc="Scripts"' "$OUT/profile-tools-scripts-selected.xml" || {
-  echo "Scripts category did not expose its inline action."
-  exit 1
-}
 guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/profile-tools-scripts-selected.xml" | wc -l | tr -d ' ')"
 [[ "$guide_count" == "1" ]] || {
   echo "More Tools must keep one guide button after changing categories."
   exit 1
 }
 
-# Exercise the remaining inline categories, checking their upward arrows and
-# action names on the same More Tools surface. No category-pill tap may navigate.
+# Switch categories in place, checking that their actions follow the selection.
 profile_tools_xml="$OUT/profile-tools-scripts-selected.xml"
 for category in Privacy Saved Activity; do
   case "$category" in
@@ -1533,19 +1544,18 @@ for category in Privacy Saved Activity; do
   esac
   category_slug="$(printf '%s' "$category" | tr '[:upper:]' '[:lower:]')"
   category_xml="$OUT/profile-tools-$category_slug-expanded.xml"
-  tap_node "$profile_tools_xml" desc "Expand $category"
+  tap_node "$profile_tools_xml" desc "$category category"
   category_expanded=false
   for attempt in $(seq 1 8); do
     sleep 0.35
     dump_ui "/data/local/tmp/mila-profile-tools-$category_slug-expanded.xml" "$category_xml"
-    if grep -Fq "content-desc=\"Collapse $category\"" "$category_xml" &&
-       grep -Fq "content-desc=\"Guide for $category\"" "$category_xml"; then
+    if grep -Fq "content-desc=\"Guide for $category\"" "$category_xml"; then
       category_expanded=true
       break
     fi
   done
   if [[ "$category_expanded" != true ]]; then
-    echo "$category pill did not expand inline with its upward chevron and category guide."
+    echo "$category category did not become the active inline category."
     cat "$category_xml"
     exit 1
   fi
@@ -1558,12 +1568,30 @@ for category in Privacy Saved Activity; do
   done
   profile_tools_xml="$category_xml"
 done
-tap_node "$profile_tools_xml" desc "Collapse Activity"
-sleep 0.35
-dump_ui "/data/local/tmp/mila-profile-tools-all-collapsed.xml" "$OUT/browser-tools-actions.xml"
+
+# Tapping the selected Activity chip collapses the action area without arrows.
+tap_node "$profile_tools_xml" desc "Activity category"
+tools_categories_collapsed=false
+for attempt in $(seq 1 8); do
+  sleep 0.35
+  dump_ui "/data/local/tmp/mila-profile-tools-all-collapsed.xml" "$OUT/browser-tools-actions.xml"
+  if grep -Fq 'content-desc="Guide for profile tools"' "$OUT/browser-tools-actions.xml" &&
+     grep -Fq 'text="Profile tools"' "$OUT/browser-tools-actions.xml"; then
+    tools_categories_collapsed=true
+    break
+  fi
+done
+if [[ "$tools_categories_collapsed" != true ]]; then
+  echo "The selected category did not collapse back to the compact Profile tools header."
+  exit 1
+fi
 for category in Sites Scripts Privacy Saved Activity; do
-  grep -Fq "content-desc=\"Expand $category\"" "$OUT/browser-tools-actions.xml" || {
-    echo "$category did not return to its collapsed downward-chevron state."
+  grep -Fq "content-desc=\"$category category\"" "$OUT/browser-tools-actions.xml" || {
+    echo "$category category chip disappeared after collapsing its content."
+    exit 1
+  }
+  grep -Fq "text=\"$category\"" "$OUT/browser-tools-actions.xml" || {
+    echo "$category visible label disappeared after collapsing its content."
     exit 1
   }
 done
