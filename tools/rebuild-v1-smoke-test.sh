@@ -1283,7 +1283,14 @@ sleep 1
 # Profile chips select a profile without dismissing the sheet or recreating pages.
 open_profile_menu "profile-menu-personal"
 grep -q 'Personal' "$OUT/profile-menu-personal-profile-menu.xml"
-if python3 - "$OUT/profile-menu-personal-profile-menu.xml" <<'PY'
+# Let WebView MULTI_PROFILE capability settle after the first real WebView has been created.
+# Some providers report support initially, then reject setProfile() and disable Add profile.
+previous_add_state=""
+stable_add_state_count=0
+stable_add_profile_enabled="unknown"
+for attempt in $(seq 1 10); do
+  dump_ui "/data/local/tmp/mila-profile-add-capability.xml" "$OUT/profile-menu-personal-profile-menu.xml"
+  current_add_state="$(python3 - "$OUT/profile-menu-personal-profile-menu.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
 def find_add_button(node, ancestors):
@@ -1298,13 +1305,41 @@ def find_add_button(node, ancestors):
             return result
     return None
 button=find_add_button(root,[])
-raise SystemExit(0 if button is not None and button.attrib.get("enabled")=="true" else 1)
+print(button.attrib.get("enabled","unknown") if button is not None else "unknown")
 PY
-then
+  )"
+  if [[ "$current_add_state" == "$previous_add_state" && ( "$current_add_state" == "true" || "$current_add_state" == "false" ) ]]; then
+    stable_add_state_count=$((stable_add_state_count + 1))
+  else
+    stable_add_state_count=1
+  fi
+  previous_add_state="$current_add_state"
+  stable_add_profile_enabled="$current_add_state"
+  if (( stable_add_state_count >= 3 )); then break; fi
+  sleep 0.4
+done
+if (( stable_add_state_count < 3 )); then
+  echo "Add profile capability did not settle after WebView initialization: $stable_add_profile_enabled"
+  cat "$OUT/profile-menu-personal-profile-menu.xml"
+  exit 1
+fi
+if [[ "$stable_add_profile_enabled" == "true" ]]; then
   tap_clickable_ancestor "$OUT/profile-menu-personal-profile-menu.xml" desc "Add profile"
-  sleep 2
-  dump_ui /sdcard/mila-profile-editor.xml "$OUT/profile-editor.xml"
-  grep -q 'Create profile' "$OUT/profile-editor.xml"
+  profile_editor_opened=false
+  for attempt in $(seq 1 10); do
+    sleep 0.4
+    if dump_ui /sdcard/mila-profile-editor.xml "$OUT/profile-editor.xml" && grep -q 'Create profile' "$OUT/profile-editor.xml"; then
+      profile_editor_opened=true
+      break
+    fi
+  done
+  if [[ "$profile_editor_opened" != true ]]; then
+    echo "The enabled Add profile action did not open the Create profile editor after 10 UI checks."
+    cat "$OUT/profile-editor.xml"
+    adb shell screencap -p /sdcard/mila-profile-editor-open-failed.png
+    adb pull /sdcard/mila-profile-editor-open-failed.png "$OUT/profile-editor-open-failed.png" >/dev/null
+    exit 1
+  fi
   adb shell screencap -p /sdcard/mila-profile-editor-empty.png
   adb pull /sdcard/mila-profile-editor-empty.png "$OUT/profile-editor-empty.png" >/dev/null
   assert_not_black_screen "$OUT/profile-editor-empty.png" "New profile editor"
@@ -1328,11 +1363,30 @@ then
   adb pull /sdcard/mila-profile-icon-picker.png "$OUT/profile-icon-picker.png" >/dev/null
   assert_not_black_screen "$OUT/profile-icon-picker.png" "Profile icon picker"
   grep -Fq 'content-desc="code profile icon"' "$OUT/profile-icon-picker.xml"
-  grep -Fq 'content-desc="Profile color Teal"' "$OUT/profile-icon-picker.xml"
+  # The second palette row is intentionally below the first viewport. Select
+  # the icon first, then scroll strictly inside the editor's ScrollView so the
+  # gesture cannot drag the modal sheet or hit the dimmed page behind it.
   tap_node "$OUT/profile-icon-picker.xml" desc "code profile icon"
-  # The ProfileEditorSheet keeps all palette rows in its own vertical scroll
-  # container. Teal is row two (the ninth swatch), so scroll the panel until
-  # that exact accessible button is on-screen instead of assuming it is in row one.
+  scroll_points="$(python3 - "$OUT/profile-icon-picker.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+node=next((n for n in root.iter("node") if n.attrib.get("class")=="android.widget.ScrollView" and n.attrib.get("scrollable")=="true"),None)
+if node is None:
+    raise SystemExit("Profile editor does not expose its scrollable content region.")
+bounds=list(map(int,re.findall(r"-?\\d+",node.attrib.get("bounds",""))))
+if len(bounds)!=4 or bounds[3]-bounds[1]<240:
+    raise SystemExit(f"Invalid profile editor scroll bounds: {node.attrib.get('bounds')!r}")
+left,top,right,bottom=bounds
+x=left+max(24,min(44,(right-left)//12))
+margin=min(72,(bottom-top)//8)
+start_y=bottom-margin
+end_y=top+margin
+if not (top<end_y<start_y<bottom):
+    raise SystemExit(f"Invalid in-bounds profile scroll gesture: {top=} {bottom=} {start_y=} {end_y=}")
+print(x,start_y,end_y)
+PY
+  )"
+  read -r profile_scroll_x profile_scroll_start profile_scroll_end <<< "$scroll_points"
   teal_visible=false
   for attempt in $(seq 1 8); do
     dump_ui "/data/local/tmp/mila-profile-icon-color-expanded.xml" "$OUT/profile-icon-color-expanded.xml"
@@ -1340,8 +1394,8 @@ then
       teal_visible=true
       break
     fi
-    adb shell input swipe 950 1400 950 930 420
-    sleep 0.35
+    adb shell input swipe "$profile_scroll_x" "$profile_scroll_start" "$profile_scroll_x" "$profile_scroll_end" 420
+    sleep 0.45
   done
   if [[ "$teal_visible" != true ]]; then
     echo "The profile color panel did not scroll far enough to reveal its Teal swatch."
