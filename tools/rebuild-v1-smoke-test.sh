@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APK_PATH="${1:?Pass app-debug.apk}"
-API_LEVEL="$(adb shell getprop ro.build.version.sdk | tr -d '\\r')"
+API_LEVEL="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
 if [[ ! "$API_LEVEL" =~ ^[0-9]+$ ]]; then
   echo "Could not determine the running Android API level: $API_LEVEL"
   exit 1
