@@ -1844,6 +1844,10 @@ private fun TabPreviewCard(
         else runCatching { Uri.parse(tab.url).host?.removePrefix("www.") }
             .getOrNull().orEmpty().ifBlank { "Web page" }
     }
+    val pageTitle = tab.title.trim().takeIf {
+        !blankTab && it.isNotBlank() && it != tab.url && it != "New tab" && it != domain
+    }
+    val previewTitle = pageTitle ?: domain
     val outline = when {
         isSelected -> MaterialTheme.colorScheme.tertiary
         isCurrent -> MaterialTheme.colorScheme.primary
@@ -1865,7 +1869,7 @@ private fun TabPreviewCard(
                 .height(if (compactGrid) compactCardHeight else cardHeight)
                 .milaAnimateContentSize(animate)
                 .then(dragModifier)
-                .semantics { contentDescription = "Preview of ${tab.title.ifBlank { domain }} (${domain})" }
+                .semantics { contentDescription = "Preview of $previewTitle ($domain)" }
                 .border(
                     if (isCurrent || isSelected) 1.4.dp else 0.7.dp,
                     outline,
@@ -2003,18 +2007,31 @@ private fun TabPreviewCard(
                         }
                     }
                     Box(
-                        Modifier.fillMaxWidth().height(18.dp),
+                        Modifier.fillMaxWidth().height(30.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Text(
-                            domain,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 9.sp,
-                            lineHeight = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                            pageTitle?.let {
+                                Text(
+                                    it,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 9.sp,
+                                    lineHeight = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                domain,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 8.sp,
+                                lineHeight = 9.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             } else {
@@ -2059,13 +2076,24 @@ private fun TabPreviewCard(
                         Modifier.weight(1f).fillMaxHeight(),
                         verticalArrangement = Arrangement.Center
                     ) {
+                        pageTitle?.let {
+                            Text(
+                                it,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Text(
                             domain,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 10.sp,
-                            lineHeight = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 8.sp,
+                            lineHeight = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         if (isCurrent || !groupName.isNullOrBlank() || isPinned) {
