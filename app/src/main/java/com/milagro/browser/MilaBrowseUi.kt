@@ -1733,7 +1733,7 @@ private fun TabPreviewCard(
                     outline,
                     milaCorner(18.dp)
                 )
-                .semantics { contentDescription = "Tab card \${tab.id}" },
+                .semantics { contentDescription = "Tab card $displayTitle, $domain" },
             shape = milaCorner(18.dp),
             colors = CardDefaults.cardColors(containerColor = container),
             elevation = CardDefaults.cardElevation(defaultElevation = if (isCurrent || isSelected) 1.dp else 0.dp)
@@ -1749,7 +1749,7 @@ private fun TabPreviewCard(
                             .weight(1f)
                             .clip(milaCorner(12.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.64f))
-                            .semantics { contentDescription = "Tab thumbnail \${tab.id}" },
+                            ,
                         contentAlignment = Alignment.Center
                     ) {
                         if (bitmap != null) {
@@ -1906,7 +1906,7 @@ private fun TabPreviewCard(
                             .height(previewHeight)
                             .clip(milaCorner(12.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.64f))
-                            .semantics { contentDescription = "Tab thumbnail \${tab.id}" },
+                            ,
                         contentAlignment = Alignment.Center
                     ) {
                         if (bitmap != null) {
