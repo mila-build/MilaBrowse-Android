@@ -2019,6 +2019,11 @@ if '"Profile tools"' in profile:
     raise SystemExit("The redundant Profile tools label must not appear above the profile name.")
 if "Modifier.size(5.dp).background(categoryTint, CircleShape)" not in profile:
     raise SystemExit("The selected Profile More tools category must show its profile-accent dot.")
+if ".clickable(role = Role.Button) { expanded = true }" not in source or 'contentDescription = "$title, current value $current"' not in source:
+    raise SystemExit("Settings choice rows must be fully clickable and announce their current value.")
+category_header = section("private fun SettingsCategoryAccordion(", "@Composable\\nprivate fun SettingCheckOption(")
+if "fontSize = 10.sp" not in category_header or "lineHeight = 12.sp" not in category_header:
+    raise SystemExit("Settings category summaries must remain legible at the updated compact size.")
 if "Icons.Default.Settings" not in general or 'contentDescription = "Settings"' not in general:
     raise SystemExit("General More tools must expose Settings as a header gear.")
 if 'item(key = "tool-settings")' in general or 'ToolIconAction("Settings"' in general:
