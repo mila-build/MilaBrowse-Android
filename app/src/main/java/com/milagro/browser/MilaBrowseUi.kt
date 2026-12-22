@@ -5001,7 +5001,6 @@ private fun ToolIconAction(
     icon: ImageVector,
     onClick: () -> Unit
 ) {
-    val showLabel = LocalMilaActionLabels.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -5035,18 +5034,16 @@ private fun ToolIconAction(
                     )
                 }
             }
-            if (showLabel) {
-                Text(
-                    label,
-                    modifier = Modifier.weight(1f),
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            Text(
+                label,
+                modifier = Modifier.weight(1f),
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }
