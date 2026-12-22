@@ -19,7 +19,7 @@ for attempt in $(seq 1 "$max_attempts"); do
   echo "Gradle attempt ${attempt}/${max_attempts}: $*" | tee "$attempt_log"
 
   set +e
-  gradle --no-daemon --stacktrace "$@" 2>&1 | tee -a "$attempt_log"
+  gradle --no-daemon --parallel --max-workers=4 --build-cache --stacktrace "$@" 2>&1 | tee -a "$attempt_log"
   gradle_status=${PIPESTATUS[0]}
   set -e
 
