@@ -1335,7 +1335,7 @@ def center(box):
     return ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
 cards = [
     bounds(node) for node in root.iter("node")
-    if node.attrib.get("content-desc", "").startswith("Preview of New tab")
+    if node.attrib.get("content-desc", "").startswith("Preview of Mila Home (")
 ]
 cards = sorted((box for box in cards if box is not None), key=lambda box: center(box)[0])
 domains = [
