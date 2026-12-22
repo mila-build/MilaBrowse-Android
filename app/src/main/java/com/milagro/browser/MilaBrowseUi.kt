@@ -2467,7 +2467,10 @@ private fun SettingsCategoryAccordion(
                 .fillMaxWidth()
                 .heightIn(min = 58.dp)
                 .clickable(role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = "$title. $summary. ${if (expanded) "Expanded" else "Collapsed"}" }
+                .semantics {
+                    contentDescription = "$title. $summary. ${if (expanded) "Expanded" else "Collapsed"}"
+                    this.selected = expanded
+                }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -2489,12 +2492,6 @@ private fun SettingsCategoryAccordion(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Icon(
-                if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(milaIconSize(20.dp))
-            )
         }
         AnimatedVisibility(visible = expanded) {
             Column(
