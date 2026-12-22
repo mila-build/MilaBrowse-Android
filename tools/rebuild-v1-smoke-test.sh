@@ -2648,7 +2648,11 @@ if ! grep -Fq 'Mila Browser Render Check' "$OUT/tabs-first-tabs.xml"; then
 fi
 live_preview_ready=false
 for attempt in $(seq 1 15); do
-  if grep -Fq "content-desc=\"Preview of $live_tab_state" "$OUT/tabs-first-tabs.xml"; then
+  # The actual preview is a saved JPEG in the profile tab store, not an
+  # accessibility label. Validate the persisted bitmap and owning tab record.
+  if grep -Fq 'content-desc="Close tab"' "$OUT/tabs-first-tabs.xml" &&
+     grep -Fq 'Mila Browser Render Check' "$OUT/tabs-first-tabs.xml" &&
+     assert_tab_preview_bitmap "$live_tab_state" "live-tab"; then
     live_preview_ready=true
     break
   fi
@@ -2656,10 +2660,14 @@ for attempt in $(seq 1 15); do
   dump_ui "/data/local/tmp/mila-tabs-preview-ready.xml" "$OUT/tabs-first-tabs.xml"
 done
 if [[ "$live_preview_ready" != true ]]; then
-  echo "The tab grid did not load a screenshot for the live page preview."
+  adb logcat -d -s MilaBrowsePreview:D MilaBrowseWebView:D > "$OUT/tab-preview-capture.log" 2>&1 || true
+  echo "The live tab did not persist a usable screenshot preview before the Profiles sheet became available."
+  cat "$OUT/tab-preview-capture.log" || true
   exit 1
 fi
-assert_tab_preview_bitmap "$live_tab_state" "live-tab"
+adb shell screencap -p /sdcard/mila-tabs-live-page-preview.png
+adb pull /sdcard/mila-tabs-live-page-preview.png "$OUT/tabs-live-page-preview.png" >/dev/null
+assert_not_black_screen "$OUT/tabs-live-page-preview.png" "Live page preview card"
 cp "$OUT/tabs-first-tabs.xml" "$OUT/tabs-1.xml"
 for attempt in 1 2; do
   tap_new_tab_from_profile_sheet "$OUT/tabs-1.xml" "tabs-add-$attempt"
