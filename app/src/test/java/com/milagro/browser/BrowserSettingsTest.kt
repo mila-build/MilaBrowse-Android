@@ -137,10 +137,42 @@ class BrowserSettingsTest {
         assertFalse(resolveMilaDarkMode("Light", systemIsDark = true))
         assertTrue(resolveMilaDarkMode("Dark", systemIsDark = false))
         assertTrue(resolveMilaDarkMode("Dark", systemIsDark = true))
+        assertTrue(resolveMilaDarkMode("AMOLED", systemIsDark = false))
+        assertTrue(resolveMilaDarkMode("AMOLED", systemIsDark = true))
         assertFalse(resolveMilaDarkMode("System", systemIsDark = false))
         assertTrue(resolveMilaDarkMode("System", systemIsDark = true))
         assertFalse(resolveMilaDarkMode("unknown", systemIsDark = false))
         assertTrue(resolveMilaDarkMode("unknown", systemIsDark = true))
+    }
+
+    @Test
+    fun amoledThemeResolvesToDarkModeAndPureBlackSurfaces() {
+        assertEquals(listOf("System", "Light", "Dark", "AMOLED"), milaThemeModeOptions)
+        assertEquals("AMOLED", normalizeMilaThemeMode("AMOLED"))
+        assertEquals("Dark", normalizeMilaThemeMode("invalid", fallback = "Dark"))
+        assertEquals("Light", normalizeMilaThemeMode("invalid"))
+
+        assertTrue(resolveMilaDarkMode("AMOLED", systemIsDark = false))
+        assertTrue(resolveMilaDarkMode("AMOLED", systemIsDark = true))
+        assertFalse(resolveMilaDarkMode("Light", systemIsDark = true))
+        assertTrue(resolveMilaDarkMode("Dark", systemIsDark = false))
+
+        assertEquals(0xFF000000.toInt(), resolveMilaSurfaceColor("AMOLED", systemIsDark = false))
+        assertEquals(0xFF111512.toInt(), resolveMilaSurfaceColor("Dark", systemIsDark = false))
+        assertEquals(0xFFF8FAF8.toInt(), resolveMilaSurfaceColor("Light", systemIsDark = true))
+        assertEquals(0xFF111512.toInt(), resolveMilaSurfaceColor("System", systemIsDark = true))
+        assertEquals(0xFFF8FAF8.toInt(), resolveMilaSurfaceColor("System", systemIsDark = false))
+    }
+
+    @Test
+    fun settingsSearchFindsSettingLabelsInsideTheCorrectCategory() {
+        assertTrue(settingsCategoryMatches("AMOLED", "Appearance", listOf("theme", "amoled", "palette")))
+        assertTrue(settingsCategoryMatches("page cache", "Performance", listOf("data saver", "cache", "trackers")))
+        assertTrue(settingsCategoryMatches("third-party cookies", "Privacy & security", listOf("cookies", "site permissions")))
+        assertTrue(settingsCategoryMatches("tab previews", "Browsing & websites", listOf("tabs", "previews", "swipe to refresh")))
+        assertTrue(settingsCategoryMatches("search engine", "Search & home", listOf("provider", "suggestions")))
+        assertFalse(settingsCategoryMatches("AMOLED", "Performance", listOf("cache", "data saver")))
+        assertTrue(settingsCategoryMatches("", "About", emptyList()))
     }
 
     @Test
