@@ -54,14 +54,14 @@ class BrowserSettingsTest {
         assertEquals(108, tabGridCardHeightDp("Compact"))
         assertEquals(120, tabGridCardHeightDp("Comfortable"))
         assertEquals(132, tabGridCardHeightDp("Spacious"))
-        assertEquals(92, tabGridPreviewHeightDp("Compact"))
-        assertEquals(104, tabGridPreviewHeightDp("Comfortable"))
-        assertEquals(116, tabGridPreviewHeightDp("Spacious"))
+        assertEquals(100, tabGridPreviewHeightDp("Compact"))
+        assertEquals(112, tabGridPreviewHeightDp("Comfortable"))
+        assertEquals(124, tabGridPreviewHeightDp("Spacious"))
 
         listOf("Compact", "Comfortable", "Spacious", "unknown").forEach { size ->
             assertEquals(
                 tabGridCardHeightDp(size),
-                tabGridPreviewHeightDp(size) + 16
+                tabGridPreviewHeightDp(size) + 8
             )
         }
     }
