@@ -2387,69 +2387,6 @@ private fun ProfileEditorSheet(controller: BrowserController) {
     }
 }
 
-@Composable
-private fun SettingsCategoryRow(
-    title: String,
-    summary: String,
-    icon: ImageVector,
-    onClick: () -> Unit
-) {
-    val compact = LocalMilaCompactUi.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = if (compact) 58.dp else 64.dp)
-            .clip(milaCorner(15.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f))
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "$title. $summary" }
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            modifier = Modifier.size(36.dp),
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-            shape = milaCorner(12.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(milaIconSize(19.dp))
-                )
-            }
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                title,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                summary,
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Icon(
-            Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(milaIconSize(16.dp))
-        )
-    }
-}
 
 @Composable
 private fun SettingsCategoryAccordion(
