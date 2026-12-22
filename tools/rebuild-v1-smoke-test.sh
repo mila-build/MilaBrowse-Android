@@ -1205,9 +1205,6 @@ adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
 assert_not_black_screen "$OUT/home.png" "Screenshot-matched New Tab"
 
- profile-scoped Saved pages section."
-  exit 1
-}
 
 echo "[3/10] Verify Tabs manager, hidden search, profile selector and 20 glyphs"
 open_profile_menu "browser-tools-sheet"
