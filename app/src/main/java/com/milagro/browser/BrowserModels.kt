@@ -715,12 +715,35 @@ val milaGradients = listOf(
 )
 
 internal val accentStrengthOptions = listOf("Subtle", "Soft", "Medium", "Strong")
+internal val milaThemeModeOptions = listOf("System", "Light", "Dark", "AMOLED")
+
+/** Keep stored theme values stable while adding the pitch-black AMOLED option. */
+internal fun normalizeMilaThemeMode(value: String?, fallback: String = "Light"): String =
+    value?.takeIf { it in milaThemeModeOptions } ?: fallback.takeIf { it in milaThemeModeOptions } ?: "Light"
 
 /** Resolve explicit or Android-system theme selection for browser surfaces. */
 internal fun resolveMilaDarkMode(themeMode: String, systemIsDark: Boolean): Boolean = when (themeMode) {
-    "Dark" -> true
+    "Dark", "AMOLED" -> true
     "Light" -> false
     else -> systemIsDark
+}
+
+/** WebView's own backing surface follows the selected theme, including true black AMOLED. */
+internal fun resolveMilaSurfaceColor(themeMode: String, systemIsDark: Boolean): Int = when (themeMode) {
+    "AMOLED" -> 0xFF000000.toInt()
+    "Dark" -> 0xFF111512.toInt()
+    "Light" -> 0xFFF8FAF8.toInt()
+    else -> if (systemIsDark) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
+}
+
+/** Search across a Settings category name and its actual setting labels/keywords. */
+internal fun settingsCategoryMatches(query: String, title: String, keywords: List<String>): Boolean {
+    val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    if (tokens.isEmpty()) return true
+    return tokens.all { token ->
+        title.contains(token, ignoreCase = true) ||
+            keywords.any { keyword -> keyword.contains(token, ignoreCase = true) }
+    }
 }
 
 internal fun accentStrengthSoftening(value: String): Float = when (value) {
