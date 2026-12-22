@@ -1579,8 +1579,17 @@ tap_node "$OUT/after-profile-tools.xml" desc "Close sheet"
 wait_for_ui_text "Profiles" "browser-after-profile-tools-tabs"
 dump_ui "/data/local/tmp/mila-after-profile-tools-tabs.xml" "$OUT/after-profile-tools-tabs.xml"
 press_system_back
-wait_for_ui_text "Address bar" "browser-after-profile-tools"
- 
+wait_for_ui_text "Mila Browse" "browser-after-profile-tools"
+dump_ui "/data/local/tmp/mila-browser-after-profile-tools.xml" "$OUT/browser-after-profile-tools.xml"
+grep -Fq 'text="Search with Mila Browse"' "$OUT/browser-after-profile-tools.xml" || {
+  echo "Leaving Profiles from a blank New Tab did not restore the Home search field."
+  exit 1
+}
+if grep -Eq 'content-desc="Address bar"|content-desc="Browser toolbar"' "$OUT/browser-after-profile-tools.xml"; then
+  echo "The blank New Tab incorrectly restored the browser address toolbar."
+  exit 1
+fi
+
 # Settings is in the lower Application group of the scrollable Tools sheet.
 # Open More Tools at its default top position, scroll to Application, and tap
 # the freshly captured Settings node rather than a stale off-screen hierarchy.
