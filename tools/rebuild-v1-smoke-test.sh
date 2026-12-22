@@ -2036,7 +2036,26 @@ if "screenScheme = if (controller.screen == MilaScreen.SETTINGS) scheme else pro
     raise SystemExit("Profile-owned screens must use their profile accent while Settings retains general Mila colors.")
 if "toastHostState.showSnackbar(" not in source or "containerColor = scheme.inverseSurface" not in source:
     raise SystemExit("Activity feedback must use the floating Mila toast surface.")
-print("Independent app/profile palettes, profile icon tints and centered More tools pills passed source guards.")
+appearance = section("private fun AppearanceSettingsContent(", "@Composable\\nprivate fun ScriptsScreen(")
+if "SettingsCategoryAccordion(" in appearance or "ScreenHeader(" in appearance:
+    raise SystemExit("Appearance must expose its controls directly without a second nested Settings screen.")
+if '"Theme mode"' not in appearance or "milaThemeModeOptions" not in appearance:
+    raise SystemExit("Appearance is missing the direct System/Light/Dark/AMOLED theme selector.")
+if '"Mila palette & accent"' not in appearance:
+    raise SystemExit("Mila palette and accent controls must be inside the flat Appearance section.")
+if 'val amoledTheme = controller.themeMode == "AMOLED"' not in source or "Color.Black" not in source:
+    raise SystemExit("AMOLED app surfaces must use a true black base while dynamic palette remains independently available.")
+if "LaunchedEffect(controller.darkMode, controller.themeMode)" not in source or "resolveMilaSurfaceColor(controller.themeMode" not in source:
+    raise SystemExit("AMOLED mode must update WebView surfaces even when switching from Dark.")
+browsing = section('title = "Browsing & websites"', 'title = "Performance"')
+performance = section('title = "Performance"', 'title = "About"')
+if '"Tab card size"' not in browsing or '"Reader theme"' not in browsing or '"Swipe to refresh"' not in browsing:
+    raise SystemExit("Browsing & websites must own tabs, refresh and Reader controls.")
+if any(label in performance for label in ('"Tab card size"', '"Reader theme"', '"JavaScript"', '"App animations"')):
+    raise SystemExit("Performance contains controls belonging to another settings area.")
+if not all(label in performance for label in ('"Data Saver"', '"Page cache"', '"Block known trackers"')):
+    raise SystemExit("Performance is missing its data/cache/tracker controls.")
+print("Independent palettes, flat Appearance, AMOLED surfaces, grouped Settings and centered profile pills passed source guards.")
 PY
 
 python3 - "$OUT/profile-tools-sites-expanded.xml" <<'PY'
@@ -3258,7 +3277,7 @@ PY
 # The app palette must never replace any profile's own saved accent.
 prefs_before_palette="$(read_browser_prefs)"
 printf '%s\n' "$prefs_before_palette" > "$OUT/settings-profile-colors-before.xml"
-tap_node "$OUT/settings-amoled.xml" desc "Palette Teal"
+tap_node "$OUT/settings-amoled.xml" desc "Palette Sage"
 sleep 0.4
 prefs_after_palette="$(read_browser_prefs)"
 printf '%s\n' "$prefs_after_palette" > "$OUT/settings-profile-colors-after.xml"
@@ -3279,14 +3298,14 @@ import sys, xml.etree.ElementTree as ET
 root=ET.fromstring(sys.argv[1])
 palette=root.find("./int[@name='paletteIndex']")
 dynamic=root.find("./boolean[@name='dynamicPalette']")
-if palette is None or palette.attrib.get("value") != "8":
-    raise SystemExit("Selecting the Teal Mila palette did not persist the app palette index.")
+if palette is None or palette.attrib.get("value") != "1":
+    raise SystemExit("Selecting the Sage Mila palette did not persist the app palette index.")
 if dynamic is None or dynamic.attrib.get("value") != "true":
     raise SystemExit("Selecting the Mila palette did not keep Dynamic palette working.")
 PY
-adb shell screencap -p /sdcard/mila-settings-amoled-teal.png
-adb pull /sdcard/mila-settings-amoled-teal.png "$OUT/settings-amoled-teal.png" >/dev/null
-assert_not_black_screen "$OUT/settings-amoled-teal.png" "AMOLED with Teal Mila palette"
+adb shell screencap -p /sdcard/mila-settings-amoled-sage.png
+adb pull /sdcard/mila-settings-amoled-sage.png "$OUT/settings-amoled-sage.png" >/dev/null
+assert_not_black_screen "$OUT/settings-amoled-sage.png" "AMOLED with Sage Mila palette"
 
 # Dynamic palette remains switchable while AMOLED is active.
 dump_ui "/data/local/tmp/mila-settings-amoled-dynamic-on.xml" "$OUT/settings-dynamic-on.xml"
@@ -4684,7 +4703,9 @@ fi
   echo "- Clear Cache retains cookies, history and saved site data; the shared cache scope is disclosed: passed"
   echo "- Overflow keeps per-profile tools separate, puts Downloads in Application, and opens Settings from the More Tools header: passed"
   echo "- Reader Mode extracts cloned article text, strips page chrome/forms without mutating the original DOM, and exposes text/spacing/theme controls: passed"
-  echo "- Settings keeps visual, toolbar, tab, motion and Reader controls centralized under Appearance: passed"
+  echo "- Settings exposes one flat Appearance section with System, Light, Dark and AMOLED, Dynamic palette and Mila palette/accent: passed"
+  echo "- Browsing & websites owns tabs, refresh and Reader settings; Performance contains only Data Saver, cache and tracker controls: passed"
+  echo "- Settings search uses the rounded Mila field and resolves setting names to the correct category: passed"
   echo "- Privacy controls clear selected history, site data, downloads and offline pages within the active profile: passed"
   echo "- Native Android Autofill is enabled for WebView form fields; passkeys require compatible first-party Digital Asset Links: passed"
   echo "- Voice input is explicitly exposed while the native address field is being edited: passed"
