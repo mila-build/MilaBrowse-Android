@@ -2032,6 +2032,11 @@ for category in Privacy Saved Activity; do
       cat "$category_xml"
       exit 1
     }
+    grep -Fq "text=\"$action\"" "$category_xml" || {
+      echo "$category action pill is missing its visible $action label."
+      cat "$category_xml"
+      exit 1
+    }
   done
   if [[ "$category" == "Saved" ]]; then
     adb shell screencap -p /sdcard/mila-profile-tools-saved-pills.png
@@ -2096,6 +2101,20 @@ fi
 # Open More Tools at its default top position, scroll to Application, and tap
 # the freshly captured Settings node rather than a stale off-screen hierarchy.
 open_more_menu "settings-split"
+for navigation_action in "Back" "Forward" "Home"; do
+  grep -Fq "text=\"$navigation_action\"" "$OUT/settings-split-more.xml" || {
+    echo "More Tools navigation pill is missing its visible $navigation_action label."
+    cat "$OUT/settings-split-more.xml"
+    exit 1
+  }
+done
+for tool_action in "New tab" "Desktop site" "Tabs and profiles" "Site permissions"; do
+  grep -Fq "text=\"$tool_action\"" "$OUT/settings-split-more.xml" || {
+    echo "More Tools action pill is missing its visible $tool_action label."
+    cat "$OUT/settings-split-more.xml"
+    exit 1
+  }
+done
 adb shell screencap -p /sdcard/mila-browser-tools-pill-grid.png
 adb pull /sdcard/mila-browser-tools-pill-grid.png "$OUT/browser-tools-pill-grid.png" >/dev/null
 assert_not_black_screen "$OUT/browser-tools-pill-grid.png" "Browser More Tools action pill grid"
