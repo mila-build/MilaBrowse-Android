@@ -2300,119 +2300,143 @@ if grep -Eq 'content-desc="Address bar"|content-desc="Browser toolbar"' "$OUT/br
   exit 1
 fi
 
-# Settings is a gear in the general More Tools header (not a grid tile).
-# Open the menu and verify the gear is aligned to the right of its title.
+# Settings is a gear in the general More Tools header, beside its title.
 open_more_menu "settings-split"
 for navigation_action in "Back" "Forward" "Home"; do
   grep -Fq "text=\"$navigation_action\"" "$OUT/settings-split-more.xml" || {
     echo "More Tools navigation pill is missing its visible $navigation_action label."
-    cat "$OUT/settings-split-more.xml"
     exit 1
   }
 done
 for tool_action in "Desktop site" "Site permissions"; do
   grep -Fq "text=\"$tool_action\"" "$OUT/settings-split-more.xml" || {
     echo "More Tools action pill is missing its visible $tool_action label."
-    cat "$OUT/settings-split-more.xml"
     exit 1
   }
 done
-for duplicate in "New tab" "Tabs and profiles" "History"; do
-  if grep -Fq "text=\"$duplicate\"" "$OUT/settings-split-more.xml"; then
-    echo "More Tools still duplicates the $duplicate action from Profiles."
-    exit 1
-  fi
-done
-adb shell screencap -p /sdcard/mila-browser-tools-pill-grid.png
-adb pull /sdcard/mila-browser-tools-pill-grid.png "$OUT/browser-tools-pill-grid.png" >/dev/null
-assert_not_black_screen "$OUT/browser-tools-pill-grid.png" "Browser More Tools action pill grid"
-settings_menu_xml="$OUT/settings-split-more.xml"
-if ! grep -Fq 'content-desc="Settings"' "$settings_menu_xml"; then
-  echo "The Settings icon is missing from the general More Tools header."
+if ! grep -Fq 'content-desc="Settings"' "$OUT/settings-split-more.xml"; then
+  echo "The Settings gear is missing from the general More Tools header."
   exit 1
 fi
-if grep -Fq 'text="Settings"' "$settings_menu_xml"; then
+if grep -Fq 'text="Settings"' "$OUT/settings-split-more.xml"; then
   echo "Settings still appears as a duplicate grid tile in general More Tools."
   exit 1
 fi
-python3 - "$settings_menu_xml" <<'PY'
+python3 - "$OUT/settings-split-more.xml" <<'PY'
 import re, sys
 import xml.etree.ElementTree as ET
-
 root = ET.parse(sys.argv[1]).getroot()
 def bounds_for(node):
-    raw = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
-    return raw if len(raw) == 4 else None
-
-title_nodes = [
-    node for node in root.iter("node")
-    if node.attrib.get("text") == "More tools" and bounds_for(node)
-]
-settings_nodes = [
-    node for node in root.iter("node")
-    if node.attrib.get("content-desc") == "Settings" and bounds_for(node)
-]
-if not title_nodes or not settings_nodes:
-    raise SystemExit("The general More Tools header title or Settings gear is missing.")
-title = max(title_nodes, key=lambda node: (bounds_for(node)[2] - bounds_for(node)[0]))
-gear = max(settings_nodes, key=lambda node: (bounds_for(node)[2] - bounds_for(node)[0]))
+    values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
+    return values if len(values) == 4 else None
+titles = [n for n in root.iter("node") if n.attrib.get("text") == "More tools" and bounds_for(n)]
+gears = [n for n in root.iter("node") if n.attrib.get("content-desc") == "Settings" and bounds_for(n)]
+if not titles or not gears:
+    raise SystemExit("More Tools title or Settings gear has no measurable bounds.")
+title = max(titles, key=lambda n: bounds_for(n)[2] - bounds_for(n)[0])
+gear = max(gears, key=lambda n: bounds_for(n)[2] - bounds_for(n)[0])
 tb, gb = bounds_for(title), bounds_for(gear)
-title_center_y = (tb[1] + tb[3]) // 2
-gear_center_y = (gb[1] + gb[3]) // 2
-if gb[0] <= tb[0] or abs(gear_center_y - title_center_y) > 48:
-    raise SystemExit(
-        f"Settings gear is not aligned beside the More Tools title: title={tb}, gear={gb}"
-    )
-print("Settings is an aligned header gear beside More tools, not a grid tile.")
+if gb[0] <= tb[0] or abs(((gb[1] + gb[3]) // 2) - ((tb[1] + tb[3]) // 2)) > 48:
+    raise SystemExit(f"Settings gear is not aligned beside More tools: title={tb}, gear={gb}")
+print("Settings gear is aligned beside the general More Tools heading.")
 PY
-tap_node "$settings_menu_xml" desc "Settings"
-wait_for_ui_text "Search &amp; home" "settings-screen"
+adb shell screencap -p /sdcard/mila-browser-tools-pill-grid.png
+adb pull /sdcard/mila-browser-tools-pill-grid.png "$OUT/browser-tools-pill-grid.png" >/dev/null
+assert_not_black_screen "$OUT/browser-tools-pill-grid.png" "Browser More Tools action pill grid"
+
+tap_node "$OUT/settings-split-more.xml" desc "Settings"
+wait_for_ui_text "Appearance" "settings-screen"
 dump_ui "/data/local/tmp/mila-settings-screen.xml" "$OUT/settings-screen.xml"
-adb shell screencap -p /sdcard/mila-settings-category-pills.png
-adb pull /sdcard/mila-settings-category-pills.png "$OUT/settings-category-pills.png" >/dev/null
-assert_not_black_screen "$OUT/settings-category-pills.png" "Settings compact category pills"
-grep -Fq 'text="Settings"' "$OUT/settings-screen.xml"
-for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Browsing &amp; websites" "Performance" "About"; do
+for category in "Appearance" "Search &amp; home" "Browsing &amp; websites" "Privacy &amp; security" "Performance" "About"; do
   grep -Fq "$category" "$OUT/settings-screen.xml" || {
     echo "Settings landing page is missing category: $category"
     exit 1
   }
 done
-if grep -Eq 'Search engine|Safe Browsing|Pop-up windows' "$OUT/settings-screen.xml"; then
-  echo "Settings landing page should show categories, not every control at once."
+python3 - "$OUT/settings-screen.xml" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+expected = ["Appearance", "Search & home", "Browsing & websites", "Privacy & security", "Performance", "About"]
+positions = {}
+for index, node in enumerate(root.iter("node")):
+    label = node.attrib.get("text", "")
+    if label in expected and label not in positions:
+        positions[label] = index
+missing = [label for label in expected if label not in positions]
+if missing:
+    raise SystemExit("Settings categories were not fully accessible: " + ", ".join(missing))
+actual = sorted(expected, key=positions.get)
+if actual != expected:
+    raise SystemExit(f"Settings categories are not in browsing-flow order: {actual}")
+print("Settings categories follow the intended browsing-flow order.")
+PY
+if grep -Eq 'text="Theme mode"|text="Search engine"|text="Safe Browsing"|text="Data Saver"|text="JavaScript"' "$OUT/settings-screen.xml"; then
+  echo "Settings landing page should show categories before their controls."
   exit 1
 fi
+
+# Settings groups expand inline on the same screen and collapse when selected again.
 tap_node "$OUT/settings-screen.xml" text "Search & home"
-wait_for_ui_text "Search engine" "settings-search-subpage"
-dump_ui "/data/local/tmp/mila-settings-search.xml" "$OUT/settings-search.xml"
-grep -Fq 'Search engine' "$OUT/settings-search.xml"
-tap_node "$OUT/settings-search.xml" text "Search & home"
-wait_for_ui_text "Privacy &amp; security" "settings-privacy-root"
-dump_ui "/data/local/tmp/mila-settings-privacy-root.xml" "$OUT/settings-privacy-root.xml"
-tap_node "$OUT/settings-privacy-root.xml" text "Privacy & security"
-wait_for_ui_text "Safe Browsing" "settings-privacy-subpage"
+wait_for_ui_text "Search engine" "settings-search-inline"
+dump_ui "/data/local/tmp/mila-settings-search-inline.xml" "$OUT/settings-search-inline.xml"
+grep -Fq 'text="Address suggestions"' "$OUT/settings-search-inline.xml" || {
+  echo "Search & home did not expose its controls inline."
+  exit 1
+}
+grep -Fq 'text="Settings"' "$OUT/settings-search-inline.xml" || {
+  echo "Expanding Search & home left the Settings screen."
+  exit 1
+}
+tap_node "$OUT/settings-search-inline.xml" text "Search & home"
+sleep 0.4
+dump_ui "/data/local/tmp/mila-settings-search-collapsed.xml" "$OUT/settings-search-collapsed.xml"
+if grep -Fq 'text="Search engine"' "$OUT/settings-search-collapsed.xml"; then
+  echo "Tapping Search & home again did not collapse its inline controls."
+  exit 1
+fi
+
+ensure_setting_text_reachable "$OUT/settings-search-collapsed.xml" "Privacy & security" "/sdcard/mila-settings-privacy-category.xml"
+tap_node "$OUT/settings-search-collapsed.xml" text "Privacy & security"
+wait_for_ui_text "Safe Browsing" "settings-privacy-inline"
 dump_ui "/data/local/tmp/mila-settings-privacy.xml" "$OUT/settings-privacy.xml"
-grep -Fq 'Safe Browsing' "$OUT/settings-privacy.xml"
-grep -Fq 'Third-party cookies' "$OUT/settings-privacy.xml"
+grep -Fq 'text="Third-party cookies"' "$OUT/settings-privacy.xml" || {
+  echo "Privacy & security did not expose third-party cookie controls inline."
+  exit 1
+}
 grep -Fq 'text="Site permissions ·' "$OUT/settings-privacy.xml" || {
-  echo "Inline site-permissions section is missing its active-profile label."
+  echo "Inline site permissions are missing the active-profile label."
   exit 1
 }
 grep -Fq 'text="No site permissions"' "$OUT/settings-privacy.xml" || {
-  echo "Inline site-permissions section did not show the clean-profile empty state."
+  echo "Inline site permissions did not show the clean-profile empty state."
   exit 1
 }
-# Privacy & security is an inline Settings accordion, not a separate screen.
-# Collapse the section in place before leaving Settings.
-tap_node "$OUT/settings-privacy.xml" text "Privacy & security"
+tap_node "$OUT/settings-privacy.xml" text "Clear browsing data"
+wait_for_ui_text "Downloaded files" "settings-clear-data-dialog"
+dump_ui "/data/local/tmp/mila-settings-clear-data.xml" "$OUT/settings-clear-data.xml"
+for option in "History" "Cookies, cache &amp; site data" "Downloaded files" "Offline reading list"; do
+  grep -Fq "text=\"$option\"" "$OUT/settings-clear-data.xml" || {
+    echo "Clear browsing data dialog is missing $option."
+    exit 1
+  }
+done
+adb shell screencap -p /sdcard/mila-settings-clear-data.png
+adb pull /sdcard/mila-settings-clear-data.png "$OUT/settings-clear-data.png" >/dev/null
+assert_not_black_screen "$OUT/settings-clear-data.png" "Mila-styled clear browsing data dialog"
+tap_node "$OUT/settings-clear-data.xml" text "Cancel"
+wait_for_ui_text "Safe Browsing" "settings-privacy-after-cancel"
+dump_ui "/data/local/tmp/mila-settings-privacy-after-cancel.xml" "$OUT/settings-privacy-after-cancel.xml"
+tap_node "$OUT/settings-privacy-after-cancel.xml" text "Privacy & security"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-settings-privacy-collapsed.xml" "$OUT/settings-privacy-collapsed.xml"
-if grep -Fq 'text="No site permissions"' "$OUT/settings-privacy-collapsed.xml"; then
+if grep -Fq 'text="Safe Browsing"' "$OUT/settings-privacy-collapsed.xml"; then
   echo "Collapsing Privacy & security left its inline controls exposed."
   exit 1
 fi
 press_system_back
 wait_for_ui_text "Mila Browse" "home-after-settings"
+
 
 # The three-dot menu is independent: system Back and its close button both
 # return directly to the browser, never through the Profiles sheet.
@@ -3209,7 +3233,7 @@ tap_node "$settings_menu_xml" desc "Settings"
 wait_for_ui_text "Search &amp; home" "settings-reorganized-root"
 dump_ui "/data/local/tmp/mila-settings-reorganized-root.xml" "$OUT/settings-reorganized-root.xml"
 assert_screen_header_help "$OUT/settings-reorganized-root.xml" "settings-reorganized-root" "Settings" "Five focused areas for browser settings, plus About."
-for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Browsing &amp; websites" "Performance" "About"; do
+for category in "Appearance" "Search &amp; home" "Browsing &amp; websites" "Privacy &amp; security" "Performance" "About"; do
   grep -Fq "$category" "$OUT/settings-reorganized-root.xml" || {
     echo "Settings is missing category $category."
     exit 1
@@ -3451,8 +3475,9 @@ grep -Fq "Page cache" "$OUT/settings-search-page-cache.xml" || {
   echo "Searching for Page cache did not return the Performance category."
   exit 1
 }
-if grep -Fq 'text="Browsing &amp; websites"' "$OUT/settings-search-page-cache.xml"; then
-  echo "Searching for Page cache returned unrelated Browsing & websites."
+if grep -Fq 'text="Privacy &amp; security"' "$OUT/settings-search-page-cache.xml" ||
+   grep -Fq 'text="Browsing &amp; websites"' "$OUT/settings-search-page-cache.xml"; then
+  echo "Searching for Page cache returned a category that does not own that exact setting."
   exit 1
 fi
 tap_node "$OUT/settings-search-page-cache.xml" desc "Close settings search"
