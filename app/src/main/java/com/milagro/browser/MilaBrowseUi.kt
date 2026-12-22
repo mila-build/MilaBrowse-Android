@@ -1737,7 +1737,6 @@ private fun MilaIconAction(
     val compact = LocalMilaCompactUi.current
     val showLabel = LocalMilaActionLabels.current
     val tileSize = if (compact) 32.dp else 38.dp
-    val resolvedIconSize = (iconSize ?: if (compact) 18.dp else 21.dp) * LocalMilaIconScale.current
     Column(
         modifier = modifier
             .heightIn(min = if (showLabel) if (compact) 52.dp else 62.dp else 48.dp)
