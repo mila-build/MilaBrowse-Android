@@ -738,12 +738,15 @@ internal fun resolveMilaSurfaceColor(themeMode: String, systemIsDark: Boolean): 
 
 /** Search across a Settings category name and its actual setting labels/keywords. */
 internal fun settingsCategoryMatches(query: String, title: String, keywords: List<String>): Boolean {
-    val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    // Treat common punctuation in visible labels (for example "Third-party")
+    // as word separators so searches work with or without the hyphen.
+    val normalizedQuery = query.lowercase().replace('-', ' ').trim()
+    val tokens = normalizedQuery.split(Regex("\\s+")).filter { it.isNotBlank() }
     if (tokens.isEmpty()) return true
-    return tokens.all { token ->
-        title.contains(token, ignoreCase = true) ||
-            keywords.any { keyword -> keyword.contains(token, ignoreCase = true) }
-    }
+    val searchableText = (title + " " + keywords.joinToString(" "))
+        .lowercase()
+        .replace('-', ' ')
+    return tokens.all { token -> searchableText.contains(token) }
 }
 
 internal fun accentStrengthSoftening(value: String): Float = when (value) {
