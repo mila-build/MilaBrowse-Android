@@ -885,7 +885,7 @@ open_private_mode_from_personal() {
 open_private_new_tab_url() {
   local url="$1" label="$2" marker="$3" center x y
   dump_ui "/data/local/tmp/mila-$label-current.xml" "$OUT/$label-current.xml"
-  if grep -Fq 'text="Search with Mila Browse"' "$OUT/$label-current.xml"; then
+  if grep -Fq 'text="Mila Browse"' "$OUT/$label-current.xml"; then
     cp "$OUT/$label-current.xml" "$OUT/$label-home.xml"
   else
     open_tabs_from_toolbar "$label"
@@ -894,7 +894,7 @@ open_private_new_tab_url() {
     sleep 2
     dump_ui "/data/local/tmp/mila-$label-home.xml" "$OUT/$label-home.xml"
   fi
-  center="$(find_center "$OUT/$label-home.xml" text "Search with Mila Browse")"
+  center="$(find_center "$OUT/$label-home.xml" class "android.widget.EditText")"
   read -r x y <<< "$center"
   adb shell input tap "$x" "$y"
   echo "$label: entering exact address; hyphens use Android KEYCODE_MINUS."
@@ -1145,7 +1145,7 @@ start_out="$(start_activity com.milagro.browser/.browser.BrowserActivity 2>&1)"
 printf '%s\\n' "$start_out"
 grep -q 'Starting: Intent' <<< "$start_out"
 assert_browser_activity "Initial cold launch"
-wait_for_ui_text "Search with Mila Browse" "initial-home"
+wait_for_ui_text "Mila Browse" "initial-home"
 home_layout_ready=false
 for attempt in $(seq 1 12); do
   dump_ui /sdcard/mila-home.xml "$OUT/home.xml"
@@ -1639,7 +1639,7 @@ if grep -Fq 'text="No site permissions"' "$OUT/settings-privacy-collapsed.xml"; 
   exit 1
 fi
 press_system_back
-wait_for_ui_text "Search with Mila Browse" "home-after-settings"
+wait_for_ui_text "Mila Browse" "home-after-settings"
 
 # The three-dot menu is independent: system Back and its close button both
 # return directly to the browser, never through the Profiles sheet.
@@ -1650,7 +1650,7 @@ if grep -Fq 'content-desc="Back to tabs"' "$OUT/toolbar-overflow-back-navigation
   exit 1
 fi
 press_system_back
-wait_for_ui_text "Search with Mila Browse" "home-after-browser-tools-back"
+wait_for_ui_text "Mila Browse" "home-after-browser-tools-back"
 dump_ui "/data/local/tmp/mila-toolbar-overflow-back-return.xml" "$OUT/toolbar-overflow-back-return.xml"
 if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/toolbar-overflow-back-return.xml"; then
   echo "System Back from the toolbar overflow incorrectly opened Profiles."
@@ -1658,7 +1658,7 @@ if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/toolbar-overflow
 fi
 open_more_menu "toolbar-overflow-close-button"
 tap_node "$OUT/toolbar-overflow-close-button-more.xml" desc "Close more tools"
-wait_for_ui_text "Search with Mila Browse" "home-after-browser-tools-close"
+wait_for_ui_text "Mila Browse" "home-after-browser-tools-close"
 dump_ui "/data/local/tmp/mila-toolbar-overflow-close-return.xml" "$OUT/toolbar-overflow-close-return.xml"
 if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/toolbar-overflow-close-return.xml"; then
   echo "Close more tools returned to Profiles instead of the browser."
@@ -3171,7 +3171,7 @@ open_tabs_from_toolbar "tabs-personal-seed"
 tap_new_tab_from_profile_sheet "$OUT/tabs-personal-seed-tabs.xml" "personal-seed"
 sleep 2
 dump_ui "/data/local/tmp/mila-personal-seed-home.xml" "$OUT/personal-seed-home.xml"
-center="$(find_center "$OUT/personal-seed-home.xml" text "Search with Mila Browse")"
+center="$(find_center "$OUT/personal-seed-home.xml" class "android.widget.EditText")"
 read -r seed_x seed_y <<< "$center"
 adb shell input tap "$seed_x" "$seed_y"
 type_text_in_chunks 'http://127.0.0.1:8765/storage-set.html'
@@ -3185,7 +3185,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   tap_new_tab_from_profile_sheet "$OUT/tabs-qa-profile-tabs.xml" "qa-profile"
   sleep 2
   dump_ui "/data/local/tmp/mila-qa-profile-home.xml" "$OUT/qa-profile-home.xml"
-  center="$(find_center "$OUT/qa-profile-home.xml" text "Search with Mila Browse")"
+  center="$(find_center "$OUT/qa-profile-home.xml" class "android.widget.EditText")"
   read -r qa_x qa_y <<< "$center"
   adb shell input tap "$qa_x" "$qa_y"
   type_text_in_chunks 'http://127.0.0.1:8765/storage-check.html'
@@ -3197,7 +3197,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   tap_new_tab_from_profile_sheet "$OUT/tabs-personal-check-tabs.xml" "personal-check"
   sleep 2
   dump_ui "/data/local/tmp/mila-personal-check-home.xml" "$OUT/personal-check-home.xml"
-  center="$(find_center "$OUT/personal-check-home.xml" text "Search with Mila Browse")"
+  center="$(find_center "$OUT/personal-check-home.xml" class "android.widget.EditText")"
   read -r owner_x owner_y <<< "$center"
   adb shell input tap "$owner_x" "$owner_y"
   type_text_in_chunks 'http://127.0.0.1:8765/storage-check.html'
@@ -3531,7 +3531,7 @@ if grep -Fq 'complete website-data clearing support' "$OUT/private-home.xml"; th
   PRIVATE_MODE_SUPPORTED=false
 fi
 if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
-center="$(find_center "$OUT/private-home.xml" text "Search with Mila Browse")"
+center="$(find_center "$OUT/private-home.xml" class "android.widget.EditText")"
 read -r private_sx private_sy <<< "$center"
 adb shell input tap "$private_sx" "$private_sy"
 sleep 1
