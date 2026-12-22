@@ -2707,14 +2707,14 @@ private fun SettingsScreen(controller: BrowserController) {
                 "app animations page blur restore appearance layout"
             ),
             "Search & home" to listOf("search engine google bing duckduckgo brave provider", "address suggestions"),
-            "Privacy & security" to listOf(
-                "safe browsing protection", "third party cookies", "site permissions profile access",
-                "clear browsing data history cookies cache website storage downloads offline reading"
-            ),
             "Browsing & websites" to listOf(
                 "website behavior javascript pop up windows images",
                 "tabs tab card size tab previews confirm closing tabs swipe to refresh",
                 "webpage text size reader text size reader line spacing reader theme typography"
+            ),
+            "Privacy & security" to listOf(
+                "safe browsing protection", "third party cookies", "site permissions profile access",
+                "clear browsing data history cookies cache website storage downloads offline reading"
             ),
             "Performance" to listOf(
                 "data saver data saving image requests", "page cache resource reuse",
@@ -2848,43 +2848,6 @@ private fun SettingsScreen(controller: BrowserController) {
                 }
             }
 
-            if ("Privacy & security" in matchingCategories) {
-                SettingsCategoryAccordion(
-                    title = "Privacy & security",
-                    summary = "Cookies, browser protection and profile site access",
-                    icon = Icons.Default.Security,
-                    expanded = expandedCategory == "Privacy & security",
-                    onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Privacy & security") }
-                ) {
-                    SectionTitle("Privacy and security")
-                    SettingSwitch(
-                        "Safe Browsing", null, controller.safeBrowsingEnabled,
-                        onChange = controller::updateSafeBrowsingEnabled,
-                        helpText = "Enable WebView Safe Browsing checks where supported by the installed provider."
-                    )
-                    SettingSwitch(
-                        "Third-party cookies", null, controller.thirdPartyCookiesEnabled,
-                        onChange = controller::updateThirdPartyCookiesEnabled,
-                        helpText = "Allow or block third-party cookies for this profile."
-                    )
-                    Text(
-                        "Site permissions · ${controller.activeProfile?.name ?: "Personal"}",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    SitePermissionsContent(controller)
-                    if (!controller.privateMode) {
-                        SettingActionHelpRow(
-                            "Clear browsing data",
-                            Icons.Default.Delete,
-                            "Choose which data to remove from " + (controller.activeProfile?.name ?: "this profile") +
-                                ". Site data clearing includes cookies, cache and website storage. Download removal also deletes downloaded files."
-                        ) { showClearData = true }
-                    }
-                }
-            }
-
             if ("Browsing & websites" in matchingCategories) {
                 SettingsCategoryAccordion(
                     title = "Browsing & websites",
@@ -2940,6 +2903,43 @@ private fun SettingsScreen(controller: BrowserController) {
                     }
                     SettingChoice("Reader theme", controller.readerTheme, listOf("Light", "Dark")) {
                         controller.updateReaderTheme(it)
+                    }
+                }
+            }
+
+            if ("Privacy & security" in matchingCategories) {
+                SettingsCategoryAccordion(
+                    title = "Privacy & security",
+                    summary = "Cookies, browser protection and profile site access",
+                    icon = Icons.Default.Security,
+                    expanded = expandedCategory == "Privacy & security",
+                    onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Privacy & security") }
+                ) {
+                    SectionTitle("Privacy and security")
+                    SettingSwitch(
+                        "Safe Browsing", null, controller.safeBrowsingEnabled,
+                        onChange = controller::updateSafeBrowsingEnabled,
+                        helpText = "Enable WebView Safe Browsing checks where supported by the installed provider."
+                    )
+                    SettingSwitch(
+                        "Third-party cookies", null, controller.thirdPartyCookiesEnabled,
+                        onChange = controller::updateThirdPartyCookiesEnabled,
+                        helpText = "Allow or block third-party cookies for this profile."
+                    )
+                    Text(
+                        "Site permissions · ${controller.activeProfile?.name ?: "Personal"}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    SitePermissionsContent(controller)
+                    if (!controller.privateMode) {
+                        SettingActionHelpRow(
+                            "Clear browsing data",
+                            Icons.Default.Delete,
+                            "Choose which data to remove from " + (controller.activeProfile?.name ?: "this profile") +
+                                ". Site data clearing includes cookies, cache and website storage. Download removal also deletes downloaded files."
+                        ) { showClearData = true }
                     }
                 }
             }
