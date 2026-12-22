@@ -2616,6 +2616,7 @@ grep -Fq 'text="No site permissions"' "$OUT/settings-privacy.xml" || {
   echo "Inline site permissions did not show the clean-profile empty state."
   exit 1
 }
+ensure_setting_text_reachable "$OUT/settings-privacy.xml" "Clear browsing data" "/sdcard/mila-settings-clear-data-action.xml"
 tap_node "$OUT/settings-privacy.xml" text "Clear browsing data"
 wait_for_ui_text "Downloaded files" "settings-clear-data-dialog"
 dump_ui "/data/local/tmp/mila-settings-clear-data.xml" "$OUT/settings-clear-data.xml"
