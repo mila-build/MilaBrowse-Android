@@ -2096,6 +2096,29 @@ if '"Select tabs"' not in tabs_manager or '"Select all"' not in tabs_manager:
     raise SystemExit("Profile Manager Select must open a working selection panel.")
 if '"Recently closed"' not in tabs_manager or "available to restore" not in tabs_manager:
     raise SystemExit("Profile Manager Recently Closed must have its own restore content.")
+search_start = tabs_manager.index("AnimatedVisibility(visible = tabSearchExpanded)")
+search_end = tabs_manager.index("if (!showRecentlyClosed && groupNames.isNotEmpty())", search_start)
+search_panel = tabs_manager[search_start:search_end]
+selection_start = tabs_manager.index("if (selectionMode && !showRecentlyClosed)")
+selection_end = tabs_manager.index("if (visibleTabs.isEmpty())", selection_start)
+selection_panel = tabs_manager[selection_start:selection_end]
+recent_label = tabs_manager.index('Text("Recently closed"')
+recent_start = tabs_manager.rfind("if (showRecentlyClosed) {", 0, recent_label)
+recent_panel = tabs_manager[recent_start:selection_start]
+tab_grid = tabs_manager[selection_end:]
+selection_actions = section("private fun TabSelectionAction(", "@Composable\\nprivate fun TabsManagerScreen(")
+if "MilaIconOrb(" not in search_panel or "value = tabSearchQuery" not in search_panel or "onValueChange = { tabSearchQuery = it }" not in search_panel:
+    raise SystemExit("Profile Manager Search must keep its profile-colored search field and live filtering input.")
+if "MilaIconOrb(" not in selection_panel or '"Select tabs"' not in selection_panel or '"Select all"' not in selection_panel:
+    raise SystemExit("Profile Manager Select content must use the current refraction style and working selection controls.")
+if "MilaIconOrb(" not in selection_actions or "TabSelectionAction(" not in selection_panel:
+    raise SystemExit("Select action pills must keep the shared profile-colored refraction icon treatment.")
+if "MilaIconOrb(" not in recent_panel or '"RESTORE"' not in recent_panel or "available to restore" not in recent_panel:
+    raise SystemExit("Recently Closed content must use the current profile-colored restore panel style.")
+if "isRecentlyClosed = recentlyClosedItem" not in tab_grid or "controller.reopenRecentlyClosedTab(tab.id)" not in tab_grid:
+    raise SystemExit("Recently Closed cards must keep their explicit restore behavior.")
+if "Text(title" not in history or "Text(host.ifBlank { item.url }" not in history:
+    raise SystemExit("History rows must show both the page title and its host.")
 if "tint = profileAccent" not in source:
     raise SystemExit("Profile editor lost its accent-colored profile glyphs.")
 if "tint = Color(profile.accent)" not in source:
