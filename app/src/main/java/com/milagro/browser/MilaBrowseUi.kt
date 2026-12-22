@@ -2205,7 +2205,7 @@ private fun TabPreviewCard(
                                 TabPreviewActionButton(
                                     description = if (isRecentlyClosed) "Restore closed tab" else "Close tab",
                                     icon = if (isRecentlyClosed) Icons.Default.History else Icons.Default.Close,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = tabActionTint,
                                     onClick = onClose
                                 )
                             }
