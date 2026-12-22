@@ -638,7 +638,8 @@ assert_download_scope_help() {
 # Wait for Compose's focused editor and the Android IME transition before
 # sending the first character. API 36 can otherwise drop that initial key.
 wait_for_focused_edit_text_ready() {
-  local label="$1" xml="$OUT/focused-$label.xml" attempt
+  local label="$1" attempt
+  local xml="$OUT/focused-$label.xml"
   for attempt in $(seq 1 12); do
     dump_ui "/data/local/tmp/mila-focused-$label.xml" "$xml"
     if python3 - "$xml" <<'PY'
@@ -1509,13 +1510,18 @@ tabs_node = prefs.find("./string[@name='tabs']")
 active_profile_node = prefs.find("./string[@name='activeProfileId']")
 profiles = json.loads(profiles_node.text or "[]") if profiles_node is not None else []
 tabs = json.loads(tabs_node.text or "[]") if tabs_node is not None else []
-personal = next((p for p in profiles if p.get("id") == "personal" or p.get("isDefault")), None)
-if personal is None:
-    raise SystemExit("The Personal profile is missing from the persisted profile store.")
-active_profile_id = active_profile_node.text if active_profile_node is not None else personal.get("id")
-if active_profile_id != personal.get("id"):
-    raise SystemExit(f"The unsupported-isolation path changed active profile: expected Personal={personal.get('id')!r}, actual={active_profile_id!r}.")
-if not any(t.get("profile") == personal.get("id") and not t.get("isPrivate") for t in tabs):
+personal = next((p for p in profiles if p.get("id") == "personal" or p.get("default") or p.get("isDefault")), None)
+# The Personal profile is synthesized in memory on a first install and is not
+# written into the secondary-profile JSON until a profile change is saved.
+# Accept that valid default state while still requiring the UI and active-tab
+# records to agree on the canonical Personal ID.
+personal_id = personal.get("id") if personal is not None else "personal"
+if personal is not None and personal_id != "personal" and not personal.get("default") and not personal.get("isDefault"):
+    raise SystemExit(f"The stored default profile is not Personal: {personal!r}")
+active_profile_id = active_profile_node.text if active_profile_node is not None else personal_id
+if active_profile_id != personal_id:
+    raise SystemExit(f"The unsupported-isolation path changed active profile: expected Personal={personal_id!r}, actual={active_profile_id!r}.")
+if not any(t.get("profile") == personal_id and not t.get("isPrivate") for t in tabs):
     raise SystemExit("Personal no longer has a retained, non-private tab.")
 ui = ET.parse(sys.argv[2]).getroot()
 def find_add_button(node, ancestors):
@@ -1532,7 +1538,7 @@ def find_add_button(node, ancestors):
 add_button = find_add_button(ui, [])
 if add_button is None or add_button.attrib.get("enabled") != "false":
     raise SystemExit("Add profile must have a disabled clickable button when isolated WebView profiles are unsupported.")
-print("Persisted state confirms Personal remains active with its own tab; the Add profile button is disabled without WebView MULTI_PROFILE support.")
+print("Personal remains active with its own persisted tab; Add profile is disabled without WebView MULTI_PROFILE support.")
 PY
   adb shell screencap -p /sdcard/mila-profile-personal-restored.png
   adb pull /sdcard/mila-profile-personal-restored.png "$OUT/profile-personal-restored.png" >/dev/null
