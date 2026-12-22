@@ -203,9 +203,9 @@ internal fun tabGridCardHeightDp(previewSize: String): Int = when (previewSize) 
 }
 
 internal fun tabGridCompactCardHeightDp(previewSize: String): Int = when (previewSize) {
-    "Spacious" -> 212
-    "Comfortable" -> 200
-    else -> 188
+    "Spacious" -> 188
+    "Comfortable" -> 180
+    else -> 172
 }
 
 internal fun tabGridPreviewHeightDp(previewSize: String): Int =

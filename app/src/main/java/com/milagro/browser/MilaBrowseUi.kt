@@ -1672,12 +1672,10 @@ private fun TabPreviewCard(
     dragModifier: Modifier = Modifier,
     animate: Boolean = true
 ) {
-    // A blank/new tab has no page to preview. Its WebView thumbnail can otherwise
-    // capture the browser's own empty start page (including a fake mini address bar
-    // or provider mark), making the tab card look like a browser nested in itself.
+    val blankTab = tab.url == "about:blank"
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, tab.thumbnailPath, tab.url, showPreview) {
         val previewPath = tab.thumbnailPath
-        value = if (showPreview && tab.url != "about:blank" && !previewPath.isNullOrBlank()) {
+        value = if (showPreview && !blankTab && !previewPath.isNullOrBlank()) {
             withContext(Dispatchers.IO) {
                 runCatching {
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -1686,10 +1684,10 @@ private fun TabPreviewCard(
                     while (bounds.outWidth / sampleSize > 720 || bounds.outHeight / sampleSize > 1100) {
                         sampleSize *= 2
                     }
-                    val decodeOptions = BitmapFactory.Options().apply {
-                        inSampleSize = sampleSize
-                    }
-                    BitmapFactory.decodeFile(previewPath, decodeOptions)?.asImageBitmap()
+                    BitmapFactory.decodeFile(
+                        previewPath,
+                        BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                    )?.asImageBitmap()
                 }.getOrNull()
             }
         } else null
@@ -1697,60 +1695,98 @@ private fun TabPreviewCard(
     val cardHeight = tabGridCardHeightDp(previewSize).dp
     val compactCardHeight = tabGridCompactCardHeightDp(previewSize).dp
     val previewHeight = tabGridPreviewHeightDp(previewSize).dp
-    val thumbnailWidth = when (previewSize) { "Spacious" -> 104.dp; "Comfortable" -> 92.dp; else -> 80.dp }
+    val thumbnailWidth = when (previewSize) {
+        "Spacious" -> 104.dp
+        "Comfortable" -> 92.dp
+        else -> 80.dp
+    }
     val domain = remember(tab.url) {
-        if (tab.url == "about:blank") "Blank tab"
-        else runCatching { Uri.parse(tab.url).host?.removePrefix("www.") }.getOrNull().orEmpty().ifBlank { tab.url }
+        if (blankTab) "Start page"
+        else runCatching { Uri.parse(tab.url).host?.removePrefix("www.") }
+            .getOrNull().orEmpty().ifBlank { tab.url }
+    }
+    val displayTitle = tab.title.ifBlank {
+        if (blankTab) "New tab" else domain.ifBlank { "Untitled tab" }
+    }
+    val outline = when {
+        isSelected -> MaterialTheme.colorScheme.tertiary
+        isCurrent -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    }
+    val container = when {
+        isSelected -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.22f)
+        isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f)
     }
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // A normal phone now gets two preview columns. Narrow cards use a
-        // vertical page-preview-first layout instead of crushing title and
-        // 48dp actions into an unusable horizontal strip.
         val compactGrid = maxWidth < 260.dp
         Card(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
                 .height(if (compactGrid) compactCardHeight else cardHeight)
                 .milaAnimateContentSize(animate)
                 .then(dragModifier)
-                .then(
-                    if (isCurrent || isSelected) Modifier.border(
-                        1.5.dp,
-                        if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                        milaCorner(15.dp)
-                    ) else Modifier
-                ),
-            shape = milaCorner(15.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = if (isCurrent) 1.dp else 0.dp)
+                .border(
+                    if (isCurrent || isSelected) 1.4.dp else 0.7.dp,
+                    outline,
+                    milaCorner(18.dp)
+                )
+                .semantics { contentDescription = "Tab card \${tab.id}" },
+            shape = milaCorner(18.dp),
+            colors = CardDefaults.cardColors(containerColor = container),
+            elevation = CardDefaults.cardElevation(defaultElevation = if (isCurrent || isSelected) 1.dp else 0.dp)
         ) {
             if (compactGrid) {
                 Column(
                     Modifier.fillMaxSize().padding(7.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Box(
-                        Modifier.fillMaxWidth().weight(1f)
-                            .clip(milaCorner(10.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)),
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .clip(milaCorner(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.64f))
+                            .semantics { contentDescription = "Tab thumbnail \${tab.id}" },
                         contentAlignment = Alignment.Center
                     ) {
                         if (bitmap != null) {
                             Image(
                                 bitmap!!,
-                                contentDescription = "Preview of ${tab.title}",
-                                modifier = Modifier.fillMaxSize().padding(2.dp),
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                 alignment = Alignment.TopCenter
                             )
                         } else {
-                            Image(
-                                painter = painterResource(id = R.drawable.mila_logo),
-                                contentDescription = null,
-                                modifier = Modifier.size(32.dp),
-                                alpha = if (tab.url == "about:blank") 0.70f else 0.34f
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Surface(
+                                    modifier = Modifier.size(34.dp),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+                                    shape = CircleShape
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            if (blankTab) Icons.Default.Add else Icons.Default.Public,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(milaIconSize(19.dp))
+                                        )
+                                    }
+                                }
+                                Text(
+                                    if (blankTab) "Start page" else "Preview unavailable",
+                                    fontSize = 8.sp,
+                                    lineHeight = 9.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
                         }
                         if (tab.loading) {
                             LinearProgressIndicator(
@@ -1758,19 +1794,19 @@ private fun TabPreviewCard(
                                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp)
                             )
                         }
-                        if (isCurrent || !groupName.isNullOrBlank() || isPinned) {
+                        if (isCurrent || !groupName.isNullOrBlank()) {
                             Row(
                                 Modifier.align(Alignment.TopStart).padding(5.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (isCurrent) Surface(
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
-                                    shape = RoundedCornerShape(7.dp)
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.96f),
+                                    shape = CircleShape
                                 ) {
                                     Text(
                                         "CURRENT",
-                                        Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                                        Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         fontSize = 7.sp,
                                         lineHeight = 8.sp,
@@ -1778,88 +1814,83 @@ private fun TabPreviewCard(
                                     )
                                 }
                                 if (!groupName.isNullOrBlank()) Surface(
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
-                                    shape = RoundedCornerShape(7.dp)
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.96f),
+                                    shape = CircleShape
                                 ) {
                                     Text(
                                         groupName,
-                                        Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                                        Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                                         fontSize = 7.sp,
                                         lineHeight = 8.sp,
                                         maxLines = 1
                                     )
                                 }
-                                if (isPinned) {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                                        shape = CircleShape
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Bookmark,
-                                            "Pinned tab",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(3.dp).size(12.dp)
-                                        )
-                                    }
-                                }
+                            }
+                        }
+                        if (isPinned) {
+                            Surface(
+                                Modifier.align(Alignment.TopEnd).padding(5.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                                shape = CircleShape
+                            ) {
+                                Icon(
+                                    Icons.Default.Bookmark,
+                                    contentDescription = "Pinned tab",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(4.dp).size(12.dp)
+                                )
                             }
                         }
                     }
-                    Column(Modifier.fillMaxWidth().weight(0.38f), verticalArrangement = Arrangement.Center) {
+                    Column(
+                        Modifier.fillMaxWidth().height(28.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
                         Text(
-                            tab.title.ifBlank { "New tab" },
+                            displayTitle,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
-                            lineHeight = 13.sp,
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             domain,
                             fontSize = 8.sp,
-                            lineHeight = 10.sp,
+                            lineHeight = 9.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth().height(48.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        Modifier.fillMaxWidth().height(38.dp),
+                        horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (selectionMode) {
                             Checkbox(
                                 checked = isSelected,
                                 onCheckedChange = { onToggleSelection() },
-                                modifier = Modifier.weight(1f).height(48.dp)
+                                modifier = Modifier.size(40.dp)
                             )
                         } else {
                             if (!isRecentlyClosed) {
-                                IconButton(
-                                    onClick = onTogglePin,
-                                    modifier = Modifier.weight(1f).height(48.dp)
-                                ) {
-                                    Icon(
-                                        if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                        if (isPinned) "Unpin tab" else "Pin tab",
-                                        tint = if (isPinned) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(milaIconSize(17.dp))
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = onClose,
-                                modifier = Modifier.weight(1f).height(48.dp)
-                            ) {
-                                Icon(
-                                    if (isRecentlyClosed) Icons.Default.History else Icons.Default.Close,
-                                    if (isRecentlyClosed) "Restore closed tab" else "Close tab",
-                                    modifier = Modifier.size(milaIconSize(17.dp))
+                                TabPreviewActionButton(
+                                    description = if (isPinned) "Unpin tab" else "Pin tab",
+                                    icon = if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                    tint = if (isPinned) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    onClick = onTogglePin
                                 )
                             }
+                            TabPreviewActionButton(
+                                description = if (isRecentlyClosed) "Restore closed tab" else "Close tab",
+                                icon = if (isRecentlyClosed) Icons.Default.History else Icons.Default.Close,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                onClick = onClose
+                            )
                         }
                     }
                 }
@@ -1870,25 +1901,28 @@ private fun TabPreviewCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Box(
-                        Modifier.width(thumbnailWidth).height(previewHeight)
-                            .clip(milaCorner(10.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)),
+                        Modifier
+                            .width(thumbnailWidth)
+                            .height(previewHeight)
+                            .clip(milaCorner(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.64f))
+                            .semantics { contentDescription = "Tab thumbnail \${tab.id}" },
                         contentAlignment = Alignment.Center
                     ) {
                         if (bitmap != null) {
                             Image(
                                 bitmap!!,
-                                contentDescription = "Preview of ${tab.title}",
-                                modifier = Modifier.fillMaxSize().padding(2.dp),
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                 alignment = Alignment.TopCenter
                             )
                         } else {
-                            Image(
-                                painter = painterResource(id = R.drawable.mila_logo),
+                            Icon(
+                                if (blankTab) Icons.Default.Add else Icons.Default.Public,
                                 contentDescription = null,
-                                modifier = Modifier.size(if (previewSize == "Compact") 30.dp else 32.dp),
-                                alpha = if (tab.url == "about:blank") 0.70f else 0.34f
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(milaIconSize(24.dp))
                             )
                         }
                         if (tab.loading) LinearProgressIndicator(
@@ -1896,16 +1930,19 @@ private fun TabPreviewCard(
                             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp)
                         )
                     }
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.Center
+                    ) {
                         Text(
-                            tab.title.ifBlank { "New tab" },
+                            displayTitle,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = if (previewSize == "Compact") 11.sp else 12.sp,
                             lineHeight = 14.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(3.dp))
                         Text(
                             domain,
                             fontSize = 8.sp,
@@ -1914,57 +1951,73 @@ private fun TabPreviewCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (groupName != null || isCurrent || isPinned) {
+                        if (isCurrent || !groupName.isNullOrBlank() || isPinned) {
                             Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 if (isCurrent) Surface(
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                    shape = RoundedCornerShape(6.dp)
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = CircleShape
                                 ) {
-                                    Text("Current", Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
-                                        color = MaterialTheme.colorScheme.primary, fontSize = 7.sp, lineHeight = 8.sp,
-                                        fontWeight = FontWeight.Bold)
-                                }
-                                if (!groupName.isNullOrBlank()) Surface(
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f),
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(groupName, Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer, fontSize = 7.sp, lineHeight = 8.sp,
-                                        maxLines = 1)
-                                }
-                                if (isPinned) Icon(Icons.Default.Bookmark, "Pinned tab",
-                                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
-                            }
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxHeight(),
-                        horizontalArrangement = Arrangement.spacedBy(0.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (selectionMode) {
-                            Checkbox(
-                                checked = isSelected,
-                                onCheckedChange = { onToggleSelection() },
-                                modifier = Modifier.size(48.dp)
-                            )
-                        } else {
-                            if (!isRecentlyClosed) {
-                                IconButton(onClick = onTogglePin, modifier = Modifier.size(48.dp)) {
-                                    Icon(
-                                        if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                        if (isPinned) "Unpin tab" else "Pin tab",
-                                        tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(milaIconSize(17.dp))
+                                    Text(
+                                        "Current",
+                                        Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontSize = 7.sp,
+                                        lineHeight = 8.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
+                                if (!groupName.isNullOrBlank()) Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                                    shape = CircleShape
+                                ) {
+                                    Text(
+                                        groupName,
+                                        Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        fontSize = 7.sp,
+                                        lineHeight = 8.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                                if (isPinned) Icon(
+                                    Icons.Default.Bookmark,
+                                    contentDescription = "Pinned tab",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
                             }
-                            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
-                                Icon(
-                                    if (isRecentlyClosed) Icons.Default.History else Icons.Default.Close,
-                                    if (isRecentlyClosed) "Restore closed tab" else "Close tab",
-                                    modifier = Modifier.size(milaIconSize(17.dp))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (selectionMode) {
+                                Checkbox(
+                                    checked = isSelected,
+                                    onCheckedChange = { onToggleSelection() },
+                                    modifier = Modifier.size(40.dp)
+                                )
+                            } else {
+                                if (!isRecentlyClosed) {
+                                    TabPreviewActionButton(
+                                        description = if (isPinned) "Unpin tab" else "Pin tab",
+                                        icon = if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                        tint = if (isPinned) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        onClick = onTogglePin
+                                    )
+                                }
+                                TabPreviewActionButton(
+                                    description = if (isRecentlyClosed) "Restore closed tab" else "Close tab",
+                                    icon = if (isRecentlyClosed) Icons.Default.History else Icons.Default.Close,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    onClick = onClose
                                 )
                             }
                         }
@@ -1975,6 +2028,30 @@ private fun TabPreviewCard(
     }
 }
 
+@Composable
+private fun TabPreviewActionButton(
+    description: String,
+    icon: ImageVector,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f))
+            .border(
+                0.6.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f),
+                CircleShape
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(milaIconSize(15.dp)))
+    }
+}
 @Composable
 private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolean = true) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -5046,64 +5123,72 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(top = 5.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    .padding(top = 3.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 controller.profiles.forEach { profile ->
-                val selected = profile.id == controller.activeProfileId
-                Column(
-                    modifier = Modifier
-                        .width(82.dp)
-                        .clip(milaCorner(15.dp))
-                        .background(
-                            if (selected) Color(profile.accent).copy(alpha = 0.14f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+                    val selected = profile.id == controller.activeProfileId
+                    val accent = Color(profile.accent)
+                    val enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable)
+                    Surface(
+                        modifier = Modifier
+                            .height(40.dp)
+                            .widthIn(min = 92.dp, max = 152.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                enabled = enabled,
+                                role = Role.Button,
+                                onClick = { controller.switchProfile(profile.id) }
+                            )
+                            .semantics {
+                                contentDescription = "${profile.name} profile"
+                                this.selected = selected
+                            }
+                            .longPressReorderTarget(profile.id, profileBounds, controller::moveProfile),
+                        color = if (selected) accent.copy(alpha = 0.14f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+                        shape = CircleShape,
+                        border = androidx.compose.foundation.BorderStroke(
+                            if (selected) 1.dp else 0.6.dp,
+                            if (selected) accent.copy(alpha = 0.56f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                         )
-                        .then(
-                            if (selected) Modifier.border(
-                                1.dp,
-                                Color(profile.accent).copy(alpha = 0.58f),
-                                milaCorner(15.dp)
-                            ) else Modifier
-                        )
-                        .clickable(enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable)) {
-                            controller.switchProfile(profile.id)
-                        }
-                        .semantics {
-                            contentDescription = "${profile.name} profile"
-                            this.selected = selected
-                        }
-                        .padding(horizontal = 7.dp, vertical = 7.dp)
-                        .longPressReorderTarget(profile.id, profileBounds, controller::moveProfile),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(Color(profile.accent)),
-                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            profileGlyph(profile.iconKey),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(milaIconSize(22.dp))
-                        )
-                    }
-                    Text(
-                        profile.name,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (selected) {
-                        Box(
-                            Modifier.size(5.dp).clip(CircleShape)
-                                .background(Color(profile.accent))
-                        )
-                    }
+                        Row(
+                            Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(23.dp).background(accent, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    profileGlyph(profile.iconKey),
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(milaIconSize(14.dp))
+                                )
+                            }
+                            Text(
+                                profile.name,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (selected) {
+                                Icon(
+                                    Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(milaIconSize(13.dp))
+                                )
+                            }
+                        }
                     }
                 }
             }

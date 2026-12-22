@@ -1287,6 +1287,35 @@ if abs(right[1]-left[1]) > 8:
     raise SystemExit(f"First-row tab preview action controls are vertically misaligned: {centers}.")
 print(f"Two-column tab preview layout passed: {centers}.")
 PY
+python3 - "$OUT/early-tabs-two-profile-menu.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+def box(node):
+    values = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+    return values if len(values) == 4 else None
+cards = {}
+thumbs = {}
+for node in root.iter("node"):
+    desc = node.attrib.get("content-desc", "")
+    if desc.startswith("Tab card "):
+        b = box(node)
+        if b: cards[desc.removeprefix("Tab card ")] = b
+    elif desc.startswith("Tab thumbnail "):
+        b = box(node)
+        if b: thumbs[desc.removeprefix("Tab thumbnail ")] = b
+if len(cards) < 2:
+    raise SystemExit(f"Expected semantics bounds for at least two tab cards, got {len(cards)}.")
+for tab_id, card in cards.items():
+    thumb = thumbs.get(tab_id)
+    if thumb is None:
+        raise SystemExit(f"Tab {tab_id} is missing its own thumbnail preview region.")
+    card_height = card[3] - card[1]
+    thumb_height = thumb[3] - thumb[1]
+    ratio = thumb_height / max(1, card_height)
+    if not 0.34 <= ratio <= 0.78:
+        raise SystemExit(f"Tab {tab_id} preview-to-card height ratio is poorly balanced: {ratio:.2f}.")
+print(f"Tab preview/card proportions passed for {len(cards)} cards.")
+PY
 press_system_back
 sleep 1
 # Profile chips select a profile without dismissing the sheet or recreating pages.
@@ -1442,6 +1471,28 @@ PY
   # Saving a profile intentionally opens it. Verify its chip is selected and
   # its own blank tab is visible before switching back to Personal.
   grep -Fq 'content-desc="QAProfile profile"' "$OUT/profile-menu-created-profile-menu.xml"
+  python3 - "$OUT/profile-menu-created-profile-menu.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+wanted = ("Personal profile", "QAProfile profile")
+bounds = {}
+for node in root.iter("node"):
+    desc = node.attrib.get("content-desc", "")
+    if desc in wanted:
+        values = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+        if len(values) == 4:
+            bounds[desc] = values
+missing = [name for name in wanted if name not in bounds]
+if missing:
+    raise SystemExit("Missing visible profile pills: " + ", ".join(missing))
+heights = {name: box[3] - box[1] for name, box in bounds.items()}
+if max(heights.values()) > 160:
+    raise SystemExit(f"Profile choices are still tall cards, not compact pills: {heights}")
+centers = [(box[1] + box[3]) // 2 for box in bounds.values()]
+if max(centers) - min(centers) > 8:
+    raise SystemExit(f"Profile pills are vertically misaligned: {centers}")
+print(f"Compact profile pill geometry passed: {heights}")
+PY
   grep -Fq 'text="New tab"' "$OUT/profile-menu-created-profile-menu.xml" || {
     echo "The new profile did not open with its own fresh tab."
     exit 1
