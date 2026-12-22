@@ -1866,7 +1866,7 @@ private fun TabPreviewCard(
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth().height(48.dp),
+                        Modifier.fillMaxWidth().height(36.dp),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -5085,12 +5085,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         tabSearchExpanded = false
         tabSearchQuery = ""
     }
-    LaunchedEffect(controller.sheet, controller.activeTabId, controller.showTabPreviews) {
-        if (controller.sheet == MilaSheet.PROFILES) {
-            controller.refreshActiveTabPreview()
-        }
-    }
-
     Column(
         if (fullScreen) Modifier.fillMaxSize().padding(horizontal = 18.dp).padding(top = 6.dp)
         else Modifier.fillMaxWidth().heightIn(max = 420.dp)
@@ -5678,31 +5672,59 @@ private data class ContextMenuAction(
 
 @Composable
 private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
-    actions.chunked(3).forEach { rowActions ->
+    actions.chunked(2).forEach { rowActions ->
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             rowActions.forEach { action ->
-                Card(
-                    onClick = action.onClick,
-                    modifier = Modifier.weight(1f).heightIn(min = 50.dp)
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 42.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = action.onClick)
                         .semantics { contentDescription = action.label },
-                    shape = milaCorner(13.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        0.7.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
+                    )
                 ) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(action.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(milaIconSize(19.dp)))
-                        Text(action.label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Surface(
+                            Modifier.size(26.dp),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    action.icon,
+                                    null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(milaIconSize(14.dp))
+                                )
+                            }
+                        }
+                        Text(
+                            action.label,
+                            modifier = Modifier.weight(1f),
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 }
             }
-            repeat(3 - rowActions.size) { Spacer(Modifier.weight(1f)) }
+            repeat(2 - rowActions.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
@@ -6035,28 +6057,39 @@ private fun SettingSwitch(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clip(milaCorner(13.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+            .heightIn(min = if (compact) 48.dp else 52.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f))
+            .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f), CircleShape)
             .clickable(enabled = enabled, role = Role.Switch) { onChange(!checked) }
-            .padding(start = 11.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = 9.dp, end = 6.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(
-            settingIconFor(title),
-            contentDescription = null,
-            tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(milaIconSize(19.dp))
-        )
+        Surface(
+            modifier = Modifier.size(28.dp),
+            color = if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.82f),
+            shape = CircleShape
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    settingIconFor(title),
+                    contentDescription = null,
+                    tint = if (checked) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(milaIconSize(16.dp))
+                )
+            }
+        }
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             Text(
                 title,
-                fontSize = if (compact) 11.sp else 12.sp,
-                lineHeight = 14.sp,
+                fontSize = if (compact) 10.sp else 11.sp,
+                lineHeight = 13.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -6066,7 +6099,7 @@ private fun SettingSwitch(
                 Text(
                     it,
                     fontSize = 8.sp,
-                    lineHeight = 10.sp,
+                    lineHeight = 9.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -6093,9 +6126,10 @@ private fun SettingChoice(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clip(milaCorner(13.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+                .heightIn(min = 48.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f))
+                .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f), CircleShape)
                 .clickable { expanded = true }
                 .padding(start = 11.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -6136,13 +6170,13 @@ private fun SettingChoice(
             SettingHelpIcon(title, guidance)
             IconButton(
                 onClick = { expanded = true },
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(36.dp)
             ) {
                 Icon(
                     Icons.Default.ExpandMore,
                     contentDescription = "$title options",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(milaIconSize(18.dp))
+                    modifier = Modifier.size(milaIconSize(16.dp))
                 )
             }
         }
@@ -6232,9 +6266,10 @@ private fun SettingActionHelpRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clip(milaCorner(13.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f))
+            .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f), CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
