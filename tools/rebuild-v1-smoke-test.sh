@@ -1640,6 +1640,34 @@ PY
   assert_not_black_screen "$OUT/profile-personal-restored.png" "Personal profile retained when isolated profiles are unavailable"
 fi
 
+# Keep a non-blue accent profile active for the Profile More Tools capture.
+# This verifies that its pale surfaces follow the selected profile color rather
+# than falling back to the app-wide Material primary.
+ACTIVE_PROFILE_NAME="Personal"
+if [[ "$PROFILE_CREATED" == true ]]; then
+  tap_node "$OUT/profile-menu-personal-restored.xml" desc "QAProfile profile"
+  sleep 1
+  dump_ui "/data/local/tmp/mila-profile-qa-accent-active.xml" "$OUT/profile-menu-qa-accent-active.xml"
+  grep -Fq 'content-desc="QAProfile profile"' "$OUT/profile-menu-qa-accent-active.xml" || {
+    echo "The Teal QAProfile could not be reselected for profile-color verification."
+    exit 1
+  }
+  grep -Fq 'Current profile indicator' "$OUT/profile-menu-qa-accent-active.xml" || {
+    echo "The selected profile pill is missing its compact accent-color dot."
+    cat "$OUT/profile-menu-qa-accent-active.xml"
+    exit 1
+  }
+  adb shell screencap -p /sdcard/mila-profile-qa-dot-active.png
+  adb pull /sdcard/mila-profile-qa-dot-active.png "$OUT/profile-qa-dot-active.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-qa-dot-active.png" "Teal QAProfile pill with compact current dot"
+  ACTIVE_PROFILE_NAME="QAProfile"
+else
+  grep -Fq 'Current profile indicator' "$OUT/profile-menu-personal-current.xml" || {
+    echo "The selected Personal profile pill is missing its compact accent-color dot."
+    exit 1
+  }
+fi
+
 echo "[3/10] Verify Profiles manager, visible actions, search and 20 glyphs"
 # The preceding profile round-trip already captured a verified Profiles
 # hierarchy (including the visible sheet scrim). Reuse that exact tree rather
@@ -1648,7 +1676,7 @@ echo "[3/10] Verify Profiles manager, visible actions, search and 20 glyphs"
 # modal Profiles sheet is still open. The fallback capture is only for a run
 # where neither completed profile-state capture exists.
 profile_sheet_source=""
-for candidate in "$OUT/profile-menu-personal-restored.xml" "$OUT/profile-menu-personal-current.xml"; do
+for candidate in "$OUT/profile-menu-qa-accent-active.xml" "$OUT/profile-menu-personal-restored.xml" "$OUT/profile-menu-personal-current.xml"; do
   if [[ -s "$candidate" ]] &&
      grep -Fq 'text="Profiles"' "$candidate" &&
      grep -Fq 'content-desc="Close sheet"' "$candidate"; then
@@ -1886,8 +1914,8 @@ grep -Fq 'content-desc="Guide for profile tools"' "$OUT/browser-tools-actions.xm
   echo "The collapsed More Tools state does not expose its single guide affordance."
   exit 1
 }
-grep -Fq 'text="Personal"' "$OUT/browser-tools-actions.xml" || {
-  echo "The compact More Tools category row is covering the active profile name."
+grep -Fq "text=\"$ACTIVE_PROFILE_NAME\"" "$OUT/browser-tools-actions.xml" || {
+  echo "The compact More Tools category row is covering the active profile name ($ACTIVE_PROFILE_NAME)."
   exit 1
 }
 
