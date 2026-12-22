@@ -1828,7 +1828,7 @@ private fun TabPreviewCard(
                 .height(if (compactGrid) compactCardHeight else cardHeight)
                 .milaAnimateContentSize(animate)
                 .then(dragModifier)
-                .semantics { contentDescription = "Preview of ${tab.title.ifBlank { domain }}" }
+                .semantics { contentDescription = "Preview of ${tab.title.ifBlank { domain }} (${domain})" }
                 .border(
                     if (isCurrent || isSelected) 1.4.dp else 0.7.dp,
                     outline,
