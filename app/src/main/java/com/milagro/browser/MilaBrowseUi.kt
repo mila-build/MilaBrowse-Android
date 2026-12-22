@@ -1733,7 +1733,7 @@ private fun TabPreviewCard(
                     outline,
                     milaCorner(18.dp)
                 )
-                .semantics { contentDescription = "Tab card $displayTitle, $domain" },
+                ,
             shape = milaCorner(18.dp),
             colors = CardDefaults.cardColors(containerColor = container),
             elevation = CardDefaults.cardElevation(defaultElevation = if (isCurrent || isSelected) 1.dp else 0.dp)

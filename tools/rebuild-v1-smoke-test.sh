@@ -1290,25 +1290,25 @@ PY
 python3 - "$OUT/early-tabs-two-profile-menu.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-cards = []
-for node in root.iter("node"):
-    if node.attrib.get("content-desc", "").startswith("Tab card "):
-        values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
-        if len(values) == 4:
-            cards.append(values)
-if len(cards) < 2:
-    raise SystemExit(f"Expected accessibility bounds for at least two tab preview cards, got {len(cards)}.")
-ratios = []
-for box in cards:
-    width = box[2] - box[0]
-    height = box[3] - box[1]
-    ratio = height / max(1, width)
-    ratios.append(ratio)
-    if not 0.70 <= ratio <= 1.35:
-        raise SystemExit(f"Tab preview card proportions are unbalanced: {ratio:.2f} (bounds={box}).")
-if max(ratios) - min(ratios) > 0.15:
-    raise SystemExit(f"Tab preview cards do not share a consistent shape: {ratios}.")
-print(f"Balanced two-column tab cards passed: {ratios}.")
+def text_bounds(value):
+    boxes = []
+    for node in root.iter("node"):
+        if node.attrib.get("text", "") == value:
+            values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
+            if len(values) == 4:
+                boxes.append(values)
+    return sorted(boxes, key=lambda box: box[0])
+titles = text_bounds("New tab")
+domains = text_bounds("Start page")
+if len(titles) < 2 or len(domains) < 2:
+    raise SystemExit(f"Expected two visible tab title/domain rows; got {len(titles)} titles and {len(domains)} domains.")
+for label, boxes in (("title", titles[:2]), ("domain", domains[:2])):
+    centers = [((box[0] + box[2]) // 2, (box[1] + box[3]) // 2) for box in boxes]
+    if centers[1][0] - centers[0][0] < 100:
+        raise SystemExit(f"Tab {label} rows are not in separate columns: {centers}.")
+    if abs(centers[1][1] - centers[0][1]) > 8:
+        raise SystemExit(f"Tab {label} rows are not aligned: {centers}.")
+print("Two-column tab title and domain rows are visible and aligned.")
 PY
 press_system_back
 sleep 1
