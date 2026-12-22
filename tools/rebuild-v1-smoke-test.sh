@@ -3301,6 +3301,10 @@ dump_ui "/data/local/tmp/mila-settings-reorganized-root.xml" "$OUT/settings-reor
 tap_node "$OUT/settings-reorganized-root.xml" text "Appearance"
 wait_for_ui_text "Theme mode" "settings-appearance-flat"
 dump_ui "/data/local/tmp/mila-settings-appearance-flat.xml" "$OUT/settings-appearance-flat.xml"
+grep -Fq 'text="System"' "$OUT/settings-appearance-flat.xml" || {
+  echo "Fresh-install Theme mode must default to System."
+  exit 1
+}
 for control in "Theme mode" "Dynamic palette" "Mila palette &amp; accent" "Accent strength" \
                "Interface density" "Action labels" "Icon size" "Corner style" \
                "Quick links" "Saved pages" "Recently visited" "New Tab density" \
