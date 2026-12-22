@@ -572,13 +572,27 @@ PY
 }
 
 tap_node() {
-  local xml="$1" mode="$2" value="$3"
+  local xml="$1" mode="$2" value="$3" coordinate_space="${4:-window}"
   local center
   center="$(find_center "$xml" "$mode" "$value")" || {
     echo "Tap target missing: file=$xml selector=$mode:$value"
     return 1
   }
   read -r x y <<< "$center"
+  if [[ "$coordinate_space" == "status-bar-relative" ]] && (( y < 60 )); then
+    # UIAutomator reports top-toolbar bounds relative to the app window, while
+    # adb input tap expects absolute screen coordinates. Translate only the
+    # inset-adjusted top toolbar; sheet/body controls already have screen-local
+    # coordinates and are left untouched.
+    local density status_bar_offset
+    density="$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\\r')"
+    if [[ ! "$density" =~ ^[0-9]+$ ]]; then
+      echo "Could not resolve emulator density for the status-bar tap offset: $density"
+      return 1
+    fi
+    status_bar_offset=$(((density * 24 + 80) / 160))
+    y=$((y + status_bar_offset))
+  fi
   echo "Tap target: $mode=$value at $x,$y from $(basename "$xml")"
   adb shell input tap "$x" "$y"
 }
@@ -816,7 +830,7 @@ open_more_menu() {
       return 0
     fi
     if grep -Fq 'content-desc="More tools"' "$state_xml"; then
-      tap_node "$state_xml" desc "More tools"
+      tap_node "$state_xml" desc "More tools" status-bar-relative
     fi
     sleep 0.5
   done
@@ -869,7 +883,7 @@ open_profile_menu() {
   for attempt in $(seq 1 20); do
     dump_ui "/data/local/tmp/mila-$label-profile-toolbar.xml" "$toolbar_xml"
     if grep -Eq 'content-desc="Tabs, [0-9]+ open"' "$toolbar_xml"; then
-      tap_node "$toolbar_xml" desc-prefix "Tabs, "
+      tap_node "$toolbar_xml" desc-prefix "Tabs, " status-bar-relative
       sleep 1
       dump_ui "/data/local/tmp/mila-$label-profile-menu.xml" "$OUT/$label-profile-menu.xml"
       return 0

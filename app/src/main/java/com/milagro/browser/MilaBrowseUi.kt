@@ -207,6 +207,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -1473,6 +1474,8 @@ private fun SearchField(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val searchTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val searchHintColor = MilaMuted.toArgb()
     val searchInput = remember {
@@ -1491,7 +1494,15 @@ private fun SearchField(
     }
     val submitSearch = {
         val query = searchInput.text.toString()
-        if (query.isNotBlank()) onSubmit(query)
+        if (query.isNotBlank()) {
+            // Dismiss the Home IME before navigation replaces the search page.
+            // Otherwise it can remain above the browser toolbar and steal taps
+            // from the provider selector, tabs counter and More tools controls.
+            keyboardController?.hide()
+            searchInput.clearFocus()
+            focusManager.clearFocus(force = true)
+            onSubmit(query)
+        }
     }
     LaunchedEffect(resetKey) { searchInput.text.clear() }
     Surface(
