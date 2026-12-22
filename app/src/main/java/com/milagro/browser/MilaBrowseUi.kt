@@ -2750,25 +2750,31 @@ private fun SettingsScreen(controller: BrowserController) {
     val searchableSettingsGroups = remember {
         listOf(
             "Appearance" to listOf(
-                "theme mode system light dark amoled oled black",
-                "dynamic palette mila colors accent strength",
+                "theme mode system light dark amoled",
+                "dynamic palette mila palette accent strength",
                 "interface density action labels icon size corner style",
-                "quick links saved pages recently visited new tab",
-                "toolbar placement address label size gradient back home tabs reload",
-                "app animations page blur restore appearance layout"
+                "quick links saved pages recently visited new tab density",
+                "floating toolbar toolbar placement address label toolbar size visible toolbar actions back button home button tabs button reload button website icon toolbar gradient",
+                "app animations reduce page blur restore appearance browser layout defaults"
             ),
-            "Search & home" to listOf("search engine google bing duckduckgo brave provider", "address suggestions"),
+            "Search & home" to listOf(
+                "search engine google bing duckduckgo brave provider",
+                "address suggestions"
+            ),
             "Browsing & websites" to listOf(
-                "website behavior javascript pop up windows images",
+                "website behavior javascript pop up windows load images",
                 "tabs tab card size tab previews confirm closing tabs swipe to refresh",
-                "webpage text size reader text size reader line spacing reader theme typography"
+                "webpage text size reader text size reader line spacing reader theme"
             ),
             "Privacy & security" to listOf(
-                "safe browsing protection", "third party cookies", "site permissions profile access",
-                "clear browsing data history cookies cache website storage downloads offline reading"
+                "safe browsing protection",
+                "third party cookies",
+                "site permissions profile access",
+                "clear browsing data history cookies cache site data downloaded files offline reading list"
             ),
             "Performance" to listOf(
-                "data saver data saving image requests", "page cache resource reuse",
+                "data saver data saving image requests",
+                "page cache resource reuse",
                 "block known trackers tracker blocking network performance"
             ),
             "About" to listOf("mila browse version application information")
