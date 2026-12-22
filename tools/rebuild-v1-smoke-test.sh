@@ -1133,14 +1133,16 @@ if [[ "$fixture_ready" != true ]]; then
 fi
 adb reverse tcp:8765 tcp:8765
 
-echo "[1/9] Install clean source build"
+echo "[1/10] Install clean source build"
 adb push "$APK_PATH" /data/local/tmp/mila-browse-debug.apk
 install_out="$(adb shell pm install -t -r /data/local/tmp/mila-browse-debug.apk 2>&1)"
-printf '%s\n' "$install_out"
-grep -q '^Success' <<< "$instecho "[2/10] Verify screenshot-matched New Tab home and search controls"
+printf '%s\\n' "$install_out"
+grep -q '^Success' <<< "$install_out"
+
+echo "[2/10] Verify screenshot-matched New Tab home and search controls"
 adb shell am force-stop com.milagro.browser
 start_out="$(start_activity com.milagro.browser/.browser.BrowserActivity 2>&1)"
-printf '%s\n' "$start_out"
+printf '%s\\n' "$start_out"
 grep -q 'Starting: Intent' <<< "$start_out"
 assert_browser_activity "Initial cold launch"
 wait_for_ui_text "Search with Mila Browse" "initial-home"
@@ -1168,7 +1170,7 @@ if "Profiles" not in descriptions:
     raise SystemExit("The top-left profile switcher is missing.")
 if "More tools" not in descriptions:
     raise SystemExit("The top-right overflow control is missing.")
-if not any(re.fullmatch(r"Tabs, \d+ open", value) for value in descriptions):
+if not any(re.fullmatch(r"Tabs, \\d+ open", value) for value in descriptions):
     raise SystemExit("The top-right live tab-count button is missing.")
 if "Google search engine" not in descriptions:
     raise SystemExit("The home search field is missing the selected Google logo.")
@@ -1205,7 +1207,6 @@ adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
 assert_not_black_screen "$OUT/home.png" "Screenshot-matched New Tab"
 
-
 echo "[3/10] Verify Tabs manager, hidden search, profile selector and 20 glyphs"
 open_profile_menu "browser-tools-sheet"
 grep -Fq 'text="Tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"
@@ -1223,7 +1224,7 @@ grep -Fq 'content-desc="New tab"' "$OUT/browser-tools-sheet-profile-menu.xml" ||
   echo "The Tabs grid is missing its icon-only New tab action."
   exit 1
 }
-if grep -Fq 'Search with Mila Browse' "$OUT/browser-tools-sheet-profile-menu.xml"; then
+if grep -Fq 'Search or type URL' "$OUT/browser-tools-sheet-profile-menu.xml"; then
   echo "A tab preview is drawing a fake miniature address/search field."
   exit 1
 fi
