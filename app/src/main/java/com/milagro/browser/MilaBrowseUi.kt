@@ -1156,10 +1156,9 @@ private fun AddressToolbar(
                     Surface(
                         modifier = Modifier.weight(1f).height(44.dp)
                             .clip(milaCorner(18.dp))
-                            .clickable(enabled = !editingAddress) {
-                                beginAddressEditing()
-                                addressInput.requestFocus()
-                            }
+                            // The native EditText owns address-edit taps. Keep the
+                            // parent non-clickable so the nested provider IconButton
+                            // receives its taps instead of the address field stealing them.
                             .semantics { contentDescription = "Address bar" },
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
                         shape = milaCorner(18.dp)
