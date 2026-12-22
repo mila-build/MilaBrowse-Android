@@ -144,7 +144,7 @@ class BrowserSettingsTest {
     fun matchingSettingsCategoriesPrefersExactMultiWordSettingNames() {
         val groups = listOf(
             "Appearance" to listOf(
-                "theme mode system light dark amoled",
+                "theme mode system light dark amoled oled black",
                 "dynamic palette mila palette accent strength",
                 "interface density action labels icon size corner style",
                 "floating toolbar toolbar placement address label toolbar size visible toolbar actions back button home button tabs button reload button website icon toolbar gradient app animations reduce page blur restore appearance browser layout defaults"
@@ -167,7 +167,7 @@ class BrowserSettingsTest {
         assertEquals(listOf("Appearance"), matchingSettingsCategories("AMOLED", groups))
         assertEquals(listOf("Appearance"), matchingSettingsCategories("OLED", groups))
         assertEquals(listOf("Browsing & websites"), matchingSettingsCategories("tab previews", groups))
-        assertEquals(listOf("Browsing & websites"), matchingSettingsCategories("Dark", groups))
+        assertEquals(listOf("Appearance", "Browsing & websites"), matchingSettingsCategories("Dark", groups))
         assertEquals(listOf("Privacy & security"), matchingSettingsCategories("third-party cookies", groups))
         assertEquals(listOf("Search & home"), matchingSettingsCategories("search engine", groups))
         assertEquals(listOf("Performance"), matchingSettingsCategories("Page cache", groups))
