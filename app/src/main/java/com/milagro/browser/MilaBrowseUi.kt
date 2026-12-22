@@ -4847,7 +4847,7 @@ private fun ProfileMoreToolsContent(
     var expandedGroup by rememberSaveable { mutableStateOf("") }
     var categoryHelp by rememberSaveable { mutableStateOf<String?>(null) }
     val categoryHelpText = when (expandedGroup) {
-        "Sites" -> "Open details for the current website, including its security and connection information."
+        "Sites" -> "Stop the current page load, clear the shared WebView HTTP cache, or open details for the current website."
         "Scripts" -> "Import, write, edit and control user scripts for this browser profile."
         "Privacy" -> "Review saved site permissions for this profile and remove individual grants."
         "Saved" -> "Open this profile's bookmarks and offline reading list, or save the current page."
@@ -4855,7 +4855,11 @@ private fun ProfileMoreToolsContent(
         else -> "Choose a category to reveal its actions here. Actions open their destination; category pills stay on this screen."
     }
     val actions = when (expandedGroup) {
-        "Sites" -> listOf(Triple("Site info", Icons.Default.Info) { controller.openSiteInformation() })
+        "Sites" -> listOf(
+            Triple("Stop", Icons.Default.Stop) { controller.stopCurrentPageLoading() },
+            Triple("Clear Cache", Icons.Default.Cached) { controller.clearWebViewResourceCache() },
+            Triple("Site info", Icons.Default.Info) { controller.openSiteInformation() }
+        )
         "Scripts" -> listOf(Triple("Scripts", Icons.Default.Code) { onNavigateToScreen(MilaScreen.SCRIPTS) })
         "Privacy" -> listOf(Triple("Permissions", Icons.Default.Security) { onNavigateToScreen(MilaScreen.SITE_PERMISSIONS) })
         "Saved" -> listOf(
@@ -4914,8 +4918,8 @@ private fun ProfileMoreToolsContent(
         }
 
         Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 1.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             groups.forEach { group ->
@@ -4923,8 +4927,8 @@ private fun ProfileMoreToolsContent(
                 val categoryTint = MaterialTheme.colorScheme.primary
                 Surface(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(38.dp)
+                        .widthIn(min = 72.dp, max = 94.dp)
+                        .height(36.dp)
                         .clip(CircleShape)
                         .clickable(
                             role = Role.Button,
@@ -4937,7 +4941,7 @@ private fun ProfileMoreToolsContent(
                             contentDescription = "$group category"
                             this.selected = selected
                         },
-                    color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                    color = if (selected) categoryTint.copy(alpha = 0.14f)
                         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
                     shape = CircleShape,
                     border = androidx.compose.foundation.BorderStroke(
@@ -4947,18 +4951,16 @@ private fun ProfileMoreToolsContent(
                     )
                 ) {
                     Row(
-                        Modifier.fillMaxSize().padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.Center,
+                        Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
-                            Modifier
-                                .size(19.dp)
-                                .background(
-                                    if (selected) categoryTint.copy(alpha = 0.16f)
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f),
-                                    CircleShape
-                                ),
+                            Modifier.size(20.dp).background(
+                                if (selected) categoryTint.copy(alpha = 0.16f)
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f),
+                                CircleShape
+                            ),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -4966,20 +4968,28 @@ private fun ProfileMoreToolsContent(
                                 contentDescription = null,
                                 tint = if (selected) categoryTint
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(milaIconSize(12.dp))
+                                modifier = Modifier.size(milaIconSize(13.dp))
                             )
                         }
-                        Spacer(Modifier.width(3.dp))
                         Text(
                             group,
-                            fontSize = 8.sp,
-                            lineHeight = 9.sp,
+                            modifier = Modifier.weight(1f, fill = false),
+                            fontSize = 9.sp,
+                            lineHeight = 10.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.primary
+                            color = if (selected) categoryTint
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (selected) {
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = null,
+                                tint = categoryTint,
+                                modifier = Modifier.size(milaIconSize(12.dp))
+                            )
+                        }
                     }
                 }
             }
@@ -4992,59 +5002,83 @@ private fun ProfileMoreToolsContent(
             exit = if (controller.reducedMotionEnabled) ExitTransition.None
                 else fadeOut(tween(90)) + slideOutVertically(tween(90)) { it / 16 }
         ) {
-            Column(
-                Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = milaCorner(15.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.045f),
+                border = androidx.compose.foundation.BorderStroke(
+                    0.7.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.17f)
+                )
             ) {
-                if (categoryHelp == expandedGroup) {
-                    Surface(
-                        Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f),
-                        shape = milaCorner(12.dp)
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Column(
+                    Modifier.fillMaxWidth().padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    if (categoryHelp == expandedGroup) {
+                        Surface(
+                            Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f),
+                            shape = milaCorner(12.dp)
                         ) {
-                            Icon(
-                                Icons.Default.HelpOutline,
-                                null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(milaIconSize(16.dp))
-                            )
-                            Text(
-                                categoryHelpText,
-                                Modifier.weight(1f),
-                                fontSize = 9.sp,
-                                lineHeight = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            IconButton(
-                                onClick = { categoryHelp = null },
-                                modifier = Modifier.size(48.dp)
+                            Row(
+                                Modifier.padding(start = 9.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
-                                Icon(Icons.Default.Close, "Close guide", modifier = Modifier.size(milaIconSize(15.dp)))
+                                Icon(
+                                    Icons.Default.HelpOutline,
+                                    null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(milaIconSize(15.dp))
+                                )
+                                Text(
+                                    categoryHelpText,
+                                    Modifier.weight(1f),
+                                    fontSize = 9.sp,
+                                    lineHeight = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                IconButton(
+                                    onClick = { categoryHelp = null },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, "Close guide", modifier = Modifier.size(milaIconSize(14.dp)))
+                                }
                             }
                         }
                     }
-                }
-                if (actions.isNotEmpty()) {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        actions.forEach { action ->
-                            ProfileToolActionRow(action.first, action.second, action.third)
+                    if (actions.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            actions.forEach { action ->
+                                ProfileToolActionRow(
+                                    label = action.first,
+                                    icon = action.second,
+                                    enabled = action.first != "Stop" || controller.activeTab?.loading == true,
+                                    onClick = action.third
+                                )
+                            }
                         }
+                    } else if (expandedGroup.isNotBlank()) {
+                        Text(
+                            "No action is available for this page yet.",
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
                     }
-                } else if (expandedGroup.isNotBlank()) {
-                    Text(
-                        "No action is available for this page yet.",
-                        fontSize = 9.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp)
-                    )
+                    if (expandedGroup == "Sites") {
+                        Text(
+                            "Clear Cache affects all profiles; cookies, history and saved site data stay unchanged.",
+                            fontSize = 8.sp,
+                            lineHeight = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 2.dp)
+                        )
+                    }
                 }
             }
         }
@@ -5052,49 +5086,56 @@ private fun ProfileMoreToolsContent(
 }
 
 @Composable
-private fun ProfileToolActionRow(label: String, icon: ImageVector, onClick: () -> Unit) {
+private fun ProfileToolActionRow(
+    label: String,
+    icon: ImageVector,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
     Surface(
         modifier = Modifier
-            .widthIn(min = 76.dp)
-            .height(38.dp)
+            .widthIn(min = 86.dp, max = 160.dp)
+            .height(36.dp)
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+        color = if (enabled) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.16f),
         border = androidx.compose.foundation.BorderStroke(
-            0.6.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+            if (enabled) 0.7.dp else 0.5.dp,
+            if (enabled) accent.copy(alpha = 0.20f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)
         )
     ) {
         Row(
-            Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            Modifier.fillMaxSize().padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier
-                    .size(20.dp)
-                    .background(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                        CircleShape
-                    ),
+                Modifier.size(22.dp).background(
+                    accent.copy(alpha = if (enabled) 0.12f else 0.06f),
+                    CircleShape
+                ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(milaIconSize(13.dp))
+                    tint = if (enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
+                    modifier = Modifier.size(milaIconSize(14.dp))
                 )
             }
             Text(
                 label,
-                fontSize = 9.sp,
-                lineHeight = 10.sp,
+                fontSize = 10.sp,
+                lineHeight = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                 fontWeight = FontWeight.Medium
             )
         }
