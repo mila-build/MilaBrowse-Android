@@ -1227,7 +1227,7 @@ if grep -Fq 'content-desc="Profiles"' "$OUT/home.xml"; then
   echo "A detached profile shortcut is still floating below the New Tab toolbar."
   exit 1
 fi
-for shortcut in "Bookmarks" "History" "Tabs" "Downloads"; do
+for shortcut in "History" "Tabs" "Downloads"; do
   # Icon-first mode exposes the quick-link name as Compose accessibility
   # content-description, not visible Text. Accept either presentation so
   # accessibility remains testable without forcing labels into the UI.
@@ -1237,6 +1237,11 @@ for shortcut in "Bookmarks" "History" "Tabs" "Downloads"; do
     exit 1
   fi
 done
+if grep -Fq 'text="Bookmarks"' "$OUT/home.xml" ||
+   grep -Fq 'content-desc="Bookmarks"' "$OUT/home.xml"; then
+  echo "The New Tab quick actions must not include the Bookmarks shortcut."
+  exit 1
+fi
 grep -Fq 'text="SAVED"' "$OUT/home.xml" || {
   echo "The New Tab page is missing the profile-scoped Saved pages section."
   exit 1
