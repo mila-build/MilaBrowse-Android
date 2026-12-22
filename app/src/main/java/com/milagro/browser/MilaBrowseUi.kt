@@ -1539,10 +1539,10 @@ private fun SearchEngineMark(
 private fun milaSearchFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = MaterialTheme.colorScheme.onSurface,
     unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-    focusedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.055f),
-    unfocusedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.055f),
-    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.62f),
-    unfocusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.26f),
+    focusedContainerColor = Color(0xFFEAF3FF),
+    unfocusedContainerColor = Color(0xFFF1F7FF),
+    focusedBorderColor = Color(0xFF8CB8F4),
+    unfocusedBorderColor = Color(0xFFC6DBFA),
     cursorColor = MaterialTheme.colorScheme.primary,
     focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
     unfocusedLeadingIconColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
@@ -1588,14 +1588,12 @@ private fun SearchField(
         }
     }
     LaunchedEffect(resetKey) { searchInput.text.clear() }
-    Surface(
-        modifier = modifier.height(56.dp),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.055f),
-        shadowElevation = 1.dp,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.26f)
-        )
+    val searchShape = RoundedCornerShape(28.dp)
+    Box(
+        modifier = modifier.height(56.dp)
+            .clip(searchShape)
+            .background(Color(0xFFEAF3FF))
+            .border(1.dp, Color(0xFFC6DBFA), searchShape)
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 4.dp),
@@ -1607,6 +1605,7 @@ private fun SearchField(
                 factory = { searchInput },
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                 update = { view ->
+                    view.setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     view.setTextColor(searchTextColor)
                     view.setHintTextColor(searchHintColor)
                     view.hint = placeholder
