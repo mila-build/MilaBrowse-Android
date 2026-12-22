@@ -833,7 +833,9 @@ val milaPalettes = listOf(
     MilaPalette("Lilac", 0xFF9B8AFBL),
     MilaPalette("Ruby", 0xFFBE123CL),
     MilaPalette("Lime", 0xFF65A30DL),
-    MilaPalette("Azure", 0xFF2563EBL)
+    MilaPalette("Azure", 0xFF2563EBL),
+    MilaPalette("Moss", 0xFF6B7F3AL),
+    MilaPalette("Denim", 0xFF365F91L)
 )
 
 
