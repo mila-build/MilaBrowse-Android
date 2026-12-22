@@ -2527,7 +2527,7 @@ for item in "App appearance" "Floating toolbar" "Tabs &amp; browsing" "Motion &a
     exit 1
   }
 done
-assert_screen_header_help "$OUT/appearance-under-settings.xml" "appearance-root" "Appearance" "All visual customization lives here"
+assert_screen_header_help "$OUT/appearance-under-settings.xml" "appearance-root" "Appearance" "Expand a category to reveal its controls here. Sections stay on this screen."
 
 # All New Tab visual content controls live in Settings -> Appearance -> App appearance.
 tap_node "$OUT/appearance-under-settings.xml" text "App appearance"
@@ -2681,7 +2681,7 @@ node=root.find("./string[@name='newTabDensity']")
 if node is None or (node.text or "") != "Comfortable":
     raise SystemExit("Comfortable New Tab density was not restored.")
 PY
-assert_screen_header_help "$OUT/appearance-app-screen.xml" "appearance-app" "App appearance" "Choose light or dark browser surfaces"
+assert_screen_header_help "$OUT/appearance-app-screen.xml" "appearance-app-inline" "Appearance" "Theme, interface density, icon sizing, corner style and New Tab layout."
 tap_node "$OUT/appearance-app-screen.xml" text "Saved pages"
 sleep 0.35
 home_preferences="$(read_browser_prefs)"
@@ -2713,7 +2713,7 @@ dump_ui "/data/local/tmp/mila-appearance-root-after-app.xml" "$OUT/appearance-un
 tap_node "$OUT/appearance-under-settings.xml" text "Floating toolbar"
 wait_for_ui_text "Toolbar placement" "appearance-toolbar-screen"
 dump_ui "/data/local/tmp/mila-appearance-toolbar.xml" "$OUT/appearance-toolbar.xml"
-assert_screen_header_help "$OUT/appearance-toolbar.xml" "appearance-toolbar" "Floating toolbar" "Top, Bottom or Split placement"
+assert_screen_header_help "$OUT/appearance-toolbar.xml" "appearance-toolbar-inline" "Appearance" "Toolbar placement, address labels, visible actions, suggestions and pill gradient."
 toolbar_controls=("Toolbar placement" "Address label" "Toolbar size" "Back button" "Home button" "Tabs button" "Reload button")
 for control in "${toolbar_controls[@]}"; do
   grep -Fq "text=\"$control\"" "$OUT/appearance-toolbar.xml" || {
@@ -2772,7 +2772,7 @@ dump_ui "/data/local/tmp/mila-appearance-motion-row.xml" "$OUT/appearance-motion
 tap_node "$OUT/appearance-motion-row.xml" text "Motion & surfaces"
 wait_for_ui_text "Reduce page blur" "appearance-motion-screen"
 dump_ui "/data/local/tmp/mila-appearance-motion.xml" "$OUT/appearance-motion.xml"
-assert_screen_header_help "$OUT/appearance-motion.xml" "appearance-motion" "Motion & surfaces" "Choose app transition motion"
+assert_screen_header_help "$OUT/appearance-motion.xml" "appearance-motion-inline" "Appearance" "App transition animations and page backdrop-blur behavior."
 for control in "App animations" "Reduce page blur"; do
   grep -Fq "text=\"$control\"" "$OUT/appearance-motion.xml" || {
     echo "Appearance -> Motion & surfaces is missing $control."
@@ -2786,7 +2786,7 @@ dump_ui "/data/local/tmp/mila-appearance-reading-row.xml" "$OUT/appearance-readi
 tap_node "$OUT/appearance-reading-row.xml" text "Reading appearance"
 wait_for_ui_text "Reader text size" "appearance-reading-screen"
 dump_ui "/data/local/tmp/mila-appearance-reading.xml" "$OUT/appearance-reading.xml"
-assert_screen_header_help "$OUT/appearance-reading.xml" "appearance-reading" "Reading appearance" "persistent Reader Mode text size"
+assert_screen_header_help "$OUT/appearance-reading.xml" "appearance-reading-inline" "Appearance" "Website text zoom and persistent Reader Mode typography and theme."
 for control in "Webpage text size" "Reader text size" "Reader line spacing" "Reader theme"; do
   grep -Fq "text=\"$control\"" "$OUT/appearance-reading.xml" || {
     echo "Appearance -> Reading appearance is missing $control."
@@ -2800,7 +2800,7 @@ dump_ui "/data/local/tmp/mila-appearance-tabs-row.xml" "$OUT/appearance-tabs-row
 tap_node "$OUT/appearance-tabs-row.xml" text "Tabs & browsing"
 wait_for_ui_text "Tab card size" "appearance-tabs-screen"
 dump_ui "/data/local/tmp/mila-appearance-tabs.xml" "$OUT/appearance-tabs.xml"
-assert_screen_header_help "$OUT/appearance-tabs.xml" "appearance-tabs" "Tabs & browsing" "shared dp size across profiles"
+assert_screen_header_help "$OUT/appearance-tabs.xml" "appearance-tabs-inline" "Appearance" "Shared tab-card size, previews, close confirmation and page refresh gestures."
 for control in "Tab card size" "Tab previews" "Confirm closing tabs" "Swipe to refresh"; do
   grep -Fq "text=\"$control\"" "$OUT/appearance-tabs.xml" || {
     echo "Settings -> Appearance -> Tabs & browsing is missing $control."
