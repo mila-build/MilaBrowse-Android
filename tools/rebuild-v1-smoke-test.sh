@@ -2,6 +2,12 @@
 set -euo pipefail
 
 APK_PATH="${1:?Pass app-debug.apk}"
+API_LEVEL="$(adb shell getprop ro.build.version.sdk | tr -d '\\r')"
+if [[ ! "$API_LEVEL" =~ ^[0-9]+$ ]]; then
+  echo "Could not determine the running Android API level: $API_LEVEL"
+  exit 1
+fi
+echo "Running Mila Browse 0.52.0 acceptance on Android API $API_LEVEL."
 # Covers in-app Google navigation and private browsing on the signed-release candidate.
 OUT="rebuild-evidence"
 mkdir -p "$OUT"
@@ -1459,7 +1465,11 @@ PY
   PROFILE_CREATED=true
 else
   PROFILE_CREATED=false
-  echo "Secondary profile creation unavailable: installed WebView does not support isolated MULTI_PROFILE storage; keeping the action disabled rather than sharing website data."
+  if [[ "$API_LEVEL" == "37" ]]; then
+    echo "Android API 37 must expose WebView MULTI_PROFILE; refusing to silently skip the required isolated-profile test."
+    exit 1
+  fi
+  echo "Secondary profile creation unavailable on API $API_LEVEL: installed WebView does not support isolated MULTI_PROFILE storage; keeping the action disabled rather than sharing website data."
   adb shell screencap -p /sdcard/mila-profile-add-unavailable.png
   adb pull /sdcard/mila-profile-add-unavailable.png "$OUT/profile-add-unavailable.png" >/dev/null
   assert_not_black_screen "$OUT/profile-add-unavailable.png" "Secure profile isolation unavailable state"
@@ -1546,7 +1556,14 @@ PY
 fi
 
 echo "[3/10] Verify Profiles manager, visible actions, search and 20 glyphs"
-open_profile_menu "browser-tools-sheet"
+# The preceding profile-isolation round-trip intentionally leaves the Profiles
+# bottom sheet open. Capture the current state first; only reopen it when the
+# current screen is not already the Profiles manager. Tapping the browser Tabs
+# toolbar while the sheet is open waits forever because that toolbar is covered.
+dump_ui "/data/local/tmp/mila-browser-tools-sheet-profile-menu.xml" "$OUT/browser-tools-sheet-profile-menu.xml"
+if ! grep -Fq 'text="Profiles"' "$OUT/browser-tools-sheet-profile-menu.xml"; then
+  open_profile_menu "browser-tools-sheet"
+fi
 grep -Fq 'text="Profiles"' "$OUT/browser-tools-sheet-profile-menu.xml"
 for action in "Select multiple tabs" "Show recently closed tabs" "Edit profile" "Add profile" "Delete profile" "More tools"; do
   grep -Fq "content-desc=\"$action\"" "$OUT/browser-tools-sheet-profile-menu.xml" || {
