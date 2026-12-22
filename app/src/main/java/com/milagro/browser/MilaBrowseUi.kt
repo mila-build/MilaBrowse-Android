@@ -2672,6 +2672,43 @@ private fun SettingsScreen(controller: BrowserController) {
     var clearSiteData by rememberSaveable { mutableStateOf(true) }
     var clearDownloads by rememberSaveable { mutableStateOf(false) }
     var clearOfflinePages by rememberSaveable { mutableStateOf(false) }
+    val searchableSettingsGroups = remember {
+        listOf(
+            "Appearance" to listOf(
+                "theme mode system light dark amoled oled black",
+                "dynamic palette mila colors accent strength",
+                "interface density action labels icon size corner style",
+                "quick links saved pages recently visited new tab",
+                "toolbar placement address label size gradient back home tabs reload",
+                "app animations page blur restore appearance layout"
+            ),
+            "Search & home" to listOf("search engine google bing duckduckgo brave provider", "address suggestions"),
+            "Privacy & security" to listOf(
+                "safe browsing protection", "third party cookies", "site permissions profile access",
+                "clear browsing data history cookies cache website storage downloads offline reading"
+            ),
+            "Browsing & websites" to listOf(
+                "website behavior javascript pop up windows images",
+                "tabs tab card size tab previews confirm closing tabs swipe to refresh",
+                "webpage text size reader text size reader line spacing reader theme typography"
+            ),
+            "Performance" to listOf(
+                "data saver data saving image requests", "page cache resource reuse",
+                "block known trackers tracker blocking network performance"
+            ),
+            "About" to listOf("mila browse version application information")
+        )
+    }
+    val matchingCategories = remember(filter) {
+        searchableSettingsGroups.filter { (title, keywords) ->
+            settingsCategoryMatches(filter, title, keywords)
+        }.map { it.first }
+    }
+    LaunchedEffect(filter, matchingCategories) {
+        if (filter.isNotBlank() && matchingCategories.size == 1) {
+            expandedCategory = matchingCategories.first()
+        }
+    }
 
     BackHandler(
         enabled = (expandedCategory != null || searchActive) && controller.sheet == MilaSheet.NONE
@@ -2730,19 +2767,27 @@ private fun SettingsScreen(controller: BrowserController) {
                 )
             }
 
-            if (settingsCategoryMatches(
-                    filter,
-                    "Appearance",
-                    listOf(
-                        "theme mode system light dark amoled oled black",
-                        "dynamic palette mila colors accent strength",
-                        "interface density action labels icon size corner style",
-                        "quick links saved pages recently visited new tab",
-                        "toolbar placement address label toolbar size gradient back home tabs reload",
-                        "app animations page blur restore appearance layout"
+            if (filter.isNotBlank()) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.66f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        0.6.dp,
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                     )
-                )
-            ) {
+                ) {
+                    Text(
+                        if (matchingCategories.isEmpty()) "No matching settings"
+                        else "${matchingCategories.size} matching settings areas",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+
+            if ("Appearance" in matchingCategories) {
                 SettingsCategoryAccordion(
                     title = "Appearance",
                     summary = "Colors, toolbar, tabs, motion and reading layout",
@@ -2754,12 +2799,7 @@ private fun SettingsScreen(controller: BrowserController) {
                 }
             }
 
-            if (settingsCategoryMatches(
-                    filter,
-                    "Search & home",
-                    listOf("search engine google bing duckduckgo brave provider", "address suggestions")
-                )
-            ) {
+            if ("Search & home" in matchingCategories) {
                 SettingsCategoryAccordion(
                     title = "Search & home",
                     summary = "Search provider and address suggestions",
@@ -2784,17 +2824,7 @@ private fun SettingsScreen(controller: BrowserController) {
                 }
             }
 
-            if (settingsCategoryMatches(
-                    filter,
-                    "Privacy & security",
-                    listOf(
-                        "safe browsing protection",
-                        "third party cookies",
-                        "site permissions profile access",
-                        "clear browsing data history cookies cache website storage downloads offline reading"
-                    )
-                )
-            ) {
+            if ("Privacy & security" in matchingCategories) {
                 SettingsCategoryAccordion(
                     title = "Privacy & security",
                     summary = "Cookies, browser protection and profile site access",
@@ -2831,16 +2861,7 @@ private fun SettingsScreen(controller: BrowserController) {
                 }
             }
 
-            if (settingsCategoryMatches(
-                    filter,
-                    "Browsing & websites",
-                    listOf(
-                        "website behavior javascript pop up windows images",
-                        "tabs tab card size tab previews confirm closing tabs swipe to refresh",
-                        "webpage text size reader text size reader line spacing reader theme typography"
-                    )
-                )
-            ) {
+            if ("Browsing & websites" in matchingCategories) {
                 SettingsCategoryAccordion(
                     title = "Browsing & websites",
                     summary = "Website behavior, tabs, page text and Reader Mode",
@@ -2899,12 +2920,7 @@ private fun SettingsScreen(controller: BrowserController) {
                 }
             }
 
-            if (settingsCategoryMatches(
-                    filter,
-                    "Performance",
-                    listOf("data saver data saving image requests", "page cache resource reuse", "block known trackers tracker blocking network performance")
-                )
-            ) {
+            if ("Performance" in matchingCategories) {
                 SettingsCategoryAccordion(
                     title = "Performance",
                     summary = "Data Saver, page cache and known-tracker blocking",
@@ -2938,7 +2954,7 @@ private fun SettingsScreen(controller: BrowserController) {
                 }
             }
 
-            if (settingsCategoryMatches(filter, "About", listOf("mila browse version application information")) ) {
+            if ("About" in matchingCategories) {
                 SettingsCategoryAccordion(
                     title = "About",
                     summary = "Mila Browse version and application information",
