@@ -280,7 +280,8 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        api: [31, 36]
+        # API 31 checks the safe fallback; API 36 and 37 exercise WebView isolated profiles.
+        api: [31, 36, 37]
     steps:
       - name: Check out smoke-test source
         uses: actions/checkout@v7
@@ -332,7 +333,8 @@ jobs:
           script: bash tools/rebuild-v1-smoke-test.sh "$GITHUB_WORKSPACE/emulator-input/app/build/outputs/apk/debug/app-debug.apk"
 
       - name: Upload API ${{ matrix.api }} screenshots and acceptance evidence
-        if: always() && matrix.api == 36
+        # Keep one non-duplicated screenshot set, captured on API 37.
+        if: always() && matrix.api == 37
         uses: actions/upload-artifact@v7
         with:
           name: MilaBrowse-v0.52.0-API${{ matrix.api }}-emulator-evidence
