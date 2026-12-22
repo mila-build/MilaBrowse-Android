@@ -645,7 +645,7 @@ PY
 # child while the bounds/click action live on an ancestor container. Find the
 # nearest enabled clickable ancestor so tests activate the real action.
 tap_clickable_ancestor() {
-  local xml="$1" mode="$2" value="$3"
+  local xml="$1" mode="$2" value="$3" coordinate_space="${4:-window}"
   local center
   center="$(python3 - "$xml" "$mode" "$value" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
@@ -681,6 +681,18 @@ PY
     return 1
   }
   read -r x y <<< "$center"
+  if [[ "$coordinate_space" == "status-bar-relative" ]] && (( y < 60 )); then
+    # AddressToolbar lives inside the inset-adjusted app content window. On
+    # these emulator builds UiAutomator reports local coordinates relative to
+    # that window, while adb input tap uses absolute screen coordinates.
+    density="$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\\r')"
+    if [[ ! "$density" =~ ^[0-9]+$ ]]; then
+      echo "Could not resolve emulator density for the status-bar tap offset: $density"
+      return 1
+    fi
+    status_bar_offset=$(((density * 24 + 80) / 160))
+    y=$((y + status_bar_offset))
+  fi
   echo "Tap clickable ancestor: $mode=$value at $x,$y from $(basename "$xml")"
   adb shell input tap "$x" "$y"
 }
@@ -1720,10 +1732,13 @@ echo "Verify all four search-provider logos in the live browser toolbar"
 current_engine="Google"
 for engine in Bing DuckDuckGo Brave Google; do
   dump_ui "/data/local/tmp/mila-provider-current.xml" "$OUT/provider-current.xml"
-  tap_clickable_ancestor "$OUT/provider-current.xml" desc "$current_engine search engine"
+  tap_clickable_ancestor "$OUT/provider-current.xml" desc "$current_engine search engine" status-bar-relative
   picker_label="provider-picker-$engine"
   wait_for_ui_text "$engine" "$picker_label"
   dump_ui "/data/local/tmp/mila-provider-picker.xml" "$OUT/provider-picker.xml"
+  adb shell screencap -p /sdcard/mila-provider-picker.png
+  adb pull /sdcard/mila-provider-picker.png "$OUT/provider-picker-$engine.png" >/dev/null
+  assert_not_black_screen "$OUT/provider-picker-$engine.png" "$engine provider picker"
   tap_node "$OUT/provider-picker.xml" text "$engine"
   sleep 0.5
   dump_ui "/data/local/tmp/mila-provider-selected.xml" "$OUT/provider-selected.xml"
