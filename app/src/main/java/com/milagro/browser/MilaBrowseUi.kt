@@ -2369,16 +2369,12 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Surface(Modifier.size(23.dp), shape = CircleShape, color = profileAccent) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            profileGlyph(controller.profileDraftIconKey),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(milaIconSize(14.dp))
-                        )
-                    }
-                }
+                Icon(
+                    profileGlyph(controller.profileDraftIconKey),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(milaIconSize(18.dp))
+                )
                 Text(
                     "Profile icon",
                     color = MaterialTheme.colorScheme.onSurface,
@@ -2408,7 +2404,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 Icon(
                     if (selectorExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = null,
-                    tint = profileAccent,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(milaIconSize(17.dp))
                 )
             }
@@ -2428,7 +2424,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         "Choose profile icon",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = profileAccent
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     profileIconKeys.chunked(5).forEach { rowKeys ->
                         Row(
@@ -2443,11 +2439,12 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                         .clip(milaCorner(13.dp))
                                         .then(
                                             if (selected) Modifier.border(
-                                                1.5.dp, profileAccent, milaCorner(13.dp)
+                                                1.5.dp, MaterialTheme.colorScheme.outline,
+                                                milaCorner(13.dp)
                                             ) else Modifier
                                         )
                                         .background(
-                                            if (selected) profileAccent.copy(alpha = 0.15f)
+                                            if (selected) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
                                             else Color.Transparent
                                         )
                                         .clickable(
@@ -2463,8 +2460,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                     Icon(
                                         profileGlyph(key),
                                         contentDescription = null,
-                                        tint = if (selected) profileAccent
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(milaIconSize(24.dp))
                                     )
                                 }
@@ -2481,7 +2477,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                             "Profile color",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = profileAccent
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
@@ -4056,23 +4052,35 @@ private fun DownloadsScreen(controller: BrowserController) {
                                 downloadsSearchQuery = ""
                                 controller.refreshDownloadsForProfile(profile.id)
                             },
-                        color = if (selected) Color(profile.accent).copy(alpha = 0.13f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        color = Color(profile.accent).copy(alpha = if (selected) 0.16f else 0.075f),
                         shape = milaCorner(14.dp),
                         border = androidx.compose.foundation.BorderStroke(
-                            if (selected) 1.dp else 0.5.dp,
-                            if (selected) Color(profile.accent).copy(alpha = 0.55f)
-                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                            if (selected) 1.dp else 0.7.dp,
+                            Color(profile.accent).copy(alpha = if (selected) 0.58f else 0.26f)
                         )
                     ) {
                         Row(
-                            Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(profileGlyph(profile.iconKey), null, tint = Color(profile.accent),
-                                modifier = Modifier.size(milaIconSize(17.dp)))
-                            Text(profile.name, fontSize = 10.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                            Icon(
+                                profileGlyph(profile.iconKey),
+                                null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(milaIconSize(16.dp))
+                            )
+                            Text(
+                                profile.name,
+                                modifier = Modifier.widthIn(max = 82.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                            )
+                            Box(
+                                Modifier.size(7.dp).background(Color(profile.accent), CircleShape)
+                            )
                             Text(count.toString(), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
