@@ -3099,6 +3099,7 @@ private fun SettingsScreen(controller: BrowserController) {
             confirmButton = {
                 TextButton(
                     enabled = clearHistory || clearSiteData || clearDownloads || clearOfflinePages,
+                    shape = CircleShape,
                     onClick = {
                         showClearData = false
                         controller.clearCurrentProfileBrowsingData(
