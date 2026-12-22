@@ -4886,7 +4886,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         tabSearchExpanded = !tabSearchExpanded
                         if (!tabSearchExpanded) tabSearchQuery = ""
                     },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
                         if (tabSearchExpanded) Icons.Default.Close else Icons.Default.Search,
@@ -4902,7 +4902,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             showRecentlyClosed = false
                         },
                         enabled = !showRecentlyClosed,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
                             Icons.Default.Check,
@@ -4919,7 +4919,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             selectionMode = false
                             selectedGroup = "All"
                         },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
                             if (showRecentlyClosed) Icons.Default.Tab else Icons.Default.History,
@@ -4932,7 +4932,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             canEditProfile(it, controller.profileIsolationAvailable)
                         } == true,
                         onClick = { activeProfile?.let(controller::openProfileEditor) },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = "Edit profile",
                             modifier = Modifier.size(milaIconSize(16.dp)))
@@ -4940,7 +4940,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     IconButton(
                         enabled = controller.profileIsolationAvailable,
                         onClick = { controller.openProfileEditor() },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "Add profile",
                             modifier = Modifier.size(milaIconSize(17.dp)))
@@ -4950,7 +4950,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             canDeleteProfile(it, controller.profiles.size)
                         },
                         onClick = { deleteConfirmation = activeProfile },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = "Delete profile",
                             modifier = Modifier.size(milaIconSize(16.dp)))
@@ -4961,7 +4961,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         if (fullScreen) controller.sheet = MilaSheet.TABS_TOOLS
                         else controller.openProfileTools()
                     },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(36.dp)
                 ) {
                     Icon(Icons.Default.MoreVert, contentDescription = "More tools",
                         modifier = Modifier.size(milaIconSize(16.dp)))
