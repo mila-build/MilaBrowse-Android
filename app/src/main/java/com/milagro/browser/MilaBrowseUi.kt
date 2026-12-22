@@ -1713,10 +1713,11 @@ private fun TabPreviewCard(
         isCurrent -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     }
+    val cardSurface = MaterialTheme.colorScheme.surface
     val container = when {
-        isSelected -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.22f)
-        isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
-        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f)
+        isSelected -> blendColor(cardSurface, MaterialTheme.colorScheme.tertiary, 0.10f)
+        isCurrent -> blendColor(cardSurface, MaterialTheme.colorScheme.primary, 0.07f)
+        else -> cardSurface
     }
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -2076,7 +2077,11 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolea
                 .semantics { contentDescription = "New tab" },
             shape = milaCorner(15.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
+                containerColor = blendColor(
+                    MaterialTheme.colorScheme.surface,
+                    MaterialTheme.colorScheme.primary,
+                    0.05f
+                )
             ),
             border = androidx.compose.foundation.BorderStroke(
                 1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
