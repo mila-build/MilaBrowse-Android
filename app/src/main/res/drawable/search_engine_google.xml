@@ -2,11 +2,19 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <!-- Google G mark; Simple Icons, CC0. -->
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- Multicolor Google G mark adapted from SuperTinyIcons (MIT), Copyright 2017 Terence Eden. -->
+    <path
+        android:fillColor="#34A853"
+        android:pathData="M153 292c30 82 118 95 171 60h62v48A192 192 0 0190 341Z" />
     <path
         android:fillColor="#4285F4"
-        android:fillType="evenOdd"
-        android:pathData="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z" />
+        android:pathData="m386 400a140 175 0 0053-179H260v74h102q-7 37-38 57Z" />
+    <path
+        android:fillColor="#FBBC05"
+        android:pathData="m90 341a208 200 0 010-171l63 49q-12 37 0 73Z" />
+    <path
+        android:fillColor="#EA4335"
+        android:pathData="m153 219c22-69 116-109 179-50l55-54c-78-75-230-72-297 55Z" />
 </vector>
