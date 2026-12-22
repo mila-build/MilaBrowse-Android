@@ -2238,9 +2238,20 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             modifier = Modifier.fillMaxWidth()
         )
         Row(
-            modifier = Modifier.fillMaxWidth()
-                .clip(milaCorner(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            modifier = Modifier
+                .height(34.dp)
+                .widthIn(min = 132.dp, max = 176.dp)
+                .clip(CircleShape)
+                .background(
+                    Color(milaPalettes[controller.profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].color.toInt())
+                        .copy(alpha = 0.10f)
+                )
+                .border(
+                    0.8.dp,
+                    Color(milaPalettes[controller.profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].color.toInt())
+                        .copy(alpha = 0.36f),
+                    CircleShape
+                )
                 .clickable(
                     role = Role.Button,
                     onClickLabel = if (selectorExpanded) "Collapse profile icons" else "Expand profile icons"
@@ -2250,28 +2261,32 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
                 .semantics {
                     contentDescription = if (selectorExpanded) "Collapse profile icons" else "Expand profile icons"
+                    this.selected = selectorExpanded
                 }
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(horizontal = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Surface(
-                modifier = Modifier.size(38.dp),
+                modifier = Modifier.size(22.dp),
                 shape = CircleShape,
                 color = Color(milaPalettes[controller.profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].color.toInt())
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(profileGlyph(controller.profileDraftIconKey), null,
-                        tint = Color.White, modifier = Modifier.size(milaIconSize(21.dp)))
+                    Icon(
+                        profileGlyph(controller.profileDraftIconKey),
+                        null,
+                        tint = Color.White,
+                        modifier = Modifier.size(milaIconSize(14.dp))
+                    )
                 }
             }
-            Text("Profile icon", modifier = Modifier.weight(1f),
-                fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            Text("20", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Icon(
-                if (selectorExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = null,
-                modifier = Modifier.size(milaIconSize(20.dp))
+            Text(
+                "Profile icon",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
             )
         }
         AnimatedVisibility(visible = selectorExpanded) {
@@ -2429,47 +2444,63 @@ private fun SettingsCategoryAccordion(
     onClick: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    val accent = MaterialTheme.colorScheme.primary
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(milaCorner(15.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+            .clip(milaCorner(18.dp))
+            .background(
+                if (expanded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.26f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.20f)
+            )
+            .border(
+                if (expanded) 1.dp else 0.6.dp,
+                if (expanded) accent.copy(alpha = 0.42f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
+                milaCorner(18.dp)
+            )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 58.dp)
+                .heightIn(min = 48.dp)
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics {
                     contentDescription = "$title. $summary. ${if (expanded) "Expanded" else "Collapsed"}"
                     this.selected = expanded
                 }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Surface(
-                modifier = Modifier.size(34.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-                shape = milaCorner(11.dp)
+                modifier = Modifier.size(28.dp),
+                color = if (expanded) accent.copy(alpha = 0.17f)
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
+                shape = CircleShape
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(milaIconSize(18.dp)))
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(milaIconSize(16.dp))
+                    )
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface)
-                Text(summary, fontSize = 9.sp, lineHeight = 11.sp,
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(title, fontSize = 11.sp, lineHeight = 13.sp,
+                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Text(summary, fontSize = 8.sp, lineHeight = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (expanded) Box(Modifier.size(6.dp).background(accent, CircleShape))
         }
         AnimatedVisibility(visible = expanded) {
             Column(
-                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 content()
             }
@@ -2764,8 +2795,8 @@ private fun AppearanceSettingsContent(controller: BrowserController, onBack: () 
     Column((if (embedded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).padding(horizontal = 18.dp)) {
         ScreenHeader("Appearance", guide) { onBack() }
         Column(
-            (if (embedded) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
-                .verticalScroll(rememberScrollState()),
+            if (embedded) Modifier.fillMaxWidth()
+            else Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             SettingsCategoryAccordion(
@@ -4492,10 +4523,10 @@ private fun BrowserMenuSheet(
             ProfileMoreToolsContent(controller, onNavigateToScreen)
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
+                columns = GridCells.Fixed(2),
                 modifier = Modifier.fillMaxWidth().heightIn(max = 430.dp),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 6.dp)
             ) {
                 item(key = "tools-profile-heading", span = { GridItemSpan(maxLineSpan) }) {
@@ -4974,33 +5005,46 @@ private fun ToolIconAction(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 54.dp)
-            .clip(milaCorner(13.dp))
+            .heightIn(min = 42.dp)
+            .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
-        shape = milaCorner(13.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+        border = androidx.compose.foundation.BorderStroke(
+            0.7.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
+        )
     ) {
-        Column(
-            Modifier.fillMaxSize().padding(vertical = 7.dp, horizontal = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                modifier = Modifier.size(milaIconSize(20.dp)),
-                tint = MaterialTheme.colorScheme.primary
-            )
+            Surface(
+                modifier = Modifier.size(27.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                shape = CircleShape
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(milaIconSize(15.dp)),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             if (showLabel) {
-                Spacer(Modifier.height(2.dp))
                 Text(
                     label,
-                    fontSize = 8.sp,
-                    lineHeight = 9.sp,
+                    modifier = Modifier.weight(1f),
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
@@ -5182,8 +5226,8 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     val enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable)
                     Surface(
                         modifier = Modifier
-                            .height(40.dp)
-                            .widthIn(min = 92.dp, max = 152.dp)
+                            .height(36.dp)
+                            .widthIn(min = 88.dp, max = 144.dp)
                             .clip(CircleShape)
                             .clickable(
                                 enabled = enabled,
@@ -5210,7 +5254,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
-                                Modifier.size(23.dp).background(accent, CircleShape),
+                                Modifier.size(22.dp).background(accent, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
