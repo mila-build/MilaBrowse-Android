@@ -2685,8 +2685,8 @@ private fun SettingsCategoryAccordion(
                 )
                 Text(
                     summary,
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -6462,8 +6462,8 @@ private fun SettingSwitch(
             subtitle?.takeIf { it.isNotBlank() }?.let {
                 Text(
                     it,
-                    fontSize = 8.sp,
-                    lineHeight = 9.sp,
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -6494,7 +6494,8 @@ private fun SettingChoice(
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f))
                 .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f), CircleShape)
-                .clickable { expanded = true }
+                .clickable(role = Role.Button) { expanded = true }
+                .semantics { contentDescription = "$title, current value $current" }
                 .padding(start = 11.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
