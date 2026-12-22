@@ -953,6 +953,33 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
 }
 
 
+private fun toolbarAddressDisplayText(tab: BrowserTab, mode: String): String {
+    if (tab.url == "about:blank") return ""
+    val host = runCatching { Uri.parse(tab.url).host }
+        .getOrNull()?.lowercase()?.removePrefix("www.")?.trimEnd('.')
+        ?.takeIf { it.isNotBlank() }
+    val title = tab.title.takeIf { it.isNotBlank() && it != tab.url }
+    return when (mode) {
+        "Page title" -> title ?: host ?: "Search or type URL"
+        "Subdomain" -> host ?: title ?: "Search or type URL"
+        else -> {
+            if (host == null) title ?: "Search or type URL"
+            else if (host.matches(Regex("""^\d{1,3}(?:\.\d{1,3}){3}$"""))) host
+            else {
+                val labels = host.split('.').filter { it.isNotBlank() }
+                val multiLabelSuffixes = setOf(
+                    "co.uk", "org.uk", "gov.uk", "ac.uk",
+                    "com.au", "net.au", "org.au", "co.in",
+                    "com.ng", "com.br", "co.jp", "co.nz", "com.sg"
+                )
+                val suffix = labels.takeLast(2).joinToString(".")
+                val count = if (labels.size >= 3 && suffix in multiLabelSuffixes) 3 else 2
+                labels.takeLast(count.coerceAtMost(labels.size)).joinToString(".")
+            }
+        }
+    }
+}
+
 @Composable
 private fun AddressToolbar(
     controller: BrowserController,

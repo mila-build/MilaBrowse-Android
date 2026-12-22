@@ -2761,7 +2761,7 @@ class BrowserController(
                                     reverseSlopPx = refreshReverseSlopPx
                                 )
                             ) {
-                                // An upward reversal of 8dp or more cancels an
+                                // An upward reversal of 4dp or more cancels an
                                 // armed pull even when the finger remains above
                                 // the refresh threshold. Releasing cannot reload.
                                 refreshGestureCancelled = true

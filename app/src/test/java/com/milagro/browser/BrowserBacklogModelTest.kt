@@ -530,6 +530,14 @@ class BrowserBacklogModelTest {
             shouldCancelPullToRefreshAfterReverse(
                 wasArmed = true,
                 maximumDragPx = 96f,
+                currentDragPx = 92f,
+                reverseSlopPx = 4f
+            )
+        )
+        assertTrue(
+            shouldCancelPullToRefreshAfterReverse(
+                wasArmed = true,
+                maximumDragPx = 96f,
                 currentDragPx = 88f,
                 reverseSlopPx = 8f
             )
