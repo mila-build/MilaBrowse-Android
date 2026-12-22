@@ -2403,9 +2403,15 @@ tap_node "$OUT/settings-screen.xml" text "Search & home"
 wait_for_ui_text "Search engine" "settings-search-inline"
 dump_ui "/data/local/tmp/mila-settings-search-inline.xml" "$OUT/settings-search-inline.xml"
 grep -Fq 'text="Address suggestions"' "$OUT/settings-search-inline.xml" || {
-  echo "Search & home did not expose its controls inline."
+  echo "Search & home did not expose address suggestions inline."
   exit 1
 }
+for home_control in "Quick links" "Saved pages" "Recently visited" "New Tab density"; do
+  grep -Fq "text=\"$home_control\"" "$OUT/settings-search-inline.xml" || {
+    echo "Search & home is missing its $home_control control."
+    exit 1
+  }
+done
 grep -Fq 'text="Settings"' "$OUT/settings-search-inline.xml" || {
   echo "Expanding Search & home left the Settings screen."
   exit 1
@@ -2413,7 +2419,8 @@ grep -Fq 'text="Settings"' "$OUT/settings-search-inline.xml" || {
 tap_node "$OUT/settings-search-inline.xml" text "Search & home"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-settings-search-collapsed.xml" "$OUT/settings-search-collapsed.xml"
-if grep -Fq 'text="Search engine"' "$OUT/settings-search-collapsed.xml"; then
+if grep -Fq 'text="Search engine"' "$OUT/settings-search-collapsed.xml" ||
+   grep -Fq 'text="Quick links"' "$OUT/settings-search-collapsed.xml"; then
   echo "Tapping Search & home again did not collapse its inline controls."
   exit 1
 fi
@@ -3307,13 +3314,18 @@ grep -Fq 'text="System"' "$OUT/settings-appearance-flat.xml" || {
 }
 for control in "Theme mode" "Dynamic palette" "Mila palette &amp; accent" "Accent strength" \
                "Interface density" "Action labels" "Icon size" "Corner style" \
-               "Quick links" "Saved pages" "Recently visited" "New Tab density" \
                "Toolbar placement" "Toolbar size" "Back button" "Home button" \
                "Tabs button" "Reload button" "App animations" "Reduce page blur"; do
   grep -Fq "$control" "$OUT/settings-appearance-flat.xml" || {
     echo "Flattened Appearance is missing $control."
     exit 1
   }
+done
+for home_control in "Quick links" "Saved pages" "Recently visited" "New Tab density"; do
+  if grep -Fq "text=\"$home_control\"" "$OUT/settings-appearance-flat.xml"; then
+    echo "Appearance incorrectly owns the Search & home control $home_control."
+    exit 1
+  fi
 done
 if grep -Fq 'text="App appearance"' "$OUT/settings-appearance-flat.xml" ||
    grep -Fq 'text="Reading appearance"' "$OUT/settings-appearance-flat.xml"; then
