@@ -4914,74 +4914,68 @@ private fun ProfileMoreToolsContent(
             }
         }
 
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 1.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            groups.forEach { group ->
-                val selected = expandedGroup == group
-                val categoryTint = profileAccent
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(36.dp)
-                        .clip(CircleShape)
-                        .clickable(
-                            role = Role.Button,
-                            onClickLabel = if (selected) "Collapse $group" else "Expand $group"
-                        ) {
-                            expandedGroup = if (selected) "" else group
-                            categoryHelp = null
-                        }
-                        .semantics {
-                            contentDescription = "$group category"
-                            this.selected = selected
-                        },
-                    color = categoryTint.copy(alpha = if (selected) 0.15f else 0.055f),
-                    shape = CircleShape,
-                    border = androidx.compose.foundation.BorderStroke(
-                        if (selected) 1.dp else 0.6.dp,
-                        categoryTint.copy(alpha = if (selected) 0.58f else 0.20f)
-                    )
+            groups.chunked(3).forEach { categoryRow ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        Modifier.fillMaxSize().padding(horizontal = 3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier.size(17.dp).background(
-                                categoryTint.copy(alpha = if (selected) 0.18f else 0.10f),
-                                CircleShape
-                            ),
-                            contentAlignment = Alignment.Center
+                    categoryRow.forEach { group ->
+                        val selected = expandedGroup == group
+                        val categoryTint = profileAccent
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = if (selected) "Collapse $group" else "Expand $group"
+                                ) {
+                                    expandedGroup = if (selected) "" else group
+                                    categoryHelp = null
+                                }
+                                .semantics {
+                                    contentDescription = "$group category"
+                                    this.selected = selected
+                                },
+                            color = categoryTint.copy(alpha = if (selected) 0.15f else 0.055f),
+                            shape = CircleShape,
+                            border = androidx.compose.foundation.BorderStroke(
+                                if (selected) 1.dp else 0.7.dp,
+                                categoryTint.copy(alpha = if (selected) 0.58f else 0.20f)
+                            )
                         ) {
-                            Icon(
-                                icons[group] ?: Icons.Default.Tune,
-                                contentDescription = null,
-                                tint = categoryTint,
-                                modifier = Modifier.size(milaIconSize(11.dp))
-                            )
-                        }
-                        Text(
-                            group,
-                            modifier = Modifier.weight(1f),
-                            fontSize = 8.sp,
-                            lineHeight = 9.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) categoryTint
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (selected) {
-                            Icon(
-                                Icons.Default.Check,
-                                contentDescription = null,
-                                tint = categoryTint,
-                                modifier = Modifier.size(milaIconSize(10.dp))
-                            )
+                            Row(
+                                Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    icons[group] ?: Icons.Default.Tune,
+                                    contentDescription = null,
+                                    tint = categoryTint,
+                                    modifier = Modifier.size(milaIconSize(15.dp))
+                                )
+                                Text(
+                                    group,
+                                    modifier = Modifier.weight(1f),
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 12.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) categoryTint
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (selected) {
+                                    Box(Modifier.size(6.dp).background(categoryTint, CircleShape))
+                                }
+                            }
                         }
                     }
                 }
@@ -5093,7 +5087,7 @@ private fun ProfileToolActionRow(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(36.dp)
+            .height(40.dp)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics {
@@ -5108,12 +5102,12 @@ private fun ProfileToolActionRow(
         )
     ) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            Modifier.fillMaxSize().padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier.size(19.dp).background(
+                Modifier.size(20.dp).background(
                     accent.copy(alpha = if (enabled) 0.12f else 0.06f),
                     CircleShape
                 ),
@@ -5123,14 +5117,14 @@ private fun ProfileToolActionRow(
                     icon,
                     contentDescription = null,
                     tint = if (enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
-                    modifier = Modifier.size(milaIconSize(12.dp))
+                    modifier = Modifier.size(milaIconSize(13.dp))
                 )
             }
             Text(
                 label,
-                fontSize = 9.sp,
-                lineHeight = 10.sp,
-                maxLines = 1,
+                fontSize = 10.sp,
+                lineHeight = 11.sp,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
@@ -5196,7 +5190,7 @@ private fun ToolIconAction(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 42.dp)
+            .heightIn(min = 48.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
@@ -5208,8 +5202,8 @@ private fun ToolIconAction(
         )
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
@@ -5229,9 +5223,9 @@ private fun ToolIconAction(
             Text(
                 label,
                 modifier = Modifier.weight(1f),
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
-                maxLines = 1,
+                fontSize = 10.5.sp,
+                lineHeight = 12.5.sp,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Medium

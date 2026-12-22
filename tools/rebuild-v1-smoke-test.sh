@@ -1889,7 +1889,7 @@ if [[ "$tools_reopened" != true ]]; then
 fi
 
 # This is This Profile -> More Tools, not the browser-wide overflow.
-# It must contain five visibly labeled, compact profile-scoped chips and one shared guide button.
+# It must contain five visibly labeled profile-scoped chips arranged in a readable two-row layout and one shared guide button.
 for profile_pill in "Sites" "Scripts" "Privacy" "Saved" "Activity"; do
   grep -Fq "content-desc=\"$profile_pill category\"" "$OUT/browser-tools-actions.xml" || {
     echo "Profile More Tools is missing the accessible $profile_pill category chip."
@@ -1915,7 +1915,7 @@ grep -Fq 'content-desc="Guide for profile tools"' "$OUT/browser-tools-actions.xm
   exit 1
 }
 grep -Fq "text=\"$ACTIVE_PROFILE_NAME\"" "$OUT/browser-tools-actions.xml" || {
-  echo "The compact More Tools category row is covering the active profile name ($ACTIVE_PROFILE_NAME)."
+  echo "The More Tools category layout is covering the active profile name ($ACTIVE_PROFILE_NAME)."
   exit 1
 }
 
@@ -2002,16 +2002,25 @@ for node in root.iter("node"):
 missing = [name for name in categories if name not in bounds]
 if missing:
     raise SystemExit("Missing visible More tools category pills: " + ", ".join(missing))
-centers = [(box[1] + box[3]) // 2 for box in bounds.values()]
+rows = {}
+for name in categories:
+    box = bounds[name]
+    rows.setdefault(box[1], []).append((name, box))
+if len(rows) != 2:
+    raise SystemExit(f"More tools categories should fit in two rows, found {len(rows)}.")
+for top, entries in sorted(rows.items()):
+    centers = [(box[1] + box[3]) // 2 for _, box in entries]
+    if max(centers) - min(centers) > 6:
+        raise SystemExit(f"More tools pills are not aligned within row {top}: {centers}")
+    boxes = [box for _, box in sorted(entries, key=lambda item: item[1][0])]
+    if any(left[2] > right[0] for left, right in zip(boxes, boxes[1:])):
+        raise SystemExit(f"More tools category pills overlap in row {top}: {boxes}")
 heights = [box[3] - box[1] for box in bounds.values()]
-if max(centers) - min(centers) > 6:
-    raise SystemExit("More tools pills are not aligned on one horizontal baseline.")
-if max(heights) > 144:
-    raise SystemExit("More tools category pills are still too tall.")
-ordered = [bounds[name] for name in categories]
-if any(left[2] > right[0] for left, right in zip(ordered, ordered[1:])):
-    raise SystemExit("More tools category pills overlap.")
-print("Five horizontal, compact More tools pills are visible and aligned.")
+if max(heights) > 156:
+    raise SystemExit(f"More tools category pills are too tall: {heights}")
+if min(box[0] for box in bounds.values()) < 0 or max(box[2] for box in bounds.values()) > 1080:
+    raise SystemExit("A More tools category pill is clipped by the screen edge.")
+print("All five More tools categories fit in two aligned, non-overlapping rows.")
 PY
 
 tap_node "$OUT/profile-tools-sites-expanded.xml" desc "Guide for Sites"
