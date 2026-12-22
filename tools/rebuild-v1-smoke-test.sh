@@ -1293,7 +1293,7 @@ root = ET.parse(sys.argv[1]).getroot()
 cards = []
 for node in root.iter("node"):
     if node.attrib.get("content-desc", "").startswith("Tab card "):
-        values = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+        values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
         if len(values) == 4:
             cards.append(values)
 if len(cards) < 2:
@@ -1473,7 +1473,7 @@ bounds = {}
 for node in root.iter("node"):
     desc = node.attrib.get("content-desc", "")
     if desc in wanted:
-        values = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+        values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
         if len(values) == 4:
             bounds[desc] = values
 missing = [name for name in wanted if name not in bounds]
