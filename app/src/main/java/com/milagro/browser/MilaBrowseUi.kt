@@ -4625,11 +4625,11 @@ private fun BrowserMenuSheet(
         ) {
             IconButton(onClick = { controller.sheet = toolsExitDestination(controller.sheet) }) {
                 Icon(
-                    if (openedFromProfiles) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
+                    Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = when {
                         openedFromTabs -> "Back to tabs"
                         openedFromProfiles -> "Back to profiles"
-                        else -> "Close more tools"
+                        else -> "Back to browser"
                     }
                 )
             }
@@ -4679,12 +4679,6 @@ private fun BrowserMenuSheet(
                 item(key = "tools-profile-heading", span = { GridItemSpan(maxLineSpan) }) {
                     SectionTitle(if (controller.privateMode) "Private session" else "This profile")
                 }
-                item(key = "tool-new-tab") {
-                    ToolIconAction("New tab", Icons.Default.Add) {
-                        controller.sheet = MilaSheet.NONE
-                        controller.createTab()
-                    }
-                }
                 item(key = "tool-desktop-site") {
                     ToolIconAction(
                         if (controller.activeDesktopSite) "Mobile site" else "Desktop site",
@@ -4693,9 +4687,6 @@ private fun BrowserMenuSheet(
                         controller.sheet = MilaSheet.NONE
                         controller.updateDesktopSite(!controller.activeDesktopSite)
                     }
-                }
-                item(key = "tool-tabs-profiles") {
-                    ToolIconAction("Tabs and profiles", Icons.Default.Tab) { controller.openTabsManager() }
                 }
                 if (!controller.privateMode) {
                     item(key = "tool-site-permissions") {
@@ -4712,11 +4703,6 @@ private fun BrowserMenuSheet(
                     item(key = "tool-bookmarks") {
                         ToolIconAction("Bookmarks", Icons.Default.Bookmark) {
                             onNavigateToScreen(MilaScreen.BOOKMARKS)
-                        }
-                    }
-                    item(key = "tool-history") {
-                        ToolIconAction("History", Icons.Default.History) {
-                            onNavigateToScreen(MilaScreen.HISTORY)
                         }
                     }
                     item(key = "tool-scripts") {
@@ -5417,7 +5403,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         Surface(
                             modifier = Modifier
                                 .height(36.dp)
-                                .widthIn(min = 88.dp, max = 144.dp)
+                                .widthIn(max = 132.dp)
                                 .clip(CircleShape)
                                 .clickable(
                                     enabled = enabled,
@@ -5429,34 +5415,27 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                     this.selected = selected
                                 }
                                 .longPressReorderTarget(profile.id, profileBounds, controller::moveProfile),
-                            color = if (selected) accent.copy(alpha = 0.14f)
-                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+                            color = accent.copy(alpha = if (selected) 0.16f else 0.075f),
                             shape = CircleShape,
                             border = androidx.compose.foundation.BorderStroke(
-                                if (selected) 1.dp else 0.6.dp,
-                                if (selected) accent.copy(alpha = 0.56f)
-                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                if (selected) 1.dp else 0.7.dp,
+                                accent.copy(alpha = if (selected) 0.58f else 0.26f)
                             )
                         ) {
                             Row(
-                                Modifier.padding(horizontal = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                Modifier.padding(horizontal = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    Modifier.size(22.dp).background(accent, CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        profileGlyph(profile.iconKey),
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(milaIconSize(14.dp))
-                                    )
-                                }
+                                Icon(
+                                    profileGlyph(profile.iconKey),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(milaIconSize(16.dp))
+                                )
                                 Text(
                                     profile.name,
-                                    modifier = Modifier.widthIn(max = 92.dp),
+                                    modifier = Modifier.widthIn(max = 82.dp),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     fontSize = 10.sp,
