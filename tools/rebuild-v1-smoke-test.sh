@@ -1796,7 +1796,7 @@ adb pull /sdcard/mila-tabs-selection-panel.png "$OUT/tabs-selection-panel.png" >
 assert_not_black_screen "$OUT/tabs-selection-panel.png" "Profile Manager tab selection actions"
 tap_node "$OUT/tabs-selection-panel.xml" text "Select all"
 wait_for_ui_text "selected" "tabs-selection-all"
-tap_node "$OUT/tabs-selection-panel.xml" text "Done"
+tap_node "$OUT/wait-tabs-selection-all.xml" text "Done"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-tabs-selection-finished.xml" "$OUT/tabs-selection-finished.xml"
 
@@ -2053,6 +2053,26 @@ if "Brush.radialGradient" not in icon_orb or "Brush.sweepGradient" not in icon_o
     raise SystemExit("Mila content icons must restore the colored circular refraction treatment.")
 if "MilaIconOrb(" not in profile or "MilaIconOrb(" not in actions:
     raise SystemExit("Profile category and action icons must use the shared profile-colored circular treatment.")
+settings_categories = section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
+clear_options = section("private fun SettingCheckOption(", "@Composable\nprivate fun SettingsScreen(")
+home_profile = section("private fun ProfileSwitcherButton(", "@Composable\nprivate fun NewTabPage(")
+tab_action = section("private fun TabPreviewActionButton(", "@Composable\nprivate fun AddTabCard(")
+compact_navigation = section("private fun CompactNavigationAction(", "@Composable\nprivate fun ToolIconAction(")
+context_actions = section("private fun ContextMenuActionRow(", "@Composable\nprivate fun SiteInfoSheet(")
+site_info = section("private fun SiteInfoSheet(", "@Composable\nprivate fun SitePermissionSheet(")
+site_permission = section("private fun SitePermissionSheet(", "@Composable\nprivate fun CloseTabSheet(")
+if "MilaIconOrb(" not in settings_categories or "MilaIconOrb(" not in clear_options:
+    raise SystemExit("Settings category and clear-data content icons must use the shared refraction well.")
+if "MilaIconOrb(" not in home_profile or "MilaIconOrb(" not in tab_action:
+    raise SystemExit("Home profile and tab-card content icons must use the shared refraction well.")
+if "MilaIconOrb(" not in compact_navigation or "MilaIconOrb(" not in context_actions:
+    raise SystemExit("Navigation and context action content must use the shared refraction well.")
+if "MilaIconOrb(" not in site_info or "MilaIconOrb(" not in site_permission:
+    raise SystemExit("Site information and permission content must use the shared refraction well.")
+if "MilaIconOrb(" not in source[source.index("private fun ProfileEditorSheet("):source.index("private fun SettingsCategoryAccordion(")]:
+    raise SystemExit("Profile icon picker must use the refraction treatment.")
+if "MilaIconOrb(" not in source[source.index("private fun DownloadsScreen("):source.index("private fun formatDownloadEta(")]:
+    raise SystemExit("Downloads profile chips and status content must use the refraction treatment.")
 history = section("private fun HistoryVisitRow(", "private fun ReadingListScreen(")
 if "Remove from history" not in history or "History actions for $title" not in history:
     raise SystemExit("History row actions must be available through the item menu.")
