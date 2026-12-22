@@ -2714,7 +2714,7 @@ class BrowserController(
         var maximumRefreshDragPx = 0f
         val refreshDensity = activity.resources.displayMetrics.density
         val refreshThresholdPx = 68f * refreshDensity
-        val refreshReverseSlopPx = 8f * refreshDensity
+        val refreshReverseSlopPx = 4f * refreshDensity
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
@@ -2770,7 +2770,7 @@ class BrowserController(
                             if (!refreshGestureCancelled && dragProgress >= 1f) {
                                 refreshGestureArmed = true
                             }
-                            pullToRefreshProgress = dragProgress
+                            pullToRefreshProgress = if (refreshGestureCancelled) 0f else dragProgress
                             pullToRefreshReady = refreshGestureArmed && !refreshGestureCancelled
                         }
                     }
