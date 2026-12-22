@@ -330,7 +330,7 @@ jobs:
           script: bash tools/rebuild-v1-smoke-test.sh "$GITHUB_WORKSPACE/emulator-input/app/build/outputs/apk/debug/app-debug.apk"
 
       - name: Upload API ${{ matrix.api }} screenshots and acceptance evidence
-        if: always()
+        if: always() && matrix.api == 31
         uses: actions/upload-artifact@v7
         with:
           name: MilaBrowse-v0.52.0-API${{ matrix.api }}-emulator-evidence
