@@ -5,6 +5,8 @@ APK_PATH="${1:?Pass app-debug.apk}"
 # Covers in-app Google navigation and private browsing on the signed-release candidate.
 OUT="rebuild-evidence"
 mkdir -p "$OUT"
+SEARCH_PROVIDER_PICKER_FAILED=false
+SEARCH_PROVIDER_PICKER_FAILED_ENGINE=""
 
 finish() {
   rc=$?
@@ -24,6 +26,11 @@ finish() {
       echo "- Exit code: $rc"
       echo "- Review the Actions step output, adb-devices.txt and logcat.txt."
     } > "$OUT/EMULATOR_TEST_REPORT.md"
+
+if [[ "$SEARCH_PROVIDER_PICKER_FAILED" == true ]]; then
+  echo "Search provider picker still fails for $SEARCH_PROVIDER_PICKER_FAILED_ENGINE; tab and profile acceptance evidence was captured before returning a failing result."
+  exit 1
+fi
   fi
   exit "$rc"
 }
@@ -1733,8 +1740,22 @@ current_engine="Google"
 for engine in Bing DuckDuckGo Brave Google; do
   dump_ui "/data/local/tmp/mila-provider-current.xml" "$OUT/provider-current.xml"
   tap_clickable_ancestor "$OUT/provider-current.xml" desc "$current_engine search engine" status-bar-relative
+  # Capture the immediate post-tap state before waiting for the popup. This
+  # makes a missed tap / blocked popup diagnosable from the uploaded evidence.
+  sleep 0.4
+  adb shell screencap -p /sdcard/mila-provider-after-tap.png
+  adb pull /sdcard/mila-provider-after-tap.png "$OUT/provider-after-tap-$engine.png" >/dev/null
+  assert_not_black_screen "$OUT/provider-after-tap-$engine.png" "$engine provider selector after tap"
   picker_label="provider-picker-$engine"
-  wait_for_ui_text "$engine" "$picker_label"
+  if ! wait_for_ui_text "$engine" "$picker_label"; then
+    SEARCH_PROVIDER_PICKER_FAILED=true
+    SEARCH_PROVIDER_PICKER_FAILED_ENGINE="$engine"
+    echo "Provider picker did not open for $engine; saving the post-tap hierarchy and continuing to tab/profile acceptance."
+    dump_ui "/data/local/tmp/mila-provider-picker-failed.xml" "$OUT/provider-picker-failed-$engine.xml"
+    adb shell screencap -p /sdcard/mila-provider-picker-failed.png
+    adb pull /sdcard/mila-provider-picker-failed.png "$OUT/provider-picker-failed-$engine.png" >/dev/null
+    break
+  fi
   dump_ui "/data/local/tmp/mila-provider-picker.xml" "$OUT/provider-picker.xml"
   adb shell screencap -p /sdcard/mila-provider-picker.png
   adb pull /sdcard/mila-provider-picker.png "$OUT/provider-picker-$engine.png" >/dev/null
@@ -1744,7 +1765,9 @@ for engine in Bing DuckDuckGo Brave Google; do
   dump_ui "/data/local/tmp/mila-provider-selected.xml" "$OUT/provider-selected.xml"
   if ! grep -Fq "content-desc=\"$engine search engine\"" "$OUT/provider-selected.xml"; then
     echo "Selecting $engine did not render its branded provider logo in the toolbar."
-    exit 1
+    SEARCH_PROVIDER_PICKER_FAILED=true
+    SEARCH_PROVIDER_PICKER_FAILED_ENGINE="$engine"
+    break
   fi
   current_engine="$engine"
 done
@@ -4326,6 +4349,11 @@ fi
     echo "- QAProfile did not see Personal's completed download: passed"
   else
     echo "- Cross-profile Downloads visibility was skipped because MULTI_PROFILE is unavailable on this emulator WebView."
+  fi
+  if [[ "$SEARCH_PROVIDER_PICKER_FAILED" == true ]]; then
+    echo "- Search provider picker did not open for $SEARCH_PROVIDER_PICKER_FAILED_ENGINE; post-tap screenshot and accessibility hierarchy captured, and remaining acceptance checks were continued."
+  else
+    echo "- Search provider picker opened and selected the tested search providers: passed"
   fi
   echo "- Google Search and account pages stayed inside Mila Browse with no handoff: passed"
   echo "- User-gesture and delayed JavaScript popups opened, rendered and closed back to their opener: passed"

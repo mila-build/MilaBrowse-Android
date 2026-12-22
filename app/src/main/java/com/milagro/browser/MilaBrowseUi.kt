@@ -1168,14 +1168,16 @@ private fun AddressToolbar(
                             Box {
                                 IconButton(
                                     onClick = { searchEngineMenuExpanded = true },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(0.dp)
-                                    ) {
-                                        SearchEngineMark(controller.searchEngine, size = 19.dp)
+                                    modifier = Modifier.size(40.dp).semantics(mergeDescendants = true) {
+                                        contentDescription = "${controller.searchEngine} search engine"
+                                        role = Role.Button
                                     }
+                                ) {
+                                    SearchEngineMark(
+                                        controller.searchEngine,
+                                        size = 19.dp,
+                                        contentDescription = null
+                                    )
                                 }
                                 DropdownMenu(
                                     expanded = searchEngineMenuExpanded,
@@ -1445,7 +1447,8 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
 @Composable
 private fun SearchEngineMark(
     engine: String,
-    size: androidx.compose.ui.unit.Dp = 20.dp
+    size: androidx.compose.ui.unit.Dp = 20.dp,
+    contentDescription: String? = engine
 ) {
     val logo = when (engine.lowercase()) {
         "google" -> R.drawable.mila_search_provider_google
@@ -1456,7 +1459,7 @@ private fun SearchEngineMark(
     }
     Image(
         painter = painterResource(id = logo),
-        contentDescription = "$engine search engine",
+        contentDescription = contentDescription,
         modifier = Modifier.size(size * LocalMilaIconScale.current)
     )
 }
