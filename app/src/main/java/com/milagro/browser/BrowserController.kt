@@ -1820,6 +1820,7 @@ class BrowserController(
         profileEditorId = null
         sheet = if (profileEditorReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
         profileEditorReturnsToProfiles = false
+        toastText = if (id == null) "Profile created" else "Profile updated"
     }
 
     fun cancelProfileEditor() {
@@ -4707,6 +4708,7 @@ class BrowserController(
                 val mimeType = privateDownloadMimeTypes[item.id]
                     ?: URLConnection.guessContentTypeFromName(file.name)
                     ?: "*/*"
+                toastText = "Opening downloaded file in another app"
                 activity.startActivity(
                     Intent(Intent.ACTION_VIEW)
                         .setDataAndType(fileUri, mimeType)
@@ -4734,6 +4736,7 @@ class BrowserController(
                 val mimeType = item.mimeType
                     ?: URLConnection.guessContentTypeFromName(file.name)
                     ?: "*/*"
+                toastText = "Opening downloaded file in another app"
                 activity.startActivity(
                     Intent(Intent.ACTION_VIEW)
                         .setDataAndType(contentUri, mimeType)
@@ -4758,6 +4761,7 @@ class BrowserController(
             val openIntent = Intent(Intent.ACTION_VIEW)
                 .setDataAndType(fileUri, mimeType)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            toastText = "Opening downloaded file in another app"
             activity.startActivity(openIntent)
         } catch (_: ActivityNotFoundException) {
             toastText = "No app can open this file"
