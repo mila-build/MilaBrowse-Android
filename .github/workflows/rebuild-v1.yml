@@ -1,4 +1,5 @@
 name: Mila Browse v0.52.0 parallel build and emulator validation
+run-name: Mila Browse 0.52.0 — ten-slot build and acceptance run
 
 on:
   pull_request:
@@ -58,7 +59,15 @@ jobs:
           test -s "$ANDROID_HOME/platforms/$ANDROID_PLATFORM/android.jar"
           test -x "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt"
 
-      - name: Download and verify pinned Gradle distribution
+      - name: Cache verified Gradle distribution
+        id: gradle-dist-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/gradle-${{ env.GRADLE_VERSION }}
+          key: verified-gradle-${{ runner.os }}-${{ env.GRADLE_VERSION }}-bbaeb2fef8710818
+
+      - name: Download and verify pinned Gradle distribution on cache miss
+        if: steps.gradle-dist-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -66,7 +75,10 @@ jobs:
           curl --fail --location --retry 3 "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" -o "$RUNNER_TEMP/gradle-bin.zip"
           printf '%s  %s\n' "$GRADLE_DIST_SHA256" "$RUNNER_TEMP/gradle-bin.zip" | sha256sum --check -
           unzip -q "$RUNNER_TEMP/gradle-bin.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-$GRADLE_VERSION/bin" >> "$GITHUB_PATH"
+
+      - name: Add verified Gradle to PATH
+        shell: bash
+        run: echo "$RUNNER_TEMP/gradle-$GRADLE_VERSION/bin" >> "$GITHUB_PATH"
 
       - name: Assemble debug APK
         shell: bash
@@ -141,7 +153,15 @@ jobs:
           "$SDKMANAGER" --install "platforms;$ANDROID_PLATFORM" "build-tools;$ANDROID_BUILD_TOOLS" "platform-tools"
           test -s "$ANDROID_HOME/platforms/$ANDROID_PLATFORM/android.jar"
 
-      - name: Download and verify pinned Gradle distribution
+      - name: Cache verified Gradle distribution
+        id: gradle-dist-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/gradle-${{ env.GRADLE_VERSION }}
+          key: verified-gradle-${{ runner.os }}-${{ env.GRADLE_VERSION }}-bbaeb2fef8710818
+
+      - name: Download and verify pinned Gradle distribution on cache miss
+        if: steps.gradle-dist-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -149,7 +169,10 @@ jobs:
           curl --fail --location --retry 3 "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" -o "$RUNNER_TEMP/gradle-bin.zip"
           printf '%s  %s\n' "$GRADLE_DIST_SHA256" "$RUNNER_TEMP/gradle-bin.zip" | sha256sum --check -
           unzip -q "$RUNNER_TEMP/gradle-bin.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-$GRADLE_VERSION/bin" >> "$GITHUB_PATH"
+
+      - name: Add verified Gradle to PATH
+        shell: bash
+        run: echo "$RUNNER_TEMP/gradle-$GRADLE_VERSION/bin" >> "$GITHUB_PATH"
 
       - name: Run independent Gradle check
         shell: bash
