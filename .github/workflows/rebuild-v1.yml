@@ -23,7 +23,9 @@ permissions:
   actions: read
 
 concurrency:
-  group: mila-v052-parallel-validation-${{ github.ref }}
+  # Keep a cancelled/stalled older commit from blocking validation of the latest
+  # PR revision. Duplicate runs for the same commit still replace one another.
+  group: mila-v052-parallel-validation-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 env:
