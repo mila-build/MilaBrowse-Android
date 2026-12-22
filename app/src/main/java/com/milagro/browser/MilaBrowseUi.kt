@@ -4989,31 +4989,40 @@ private fun CompactNavigationAction(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    val showLabel = LocalMilaActionLabels.current
-    Column(
+    Surface(
         modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(milaCorner(12.dp))
+            .heightIn(min = 42.dp)
+            .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f))
-            .padding(horizontal = 7.dp, vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            icon,
-            contentDescription = if (showLabel) null else label,
-            tint = if (enabled) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
-            modifier = Modifier.size(milaIconSize(19.dp))
+            .semantics { contentDescription = label },
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+        border = androidx.compose.foundation.BorderStroke(
+            0.7.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
         )
-        if (showLabel) {
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (enabled) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
+                modifier = Modifier.size(milaIconSize(15.dp))
+            )
+            Spacer(Modifier.width(5.dp))
             Text(
                 label,
-                fontSize = 8.sp,
-                lineHeight = 9.sp,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
                 maxLines = 1,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Medium
             )
         }
     }
