@@ -2899,7 +2899,7 @@ private fun SettingsScreen(controller: BrowserController) {
             if ("Search & home" in matchingCategories) {
                 SettingsCategoryAccordion(
                     title = "Search & home",
-                    summary = "Search provider and address suggestions",
+                    summary = "Search provider, address suggestions and New Tab content",
                     icon = Icons.Default.Search,
                     expanded = expandedCategory == "Search & home",
                     onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Search & home") }
@@ -2918,6 +2918,13 @@ private fun SettingsScreen(controller: BrowserController) {
                         onChange = controller::updateAddressSuggestionsEnabled,
                         helpText = "Show suggestions while editing the address or search field."
                     )
+                    SectionTitle("New Tab layout")
+                    SettingSwitch("Quick links", null, controller.showHomeQuickLinks, onChange = controller::updateHomeQuickLinks)
+                    SettingSwitch("Saved pages", null, controller.showHomeSavedPages, onChange = controller::updateHomeSavedPages)
+                    SettingSwitch("Recently visited", null, controller.showHomeRecentPages, onChange = controller::updateHomeRecentPages)
+                    SettingChoice("New Tab density", controller.newTabDensity, listOf("Compact", "Comfortable")) {
+                        controller.updateNewTabDensity(it)
+                    }
                 }
             }
 
@@ -3193,14 +3200,6 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
         }
         SettingChoice("Corner style", controller.cornerStyle, listOf("Soft", "Rounded", "Square")) {
             controller.updateCornerStyle(it)
-        }
-
-        SectionTitle("New Tab layout")
-        SettingSwitch("Quick links", null, controller.showHomeQuickLinks, onChange = controller::updateHomeQuickLinks)
-        SettingSwitch("Saved pages", null, controller.showHomeSavedPages, onChange = controller::updateHomeSavedPages)
-        SettingSwitch("Recently visited", null, controller.showHomeRecentPages, onChange = controller::updateHomeRecentPages)
-        SettingChoice("New Tab density", controller.newTabDensity, listOf("Compact", "Comfortable")) {
-            controller.updateNewTabDensity(it)
         }
 
         SectionTitle("Floating toolbar")
