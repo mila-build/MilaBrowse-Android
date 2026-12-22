@@ -2051,6 +2051,10 @@ if "initialMilaThemeMode(" not in models or "prefs.contains(\"darkMode\")" not i
     raise SystemExit("Fresh installs must use System while legacy dark-mode preferences remain compatible.")
 if "SettingCheckOption(" not in source or 'SettingCheckOption("History"' not in source:
     raise SystemExit("Clear browsing data must use the Mila-styled checkable option rows.")
+if "searchFocusRequester.requestFocus()" not in source or "searchKeyboardController?.show()" not in source:
+    raise SystemExit("Settings search must focus its field and open the keyboard when activated.")
+if ".toggleable(" not in source or "Checkbox(checked = checked, onCheckedChange = null)" not in source:
+    raise SystemExit("Clear-data option rows must expose one accessible toggle control each.")
 if "toastHostState.showSnackbar(" not in source or "containerColor = scheme.inverseSurface" not in source:
     raise SystemExit("Activity feedback must use the floating Mila toast surface.")
 appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(controller: BrowserController) {")
