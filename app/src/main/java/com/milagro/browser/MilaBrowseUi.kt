@@ -194,6 +194,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -551,46 +552,71 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
 
             if (controller.sheet == MilaSheet.PAGE_CONTEXT_MENU && controller.pageContextMenu != null) {
                 val contextTarget = controller.pageContextMenu!!
-                val configuration = LocalConfiguration.current
                 val density = LocalDensity.current
-                val popupWidth = minOf(320.dp, (configuration.screenWidthDp - 16).coerceAtLeast(220).dp)
-                val popupWidthPx = with(density) { popupWidth.roundToPx() }
-                val popupHeightPx = with(density) { 420.dp.roundToPx() }
-                val screenWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
-                val screenHeightPx = with(density) { configuration.screenHeightDp.dp.roundToPx() }
-                val popupX = (contextTarget.anchorX - popupWidthPx / 2)
-                    .coerceIn(8, (screenWidthPx - popupWidthPx - 8).coerceAtLeast(8))
-                val popupY = if (contextTarget.anchorY + popupHeightPx > screenHeightPx - 8) {
-                    (contextTarget.anchorY - popupHeightPx).coerceAtLeast(8)
-                } else {
-                    contextTarget.anchorY.coerceIn(8, (screenHeightPx - popupHeightPx - 8).coerceAtLeast(8))
-                }
-                // Keep the menu in the Activity window. A focusable Compose Popup
-                // owns a separate window and can let an edge-back gesture reach the
-                // WebView instead of the browser's central BackHandler.
-                Box(Modifier.fillMaxSize().zIndex(10f)) {
-                    // The transparent hit layer preserves tap-outside dismissal
-                    // without intercepting taps inside the menu surface above it.
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .pointerInput(controller.pageContextMenu) {
-                                detectTapGestures { controller.dismissPageContextMenu() }
+                var overlayOrigin by remember(contextTarget.contextId) { mutableStateOf(Offset.Zero) }
+                var measuredPopupHeight by remember(contextTarget.contextId) { mutableIntStateOf(0) }
+                BoxWithConstraints(
+                    Modifier
+                        .fillMaxSize()
+                        .zIndex(10f)
+                        .onGloballyPositioned { overlayOrigin = it.positionInWindow() }
+                ) {
+                    val safeInset = 8.dp
+                    val anchorGap = 12.dp
+                    val popupWidth = minOf(320.dp, (maxWidth - safeInset * 2).coerceAtLeast(220.dp))
+                    val maxPopupHeight = (maxHeight - safeInset * 2).coerceAtLeast(160.dp)
+                    val popupWidthPx = with(density) { popupWidth.roundToPx() }
+                    val safeInsetPx = with(density) { safeInset.roundToPx() }
+                    val anchorGapPx = with(density) { anchorGap.roundToPx() }
+                    val overlayWidthPx = constraints.maxWidth
+                    val overlayHeightPx = constraints.maxHeight
+                    val anchorX = (contextTarget.anchorX - overlayOrigin.x.toInt())
+                        .coerceIn(safeInsetPx, (overlayWidthPx - safeInsetPx).coerceAtLeast(safeInsetPx))
+                    val anchorY = (contextTarget.anchorY - overlayOrigin.y.toInt())
+                        .coerceIn(safeInsetPx, (overlayHeightPx - safeInsetPx).coerceAtLeast(safeInsetPx))
+                    val popupHeightPx = measuredPopupHeight.takeIf { it > 0 }
+                        ?: with(density) { maxPopupHeight.roundToPx() }
+                    val availableBelow = overlayHeightPx - anchorY - anchorGapPx - safeInsetPx
+                    val availableAbove = anchorY - anchorGapPx - safeInsetPx
+                    val openAbove = availableBelow < popupHeightPx && availableAbove > availableBelow
+                    val popupY = if (openAbove) {
+                        (anchorY - anchorGapPx - popupHeightPx).coerceAtLeast(safeInsetPx)
+                    } else {
+                        (anchorY + anchorGapPx).coerceAtMost(
+                            (overlayHeightPx - popupHeightPx - safeInsetPx).coerceAtLeast(safeInsetPx)
+                        )
+                    }
+                    val popupX = (anchorX - popupWidthPx / 2)
+                        .coerceIn(safeInsetPx, (overlayWidthPx - popupWidthPx - safeInsetPx).coerceAtLeast(safeInsetPx))
+
+                    // Keep the menu in the Activity window. A focusable Compose Popup
+                    // owns a separate window and can let an edge-back gesture reach the
+                    // WebView instead of the browser's central BackHandler.
+                    Box(Modifier.fillMaxSize()) {
+                        // The transparent hit layer preserves tap-outside dismissal
+                        // without intercepting taps inside the menu surface above it.
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .pointerInput(controller.pageContextMenu) {
+                                    detectTapGestures { controller.dismissPageContextMenu() }
+                                }
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .offset { IntOffset(popupX, popupY) }
+                                .width(popupWidth)
+                                .heightIn(max = maxPopupHeight)
+                                .onGloballyPositioned { measuredPopupHeight = it.size.height }
+                                .zIndex(1f),
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            shadowElevation = 14.dp,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
+                        ) {
+                            Box(Modifier.heightIn(max = maxPopupHeight).verticalScroll(rememberScrollState())) {
+                                PageContextMenuSheet(controller)
                             }
-                    )
-                    Surface(
-                        modifier = Modifier
-                            .offset { IntOffset(popupX, popupY) }
-                            .width(popupWidth)
-                            .heightIn(max = 420.dp)
-                            .zIndex(1f),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        shadowElevation = 14.dp,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
-                    ) {
-                        Box(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                            PageContextMenuSheet(controller)
                         }
                     }
                 }
