@@ -143,10 +143,24 @@ class BrowserSettingsTest {
     @Test
     fun matchingSettingsCategoriesPrefersExactMultiWordSettingNames() {
         val groups = listOf(
-            "Appearance" to listOf("theme mode system light dark amoled oled black", "dynamic palette mila colors"),
+            "Appearance" to listOf(
+                "theme mode system light dark amoled",
+                "dynamic palette mila palette accent strength",
+                "interface density action labels icon size corner style",
+                "floating toolbar toolbar placement address label toolbar size visible toolbar actions back button home button tabs button reload button website icon toolbar gradient app animations reduce page blur restore appearance browser layout defaults"
+            ),
             "Search & home" to listOf("search engine google bing duckduckgo brave provider", "address suggestions"),
-            "Browsing & websites" to listOf("javascript pop up windows images", "tabs tab previews swipe to refresh", "reader text size reader line spacing"),
-            "Privacy & security" to listOf("safe browsing protection", "third party cookies", "clear browsing data history cookies cache site data downloads offline reading"),
+            "Browsing & websites" to listOf(
+                "javascript pop up windows load images",
+                "tabs tab card size tab previews confirm closing tabs swipe to refresh",
+                "webpage text size reader text size reader line spacing reader theme"
+            ),
+            "Privacy & security" to listOf(
+                "safe browsing protection",
+                "third party cookies",
+                "site permissions profile access",
+                "clear browsing data history cookies cache site data downloaded files offline reading list"
+            ),
             "Performance" to listOf("data saver data saving image requests", "page cache resource reuse", "block known trackers")
         )
 
@@ -155,6 +169,10 @@ class BrowserSettingsTest {
         assertEquals(listOf("Privacy & security"), matchingSettingsCategories("third-party cookies", groups))
         assertEquals(listOf("Search & home"), matchingSettingsCategories("search engine", groups))
         assertEquals(listOf("Performance"), matchingSettingsCategories("Page cache", groups))
+        assertEquals(listOf("Appearance"), matchingSettingsCategories("Website icon", groups))
+        assertEquals(listOf("Appearance"), matchingSettingsCategories("Toolbar gradient", groups))
+        assertEquals(listOf("Privacy & security"), matchingSettingsCategories("Downloaded files", groups))
+        assertEquals(listOf("Privacy & security"), matchingSettingsCategories("Offline reading list", groups))
         assertEquals(listOf("Privacy & security", "Performance"), matchingSettingsCategories("cache", groups))
         assertEquals(groups.map { it.first }, matchingSettingsCategories("", groups))
     }
