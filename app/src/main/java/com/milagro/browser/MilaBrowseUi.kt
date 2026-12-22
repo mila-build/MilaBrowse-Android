@@ -5050,8 +5050,8 @@ private fun ProfileMoreToolsContent(
                     }
                     if (actions.isNotEmpty()) {
                         Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             actions.forEach { action ->
@@ -5059,6 +5059,7 @@ private fun ProfileMoreToolsContent(
                                     label = action.first,
                                     icon = action.second,
                                     enabled = action.first != "Stop" || controller.activeTab?.loading == true,
+                                    modifier = Modifier.weight(1f),
                                     onClick = action.third
                                 )
                             }
@@ -5091,12 +5092,13 @@ private fun ProfileToolActionRow(
     label: String,
     icon: ImageVector,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
     Surface(
-        modifier = Modifier
-            .widthIn(min = 86.dp, max = 160.dp)
+        modifier = modifier
+            .fillMaxWidth()
             .height(36.dp)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -5114,12 +5116,12 @@ private fun ProfileToolActionRow(
         )
     ) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.fillMaxSize().padding(horizontal = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier.size(22.dp).background(
+                Modifier.size(19.dp).background(
                     accent.copy(alpha = if (enabled) 0.12f else 0.06f),
                     CircleShape
                 ),
@@ -5129,13 +5131,13 @@ private fun ProfileToolActionRow(
                     icon,
                     contentDescription = null,
                     tint = if (enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
-                    modifier = Modifier.size(milaIconSize(14.dp))
+                    modifier = Modifier.size(milaIconSize(12.dp))
                 )
             }
             Text(
                 label,
-                fontSize = 10.sp,
-                lineHeight = 11.sp,
+                fontSize = 9.sp,
+                lineHeight = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface
