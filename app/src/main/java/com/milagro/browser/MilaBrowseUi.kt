@@ -914,44 +914,47 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
         ) {
             ProfileSwitcherButton(controller)
             Spacer(Modifier.weight(1f))
+            TabsCounterButton(controller.tabsForCurrentProfile().size) {
+                controller.openTabsManager()
+            }
+            Spacer(Modifier.width(4.dp))
+            IconButton(
+                onClick = controller::openBrowserMenu,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    Icons.Default.MoreVert,
+                    contentDescription = "More options",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
-        Spacer(Modifier.weight(0.6f))
+
+        Spacer(Modifier.weight(1f))
         Image(
             painter = painterResource(id = R.drawable.mila_logo),
             contentDescription = "Mila Browse",
-            modifier = Modifier.size(136.dp)
+            modifier = Modifier.size(44.dp)
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(20.dp))
         Text(
             "Mila Browse",
-            fontSize = 28.sp,
+            fontSize = 22.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground
         )
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(20.dp))
         SearchField(
             searchEngine = controller.searchEngine,
             resetKey = controller.activeTabId,
             onSubmit = { controller.navigate(it) },
-            placeholder = "Search or enter address",
+            placeholder = "Search with Mila Browse",
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(Modifier.height(20.dp))
-        if (controller.privateMode) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                QuickAction(Icons.Default.VisibilityOff, "Close private") {
-                    controller.exitPrivateMode()
-                }
-            }
-        }
         Spacer(Modifier.weight(1f))
     }
 }
-
 
 private fun toolbarAddressDisplayText(tab: BrowserTab, mode: String): String {
     if (tab.url == "about:blank") return ""
@@ -1497,7 +1500,7 @@ private fun SearchField(
         border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
     ) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp),
+            modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -1513,6 +1516,17 @@ private fun SearchField(
                     view.setOnEditorActionListener { _, _, _ -> submitSearch(); true }
                 }
             )
+            IconButton(
+                onClick = submitSearch,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    Icons.Default.Search,
+                    contentDescription = "Search",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
         }
     }
 }
