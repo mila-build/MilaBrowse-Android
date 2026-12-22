@@ -1286,8 +1286,19 @@ grep -q 'Personal' "$OUT/profile-menu-personal-profile-menu.xml"
 if python3 - "$OUT/profile-menu-personal-profile-menu.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
-node=next((n for n in root.iter("node") if n.attrib.get("content-desc")=="Add profile"),None)
-raise SystemExit(0 if node is not None and node.attrib.get("enabled")=="true" else 1)
+def find_add_button(node, ancestors):
+    if node.attrib.get("content-desc")=="Add profile":
+        for parent in reversed(ancestors):
+            if parent.attrib.get("clickable")=="true":
+                return parent
+        return None
+    for child in list(node):
+        result=find_add_button(child, ancestors+[node])
+        if result is not None:
+            return result
+    return None
+button=find_add_button(root,[])
+raise SystemExit(0 if button is not None and button.attrib.get("enabled")=="true" else 1)
 PY
 then
   tap_clickable_ancestor "$OUT/profile-menu-personal-profile-menu.xml" desc "Add profile"
@@ -1319,7 +1330,29 @@ then
   grep -Fq 'content-desc="code profile icon"' "$OUT/profile-icon-picker.xml"
   grep -Fq 'content-desc="Profile color Teal"' "$OUT/profile-icon-picker.xml"
   tap_node "$OUT/profile-icon-picker.xml" desc "code profile icon"
-  dump_ui "/data/local/tmp/mila-profile-icon-color-expanded.xml" "$OUT/profile-icon-color-expanded.xml"
+  # The ProfileEditorSheet keeps all palette rows in its own vertical scroll
+  # container. Teal is row two (the ninth swatch), so scroll the panel until
+  # that exact accessible button is on-screen instead of assuming it is in row one.
+  teal_visible=false
+  for attempt in $(seq 1 8); do
+    dump_ui "/data/local/tmp/mila-profile-icon-color-expanded.xml" "$OUT/profile-icon-color-expanded.xml"
+    if grep -Fq 'content-desc="Profile color Teal"' "$OUT/profile-icon-color-expanded.xml"; then
+      teal_visible=true
+      break
+    fi
+    adb shell input swipe 950 1400 950 930 420
+    sleep 0.35
+  done
+  if [[ "$teal_visible" != true ]]; then
+    echo "The profile color panel did not scroll far enough to reveal its Teal swatch."
+    cat "$OUT/profile-icon-color-expanded.xml"
+    adb shell screencap -p /sdcard/mila-profile-color-scroll-failed.png
+    adb pull /sdcard/mila-profile-color-scroll-failed.png "$OUT/profile-color-scroll-failed.png" >/dev/null
+    exit 1
+  fi
+  adb shell screencap -p /sdcard/mila-profile-color-picker-scrolled.png
+  adb pull /sdcard/mila-profile-color-picker-scrolled.png "$OUT/profile-color-picker-scrolled.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-color-picker-scrolled.png" "Scrolled profile color picker showing Teal"
   tap_node "$OUT/profile-icon-color-expanded.xml" desc "Profile color Teal"
   dump_ui "/data/local/tmp/mila-profile-editor-ready.xml" "$OUT/profile-editor-ready.xml"
   adb shell screencap -p /sdcard/mila-profile-icon-teal-selected.png
@@ -1420,10 +1453,21 @@ if active_profile_id != personal.get("id"):
 if not any(t.get("profileId") == personal.get("id") and not t.get("isPrivate") for t in tabs):
     raise SystemExit("Personal no longer has a retained, non-private tab.")
 ui = ET.parse(sys.argv[2]).getroot()
-add = next((n for n in ui.iter("node") if n.attrib.get("content-desc") == "Add profile"), None)
-if add is None or add.attrib.get("enabled") != "false":
-    raise SystemExit("Add profile must be disabled when isolated WebView profiles are unsupported.")
-print("Persisted state confirms Personal remains active with its own tab; Add profile is disabled without WebView MULTI_PROFILE support.")
+def find_add_button(node, ancestors):
+    if node.attrib.get("content-desc") == "Add profile":
+        for parent in reversed(ancestors):
+            if parent.attrib.get("clickable") == "true":
+                return parent
+        return None
+    for child in list(node):
+        result = find_add_button(child, ancestors + [node])
+        if result is not None:
+            return result
+    return None
+add_button = find_add_button(ui, [])
+if add_button is None or add_button.attrib.get("enabled") != "false":
+    raise SystemExit("Add profile must have a disabled clickable button when isolated WebView profiles are unsupported.")
+print("Persisted state confirms Personal remains active with its own tab; the Add profile button is disabled without WebView MULTI_PROFILE support.")
 PY
   adb shell screencap -p /sdcard/mila-profile-personal-restored.png
   adb pull /sdcard/mila-profile-personal-restored.png "$OUT/profile-personal-restored.png" >/dev/null
@@ -4389,6 +4433,7 @@ fi
   echo "- Two-tab Profiles grid screenshot, aligned preview actions and New tab tile geometry were checked immediately after Home capture: passed"
   if [[ "$PROFILE_CREATED" == true ]]; then
     echo "- QAProfile editor, icon/color picker, isolated profile creation and Personal/QAProfile round-trip screenshots were captured: passed"
+    echo "- Profile color palette scroll exposed and selected the Teal swatch from its second row: passed"
   else
     echo "- Add profile was captured disabled because this emulator WebView does not advertise isolated MULTI_PROFILE storage."
   fi
