@@ -1933,6 +1933,45 @@ class BrowserController(
         webViews[tab.id]?.let { view -> loadUrlWhenAttached(tab.id, view, target) }
     }
 
+    /**
+     * Stop navigation for the active tab only. Other tabs and their WebViews keep
+     * running unchanged.
+     */
+    fun stopCurrentPageLoading() {
+        val tab = activeTab ?: return
+        val view = currentWebView ?: return
+        if (!tab.loading) {
+            toastText = "No page is currently loading"
+            return
+        }
+        try {
+            view.stopLoading()
+            updateTab(tab.id) { it.copy(loading = false, progress = 0) }
+            toastText = "Page loading stopped"
+        } catch (_: Throwable) {
+            toastText = "Page loading could not be stopped"
+        }
+    }
+
+    /**
+     * Android's WebView.clearCache(true) clears the resource cache for every
+     * WebView in this app, including all named profiles. It does not clear
+     * cookies, history, or website storage.
+     */
+    fun clearWebViewResourceCache() {
+        val view = currentWebView
+        if (view == null) {
+            toastText = "There is no active page to clear the WebView cache"
+            return
+        }
+        try {
+            view.clearCache(true)
+            toastText = "WebView HTTP cache cleared (shared across profiles)"
+        } catch (_: Throwable) {
+            toastText = "WebView cache could not be cleared"
+        }
+    }
+
     fun reload() {
         val tab = activeTab ?: return
         val view = webViews[tab.id]
