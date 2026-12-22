@@ -2070,6 +2070,42 @@ if any(label in appearance_search_index.lower() for label in home_search_labels)
     raise SystemExit("Appearance search index still owns New Tab content controls.")
 if "initialMilaThemeMode(" not in models or "prefs.contains(\"darkMode\")" not in controller:
     raise SystemExit("Fresh installs must use System while legacy dark-mode preferences remain compatible.")
+restore = controller_section("fun restoreToolbarDefaults()", "/** Toolbar/New Tab overflow")
+restore_defaults = (
+    'updateThemeMode("System")',
+    "updateDynamicPalette(false)",
+    "paletteIndex = 0",
+    'updateAccentStrength("Strong")',
+    "setPreviews(true)",
+    "updateHomeQuickLinks(true)",
+    "updateHomeSavedPages(true)",
+    "updateHomeRecentPages(true)",
+    'updateNewTabDensity("Compact")',
+    'updateInterfaceDensity("Compact")',
+    'updateActionLabelMode(DEFAULT_ACTION_LABEL_MODE)',
+    'updateIconSizeMode("Small")',
+    'updateCornerStyle("Rounded")',
+    "updateReducedMotion(false)",
+    "updateReduceBlur(false)",
+    'updateTabPreviewSize("Compact")',
+    'updateToolbarDensity("Compact")',
+    'updateToolbarPosition("Top")',
+    'updateAddressDisplayMode("Page title")',
+    "setToolbarGradient(0)",
+    "updateToolbarShowBack(false)",
+    "updateToolbarShowPageIcon(false)",
+    "updateToolbarShowReload(false)",
+    "updateToolbarShowHome(true)",
+    "updateToolbarShowTabs(true)",
+    "updatePageCacheEnabled(true)",
+    "updateSwipeToRefreshEnabled(true)"
+)
+if any(value not in restore for value in restore_defaults):
+    raise SystemExit("Restore appearance defaults is missing one or more app, New Tab, toolbar, motion or browser-layout defaults.")
+if "setPalette(" in restore or "updateProfile(" in restore:
+    raise SystemExit("Restoring global appearance must not overwrite any profile accent.")
+if 'persistSetting("toolbarShowBack", toolbarShowBack)' not in restore or 'persistSetting("toolbarShowHome", toolbarShowHome)' not in restore:
+    raise SystemExit("Toolbar reset must persist matching global fallbacks for older profiles.")
 if "SettingCheckOption(" not in source or 'SettingCheckOption("History"' not in source:
     raise SystemExit("Clear browsing data must use the Mila-styled checkable option rows.")
 if "searchFocusRequester.requestFocus()" not in source or "searchKeyboardController?.show()" not in source:
