@@ -1828,6 +1828,31 @@ fi
 adb shell screencap -p /sdcard/mila-profile-tools-categories.png
 adb pull /sdcard/mila-profile-tools-categories.png "$OUT/profile-tools-categories.png" >/dev/null
 assert_not_black_screen "$OUT/profile-tools-categories.png" "Compact Profile More Tools categories"
+python3 - "$OUT/profile-tools-sites-expanded.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+categories = ("Sites", "Scripts", "Privacy", "Saved", "Activity")
+bounds = {}
+for node in root.iter("node"):
+    label = node.attrib.get("content-desc", "")
+    if label in {f"{name} category" for name in categories}:
+        raw = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+        if len(raw) == 4:
+            bounds[label.removesuffix(" category")] = raw
+missing = [name for name in categories if name not in bounds]
+if missing:
+    raise SystemExit("Missing visible More tools category pills: " + ", ".join(missing))
+centers = [(box[1] + box[3]) // 2 for box in bounds.values()]
+heights = [box[3] - box[1] for box in bounds.values()]
+if max(centers) - min(centers) > 6:
+    raise SystemExit("More tools pills are not aligned on one horizontal baseline.")
+if max(heights) > 144:
+    raise SystemExit("More tools category pills are still too tall.")
+ordered = [bounds[name] for name in categories]
+if any(left[2] > right[0] for left, right in zip(ordered, ordered[1:])):
+    raise SystemExit("More tools category pills overlap.")
+print("Five horizontal, compact More tools pills are visible and aligned.")
+PY
 
 tap_node "$OUT/profile-tools-sites-expanded.xml" desc "Guide for Sites"
 sleep 0.4

@@ -4600,28 +4600,29 @@ private fun ProfileMoreToolsContent(
             }
             IconButton(
                 onClick = { categoryHelp = if (categoryHelp == expandedGroup) null else expandedGroup },
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(36.dp)
             ) {
                 Icon(
                     Icons.Default.HelpOutline,
                     contentDescription = "Guide for ${expandedGroup.ifBlank { "profile tools" }}",
-                    modifier = Modifier.size(milaIconSize(17.dp))
+                    modifier = Modifier.size(milaIconSize(16.dp))
                 )
             }
         }
 
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             groups.forEach { group ->
                 val selected = expandedGroup == group
+                val categoryTint = MaterialTheme.colorScheme.primary
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 54.dp)
-                        .clip(milaCorner(13.dp))
+                        .height(38.dp)
+                        .clip(CircleShape)
                         .clickable(
                             role = Role.Button,
                             onClickLabel = if (selected) "Collapse $group" else "Expand $group"
@@ -4634,26 +4635,38 @@ private fun ProfileMoreToolsContent(
                             this.selected = selected
                         },
                     color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                    shape = milaCorner(13.dp),
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+                    shape = CircleShape,
                     border = androidx.compose.foundation.BorderStroke(
-                        if (selected) 1.dp else 0.5.dp,
-                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.52f)
-                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)
+                        if (selected) 1.dp else 0.6.dp,
+                        if (selected) categoryTint.copy(alpha = 0.52f)
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)
                     )
                 ) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 7.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    Row(
+                        Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            icons[group] ?: Icons.Default.Tune,
-                            contentDescription = null,
-                            tint = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(milaIconSize(17.dp))
-                        )
+                        Box(
+                            Modifier
+                                .size(19.dp)
+                                .background(
+                                    if (selected) categoryTint.copy(alpha = 0.16f)
+                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f),
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                icons[group] ?: Icons.Default.Tune,
+                                contentDescription = null,
+                                tint = if (selected) categoryTint
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(milaIconSize(12.dp))
+                            )
+                        }
+                        Spacer(Modifier.width(3.dp))
                         Text(
                             group,
                             fontSize = 8.sp,
@@ -4741,29 +4754,43 @@ private fun ProfileToolActionRow(label: String, icon: ImageVector, onClick: () -
     Surface(
         modifier = Modifier
             .widthIn(min = 76.dp)
-            .heightIn(min = 54.dp)
-            .clip(milaCorner(13.dp))
+            .height(38.dp)
+            .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
-        shape = milaCorner(13.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.40f)
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+        border = androidx.compose.foundation.BorderStroke(
+            0.6.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+        )
     ) {
-        Column(
-            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+        Row(
+            Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(milaIconSize(19.dp))
-            )
+            Box(
+                Modifier
+                    .size(20.dp)
+                    .background(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(milaIconSize(13.dp))
+                )
+            }
             if (showLabel) {
                 Text(
                     label,
-                    fontSize = 8.sp,
-                    lineHeight = 9.sp,
+                    fontSize = 9.sp,
+                    lineHeight = 10.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
