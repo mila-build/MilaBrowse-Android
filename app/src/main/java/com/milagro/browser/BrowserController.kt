@@ -136,6 +136,15 @@ class BrowserController(
     // the older pending capture instead of leaving orphaned files behind.
     private val previewCaptureJobs = mutableMapOf<String, Job>()
     private val previewCaptureVersions = mutableMapOf<String, Long>()
+    private val previewRefreshHandler = Handler(Looper.getMainLooper())
+    private val previewRefreshRunnable = object : Runnable {
+        override fun run() {
+            if (!activityResumed || privateMode || !showTabPreviews || !activityHasWindowFocus) return
+            refreshActiveTabPreview()
+            previewRefreshHandler.postDelayed(this, 15_000L)
+        }
+    }
+    private var profileSheetOpenRequest = 0L
     private var activityResumed = true
     private var activityHasWindowFocus = false
     // Private downloads never enter Android DownloadManager or the normal profile queue.
@@ -467,6 +476,7 @@ class BrowserController(
     fun onActivityResumed() {
         updateSystemThemeIfNeeded()
         activityResumed = true
+        schedulePreviewRefreshLoop()
         // WebView timers are process-wide. Resume them first, then resume every
         // retained tab surface so background tabs do not stay visually stalled
         // after an Activity/window transition.
@@ -504,6 +514,8 @@ class BrowserController(
 
     fun onActivityPaused() {
         activityResumed = false
+        previewRefreshHandler.removeCallbacks(previewRefreshRunnable)
+        profileSheetOpenRequest += 1L
         // Pause the currently visible WebView when Android actually backgrounds
         // the Activity. Hidden tabs retain their independent loading/document state.
         webViews.values.toList().forEach { view -> runCatching { view.onPause() } }
@@ -516,8 +528,20 @@ class BrowserController(
 
     fun onActivityWindowFocusChanged(hasFocus: Boolean) {
         activityHasWindowFocus = hasFocus
-        if (!hasFocus) cancelPendingPreviewCaptures()
+        if (!hasFocus) {
+            previewRefreshHandler.removeCallbacks(previewRefreshRunnable)
+            cancelPendingPreviewCaptures()
+        } else {
+            schedulePreviewRefreshLoop()
+        }
         logPreviewLifecycle(if (hasFocus) "WINDOW_FOCUSED" else "WINDOW_FOCUS_LOST")
+    }
+
+    private fun schedulePreviewRefreshLoop() {
+        previewRefreshHandler.removeCallbacks(previewRefreshRunnable)
+        if (activityResumed && activityHasWindowFocus && !privateMode && showTabPreviews) {
+            previewRefreshHandler.postDelayed(previewRefreshRunnable, 15_000L)
+        }
     }
 
     private fun cancelPendingPreviewCaptures() {
@@ -822,9 +846,9 @@ class BrowserController(
     }
 
     fun openTabsManager() {
-        // Tabs stay in the compact profile/tab sheet instead of taking over the screen.
+        // Capture the live page surface before the tab grid enters the window.
         screen = MilaScreen.BROWSER
-        sheet = MilaSheet.PROFILES
+        openProfiles()
     }
 
     /** Queue a manually entered URL in the selected profile's own Fetch namespace. */
@@ -2967,18 +2991,32 @@ class BrowserController(
      * the existing live WebView after Chromium publishes its next visual frame.
      * It does not navigate, reload or recreate the page.
      */
-    fun refreshActiveTabPreview() {
-        if (privateMode || !showTabPreviews || !activityResumed) return
+    fun refreshActiveTabPreview(onComplete: (() -> Unit)? = null) {
+        fun complete() { runCatching { onComplete?.invoke() } }
+        if (privateMode || !showTabPreviews || !activityResumed) {
+            complete()
+            return
+        }
         val tabId = activeTabId
-        val tab = tabs.firstOrNull { it.id == tabId } ?: return
-        if (tab.url == "about:blank") return
-        val view = webViews[tabId] ?: return
+        val tab = tabs.firstOrNull { it.id == tabId }
+        if (tab == null || tab.url == "about:blank") {
+            complete()
+            return
+        }
+        val view = webViews[tabId]
+        if (view == null) {
+            complete()
+            return
+        }
         view.post {
             if (
                 privateMode || !showTabPreviews || !activityResumed ||
                 webViews[tabId] !== view || activeTabId != tabId ||
                 !view.isAttachedToWindow || view.width <= 0 || view.height <= 0
-            ) return@post
+            ) {
+                complete()
+                return@post
+            }
             view.invalidate()
             view.postVisualStateCallback(
                 android.os.SystemClock.uptimeMillis(),
@@ -2987,25 +3025,40 @@ class BrowserController(
                         if (
                             privateMode || !showTabPreviews || !activityResumed ||
                             webViews[tabId] !== view || activeTabId != tabId
-                        ) return
-                        val latest = tabs.firstOrNull { it.id == tabId } ?: return
-                        capturePreview(view, latest)
+                        ) {
+                            complete()
+                            return
+                        }
+                        val latest = tabs.firstOrNull { it.id == tabId }
+                        if (latest == null) {
+                            complete()
+                            return
+                        }
+                        // Let the renderer's post-visual-state frame reach the window
+                        // compositor before asking PixelCopy for the WebView viewport.
+                        view.postDelayed({
+                            if (webViews[tabId] !== view || activeTabId != tabId) {
+                                complete()
+                                return@postDelayed
+                            }
+                            capturePreview(view, latest, onComplete)
+                        }, 64L)
                     }
                 }
             )
         }
     }
 
-    private fun capturePreview(view: WebView, tab: BrowserTab) {
-        // Private pages and browser windows without actual system window focus must
-        // never persist thumbnails into the shared app files directory. onPause alone
-        // is not a sufficient boundary when Android keeps multiple activities resumed.
+    private fun capturePreview(
+        view: WebView,
+        tab: BrowserTab,
+        onComplete: (() -> Unit)? = null
+    ) {
+        fun complete() { runCatching { onComplete?.invoke() } }
         if (
-            privateMode ||
-            !activityResumed ||
-            !activityHasWindowFocus ||
-            !activity.hasWindowFocus() ||
-            !showTabPreviews
+            privateMode || !activityResumed || !activityHasWindowFocus ||
+            !activity.hasWindowFocus() || !showTabPreviews ||
+            webViews[tab.id] !== view || view.width <= 0 || view.height <= 0
         ) {
             if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                 Log.d(
@@ -3013,32 +3066,76 @@ class BrowserController(
                     "CAPTURE_BLOCKED tab=${tab.id} private=$privateMode resumed=$activityResumed trackedFocus=$activityHasWindowFocus actualFocus=${activity.hasWindowFocus()} pid=${android.os.Process.myPid()}"
                 )
             }
+            complete()
             return
         }
-        if (view.width <= 0 || view.height <= 0) return
-        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-            Log.d(
-                "MilaBrowsePreview",
-                "CAPTURE_START tab=${tab.id} private=$privateMode resumed=$activityResumed trackedFocus=$activityHasWindowFocus actualFocus=${activity.hasWindowFocus()} pid=${android.os.Process.myPid()}"
-            )
-        }
-
-        // Capture the actual WebView viewport at a fixed thumbnail width. A
-        // hard-coded canvas height clipped tall devices and left uncaptured space
-        // on unusual viewport sizes (split screen, rotation and accessibility zoom).
         val (previewWidth, previewHeight) = tabPreviewBitmapDimensions(view.width, view.height)
-        val scale = previewWidth.toFloat() / view.width.toFloat()
         val bitmap = try {
-            Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.RGB_565).also { preview ->
-                val canvas = Canvas(preview)
-                canvas.drawColor(webSurfaceColor)
-                canvas.scale(scale, scale)
-                view.draw(canvas)
-            }
+            Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.RGB_565)
         } catch (_: Throwable) {
+            complete()
             return
         }
 
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            val location = IntArray(2)
+            view.getLocationInWindow(location)
+            val sourceRect = android.graphics.Rect(
+                location[0],
+                location[1],
+                location[0] + view.width,
+                location[1] + view.height
+            )
+            try {
+                android.view.PixelCopy.request(
+                    activity.window,
+                    sourceRect,
+                    bitmap,
+                    { result ->
+                        if (webViews[tab.id] !== view || tabs.none { it.id == tab.id }) {
+                            bitmap.recycle()
+                            complete()
+                        } else if (result == android.view.PixelCopy.SUCCESS) {
+                            persistPreviewBitmap(tab, bitmap, onComplete)
+                        } else {
+                            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                                Log.w(
+                                    "MilaBrowsePreview",
+                                    "PIXEL_COPY_FAILED tab=${tab.id} result=$result api=${android.os.Build.VERSION.SDK_INT}"
+                                )
+                            }
+                            bitmap.recycle()
+                            complete()
+                        }
+                    },
+                    Handler(Looper.getMainLooper())
+                )
+            } catch (error: Throwable) {
+                bitmap.recycle()
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    Log.w("MilaBrowsePreview", "PIXEL_COPY_REQUEST_FAILED tab=${tab.id}", error)
+                }
+                complete()
+            }
+        } else {
+            try {
+                val canvas = Canvas(bitmap)
+                canvas.drawColor(webSurfaceColor)
+                canvas.scale(previewWidth.toFloat() / view.width, previewWidth.toFloat() / view.width)
+                view.draw(canvas)
+                persistPreviewBitmap(tab, bitmap, onComplete)
+            } catch (_: Throwable) {
+                bitmap.recycle()
+                complete()
+            }
+        }
+    }
+
+    private fun persistPreviewBitmap(
+        tab: BrowserTab,
+        bitmap: Bitmap,
+        onComplete: (() -> Unit)? = null
+    ) {
         val token = (previewCaptureVersions[tab.id] ?: 0L) + 1L
         previewCaptureVersions[tab.id] = token
         previewCaptureJobs.remove(tab.id)?.cancel()
@@ -3053,7 +3150,7 @@ class BrowserController(
                     throw IOException("Could not create tab preview directory")
                 }
                 val encoded = FileOutputStream(temporaryFile).use { output ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 74, output)
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 78, output)
                 }
                 if (!encoded) {
                     temporaryFile.delete()
@@ -3062,19 +3159,9 @@ class BrowserController(
 
                 withContext(Dispatchers.Main) {
                     val currentTab = tabs.firstOrNull { it.id == tab.id }
-                    // Window focus is required when taking the bitmap above, but it may
-                    // legitimately move to the in-Activity Profiles sheet while this
-                    // bitmap is being JPEG-encoded on Dispatchers.IO. The captured pixels
-                    // are already from the focused browser surface; discarding them just
-                    // because the sheet now owns focus leaves the active tab without a
-                    // preview. Still abort if the Activity is paused, the tab disappeared,
-                    // previews were disabled, or a newer capture superseded this one.
                     if (
-                        currentTab == null ||
-                        privateMode ||
-                        !activityResumed ||
-                        !showTabPreviews ||
-                        previewCaptureVersions[tab.id] != token
+                        currentTab == null || privateMode || !activityResumed ||
+                        !showTabPreviews || previewCaptureVersions[tab.id] != token
                     ) {
                         temporaryFile.delete()
                         if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
@@ -3089,10 +3176,6 @@ class BrowserController(
                         temporaryFile.delete()
                         return@withContext
                     }
-
-                    // Read the old path at commit time. Capturing it before the IO
-                    // write races with other visual-state callbacks and leaves orphaned
-                    // files when two captures finish out of order.
                     val previousPreview = currentTab.thumbnailPath?.let(::File)
                     updateTab(tab.id) { it.copy(thumbnailPath = previewFile.absolutePath) }
                     if (previousPreview != null && previousPreview != previewFile) {
@@ -3107,12 +3190,20 @@ class BrowserController(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
                 temporaryFile.delete()
                 previewFile.delete()
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    Log.w("MilaBrowsePreview", "CAPTURE_SAVE_FAILED tab=${tab.id}", error)
+                }
             } finally {
                 temporaryFile.delete()
                 bitmap.recycle()
+                if (onComplete != null) {
+                    withContext(NonCancellable + Dispatchers.Main) {
+                        runCatching { onComplete.invoke() }
+                    }
+                }
             }
         }
         previewCaptureJobs[tab.id] = job
@@ -5137,7 +5228,15 @@ class BrowserController(
     }
 
     fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
-    fun setPreviews(value: Boolean) { showTabPreviews = value; persistSetting("showTabPreviews", value) }
+    fun setPreviews(value: Boolean) {
+        showTabPreviews = value
+        persistSetting("showTabPreviews", value)
+        if (value) schedulePreviewRefreshLoop()
+        else {
+            previewRefreshHandler.removeCallbacks(previewRefreshRunnable)
+            cancelPendingPreviewCaptures()
+        }
+    }
     fun updateHomeQuickLinks(value: Boolean) {
         showHomeQuickLinks = value
         persistSetting("showHomeQuickLinks", value)
@@ -5315,7 +5414,13 @@ class BrowserController(
     }
 
     fun openProfiles() {
-        sheet = MilaSheet.PROFILES
+        screen = MilaScreen.BROWSER
+        val request = ++profileSheetOpenRequest
+        refreshActiveTabPreview {
+            if (request == profileSheetOpenRequest && activityResumed) {
+                sheet = MilaSheet.PROFILES
+            }
+        }
     }
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
