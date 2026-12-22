@@ -186,7 +186,7 @@ class BrowserController(
     var searchEngine by mutableStateOf("Google")
     var addressSuggestionsEnabled by mutableStateOf(true)
     var darkMode by mutableStateOf(false)
-    var themeMode by mutableStateOf("Light")
+    var themeMode by mutableStateOf("System")
     var dynamicPalette by mutableStateOf(false)
     var showTabPreviews by mutableStateOf(true)
     var showHomeQuickLinks by mutableStateOf(true)
@@ -5111,8 +5111,8 @@ class BrowserController(
         readerTextScale = prefs.getInt("readerTextScale", 100).coerceIn(80, 180)
         readerLineSpacing = prefs.getInt("readerLineSpacing", 150).coerceIn(130, 200)
         readerTheme = prefs.getString("readerTheme", "Light")?.takeIf { it in setOf("Light", "Dark") } ?: "Light"
-        val legacyThemeMode = if (prefs.getBoolean("darkMode", false)) "Dark" else "Light"
-        themeMode = normalizeMilaThemeMode(prefs.getString("themeMode", legacyThemeMode), legacyThemeMode)
+        val legacyDarkMode = prefs.getBoolean("darkMode", false).takeIf { prefs.contains("darkMode") }
+        themeMode = initialMilaThemeMode(prefs.getString("themeMode", null), legacyDarkMode)
         darkMode = resolveMilaDarkMode(themeMode, systemAppearanceIsDark())
         webSurfaceColor = resolveMilaSurfaceColor(themeMode, systemAppearanceIsDark())
         dynamicPalette = prefs.getBoolean("dynamicPalette", false)
