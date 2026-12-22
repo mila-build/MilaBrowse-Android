@@ -4847,6 +4847,8 @@ private fun ProfileMoreToolsContent(
     val groups = listOf("Sites", "Scripts", "Privacy", "Saved", "Activity")
     var expandedGroup by rememberSaveable { mutableStateOf("") }
     var categoryHelp by rememberSaveable { mutableStateOf<String?>(null) }
+    val profileAccent = controller.activeProfile?.accent?.let(::Color)
+        ?: MaterialTheme.colorScheme.primary
     val categoryHelpText = when (expandedGroup) {
         "Sites" -> "Open details for the current website. Stop halts its current load; Clear Cache clears the shared app-wide WebView HTTP cache."
         "Scripts" -> "Import, write, edit and control user scripts for this browser profile."
@@ -4925,7 +4927,7 @@ private fun ProfileMoreToolsContent(
         ) {
             groups.forEach { group ->
                 val selected = expandedGroup == group
-                val categoryTint = MaterialTheme.colorScheme.primary
+                val categoryTint = profileAccent
                 Surface(
                     modifier = Modifier
                         .weight(1f)
@@ -4942,13 +4944,11 @@ private fun ProfileMoreToolsContent(
                             contentDescription = "$group category"
                             this.selected = selected
                         },
-                    color = if (selected) categoryTint.copy(alpha = 0.14f)
-                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+                    color = categoryTint.copy(alpha = if (selected) 0.15f else 0.055f),
                     shape = CircleShape,
                     border = androidx.compose.foundation.BorderStroke(
                         if (selected) 1.dp else 0.6.dp,
-                        if (selected) categoryTint.copy(alpha = 0.52f)
-                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)
+                        categoryTint.copy(alpha = if (selected) 0.58f else 0.20f)
                     )
                 ) {
                     Row(
@@ -4958,8 +4958,7 @@ private fun ProfileMoreToolsContent(
                     ) {
                         Box(
                             Modifier.size(17.dp).background(
-                                if (selected) categoryTint.copy(alpha = 0.16f)
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f),
+                                categoryTint.copy(alpha = if (selected) 0.18f else 0.10f),
                                 CircleShape
                             ),
                             contentAlignment = Alignment.Center
@@ -4967,8 +4966,7 @@ private fun ProfileMoreToolsContent(
                             Icon(
                                 icons[group] ?: Icons.Default.Tune,
                                 contentDescription = null,
-                                tint = if (selected) categoryTint
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = categoryTint,
                                 modifier = Modifier.size(milaIconSize(11.dp))
                             )
                         }
@@ -5006,9 +5004,9 @@ private fun ProfileMoreToolsContent(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = milaCorner(15.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.045f),
+                color = profileAccent.copy(alpha = 0.055f),
                 border = androidx.compose.foundation.BorderStroke(
-                    0.7.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.17f)
+                    0.7.dp, profileAccent.copy(alpha = 0.22f)
                 )
             ) {
                 Column(
@@ -5018,7 +5016,7 @@ private fun ProfileMoreToolsContent(
                     if (categoryHelp == expandedGroup) {
                         Surface(
                             Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f),
+                            color = profileAccent.copy(alpha = 0.085f),
                             shape = milaCorner(12.dp)
                         ) {
                             Row(
@@ -5029,7 +5027,7 @@ private fun ProfileMoreToolsContent(
                                 Icon(
                                     Icons.Default.HelpOutline,
                                     null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = profileAccent,
                                     modifier = Modifier.size(milaIconSize(15.dp))
                                 )
                                 Text(
@@ -5059,6 +5057,7 @@ private fun ProfileMoreToolsContent(
                                     label = action.first,
                                     icon = action.second,
                                     enabled = action.first != "Stop" || controller.activeTab?.loading == true,
+                                    tint = profileAccent,
                                     modifier = Modifier.weight(1f),
                                     onClick = action.third
                                 )
@@ -5092,10 +5091,11 @@ private fun ProfileToolActionRow(
     label: String,
     icon: ImageVector,
     enabled: Boolean = true,
+    tint: Color = MaterialTheme.colorScheme.primary,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = tint
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -5107,12 +5107,10 @@ private fun ProfileToolActionRow(
                 if (!enabled) disabled()
             },
         shape = CircleShape,
-        color = if (enabled) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)
-            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.16f),
+        color = accent.copy(alpha = if (enabled) 0.065f else 0.035f),
         border = androidx.compose.foundation.BorderStroke(
             if (enabled) 0.7.dp else 0.5.dp,
-            if (enabled) accent.copy(alpha = 0.20f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)
+            accent.copy(alpha = if (enabled) 0.24f else 0.12f)
         )
     ) {
         Row(
@@ -5441,7 +5439,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             )
                         ) {
                             Row(
-                                Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                                Modifier.padding(horizontal = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -5458,7 +5456,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 }
                                 Text(
                                     profile.name,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.widthIn(max = 92.dp),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     fontSize = 10.sp,
@@ -5466,11 +5464,12 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 if (selected) {
-                                    Icon(
-                                        Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = accent,
-                                        modifier = Modifier.size(milaIconSize(13.dp))
+                                    Box(
+                                        Modifier.size(7.dp)
+                                            .background(accent, CircleShape)
+                                            .semantics {
+                                                contentDescription = "Current profile indicator"
+                                            }
                                     )
                                 }
                             }
