@@ -2056,6 +2056,13 @@ search_index = settings_root[settings_root.index("val searchableSettingsGroups =
 required_search_labels = ("website icon", "toolbar gradient", "downloaded files", "offline reading list", "reader theme light dark")
 if any(label not in search_index.lower() for label in required_search_labels):
     raise SystemExit("Settings search index is missing one or more visible control labels.")
+appearance_search_index = section('"Appearance" to listOf(', '"Search & home" to listOf(')
+search_home_index = section('"Search & home" to listOf(', '"Browsing & websites" to listOf(')
+home_search_labels = ("quick links", "saved pages", "recently visited", "new tab density")
+if any(label not in search_home_index.lower() for label in home_search_labels):
+    raise SystemExit("Search & home is missing one or more New Tab controls from its search index.")
+if any(label in appearance_search_index.lower() for label in home_search_labels):
+    raise SystemExit("Appearance search index still owns New Tab content controls.")
 if "initialMilaThemeMode(" not in models or "prefs.contains(\"darkMode\")" not in controller:
     raise SystemExit("Fresh installs must use System while legacy dark-mode preferences remain compatible.")
 if "SettingCheckOption(" not in source or 'SettingCheckOption("History"' not in source:
@@ -2085,7 +2092,7 @@ if any(label in performance for label in ('"Tab card size"', '"Reader theme"', '
     raise SystemExit("Performance contains controls belonging to another settings area.")
 if not all(label in performance for label in ('"Data Saver"', '"Page cache"', '"Block known trackers"')):
     raise SystemExit("Performance is missing its data/cache/tracker controls.")
-print("Settings search ownership, System-theme migration, Mila dialog controls, independent palettes, flat Appearance, AMOLED surfaces and grouped controls passed source guards.")
+print("Settings categories, New Tab ownership, complete search index, System-theme migration, Mila dialog controls, independent palettes and AMOLED surfaces passed source guards.")
 PY
 
 python3 - "$OUT/profile-tools-sites-expanded.xml" <<'PY'
