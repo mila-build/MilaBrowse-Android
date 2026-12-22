@@ -1190,6 +1190,18 @@ grep -Fq 'content-desc="Google search engine"' "$OUT/address-edit-mode.xml" || {
   echo "Address editing is missing the search-provider picker."
   exit 1
 }
+for forbidden in "History" "Tabs" "Downloads" "SAVED" "No saved pages"; do
+  if grep -Fq "text=\\"$forbidden\\"" "$OUT/address-edit-mode.xml"; then
+    echo "Address-edit mode must hide the New Tab content behind the active editor: $forbidden"
+    exit 1
+  fi
+done
+for forbidden in "Home" "Back" "More tools" "Reload" "Tabs"; do
+  if grep -Fq "content-desc=\\"$forbidden\\"" "$OUT/address-edit-mode.xml"; then
+    echo "Address-edit mode must hide browser navigation controls: $forbidden"
+    exit 1
+  fi
+done
 tap_clickable_ancestor "$OUT/address-edit-mode.xml" desc "Google search engine"
 wait_for_ui_text "Bing" "address-search-engine-picker"
 dump_ui "/data/local/tmp/mila-address-search-engine-picker.xml" "$OUT/address-search-engine-picker.xml"
@@ -1207,7 +1219,16 @@ grep -Fq 'content-desc="Voice input"' "$OUT/address-after-search-engine-selectio
   echo "Selecting a search engine unexpectedly exited address-edit mode."
   exit 1
 }
-tap_node "$OUT/address-after-search-engine-selection.xml" text "SAVED"
+address_display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
+address_display_width="${address_display_size%x*}"
+address_display_height="${address_display_size#*x}"
+if [[ ! "$address_display_width" =~ ^[0-9]+$ || ! "$address_display_height" =~ ^[0-9]+$ ]]; then
+  echo "Could not read display dimensions to dismiss address editing."
+  exit 1
+fi
+# Tap the blank New Tab canvas: edit mode intentionally hides all Home shortcuts
+# and Saved pages while preserving the focused address field controls.
+adb shell input tap "$((address_display_width / 2))" "$((address_display_height * 52 / 100))"
 wait_for_ui_text "Search or type URL" "address-page-tap-collapse"
 dump_ui "/data/local/tmp/mila-address-page-tap-collapse.xml" "$OUT/address-page-tap-collapse.xml"
 if grep -Fq 'content-desc="Voice input"' "$OUT/address-page-tap-collapse.xml"; then
@@ -1313,15 +1334,25 @@ import sys, re, xml.etree.ElementTree as ET
 hierarchy=ET.parse(sys.argv[1]).getroot()
 root_node=next(iter(hierarchy.findall("node")),None)
 root_bounds=list(map(int,re.findall(r"-?\d+",root_node.attrib.get("bounds","") if root_node is not None else "")))
+sheet_scrim=next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")=="Close sheet"),None)
 edit=next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")=="Edit profile"),None)
-if len(root_bounds)!=4 or edit is None:
-    raise SystemExit("Full-screen Tabs root or header controls were not found.")
-bounds=list(map(int,re.findall(r"-?\d+",edit.attrib.get("bounds",""))))
-if len(root_bounds)!=4 or root_bounds[3]-root_bounds[1] < 600:
-    raise SystemExit(f"Tabs manager is not a dedicated full-screen surface: root={root_bounds}")
-if len(bounds)!=4 or bounds[1] > root_bounds[1] + 240:
-    raise SystemExit(f"Tabs manager header was not kept at the top: edit={bounds}, root={root_bounds}")
-print(f"Dedicated full-screen Tabs manager verified: root={root_bounds}, header y={bounds[1]}.")
+tabs=next((n for n in hierarchy.iter("node") if n.attrib.get("text")=="Tabs"),None)
+if len(root_bounds)!=4 or sheet_scrim is None or edit is None or tabs is None:
+    raise SystemExit("Compact Tabs sheet, scrim, title or profile controls were not found.")
+scrim_bounds=list(map(int,re.findall(r"-?\d+",sheet_scrim.attrib.get("bounds",""))))
+edit_bounds=list(map(int,re.findall(r"-?\d+",edit.attrib.get("bounds",""))))
+if len(scrim_bounds)!=4 or len(edit_bounds)!=4:
+    raise SystemExit("Tabs sheet bounds were missing or malformed.")
+root_height=root_bounds[3]-root_bounds[1]
+sheet_top=scrim_bounds[3]
+sheet_height=root_bounds[3]-sheet_top
+if scrim_bounds[1]!=root_bounds[1] or sheet_top <= root_bounds[1]+root_height*0.20:
+    raise SystemExit(f"Tabs must open as a modal bottom sheet, not a full-screen surface: scrim={scrim_bounds}, root={root_bounds}")
+if sheet_height<=0 or sheet_height>=root_height*0.80:
+    raise SystemExit(f"Tabs bottom sheet is not compact: top={sheet_top}, root={root_bounds}")
+if edit_bounds[1] < sheet_top or edit_bounds[1] > sheet_top+220:
+    raise SystemExit(f"Tabs header controls are not aligned near the top of the sheet: edit={edit_bounds}, sheet_top={sheet_top}")
+print(f"Compact Profiles/Tabs bottom sheet verified: root={root_bounds}, sheet_top={sheet_top}, sheet_height={sheet_height}px.")
 PY
 adb shell screencap -p /sdcard/mila-browser-tools-sheet.png
 adb pull /sdcard/mila-browser-tools-sheet.png "$OUT/browser-tools-sheet.png" >/dev/null
@@ -1601,9 +1632,9 @@ for forbidden in "Back" "Forward" "Home" "New tab" "Settings" "Customizations"; 
     exit 1
   fi
 done
-# The profile-specific More Tools panel was opened over the full-screen Tabs
-# manager. Dismissing that nested panel returns to Tabs (not a Profiles sheet);
-# Android Back must then leave the Tabs manager and restore the browser toolbar.
+# The profile-specific More Tools panel was opened over the compact Profiles/Tabs
+# bottom sheet. Dismissing that nested panel returns to the same sheet; Android
+# Back must then leave the sheet and restore the browser toolbar.
 dump_ui "/data/local/tmp/mila-after-profile-tools.xml" "$OUT/after-profile-tools.xml"
 tap_node "$OUT/after-profile-tools.xml" desc "Close sheet"
 wait_for_ui_text "Tabs" "browser-after-profile-tools-tabs"
@@ -4184,7 +4215,7 @@ fi
   echo "- Compact New Tab with one toolbar address field, no duplicate search/brand hero, icon-first shortcuts and compact Saved/Recent sections: passed"
   echo "- Search field accepted typed text and loaded visible local WebView content: passed"
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
-  echo "- Tab counter opened the dedicated full-screen Tabs manager with profile strip, icon-only search, thumbnail-first adaptive tab grid, and tab-management actions: passed"
+  echo "- Tab counter opened the compact Profiles/Tabs bottom sheet with profile strip, icon-only search, thumbnail-first adaptive tab grid, and tab-management actions: passed"
   echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
   echo "- Reader Mode extracts cloned article text, strips page chrome/forms without mutating the original DOM, and exposes text/spacing/theme controls: passed"
   echo "- Settings keeps visual, toolbar, tab, motion and Reader controls centralized under Appearance: passed"
