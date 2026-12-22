@@ -2779,267 +2779,225 @@ private fun SettingsScreen(controller: BrowserController) {
 }
 @Composable
 private fun AppearanceSettingsContent(controller: BrowserController, onBack: () -> Unit, embedded: Boolean = false) {
-    var category by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(enabled = category != null && controller.sheet == MilaSheet.NONE) { category = null }
-    val guide = when (category) {
-        null -> "All visual customization lives here: icon sizing, corner style, density, labels, toolbar, tabs, motion, reading and palette."
-        "App appearance" -> "Choose System, Light or Dark browser surfaces. System follows Android's current appearance. Dynamic palette uses Android system colors where available; it does not change website content."
-        "Floating toolbar" -> "Choose Top, Bottom or Split placement; title, domain or subdomain labels; compact sizing; visible actions and gradient. Editing always exposes the full address. Hide optional actions to keep the pill quiet."
-        "Tabs & browsing" -> "Tab cards use one shared dp size across profiles. Previews show the last captured viewport. Pull-to-refresh only triggers at the top of a page and does not consume normal scrolling."
-        "Motion & surfaces" -> "Choose app transition motion and reduce CSS backdrop blur on pages. Normal browser scrolling and navigation remain unchanged."
-        "Reading appearance" -> "Set persistent Reader Mode text size, line spacing and light/dark theme, plus the default text zoom for websites."
-        "Mila palette & accent" -> "Choose the app palette and the strength of the active profile accent. The selected palette is applied immediately."
-        else -> ""
+    var expandedCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = expandedCategory != null && controller.sheet == MilaSheet.NONE) {
+        expandedCategory = null
+    }
+    val guide = when (expandedCategory) {
+        "App appearance" -> "Theme, interface density, icon sizing, corner style and New Tab layout."
+        "Floating toolbar" -> "Toolbar placement, address labels, visible actions, suggestions and pill gradient."
+        "Tabs & browsing" -> "Shared tab-card size, previews, close confirmation and page refresh gestures."
+        "Motion & surfaces" -> "App transition animations and page backdrop-blur behavior."
+        "Reading appearance" -> "Website text zoom and persistent Reader Mode typography and theme."
+        "Mila palette & accent" -> "Choose the app palette and the strength of the active profile accent."
+        else -> "Expand a category to reveal its controls here. Sections stay on this screen."
     }
     Column((if (embedded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).padding(horizontal = 18.dp)) {
-        ScreenHeader(category ?: "Appearance", guide) {
-            if (category == null) onBack() else category = null
-        }
+        ScreenHeader("Appearance", guide) { onBack() }
         Column(
-            (if (embedded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).verticalScroll(rememberScrollState()),
+            (if (embedded) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            when (category) {
-                null -> {
-                    SettingsCategoryRow(
-                        "App appearance",
-                        "Light, dark and Android dynamic colors",
-                        Icons.Default.Tune
-                    ) { category = "App appearance" }
-                    SettingsCategoryRow(
-                        "Floating toolbar",
-                        "Placement, address label, actions and pill style",
-                        Icons.Default.Web
-                    ) { category = "Floating toolbar" }
-                    SettingsCategoryRow(
-                        "Tabs & browsing",
-                        "Shared tab size, previews, refresh and motion",
-                        Icons.Default.Tab
-                    ) { category = "Tabs & browsing" }
-                    SettingsCategoryRow(
-                        "Motion & surfaces",
-                        "App transitions and reduced page blur",
-                        Icons.Default.Tune
-                    ) { category = "Motion & surfaces" }
-                    SettingsCategoryRow(
-                        "Reading appearance",
-                        "Reader text, line spacing and page theme",
-                        Icons.Default.Article
-                    ) { category = "Reading appearance" }
-                    SettingsCategoryRow(
-                        "Mila palette & accent",
-                        "${milaPalettes[controller.activePaletteIndex].name} · ${controller.accentStrength} accent",
-                        Icons.Default.Check
-                    ) { category = "Mila palette & accent" }
+            SettingsCategoryAccordion(
+                title = "App appearance",
+                summary = "Theme, interface and New Tab layout",
+                icon = Icons.Default.Tune,
+                expanded = expandedCategory == "App appearance",
+                onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "App appearance") }
+            ) {
+                SectionTitle("Theme")
+                SettingChoice(
+                    "Theme mode",
+                    controller.themeMode,
+                    listOf("System", "Light", "Dark"),
+                    helpText = "System follows Android; Light and Dark force Mila Browse surfaces. Website pages keep their own appearance."
+                ) { controller.updateThemeMode(it) }
+                SectionTitle("Interface")
+                SettingChoice("Interface density", controller.interfaceDensity, listOf("Compact", "Comfortable")) {
+                    controller.updateInterfaceDensity(it)
                 }
-                "App appearance" -> {
-                    SectionTitle("Theme")
-                    SettingChoice(
-                        "Theme mode",
-                        controller.themeMode,
-                        listOf("System", "Light", "Dark"),
-                        helpText = "System follows Android; Light and Dark force Mila Browse surfaces. Website pages keep their own appearance."
-                    ) { controller.updateThemeMode(it) }
-                    SectionTitle("Interface")
-                    SettingChoice(
-                        "Interface density",
-                        controller.interfaceDensity,
-                        listOf("Compact", "Comfortable")
-                    ) { controller.updateInterfaceDensity(it) }
-                    SettingChoice(
-                        "Action labels",
-                        controller.actionLabelMode,
-                        listOf("Icons only", "Small labels")
-                    ) { controller.updateActionLabelMode(it) }
-                    SettingChoice(
-                        "Icon size",
-                        controller.iconSizeMode,
-                        listOf("Small", "Standard", "Large")
-                    ) { controller.updateIconSizeMode(it) }
-                    SettingChoice(
-                        "Corner style",
-                        controller.cornerStyle,
-                        listOf("Soft", "Rounded", "Square")
-                    ) { controller.updateCornerStyle(it) }
-                    SettingSwitch(
-                        "Dynamic palette", null, controller.dynamicPalette,
-                        onChange = controller::updateDynamicPalette,
-                        helpText = "Use Android dynamic colors where supported."
-                    )
-                    SectionTitle("New Tab layout")
-                    SettingSwitch(
-                        "Quick links", null, controller.showHomeQuickLinks,
-                        onChange = controller::updateHomeQuickLinks
-                    )
-                    SettingSwitch(
-                        "Saved pages", null, controller.showHomeSavedPages,
-                        onChange = controller::updateHomeSavedPages
-                    )
-                    SettingSwitch(
-                        "Recently visited", null, controller.showHomeRecentPages,
-                        onChange = controller::updateHomeRecentPages
-                    )
-                    SettingChoice(
-                        "New Tab density",
-                        controller.newTabDensity,
-                        listOf("Compact", "Comfortable")
-                    ) { controller.updateNewTabDensity(it) }
+                SettingChoice("Action labels", controller.actionLabelMode, listOf("Icons only", "Small labels")) {
+                    controller.updateActionLabelMode(it)
                 }
-                "Floating toolbar" -> {
-                    SectionTitle("Layout")
-                    SettingChoice(
-                        "Toolbar placement",
-                        if (controller.toolbarPosition == "Split floating") "Split" else controller.toolbarPosition,
-                        listOf("Top", "Bottom", "Split")
-                    ) { controller.updateToolbarPosition(it) }
-                    SettingChoice(
-                        "Address label",
-                        controller.addressDisplayMode,
-                        listOf("Page title", "Domain", "Subdomain")
-                    ) { controller.updateAddressDisplayMode(it) }
-                    SettingChoice(
-                        "Toolbar size",
-                        controller.activeToolbarDensity,
-                        listOf("Compact", "Comfortable")
-                    ) { controller.updateToolbarDensity(it) }
-                    SectionTitle("Visible actions")
-                    SettingSwitch("Back button", null, controller.activeToolbarShowBack,
-                        onChange = controller::updateToolbarShowBack)
-                    SettingSwitch("Home button", null, controller.activeToolbarShowHome,
-                        onChange = controller::updateToolbarShowHome)
-                    SettingSwitch("Tabs button", null, controller.activeToolbarShowTabs,
-                        onChange = controller::updateToolbarShowTabs)
-                    SettingSwitch("Reload button", null, controller.activeToolbarShowReload,
-                        onChange = controller::updateToolbarShowReload)
-                    SettingSwitch("Website icon", null, controller.activeToolbarShowPageIcon,
-                        onChange = controller::updateToolbarShowPageIcon)
-                    SettingSwitch("Address suggestions", null, controller.addressSuggestionsEnabled,
-                        onChange = controller::updateAddressSuggestionsEnabled)
-                    SectionTitle("Pill gradient")
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        milaGradients.forEachIndexed { index, gradient ->
-                            Box(
-                                modifier = Modifier.size(48.dp).clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(
-                                        Color(gradient.startColor.toInt()),
-                                        Color(gradient.endColor.toInt())
-                                    )))
-                                    .accessibleSwatch("Toolbar gradient ${gradient.name}") {
-                                        controller.setToolbarGradient(index)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (controller.activeToolbarGradientIndex == index) {
-                                    Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                    }
-                    Text(milaGradients[controller.activeToolbarGradientIndex].name,
-                        fontSize = 12.sp, color = MilaMuted)
+                SettingChoice("Icon size", controller.iconSizeMode, listOf("Small", "Standard", "Large")) {
+                    controller.updateIconSizeMode(it)
                 }
-                "Tabs & browsing" -> {
-                    SectionTitle("Tab cards")
-                    SettingChoice(
-                        "Tab card size",
-                        controller.tabPreviewSize,
-                        listOf("Compact", "Comfortable", "Spacious")
-                    ) { controller.updateTabPreviewSize(it) }
-                    SettingSwitch("Tab previews", null, controller.showTabPreviews,
-                        onChange = controller::setPreviews)
-                    SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs,
-                        onChange = controller::setConfirmClose)
-                    SectionTitle("Page gestures")
-                    SettingSwitch("Swipe to refresh", null, controller.swipeToRefreshEnabled,
-                        onChange = controller::updateSwipeToRefreshEnabled)
-                    SettingAction(
-                        "Restore appearance & browser layout defaults",
-                        null,
-                        Icons.Default.Refresh,
-                        onClick = controller::restoreToolbarDefaults
-                    )
+                SettingChoice("Corner style", controller.cornerStyle, listOf("Soft", "Rounded", "Square")) {
+                    controller.updateCornerStyle(it)
                 }
-                "Motion & surfaces" -> {
-                    SectionTitle("Motion")
-                    SettingSwitch(
-                        "App animations", null, !controller.reducedMotionEnabled,
-                        onChange = { controller.updateReducedMotion(!it) }
-                    )
-                    SectionTitle("Page surfaces")
-                    SettingSwitch(
-                        "Reduce page blur", null, controller.reduceBlurEnabled,
-                        onChange = controller::updateReduceBlur
-                    )
+                SettingSwitch(
+                    "Dynamic palette", null, controller.dynamicPalette,
+                    onChange = controller::updateDynamicPalette,
+                    helpText = "Use Android dynamic colors where supported."
+                )
+                SectionTitle("New Tab layout")
+                SettingSwitch("Quick links", null, controller.showHomeQuickLinks, onChange = controller::updateHomeQuickLinks)
+                SettingSwitch("Saved pages", null, controller.showHomeSavedPages, onChange = controller::updateHomeSavedPages)
+                SettingSwitch("Recently visited", null, controller.showHomeRecentPages, onChange = controller::updateHomeRecentPages)
+                SettingChoice("New Tab density", controller.newTabDensity, listOf("Compact", "Comfortable")) {
+                    controller.updateNewTabDensity(it)
                 }
-                "Reading appearance" -> {
-                    SectionTitle("Website text")
-                    SettingChoice(
-                        "Webpage text size",
-                        "${controller.pageTextSize}%",
-                        listOf("80%", "90%", "100%", "110%", "125%", "150%")
-                    ) { controller.updatePageTextSize(it.removeSuffix("%").toIntOrNull() ?: 100) }
-                    SectionTitle("Reader defaults")
-                    SettingChoice(
-                        "Reader text size",
-                        "${controller.readerTextScale}%",
-                        listOf("80%", "90%", "100%", "110%", "125%", "150%", "180%")
-                    ) { controller.updateReaderTextScale(it.removeSuffix("%").toIntOrNull() ?: 100) }
-                    SettingChoice(
-                        "Reader line spacing",
-                        "${controller.readerLineSpacing}%",
-                        listOf("130%", "150%", "175%", "200%")
-                    ) { controller.updateReaderLineSpacing(it.removeSuffix("%").toIntOrNull() ?: 150) }
-                    SettingChoice(
-                        "Reader theme",
-                        controller.readerTheme,
-                        listOf("Light", "Dark")
-                    ) { controller.updateReaderTheme(it) }
+            }
+
+            SettingsCategoryAccordion(
+                title = "Floating toolbar",
+                summary = "Placement, address labels, actions and pill style",
+                icon = Icons.Default.Web,
+                expanded = expandedCategory == "Floating toolbar",
+                onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Floating toolbar") }
+            ) {
+                SectionTitle("Layout")
+                SettingChoice(
+                    "Toolbar placement",
+                    if (controller.toolbarPosition == "Split floating") "Split" else controller.toolbarPosition,
+                    listOf("Top", "Bottom", "Split")
+                ) { controller.updateToolbarPosition(it) }
+                SettingChoice("Address label", controller.addressDisplayMode, listOf("Page title", "Domain", "Subdomain")) {
+                    controller.updateAddressDisplayMode(it)
                 }
-                "Mila palette & accent" -> {
-                    SectionTitle("Mila palette")
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        milaPalettes.forEachIndexed { index, palette ->
-                            Box(
-                                modifier = Modifier.size(48.dp).accessibleSwatch("Palette ${palette.name}") {
-                                    controller.setPalette(index)
+                SettingChoice("Toolbar size", controller.activeToolbarDensity, listOf("Compact", "Comfortable")) {
+                    controller.updateToolbarDensity(it)
+                }
+                SectionTitle("Visible actions")
+                SettingSwitch("Back button", null, controller.activeToolbarShowBack, onChange = controller::updateToolbarShowBack)
+                SettingSwitch("Home button", null, controller.activeToolbarShowHome, onChange = controller::updateToolbarShowHome)
+                SettingSwitch("Tabs button", null, controller.activeToolbarShowTabs, onChange = controller::updateToolbarShowTabs)
+                SettingSwitch("Reload button", null, controller.activeToolbarShowReload, onChange = controller::updateToolbarShowReload)
+                SettingSwitch("Website icon", null, controller.activeToolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon)
+                SettingSwitch("Address suggestions", null, controller.addressSuggestionsEnabled, onChange = controller::updateAddressSuggestionsEnabled)
+                SectionTitle("Pill gradient")
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    milaGradients.forEachIndexed { index, gradient ->
+                        Box(
+                            modifier = Modifier.size(48.dp).clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(
+                                    Color(gradient.startColor.toInt()),
+                                    Color(gradient.endColor.toInt())
+                                )))
+                                .accessibleSwatch("Toolbar gradient ${gradient.name}") {
+                                    controller.setToolbarGradient(index)
                                 },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (controller.activeToolbarGradientIndex == index) {
+                                Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+                Text(milaGradients[controller.activeToolbarGradientIndex].name, fontSize = 12.sp, color = MilaMuted)
+            }
+
+            SettingsCategoryAccordion(
+                title = "Tabs & browsing",
+                summary = "Tab size, previews, close behavior and refresh",
+                icon = Icons.Default.Tab,
+                expanded = expandedCategory == "Tabs & browsing",
+                onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Tabs & browsing") }
+            ) {
+                SectionTitle("Tab cards")
+                SettingChoice("Tab card size", controller.tabPreviewSize, listOf("Compact", "Comfortable", "Spacious")) {
+                    controller.updateTabPreviewSize(it)
+                }
+                SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
+                SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
+                SectionTitle("Page gestures")
+                SettingSwitch("Swipe to refresh", null, controller.swipeToRefreshEnabled, onChange = controller::updateSwipeToRefreshEnabled)
+                SettingAction(
+                    "Restore appearance & browser layout defaults",
+                    null,
+                    Icons.Default.Refresh,
+                    onClick = controller::restoreToolbarDefaults
+                )
+            }
+
+            SettingsCategoryAccordion(
+                title = "Motion & surfaces",
+                summary = "App animations and page blur",
+                icon = Icons.Default.Tune,
+                expanded = expandedCategory == "Motion & surfaces",
+                onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Motion & surfaces") }
+            ) {
+                SectionTitle("Motion")
+                SettingSwitch("App animations", null, !controller.reducedMotionEnabled) {
+                    controller.updateReducedMotion(!it)
+                }
+                SectionTitle("Page surfaces")
+                SettingSwitch("Reduce page blur", null, controller.reduceBlurEnabled, onChange = controller::updateReduceBlur)
+            }
+
+            SettingsCategoryAccordion(
+                title = "Reading appearance",
+                summary = "Website zoom and Reader Mode typography",
+                icon = Icons.Default.Article,
+                expanded = expandedCategory == "Reading appearance",
+                onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Reading appearance") }
+            ) {
+                SectionTitle("Website text")
+                SettingChoice("Webpage text size", "${controller.pageTextSize}%", listOf("80%", "90%", "100%", "110%", "125%", "150%")) {
+                    controller.updatePageTextSize(it.removeSuffix("%").toIntOrNull() ?: 100)
+                }
+                SectionTitle("Reader defaults")
+                SettingChoice("Reader text size", "${controller.readerTextScale}%", listOf("80%", "90%", "100%", "110%", "125%", "150%", "180%")) {
+                    controller.updateReaderTextScale(it.removeSuffix("%").toIntOrNull() ?: 100)
+                }
+                SettingChoice("Reader line spacing", "${controller.readerLineSpacing}%", listOf("130%", "150%", "175%", "200%")) {
+                    controller.updateReaderLineSpacing(it.removeSuffix("%").toIntOrNull() ?: 150)
+                }
+                SettingChoice("Reader theme", controller.readerTheme, listOf("Light", "Dark")) {
+                    controller.updateReaderTheme(it)
+                }
+            }
+
+            SettingsCategoryAccordion(
+                title = "Mila palette & accent",
+                summary = "App colors and profile accent strength",
+                icon = Icons.Default.Check,
+                expanded = expandedCategory == "Mila palette & accent",
+                onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Mila palette & accent") }
+            ) {
+                SectionTitle("Mila palette")
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    milaPalettes.forEachIndexed { index, palette ->
+                        Box(
+                            modifier = Modifier.size(48.dp).accessibleSwatch("Palette ${palette.name}") {
+                                controller.setPalette(index)
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                Modifier.size(24.dp).clip(CircleShape)
+                                    .background(Color(palette.color.toInt()))
+                                    .then(
+                                        if (controller.activePaletteIndex == index) {
+                                            Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                        } else Modifier
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    Modifier.size(24.dp).clip(CircleShape)
-                                        .background(Color(palette.color.toInt()))
-                                        .then(
-                                            if (controller.activePaletteIndex == index) {
-                                                Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                            } else Modifier
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (controller.activePaletteIndex == index) {
-                                        Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
-                                    }
+                                if (controller.activePaletteIndex == index) {
+                                    Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
                                 }
                             }
                         }
                     }
-                    Text(
-                        milaPalettes[controller.activePaletteIndex.coerceIn(0, milaPalettes.lastIndex)].name,
-                        fontSize = 12.sp,
-                        color = MilaMuted
-                    )
-                    SettingChoice(
-                        "Accent strength",
-                        controller.accentStrength,
-                        accentStrengthOptions
-                    ) { controller.updateAccentStrength(it) }
+                }
+                Text(
+                    milaPalettes[controller.activePaletteIndex.coerceIn(0, milaPalettes.lastIndex)].name,
+                    fontSize = 12.sp,
+                    color = MilaMuted
+                )
+                SettingChoice("Accent strength", controller.accentStrength, accentStrengthOptions) {
+                    controller.updateAccentStrength(it)
                 }
             }
         }
