@@ -140,7 +140,12 @@ class BrowserController(
     private val previewRefreshRunnable = object : Runnable {
         override fun run() {
             if (!activityResumed || privateMode || !showTabPreviews || !activityHasWindowFocus) return
-            refreshActiveTabPreview()
+            // The tab grid and other modal sheets can cover the WebView. Keep the
+            // refresh cadence alive, but capture only while the browser surface is
+            // unobscured so previews never save a screenshot of Mila's own UI.
+            if (sheet == MilaSheet.NONE && screen == MilaScreen.BROWSER) {
+                refreshActiveTabPreview()
+            }
             previewRefreshHandler.postDelayed(this, 15_000L)
         }
     }
