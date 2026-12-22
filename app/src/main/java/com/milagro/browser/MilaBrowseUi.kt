@@ -2687,7 +2687,7 @@ private fun SettingsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenHeader(
             title = "Settings",
-            subtitle = "Expand a category to adjust its controls here. Use Search to find a setting.",
+            subtitle = "Five focused areas for browser settings, plus About.",
             actionIcon = Icons.Default.Search,
             actionIconDescription = "Search settings",
             onAction = {
@@ -2730,8 +2730,18 @@ private fun SettingsScreen(controller: BrowserController) {
                 )
             }
 
-            if ("Appearance".contains(filter, ignoreCase = true) ||
-                "Theme palette toolbar tabs layout customizations motion animation blur reading reader typography text zoom".contains(filter, ignoreCase = true)
+            if (settingsCategoryMatches(
+                    filter,
+                    "Appearance",
+                    listOf(
+                        "theme mode system light dark amoled oled black",
+                        "dynamic palette mila colors accent strength",
+                        "interface density action labels icon size corner style",
+                        "quick links saved pages recently visited new tab",
+                        "toolbar placement address label toolbar size gradient back home tabs reload",
+                        "app animations page blur restore appearance layout"
+                    )
+                )
             ) {
                 SettingsCategoryAccordion(
                     title = "Appearance",
@@ -2744,12 +2754,15 @@ private fun SettingsScreen(controller: BrowserController) {
                 }
             }
 
-            if ("Search & home".contains(filter, ignoreCase = true) ||
-                "Search engine address suggestions provider Google Bing DuckDuckGo Brave".contains(filter, ignoreCase = true)
+            if (settingsCategoryMatches(
+                    filter,
+                    "Search & home",
+                    listOf("search engine google bing duckduckgo brave provider", "address suggestions")
+                )
             ) {
                 SettingsCategoryAccordion(
                     title = "Search & home",
-                    summary = "Choose your preferred search provider and start page",
+                    summary = "Search provider and address suggestions",
                     icon = Icons.Default.Search,
                     expanded = expandedCategory == "Search & home",
                     onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Search & home") }
@@ -2771,8 +2784,16 @@ private fun SettingsScreen(controller: BrowserController) {
                 }
             }
 
-            if ("Privacy & security".contains(filter, ignoreCase = true) ||
-                "Safe Browsing third-party cookies site permissions clear browsing data".contains(filter, ignoreCase = true)
+            if (settingsCategoryMatches(
+                    filter,
+                    "Privacy & security",
+                    listOf(
+                        "safe browsing protection",
+                        "third party cookies",
+                        "site permissions profile access",
+                        "clear browsing data history cookies cache website storage downloads offline reading"
+                    )
+                )
             ) {
                 SettingsCategoryAccordion(
                     title = "Privacy & security",
@@ -2810,15 +2831,22 @@ private fun SettingsScreen(controller: BrowserController) {
                 }
             }
 
-            if ("Browsing & websites".contains(filter, ignoreCase = true) ||
-                "Website behavior JavaScript popups images tabs tab previews confirm close swipe refresh webpage text Reader Mode typography".contains(filter, ignoreCase = true)
+            if (settingsCategoryMatches(
+                    filter,
+                    "Browsing & websites",
+                    listOf(
+                        "website behavior javascript pop up windows images",
+                        "tabs tab card size tab previews confirm closing tabs swipe to refresh",
+                        "webpage text size reader text size reader line spacing reader theme typography"
+                    )
+                )
             ) {
                 SettingsCategoryAccordion(
                     title = "Browsing & websites",
                     summary = "Website behavior, tabs, page text and Reader Mode",
                     icon = Icons.Default.Web,
-                    expanded = expandedCategory == "Website behavior",
-                    onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Website behavior") }
+                    expanded = expandedCategory == "Browsing & websites",
+                    onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Browsing & websites") }
                 ) {
                     SectionTitle("Website content")
                     SettingSwitch(
@@ -2871,8 +2899,11 @@ private fun SettingsScreen(controller: BrowserController) {
                 }
             }
 
-            if ("Performance".contains(filter, ignoreCase = true) ||
-                "Data Saver network image savings page cache tracker blocking".contains(filter, ignoreCase = true)
+            if (settingsCategoryMatches(
+                    filter,
+                    "Performance",
+                    listOf("data saver data saving image requests", "page cache resource reuse", "block known trackers tracker blocking network performance")
+                )
             ) {
                 SettingsCategoryAccordion(
                     title = "Performance",
@@ -2907,9 +2938,7 @@ private fun SettingsScreen(controller: BrowserController) {
                 }
             }
 
-            if ("About".contains(filter, ignoreCase = true) ||
-                "Version Mila Browse".contains(filter, ignoreCase = true)
-            ) {
+            if (settingsCategoryMatches(filter, "About", listOf("mila browse version application information")) ) {
                 SettingsCategoryAccordion(
                     title = "About",
                     summary = "Mila Browse version and application information",
