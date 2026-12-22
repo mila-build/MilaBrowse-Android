@@ -2477,6 +2477,14 @@ fi
 tap_node "$OUT/settings-appearance-root.xml" text "Appearance"
 wait_for_ui_text "Floating toolbar" "appearance-under-settings"
 dump_ui "/data/local/tmp/mila-appearance-under-settings.xml" "$OUT/appearance-under-settings.xml"
+adb shell screencap -p /sdcard/mila-settings-appearance-expanded.png
+adb pull /sdcard/mila-settings-appearance-expanded.png "$OUT/settings-appearance-expanded.png" >/dev/null
+assert_not_black_screen "$OUT/settings-appearance-expanded.png" "Expanded Appearance settings accordion"
+if grep -Fq 'content-desc="Expand Appearance"' "$OUT/appearance-under-settings.xml" ||
+   grep -Fq 'content-desc="Collapse Appearance"' "$OUT/appearance-under-settings.xml"; then
+  echo "Settings category headers should expand inline without an arrow control."
+  exit 1
+fi
 for item in "App appearance" "Floating toolbar" "Tabs &amp; browsing" "Motion &amp; surfaces" "Reading appearance" "Mila palette &amp; accent"; do
   grep -Fq "$item" "$OUT/appearance-under-settings.xml" || {
     echo "Settings -> Appearance is missing $item."
