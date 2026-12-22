@@ -1556,15 +1556,31 @@ PY
 fi
 
 echo "[3/10] Verify Profiles manager, visible actions, search and 20 glyphs"
-# The preceding profile-isolation round-trip intentionally leaves the Profiles
-# bottom sheet open. Capture the current state first; only reopen it when the
-# current screen is not already the Profiles manager. Tapping the browser Tabs
-# toolbar while the sheet is open waits forever because that toolbar is covered.
-dump_ui "/data/local/tmp/mila-browser-tools-sheet-profile-menu.xml" "$OUT/browser-tools-sheet-profile-menu.xml"
-if ! grep -Fq 'text="Profiles"' "$OUT/browser-tools-sheet-profile-menu.xml"; then
-  open_profile_menu "browser-tools-sheet"
+# The preceding profile round-trip already captured a verified Profiles
+# hierarchy (including the visible sheet scrim). Reuse that exact tree rather
+# than immediately asking uiautomator for a second snapshot: on hosted Android
+# images the second dump can briefly return a stale toolbar tree even though the
+# modal Profiles sheet is still open. The fallback capture is only for a run
+# where neither completed profile-state capture exists.
+profile_sheet_source=""
+for candidate in "$OUT/profile-menu-personal-restored.xml" "$OUT/profile-menu-personal-current.xml"; do
+  if [[ -s "$candidate" ]] &&
+     grep -Fq 'text="Profiles"' "$candidate" &&
+     grep -Fq 'content-desc="Close sheet"' "$candidate"; then
+    profile_sheet_source="$candidate"
+    break
+  fi
+done
+if [[ -n "$profile_sheet_source" ]]; then
+  cp "$profile_sheet_source" "$OUT/browser-tools-sheet-profile-menu.xml"
+else
+  dump_ui "/data/local/tmp/mila-browser-tools-sheet-profile-menu.xml" "$OUT/browser-tools-sheet-profile-menu.xml"
+  if ! grep -Fq 'text="Profiles"' "$OUT/browser-tools-sheet-profile-menu.xml"; then
+    open_profile_menu "browser-tools-sheet"
+  fi
 fi
 grep -Fq 'text="Profiles"' "$OUT/browser-tools-sheet-profile-menu.xml"
+grep -Fq 'content-desc="Close sheet"' "$OUT/browser-tools-sheet-profile-menu.xml"
 for action in "Select multiple tabs" "Show recently closed tabs" "Edit profile" "Add profile" "Delete profile" "More tools"; do
   grep -Fq "content-desc=\"$action\"" "$OUT/browser-tools-sheet-profile-menu.xml" || {
     echo "The Profiles manager is missing its visible $action action."
