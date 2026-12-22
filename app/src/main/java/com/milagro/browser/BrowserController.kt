@@ -5112,10 +5112,9 @@ class BrowserController(
         readerLineSpacing = prefs.getInt("readerLineSpacing", 150).coerceIn(130, 200)
         readerTheme = prefs.getString("readerTheme", "Light")?.takeIf { it in setOf("Light", "Dark") } ?: "Light"
         val legacyThemeMode = if (prefs.getBoolean("darkMode", false)) "Dark" else "Light"
-        themeMode = prefs.getString("themeMode", legacyThemeMode)
-            ?.takeIf { it in setOf("System", "Light", "Dark") } ?: legacyThemeMode
+        themeMode = normalizeMilaThemeMode(prefs.getString("themeMode", legacyThemeMode), legacyThemeMode)
         darkMode = resolveMilaDarkMode(themeMode, systemAppearanceIsDark())
-        webSurfaceColor = if (darkMode) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
+        webSurfaceColor = resolveMilaSurfaceColor(themeMode, systemAppearanceIsDark())
         dynamicPalette = prefs.getBoolean("dynamicPalette", false)
         showTabPreviews = prefs.getBoolean("showTabPreviews", true)
         showHomeQuickLinks = prefs.getBoolean("showHomeQuickLinks", true)
@@ -5366,11 +5365,16 @@ class BrowserController(
             android.content.res.Configuration.UI_MODE_NIGHT_YES
 
     private fun applyResolvedThemeMode() {
-        val resolvedDark = resolveMilaDarkMode(themeMode, systemAppearanceIsDark())
-        if (darkMode == resolvedDark) return
+        val systemIsDark = systemAppearanceIsDark()
+        val resolvedDark = resolveMilaDarkMode(themeMode, systemIsDark)
+        val resolvedSurfaceColor = resolveMilaSurfaceColor(themeMode, systemIsDark)
         darkMode = resolvedDark
-        webSurfaceColor = if (resolvedDark) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
-        webViews.values.forEach { it.setBackgroundColor(webSurfaceColor) }
+        // Dark and AMOLED are both dark themes, but have different backing
+        // surfaces. Always refresh WebViews when the actual surface color changes.
+        if (webSurfaceColor != resolvedSurfaceColor) {
+            webSurfaceColor = resolvedSurfaceColor
+            webViews.values.forEach { it.setBackgroundColor(resolvedSurfaceColor) }
+        }
         persistSetting("darkMode", resolvedDark)
     }
 
@@ -5380,7 +5384,7 @@ class BrowserController(
     }
 
     fun updateThemeMode(value: String) {
-        val normalized = value.takeIf { it in setOf("System", "Light", "Dark") } ?: "Light"
+        val normalized = normalizeMilaThemeMode(value)
         themeMode = normalized
         persistSetting("themeMode", normalized)
         // Persist the current resolved value for legacy Activity/window integrations.
