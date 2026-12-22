@@ -922,12 +922,12 @@ private fun BrowserScreen(controller: BrowserController) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
+                            MilaIconOrb(
                                 if (refreshCancelled) Icons.Default.Close else Icons.Default.Refresh,
-                                contentDescription = null,
                                 tint = if (refreshCancelled) MaterialTheme.colorScheme.error
                                     else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
+                                size = 25.dp,
+                                iconSize = 14.dp
                             )
                             Text(
                                 when {
@@ -977,7 +977,7 @@ private fun BrowserScreen(controller: BrowserController) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.primary)
+                            MilaIconOrb(Icons.Default.Info, size = 27.dp, iconSize = 15.dp)
                             Text(visibleError, Modifier.weight(1f), fontSize = 13.sp)
                             TextButton(onClick = { controller.reload() }) { Text("Reload") }
                         }
@@ -1762,11 +1762,10 @@ private fun MilaIconAction(
             shape = milaCorner(if (compact) 11.dp else 13.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
+                MilaIconOrb(
                     icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(resolvedIconSize)
+                    size = tileSize - 4.dp,
+                    iconSize = iconSize ?: if (compact) 18.dp else 21.dp
                 )
             }
         }
@@ -1963,12 +1962,7 @@ private fun TabPreviewCard(
                                 alignment = Alignment.TopCenter
                             )
                         } else {
-                            Icon(
-                                Icons.Default.Public,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(milaIconSize(24.dp))
-                            )
+                            MilaIconOrb(Icons.Default.Public, size = 36.dp, iconSize = 21.dp)
                         }
                         if (tab.loading) {
                             LinearProgressIndicator(
@@ -2011,18 +2005,14 @@ private fun TabPreviewCard(
                             }
                         }
                         if (isPinned) {
-                            Surface(
-                                Modifier.align(Alignment.TopEnd).padding(5.dp),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                                shape = CircleShape
-                            ) {
-                                Icon(
-                                    Icons.Default.Bookmark,
-                                    contentDescription = "Pinned tab",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(4.dp).size(12.dp)
-                                )
-                            }
+                            MilaIconOrb(
+                                Icons.Default.Bookmark,
+                                contentDescription = "Pinned tab",
+                                tint = MaterialTheme.colorScheme.primary,
+                                size = 20.dp,
+                                iconSize = 11.dp,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)
+                            )
                         }
                         Surface(
                             modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp),
@@ -2118,12 +2108,7 @@ private fun TabPreviewCard(
                                 alignment = Alignment.TopCenter
                             )
                         } else {
-                            Icon(
-                                Icons.Default.Public,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(milaIconSize(24.dp))
-                            )
+                            MilaIconOrb(Icons.Default.Public, size = 36.dp, iconSize = 21.dp)
                         }
                         if (tab.loading) LinearProgressIndicator(
                             progress = { tab.progress.coerceIn(0, 100) / 100f },
@@ -2186,11 +2171,12 @@ private fun TabPreviewCard(
                                         maxLines = 1
                                     )
                                 }
-                                if (isPinned) Icon(
+                                if (isPinned) MilaIconOrb(
                                     Icons.Default.Bookmark,
                                     contentDescription = "Pinned tab",
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(13.dp)
+                                    size = 19.dp,
+                                    iconSize = 11.dp
                                 )
                             }
                         }
@@ -2295,20 +2281,7 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolea
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Surface(
-                                Modifier.size(34.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
-                                shape = CircleShape
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.Add,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(milaIconSize(19.dp))
-                                    )
-                                }
-                            }
+                            MilaIconOrb(Icons.Default.Add, size = 34.dp, iconSize = 19.dp)
                             Text(
                                 "Open new tab",
                                 fontSize = 8.sp,
@@ -2356,20 +2329,7 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolea
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Surface(
-                        Modifier.size(48.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
-                        shape = CircleShape
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.Add,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(milaIconSize(24.dp))
-                            )
-                        }
-                    }
+                    MilaIconOrb(Icons.Default.Add, size = 48.dp, iconSize = 24.dp)
                     Column(
                         Modifier.weight(1f),
                         verticalArrangement = Arrangement.Center
@@ -2903,7 +2863,9 @@ private fun SettingsScreen(controller: BrowserController) {
                     shape = CircleShape,
                     textStyle = MaterialTheme.typography.bodySmall,
                     placeholder = { Text("Search all settings", fontSize = 11.sp) },
-                    leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(17.dp)) },
+                    leadingIcon = {
+                        MilaIconOrb(Icons.Default.Search, size = 24.dp, iconSize = 13.dp)
+                    },
                     trailingIcon = {
                         IconButton(
                             onClick = {
@@ -4169,7 +4131,7 @@ private fun ReaderModeScreen(controller: BrowserController) {
                         )
                     },
                     label = { Text("$lineSpacing%", fontSize = 9.sp) },
-                    leadingIcon = { Icon(Icons.Default.Tune, null, modifier = Modifier.size(milaIconSize(14.dp))) }
+                    leadingIcon = { MilaIconOrb(Icons.Default.Tune, size = 22.dp, iconSize = 12.dp) }
                 )
                 IconButton(
                     onClick = { controller.updateReaderTheme(if (dark) "Light" else "Dark") },
@@ -4476,7 +4438,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                 singleLine = true,
                 placeholder = { Text("Search downloads", fontSize = 10.sp) },
                 leadingIcon = {
-                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(milaIconSize(16.dp)))
+                    MilaIconOrb(Icons.Default.Search, size = 24.dp, iconSize = 13.dp)
                 },
                 trailingIcon = {
                     IconButton(
@@ -5298,11 +5260,11 @@ private fun ProfileMoreToolsContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
-                                Icon(
+                                MilaIconOrb(
                                     Icons.Default.HelpOutline,
-                                    null,
                                     tint = profileAccent,
-                                    modifier = Modifier.size(milaIconSize(15.dp))
+                                    size = 23.dp,
+                                    iconSize = 13.dp
                                 )
                                 Text(
                                     categoryHelpText,
@@ -6104,7 +6066,9 @@ private fun PageContextMenuSheet(controller: BrowserController) {
                 FilterChip(
                     selected = expandedGroup == group,
                     onClick = { expandedGroup = if (expandedGroup == group) "" else group },
-                    leadingIcon = { Icon(icon, null, modifier = Modifier.size(milaIconSize(15.dp))) },
+                    leadingIcon = {
+                        MilaIconOrb(icon, tint = MaterialTheme.colorScheme.primary, size = 22.dp, iconSize = 12.dp)
+                    },
                     label = { Text(group, fontSize = 12.sp) }
                 )
             }
@@ -6888,20 +6852,7 @@ private fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f),
-            shape = milaCorner(15.dp),
-            modifier = Modifier.size(48.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    icon,
-                    null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(milaIconSize(22.dp))
-                )
-            }
-        }
+        MilaIconOrb(icon, size = 48.dp, iconSize = 22.dp)
         Text(
             title,
             fontWeight = FontWeight.SemiBold,
