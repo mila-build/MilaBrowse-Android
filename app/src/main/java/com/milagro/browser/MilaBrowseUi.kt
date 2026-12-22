@@ -2038,14 +2038,14 @@ private fun TabPreviewActionButton(
 ) {
     Box(
         Modifier
-            .size(48.dp)
+            .size(36.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            modifier = Modifier.size(34.dp),
+            modifier = Modifier.size(27.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
             shape = CircleShape,
             border = androidx.compose.foundation.BorderStroke(
@@ -2054,7 +2054,7 @@ private fun TabPreviewActionButton(
             )
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(milaIconSize(15.dp)))
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(milaIconSize(14.dp)))
             }
         }
     }
