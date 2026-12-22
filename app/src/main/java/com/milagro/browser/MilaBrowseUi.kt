@@ -424,7 +424,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             verticalAlignment = Alignment.CenterVertically
         ) {
             ProfileSwitcherButton(controller)
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(1.1f))
             TabCountButton(controller)
             Spacer(Modifier.width(4.dp))
             IconButton(
@@ -445,14 +445,14 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             contentDescription = "Mila Browse",
             modifier = Modifier.size(44.dp)
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(24.dp))
         Text(
             "Mila Browse",
             fontSize = 22.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(20.dp))
         SearchField(
             resetKey = controller.activeTabId,
             searchEngine = controller.searchEngine,
@@ -460,7 +460,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             placeholder = "Search with Mila Browse",
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.weight(0.9f))
     }
 }
 
