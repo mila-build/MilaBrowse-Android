@@ -149,7 +149,11 @@ class BrowserSettingsTest {
                 "interface density action labels icon size corner style",
                 "floating toolbar toolbar placement address label toolbar size visible toolbar actions back button home button tabs button reload button website icon toolbar gradient app animations reduce page blur restore appearance browser layout defaults"
             ),
-            "Search & home" to listOf("search engine google bing duckduckgo brave provider", "address suggestions"),
+            "Search & home" to listOf(
+                "search engine google bing duckduckgo brave provider",
+                "address suggestions",
+                "quick links saved pages recently visited new tab density"
+            ),
             "Browsing & websites" to listOf(
                 "javascript pop up windows load images",
                 "tabs tab card size tab previews confirm closing tabs swipe to refresh",
@@ -170,6 +174,8 @@ class BrowserSettingsTest {
         assertEquals(listOf("Appearance", "Browsing & websites"), matchingSettingsCategories("Dark", groups))
         assertEquals(listOf("Privacy & security"), matchingSettingsCategories("third-party cookies", groups))
         assertEquals(listOf("Search & home"), matchingSettingsCategories("search engine", groups))
+        assertEquals(listOf("Search & home"), matchingSettingsCategories("Quick links", groups))
+        assertEquals(listOf("Search & home"), matchingSettingsCategories("New Tab density", groups))
         assertEquals(listOf("Performance"), matchingSettingsCategories("Page cache", groups))
         assertEquals(listOf("Appearance"), matchingSettingsCategories("Website icon", groups))
         assertEquals(listOf("Appearance"), matchingSettingsCategories("Toolbar gradient", groups))
