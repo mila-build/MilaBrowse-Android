@@ -1836,7 +1836,7 @@ bounds = {}
 for node in root.iter("node"):
     label = node.attrib.get("content-desc", "")
     if label in {f"{name} category" for name in categories}:
-        raw = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+        raw = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
         if len(raw) == 4:
             bounds[label.removesuffix(" category")] = raw
 missing = [name for name in categories if name not in bounds]
