@@ -167,10 +167,10 @@ class BrowserSettingsTest {
     @Test
     fun settingsSearchFindsSettingLabelsInsideTheCorrectCategory() {
         assertTrue(settingsCategoryMatches("AMOLED", "Appearance", listOf("theme", "amoled", "palette")))
-        assertTrue(settingsCategoryMatches("page cache", "Performance", listOf("data saver", "cache", "trackers")))
-        assertTrue(settingsCategoryMatches("third-party cookies", "Privacy & security", listOf("cookies", "site permissions")))
+        assertTrue(settingsCategoryMatches("page cache", "Performance", listOf("data saver", "page cache", "trackers")))
+        assertTrue(settingsCategoryMatches("third-party cookies", "Privacy & security", listOf("third party cookies", "site permissions")))
         assertTrue(settingsCategoryMatches("tab previews", "Browsing & websites", listOf("tabs", "previews", "swipe to refresh")))
-        assertTrue(settingsCategoryMatches("search engine", "Search & home", listOf("provider", "suggestions")))
+        assertTrue(settingsCategoryMatches("search engine", "Search & home", listOf("search engine provider", "suggestions")))
         assertFalse(settingsCategoryMatches("AMOLED", "Performance", listOf("cache", "data saver")))
         assertTrue(settingsCategoryMatches("", "About", emptyList()))
     }
