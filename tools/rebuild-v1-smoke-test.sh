@@ -2071,6 +2071,11 @@ if "searchFocusRequester.requestFocus()" not in source or "searchKeyboardControl
     raise SystemExit("Settings search must focus its field and open the keyboard when activated.")
 if ".toggleable(" not in source or "Checkbox(checked = checked, onCheckedChange = null)" not in source:
     raise SystemExit("Clear-data option rows must expose one accessible toggle control each.")
+setting_switch = section("private fun SettingSwitch(", "@Composable\nprivate fun SettingChoice(")
+if ".toggleable(" not in setting_switch or "Switch(checked = checked, onCheckedChange = null, enabled = enabled)" not in setting_switch:
+    raise SystemExit("Settings switches must expose one accessible full-row toggle, not duplicate nested switch controls.")
+if ".clickable(enabled = enabled, role = Role.Switch)" in setting_switch:
+    raise SystemExit("Settings switches still expose duplicate nested click semantics.")
 tab_card = section("private fun TabPreviewCard(", "@Composable\nprivate fun TabPreviewActionButton(")
 if "val pageTitle = tab.title.trim().takeIf" not in tab_card or "val previewTitle = pageTitle ?: domain" not in tab_card:
     raise SystemExit("Tab previews must resolve the real page title independently from the website domain.")
