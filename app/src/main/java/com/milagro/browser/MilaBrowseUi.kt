@@ -924,7 +924,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             ) {
                 Icon(
                     Icons.Default.MoreVert,
-                    contentDescription = "More options",
+                    contentDescription = "More tools",
                     tint = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.size(22.dp)
                 )
