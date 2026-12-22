@@ -1985,6 +1985,34 @@ grep -Fq 'text="Clear Cache affects all profiles; cookies, history and saved sit
   echo "The profile cache action must disclose its shared WebView cache scope."
   exit 1
 }
+
+python3 - "app/src/main/java/com/milagro/browser/MilaBrowseUi.kt" <<'PY'
+import sys
+source = open(sys.argv[1], encoding="utf-8").read()
+def section(start, end):
+    left = source.index(start)
+    right = source.index(end, left)
+    return source[left:right]
+general = section("private fun BrowserMenuSheet(", "private fun ProfileMoreToolsContent(")
+profile = section("private fun ProfileMoreToolsContent(", "private fun ProfileToolActionRow(")
+actions = section("private fun ProfileToolActionRow(", "private fun CompactNavigationAction(")
+if 'item(key = "tool-scripts")' in general or 'ToolIconAction("User scripts"' in general:
+    raise SystemExit("General browser More tools still contains User scripts.")
+if "tint = categoryTint" not in profile or "horizontalArrangement = Arrangement.Center" not in profile:
+    raise SystemExit("Profile More tools categories must center their accent-tinted icon and label inside each pill.")
+if "tint = if (enabled) accent" not in actions or "horizontalArrangement = Arrangement.Center" not in actions:
+    raise SystemExit("Profile More tools action pills must center their profile-accent icon and label.")
+if "tint = profileAccent" not in source:
+    raise SystemExit("Profile editor lost its accent-colored profile glyphs.")
+if "tint = Color(profile.accent)" not in source:
+    raise SystemExit("Downloads lost its per-profile icon tint.")
+if "tint = accent," not in source:
+    raise SystemExit("Profiles list lost its per-profile icon tint.")
+if "tint = if (privateMode) MaterialTheme.colorScheme.primary else accent" not in source:
+    raise SystemExit("Home profile switcher lost its profile accent icon tint.")
+print("Profile icon tints and centered More tools pills passed source guards.")
+PY
+
 python3 - "$OUT/profile-tools-sites-expanded.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
@@ -3607,26 +3635,30 @@ wait_for_ui_text "Search &amp; home" "settings-after-about-root"
 press_system_back
 sleep 1
 
-echo "[7/10] Verify User Script write/editor screen"
-open_more_menu "scripts-editor"
-scripts_menu_xml="$OUT/scripts-editor-more.xml"
-scripts_entry_visible=false
-for attempt in $(seq 1 8); do
-  if grep -Fq 'content-desc="User scripts"' "$scripts_menu_xml"; then
-    scripts_entry_visible=true
-    break
-  fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 0.5
-  dump_ui "/data/local/tmp/mila-scripts-menu-visible.xml" "$OUT/scripts-menu-visible.xml"
-  scripts_menu_xml="$OUT/scripts-menu-visible.xml"
-done
-if [[ "$scripts_entry_visible" != true ]]; then
-  echo "User scripts action is not reachable from the browser tools sheet."
+echo "[7/10] Verify User Script is omitted from general tools and opens from Profile More tools"
+open_more_menu "scripts-editor-general"
+scripts_menu_xml="$OUT/scripts-editor-general-more.xml"
+if grep -Fq 'content-desc="User scripts"' "$scripts_menu_xml" ||
+   grep -Fq 'text="User scripts"' "$scripts_menu_xml"; then
+  echo "User scripts must not appear in the general browser More tools menu."
   exit 1
 fi
-tap_node "$scripts_menu_xml" desc "User scripts"
-sleep 2
+tap_node "$scripts_menu_xml" desc "Back to browser"
+open_profile_menu "scripts-editor-profile"
+profile_scripts_menu_xml="$OUT/scripts-editor-profile-menu.xml"
+tap_node "$profile_scripts_menu_xml" desc "More tools"
+wait_for_ui_text "Profile tools" "scripts-profile-tools"
+dump_ui "/data/local/tmp/mila-scripts-profile-tools.xml" "$OUT/scripts-profile-tools.xml"
+tap_node "$OUT/scripts-profile-tools.xml" desc "Scripts category"
+wait_for_ui_text "Guide for Scripts" "scripts-profile-category"
+dump_ui "/data/local/tmp/mila-scripts-profile-category.xml" "$OUT/scripts-profile-category.xml"
+grep -Fq 'content-desc="Scripts"' "$OUT/scripts-profile-category.xml" || {
+  echo "Profile More tools did not expose its Scripts action."
+  cat "$OUT/scripts-profile-category.xml"
+  exit 1
+}
+tap_node "$OUT/scripts-profile-category.xml" desc "Scripts"
+wait_for_ui_text "Write" "scripts-opened-from-profile-tools"
 dump_ui /sdcard/mila-scripts.xml "$OUT/scripts.xml"
 tap_node "$OUT/scripts.xml" text "Write"
 sleep 2

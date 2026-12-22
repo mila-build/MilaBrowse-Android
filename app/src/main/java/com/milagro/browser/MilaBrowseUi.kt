@@ -4685,11 +4685,6 @@ private fun BrowserMenuSheet(
                             onNavigateToScreen(MilaScreen.BOOKMARKS)
                         }
                     }
-                    item(key = "tool-scripts") {
-                        ToolIconAction("User scripts", Icons.Default.Code) {
-                            onNavigateToScreen(MilaScreen.SCRIPTS)
-                        }
-                    }
                 }
                 item(key = "tool-translate") {
                     ToolIconAction("Translate", Icons.Default.Translate) { showTranslationPicker = true }
@@ -4923,29 +4918,35 @@ private fun ProfileMoreToolsContent(
                             )
                         ) {
                             Row(
-                                Modifier.fillMaxSize().padding(horizontal = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                Modifier.fillMaxSize().padding(horizontal = 5.dp),
+                                horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    icons[group] ?: Icons.Default.Tune,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(milaIconSize(16.dp))
-                                )
+                                Box(
+                                    Modifier.size(17.dp).background(
+                                        categoryTint.copy(alpha = if (selected) 0.18f else 0.10f),
+                                        CircleShape
+                                    ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        icons[group] ?: Icons.Default.Tune,
+                                        contentDescription = null,
+                                        tint = categoryTint,
+                                        modifier = Modifier.size(milaIconSize(11.dp))
+                                    )
+                                }
+                                Spacer(Modifier.width(4.dp))
                                 Text(
                                     group,
-                                    modifier = Modifier.weight(1f),
-                                    fontSize = 10.sp,
-                                    lineHeight = 12.sp,
+                                    fontSize = 9.sp,
+                                    lineHeight = 10.sp,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = if (selected) categoryTint
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                if (selected) {
-                                    Box(Modifier.size(6.dp).background(categoryTint, CircleShape))
-                                }
                             }
                         }
                     }
@@ -5076,24 +5077,31 @@ private fun ProfileToolActionRow(
         )
     ) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            Modifier.fillMaxSize().padding(horizontal = 5.dp),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                    alpha = if (enabled) 1f else 0.48f
+            Box(
+                Modifier.size(19.dp).background(
+                    accent.copy(alpha = if (enabled) 0.12f else 0.06f),
+                    CircleShape
                 ),
-                modifier = Modifier.size(milaIconSize(15.dp))
-            )
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (enabled) accent
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
+                    modifier = Modifier.size(milaIconSize(12.dp))
+                )
+            }
+            Spacer(Modifier.width(4.dp))
             Text(
                 label,
-                modifier = Modifier.weight(1f),
                 fontSize = 9.sp,
                 lineHeight = 10.sp,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
