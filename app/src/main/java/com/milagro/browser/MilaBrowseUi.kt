@@ -196,7 +196,6 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -1291,7 +1290,6 @@ private fun AddressToolbar(
     )
     val engineOptions = listOf("Google", "Bing", "DuckDuckGo", "Brave")
     val toolbarNavigationActionsVisible = shouldShowAddressToolbarNavigationActions(showNavigationActions, editingAddress)
-    val providerCaretTint = MaterialTheme.colorScheme.onSurfaceVariant
 
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
@@ -1357,15 +1355,6 @@ private fun AddressToolbar(
                                         horizontalArrangement = Arrangement.spacedBy(0.dp)
                                     ) {
                                         SearchEngineMark(controller.searchEngine, size = 19.dp)
-                                        Canvas(Modifier.size(width = 7.dp, height = 6.dp)) {
-                                            val caret = Path().apply {
-                                                moveTo(0f, 0f)
-                                                lineTo(size.width, 0f)
-                                                lineTo(size.width / 2f, size.height)
-                                                close()
-                                            }
-                                            drawPath(caret, providerCaretTint)
-                                        }
                                     }
                                 }
                                 DropdownMenu(
