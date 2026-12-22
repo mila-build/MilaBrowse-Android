@@ -1268,6 +1268,9 @@ fi
 adb shell screencap -p /sdcard/mila-tabs-two-tabs.png
 adb pull /sdcard/mila-tabs-two-tabs.png "$OUT/tabs-grid-two-tabs.png" >/dev/null
 assert_not_black_screen "$OUT/tabs-grid-two-tabs.png" "Two-tab Profiles preview grid"
+adb shell screencap -p /sdcard/mila-tabs-live-preview-pixelcopy.png
+adb pull /sdcard/mila-tabs-live-preview-pixelcopy.png "$OUT/tabs-live-preview-pixelcopy.png" >/dev/null
+assert_not_black_screen "$OUT/tabs-live-preview-pixelcopy.png" "Fresh live-page tab previews"
 python3 - "$OUT/early-tabs-two-profile-menu.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
@@ -1406,6 +1409,17 @@ if [[ "$stable_add_profile_enabled" == "true" ]]; then
   adb shell screencap -p /sdcard/mila-profile-editor-empty.png
   adb pull /sdcard/mila-profile-editor-empty.png "$OUT/profile-editor-empty.png" >/dev/null
   assert_not_black_screen "$OUT/profile-editor-empty.png" "New profile editor"
+  grep -Fq 'text="Profile icon"' "$OUT/profile-editor.xml" || {
+    echo "Create profile does not show the compact profile icon pill label."
+    exit 1
+  }
+  if grep -Fq 'text="20"' "$OUT/profile-editor.xml"; then
+    echo "Create profile still exposes the old icon-count label."
+    exit 1
+  fi
+  adb shell screencap -p /sdcard/mila-profile-create-icon-pill.png
+  adb pull /sdcard/mila-profile-create-icon-pill.png "$OUT/profile-create-icon-pill.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-create-icon-pill.png" "Compact Create Profile icon pill"
   center="$(find_center "$OUT/profile-editor.xml" text "Name")"
   read -r nx ny <<< "$center"
   adb shell input tap "$nx" "$ny"
@@ -1555,6 +1569,9 @@ fi
 adb shell screencap -p /sdcard/mila-profiles.png
 adb pull /sdcard/mila-profiles.png "$OUT/profiles.png" >/dev/null
 assert_not_black_screen "$OUT/profiles.png" "Profile menu"
+adb shell screencap -p /sdcard/mila-profiles-compact-pills.png
+adb pull /sdcard/mila-profiles-compact-pills.png "$OUT/profiles-compact-pills.png" >/dev/null
+assert_not_black_screen "$OUT/profiles-compact-pills.png" "Compact profile selector pills"
 # Verify Personal is available in every build. A second isolated profile is
 # only created on WebView providers that advertise MULTI_PROFILE; older
 # providers must keep Add profile disabled and must not be given a fake shared
@@ -2016,6 +2033,11 @@ for category in Privacy Saved Activity; do
       exit 1
     }
   done
+  if [[ "$category" == "Saved" ]]; then
+    adb shell screencap -p /sdcard/mila-profile-tools-saved-pills.png
+    adb pull /sdcard/mila-profile-tools-saved-pills.png "$OUT/profile-tools-saved-pills.png" >/dev/null
+    assert_not_black_screen "$OUT/profile-tools-saved-pills.png" "Profile More Tools Saved action pills"
+  fi
   profile_tools_xml="$category_xml"
 done
 
@@ -2074,6 +2096,9 @@ fi
 # Open More Tools at its default top position, scroll to Application, and tap
 # the freshly captured Settings node rather than a stale off-screen hierarchy.
 open_more_menu "settings-split"
+adb shell screencap -p /sdcard/mila-browser-tools-pill-grid.png
+adb pull /sdcard/mila-browser-tools-pill-grid.png "$OUT/browser-tools-pill-grid.png" >/dev/null
+assert_not_black_screen "$OUT/browser-tools-pill-grid.png" "Browser More Tools action pill grid"
 settings_menu_xml="$OUT/settings-split-more.xml"
 settings_entry_visible=false
 for attempt in $(seq 1 8); do
@@ -2093,6 +2118,9 @@ fi
 tap_node "$settings_menu_xml" desc "Settings"
 wait_for_ui_text "Search &amp; home" "settings-screen"
 dump_ui "/data/local/tmp/mila-settings-screen.xml" "$OUT/settings-screen.xml"
+adb shell screencap -p /sdcard/mila-settings-category-pills.png
+adb pull /sdcard/mila-settings-category-pills.png "$OUT/settings-category-pills.png" >/dev/null
+assert_not_black_screen "$OUT/settings-category-pills.png" "Settings compact category pills"
 grep -Fq 'text="Settings"' "$OUT/settings-screen.xml"
 for category in "Appearance" "Search &amp; home" "Privacy &amp; security" "Website behavior" "Performance" "About"; do
   grep -Fq "$category" "$OUT/settings-screen.xml" || {
@@ -2932,6 +2960,9 @@ dump_ui "/data/local/tmp/mila-appearance-under-settings.xml" "$OUT/appearance-un
 adb shell screencap -p /sdcard/mila-settings-appearance-expanded.png
 adb pull /sdcard/mila-settings-appearance-expanded.png "$OUT/settings-appearance-expanded.png" >/dev/null
 assert_not_black_screen "$OUT/settings-appearance-expanded.png" "Expanded Appearance settings accordion"
+adb shell screencap -p /sdcard/mila-settings-appearance-compact-pills.png
+adb pull /sdcard/mila-settings-appearance-compact-pills.png "$OUT/settings-appearance-compact-pills.png" >/dev/null
+assert_not_black_screen "$OUT/settings-appearance-compact-pills.png" "Expanded compact Appearance pill sections"
 if grep -Fq 'content-desc="Expand Appearance"' "$OUT/appearance-under-settings.xml" ||
    grep -Fq 'content-desc="Collapse Appearance"' "$OUT/appearance-under-settings.xml"; then
   echo "Settings category headers should expand inline without an arrow control."
