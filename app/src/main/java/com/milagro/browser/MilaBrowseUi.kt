@@ -4856,8 +4856,8 @@ private fun ProfileMoreToolsContent(
     }
     val actions = when (expandedGroup) {
         "Sites" -> listOf(
-            Triple("Stop", Icons.Default.Stop) { controller.stopCurrentPageLoading() },
-            Triple("Clear Cache", Icons.Default.Cached) { controller.clearWebViewResourceCache() },
+            Triple("Stop", Icons.Default.Pause) { controller.stopCurrentPageLoading() },
+            Triple("Clear Cache", Icons.Default.Refresh) { controller.clearWebViewResourceCache() },
             Triple("Site info", Icons.Default.Info) { controller.openSiteInformation() }
         )
         "Scripts" -> listOf(Triple("Scripts", Icons.Default.Code) { onNavigateToScreen(MilaScreen.SCRIPTS) })
