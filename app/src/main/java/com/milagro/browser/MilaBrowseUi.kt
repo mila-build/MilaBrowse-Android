@@ -1518,7 +1518,6 @@ private fun SearchField(
 }
 
 @Composable
-private fun MilaIconAction(@Composable
 private fun MilaIconAction(
     label: String,
     icon: ImageVector,
