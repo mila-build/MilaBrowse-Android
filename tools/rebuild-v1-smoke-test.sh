@@ -2711,8 +2711,8 @@ if [[ "$tab_card_count" -lt 2 ]]; then
   echo "Expected at least two tab preview cards; found $tab_card_count."
   exit 1
 fi
-grep -Fq 'text="Mila Home"' "$OUT/tabs-1.xml" || {
-  echo "A newly created about:blank tab is missing its Mila Home preview label."
+grep -Fq 'content-desc="Preview of New tab (Mila Home)"' "$OUT/tabs-1.xml" || {
+  echo "A newly created about:blank tab is missing its accessible Mila Home preview label."
   exit 1
 }
 python3 - "$OUT/tabs-1.xml" <<'PY'
