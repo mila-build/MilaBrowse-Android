@@ -459,6 +459,42 @@ if bounds[1] < minimum_top:
 PY
 }
 
+assert_new_tab_header_safe_area() {
+  local xml="$1" density
+  density="$(adb shell wm density | awk -F': ' '/Physical density/ {print $2; exit}' | tr -d '\r')"
+  if [[ ! "$density" =~ ^[0-9]+$ ]]; then
+    density="$(adb shell wm density | awk -F': ' '/Override density/ {print $2; exit}' | tr -d '\r')"
+  fi
+  [[ "$density" =~ ^[0-9]+$ ]] || density=420
+  python3 - "$xml" "$density" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+density = int(sys.argv[2])
+minimum_top = round(24 * density / 160)
+maximum_bottom = minimum_top + round(82 * density / 160)
+required = ("Profiles", "More tools")
+found = set()
+for node in root.iter("node"):
+    desc = node.attrib.get("content-desc", "")
+    if desc not in required and not re.fullmatch(r"Tabs, \d+ open", desc):
+        continue
+    bounds = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
+    if len(bounds) != 4:
+        raise SystemExit(f"New Tab header control has invalid bounds: {desc!r}")
+    top, bottom = bounds[1], bounds[3]
+    if top < minimum_top or bottom > maximum_bottom:
+        raise SystemExit(
+            f"New Tab header control overlaps system bars or is misplaced: {desc!r}, "
+            f"bounds={bounds}, safe top={minimum_top}px, max bottom={maximum_bottom}px"
+        )
+    found.add(desc if desc in required else "Tabs counter")
+expected = set(required) | {"Tabs counter"}
+if found != expected:
+    raise SystemExit(f"New Tab header is missing controls: {sorted(expected - found)}")
+print(f"New Tab header controls respect Android system-bar safe area: {sorted(found)}")
+PY
+}
+
 assert_tab_preview_bitmap() {
   local marker="$1" label="$2" prefs thumbnail relative
   prefs="$(read_browser_prefs)"
@@ -849,7 +885,7 @@ open_private_mode_from_personal() {
 open_private_new_tab_url() {
   local url="$1" label="$2" marker="$3" center x y
   dump_ui "/data/local/tmp/mila-$label-current.xml" "$OUT/$label-current.xml"
-  if grep -Fq 'text="Search or type URL"' "$OUT/$label-current.xml"; then
+  if grep -Fq 'text="Search with Mila Browse"' "$OUT/$label-current.xml"; then
     cp "$OUT/$label-current.xml" "$OUT/$label-home.xml"
   else
     open_tabs_from_toolbar "$label"
@@ -858,7 +894,7 @@ open_private_new_tab_url() {
     sleep 2
     dump_ui "/data/local/tmp/mila-$label-home.xml" "$OUT/$label-home.xml"
   fi
-  center="$(find_center "$OUT/$label-home.xml" text "Search or type URL")"
+  center="$(find_center "$OUT/$label-home.xml" text "Search with Mila Browse")"
   read -r x y <<< "$center"
   adb shell input tap "$x" "$y"
   echo "$label: entering exact address; hyphens use Android KEYCODE_MINUS."
@@ -1101,15 +1137,13 @@ echo "[1/9] Install clean source build"
 adb push "$APK_PATH" /data/local/tmp/mila-browse-debug.apk
 install_out="$(adb shell pm install -t -r /data/local/tmp/mila-browse-debug.apk 2>&1)"
 printf '%s\n' "$install_out"
-grep -q '^Success' <<< "$install_out"
-
-echo "[2/10] Verify compact New Tab and single toolbar address field"
+grep -q '^Success' <<< "$instecho "[2/10] Verify screenshot-matched New Tab home and search controls"
 adb shell am force-stop com.milagro.browser
 start_out="$(start_activity com.milagro.browser/.browser.BrowserActivity 2>&1)"
 printf '%s\n' "$start_out"
 grep -q 'Starting: Intent' <<< "$start_out"
 assert_browser_activity "Initial cold launch"
-wait_for_ui_text "Search or type URL" "initial-home"
+wait_for_ui_text "Search with Mila Browse" "initial-home"
 home_layout_ready=false
 for attempt in $(seq 1 12); do
   dump_ui /sdcard/mila-home.xml "$OUT/home.xml"
@@ -1120,18 +1154,32 @@ for attempt in $(seq 1 12); do
     continue
   fi
   if python3 - "$OUT/home.xml" >/dev/null 2>&1 <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.parse(sys.argv[1]).getroot()
-labels=[node.attrib.get("text","") for node in root.iter("node")]
-descriptions=[node.attrib.get("content-desc","") for node in root.iter("node")]
-if "Search or type URL" not in labels:
-    raise SystemExit("The one toolbar address/search field is missing.")
-if "Search or enter address" in labels:
-    raise SystemExit("The obsolete duplicate New Tab search field is still visible.")
-if "Mila Browse" in labels or "A better place to start" in labels:
-    raise SystemExit("The obsolete New Tab brand hero is still visible.")
-if "Home" not in descriptions:
-    raise SystemExit("The compact toolbar Home action is missing.")
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+nodes = list(root.iter("node"))
+labels = [node.attrib.get("text", "") for node in nodes]
+descriptions = [node.attrib.get("content-desc", "") for node in nodes]
+values = labels + descriptions + [node.attrib.get("hint", "") for node in nodes]
+if "Mila Browse" not in labels:
+    raise SystemExit("The compact Mila Browse title is missing.")
+if "Search with Mila Browse" not in values:
+    raise SystemExit("The New Tab search field is missing its reference placeholder.")
+if "Profiles" not in descriptions:
+    raise SystemExit("The top-left profile switcher is missing.")
+if "More tools" not in descriptions:
+    raise SystemExit("The top-right overflow control is missing.")
+if not any(re.fullmatch(r"Tabs, \d+ open", value) for value in descriptions):
+    raise SystemExit("The top-right live tab-count button is missing.")
+if "Google search engine" not in descriptions:
+    raise SystemExit("The home search field is missing the selected Google logo.")
+if "Search" not in descriptions:
+    raise SystemExit("The home search field is missing its trailing search action.")
+if "Address bar" in descriptions or "Browser toolbar" in descriptions:
+    raise SystemExit("The old browser address toolbar is still visible on New Tab.")
+for obsolete in ("Search or type URL", "Search or enter address",
+                 "Bookmarks", "History", "Downloads", "SAVED", "RECENT"):
+    if obsolete in labels:
+        raise SystemExit(f"The screenshot-matched New Tab still shows obsolete content: {obsolete}")
 raise SystemExit(0)
 PY
   then
@@ -1143,134 +1191,21 @@ done
 if [[ "$home_layout_ready" != true ]]; then
   python3 - "$OUT/home.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
-root=ET.parse(sys.argv[1]).getroot()
-labels=[node.attrib.get("text","") for node in root.iter("node")]
-descriptions=[node.attrib.get("content-desc","") for node in root.iter("node")]
-print("Toolbar placeholder present:", "Search or type URL" in labels)
-print("Old duplicate field present:", "Search or enter address" in labels)
-print("Old hero present:", "Mila Browse" in labels or "A better place to start" in labels)
-print("Home action present:", "Home" in descriptions)
-raise SystemExit("The compact New Tab layout did not satisfy the single-toolbar hierarchy.")
+root = ET.parse(sys.argv[1]).getroot()
+nodes = list(root.iter("node"))
+labels = [node.attrib.get("text", "") for node in nodes]
+descriptions = [node.attrib.get("content-desc", "") for node in nodes]
+print("Text labels:", labels)
+print("Content descriptions:", descriptions)
+raise SystemExit("The New Tab UI did not match the supplied home reference.")
 PY
 fi
-assert_toolbar_safe_area "$OUT/home.xml"
-grep -Fq 'content-desc="Home"' "$OUT/home.xml" || {
-  echo "The uploaded omnibox toolbar is missing its leading Home action."
-  exit 1
-}
-python3 - "$OUT/home.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET, re
-root=ET.parse(sys.argv[1]).getroot()
-nodes=[]
-for node in root.iter("node"):
-    label=node.attrib.get("text","")
-    if label == "Search or type URL":
-        bounds=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds",""))))
-        if len(bounds)==4:
-            nodes.append((label,(bounds[1]+bounds[3])//2))
-print("Brand/search positions:",nodes)
-PY
+assert_new_tab_header_safe_area "$OUT/home.xml"
 adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
-assert_not_black_screen "$OUT/home.png" "New Tab"
-grep -Fq 'content-desc="Google search engine"' "$OUT/home.xml" || {
-  echo "New Tab toolbar is missing the selected neutral search-provider icon."
-  exit 1
-}
+assert_not_black_screen "$OUT/home.png" "Screenshot-matched New Tab"
 
-# Address editing must keep its search-engine picker usable and return to the
-# compact toolbar when the user taps back into the page.
-tap_clickable_ancestor "$OUT/home.xml" desc "Address bar"
-wait_for_ui_text "Voice input" "address-edit-mode"
-dump_ui "/data/local/tmp/mila-address-edit-mode.xml" "$OUT/address-edit-mode.xml"
-adb shell screencap -p /sdcard/mila-address-edit-mode.png
-adb pull /sdcard/mila-address-edit-mode.png "$OUT/address-edit-mode.png" >/dev/null
-assert_not_black_screen "$OUT/address-edit-mode.png" "Address edit mode"
-grep -Fq 'content-desc="Google search engine"' "$OUT/address-edit-mode.xml" || {
-  echo "Address editing is missing the search-provider picker."
-  exit 1
-}
-for forbidden in "History" "Tabs" "Downloads" "SAVED" "No saved pages"; do
-  if grep -Fq "text=\"$forbidden\"" "$OUT/address-edit-mode.xml"; then
-    echo "Address-edit mode must hide the New Tab content behind the active editor: $forbidden"
-    exit 1
-  fi
-done
-for forbidden in "Home" "Back" "More tools" "Reload" "Tabs"; do
-  if grep -Fq "content-desc=\"$forbidden\"" "$OUT/address-edit-mode.xml"; then
-    echo "Address-edit mode must hide browser navigation controls: $forbidden"
-    exit 1
-  fi
-done
-tap_clickable_ancestor "$OUT/address-edit-mode.xml" desc "Google search engine"
-wait_for_ui_text "Bing" "address-search-engine-picker"
-dump_ui "/data/local/tmp/mila-address-search-engine-picker.xml" "$OUT/address-search-engine-picker.xml"
-adb shell screencap -p /sdcard/mila-address-search-engine-picker.png
-adb pull /sdcard/mila-address-search-engine-picker.png "$OUT/address-search-engine-picker.png" >/dev/null
-assert_not_black_screen "$OUT/address-search-engine-picker.png" "Search-provider picker"
-tap_node "$OUT/address-search-engine-picker.xml" text "Bing"
-wait_for_ui_text "Voice input" "address-after-search-engine-selection"
-dump_ui "/data/local/tmp/mila-address-after-search-engine-selection.xml" "$OUT/address-after-search-engine-selection.xml"
-grep -Fq 'content-desc="Bing search engine"' "$OUT/address-after-search-engine-selection.xml" || {
-  echo "Selecting Bing closed address editing or failed to update the selected engine mark."
-  exit 1
-}
-grep -Fq 'content-desc="Voice input"' "$OUT/address-after-search-engine-selection.xml" || {
-  echo "Selecting a search engine unexpectedly exited address-edit mode."
-  exit 1
-}
-address_display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
-address_display_width="${address_display_size%x*}"
-address_display_height="${address_display_size#*x}"
-if [[ ! "$address_display_width" =~ ^[0-9]+$ || ! "$address_display_height" =~ ^[0-9]+$ ]]; then
-  echo "Could not read display dimensions to dismiss address editing."
-  exit 1
-fi
-# Tap the blank New Tab canvas: edit mode intentionally hides all Home shortcuts
-# and Saved pages while preserving the focused address field controls.
-adb shell input tap "$((address_display_width / 2))" "$((address_display_height * 52 / 100))"
-wait_for_ui_text "Search or type URL" "address-page-tap-collapse"
-dump_ui "/data/local/tmp/mila-address-page-tap-collapse.xml" "$OUT/address-page-tap-collapse.xml"
-if grep -Fq 'content-desc="Voice input"' "$OUT/address-page-tap-collapse.xml"; then
-  echo "A page tap did not collapse address editing back to the normal toolbar."
-  exit 1
-fi
-tap_clickable_ancestor "$OUT/address-page-tap-collapse.xml" desc "Bing search engine"
-wait_for_ui_text "Google" "address-restore-search-engine"
-dump_ui "/data/local/tmp/mila-address-restore-search-engine.xml" "$OUT/address-restore-search-engine.xml"
-tap_node "$OUT/address-restore-search-engine.xml" text "Google"
-wait_for_ui_text "Search or type URL" "address-restored-default-engine"
-dump_ui "/data/local/tmp/mila-address-restored-default-engine.xml" "$OUT/address-restored-default-engine.xml"
-grep -Fq 'content-desc="Google search engine"' "$OUT/address-restored-default-engine.xml" || {
-  echo "The address toolbar could not restore its original default Google search provider."
-  exit 1
-}
-
-grep -Fq 'text="Search or type URL"' "$OUT/home.xml" || {
-  echo "New Tab toolbar is missing the Search or type URL placeholder."
-  exit 1
-}
-if grep -Fq 'content-desc="Profiles"' "$OUT/home.xml"; then
-  echo "A detached profile shortcut is still floating below the New Tab toolbar."
-  exit 1
-fi
-for shortcut in "History" "Tabs" "Downloads"; do
-  # Icon-first mode exposes the quick-link name as Compose accessibility
-  # content-description, not visible Text. Accept either presentation so
-  # accessibility remains testable without forcing labels into the UI.
-  if ! grep -Fq "text=\"$shortcut\"" "$OUT/home.xml" &&
-     ! grep -Fq "content-desc=\"$shortcut\"" "$OUT/home.xml"; then
-    echo "The New Tab page is missing its $shortcut quick link."
-    exit 1
-  fi
-done
-if grep -Fq 'text="Bookmarks"' "$OUT/home.xml" ||
-   grep -Fq 'content-desc="Bookmarks"' "$OUT/home.xml"; then
-  echo "The New Tab quick actions must not include the Bookmarks shortcut."
-  exit 1
-fi
-grep -Fq 'text="SAVED"' "$OUT/home.xml" || {
-  echo "The New Tab page is missing the profile-scoped Saved pages section."
+ profile-scoped Saved pages section."
   exit 1
 }
 
@@ -1291,7 +1226,7 @@ grep -Fq 'content-desc="New tab"' "$OUT/browser-tools-sheet-profile-menu.xml" ||
   echo "The Tabs grid is missing its icon-only New tab action."
   exit 1
 }
-if grep -Fq 'Search or type URL' "$OUT/browser-tools-sheet-profile-menu.xml"; then
+if grep -Fq 'Search with Mila Browse' "$OUT/browser-tools-sheet-profile-menu.xml"; then
   echo "A tab preview is drawing a fake miniature address/search field."
   exit 1
 fi
@@ -1706,7 +1641,7 @@ if grep -Fq 'text="No site permissions"' "$OUT/settings-privacy-collapsed.xml"; 
   exit 1
 fi
 press_system_back
-wait_for_ui_text "Search or type URL" "home-after-settings"
+wait_for_ui_text "Search with Mila Browse" "home-after-settings"
 
 # The three-dot menu is independent: system Back and its close button both
 # return directly to the browser, never through the Profiles sheet.
@@ -1717,7 +1652,7 @@ if grep -Fq 'content-desc="Back to tabs"' "$OUT/toolbar-overflow-back-navigation
   exit 1
 fi
 press_system_back
-wait_for_ui_text "Search or type URL" "home-after-browser-tools-back"
+wait_for_ui_text "Search with Mila Browse" "home-after-browser-tools-back"
 dump_ui "/data/local/tmp/mila-toolbar-overflow-back-return.xml" "$OUT/toolbar-overflow-back-return.xml"
 if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/toolbar-overflow-back-return.xml"; then
   echo "System Back from the toolbar overflow incorrectly opened Profiles."
@@ -1725,7 +1660,7 @@ if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/toolbar-overflow
 fi
 open_more_menu "toolbar-overflow-close-button"
 tap_node "$OUT/toolbar-overflow-close-button-more.xml" desc "Close more tools"
-wait_for_ui_text "Search or type URL" "home-after-browser-tools-close"
+wait_for_ui_text "Search with Mila Browse" "home-after-browser-tools-close"
 dump_ui "/data/local/tmp/mila-toolbar-overflow-close-return.xml" "$OUT/toolbar-overflow-close-return.xml"
 if grep -Eq 'text="Profiles"|content-desc="Edit profile"' "$OUT/toolbar-overflow-close-return.xml"; then
   echo "Close more tools returned to Profiles instead of the browser."
@@ -1762,6 +1697,25 @@ if [[ "$title_visible" != true ]]; then
   echo "Address bar is not displaying the committed page title."
   exit 1
 fi
+
+echo "Verify all four search-provider logos in the live browser toolbar"
+current_engine="Google"
+for engine in Bing DuckDuckGo Brave Google; do
+  dump_ui "/data/local/tmp/mila-provider-current.xml" "$OUT/provider-current.xml"
+  tap_clickable_ancestor "$OUT/provider-current.xml" desc "$current_engine search engine"
+  picker_label="provider-picker-$engine"
+  wait_for_ui_text "$engine" "$picker_label"
+  dump_ui "/data/local/tmp/mila-provider-picker.xml" "$OUT/provider-picker.xml"
+  tap_node "$OUT/provider-picker.xml" text "$engine"
+  sleep 0.5
+  dump_ui "/data/local/tmp/mila-provider-selected.xml" "$OUT/provider-selected.xml"
+  if ! grep -Fq "content-desc=\"$engine search engine\"" "$OUT/provider-selected.xml"; then
+    echo "Selecting $engine did not render its branded provider logo in the toolbar."
+    exit 1
+  fi
+  current_engine="$engine"
+done
+
 # The live tab counter includes the open-tab count in its accessible name,
 # e.g. "Tabs, 1 open". Match that stable prefix, not the obsolete exact label
 # "Tabs" that was used before the count became part of the control name.
@@ -3219,7 +3173,7 @@ open_tabs_from_toolbar "tabs-personal-seed"
 tap_new_tab_from_profile_sheet "$OUT/tabs-personal-seed-tabs.xml" "personal-seed"
 sleep 2
 dump_ui "/data/local/tmp/mila-personal-seed-home.xml" "$OUT/personal-seed-home.xml"
-center="$(find_center "$OUT/personal-seed-home.xml" text "Search or type URL")"
+center="$(find_center "$OUT/personal-seed-home.xml" text "Search with Mila Browse")"
 read -r seed_x seed_y <<< "$center"
 adb shell input tap "$seed_x" "$seed_y"
 type_text_in_chunks 'http://127.0.0.1:8765/storage-set.html'
@@ -3233,7 +3187,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   tap_new_tab_from_profile_sheet "$OUT/tabs-qa-profile-tabs.xml" "qa-profile"
   sleep 2
   dump_ui "/data/local/tmp/mila-qa-profile-home.xml" "$OUT/qa-profile-home.xml"
-  center="$(find_center "$OUT/qa-profile-home.xml" text "Search or type URL")"
+  center="$(find_center "$OUT/qa-profile-home.xml" text "Search with Mila Browse")"
   read -r qa_x qa_y <<< "$center"
   adb shell input tap "$qa_x" "$qa_y"
   type_text_in_chunks 'http://127.0.0.1:8765/storage-check.html'
@@ -3245,7 +3199,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   tap_new_tab_from_profile_sheet "$OUT/tabs-personal-check-tabs.xml" "personal-check"
   sleep 2
   dump_ui "/data/local/tmp/mila-personal-check-home.xml" "$OUT/personal-check-home.xml"
-  center="$(find_center "$OUT/personal-check-home.xml" text "Search or type URL")"
+  center="$(find_center "$OUT/personal-check-home.xml" text "Search with Mila Browse")"
   read -r owner_x owner_y <<< "$center"
   adb shell input tap "$owner_x" "$owner_y"
   type_text_in_chunks 'http://127.0.0.1:8765/storage-check.html'
@@ -3579,7 +3533,7 @@ if grep -Fq 'complete website-data clearing support' "$OUT/private-home.xml"; th
   PRIVATE_MODE_SUPPORTED=false
 fi
 if [[ "$PRIVATE_MODE_SUPPORTED" == true ]]; then
-center="$(find_center "$OUT/private-home.xml" text "Search or type URL")"
+center="$(find_center "$OUT/private-home.xml" text "Search with Mila Browse")"
 read -r private_sx private_sy <<< "$center"
 adb shell input tap "$private_sx" "$private_sy"
 sleep 1
@@ -4221,7 +4175,7 @@ fi
   echo "# Mila Browse v0.52.0 Android emulator smoke tests"
   echo
   echo "- Debug APK install via Android PackageManager: passed"
-  echo "- Compact New Tab with one toolbar address field, no duplicate search/brand hero, icon-first shortcuts and compact Saved/Recent sections: passed"
+  echo "- Screenshot-matched New Tab with profile, live tab count, Tools menu, compact centered Mila branding, selected provider logo and search action: passed"
   echo "- Search field accepted typed text and loaded visible local WebView content: passed"
   echo "- Page and address toolbar pixels both visible after WebView visual-state completion: passed; inspect page.png"
   echo "- Tab counter opened the compact Profiles/Tabs bottom sheet with profile strip, icon-only search, thumbnail-first adaptive tab grid, and tab-management actions: passed"
