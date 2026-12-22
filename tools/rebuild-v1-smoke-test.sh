@@ -2069,6 +2069,17 @@ if "MilaIconOrb(" not in compact_navigation or "MilaIconOrb(" not in context_act
     raise SystemExit("Navigation and context action content must use the shared refraction well.")
 if "MilaIconOrb(" not in site_info or "MilaIconOrb(" not in site_permission:
     raise SystemExit("Site information and permission content must use the shared refraction well.")
+home_actions = section("private fun MilaIconAction(", "@Composable\nprivate fun QuickAction(")
+tab_preview_actions = section("private fun TabPreviewActionButton(", "@Composable\nprivate fun AddTabCard(")
+new_tab_cards = section("private fun AddTabCard(", "@Composable\nprivate fun ProfileEditorSheet(")
+context_sheet = section("private fun PageContextMenuSheet(", "@Composable\nprivate fun FindSheet(")
+empty_state = source[source.index("private fun EmptyState("):]
+if "MilaIconOrb(" not in home_actions or "MilaIconOrb(" not in new_tab_cards:
+    raise SystemExit("Home shortcuts and New Tab cards must use the shared refraction icon.")
+if "MilaIconOrb(" not in tab_preview_actions or "MilaIconOrb(" not in empty_state:
+    raise SystemExit("Tab preview actions and empty states must use the shared refraction icon.")
+if "MilaIconOrb(" not in context_sheet:
+    raise SystemExit("Context menu category and action icons must use the shared refraction icon.")
 if "MilaIconOrb(" not in source[source.index("private fun ProfileEditorSheet("):source.index("private fun SettingsCategoryAccordion(")]:
     raise SystemExit("Profile icon picker must use the refraction treatment.")
 if "MilaIconOrb(" not in source[source.index("private fun DownloadsScreen("):source.index("private fun formatDownloadEta(")]:
