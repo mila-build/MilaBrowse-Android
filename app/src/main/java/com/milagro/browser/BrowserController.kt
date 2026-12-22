@@ -302,10 +302,10 @@ class BrowserController(
     val activeProfile: BrowserProfile?
         get() = profiles.firstOrNull { it.id == activeProfileId }
 
+    // Settings owns the app-wide Mila palette. A profile's saved accent is a
+    // separate value and must never change the global palette selection.
     val activePaletteIndex: Int
-        get() = if (privateMode) paletteIndex.coerceIn(0, milaPalettes.lastIndex)
-        else activeProfile?.let { paletteIndexForAccent(it.accent, paletteIndex) }
-            ?: paletteIndex.coerceIn(0, milaPalettes.lastIndex)
+        get() = paletteIndex.coerceIn(0, milaPalettes.lastIndex)
 
     val activeToolbarDensity: String
         get() = activeProfile?.toolbarDensity?.takeIf { it.isNotBlank() } ?: toolbarDensity
@@ -847,6 +847,19 @@ class BrowserController(
     fun navigateToScreen(target: MilaScreen) {
         sheet = MilaSheet.NONE
         screen = target
+        val destination = when (target) {
+            MilaScreen.TABS -> "tabs"
+            MilaScreen.SETTINGS -> "settings"
+            MilaScreen.SCRIPTS -> "user scripts"
+            MilaScreen.BOOKMARKS -> "bookmarks"
+            MilaScreen.HISTORY -> "history"
+            MilaScreen.DOWNLOADS -> "downloads"
+            MilaScreen.SITE_PERMISSIONS -> "site permissions"
+            MilaScreen.READER -> "Reader Mode"
+            MilaScreen.READING_LIST -> "reading list"
+            MilaScreen.BROWSER -> "browser"
+        }
+        toastText = "Opening $destination"
         if (target == MilaScreen.DOWNLOADS && !privateMode) refreshDownloadsFromSystem()
     }
 
@@ -1469,7 +1482,10 @@ class BrowserController(
         pendingCloseTabId = null
         sheet = if (closeTabReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
         closeTabReturnsToProfiles = false
-        if (id != null) closeTab(id)
+        if (id != null) {
+            closeTab(id)
+            toastText = "Tab closed"
+        }
     }
 
     fun cancelCloseTab() {
@@ -1889,6 +1905,7 @@ class BrowserController(
         activeTabIdsByProfile[activeProfileId] = activeTabId
         persistProfiles()
         persistTabs()
+        toastText = "${profile.name} deleted"
     }
 
     fun openIntentUrl(input: String) {
@@ -1927,6 +1944,7 @@ class BrowserController(
             activeTab ?: return
         }
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
+        toastText = "Opening page in Mila Browse"
         screen = MilaScreen.BROWSER
         // If this tab already owns a WebView, schedule the navigation on its attached surface.
         // Otherwise BrowserScreen creates it and onWebViewAttached() dispatches the saved URL.
@@ -3512,6 +3530,7 @@ class BrowserController(
             createTab(bookmark.url, bookmark.profileId)
         }
         screen = MilaScreen.BROWSER
+        toastText = "Opening saved page in Mila Browse"
     }
 
     fun openHistory(item: MilaHistoryItem) {
@@ -3519,7 +3538,10 @@ class BrowserController(
         if (item.profileId != activeProfileId) switchProfile(item.profileId)
         if (activeProfileId != item.profileId) return
         createTab(item.url, item.profileId)
-        if (activeTab?.url == item.url) screen = MilaScreen.BROWSER
+        if (activeTab?.url == item.url) {
+            screen = MilaScreen.BROWSER
+            toastText = "Opening page from history"
+        }
     }
 
     fun addUserScript(
@@ -5440,16 +5462,12 @@ class BrowserController(
     }
     fun setPalette(value: Int) {
         paletteIndex = value.coerceIn(0, milaPalettes.lastIndex)
-        // Choosing a palette should immediately apply it to the app surfaces,
-        // not only recolor the active profile's accent icon.
+        // The Settings palette is app-wide. Do not rewrite the active profile's
+        // accent: profiles keep the color selected in their own editor.
         dynamicPalette = true
         persistSetting("dynamicPalette", true)
-        if (!privateMode) {
-            activeProfile?.let { profile ->
-                updateProfile(profile.id, profile.name, paletteColorAt(paletteIndex))
-            }
-        }
         persistSetting("paletteIndex", paletteIndex)
+        toastText = "${milaPalettes[paletteIndex].name} Mila colors applied"
     }
     fun updateSearchEngine(value: String) {
         val normalized = value.takeIf { it in setOf("Google", "Bing", "DuckDuckGo", "Brave") } ?: "Google"
