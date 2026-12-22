@@ -2071,7 +2071,7 @@ if "searchFocusRequester.requestFocus()" not in source or "searchKeyboardControl
     raise SystemExit("Settings search must focus its field and open the keyboard when activated.")
 if ".toggleable(" not in source or "Checkbox(checked = checked, onCheckedChange = null)" not in source:
     raise SystemExit("Clear-data option rows must expose one accessible toggle control each.")
-tab_card = section("private fun TabPreviewCard(", "@Composable\\nprivate fun TabPreviewActionButton(")
+tab_card = section("private fun TabPreviewCard(", "@Composable\nprivate fun TabPreviewActionButton(")
 if "val pageTitle = tab.title.trim().takeIf" not in tab_card or "val previewTitle = pageTitle ?: domain" not in tab_card:
     raise SystemExit("Tab previews must resolve the real page title independently from the website domain.")
 if "Preview of $previewTitle ($domain)" not in tab_card or "fontSize = 9.sp" not in tab_card:
