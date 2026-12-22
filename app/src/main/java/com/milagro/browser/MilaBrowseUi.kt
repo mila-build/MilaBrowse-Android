@@ -1448,7 +1448,7 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
 private fun SearchEngineMark(
     engine: String,
     size: androidx.compose.ui.unit.Dp = 20.dp,
-    contentDescription: String? = engine
+    contentDescription: String? = "$engine search engine"
 ) {
     val logo = when (engine.lowercase()) {
         "google" -> R.drawable.mila_search_provider_google
