@@ -1346,18 +1346,26 @@ if [[ "$stable_add_profile_enabled" == "true" ]]; then
   center="$(find_center "$OUT/profile-editor.xml" text "Name")"
   read -r nx ny <<< "$center"
   adb shell input tap "$nx" "$ny"
-  adb shell input text 'QAProfile'
-  press_system_back
-  sleep 1
+  wait_for_focused_edit_text_ready "profile-name"
+  type_text_in_chunks 'QAProfile'
+  wait_for_focused_edit_text_exact 'QAProfile' "profile-name-entered"
   dump_ui /sdcard/mila-profile-editor-ready.xml "$OUT/profile-editor-ready.xml"
+  grep -Fq 'text="QAProfile"' "$OUT/profile-editor-ready.xml" || {
+    echo "The profile name field did not retain the full QAProfile value."
+    cat "$OUT/profile-editor-ready.xml"
+    exit 1
+  }
+  # Expanding profile customization clears TextField focus and lets the IME
+  # leave the sheet, so the icon/color grid and fixed Save/Cancel row stay clear.
+  tap_node "$OUT/profile-editor-ready.xml" desc "Expand profile icons"
+  wait_for_ui_text "code profile icon" "profile-icon-picker"
+  dump_ui /sdcard/mila-profile-editor-filled.xml "$OUT/profile-editor-filled.xml"
   adb shell screencap -p /sdcard/mila-profile-editor-filled.png
   adb pull /sdcard/mila-profile-editor-filled.png "$OUT/profile-editor-filled.png" >/dev/null
   assert_not_black_screen "$OUT/profile-editor-filled.png" "QAProfile name entered"
   # The current editor expands its icon grid through the accessible
   # "Expand profile icons" control; individual glyphs expose their key as
   # "$key profile icon" rather than a title-cased text label.
-  tap_node "$OUT/profile-editor-ready.xml" desc "Expand profile icons"
-  wait_for_ui_text "code profile icon" "profile-icon-picker"
   dump_ui "/data/local/tmp/mila-profile-icon-picker.xml" "$OUT/profile-icon-picker.xml"
   adb shell screencap -p /sdcard/mila-profile-icon-picker.png
   adb pull /sdcard/mila-profile-icon-picker.png "$OUT/profile-icon-picker.png" >/dev/null
