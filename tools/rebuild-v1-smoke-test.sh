@@ -1688,18 +1688,23 @@ wait_for_ui_text "Safe Browsing" "settings-privacy-subpage"
 dump_ui "/data/local/tmp/mila-settings-privacy.xml" "$OUT/settings-privacy.xml"
 grep -Fq 'Safe Browsing' "$OUT/settings-privacy.xml"
 grep -Fq 'Third-party cookies' "$OUT/settings-privacy.xml"
-grep -Fq 'Site permissions' "$OUT/settings-privacy.xml"
-tap_node "$OUT/settings-privacy.xml" text "Site permissions"
-wait_for_ui_text "No site permissions" "settings-site-permissions-subpage"
-dump_ui "/data/local/tmp/mila-settings-site-permissions.xml" "$OUT/settings-site-permissions.xml"
-grep -Fq 'Saved for Personal' "$OUT/settings-site-permissions.xml" || {
-  echo "Site permission management does not identify the active profile."
+grep -Fq 'text="Site permissions ·' "$OUT/settings-privacy.xml" || {
+  echo "Inline site-permissions section is missing its active-profile label."
   exit 1
 }
-tap_node "$OUT/settings-site-permissions.xml" desc "Back"
-wait_for_ui_text "Safe Browsing" "settings-privacy-returned"
-press_system_back
-wait_for_ui_text "Search &amp; home" "settings-root-after-privacy"
+grep -Fq 'text="No site permissions"' "$OUT/settings-privacy.xml" || {
+  echo "Inline site-permissions section did not show the clean-profile empty state."
+  exit 1
+}
+# Privacy & security is an inline Settings accordion, not a separate screen.
+# Collapse the section in place before leaving Settings.
+tap_node "$OUT/settings-privacy.xml" text "Privacy & security"
+sleep 0.4
+dump_ui "/data/local/tmp/mila-settings-privacy-collapsed.xml" "$OUT/settings-privacy-collapsed.xml"
+if grep -Fq 'text="No site permissions"' "$OUT/settings-privacy-collapsed.xml"; then
+  echo "Collapsing Privacy & security left its inline controls exposed."
+  exit 1
+fi
 press_system_back
 wait_for_ui_text "Search or type URL" "home-after-settings"
 
