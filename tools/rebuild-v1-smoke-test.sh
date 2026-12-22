@@ -1290,20 +1290,51 @@ PY
 python3 - "$OUT/early-tabs-two-profile-menu.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-def text_bounds(value):
-    boxes = []
-    for node in root.iter("node"):
-        if node.attrib.get("text", "") == value:
-            values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
-            if len(values) == 4:
-                boxes.append(values)
-    return sorted(boxes, key=lambda box: box[0])
-titles = text_bounds("New tab")
-domains = text_bounds("Start page")
-if len(titles) < 2 or len(domains) < 2:
-    raise SystemExit(f"Expected two visible tab title/domain rows; got {len(titles)} titles and {len(domains)} domains.")
-for label, boxes in (("title", titles[:2]), ("domain", domains[:2])):
-    centers = [((box[0] + box[2]) // 2, (box[1] + box[3]) // 2) for box in boxes]
+def bounds(node):
+    values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
+    return values if len(values) == 4 else None
+def center(box):
+    return ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
+close_buttons = [
+    bounds(node) for node in root.iter("node")
+    if node.attrib.get("content-desc") == "Close tab"
+]
+close_buttons = [box for box in close_buttons if box is not None]
+titles = [
+    bounds(node) for node in root.iter("node")
+    if node.attrib.get("text", "") == "New tab"
+]
+titles = [box for box in titles if box is not None]
+domains = [
+    bounds(node) for node in root.iter("node")
+    if node.attrib.get("text", "") == "Start page"
+]
+domains = [box for box in domains if box is not None]
+if len(close_buttons) < 2:
+    raise SystemExit(f"Expected two open-tab close controls, got {len(close_buttons)}.")
+# The Add tab card also has a New tab label. Anchor real tab title rows to
+# the row of Close tab controls so the add-card is never counted as a tab.
+action_row_y = sum(center(box)[1] for box in close_buttons) / len(close_buttons)
+card_titles = sorted(
+    (box for box in titles if 0 < action_row_y - center(box)[1] <= 240),
+    key=lambda box: center(box)[0]
+)
+if len(card_titles) < 2:
+    raise SystemExit(f"Expected two visible tab title rows above their actions, got {len(card_titles)}.")
+card_titles = card_titles[:2]
+card_domains = []
+for title in card_titles:
+    title_x, title_y = center(title)
+    candidates = []
+    for domain in domains:
+        domain_x, domain_y = center(domain)
+        if 0 < domain_y - title_y <= 80 and abs(domain_x - title_x) <= 80:
+            candidates.append((abs(domain_x - title_x) + domain_y - title_y, domain))
+    if not candidates:
+        raise SystemExit(f"Tab title at {(title_x, title_y)} has no matching domain row.")
+    card_domains.append(min(candidates, key=lambda item: item[0])[1])
+for label, boxes in (("title", card_titles), ("domain", card_domains)):
+    centers = [center(box) for box in boxes]
     if centers[1][0] - centers[0][0] < 100:
         raise SystemExit(f"Tab {label} rows are not in separate columns: {centers}.")
     if abs(centers[1][1] - centers[0][1]) > 8:
