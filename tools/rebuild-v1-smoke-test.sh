@@ -2014,6 +2014,14 @@ if 'item(key = "tool-scripts")' in general or 'ToolIconAction("User scripts"' in
     raise SystemExit("General browser More tools still contains User scripts.")
 if "tint = categoryTint" not in profile or "horizontalArrangement = Arrangement.Center" not in profile:
     raise SystemExit("Profile More tools categories must center their accent-tinted icon and label inside each pill.")
+if '"Profile tools"' in profile:
+    raise SystemExit("The redundant Profile tools label must not appear above the profile name.")
+if "Modifier.size(5.dp).background(categoryTint, CircleShape)" not in profile:
+    raise SystemExit("The selected Profile More tools category must show its profile-accent dot.")
+if "Icons.Default.Settings" not in general or 'contentDescription = "Settings"' not in general:
+    raise SystemExit("General More tools must expose Settings as a header gear.")
+if 'item(key = "tool-settings")' in general or 'ToolIconAction("Settings"' in general:
+    raise SystemExit("Settings must not be duplicated as a General More tools tile.")
 if "tint = if (enabled) accent" not in actions or "horizontalArrangement = Arrangement.Center" not in actions:
     raise SystemExit("Profile More tools action pills must center their profile-accent icon and label.")
 if "tint = profileAccent" not in source:
@@ -2164,7 +2172,7 @@ for attempt in $(seq 1 8); do
   sleep 0.35
   dump_ui "/data/local/tmp/mila-profile-tools-sites-collapsed.xml" "$OUT/profile-tools-sites-collapsed.xml"
   if grep -Fq 'content-desc="Guide for profile tools"' "$OUT/profile-tools-sites-collapsed.xml" &&
-     grep -Fq 'text="Profile tools"' "$OUT/profile-tools-sites-collapsed.xml"; then
+     ! grep -Fq 'text="Profile tools"' "$OUT/profile-tools-sites-collapsed.xml"; then
     sites_collapsed=true
     break
   fi
@@ -2248,7 +2256,7 @@ for attempt in $(seq 1 8); do
   sleep 0.35
   dump_ui "/data/local/tmp/mila-profile-tools-all-collapsed.xml" "$OUT/browser-tools-actions.xml"
   if grep -Fq 'content-desc="Guide for profile tools"' "$OUT/browser-tools-actions.xml" &&
-     grep -Fq 'text="Profile tools"' "$OUT/browser-tools-actions.xml"; then
+     ! grep -Fq 'text="Profile tools"' "$OUT/browser-tools-actions.xml"; then
     tools_categories_collapsed=true
     break
   fi
@@ -3443,15 +3451,15 @@ tap_node "$scripts_menu_xml" desc "Back to browser"
 open_profile_menu "scripts-editor-profile"
 profile_scripts_menu_xml="$OUT/scripts-editor-profile-menu.xml"
 tap_node "$profile_scripts_menu_xml" desc "More tools"
-wait_for_ui_text "Profile tools" "scripts-profile-tools"
+wait_for_ui_text "Guide for profile tools" "scripts-profile-tools"
 dump_ui "/data/local/tmp/mila-scripts-profile-tools.xml" "$OUT/scripts-profile-tools.xml"
 tap_node "$OUT/scripts-profile-tools.xml" desc "Scripts category"
 wait_for_ui_text "Guide for Scripts" "scripts-profile-category"
 dump_ui "/data/local/tmp/mila-scripts-profile-category.xml" "$OUT/scripts-profile-category.xml"
-grep -Fq 'text="Profile tools"' "$OUT/scripts-profile-category.xml" || {
-  echo "Selecting Scripts replaced the stable Profile tools heading with a duplicate category label."
+if grep -Fq 'text="Profile tools"' "$OUT/scripts-profile-category.xml"; then
+  echo "The redundant Profile tools label is still displayed above the profile name."
   exit 1
-}
+fi
 python3 - "$OUT/scripts-profile-category.xml" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
@@ -4244,7 +4252,7 @@ wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "history-delete-fixture"
 sleep 2
 open_profile_menu "history-management"
 tap_node "$OUT/history-management-profile-menu.xml" desc "More tools"
-wait_for_ui_text "Profile tools" "history-management-profile-tools"
+wait_for_ui_text "Guide for profile tools" "history-management-profile-tools"
 dump_ui "/data/local/tmp/mila-history-management-more.xml" "$OUT/history-management-more.xml"
 tap_node "$OUT/history-management-more.xml" desc "Activity category"
 wait_for_ui_text "History" "history-management-activity"
