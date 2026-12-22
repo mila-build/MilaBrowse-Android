@@ -4615,7 +4615,19 @@ private fun BrowserMenuSheet(
             }
             Text("More tools", modifier = Modifier.weight(1f),
                 fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-
+            if (!openedFromProfiles) {
+                IconButton(
+                    onClick = { onNavigateToScreen(MilaScreen.SETTINGS) },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Settings,
+                        contentDescription = "Settings",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(milaIconSize(18.dp))
+                    )
+                }
+            }
         }
         if (!openedFromProfiles) {
             SectionTitle("Navigation")
@@ -4759,11 +4771,6 @@ private fun BrowserMenuSheet(
                         onNavigateToScreen(MilaScreen.DOWNLOADS)
                     }
                 }
-                item(key = "tool-settings") {
-                    ToolIconAction("Settings", Icons.Default.Settings) {
-                        onNavigateToScreen(MilaScreen.SETTINGS)
-                    }
-                }
             }
         }
     }
@@ -4858,7 +4865,7 @@ private fun ProfileMoreToolsContent(
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    expandedGroup.ifBlank { "Profile tools" },
+                    "Profile tools",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -4947,6 +4954,12 @@ private fun ProfileMoreToolsContent(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                if (selected) {
+                                    Spacer(Modifier.width(3.dp))
+                                    Box(
+                                        Modifier.size(5.dp).background(categoryTint, CircleShape)
+                                    )
+                                }
                             }
                         }
                     }

@@ -2275,19 +2275,12 @@ adb shell screencap -p /sdcard/mila-browser-tools-pill-grid.png
 adb pull /sdcard/mila-browser-tools-pill-grid.png "$OUT/browser-tools-pill-grid.png" >/dev/null
 assert_not_black_screen "$OUT/browser-tools-pill-grid.png" "Browser More Tools action pill grid"
 settings_menu_xml="$OUT/settings-split-more.xml"
-settings_entry_visible=false
-for attempt in $(seq 1 8); do
-  if grep -Fq 'content-desc="Settings"' "$settings_menu_xml"; then
-    settings_entry_visible=true
-    break
-  fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 1
-  dump_ui "/data/local/tmp/mila-settings-split-visible.xml" "$OUT/settings-split-visible.xml"
-  settings_menu_xml="$OUT/settings-split-visible.xml"
-done
-if [[ "$settings_entry_visible" != true ]]; then
-  echo "Settings action is not reachable in the Application section of Tools."
+if ! grep -Fq 'content-desc="Settings"' "$settings_menu_xml"; then
+  echo "The Settings icon is missing from the general More Tools header."
+  exit 1
+fi
+if grep -Fq 'text="Settings"' "$settings_menu_xml"; then
+  echo "Settings still appears as a duplicate grid tile in general More Tools."
   exit 1
 fi
 tap_node "$settings_menu_xml" desc "Settings"
@@ -2473,7 +2466,7 @@ for attempt in $(seq 1 6); do
   navigation_application_xml="$visible_xml"
 done
 if [[ "$application_visible" != true ]]; then
-  echo "Toolbar overflow did not expose the Application group with Downloads, Reader mode and Settings after scrolling."
+  echo "Toolbar overflow did not expose Downloads and Reader mode in Application plus the Settings header action."
   exit 1
 fi
 
@@ -3474,22 +3467,15 @@ grep -Fq 'content-desc="Home"' "$OUT/toolbar-home-enabled.xml" || {
 }
 grep -Fq 'content-desc="More tools"' "$OUT/toolbar-home-enabled.xml"
 
-# Settings is a searchable hub. Exercise its search, privacy and website-behavior subpages.
+# Settings is a searchable hub opened from the Settings icon in the general More Tools header.
 open_more_menu "settings-entry"
 settings_menu_xml="$OUT/settings-entry-more.xml"
-settings_entry_visible=false
-for attempt in $(seq 1 8); do
-  if grep -Fq 'Settings' "$settings_menu_xml"; then
-    settings_entry_visible=true
-    break
-  fi
-  adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
-  sleep 1
-  dump_ui "/data/local/tmp/mila-settings-menu-visible.xml" "$OUT/settings-menu-visible.xml"
-  settings_menu_xml="$OUT/settings-menu-visible.xml"
-done
-if [[ "$settings_entry_visible" != true ]]; then
-  echo "Settings entry is missing from the browser tools sheet."
+grep -Fq 'content-desc="Settings"' "$settings_menu_xml" || {
+  echo "The general More Tools header is missing its Settings action."
+  exit 1
+}
+if grep -Fq 'text="Settings"' "$settings_menu_xml"; then
+  echo "Settings must not remain as a duplicate grid tile in general More Tools."
   exit 1
 fi
 tap_node "$settings_menu_xml" desc "Settings"
@@ -3652,6 +3638,23 @@ dump_ui "/data/local/tmp/mila-scripts-profile-tools.xml" "$OUT/scripts-profile-t
 tap_node "$OUT/scripts-profile-tools.xml" desc "Scripts category"
 wait_for_ui_text "Guide for Scripts" "scripts-profile-category"
 dump_ui "/data/local/tmp/mila-scripts-profile-category.xml" "$OUT/scripts-profile-category.xml"
+grep -Fq 'text="Profile tools"' "$OUT/scripts-profile-category.xml" || {
+  echo "Selecting Scripts replaced the stable Profile tools heading with a duplicate category label."
+  exit 1
+}
+python3 - "$OUT/scripts-profile-category.xml" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+selected = [
+    node for node in root.iter("node")
+    if node.attrib.get("content-desc") == "Scripts category"
+    and node.attrib.get("selected") == "true"
+]
+if not selected:
+    raise SystemExit("The Scripts category does not expose its selected state after being tapped.")
+print("Profile Scripts category exposes its selected state.")
+PY
 grep -Fq 'content-desc="Scripts"' "$OUT/scripts-profile-category.xml" || {
   echo "Profile More tools did not expose its Scripts action."
   cat "$OUT/scripts-profile-category.xml"
@@ -4888,7 +4891,7 @@ fi
   fi
   echo "- Profile More Tools uses aligned profile pills and exposes Stop plus application-wide WebView Clear Cache: passed"
   echo "- Clear Cache retains cookies, history and saved site data; the shared cache scope is disclosed: passed"
-  echo "- Overflow grouped per-profile tools separately from application-wide Downloads and Settings: passed"
+  echo "- Overflow keeps per-profile tools separate, puts Downloads in Application, and opens Settings from the More Tools header: passed"
   echo "- Reader Mode extracts cloned article text, strips page chrome/forms without mutating the original DOM, and exposes text/spacing/theme controls: passed"
   echo "- Settings keeps visual, toolbar, tab, motion and Reader controls centralized under Appearance: passed"
   echo "- Privacy controls clear selected history, site data, downloads and offline pages within the active profile: passed"
@@ -4896,7 +4899,7 @@ fi
   echo "- Voice input is explicitly exposed while the native address field is being edited: passed"
   echo "- Translation language picker opens from browser tools without forcing a default language: passed"
   echo "- Switching profiles and tabs preserved their existing WebViews and unique in-memory document state: passed"
-  echo "- Tools exposes User Scripts separately from Settings: passed"
+  echo "- General More Tools exposes Settings in its header; User Scripts remains inside Profile More tools: passed"
   echo "- User script creation, save and actual execution on the fixture page: passed"
   echo "- Built-in Fetch ADM retained persistent profile-namespaced transfers and original filenames: passed"
   echo "- In-app Downloads listing exposed only the selected profile's transfers: passed"
