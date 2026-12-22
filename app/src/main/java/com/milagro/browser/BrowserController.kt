@@ -2315,7 +2315,14 @@ class BrowserController(
                 // Re-activate an existing renderer only while its Activity is resumed.
                 // The Activity lifecycle owns onPause/onResume; tab selection must not
                 // restart a renderer while the entire app is in the background.
-                if (!isNewWebView && activityResumed) view.onResume()
+                if (!isNewWebView && activityResumed) {
+                    // Older System WebView providers can suspend the process-wide
+                    // JavaScript scheduler when the last selected tab was hidden.
+                    // Resume the scheduler with the selected live renderer so its
+                    // document can continue without reloading.
+                    view.resumeTimers()
+                    view.onResume()
+                }
                 view.bringToFront()
                 view.requestLayout()
                 view.invalidate()

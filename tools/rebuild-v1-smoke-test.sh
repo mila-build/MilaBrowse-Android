@@ -910,6 +910,7 @@ switch_profile_from_toolbar() {
   sleep 2
   press_system_back
   sleep 1
+  wait_for_active_profile "$profile" "$label"
 }
 
 open_private_mode_from_personal() {
@@ -948,6 +949,40 @@ open_private_new_tab_url() {
 read_browser_prefs() {
   adb shell run-as com.milagro.browser cat shared_prefs/mila_browser_v1.xml 2>/dev/null | tr -d '\r'
 }
+wait_for_active_profile() {
+  local expected="$1" label="$2" attempt prefs
+  for attempt in $(seq 1 12); do
+    prefs="$(read_browser_prefs || true)"
+    if [[ -n "$prefs" ]] && python3 - "$prefs" "$expected" >/dev/null 2>&1 <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.argv[1])
+active = root.find("./string[@name='activeProfileId']")
+profiles_node = root.find("./string[@name='profiles']")
+profiles = json.loads(profiles_node.text or "[]") if profiles_node is not None else []
+expected_name = sys.argv[2]
+if expected_name == "Personal":
+    profile = next(
+        (item for item in profiles
+         if item.get("id") == "personal" or item.get("default") or item.get("isDefault")),
+        {"id": "personal"}
+    )
+else:
+    profile = next((item for item in profiles if item.get("name") == expected_name), None)
+if profile is None or active is None:
+    raise SystemExit(1)
+raise SystemExit(0 if (active.text or "") == profile.get("id") else 1)
+PY
+    then
+      echo "$label persisted the active profile as $expected."
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "$label did not persist the expected active profile: $expected."
+  printf '%s\n' "$prefs"
+  return 1
+}
+
 
 wait_for_recently_closed_back_navigation() {
   local xml="$OUT/recently-closed-back-restored.xml"
@@ -2606,6 +2641,10 @@ fi
 
 
 echo "[5/10] Verify profile and tab switching preserve live pages"
+# The profile screenshot checks intentionally end with QAProfile selected so
+# its teal accent is visible. The live-tab fixture belongs to Personal; select
+# Personal explicitly and verify its stored profile ID before creating the tab.
+switch_profile_from_toolbar "live-tab-owner-personal" "Personal"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/tab-live-target.html' >/dev/null
 wait_for_saved_url "tab-live-target.html" "tab-live-target"
 wait_for_ui_text "TAB_STATE_" "tab-live-target"
