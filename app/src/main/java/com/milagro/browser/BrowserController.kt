@@ -2729,6 +2729,12 @@ class BrowserController(
         }
         var lastLongPressX = 0f
         var lastLongPressY = 0f
+        var longPressPointerDown = false
+        var cachedLongPressLinkUrl: String? = null
+        var cachedLongPressImageUrl: String? = null
+        var cachedLongPressVideoUrl: String? = null
+        var cachedLongPressLabel: String? = null
+        var longPressProbeRunnable: Runnable? = null
         var refreshStartX = 0f
         var refreshStartY = 0f
         var lastRefreshAtElapsedMs = 0L
@@ -2744,8 +2750,68 @@ class BrowserController(
                 android.view.MotionEvent.ACTION_DOWN -> {
                     lastLongPressX = event.x
                     lastLongPressY = event.y
+                    longPressPointerDown = true
+                    cachedLongPressLinkUrl = null
+                    cachedLongPressImageUrl = null
+                    cachedLongPressVideoUrl = null
+                    cachedLongPressLabel = null
+                    longPressProbeRunnable?.let(view::removeCallbacks)
                     refreshStartX = event.x
                     refreshStartY = event.y
+                    val probeX = event.x
+                    val probeY = event.y
+                    val longPressSlopPx = android.view.ViewConfiguration.get(view.context).scaledTouchSlop.toFloat()
+                    val density = activity.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
+                    val pageScale = view.scale.takeIf { it > 0f } ?: 1f
+                    val cssScale = density * pageScale
+                    val cssX = (probeX / cssScale).coerceAtLeast(0f)
+                    val cssY = (probeY / cssScale).coerceAtLeast(0f)
+                    val videoAndElementProbe = """
+                        (function(){
+                          const e = document.elementFromPoint($cssX, $cssY);
+                          const a = e && (e.closest ? e.closest('a[href]') : null);
+                          const img = e && (e.closest ? e.closest('img') : null);
+                          const video = (e && e.closest ? e.closest('video') : null) ||
+                            (e && e.querySelector ? e.querySelector('video') : null);
+                          const href = a && a.href && /^https?:/i.test(a.href) ? a.href : null;
+                          return JSON.stringify({
+                            link: href,
+                            image: img ? (img.currentSrc || img.src) : null,
+                            video: video ? (video.currentSrc || video.src || video.poster) : null,
+                            label: a ? (a.innerText || a.getAttribute('aria-label') || '') :
+                              (e ? (e.innerText || e.getAttribute('aria-label') || e.alt || '') : '')
+                          });
+                        })();
+                    """.trimIndent()
+                    val probeRunnable = Runnable {
+                        if (
+                            longPressPointerDown &&
+                            kotlin.math.abs(lastLongPressX - probeX) <= longPressSlopPx &&
+                            kotlin.math.abs(lastLongPressY - probeY) <= longPressSlopPx
+                        ) {
+                            view.evaluateJavascript(videoAndElementProbe) { encoded ->
+                                if (
+                                    !longPressPointerDown ||
+                                    kotlin.math.abs(lastLongPressX - probeX) > longPressSlopPx ||
+                                    kotlin.math.abs(lastLongPressY - probeY) > longPressSlopPx
+                                ) return@evaluateJavascript
+                                runCatching {
+                                    val jsonText = org.json.JSONTokener(encoded ?: "null").nextValue() as? String
+                                    val json = JSONObject(jsonText ?: "{}")
+                                    fun cleanProbe(value: String?): String? =
+                                        value?.takeIf { it.isNotBlank() && it != "null" }
+                                    cachedLongPressLinkUrl = cleanProbe(json.optString("link"))
+                                    cachedLongPressImageUrl = cleanProbe(json.optString("image"))
+                                    cachedLongPressVideoUrl = cleanProbe(json.optString("video"))
+                                    cachedLongPressLabel = cleanProbe(json.optString("label"))
+                                }
+                            }
+                        }
+                    }
+                    longPressProbeRunnable = probeRunnable
+                    val probeDelay = (android.view.ViewConfiguration.getLongPressTimeout().toLong() - 160L)
+                        .coerceAtLeast(140L)
+                    view.postDelayed(probeRunnable, probeDelay)
                     val activeIsLoading = tabs.firstOrNull { it.id == tabId }?.loading == true
                     trackingRefreshGesture = swipeToRefreshEnabled &&
                         !pageRefreshActive && !activeIsLoading &&
@@ -2761,6 +2827,16 @@ class BrowserController(
                 android.view.MotionEvent.ACTION_MOVE -> {
                     lastLongPressX = event.x
                     lastLongPressY = event.y
+                    val longPressSlopPx = android.view.ViewConfiguration.get(view.context).scaledTouchSlop.toFloat()
+                    if (
+                        longPressPointerDown &&
+                        (kotlin.math.abs(event.x - refreshStartX) > longPressSlopPx ||
+                            kotlin.math.abs(event.y - refreshStartY) > longPressSlopPx)
+                    ) {
+                        longPressPointerDown = false
+                        longPressProbeRunnable?.let(view::removeCallbacks)
+                        longPressProbeRunnable = null
+                    }
                     if (trackingRefreshGesture) {
                         val currentDragPx = (event.y - refreshStartY).coerceAtLeast(0f)
                         maximumRefreshDragPx = maxOf(maximumRefreshDragPx, currentDragPx)
@@ -2800,6 +2876,9 @@ class BrowserController(
                     }
                 }
                 android.view.MotionEvent.ACTION_UP -> {
+                    longPressPointerDown = false
+                    longPressProbeRunnable?.let(view::removeCallbacks)
+                    longPressProbeRunnable = null
                     val now = android.os.SystemClock.elapsedRealtime()
                     val activeIsLoading = tabs.firstOrNull { it.id == tabId }?.loading == true
                     val shouldReload = trackingRefreshGesture &&
@@ -2830,6 +2909,9 @@ class BrowserController(
                     }
                 }
                 android.view.MotionEvent.ACTION_CANCEL -> {
+                    longPressPointerDown = false
+                    longPressProbeRunnable?.let(view::removeCallbacks)
+                    longPressProbeRunnable = null
                     // Parent/Window gesture interception can end a valid pull
                     // with ACTION_CANCEL instead of ACTION_UP. Preserve the
                     // visible cancellation affordance rather than clearing it
@@ -2862,7 +2944,32 @@ class BrowserController(
             // video elements, which have no public HitTestResult type), email/phone
             // links, normal page text and form controls stay with native WebView.
             if (!shouldUseCustomWebContextMenu(hitType)) {
-                return@setOnLongClickListener false
+                // WebView has no public VIDEO hit-test constant. For UNKNOWN_TYPE,
+                // use the cached touch-position probe and intercept only a real DOM
+                // link/image/video. Plain text, editable fields, phone and email
+                // targets continue to use WebView's native selection and context UI.
+                if (hitType != WebView.HitTestResult.UNKNOWN_TYPE) {
+                    return@setOnLongClickListener false
+                }
+                val link = cachedLongPressLinkUrl
+                val image = cachedLongPressImageUrl
+                val video = cachedLongPressVideoUrl
+                if (link.isNullOrBlank() && image.isNullOrBlank() && video.isNullOrBlank()) {
+                    return@setOnLongClickListener false
+                }
+                val viewLocation = IntArray(2)
+                view.getLocationInWindow(viewLocation)
+                pageContextMenu = MilaPageContextMenu(
+                    tabId = tabId,
+                    linkUrl = link,
+                    imageUrl = image,
+                    videoUrl = video,
+                    linkLabel = cachedLongPressLabel,
+                    anchorX = viewLocation[0] + lastLongPressX.toInt(),
+                    anchorY = viewLocation[1] + lastLongPressY.toInt()
+                )
+                sheet = MilaSheet.PAGE_CONTEXT_MENU
+                return@setOnLongClickListener true
             }
             val density = activity.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
             val pageScale = view.scale.takeIf { it > 0f } ?: 1f
@@ -3058,7 +3165,7 @@ class BrowserController(
         if (
             privateMode || !activityResumed || !activityHasWindowFocus ||
             !activity.hasWindowFocus() || !showTabPreviews ||
-            webViews[tab.id] !== view || view.width <= 0 || view.height <= 0
+            view.width <= 0 || view.height <= 0
         ) {
             if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                 Log.d(
@@ -3092,7 +3199,7 @@ class BrowserController(
                     sourceRect,
                     bitmap,
                     { result ->
-                        if (webViews[tab.id] !== view || tabs.none { it.id == tab.id }) {
+                        if (tabs.none { it.id == tab.id }) {
                             bitmap.recycle()
                             complete()
                         } else if (result == android.view.PixelCopy.SUCCESS) {
