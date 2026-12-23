@@ -2308,7 +2308,7 @@ if "MilaIconOrb(" not in tab_preview_actions or "MilaIconOrb(" not in empty_stat
 if "MilaIconOrb(" not in context_sheet:
     raise SystemExit("Context menu category and action icons must use the shared refraction icon.")
 profile_editor = source[source.index("private fun ProfileEditorSheet("):source.index("private fun SettingsCategoryAccordion(")]
-if profile_editor.count("Modifier.weight(1f).height(38.dp)") != 2 or "expandedProfilePicker == \"icons\") 0.14f" not in profile_editor or "expandedProfilePicker == \"colors\") 0.14f" not in profile_editor:
+if profile_editor.count("Modifier.weight(1f).height(42.dp)") != 2 or "expandedProfilePicker == \"icons\") 0.14f" not in profile_editor or "expandedProfilePicker == \"colors\") 0.14f" not in profile_editor:
     raise SystemExit("Profile icon and color selectors must use compact, balanced pills with a clear active category.")
 if "MilaIconOrb(" not in profile_editor:
     raise SystemExit("Profile icon picker must use the refraction treatment.")
