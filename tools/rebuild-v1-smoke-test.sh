@@ -888,7 +888,10 @@ type_text_in_chunks() {
       offset=$((offset + 1))
     done
     if [[ -n "$chunk" ]]; then
-      adb shell input text "$chunk"
+      # Android's input text command represents spaces as %s. Escape them
+      # explicitly so multi-word profile/group/search names are typed intact.
+      local adb_chunk="${chunk// /%s}"
+      adb shell input text "$adb_chunk"
       sleep 0.35
     fi
   done
@@ -2034,7 +2037,13 @@ wait_for_ui_text "Group selected tabs" "tabs-group-create-dialog"
 dump_ui "/data/local/tmp/mila-tabs-group-create-dialog.xml" "$OUT/tabs-group-create-dialog.xml"
 tap_node "$OUT/tabs-group-create-dialog.xml" text "Group name"
 type_text_in_chunks 'QA Group'
+wait_for_ui_text "QA Group" "tabs-group-name-entered"
 dump_ui "/data/local/tmp/mila-tabs-group-name-entered.xml" "$OUT/tabs-group-name-entered.xml"
+grep -Fq 'QA Group' "$OUT/tabs-group-name-entered.xml" || {
+  echo "The group editor did not retain the complete multi-word QA Group name."
+  cat "$OUT/tabs-group-name-entered.xml"
+  exit 1
+}
 tap_node "$OUT/tabs-group-name-entered.xml" text "Save group"
 wait_for_ui_text "QA Group" "tabs-group-created"
 dump_ui "/data/local/tmp/mila-tabs-grouped-layout.xml" "$OUT/tabs-grouped-layout.xml"
