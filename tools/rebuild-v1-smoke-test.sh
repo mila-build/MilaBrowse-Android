@@ -3899,7 +3899,7 @@ sleep 3
 assert_browser_activity "After landscape-to-portrait in-place resize"
 wait_for_ui_text "TAB_STATE_" "activity-restored-after-second-rotation"
 wait_for_active_tab_url_contains "tab-live-target.html" "activity-restored-after-second-rotation-url"
-python3 "$OUT/activity-landscape-retained.xml" "$OUT/wait-activity-restored-after-second-rotation.xml" \
+python3 - "$OUT/activity-landscape-retained.xml" "$OUT/wait-activity-restored-after-second-rotation.xml" \
   "$OUT/activity-landscape-retained-preferences.xml" "$OUT/activity-restored-after-second-rotation-url-preferences.xml" <<'PY'
 import json, re, sys
 import xml.etree.ElementTree as ET
