@@ -164,7 +164,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Icon as MaterialIcon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -287,7 +288,7 @@ private fun MilaIconOrb(
 ) {
     if (!orbEnabled) {
         Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = contentDescription, tint = tint,
+            MaterialIcon(imageVector = icon, contentDescription = contentDescription, tint = tint,
                 modifier = Modifier.size(milaIconSize(iconSize)))
         }
     } else {
@@ -322,7 +323,7 @@ private fun MilaIconOrb(
             Modifier.align(Alignment.TopStart).padding(size * 0.16f).size(size * 0.19f)
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.54f), CircleShape)
         )
-        Icon(icon, contentDescription = contentDescription, tint = tint,
+        MaterialIcon(imageVector = icon, contentDescription = contentDescription, tint = tint,
             modifier = Modifier.size(milaIconSize(iconSize)))
     }
     }
@@ -376,14 +377,35 @@ private fun ProfileIconMark(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                icon,
+            MaterialIcon(
+                imageVector = icon,
                 contentDescription = contentDescription,
                 tint = tint,
                 modifier = Modifier.size(milaIconSize(iconSize))
             )
         }
     }
+}
+
+/**
+ * Route regular app action glyphs through the active profile's refractive orb.
+ * Dedicated profile/group marks keep their own halo treatment in ProfileIconMark.
+ */
+@Composable
+private fun Icon(
+    imageVector: ImageVector,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current
+) {
+    MilaIconOrb(
+        icon = imageVector,
+        tint = tint,
+        size = 26.dp,
+        iconSize = 14.dp,
+        modifier = modifier,
+        contentDescription = contentDescription
+    )
 }
 
 @Composable
@@ -411,15 +433,23 @@ private fun ProfileEditorPickerPill(
             if (expanded) 1.dp else 0.8.dp, accent.copy(alpha = if (expanded) 0.64f else 0.38f)
         )
     ) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 3.dp),
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            leadingContent()
-            Text(label, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Clip)
-            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = null, tint = accent, modifier = Modifier.size(10.dp))
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+        ) {
+            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                leadingContent()
+            }
+            Text(
+                label,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 9.sp,
+                lineHeight = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -2825,6 +2855,13 @@ private fun ProfileEditorSheet(controller: BrowserController) {
     var expandedProfilePicker by rememberSaveable(controller.profileEditorId) { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
 
+    val profileAccent = Color(
+        milaPalettes[controller.profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
+    )
+    CompositionLocalProvider(
+        LocalMilaProfileAccent provides profileAccent,
+        LocalMilaProfileOrbEnabled provides controller.profileDraftIconOrbEnabled
+    ) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -2840,14 +2877,55 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-        Text(
-            if (controller.profileEditorId == null) "Create profile" else "Edit profile",
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        val profileAccent = Color(
-            milaPalettes[controller.profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (controller.profileEditorId == null) "Create profile" else "Edit profile",
+                modifier = Modifier.weight(1f),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Surface(
+                modifier = Modifier.height(30.dp).clip(CircleShape)
+                    .toggleable(
+                        value = controller.profileDraftIconOrbEnabled,
+                        role = Role.Switch,
+                        onValueChange = { controller.profileDraftIconOrbEnabled = it }
+                    )
+                    .semantics {
+                        contentDescription = "Profile icon orbs"
+                        stateDescription = if (controller.profileDraftIconOrbEnabled) "On" else "Off"
+                    },
+                shape = CircleShape,
+                color = profileAccent.copy(alpha = 0.12f),
+                border = androidx.compose.foundation.BorderStroke(
+                    0.8.dp,
+                    profileAccent.copy(alpha = if (controller.profileDraftIconOrbEnabled) 0.62f else 0.34f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    MilaIconOrb(
+                        icon = profileGlyph(controller.profileDraftIconKey),
+                        tint = profileAccent,
+                        size = 19.dp,
+                        iconSize = 11.dp,
+                        orbEnabled = controller.profileDraftIconOrbEnabled
+                    )
+                    Text("Orbs", fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (controller.profileDraftIconOrbEnabled) "On" else "Off",
+                        fontSize = 8.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
         BasicTextField(
             value = controller.profileDraftName,
             onValueChange = { controller.profileDraftName = it },
@@ -2883,7 +2961,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ProfileEditorPickerPill("Icon", "Profile icon", profileAccent, expandedProfilePicker == "icons",
@@ -2921,25 +2999,6 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }) {
                 if (expandedProfilePicker != "pill-gradient") focusManager.clearFocus()
                 expandedProfilePicker = if (expandedProfilePicker == "pill-gradient") "" else "pill-gradient"
-            }
-            Surface(
-                modifier = Modifier.size(32.dp).clip(CircleShape)
-                    .toggleable(value = controller.profileDraftIconOrbEnabled, role = Role.Switch,
-                        onValueChange = { controller.profileDraftIconOrbEnabled = it })
-                    .semantics {
-                        contentDescription = "Profile icon orb"
-                        stateDescription = if (controller.profileDraftIconOrbEnabled) "On" else "Off"
-                    },
-                shape = CircleShape,
-                color = profileAccent.copy(alpha = 0.14f),
-                border = androidx.compose.foundation.BorderStroke(
-                    0.8.dp, profileAccent.copy(alpha = if (controller.profileDraftIconOrbEnabled) 0.68f else 0.42f)
-                )
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    ProfileIconMark(profileGlyph(controller.profileDraftIconKey), tint = profileAccent,
-                        orbEnabled = controller.profileDraftIconOrbEnabled, size = 22.dp, iconSize = 12.dp)
-                }
             }
         }
         AnimatedVisibility(visible = expandedProfilePicker == "icons") {
@@ -3033,48 +3092,58 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         }
         AnimatedVisibility(visible = expandedProfilePicker == "pill-gradient") {
             Surface(
-                modifier = Modifier.fillMaxWidth(), shape = milaCorner(15.dp),
+                modifier = Modifier.fillMaxWidth(),
+                shape = milaCorner(14.dp),
                 color = profileAccent.copy(alpha = 0.055f),
                 border = androidx.compose.foundation.BorderStroke(0.8.dp, profileAccent.copy(alpha = 0.22f))
             ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Omnibox loading fill", fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Omnibox loading fill",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "Pill gradient · ${milaGradients[controller.profileDraftToolbarGradientIndex.coerceIn(0, milaGradients.lastIndex)].name}",
+                            fontSize = 8.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         pageLoadingStyleOptions.forEach { style ->
                             FilterChip(
                                 selected = controller.profileDraftOmniboxLoadingStyle == style,
                                 onClick = { controller.profileDraftOmniboxLoadingStyle = style },
-                                label = { Text(style, fontSize = 9.sp, maxLines = 1) },
-                                modifier = Modifier.height(30.dp)
+                                label = { Text(style, fontSize = 8.sp, maxLines = 1) },
+                                modifier = Modifier.height(27.dp)
                             )
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Pill gradient", fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.weight(1f))
-                        Text(milaGradients[controller.profileDraftToolbarGradientIndex.coerceIn(0, milaGradients.lastIndex)].name,
-                            fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
                     milaGradients.chunked(7).forEachIndexed { rowIndex, rowGradients ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             rowGradients.forEachIndexed { indexInRow, gradient ->
                                 val index = rowIndex * 7 + indexInRow
                                 val selected = controller.profileDraftToolbarGradientIndex == index
                                 Box(
-                                    Modifier.size(38.dp).clip(CircleShape)
-                                        .background(Brush.linearGradient(listOf(
-                                            Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt())
-                                        )))
-                                        .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                            else Modifier.border(0.8.dp, profileAccent.copy(alpha = 0.28f), CircleShape))
+                                    modifier = Modifier.size(30.dp)
                                         .clickable(role = Role.Button, onClickLabel = "Choose ${gradient.name} pill gradient") {
                                             controller.profileDraftToolbarGradientIndex = index
                                         }
@@ -3084,11 +3153,27 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    if (selected) Icon(Icons.Default.Check, null, tint = Color.White,
-                                        modifier = Modifier.size(15.dp))
+                                    Box(
+                                        Modifier.size(22.dp).clip(CircleShape)
+                                            .background(Brush.linearGradient(listOf(
+                                                Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt())
+                                            )))
+                                            .then(
+                                                if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                                else Modifier.border(0.8.dp, profileAccent.copy(alpha = 0.28f), CircleShape)
+                                            )
+                                    )
+                                    if (selected) {
+                                        MaterialIcon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                    }
                                 }
                             }
-                            repeat(7 - rowGradients.size) { Spacer(Modifier.size(38.dp)) }
+                            repeat(7 - rowGradients.size) { Spacer(Modifier.size(30.dp)) }
                         }
                     }
                 }
@@ -3187,6 +3272,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
+    }
     }
 }
 
@@ -6282,8 +6368,13 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     },
                     modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "More tools",
-                        modifier = Modifier.size(milaIconSize(16.dp)))
+                    MilaIconOrb(
+                        icon = Icons.Default.Tune,
+                        tint = profileAccent,
+                        size = 24.dp,
+                        iconSize = 13.dp,
+                        contentDescription = "Profile tools"
+                    )
                 }
             }
         }
@@ -6345,15 +6436,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                if (selected) {
-                                    Box(
-                                        Modifier.size(7.dp)
-                                            .background(accent, CircleShape)
-                                            .semantics {
-                                                contentDescription = "Current profile indicator"
-                                            }
-                                    )
-                                }
                             }
                         }
                     }
