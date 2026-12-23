@@ -3898,19 +3898,21 @@ print(
 )
 PY
 capture_screen "activity-landscape-retained-tab" "Live tab after in-place landscape resize"
+# Return to portrait while the same timer-backed document is still active. This
+# proves both directions preserve one WebView instead of navigating to a new page.
+adb shell settings put system user_rotation 0
+sleep 3
+assert_browser_activity "After landscape-to-portrait in-place resize"
+wait_for_ui_text "TAB_STATE_" "activity-restored-after-second-rotation"
+wait_for_live_timer_advance "$rotation_after_tick" "Portrait resize retained live WebView" \
+  "/data/local/tmp/mila-activity-portrait-retained.xml" "$OUT/activity-portrait-retained.xml"
+wait_for_saved_url "tab-live-target.html" "activity-restored-after-second-rotation-url"
+capture_screen "activity-portrait-retained-tab" "Live tab after in-place portrait resize"
+# Only after both rotation checks, exercise browser history Back to the SPA page.
 open_more_menu "activity-restored-history-back"
 tap_clickable_ancestor "$OUT/activity-restored-history-back-more.xml" desc "Back"
 wait_for_saved_url "spa-route-from-replacestate" "activity-restored-history-back-url"
 wait_for_ui_text "Mila Browser Render Check" "activity-restored-history-back-page"
-portrait_before_tick="$(extract_live_timer_tick "$OUT/wait-activity-restored-history-back-page.xml")"
-adb shell settings put system user_rotation 0
-sleep 3
-assert_browser_activity "After landscape-to-portrait in-place resize"
-wait_for_ui_text "Mila Browser Render Check" "activity-restored-after-second-rotation"
-wait_for_live_timer_advance "$portrait_before_tick" "Portrait resize retained live WebView" \
-  "/data/local/tmp/mila-activity-portrait-retained.xml" "$OUT/activity-portrait-retained.xml"
-wait_for_saved_url "spa-route-from-replacestate" "activity-restored-after-second-rotation-url"
-capture_screen "activity-portrait-retained-page" "Live page after in-place portrait resize"
 # Keep the emulator pinned in portrait for the remaining tab/profile checks.
 # Re-enabling sensor rotation here can change Activity bounds during the tab-grid
 # interaction. BrowserActivity now handles orientation/size changes in place so
@@ -6070,7 +6072,7 @@ required_screenshots=(
   settings-performance-full.png
   settings-about-full.png
   activity-landscape-retained-tab.png
-  activity-portrait-retained-page.png
+  activity-portrait-retained-tab.png
   settings-amoled.png
   omnibox-editing.png
   tab-live-refresh-baseline.png
@@ -6154,7 +6156,7 @@ done
   echo
   echo "## Rotation lifecycle captures"
   echo "- activity-landscape-retained-tab.png"
-  echo "- activity-portrait-retained-page.png"
+  echo "- activity-portrait-retained-tab.png"
   echo
   echo "## Complete Settings category pages"
   for screenshot in \
