@@ -289,7 +289,7 @@ private fun MilaIconHalo(
 ) {
     Box(
         modifier = modifier.size(size).drawBehind {
-            val diameter = size.minDimension
+            val diameter = minOf(this.size.width, this.size.height)
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
             val haloRadius = diameter * 0.70f
 
