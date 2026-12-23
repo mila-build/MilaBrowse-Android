@@ -2339,8 +2339,11 @@ tab_grid = tabs_manager[selection_end:]
 selection_actions = section("private fun TabSelectionAction(", "private fun TabsManagerScreen(")
 if "MilaIconOrb(" not in search_panel or "value = tabSearchQuery" not in search_panel or "onValueChange = { tabSearchQuery = it }" not in search_panel:
     raise SystemExit("Profile Manager Search must keep its profile-colored search field and live filtering input.")
-if "MilaIconOrb(" not in selection_panel or '"Select tabs"' not in selection_panel or '"Select all"' not in selection_panel:
-    raise SystemExit("Profile Manager Select content must use the current refraction style and working selection controls.")
+if "Icon(Icons.Default.Check" not in selection_panel or "MilaIconOrb(Icons.Default.Check" in selection_panel or '"Select tabs"' not in selection_panel or '"Select all"' not in selection_panel:
+    raise SystemExit("Profile Manager's summary check must be a plain glyph while its selection controls remain functional.")
+tab_selection_orb = section("private fun TabSelectionOrb(", "private fun TabSelectionAction(")
+if "MilaIconOrb(" not in tab_selection_orb:
+    raise SystemExit("Individual selected tab checkmarks must remain inside Mila orbs.")
 if "MilaIconOrb(" not in selection_actions or "TabSelectionAction(" not in selection_panel:
     raise SystemExit("Select action pills must keep the shared profile-colored refraction icon treatment.")
 if "MilaIconOrb(" not in recent_panel or '"RESTORE"' not in recent_panel or "available to restore" not in recent_panel:
