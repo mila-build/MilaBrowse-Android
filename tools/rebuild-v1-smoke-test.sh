@@ -1886,6 +1886,30 @@ if grep -Fq 'text="Search tabs"' "$OUT/tabs-search-collapsed.xml"; then
 fi
 tap_node "$OUT/tabs-search-collapsed.xml" desc "Select multiple tabs"
 wait_for_ui_text "Select tabs" "tabs-selection-panel"
+# The summary/header check is intentionally a plain glyph; only each selected
+# tab's own check indicator is wrapped in a Mila orb.
+python3 - app/src/main/java/com/milagro/browser/MilaBrowseUi.kt <<'PY'
+import sys
+from pathlib import Path
+source = Path(sys.argv[1]).read_text()
+header_start = source.index("if (selectionMode && !showRecentlyClosed) {")
+header_end = source.index("if (selectedTabIds.isNotEmpty()) {", header_start)
+selection_header = source[header_start:header_end]
+if "MilaIconOrb(Icons.Default.Check" in selection_header:
+    raise SystemExit("The selected-tabs header check must remain a plain glyph, not an orb.")
+if "Icon(Icons.Default.Check" not in selection_header:
+    raise SystemExit("The selected-tabs header check glyph is missing.")
+tab_selection_start = source.index("private fun TabSelectionOrb")
+tab_selection_end = source.index("\n}", tab_selection_start)
+tab_selection = source[tab_selection_start:tab_selection_end]
+if "MilaIconOrb(" not in tab_selection:
+    raise SystemExit("Selected tab checkmarks must remain inside Mila orbs.")
+profile_editor_start = source.index("private fun ProfileEditorSheet")
+profile_editor_end = source.index("@Composable", profile_editor_start + 1)
+profile_editor = source[profile_editor_start:profile_editor_end]
+if profile_editor.count(".height(42.dp).clip(CircleShape)") < 2:
+    raise SystemExit("Create Profile's icon and color selectors are not both using the refined compact sizing.")
+PY
 dump_ui "/data/local/tmp/mila-tabs-selection-panel.xml" "$OUT/tabs-selection-panel.xml"
 grep -Fq 'text="Select all"' "$OUT/tabs-selection-panel.xml" || {
   echo "The Select control did not open its real selection actions panel."
@@ -1907,7 +1931,7 @@ grep -Fq 'content-desc="Deselect tab"' "$OUT/tabs-selected-actions.xml" || {
   exit 1
 }
 grep -Fq 'content-desc="Stop selecting tabs"' "$OUT/tabs-selected-actions.xml" || {
-  echo "The selection-mode toolbar check icon must use the Mila orb."
+  echo "The selection-mode toolbar check must remain a plain glyph; only selected tab cards use Mila orbs."
   cat "$OUT/tabs-selected-actions.xml"
   exit 1
 }
@@ -5321,7 +5345,7 @@ fi
   else
     echo "- Add profile was captured disabled because this emulator WebView does not advertise isolated MULTI_PROFILE storage."
   fi
-  echo "- Profile More Tools keeps a separate Stop action above four balanced profile-only groups: Scripts, Privacy, Saved and Activity: passed"
+  echo "- Profile More Tools keeps four balanced profile-only groups; Activity contains History, Downloads and the loading-only Stop action, with no separate Stop row: passed"
   echo "- General More Tools keeps Clear cache and profile-scoped Clear data side-by-side; profile libraries and Downloads remain under Profiles: passed"
   echo "- Private Mode retains its own session-only Downloads action; cache scope is disclosed as shared across profiles: passed"
   echo "- Reader Mode extracts cloned article text, strips page chrome/forms without mutating the original DOM, and exposes text/spacing/theme controls: passed"
