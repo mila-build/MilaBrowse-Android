@@ -1170,6 +1170,69 @@ private fun BrowserScreen(controller: BrowserController) {
 }
 
 @Composable
+private fun TabGroupSwitcher(controller: BrowserController) {
+    val groups = controller.tabsForCurrentProfile()
+        .mapNotNull { tab -> tab.groupName?.let { it to tab } }
+        .groupBy({ it.first }, { it.second })
+        .toSortedMap()
+    var expanded by rememberSaveable(controller.activeProfileId) { mutableStateOf(false) }
+    if (groups.isEmpty()) return
+    val accent = controller.activeProfile?.accent?.let(::Color) ?: MaterialTheme.colorScheme.primary
+    val activeGroup = controller.activeTab?.groupName
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier.size(34.dp).semantics {
+                contentDescription = activeGroup?.let { "Switch tab group, current $it" } ?: "Switch tab group"
+            }
+        ) {
+            MilaIconOrb(
+                Icons.Default.Folder,
+                tint = accent,
+                size = 22.dp,
+                iconSize = 12.dp
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            groups.forEach { (name, tabsInGroup) ->
+                DropdownMenuItem(
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                name,
+                                fontSize = 11.sp,
+                                fontWeight = if (name == activeGroup) FontWeight.SemiBold else FontWeight.Medium
+                            )
+                            Text(
+                                "${tabsInGroup.size} ${if (tabsInGroup.size == 1) "tab" else "tabs"}",
+                                fontSize = 9.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    leadingIcon = {
+                        MilaIconOrb(Icons.Default.Folder, tint = accent, size = 25.dp, iconSize = 13.dp)
+                    },
+                    trailingIcon = {
+                        if (name == activeGroup) {
+                            Icon(Icons.Default.Check, contentDescription = "Current group", tint = accent,
+                                modifier = Modifier.size(16.dp))
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        controller.switchToTabGroup(name)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ProfileSwitcherButton(controller: BrowserController) {
     val privateMode = controller.privateMode
     val accent = controller.activeProfile?.accent?.let { Color(it) }
@@ -1605,6 +1668,10 @@ private fun AddressToolbar(
                                 }
                             }
                         }
+                    }
+
+                    if (!editingAddress) {
+                        TabGroupSwitcher(controller)
                     }
 
                     if (!editingAddress) {
@@ -2181,18 +2248,8 @@ private fun TabPreviewCard(
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
-                                if (!groupName.isNullOrBlank()) Surface(
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.96f),
-                                    shape = CircleShape
-                                ) {
-                                    Text(
-                                        groupName,
-                                        Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        fontSize = 7.sp,
-                                        lineHeight = 8.sp,
-                                        maxLines = 1
-                                    )
+                                if (!groupName.isNullOrBlank()) {
+                                    TabGroupBadge(groupName)
                                 }
                             }
                         }
@@ -2349,18 +2406,8 @@ private fun TabPreviewCard(
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
-                                if (!groupName.isNullOrBlank()) Surface(
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
-                                    shape = CircleShape
-                                ) {
-                                    Text(
-                                        groupName,
-                                        Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        fontSize = 7.sp,
-                                        lineHeight = 8.sp,
-                                        maxLines = 1
-                                    )
+                                if (!groupName.isNullOrBlank()) {
+                                    TabGroupBadge(groupName)
                                 }
                                 if (isPinned) MilaIconOrb(
                                     Icons.Default.Bookmark,
@@ -6070,7 +6117,17 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     FilterChip(
                         selected = selectedGroup == group,
                         onClick = { selectedGroup = group },
-                        label = { Text(group, fontSize = 10.sp) }
+                        label = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (group != "All") {
+                                    MilaIconOrb(Icons.Default.Folder, tint = profileAccent, size = 16.dp, iconSize = 9.dp)
+                                }
+                                Text(group, fontSize = 10.sp)
+                            }
+                        }
                     )
                 }
             }
@@ -6195,6 +6252,18 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 if (showRecentlyClosed) Icons.Default.History else Icons.Default.Tab
             )
         } else {
+            val tabSections: List<Pair<String?, List<BrowserTab>>> = if (showRecentlyClosed) {
+                listOf(null to visibleTabs)
+            } else {
+                buildList {
+                    val ungroupedTabs = visibleTabs.filter { it.groupName.isNullOrBlank() }
+                    if (ungroupedTabs.isNotEmpty()) add(null to ungroupedTabs)
+                    visibleTabs.mapNotNull { it.groupName }.distinct().forEach { name ->
+                        val members = visibleTabs.filter { it.groupName == name }
+                        if (members.isNotEmpty()) add(name to members)
+                    }
+                }
+            }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -6202,40 +6271,50 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                gridItems(visibleTabs, key = { it.id }) { tab ->
-                    val recentlyClosedItem = showRecentlyClosed
-                    TabPreviewCard(
-                        tab = tab,
-                        showPreview = !recentlyClosedItem && controller.showTabPreviews,
-                        previewSize = controller.tabPreviewSize,
-                        animate = !controller.reducedMotionEnabled,
-                        onClick = {
-                            if (recentlyClosedItem) {
-                                controller.reopenRecentlyClosedTab(tab.id)
-                                showRecentlyClosed = false
-                            } else if (selectionMode) {
+                tabSections.forEach { (sectionName, sectionTabs) ->
+                    if (!showRecentlyClosed) {
+                        item(
+                            key = "tab-group-section-${sectionName ?: "ungrouped"}",
+                            span = { GridItemSpan(maxLineSpan) }
+                        ) {
+                            TabGroupSectionHeader(sectionName, sectionTabs.size, profileAccent)
+                        }
+                    }
+                    gridItems(sectionTabs, key = { it.id }) { tab ->
+                        val recentlyClosedItem = showRecentlyClosed
+                        TabPreviewCard(
+                            tab = tab,
+                            showPreview = !recentlyClosedItem && controller.showTabPreviews,
+                            previewSize = controller.tabPreviewSize,
+                            animate = !controller.reducedMotionEnabled,
+                            onClick = {
+                                if (recentlyClosedItem) {
+                                    controller.reopenRecentlyClosedTab(tab.id)
+                                    showRecentlyClosed = false
+                                } else if (selectionMode) {
+                                    if (tab.id in selectedTabIds) selectedTabIds.remove(tab.id) else selectedTabIds.add(tab.id)
+                                } else controller.selectTab(tab.id)
+                            },
+                            onClose = {
+                                if (recentlyClosedItem) controller.reopenRecentlyClosedTab(tab.id)
+                                else controller.requestCloseTab(tab.id)
+                            },
+                            isCurrent = !recentlyClosedItem && tab.id == controller.activeTabId,
+                            isPinned = !recentlyClosedItem && tab.isPinned,
+                            groupName = if (recentlyClosedItem) "Closed" else tab.groupName,
+                            selectionMode = selectionMode,
+                            isRecentlyClosed = recentlyClosedItem,
+                            isSelected = tab.id in selectedTabIds,
+                            onToggleSelection = {
                                 if (tab.id in selectedTabIds) selectedTabIds.remove(tab.id) else selectedTabIds.add(tab.id)
-                            } else controller.selectTab(tab.id)
-                        },
-                        onClose = {
-                            if (recentlyClosedItem) controller.reopenRecentlyClosedTab(tab.id)
-                            else controller.requestCloseTab(tab.id)
-                        },
-                        isCurrent = !recentlyClosedItem && tab.id == controller.activeTabId,
-                        isPinned = !recentlyClosedItem && tab.isPinned,
-                        groupName = if (recentlyClosedItem) "Closed" else tab.groupName,
-                        selectionMode = selectionMode,
-                        isRecentlyClosed = recentlyClosedItem,
-                        isSelected = tab.id in selectedTabIds,
-                        onToggleSelection = {
-                            if (tab.id in selectedTabIds) selectedTabIds.remove(tab.id) else selectedTabIds.add(tab.id)
-                        },
-                        onTogglePin = { if (!recentlyClosedItem) controller.togglePinTab(tab.id) },
-                        dragModifier = if (recentlyClosedItem) Modifier else
-                            Modifier.longPressReorderTarget(tab.id, tabBounds) { fromId, toId ->
-                                controller.moveTabWithinProfile(controller.activeProfileId, fromId, toId)
-                            }
-                    )
+                            },
+                            onTogglePin = { if (!recentlyClosedItem) controller.togglePinTab(tab.id) },
+                            dragModifier = if (recentlyClosedItem) Modifier else
+                                Modifier.longPressReorderTarget(tab.id, tabBounds) { fromId, toId ->
+                                    controller.moveTabWithinProfile(controller.activeProfileId, fromId, toId)
+                                }
+                        )
+                    }
                 }
             }
         }
