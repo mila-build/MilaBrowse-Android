@@ -273,10 +273,6 @@ private fun milaIconSize(base: androidx.compose.ui.unit.Dp): androidx.compose.ui
     base * LocalMilaIconScale.current
 
 /**
- * Profile-aware refractive icon well used by app controls and content actions.
- * The selected profile controls the orb; each glyph keeps its own semantic tint.
- */
-/**
  * Softer icon-colour halo used when refractive orbs are disabled.
  * Unlike the glass orb, this is a simple tinted circular glow with a quiet edge;
  * its colour follows the glyph itself (for example, a blue glyph gets a pale-blue halo).
@@ -316,6 +312,10 @@ private fun MilaIconHalo(
     }
 }
 
+/**
+ * Profile-aware refractive icon well used by app controls and content actions.
+ * The selected profile controls the orb; each glyph keeps its own semantic tint.
+ */
 @Composable
 private fun MilaIconOrb(
     icon: ImageVector,
