@@ -1968,6 +1968,24 @@ if profile_editor.count(".height(38.dp).clip(CircleShape)") < 2 or 'Modifier.siz
 if "profileDraftIconOrbEnabled" not in profile_editor or ".toggleable(" not in profile_editor or "ProfileIconMark(" not in profile_editor:
     raise SystemExit("Create Profile must expose the per-profile orb/halo switch and preview.")
 PY
+python3 - app/src/main/java/com/milagro/browser/BrowserController.kt <<'PY'
+import sys
+from pathlib import Path
+source = Path(sys.argv[1]).read_text()
+pause_start = source.index("fun onActivityPaused()")
+pause_end = source.index("fun onActivityWindowFocusChanged(", pause_start)
+pause_block = source[pause_start:pause_end]
+if ".onPause()" in pause_block or ".pauseTimers()" in pause_block:
+    raise SystemExit("Activity backgrounding must not suspend retained tabs or the process-wide WebView timer scheduler.")
+if "setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)" not in source:
+    raise SystemExit("Every retained tab must keep its renderer bound while hidden.")
+host_start = source.index("fun bindWebViewHost(")
+host_end = source.index("fun refreshActiveWebViewAfterOverlay(", host_start)
+host_block = source[host_start:host_end]
+if "val eligibleTabs = openTabs.filter" not in host_block or "obtainWebView(tab.id)" not in host_block:
+    raise SystemExit("The stable WebView host must materialize every open tab across all regular profiles.")
+print("Background tab lifecycle keeps retained WebViews running and renderer-bound.")
+PY
 dump_ui "/data/local/tmp/mila-tabs-selection-panel.xml" "$OUT/tabs-selection-panel.xml"
 grep -Fq 'text="Select all"' "$OUT/tabs-selection-panel.xml" || {
   echo "The Select control did not open its real selection actions panel."
