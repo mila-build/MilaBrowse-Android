@@ -1678,7 +1678,7 @@ PY
   wait_for_ui_text "Omnibox loading fill" "profile-omnibox-loading-choices"
   dump_ui "/data/local/tmp/mila-profile-omnibox-loading-choices.xml" "$OUT/profile-omnibox-loading-choices.xml"
   for style in "Pill gradient" "Mila accent" "Minimal"; do
-    grep -Fq "text=\\"$style\\"" "$OUT/profile-omnibox-loading-choices.xml" || {
+     grep -Fq "text=\"$style\"" "$OUT/profile-omnibox-loading-choices.xml" || {
       echo "The profile editor is missing the $style omnibox loading fill choice."
       cat "$OUT/profile-omnibox-loading-choices.xml"
       exit 1
