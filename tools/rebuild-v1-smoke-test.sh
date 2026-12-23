@@ -774,7 +774,7 @@ screen_w, screen_h = int(sys.argv[3]), int(sys.argv[4])
 root = ET.parse(path).getroot()
 
 def node_bounds(node):
-    values = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+    values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
     return values if len(values) == 4 else None
 
 target = next((n for n in root.iter("node")
