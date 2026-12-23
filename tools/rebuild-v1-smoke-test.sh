@@ -2583,8 +2583,14 @@ if (
     or "drawArc(" in icon_halo
 ):
     raise SystemExit("Orb-off icons must use the restored soft tint-gradient circle with a quiet circular edge, without refractive arcs.")
-if "MilaIconHalo(" not in icon_orb or "tint = iconTint ?: tint" not in icon_orb:
-    raise SystemExit("Disabling refractive orbs must switch to the separate icon-colour circular halo.")
+if (
+    "MilaIconHalo(" not in icon_orb
+    or "tint = tint" not in icon_orb
+    or "iconTint = iconTint" not in icon_orb
+    or "iconTint: Color? = null" not in icon_halo
+    or "tint = iconTint ?: tint" not in icon_halo
+):
+    raise SystemExit("Orbs Off must keep the circular halo in the active profile accent while retaining the glyph tint.")
 if "MilaIconHalo(" not in profile_mark:
     raise SystemExit("Profile and group icons must use the same simple circular halo when refractive orbs are off.")
 if "Brush.radialGradient" not in icon_orb or "Brush.sweepGradient" not in icon_orb:
