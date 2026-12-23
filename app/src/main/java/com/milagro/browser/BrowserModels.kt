@@ -1306,7 +1306,7 @@ internal fun shouldBlockNetworkImages(
 ): Boolean = imagesEnabled && dataSaverEnabled
 
 
-/** The profile editor presents the full, stable 20-glyph catalog. */
+/** The profile and tab-group pickers share a stable 25-glyph catalog for five complete rows. */
 internal val profileIconKeys = listOf(
     "person",
     "work",
@@ -1328,7 +1328,11 @@ internal val profileIconKeys = listOf(
     "favorite",
     "car",
     "home",
-    "folder"
+    "folder",
+    "bookmark",
+    "tabs",
+    "web",
+    "download"
 )
 
 /** Keep random profile-scoped storage suffixes out of the visible Downloads list. */

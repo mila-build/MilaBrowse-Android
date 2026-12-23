@@ -539,6 +539,7 @@ private fun profileGlyph(key: String): ImageVector = when (key) {
     "bookmark" -> Icons.Default.BookmarkBorder
     "tabs" -> Icons.Default.Tab
     "web" -> Icons.Default.Web
+    "download" -> Icons.Default.Download
     else -> Icons.Default.Person
 }
 

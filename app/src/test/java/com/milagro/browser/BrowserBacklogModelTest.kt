@@ -622,13 +622,13 @@ class BrowserBacklogModelTest {
     }
 
     @Test
-    fun profileIconCatalogContainsTwentyOneDistinctChoicesIncludingGroups() {
-        assertEquals(21, profileIconKeys.size)
-        assertEquals(21, profileIconKeys.distinct().size)
+    fun profileIconCatalogContainsTwentyFiveDistinctChoicesIncludingGroups() {
+        assertEquals(25, profileIconKeys.size)
+        assertEquals(25, profileIconKeys.distinct().size)
         assertEquals(
             setOf("person", "work", "school", "shopping", "travel", "media", "code", "secure",
                 "games", "reading", "fitness", "food", "pets", "photos", "business", "science",
-                "world", "favorite", "car", "home", "folder"),
+                "world", "favorite", "car", "home", "folder", "bookmark", "tabs", "web", "download"),
             profileIconKeys.toSet()
         )
     }

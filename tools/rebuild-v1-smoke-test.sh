@@ -393,6 +393,15 @@ PY
   assert_screenshot_matches_home "$image" "$label"
 }
 
+capture_screen() {
+  local name="$1" label="$2"
+  local remote="/sdcard/$name.png"
+  local local_file="$OUT/$name.png"
+  adb shell screencap -p "$remote"
+  adb pull "$remote" "$local_file" >/dev/null
+  assert_not_black_screen "$local_file" "$label"
+}
+
 assert_toolbar_visible() {
   local image="$1"
   python3 - "$image" <<'PY'
@@ -1421,6 +1430,7 @@ adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
 adb exec-out screencap -p > "$OUT/home-exec-out.png"
 assert_not_black_screen "$OUT/home.png" "Screenshot-matched New Tab"
 assert_not_black_screen "$OUT/home-exec-out.png" "New Tab direct screencap diagnostic"
+cp "$OUT/home.png" "$OUT/screen-home.png"
 HOME_SCREENSHOT_REFERENCE="$OUT/home.png"
 
 echo "[2A] Capture aligned two-tab preview grid and new-profile flow"
@@ -2237,7 +2247,7 @@ dump_ui "/data/local/tmp/mila-profile-icons-collapsed.xml" "$OUT/profile-icons-c
 tap_node "$OUT/profile-icons-collapsed.xml" desc "Expand Profile icon"
 wait_for_ui_text "person profile icon" "profile-icon-grid"
 dump_ui "/data/local/tmp/mila-profile-icons-expanded.xml" "$OUT/profile-icons-expanded.xml"
-for glyph in person work school shopping travel media code secure games reading fitness food pets photos business science world favorite car home folder; do
+for glyph in person work school shopping travel media code secure games reading fitness food pets photos business science world favorite car home folder bookmark tabs web download; do
   grep -Fq "content-desc=\"$glyph profile icon\"" "$OUT/profile-icons-expanded.xml" || {
     echo "The expandable profile picker is missing the $glyph glyph."
     exit 1
@@ -2249,12 +2259,30 @@ dump_ui "/data/local/tmp/mila-profile-group-icons-expanded.xml" "$OUT/profile-gr
 adb shell screencap -p /sdcard/mila-profile-group-icons-expanded.png
 adb pull /sdcard/mila-profile-group-icons-expanded.png "$OUT/profile-group-icons-expanded.png" >/dev/null
 assert_not_black_screen "$OUT/profile-group-icons-expanded.png" "Profile editor group-icon picker"
-for glyph in person work school shopping travel media code secure games reading fitness food pets photos business science world favorite car home folder; do
+for glyph in person work school shopping travel media code secure games reading fitness food pets photos business science world favorite car home folder bookmark tabs web download; do
   grep -Fq "content-desc=\"$glyph group icon\"" "$OUT/profile-group-icons-expanded.xml" || {
     echo "The profile group-icon picker is missing the $glyph glyph."
     exit 1
   }
 done
+python3 - "$OUT/profile-group-icons-expanded.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+nodes = [node for node in root.iter("node")
+         if node.attrib.get("content-desc", "").endswith(" group icon")]
+if len(nodes) != 25:
+    raise SystemExit(f"Expected 25 distinct group icon targets, found {len(nodes)}.")
+rows = {}
+for node in nodes:
+    bounds = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
+    if len(bounds) != 4:
+        raise SystemExit("A group icon has invalid accessibility bounds.")
+    rows.setdefault(bounds[1], []).append(bounds)
+row_sizes = sorted(len(row) for row in rows.values())
+if row_sizes != [5, 5, 5, 5, 5]:
+    raise SystemExit(f"Group icons must fill five complete rows of five: {row_sizes}")
+print("The 25 group icons form five complete rows of five.")
+PY
 tap_node "$OUT/profile-group-icons-expanded.xml" desc "Cancel profile editing"
 wait_for_ui_text "Profiles" "tabs-after-profile-editor-cancel"
 dump_ui "/data/local/tmp/mila-tabs-after-profile-editor.xml" "$OUT/tabs-after-profile-editor.xml"
@@ -3514,6 +3542,7 @@ dump_ui "/data/local/tmp/mila-bookmark-manager.xml" "$OUT/bookmark-manager.xml"
 grep -Fq 'text="Recent"' "$OUT/bookmark-manager.xml"
 grep -Fq 'text="A–Z"' "$OUT/bookmark-manager.xml"
 grep -Fq 'content-desc="Bookmark actions"' "$OUT/bookmark-manager.xml"
+capture_screen "screen-bookmarks" "Bookmarks screen"
 tap_node "$OUT/bookmark-manager.xml" text "A–Z"
 dump_ui "/data/local/tmp/mila-bookmarks-sorted.xml" "$OUT/bookmarks-sorted.xml"
 tap_node "$OUT/bookmarks-sorted.xml" desc "Bookmark actions"
@@ -3889,6 +3918,7 @@ done
 adb shell screencap -p /sdcard/mila-tabs.png
 adb pull /sdcard/mila-tabs.png "$OUT/tabs.png" >/dev/null
 assert_not_black_screen "$OUT/tabs.png" "Tabs"
+cp "$OUT/tabs.png" "$OUT/screen-tabs.png"
 tab_card_count="$(grep -o 'content-desc="Close tab"' "$OUT/tabs-1.xml" | wc -l)"
 if [[ "$tab_card_count" -lt 2 ]]; then
   echo "Expected at least two tab preview cards; found $tab_card_count."
@@ -4171,6 +4201,7 @@ fi
 adb shell screencap -p /sdcard/mila-settings-reorganized.png
 adb pull /sdcard/mila-settings-reorganized.png "$OUT/settings-reorganized.png" >/dev/null
 assert_not_black_screen "$OUT/settings-reorganized.png" "Reorganized Settings landing page"
+cp "$OUT/settings-reorganized.png" "$OUT/screen-settings.png"
 
 # Search is a rounded in-app field and returns the category that owns a setting.
 tap_node "$OUT/settings-reorganized-root.xml" desc "Search settings"
@@ -4503,6 +4534,7 @@ grep -Fq 'content-desc="Scripts"' "$OUT/scripts-profile-category.xml" || {
 tap_node "$OUT/scripts-profile-category.xml" desc "Scripts"
 wait_for_ui_text "Write" "scripts-opened-from-profile-tools"
 dump_ui /sdcard/mila-scripts.xml "$OUT/scripts.xml"
+capture_screen "screen-scripts" "User scripts screen"
 tap_node "$OUT/scripts.xml" text "Write"
 sleep 2
 dump_ui /sdcard/mila-script-editor.xml "$OUT/script-editor.xml"
@@ -4777,6 +4809,7 @@ fi
 tap_clickable_ancestor "$OUT/download-target.xml" desc "DOWNLOAD_FIXTURE"
 wait_for_ui_text "mila-download-test.txt" "download-created"
 dump_ui /sdcard/mila-downloads-personal.xml "$OUT/downloads-personal.xml"
+capture_screen "screen-downloads" "Downloads screen"
 grep -q 'mila-download-test.txt' "$OUT/downloads-personal.xml" || {
   echo "The downloaded file is missing from the Personal Downloads screen."
   exit 1
@@ -4988,6 +5021,13 @@ grep -Fq 'text="Mila Downloads Test"' "$OUT/browser-after-download.xml" || {
   echo "Back from Downloads did not restore the active Mila Downloads Test page."
   exit 1
 }
+open_profile_tool_action "site-permissions-screen" "Privacy" "Permissions"
+wait_for_ui_text "Site permissions" "site-permissions-screen"
+dump_ui "/data/local/tmp/mila-site-permissions-screen.xml" "$OUT/site-permissions-screen.xml"
+capture_screen "screen-site-permissions" "Site permissions screen"
+tap_node "$OUT/site-permissions-screen.xml" desc "Back"
+wait_for_ui_text "Address bar" "site-permissions-returned"
+
 if [[ "$PROFILE_CREATED" == true ]]; then
   switch_profile_from_toolbar "switch-qa-download" "QAProfile"
   open_profile_tool_action "more-download-qa" "Activity" "Downloads"
@@ -5293,6 +5333,7 @@ fi
 adb shell screencap -p /sdcard/mila-history-management.png
 adb pull /sdcard/mila-history-management.png "$OUT/history-management.png" >/dev/null
 assert_not_black_screen "$OUT/history-management.png" "Date-grouped profile History"
+cp "$OUT/history-management.png" "$OUT/screen-history.png"
 
 tap_node "$OUT/history-management.xml" desc "Search history"
 wait_for_ui_text "Search title or address" "history-search-field"
@@ -5397,6 +5438,7 @@ for control in "A−" "100%" "A+" "Line 150%" "Light"; do
     exit 1
   }
 done
+capture_screen "screen-reader" "Reader mode screen"
 tap_node "$OUT/reader-mode.xml" desc "Reader controls help"
 wait_for_ui_text "Reader controls" "reader-mode-help"
 dump_ui "/data/local/tmp/mila-reader-mode-help.xml" "$OUT/reader-mode-help.xml"
@@ -5421,6 +5463,7 @@ wait_for_ui_text "Mila Reader Fixture" "reading-list-screen"
 dump_ui "/data/local/tmp/mila-reading-list.xml" "$OUT/reading-list.xml"
 grep -Fq 'content-desc="Share offline article"' "$OUT/reading-list.xml"
 grep -Fq 'content-desc="Rename offline article"' "$OUT/reading-list.xml"
+capture_screen "screen-reading-list" "Reading List screen"
 tap_node "$OUT/reading-list.xml" desc "Rename offline article"
 wait_for_ui_text "Rename saved article" "reading-list-rename-dialog"
 dump_ui "/data/local/tmp/mila-reading-list-rename.xml" "$OUT/reading-list-rename.xml"
@@ -5828,6 +5871,35 @@ if len({expected for expected, _ in records}) < 2:
 print("Personal and named-profile WebViews both reported their own distinct, exact ProfileStore names.")
 PY
 fi
+required_screen_screenshots=(
+  screen-home.png
+  screen-tabs.png
+  screen-settings.png
+  screen-scripts.png
+  screen-bookmarks.png
+  screen-history.png
+  screen-downloads.png
+  screen-site-permissions.png
+  screen-reader.png
+  screen-reading-list.png
+)
+for screenshot in "${required_screen_screenshots[@]}"; do
+  if [[ ! -s "$OUT/$screenshot" ]]; then
+    echo "Missing required navigable-screen screenshot: $screenshot"
+    exit 1
+  fi
+done
+{
+  echo "# Mila Browse v0.52.0 screen screenshot manifest"
+  echo
+  echo "All ten navigable MilaScreen destinations were captured and checked on Android API $API_LEVEL."
+  echo
+  for screenshot in "${required_screen_screenshots[@]}"; do
+    echo "- $screenshot"
+  done
+} > "$OUT/SCREENSHOT_MANIFEST.md"
+echo "Verified screenshot coverage for all ten navigable Mila Browse screens."
+
 {
   echo "# Mila Browse v0.52.0 Android emulator smoke tests"
   echo
