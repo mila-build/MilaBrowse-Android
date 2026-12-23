@@ -3417,6 +3417,16 @@ center="$(find_center "$OUT/home-before-search.xml" class "android.widget.EditTe
 read -r sx sy <<< "$center"
 adb shell input tap "$sx" "$sy"
 wait_for_address_editor_focus "search"
+# The active tab can still hold the previous page title/URL when this check
+# begins. Clear the focused omnibox explicitly instead of appending the new
+# fixture URL to the existing address.
+dump_ui "/data/local/tmp/mila-home-search-editor-focused.xml" "$OUT/home-search-editor-focused.xml"
+grep -Fq 'content-desc="Clear address text"' "$OUT/home-search-editor-focused.xml" || {
+  echo "Focused address editor is missing its clear-text action before search entry."
+  exit 1
+}
+tap_node "$OUT/home-search-editor-focused.xml" desc "Clear address text"
+wait_for_focused_edit_text_exact "" "home-search-cleared"
 type_text_in_chunks "$search_url"
 # Exact editor equality prevents an extra leading character from being accepted
 # as a substring and then normalized into an invalid navigation host.
