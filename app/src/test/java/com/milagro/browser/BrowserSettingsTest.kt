@@ -334,11 +334,4 @@ class BrowserSettingsTest {
         assertEquals("Pill gradient", personal.copy(name = "Personal edited").omniboxLoadingStyle)
     }
 
-    @Test
-    fun appWideDynamicPaletteRemainsASeparateAppearanceSetting() {
-        val appearanceControls = listOf("theme mode", "dynamic palette", "palette", "accent strength")
-        assertTrue(appearanceControls.contains("dynamic palette"))
-        assertFalse(pageLoadingStyleOptions.any { it == "Dynamic palette" })
-    }
-
 }

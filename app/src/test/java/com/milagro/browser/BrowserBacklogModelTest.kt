@@ -694,13 +694,14 @@ class BrowserBacklogModelTest {
     }
 
     @Test
-    fun omniboxPageLoadingStyleOptionsDefaultToGoogleShapesAndRejectUnknownValues() {
-        assertEquals("Google shapes", DEFAULT_PAGE_LOADING_STYLE)
-        assertEquals(listOf("Google shapes", "Mila accent", "Minimal"), pageLoadingStyleOptions)
-        assertEquals("Google shapes", normalizePageLoadingStyle(null))
+    fun omniboxPageLoadingStyleOptionsDefaultToPillGradientAndRejectUnknownValues() {
+        assertEquals("Pill gradient", DEFAULT_PAGE_LOADING_STYLE)
+        assertEquals(listOf("Pill gradient", "Mila accent", "Minimal"), pageLoadingStyleOptions)
+        assertEquals("Pill gradient", normalizePageLoadingStyle(null))
+        assertEquals("Pill gradient", normalizePageLoadingStyle("Google shapes"))
         assertEquals("Mila accent", normalizePageLoadingStyle("Mila accent"))
         assertEquals("Minimal", normalizePageLoadingStyle("Minimal"))
-        assertEquals("Google shapes", normalizePageLoadingStyle("unknown"))
+        assertEquals("Pill gradient", normalizePageLoadingStyle("unknown"))
         assertTrue(DEFAULT_TAB_GROUP_OMNIBOX_ENABLED)
     }
 
