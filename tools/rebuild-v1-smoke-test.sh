@@ -2006,11 +2006,62 @@ assert_not_black_screen "$OUT/tabs-keep-confirmation.png" "Selected tabs Keep co
 tap_node "$OUT/tabs-keep-confirmation.xml" text "Cancel"
 sleep 0.3
 dump_ui "/data/local/tmp/mila-tabs-selection-before-done.xml" "$OUT/tabs-selection-before-done.xml"
-tap_node "$OUT/tabs-selection-before-done.xml" text "Done"
-sleep 0.4
-dump_ui "/data/local/tmp/mila-tabs-selection-finished.xml" "$OUT/tabs-selection-finished.xml"
+# Select the full visible set again, create a real named group and verify the
+# grouped grid before testing the one-tap group switcher.
+tap_node "$OUT/tabs-selection-before-done.xml" text "Select all"
+wait_for_ui_text "selected" "tabs-selection-all-for-group"
+dump_ui "/data/local/tmp/mila-tabs-selection-ready-for-group.xml" "$OUT/tabs-selection-ready-for-group.xml"
+tap_node "$OUT/tabs-selection-ready-for-group.xml" desc "Group"
+wait_for_ui_text "Group selected tabs" "tabs-group-create-dialog"
+dump_ui "/data/local/tmp/mila-tabs-group-create-dialog.xml" "$OUT/tabs-group-create-dialog.xml"
+tap_node "$OUT/tabs-group-create-dialog.xml" text "Group name"
+type_text_in_chunks 'QA Group'
+dump_ui "/data/local/tmp/mila-tabs-group-name-entered.xml" "$OUT/tabs-group-name-entered.xml"
+tap_node "$OUT/tabs-group-name-entered.xml" text "Save group"
+wait_for_ui_text "QA Group" "tabs-group-created"
+dump_ui "/data/local/tmp/mila-tabs-grouped-layout.xml" "$OUT/tabs-grouped-layout.xml"
+grep -Fq 'content-desc="Tab group QA Group"' "$OUT/tabs-grouped-layout.xml" || {
+  echo "The tab grid did not render QA Group as a distinct grouped section."
+  cat "$OUT/tabs-grouped-layout.xml"
+  exit 1
+}
+adb shell screencap -p /sdcard/mila-tabs-grouped-layout.png
+adb pull /sdcard/mila-tabs-grouped-layout.png "$OUT/tabs-grouped-layout.png" >/dev/null
+assert_not_black_screen "$OUT/tabs-grouped-layout.png" "Tabs grouped under a named section"
 
-tap_node "$OUT/tabs-selection-finished.xml" desc "Edit profile"
+# Close the manager to verify that the folder control beside the address bar
+# (or New Tab search field) can switch directly to the current profile's group.
+press_system_back
+sleep 0.5
+dump_ui "/data/local/tmp/mila-tabs-group-switcher-ready.xml" "$OUT/tabs-group-switcher-ready.xml"
+grep -Fq 'content-desc="Switch tab group, current QA Group"' "$OUT/tabs-group-switcher-ready.xml" || {
+  echo "The active QA Group is missing its quick switcher beside the browser address/search field."
+  cat "$OUT/tabs-group-switcher-ready.xml"
+  exit 1
+}
+adb shell screencap -p /sdcard/mila-tabs-group-switcher.png
+adb pull /sdcard/mila-tabs-group-switcher.png "$OUT/tabs-group-switcher.png" >/dev/null
+assert_not_black_screen "$OUT/tabs-group-switcher.png" "Compact omnibox tab-group switcher"
+tap_node "$OUT/tabs-group-switcher-ready.xml" desc "Switch tab group, current QA Group"
+wait_for_ui_text "QA Group" "tabs-group-switcher-menu"
+dump_ui "/data/local/tmp/mila-tabs-group-switcher-menu.xml" "$OUT/tabs-group-switcher-menu.xml"
+grep -Fq 'text="QA Group"' "$OUT/tabs-group-switcher-menu.xml" || {
+  echo "The omnibox folder menu did not list the created QA Group."
+  cat "$OUT/tabs-group-switcher-menu.xml"
+  exit 1
+}
+adb shell screencap -p /sdcard/mila-tabs-group-switcher-menu.png
+adb pull /sdcard/mila-tabs-group-switcher-menu.png "$OUT/tabs-group-switcher-menu.png" >/dev/null
+assert_not_black_screen "$OUT/tabs-group-switcher-menu.png" "Tab-group quick-switch menu"
+tap_node "$OUT/tabs-group-switcher-menu.xml" text "QA Group"
+sleep 0.3
+dump_ui "/data/local/tmp/mila-tabs-group-switcher-selected.xml" "$OUT/tabs-group-switcher-selected.xml"
+tap_node "$OUT/tabs-group-switcher-selected.xml" desc-prefix "Tabs, "
+wait_for_ui_text "Profiles" "tabs-after-group-switcher"
+dump_ui "/data/local/tmp/mila-tabs-after-group-switcher.xml" "$OUT/tabs-after-group-switcher.xml"
+tap_node "$OUT/tabs-after-group-switcher.xml" desc "Edit profile"
+wait_for_ui_text "Expand profile icons" "profile-icons-collapsed"
+dump_ui "/data/local/tmp/mila-tabs-selection-finished.xml" "$OUT/tabs-selection-finished.xml"
 wait_for_ui_text "Expand profile icons" "profile-icons-collapsed"
 dump_ui "/data/local/tmp/mila-profile-icons-collapsed.xml" "$OUT/profile-icons-collapsed.xml"
 tap_node "$OUT/profile-icons-collapsed.xml" desc "Expand profile icons"
