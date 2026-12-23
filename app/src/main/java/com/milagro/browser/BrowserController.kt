@@ -2499,7 +2499,11 @@ class BrowserController(
                     if (tab.webProfileName != owningStoreName) {
                         updateTab(tabId) { it.copy(webProfileName = owningStoreName) }
                     }
-                    WebViewCompat.setProfile(view, owningStoreName)
+                    val namedProfile = ProfileStore.getInstance().getOrCreateProfile(owningStoreName)
+                    if (namedProfile.name != owningStoreName) {
+                        throw IllegalStateException("WebView profile store could not be created for its owner")
+                    }
+                    WebViewCompat.setProfile(view, namedProfile.name)
                     val assignedStoreName = WebViewCompat.getProfile(view).name
                     if (!webProfileAssignmentMatches(owningStoreName, assignedStoreName)) {
                         throw IllegalStateException(
