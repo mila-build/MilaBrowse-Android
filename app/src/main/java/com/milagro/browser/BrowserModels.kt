@@ -312,7 +312,7 @@ internal fun webProfileAssignmentMatches(expectedStoreName: String, actualStoreN
  * or Personal on providers that do not implement WebView MULTI_PROFILE at all.
  * A failed named-profile lookup must never silently borrow the default jar.
  */
-internal fun mayUseProcessDefaultCookieStore(
+internal fun mayUseProcessDefaultStore(
     privateMode: Boolean,
     multiProfileAvailable: Boolean,
     isDefaultProfile: Boolean
