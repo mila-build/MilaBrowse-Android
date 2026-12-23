@@ -2293,7 +2293,7 @@ dump_ui "/data/local/tmp/mila-tabs-selection-ready-for-group.xml" "$OUT/tabs-sel
 tap_node "$OUT/tabs-selection-ready-for-group.xml" desc "Group"
 wait_for_ui_text "Group selected tabs" "tabs-group-create-dialog"
 dump_ui "/data/local/tmp/mila-tabs-group-create-dialog.xml" "$OUT/tabs-group-create-dialog.xml"
-tap_node "$OUT/tabs-group-create-dialog.xml" text "Group name"
+tap_node "$OUT/tabs-group-create-dialog.xml" desc "Group name"
 type_text_in_chunks 'QA Group'
 wait_for_ui_text "QA Group" "tabs-group-name-entered"
 dump_ui "/data/local/tmp/mila-tabs-group-name-entered.xml" "$OUT/tabs-group-name-entered.xml"
