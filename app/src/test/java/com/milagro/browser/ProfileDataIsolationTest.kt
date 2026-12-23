@@ -8,6 +8,22 @@ import org.junit.Test
 
 class ProfileDataIsolationTest {
     @Test
+    fun personalKeepsItsLegacyStoreEvenWhenTheVisibleProfileOrderWasReversed() {
+        val restored = listOf(
+            BrowserProfile("work", "Work", 0xFF00A884.toInt(), "mila_profile_shared"),
+            BrowserProfile("personal", "Personal", 0xFF4285F4.toInt(), "mila_profile_shared", true)
+        )
+
+        val normalized = normalizeProfileWebStoreNames(restored)
+
+        // Personal owns the legacy cookie jar regardless of the visible list order.
+        assertEquals("mila_profile_work", normalized[0].webProfileName)
+        assertEquals("mila_profile_shared", normalized[1].webProfileName)
+        assertEquals(listOf("work", "personal"), normalized.map { it.id })
+        assertEquals(2, normalized.map { it.webProfileName }.distinct().size)
+    }
+
+    @Test
     fun restoredProfilesReceiveUniqueNamedWebViewStores() {
         val restored = listOf(
             BrowserProfile("personal", "Personal", 0xFF4285F4.toInt(), "mila_profile_personal", true),
