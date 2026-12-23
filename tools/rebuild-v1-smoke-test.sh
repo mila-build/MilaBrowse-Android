@@ -3832,6 +3832,7 @@ sleep 3
 assert_browser_activity "After portrait-to-landscape in-place resize"
 wait_for_ui_text "TAB_STATE_" "activity-restored-tab"
 rotation_after="$OUT/wait-activity-restored-tab.xml"
+cp "$rotation_after" "$OUT/activity-landscape-retained.xml"
 rotation_preferences="$(read_browser_prefs)"
 printf '%s\n' "$rotation_preferences" > "$OUT/activity-landscape-retained-preferences.xml"
 python3 - "$rotation_before" "$rotation_after" \
@@ -3891,26 +3892,43 @@ print(
 )
 PY
 capture_screen "activity-landscape-retained-tab" "Live tab after in-place landscape resize"
-# Return to portrait while the same timer-backed document is still active. This
-# proves both directions preserve one WebView instead of navigating to a new page.
+# Return to portrait while the same live document remains active. This proves
+# both directions preserve the same WebView instance and current tab.
 adb shell settings put system user_rotation 0
 sleep 3
 assert_browser_activity "After landscape-to-portrait in-place resize"
 wait_for_ui_text "TAB_STATE_" "activity-restored-after-second-rotation"
-python3 "$OUT/activity-landscape-retained.xml" "$OUT/wait-activity-restored-after-second-rotation.xml" <<'PY'
-import re, sys
+wait_for_active_tab_url_contains "tab-live-target.html" "activity-restored-after-second-rotation-url"
+python3 "$OUT/activity-landscape-retained.xml" "$OUT/wait-activity-restored-after-second-rotation.xml" \
+  "$OUT/activity-landscape-retained-preferences.xml" "$OUT/activity-restored-after-second-rotation-url-preferences.xml" <<'PY'
+import json, re, sys
+import xml.etree.ElementTree as ET
+
 def token(path):
     source = open(path, encoding="utf-8", errors="replace").read()
     tokens = set(re.findall(r"TAB_STATE_\d+", source))
     if len(tokens) != 1:
         raise SystemExit(f"Expected one live document token in {path}, found {sorted(tokens)}.")
     return next(iter(tokens))
-landscape, portrait = map(token, sys.argv[1:])
+def active_tab(path):
+    root = ET.parse(path).getroot()
+    def value(name):
+        node = root.find(f"./string[@name='{name}']")
+        return node.text if node is not None and node.text else ""
+    tabs = json.loads(value("tabs") or "[]")
+    tab_id = value("activeTabId")
+    active = next((tab for tab in tabs if tab.get("id") == tab_id), None)
+    if active is None:
+        raise SystemExit(f"No persisted active tab in {path}.")
+    return value("activeProfileId"), tab_id, active.get("url", "")
+landscape, portrait = token(sys.argv[1]), token(sys.argv[2])
 if landscape != portrait:
     raise SystemExit(f"The live WebView document changed while returning to portrait: {landscape} -> {portrait}.")
-print(f"Portrait resize retained the same live WebView document: {portrait}.")
+landscape_tab, portrait_tab = active_tab(sys.argv[3]), active_tab(sys.argv[4])
+if landscape_tab[:2] != portrait_tab[:2] or "tab-live-target.html" not in portrait_tab[2]:
+    raise SystemExit(f"The active profile/tab changed while returning to portrait: {landscape_tab!r} -> {portrait_tab!r}.")
+print(f"Portrait resize retained document {portrait}, profile {portrait_tab[0]} and tab {portrait_tab[1]}.")
 PY
-wait_for_saved_url "tab-live-target.html" "activity-restored-after-second-rotation-url"
 capture_screen "activity-portrait-retained-tab" "Live tab after in-place portrait resize"
 # Only after both rotation checks, exercise browser history Back to the SPA page.
 open_more_menu "activity-restored-history-back"
