@@ -1341,11 +1341,26 @@ private fun BrowserScreen(controller: BrowserController) {
             }
 
             if (isNewTab) {
-                // Keep the Home shortcuts and Saved pages out of the way while
-                // the address editor owns the viewport and keyboard focus.
-                if (!addressEditing) {
-                    NewTabPage(controller, Modifier.fillMaxSize())
-                }
+                // Keep New Tab composed while the editor owns focus. A swipe or
+                // keyboard dismissal only changes visibility; it never recreates
+                // the underlying Home viewport or its remembered scroll state.
+                NewTabPage(
+                    controller,
+                    Modifier.fillMaxSize()
+                        .alpha(if (addressEditing) 0f else 1f)
+                        .then(
+                            if (addressEditing) {
+                                Modifier.pointerInput(addressEditing) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    }
+                                }
+                            } else Modifier
+                        )
+                )
             } else {
                 val visibleError = tab?.errorMessage
                 if (!visibleError.isNullOrBlank()) {
@@ -1719,6 +1734,7 @@ private fun AddressToolbar(
     val splitFloating = controller.toolbarPosition == "Split floating"
     val toolbarHeight = if (compactToolbar) 52.dp else 60.dp
     val selectedGradient = milaGradients[controller.activeToolbarGradientIndex]
+    val omniboxAccent = controller.activeProfile?.accent?.let(::Color) ?: MaterialTheme.colorScheme.primary
     val toolbarBorderBrush = Brush.horizontalGradient(
         listOf(
             Color(selectedGradient.startColor.toInt()).copy(alpha = 0.42f),
@@ -1931,6 +1947,14 @@ private fun AddressToolbar(
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(milaIconSize(20.dp)))
                         }
                     }
+                }
+
+                if (tab.loading && !editingAddress) {
+                    OmniboxLoadingIndicator(
+                        progress = (tab.progress / 100f).coerceIn(0f, 1f),
+                        style = controller.pageLoadingStyle,
+                        accent = omniboxAccent
+                    )
                 }
 
                 AnimatedVisibility(
@@ -6590,7 +6614,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                tabSections.forEach { (sectionName, sectionTabs) ->
+                tabSections.forEach { (_, sectionTabs) ->
                     gridItems(sectionTabs, key = { it.id }) { tab ->
                         val recentlyClosedItem = showRecentlyClosed
                         TabPreviewCard(
