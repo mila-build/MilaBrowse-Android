@@ -2693,8 +2693,14 @@ toast_host = section(
     "SnackbarHost(\n                hostState = snackbarHostState,"
 )
 feedback = section("private fun MilaFloatingFeedback(", "private fun Modifier.milaAnimateContentSize(")
+toast_contrast = section("private fun toastForegroundColor(", "@Composable\nprivate fun MilaFloatingFeedback(")
 if (
-    "controller.activeProfile?.accent?.let(::Color) ?: accent" not in source
+    "fun linearSrgb(channel: Float): Double" not in toast_contrast
+    or "Math.pow((value + 0.055) / 1.055, 2.4)" not in toast_contrast
+    or "luminance > 0.179" not in toast_contrast
+    or "Color.Black" not in toast_contrast
+    or "Color.White" not in toast_contrast
+    or "controller.activeProfile?.accent?.let(::Color) ?: accent" not in source
     or source.count("MilaFloatingFeedback(") != 3
     or source.count("profileAccent = profileAccent") != 2
     or "toastHostState.showSnackbar(" not in source
