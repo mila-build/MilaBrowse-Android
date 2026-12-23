@@ -2571,22 +2571,22 @@ if 'item(key = "tool-settings")' in general or 'ToolIconAction("Settings"' in ge
     raise SystemExit("Settings must not be duplicated as a General More tools tile.")
 if "tint = if (enabled) accent" not in actions or "horizontalArrangement = Arrangement.Center" not in actions:
     raise SystemExit("Profile More tools action pills must center their profile-accent icon and label.")
-icon_halo = section("private fun MilaIconHalo(", "@Composable\nprivate fun MilaIconOrb(")
-icon_orb = section("private fun MilaIconOrb(", "@Composable\nprivate fun ProfileIconMark(")
-profile_mark = section("private fun ProfileIconMark(", "@Composable\nprivate fun ProfileEditorPickerPill(")
+icon_halo = section("private fun MilaIconHalo(", "@Composable\\nprivate fun MilaIconOrb(")
+icon_orb = section("private fun MilaIconOrb(", "@Composable\\nprivate fun ProfileIconMark(")
+profile_mark = section("private fun ProfileIconMark(", "@Composable\\nprivate fun ProfileEditorPickerPill(")
 if (
-    ".drawBehind" not in icon_halo
+    ".clip(CircleShape)" not in icon_halo
+    or ".border(" not in icon_halo
     or "Brush.radialGradient" not in icon_halo
-    or "drawArc(" not in icon_halo
-    or "Color.White.copy(alpha = 0.82f)" not in icon_halo
     or "tint.copy(alpha = 0.24f)" not in icon_halo
-    or ".border(" in icon_halo
+    or "drawBehind" in icon_halo
+    or "drawArc(" in icon_halo
 ):
-    raise SystemExit("Orb-off icons must show a tint-derived refracted light field and broken highlights, not only a circular border.")
+    raise SystemExit("Orb-off icons must use the restored soft tint-gradient circle with a quiet circular edge, without refractive arcs.")
 if "MilaIconHalo(" not in icon_orb or "tint = iconTint ?: tint" not in icon_orb:
-    raise SystemExit("Disabling refractive orbs must switch to the separate icon-colour halo renderer.")
+    raise SystemExit("Disabling refractive orbs must switch to the separate icon-colour circular halo.")
 if "MilaIconHalo(" not in profile_mark:
-    raise SystemExit("Profile and group icons must use the same distinct soft halo when refractive orbs are off.")
+    raise SystemExit("Profile and group icons must use the same simple circular halo when refractive orbs are off.")
 if "Brush.radialGradient" not in icon_orb or "Brush.sweepGradient" not in icon_orb:
     raise SystemExit("Mila refractive orbs must retain their distinct radial and glass-edge treatment.")
 if "MilaIconOrb(" not in profile or "MilaIconOrb(" not in actions:
