@@ -2063,7 +2063,7 @@ dump_ui "/data/local/tmp/mila-tabs-selection-partial.xml" "$OUT/tabs-selection-p
 tap_node "$OUT/tabs-selection-partial.xml" desc "Keep"
 wait_for_ui_text "Keep selected tabs?" "tabs-keep-confirmation"
 dump_ui "/data/local/tmp/mila-tabs-keep-confirmation.xml" "$OUT/tabs-keep-confirmation.xml"
-for required in 'text="Keep selected tabs?"' 'text="Keep selected"' 'text="Cancel"'; do
+for required in 'text="Keep selected tabs?"' 'text="1 selected · 1 will close"' 'text="The selected tabs stay open. The other tabs in QAProfile will close."' 'text="You can reopen closed tabs from Recently closed."' 'text="Keep selected"' 'text="Cancel"'; do
   grep -Fq "$required" "$OUT/tabs-keep-confirmation.xml" || {
     echo "The selected-tab Keep confirmation is missing $required."
     cat "$OUT/tabs-keep-confirmation.xml"
@@ -2437,8 +2437,12 @@ if 'enabled = action.first != "Stop" || controller.activeTab?.loading == true' n
     raise SystemExit("The Activity Stop action must be disabled unless the active page is loading.")
 if '"Sites"' in profile or 'controller.clearWebViewResourceCache()' in profile:
     raise SystemExit("Profile More tools must not reintroduce the removed Sites category or browser-wide cache action.")
-if 'enabled = canKeepSelectedTabs' not in profiles_sheet or 'controller.closeOtherTabs(selectedTabIds.toList())' not in profiles_sheet or 'Text("Keep selected tabs?")' not in profiles_sheet:
+if 'enabled = canKeepSelectedTabs' not in profiles_sheet or 'controller.closeOtherTabs(selectedTabIds.toList())' not in profiles_sheet or 'Text("Keep selected tabs?",' not in profiles_sheet:
     raise SystemExit("The selected-tabs Keep action must be state-aware and explain the close-other-tabs behavior.")
+if 'selectedTabItems.isNotEmpty()' not in profiles_sheet or 'selectedTabItems.size < profileTabs.size' not in profiles_sheet:
+    raise SystemExit("Keep must be enabled only when a non-empty proper subset of this profile's tabs is selected.")
+if 'The selected tabs stay open. The other tabs in' not in profiles_sheet or 'You can reopen closed tabs from Recently closed.' not in profiles_sheet:
+    raise SystemExit("Keep confirmation must explain which tabs close and how to restore them.")
 if 'TabSelectionAction("More", Icons.Default.MoreVert' in profiles_sheet or 'bulkMenuExpanded' in profiles_sheet:
     raise SystemExit("The selected-tabs overflow menu must be removed.")
 if 'Close all tabs in this profile?' in profiles_sheet or 'bulkCloseAction' in profiles_sheet:
