@@ -1534,15 +1534,15 @@ if [[ "$stable_add_profile_enabled" == "true" ]]; then
   adb shell screencap -p /sdcard/mila-profile-editor-empty.png
   adb pull /sdcard/mila-profile-editor-empty.png "$OUT/profile-editor-empty.png" >/dev/null
   assert_not_black_screen "$OUT/profile-editor-empty.png" "New profile editor"
-  grep -Fq 'text="Profile icon"' "$OUT/profile-editor.xml" || {
+  grep -Fq 'text="Icon"' "$OUT/profile-editor.xml" || {
     echo "Create profile does not show its separate profile icon control."
     exit 1
   }
-  grep -Fq 'text="Profile color"' "$OUT/profile-editor.xml" || {
+  grep -Fq 'text="Color"' "$OUT/profile-editor.xml" || {
     echo "Create profile does not show its separate profile color control."
     exit 1
   }
-  grep -Fq 'content-desc="Expand profile colors"' "$OUT/profile-editor.xml" || {
+  grep -Fq 'content-desc="Expand Profile color"' "$OUT/profile-editor.xml" || {
     echo "Create profile still combines its icon and color selectors."
     exit 1
   }
@@ -1610,7 +1610,7 @@ PY
   adb pull /sdcard/mila-profile-selector-categories.png "$OUT/profile-selector-categories.png" >/dev/null
   assert_not_black_screen "$OUT/profile-selector-categories.png" "Compact Profile icon and color category selectors"
   # Icon and color use independent compact pills and independently expanded panels.
-  tap_node "$OUT/profile-editor-ready.xml" desc "Expand profile icons"
+  tap_node "$OUT/profile-editor-ready.xml" desc "Expand Profile icon"
   wait_for_ui_text "code profile icon" "profile-icon-picker"
   dump_ui "/data/local/tmp/mila-profile-icon-picker.xml" "$OUT/profile-icon-picker.xml"
   adb shell screencap -p /sdcard/mila-profile-icon-picker.png
@@ -1619,7 +1619,7 @@ PY
   grep -Fq 'content-desc="code profile icon"' "$OUT/profile-icon-picker.xml"
   tap_node "$OUT/profile-icon-picker.xml" desc "code profile icon"
   dump_ui "/data/local/tmp/mila-profile-icon-selected.xml" "$OUT/profile-icon-selected.xml"
-  tap_node "$OUT/profile-icon-selected.xml" desc "Expand profile colors"
+  tap_node "$OUT/profile-icon-selected.xml" desc "Expand Profile color"
   wait_for_ui_text "Choose profile color" "profile-color-picker"
   dump_ui "/data/local/tmp/mila-profile-color-picker.xml" "$OUT/profile-color-picker.xml"
   # On taller emulator layouts the full palette (including Teal) fits inside the
@@ -2169,11 +2169,11 @@ tap_node "$OUT/tabs-group-switcher-selected.xml" desc-prefix "Tabs, "
 wait_for_ui_text "Profiles" "tabs-after-group-switcher"
 dump_ui "/data/local/tmp/mila-tabs-after-group-switcher.xml" "$OUT/tabs-after-group-switcher.xml"
 tap_node "$OUT/tabs-after-group-switcher.xml" desc "Edit profile"
-wait_for_ui_text "Expand profile icons" "profile-icons-collapsed"
+wait_for_ui_text "Expand Profile icon" "profile-icons-collapsed"
 dump_ui "/data/local/tmp/mila-tabs-selection-finished.xml" "$OUT/tabs-selection-finished.xml"
-wait_for_ui_text "Expand profile icons" "profile-icons-collapsed"
+wait_for_ui_text "Expand Profile icon" "profile-icons-collapsed"
 dump_ui "/data/local/tmp/mila-profile-icons-collapsed.xml" "$OUT/profile-icons-collapsed.xml"
-tap_node "$OUT/profile-icons-collapsed.xml" desc "Expand profile icons"
+tap_node "$OUT/profile-icons-collapsed.xml" desc "Expand Profile icon"
 wait_for_ui_text "person profile icon" "profile-icon-grid"
 dump_ui "/data/local/tmp/mila-profile-icons-expanded.xml" "$OUT/profile-icons-expanded.xml"
 for glyph in person work school shopping travel media code secure games reading fitness food pets photos business science world favorite car home folder; do
@@ -2182,7 +2182,7 @@ for glyph in person work school shopping travel media code secure games reading 
     exit 1
   }
 done
-tap_node "$OUT/profile-icons-expanded.xml" desc "Expand group icons"
+tap_node "$OUT/profile-icons-expanded.xml" desc "Expand Group icon"
 wait_for_ui_text "Choose group icon" "profile-group-icons-grid"
 dump_ui "/data/local/tmp/mila-profile-group-icons-expanded.xml" "$OUT/profile-group-icons-expanded.xml"
 adb shell screencap -p /sdcard/mila-profile-group-icons-expanded.png
