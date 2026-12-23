@@ -2685,8 +2685,8 @@ if [[ "$activity_expanded" != true ]]; then
   exit 1
 fi
 adb shell screencap -p /sdcard/mila-profile-tools-activity.png
-adb pull /sdcard/mila-profile-tools-activity.png "$OUT/profile-tools-acmplete search index, System-theme migration, Mila dialog controls, independent palettes and AMOLED surfaces passed source guards.")
-PY
+adb pull /sdcard/mila-profile-tools-activity.png "$OUT/profile-tools-activity.png" >/dev/null
+assert_not_black_screen "$OUT/profile-tools-activity.png" "Activity category with History, Downloads and Stop"
 
 python3 - "$OUT/browser-tools-actions.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
