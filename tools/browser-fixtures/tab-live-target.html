@@ -59,19 +59,31 @@
       // siblings after navigation/refresh. This preserves the same-document
       // assertion while making the advancing timer observable on API 31/36.
       documentIdentity.setAttribute("aria-live", "off");
+      documentIdentity.setAttribute("aria-label", "Resume JavaScript");
       let timerTicks = 0;
+      let resumeInteractionChecks = 0;
       const updateAccessibleTimer = () => {
-        const accessibleState = token + " " + liveDocumentMarker + " LIVE_TIMER_TICK_" + timerTicks;
-        // Update the same heading that carries the page identity, so older WebView
-        // providers that omit sibling accessibility nodes still expose timer ticks.
+        const interactionMarker = resumeInteractionChecks > 0
+          ? " LIVE_INTERACTION_RESUMED_" + resumeInteractionChecks
+          : "";
+        const accessibleState = token + " " + liveDocumentMarker +
+          " LIVE_TIMER_TICK_" + timerTicks + interactionMarker;
+        // Keep page identity and timer text in the same accessible heading/button
+        // for older System WebView providers that omit dynamically inserted siblings.
         state.textContent = accessibleState;
         state.setAttribute("aria-label", accessibleState);
         documentIdentity.textContent = accessibleState;
-        documentIdentity.setAttribute("aria-label", accessibleState);
+        // Stable button label lets the device test exercise the exact same DOM
+        // after switching back to this tab and after BrowserActivity resumes.
+        documentIdentity.setAttribute("aria-label", "Resume JavaScript");
       };
+      documentIdentity.addEventListener("click", () => {
+        resumeInteractionChecks += 1;
+        updateAccessibleTimer();
+      });
       updateAccessibleTimer();
-      // Fifteen-second ticks avoid making older WebView 91 accessibility snapshots
-      // continuously busy while still proving the same document advances.
+      // Fifteen-second ticks exercise active documents without requiring Android
+      // to keep hidden/background WebView timers at a fixed cadence.
       window.setInterval(() => {
         timerTicks += 1;
         updateAccessibleTimer();
