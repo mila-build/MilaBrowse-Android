@@ -252,11 +252,11 @@ group_dialog_start = profiles_sheet.index("if (groupDialogVisible)")
 group_dialog_end = profiles_sheet.index("deleteConfirmation?.let", group_dialog_start)
 group_dialog = profiles_sheet[group_dialog_start:group_dialog_end]
 group_dialog_contracts = (
-    (r'Text\\s*\\(\\s*"Group selected tabs"', "Group selected tabs heading"),
+    (r'Text\s*\(\s*"Group selected tabs"', "Group selected tabs heading"),
     (r'"Use an existing group"', "existing-group selector"),
-    (r'enabled\\s*=\\s*groupNameDraft\\.isNotBlank\\(\\)', "disabled empty-name validation"),
-    (r'Text\\s*\\(\\s*"Ungroup"', "Ungroup action"),
-    (r'shape\\s*=\\s*milaCorner\\(20\\.dp\\)', "compact dialog shape"),
+    (r'enabled\s*=\s*groupNameDraft\.isNotBlank\(\)', "disabled empty-name validation"),
+    (r'Text\s*\(\s*"Ungroup"', "Ungroup action"),
+    (r'shape\s*=\s*milaCorner\(20\.dp\)', "compact dialog shape"),
 )
 for pattern, label in group_dialog_contracts:
     if not re.search(pattern, group_dialog):

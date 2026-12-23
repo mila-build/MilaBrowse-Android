@@ -2262,7 +2262,7 @@ for required in 'text="Group selected tabs"' 'text="Group name"' 'text="Save gro
     exit 1
   }
 done
-python3 - "$OUT/tabs-group-dialog.xml" "$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\\r')" <<'PY'
+python3 - "$OUT/tabs-group-dialog.xml" "$(adb shell wm density | sed -n 's/.*density: //p' | tail -n 1 | tr -d '\r')" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 
 root = ET.parse(sys.argv[1]).getroot()
@@ -2280,8 +2280,8 @@ fields = [node for node in nodes if node.attrib.get("class") == "android.widget.
 if len(fields) != 1:
     raise SystemExit(f"Expected one accessible group-name editor, found {len(fields)}.")
 density = float(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] else 440.0
-field_bounds = list(map(int, re.findall(r"-?\\d+", fields[0].attrib.get("bounds", ""))))
-dialog_bounds = list(map(int, re.findall(r"-?\\d+", nodes[0].attrib.get("bounds", ""))))
+field_bounds = list(map(int, re.findall(r"-?\d+", fields[0].attrib.get("bounds", ""))))
+dialog_bounds = list(map(int, re.findall(r"-?\d+", nodes[0].attrib.get("bounds", ""))))
 if len(field_bounds) != 4 or len(dialog_bounds) != 4 or density <= 0:
     raise SystemExit("Could not measure the compact Group dialog on this emulator.")
 field_height_dp = (field_bounds[3] - field_bounds[1]) * 160 / density
