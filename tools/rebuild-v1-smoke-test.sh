@@ -3836,7 +3836,7 @@ wait_for_live_timer_advance "$rotation_before_tick" "Landscape resize retained l
   "/data/local/tmp/mila-activity-landscape-retained.xml" "$OUT/activity-landscape-retained.xml"
 rotation_after_tick="$(extract_live_timer_tick "$OUT/activity-landscape-retained.xml")"
 rotation_preferences="$(read_browser_prefs)"
-printf '%s\\n' "$rotation_preferences" > "$OUT/activity-landscape-retained-preferences.xml"
+printf '%s\n' "$rotation_preferences" > "$OUT/activity-landscape-retained-preferences.xml"
 python3 - "$rotation_before" "$OUT/activity-landscape-retained.xml" \
   "$OUT/history-forward-url-preferences.xml" "$OUT/activity-landscape-retained-preferences.xml" \
   "$rotation_before_tick" "$rotation_after_tick" <<'PY'
@@ -3850,7 +3850,7 @@ def dimensions(root):
     node = root.find("./node")
     if node is None:
         raise SystemExit("Activity rotation screenshot hierarchy has no root node.")
-    values = [int(value) for value in re.findall(r"-?\\d+", node.attrib.get("bounds", ""))]
+    values = [int(value) for value in re.findall(r"-?\d+", node.attrib.get("bounds", ""))]
     if len(values) != 4:
         raise SystemExit("Activity rotation screenshot hierarchy has invalid root bounds.")
     return values[2] - values[0], values[3] - values[1]
@@ -3867,7 +3867,7 @@ if before_rotation == after_rotation or not (before_width < before_height and af
     )
 def live_tokens(path):
     source = open(path, encoding="utf-8", errors="replace").read()
-    return set(re.findall(r"TAB_STATE_\\d+", source))
+    return set(re.findall(r"TAB_STATE_\d+", source))
 before_tokens, after_tokens = live_tokens(before_path), live_tokens(after_path)
 if len(before_tokens) != 1 or before_tokens != after_tokens:
     raise SystemExit(
