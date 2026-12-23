@@ -1313,6 +1313,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
         ) {
             ProfileSwitcherButton(controller)
             Spacer(Modifier.weight(1f))
+            if (!controller.privateMode) TabGroupSwitcher(controller)
             TabsCounterButton(controller.tabsForCurrentProfile().size) {
                 controller.openTabsManager()
             }
