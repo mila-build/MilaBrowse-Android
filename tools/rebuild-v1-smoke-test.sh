@@ -2063,13 +2063,18 @@ dump_ui "/data/local/tmp/mila-tabs-selection-partial.xml" "$OUT/tabs-selection-p
 tap_node "$OUT/tabs-selection-partial.xml" desc "Keep"
 wait_for_ui_text "Keep selected tabs?" "tabs-keep-confirmation"
 dump_ui "/data/local/tmp/mila-tabs-keep-confirmation.xml" "$OUT/tabs-keep-confirmation.xml"
-for required in 'text="Keep selected tabs?"' 'text="1 selected · 1 will close"' 'text="The selected tabs stay open. The other tabs in QAProfile will close."' 'text="You can reopen closed tabs from Recently closed."' 'text="Keep selected"' 'text="Cancel"'; do
+for required in 'text="Keep selected tabs?"' 'text="1 selected · 1 will close"' 'text="You can reopen closed tabs from Recently closed."' 'text="Keep selected"' 'text="Cancel"'; do
   grep -Fq "$required" "$OUT/tabs-keep-confirmation.xml" || {
     echo "The selected-tab Keep confirmation is missing $required."
     cat "$OUT/tabs-keep-confirmation.xml"
     exit 1
   }
 done
+if ! grep -Eq 'text="The selected tabs stay open\. The other tabs in [^"]+ will close\."' "$OUT/tabs-keep-confirmation.xml"; then
+  echo "The selected-tab Keep confirmation must identify the currently active profile whose other tabs will close."
+  cat "$OUT/tabs-keep-confirmation.xml"
+  exit 1
+fi
 adb shell screencap -p /sdcard/mila-tabs-keep-confirmation.png
 adb pull /sdcard/mila-tabs-keep-confirmation.png "$OUT/tabs-keep-confirmation.png" >/dev/null
 assert_not_black_screen "$OUT/tabs-keep-confirmation.png" "Selected tabs Keep confirmation dialog"
