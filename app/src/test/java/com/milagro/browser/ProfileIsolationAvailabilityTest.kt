@@ -55,6 +55,34 @@ class ProfileIsolationAvailabilityTest {
     }
 
     @Test
+    fun cacheClearUsesOneDefaultStoreWithoutMultiProfileSupport() {
+        assertEquals(listOf(null), webProfileCacheOwnersToClear(
+            profiles = listOf(personal, secondary),
+            multiProfileAvailable = false
+        ))
+    }
+
+    @Test
+    fun cacheClearUsesOneOwnerForEachDistinctNamedProfileStore() {
+        val duplicateStore = secondary.copy(id = "work-copy", webProfileName = secondary.webProfileName)
+        assertEquals(
+            listOf(personal, secondary),
+            webProfileCacheOwnersToClear(
+                profiles = listOf(personal, secondary, duplicateStore),
+                multiProfileAvailable = true
+            )
+        )
+    }
+
+    @Test
+    fun cacheClearFallsBackToDefaultStoreWhenNoProfilesAreLoaded() {
+        assertEquals(listOf(null), webProfileCacheOwnersToClear(
+            profiles = emptyList(),
+            multiProfileAvailable = true
+        ))
+    }
+
+    @Test
     fun defaultPersonalProfileCannotBeDeleted() {
         assertFalse(canDeleteProfile(personal, profileCount = 2))
     }

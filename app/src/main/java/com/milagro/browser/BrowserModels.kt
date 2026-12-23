@@ -69,6 +69,20 @@ internal fun canOpenIsolatedProfile(profile: BrowserProfile, multiProfileAvailab
 internal fun canEditProfile(profile: BrowserProfile?, multiProfileAvailable: Boolean): Boolean =
     profile != null && (multiProfileAvailable || profile.id == "personal" || profile.isDefault)
 
+/**
+ * Cache owners mirror WebView storage isolation: one default cache without
+ * MULTI_PROFILE, or one cache per distinct named WebView profile when supported.
+ * A null owner means the process-local default WebView store.
+ */
+internal fun webProfileCacheOwnersToClear(
+    profiles: List<BrowserProfile>,
+    multiProfileAvailable: Boolean
+): List<BrowserProfile?> = if (multiProfileAvailable) {
+    profiles.distinctBy { it.webProfileName }.ifEmpty { listOf(null) }
+} else {
+    listOf(null)
+}
+
 internal fun canDeleteProfile(profile: BrowserProfile, profileCount: Int): Boolean =
     profileCount > 1 && profile.id != "personal" && !profile.isDefault
 

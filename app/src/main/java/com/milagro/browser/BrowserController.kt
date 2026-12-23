@@ -1973,18 +1973,47 @@ class BrowserController(
     }
 
     /**
-     * Android's WebView.clearCache(true) clears the resource cache for every
-     * WebView in this app, including all named profiles. It does not clear
-     * cookies, history, or website storage.
+     * Clear the WebView resource cache even when the current tab is a New Tab
+     * page and has no live WebView. Named WebView profiles own separate cache
+     * stores, so clear one live (or temporary) WebView for every available
+     * profile. On older providers and in Private Mode, clear the process-local
+     * default store once. This does not clear cookies, history or site storage.
      */
     fun clearWebViewResourceCache() {
-        val view = currentWebView
-        if (view == null) {
-            toastText = "There is no active page to clear the WebView cache"
-            return
-        }
         try {
-            view.clearCache(true)
+            val supportsIsolatedProfiles =
+                !privateMode && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+            val cacheOwners = webProfileCacheOwnersToClear(
+                profiles = profiles,
+                multiProfileAvailable = supportsIsolatedProfiles
+            )
+            val liveViewsByProfile = if (supportsIsolatedProfiles) {
+                tabs.mapNotNull { tab ->
+                    webViews[tab.id]?.let { view -> tab.profileId to view }
+                }.toMap()
+            } else {
+                emptyMap()
+            }
+
+            cacheOwners.forEach { profile ->
+                val liveView = if (supportsIsolatedProfiles) {
+                    profile?.let { liveViewsByProfile[it.id] }
+                } else {
+                    webViews.values.firstOrNull()
+                }
+                val temporaryView = liveView == null
+                val view = liveView ?: WebView(activity)
+                try {
+                    // Profile selection must be the first WebView operation on a
+                    // newly-created instance, matching obtainWebView().
+                    if (temporaryView && supportsIsolatedProfiles && profile != null) {
+                        WebViewCompat.setProfile(view, profile.webProfileName)
+                    }
+                    view.clearCache(true)
+                } finally {
+                    if (temporaryView) view.destroy()
+                }
+            }
             toastText = "WebView HTTP cache cleared (shared across profiles)"
         } catch (_: Throwable) {
             toastText = "WebView cache could not be cleared"
