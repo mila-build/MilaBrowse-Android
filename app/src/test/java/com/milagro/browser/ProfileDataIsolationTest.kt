@@ -73,19 +73,19 @@ class ProfileDataIsolationTest {
 
     @Test
     fun processDefaultCookieStoreIsNeverUsedAsFallbackOnMultiProfileProviders() {
-        assertFalse(mayUseProcessDefaultCookieStore(false, true, true))
-        assertFalse(mayUseProcessDefaultCookieStore(false, true, false))
+        assertFalse(mayUseProcessDefaultStore(false, true, true))
+        assertFalse(mayUseProcessDefaultStore(false, true, false))
     }
 
     @Test
     fun unsupportedProviderAllowsOnlyPersonalToUseItsSingleDefaultStore() {
-        assertTrue(mayUseProcessDefaultCookieStore(false, false, true))
-        assertFalse(mayUseProcessDefaultCookieStore(false, false, false))
+        assertTrue(mayUseProcessDefaultStore(false, false, true))
+        assertFalse(mayUseProcessDefaultStore(false, false, false))
     }
 
     @Test
     fun privateProcessMayUseItsOwnIsolatedDefaultCookieStore() {
-        assertTrue(mayUseProcessDefaultCookieStore(true, false, true))
-        assertTrue(mayUseProcessDefaultCookieStore(true, true, false))
+        assertTrue(mayUseProcessDefaultStore(true, false, true))
+        assertTrue(mayUseProcessDefaultStore(true, true, false))
     }
 }
