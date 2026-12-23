@@ -2646,7 +2646,7 @@ private fun TabPreviewCard(
                                     )
                                 }
                                 if (!groupName.isNullOrBlank()) {
-                                    TabGroupBadge(groupName)
+                                    TabGroupBadge(groupName, groupIconKey, tabActionTint)
                                 }
                                 if (isPinned) MilaIconOrb(
                                     Icons.Default.Bookmark,
