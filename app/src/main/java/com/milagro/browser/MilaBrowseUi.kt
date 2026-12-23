@@ -645,7 +645,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         if (message.isNotBlank()) {
             toastHostState.currentSnackbarData?.dismiss()
             toastHostState.showSnackbar(
-                message = message,
+                message = compactToastMessage(message),
                 withDismissAction = true,
                 duration = SnackbarDuration.Short
             )
@@ -881,61 +881,135 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         ) {
             SnackbarHost(
                 hostState = toastHostState,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 72.dp)
-                    .navigationBarsPadding(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                    .navigationBarsPadding().padding(bottom = 10.dp),
                 snackbar = { data ->
-                    Surface(
-                        modifier = Modifier.widthIn(max = 420.dp),
-                        shape = CircleShape,
-                        color = scheme.inverseSurface,
-                        shadowElevation = 8.dp,
-                        border = androidx.compose.foundation.BorderStroke(
-                            0.8.dp, profileAccent.copy(alpha = 0.32f)
-                        )
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 5.dp, top = 6.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            MilaIconOrb(
-                                Icons.Default.Info,
-                                tint = profileAccent,
-                                size = 24.dp,
-                                iconSize = 13.dp
-                            )
-                            Text(
-                                data.visuals.message,
-                                modifier = Modifier.weight(1f),
-                                color = scheme.inverseOnSurface,
-                                fontSize = 11.sp,
-                                lineHeight = 14.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (data.visuals.withDismissAction) {
-                                IconButton(
-                                    onClick = { data.dismiss() },
-                                    modifier = Modifier.size(30.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = "Dismiss notification",
-                                        tint = scheme.inverseOnSurface,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    MilaFloatingFeedback(
+                        message = compactToastMessage(data.visuals.message),
+                        profileAccent = profileAccent,
+                        onDismiss = if (data.visuals.withDismissAction) {
+                            { data.dismiss() }
+                        } else null
+                    )
                 }
             )
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
-                    .navigationBarsPadding()
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                    .navigationBarsPadding().padding(bottom = 56.dp),
+                snackbar = { data ->
+                    MilaFloatingFeedback(
+                        message = compactToastMessage(data.visuals.message),
+                        profileAccent = profileAccent,
+                        actionLabel = data.visuals.actionLabel,
+                        onAction = { data.performAction() },
+                        onDismiss = if (data.visuals.withDismissAction) {
+                            { data.dismiss() }
+                        } else null
+                    )
+                }
             )
         }
+        }
+    }
+}
+
+private fun compactToastMessage(message: String): String {
+    val trimmed = message.trim().replace(Regex("\\s+"), " ")
+    val concise = when {
+        trimmed.startsWith("Profile website storage was separated") ->
+            "Profiles isolated · sign in again"
+        trimmed.startsWith("WebView HTTP cache cleared") ->
+            "Shared cache cleared"
+        trimmed.startsWith("Selected browsing data cleared for") ->
+            "Browsing data cleared"
+        trimmed.startsWith("Website data could not be cleared for") ->
+            "Couldn't clear website data"
+        trimmed.startsWith("Private browsing data is cleared") ->
+            "Private data clears on exit"
+        trimmed.startsWith("This Android System WebView cannot open isolated profiles") ||
+            trimmed.startsWith("This Android System WebView does not support isolated profiles") ||
+            trimmed.startsWith("Full site-data clearing needs an updated Android System WebView") ->
+            "Update Android System WebView"
+        trimmed.startsWith("This profile's isolated storage is unavailable") ->
+            "Profile storage unavailable"
+        trimmed.startsWith("Site-data clearing isn't supported by this WebView") ->
+            "Site data unavailable"
+        else -> trimmed.trimEnd('.', '!', ' ')
+    }
+    if (concise.length <= 42) return concise
+    val prefix = concise.take(39)
+    val wordBoundary = prefix.lastIndexOf(' ')
+    return (if (wordBoundary >= 22) prefix.take(wordBoundary) else prefix).trimEnd() + "…"
+}
+
+private fun toastForegroundColor(accent: Color): Color {
+    val luminance = 0.2126f * accent.red + 0.7152f * accent.green + 0.0722f * accent.blue
+    return if (luminance > 0.54f) Color(0xFF11151B) else Color.White
+}
+
+@Composable
+private fun MilaFloatingFeedback(
+    message: String,
+    profileAccent: Color,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null
+) {
+    val foreground = toastForegroundColor(profileAccent)
+    Surface(
+        modifier = Modifier.widthIn(max = 356.dp),
+        shape = CircleShape,
+        color = profileAccent,
+        shadowElevation = 5.dp,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, foreground.copy(alpha = 0.22f))
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(
+                start = 12.dp,
+                end = 4.dp,
+                top = 3.dp,
+                bottom = 3.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                Modifier.size(6.dp).clip(CircleShape)
+                    .background(foreground.copy(alpha = 0.9f))
+            )
+            Text(
+                compactToastMessage(message),
+                modifier = Modifier.weight(1f),
+                color = foreground,
+                fontSize = 12.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!actionLabel.isNullOrBlank() && onAction != null) {
+                Text(
+                    actionLabel,
+                    modifier = Modifier.clip(CircleShape)
+                        .clickable(onClick = onAction)
+                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                    color = foreground,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+            if (onDismiss != null) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = "Dismiss",
+                        tint = foreground,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
         }
     }
 }
