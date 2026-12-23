@@ -4465,7 +4465,34 @@ dump_ui "/data/local/tmp/mila-settings-reorganized-root.xml" "$OUT/settings-reor
 
 # Appearance opens directly into controls: no second Appearance header or nested
 # App appearance page, and Mila palette/accent remain in this same panel.
-tap_node "$OUT/settings-reorganized-root.xml" text "Appearance"
+# Closing the AMOLED search may restore its owning category in the expanded state.
+# Make this navigation idempotent: tapping an already-expanded accordion would
+# collapse it and make the following Theme mode assertion fail.
+appearance_state="$(python3 - "$OUT/settings-reorganized-root.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+
+root = ET.parse(sys.argv[1]).getroot()
+states = [
+    node.attrib.get("content-desc", "")
+    for node in root.iter("node")
+    if node.attrib.get("content-desc", "").startswith("Appearance.")
+]
+if len(states) != 1:
+    raise SystemExit(f"Expected exactly one Appearance accordion state, got: {states}")
+description = states[0]
+if description.endswith(". Expanded"):
+    print("expanded")
+elif description.endswith(". Collapsed"):
+    print("collapsed")
+else:
+    raise SystemExit(f"Unrecognized Appearance accordion state: {description}")
+PY
+)"
+if [[ "$appearance_state" == "collapsed" ]]; then
+  tap_node "$OUT/settings-reorganized-root.xml" text "Appearance"
+else
+  echo "Appearance was already expanded after closing Settings search; keeping it open."
+fi
 wait_for_ui_text "Theme mode" "settings-appearance-flat"
 dump_ui "/data/local/tmp/mila-settings-appearance-flat.xml" "$OUT/settings-appearance-flat.xml"
 grep -Fq 'text="System"' "$OUT/settings-appearance-flat.xml" || {
