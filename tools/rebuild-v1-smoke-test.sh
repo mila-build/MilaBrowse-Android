@@ -1856,6 +1856,23 @@ else
   }
 fi
 
+# The selection/Keep/group checks below need a true partial selection. With only
+# one tab in the newly created QAProfile, deselecting that tab correctly leaves
+# zero selected and hides Keep. Add a second live tab so the test can deselect one
+# while retaining another selected tab, matching the actual action's precondition.
+if [[ "$PROFILE_CREATED" == true ]]; then
+  tap_new_tab_from_profile_sheet "$OUT/profile-menu-qa-accent-active.xml" "qa-selection-second-tab"
+  wait_for_ui_text "Mila Browse" "qa-selection-second-tab-home"
+  open_tabs_from_toolbar "qa-selection-two-tabs"
+  cp "$OUT/qa-selection-two-tabs-tabs.xml" "$OUT/profile-menu-qa-accent-active.xml"
+  qa_selection_tab_count="$(grep -o 'content-desc="Close tab"' "$OUT/profile-menu-qa-accent-active.xml" | wc -l | tr -d ' ')"
+  if (( qa_selection_tab_count < 2 )); then
+    echo "QAProfile needs two real tabs before testing partial selection and Keep; found $qa_selection_tab_count."
+    cat "$OUT/profile-menu-qa-accent-active.xml"
+    exit 1
+  fi
+fi
+
 echo "[3/10] Verify Profiles manager, visible actions, search and 20 glyphs"
 # The preceding profile round-trip already captured a verified Profiles
 # hierarchy (including the visible sheet scrim). Reuse that exact tree rather
