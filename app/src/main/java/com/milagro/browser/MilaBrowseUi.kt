@@ -273,8 +273,8 @@ private fun milaIconSize(base: androidx.compose.ui.unit.Dp): androidx.compose.ui
     base * LocalMilaIconScale.current
 
 /**
- * Flat, softly diffused profile-accent halo for the non-orb state.
- * It deliberately has no glass rim, specular highlight, reflection, or broken arcs.
+ * Soft profile-accent halo for the non-orb state, finished with its quiet circular edge.
+ * The border stays flat: no specular reflection, refraction, or broken light arcs.
  */
 @Composable
 private fun MilaIconHalo(
@@ -291,11 +291,15 @@ private fun MilaIconHalo(
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        tint.copy(alpha = 0.16f),
-                        tint.copy(alpha = 0.07f),
-                        Color.Transparent
+                        tint.copy(alpha = 0.24f),
+                        tint.copy(alpha = 0.12f),
+                        tint.copy(alpha = 0.045f)
                     )
                 )
+            )
+            .border(
+                androidx.compose.foundation.BorderStroke(0.7.dp, tint.copy(alpha = 0.30f)),
+                CircleShape
             ),
         contentAlignment = Alignment.Center
     ) {
