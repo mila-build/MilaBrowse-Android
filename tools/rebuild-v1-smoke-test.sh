@@ -2011,7 +2011,7 @@ if grep -Fq 'content-desc="Stop"' "$OUT/browser-tools-actions.xml"; then
   echo "Profile Stop must appear inside Activity, not as a separate top-level action."
   cat "$OUT/browser-tools-actions.xml"
   exit 1
-}
+fi
 for profile_pill in "Scripts" "Privacy" "Saved" "Activity"; do
   grep -Fq "content-desc=\"$profile_pill category\"" "$OUT/browser-tools-actions.xml" || {
     echo "Profile More Tools is missing the accessible $profile_pill category chip."
