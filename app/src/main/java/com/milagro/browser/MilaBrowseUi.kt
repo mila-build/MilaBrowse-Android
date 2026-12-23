@@ -3350,7 +3350,7 @@ private fun SettingsScreen(controller: BrowserController) {
                         null,
                         controller.contentBlockerEnabled,
                         onChange = controller::updateContentBlocker,
-                        helpText = "Blocks a small built-in list of common analytics and advertising request hosts. Some sites may lose embedded analytics or ad-supported content."
+                        helpText = "Blocks common third-party advertising and analytics requests before they download, reducing page traffic. Some sites may lose ads or embedded analytics."
                     )
                 }
             }

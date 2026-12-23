@@ -254,13 +254,58 @@ internal fun tabGridCompactCardHeightDp(previewSize: String): Int = when (previe
 internal fun tabGridPreviewHeightDp(previewSize: String): Int =
     (tabGridCardHeightDp(previewSize) - TAB_GRID_CARD_VERTICAL_PADDING_DP).coerceAtLeast(1)
 
-/** Keep blank start pages and unopened background tabs lightweight until selected. */
+/**
+ * Every opened page gets its own live WebView, even while another tab or profile is selected.
+ * Only empty New Tabs avoid creating a renderer until they are navigated.
+ */
 internal fun shouldMaterializeWebViewForTab(
-    isSelected: Boolean,
     hasExistingView: Boolean,
     isPopup: Boolean,
     url: String
-): Boolean = hasExistingView || isPopup || (isSelected && url != "about:blank")
+): Boolean = hasExistingView || isPopup ||
+    (url.isNotBlank() && !url.equals("about:blank", ignoreCase = true))
+
+internal const val DEFAULT_TRACKER_BLOCKING_ENABLED = true
+
+private val KNOWN_TRACKER_HOST_SUFFIXES = setOf(
+    "google-analytics.com",
+    "googletagmanager.com",
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "adservice.google.com",
+    "adnxs.com",
+    "amazon-adsystem.com",
+    "criteo.com",
+    "criteo.net",
+    "taboola.com",
+    "outbrain.com",
+    "connect.facebook.net",
+    "analytics.tiktok.com",
+    "clarity.ms",
+    "bat.bing.com",
+    "hotjar.com",
+    "segment.io",
+    "segment.com",
+    "mixpanel.com",
+    "amplitude.com",
+    "scorecardresearch.com",
+    "quantserve.com",
+    "adsrvr.org",
+    "rubiconproject.com",
+    "pubmatic.com",
+    "openx.net"
+)
+
+/** Match a known tracker domain or its subdomains, never a lookalike suffix. */
+internal fun isKnownTrackerHost(hostValue: String?): Boolean {
+    val host = hostValue?.lowercase()?.trim()?.trimEnd('.') ?: return false
+    return host.isNotBlank() && KNOWN_TRACKER_HOST_SUFFIXES.any { host == it || host.endsWith(".$it") }
+}
+
+/** Verify that WebView is attached to the actual expected profile store, not just a profile label. */
+internal fun webProfileAssignmentMatches(expectedStoreName: String, actualStoreName: String?): Boolean =
+    expectedStoreName.isNotBlank() && expectedStoreName == actualStoreName
 
 data class BrowserTab(
     val id: String,

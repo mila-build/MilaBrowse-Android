@@ -61,4 +61,13 @@ class ProfileDataIsolationTest {
         assertNull(sitePermissionDecisionForProfile(items, "personal", "https://meet.example", "Microphone"))
         assertEquals(listOf("p2", "p3"), sitePermissionsForProfile(items, "work").map { it.id })
     }
+
+    @Test
+    fun eachWebViewMustBeBoundToItsOwningNamedProfileStore() {
+        assertTrue(webProfileAssignmentMatches("mila_profile_work", "mila_profile_work"))
+        assertFalse(webProfileAssignmentMatches("mila_profile_work", "Default"))
+        assertFalse(webProfileAssignmentMatches("mila_profile_work", "mila_profile_personal"))
+        assertFalse(webProfileAssignmentMatches("mila_profile_work", null))
+        assertFalse(webProfileAssignmentMatches("", "mila_profile_work"))
+    }
 }

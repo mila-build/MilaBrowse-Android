@@ -82,17 +82,6 @@ private const val MAX_SAVED_WEBVIEW_STATE_BYTES = 384 * 1024
 private const val MAX_SAVED_WEBVIEW_TABS = 12
 private const val MAX_PRIVATE_DOWNLOAD_CONCURRENCY = 3
 private const val DOWNLOAD_NOTIFICATION_REQUEST = 7203
-private val TRACKER_HOST_SUFFIXES = setOf(
-    "google-analytics.com",
-    "googletagmanager.com",
-    "doubleclick.net",
-    "googlesyndication.com",
-    "connect.facebook.net",
-    "analytics.tiktok.com",
-    "clarity.ms",
-    "bat.bing.com"
-)
-
 private data class PendingBrowserUndo(
     val message: String,
     val undo: () -> Unit,
@@ -232,7 +221,7 @@ class BrowserController(
     var thirdPartyCookiesEnabled by mutableStateOf(true)
     var popupsEnabled by mutableStateOf(true)
     var imagesEnabled by mutableStateOf(true)
-    var contentBlockerEnabled by mutableStateOf(false)
+    var contentBlockerEnabled by mutableStateOf(DEFAULT_TRACKER_BLOCKING_ENABLED)
     var reducedMotionEnabled by mutableStateOf(false)
     var reduceBlurEnabled by mutableStateOf(false)
     var readerTextScale by mutableIntStateOf(100)
@@ -2311,9 +2300,10 @@ class BrowserController(
     }
 
     /**
-     * Keep every opened page attached to one persistent FrameLayout. Inactive pages
-     * remain visible to Chromium as live background documents (alpha-hidden, never
-     * detached or paused); the selected page alone receives input and sits on top.
+     * Keep every opened page in every profile attached to one persistent FrameLayout.
+     * All non-blank tabs are materialized and retain their own live WebView renderer.
+     * Background pages are alpha-hidden, never detached or paused on tab/profile switches;
+     * only the selected page receives input and sits on top.
      */
     fun bindWebViewHost(
         host: android.widget.FrameLayout,
@@ -2345,7 +2335,6 @@ class BrowserController(
         eligibleTabs.forEach { tab ->
             val existing = webViews[tab.id]
             if (!shouldMaterializeWebViewForTab(
-                    isSelected = tab.id == selectedTabId,
                     hasExistingView = existing != null,
                     isPopup = tab.isPopup,
                     url = tab.url
@@ -2511,6 +2500,18 @@ class BrowserController(
                         updateTab(tabId) { it.copy(webProfileName = owningStoreName) }
                     }
                     WebViewCompat.setProfile(view, owningStoreName)
+                    val assignedStoreName = WebViewCompat.getProfile(view).name
+                    if (!webProfileAssignmentMatches(owningStoreName, assignedStoreName)) {
+                        throw IllegalStateException(
+                            "WebView attached to '$assignedStoreName' instead of '$owningStoreName'"
+                        )
+                    }
+                    if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                        Log.d(
+                            "MilaBrowseWebView",
+                            "PROFILE_STORE_VERIFIED tab=$tabId expected=$owningStoreName actual=$assignedStoreName"
+                        )
+                    }
                 } catch (error: Throwable) {
                     profileIsolationAvailable = false
                     view.destroy()
@@ -2546,7 +2547,8 @@ class BrowserController(
         view.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
         view.clipToOutline = true
         view.setBackgroundColor(webSurfaceColor)
-        // Keep background tabs' Chromium renderers bound while their live WebViews remain attached.
+        // Keep every opened tab's renderer bound, including tabs in background profiles.
+        // Tab/profile switching only changes visibility and input; it never pauses or destroys a page.
         view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
             runCatching {
@@ -5172,7 +5174,7 @@ class BrowserController(
         }
         searchEngine = prefs.getString("searchEngine", "Google") ?: "Google"
         addressSuggestionsEnabled = prefs.getBoolean("addressSuggestionsEnabled", true)
-        contentBlockerEnabled = prefs.getBoolean("contentBlockerEnabled", false)
+        contentBlockerEnabled = prefs.getBoolean("contentBlockerEnabled", DEFAULT_TRACKER_BLOCKING_ENABLED)
         reducedMotionEnabled = prefs.getBoolean("reducedMotionEnabled", false)
         reduceBlurEnabled = prefs.getBoolean("reduceBlurEnabled", false)
         readerTextScale = prefs.getInt("readerTextScale", 100).coerceIn(80, 180)
@@ -5759,10 +5761,8 @@ class BrowserController(
         }
     }
 
-    private fun isBlockedTrackerHost(hostValue: String?): Boolean {
-        val host = hostValue?.lowercase()?.trimEnd('.') ?: return false
-        return TRACKER_HOST_SUFFIXES.any { host == it || host.endsWith(".$it") }
-    }
+    private fun isBlockedTrackerHost(hostValue: String?): Boolean =
+        isKnownTrackerHost(hostValue)
 
     private fun applyReducedVisualEffects(view: WebView) {
         val css = buildString {

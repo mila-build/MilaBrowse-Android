@@ -6,27 +6,40 @@ import org.junit.Test
 
 class WebViewMaterializationTest {
     @Test
-    fun selectedBlankStartPageDoesNotCreateAHiddenRenderer() {
-        assertFalse(shouldMaterializeWebViewForTab(true, false, false, "about:blank"))
+    fun emptyNewTabsDoNotCreateHiddenRenderers() {
+        assertFalse(shouldMaterializeWebViewForTab(false, false, "about:blank"))
     }
 
     @Test
-    fun unopenedBackgroundPageWaitsUntilSelected() {
-        assertFalse(shouldMaterializeWebViewForTab(false, false, false, "https://example.com/"))
+    fun everyOpenedBackgroundPageGetsItsOwnWebViewBeforeSelection() {
+        assertTrue(shouldMaterializeWebViewForTab(false, false, "https://example.com/"))
+        assertTrue(shouldMaterializeWebViewForTab(false, false, "https://work.example/dashboard"))
     }
 
     @Test
-    fun selectedNavigablePageCreatesItsWebView() {
-        assertTrue(shouldMaterializeWebViewForTab(true, false, false, "https://example.com/"))
+    fun existingBackgroundWebViewsStayMaterializedAcrossTabSwitches() {
+        assertTrue(shouldMaterializeWebViewForTab(true, false, "https://example.com/"))
     }
 
     @Test
     fun popupMaterializesEvenWhenBlankAndBackgrounded() {
-        assertTrue(shouldMaterializeWebViewForTab(false, false, true, "about:blank"))
+        assertTrue(shouldMaterializeWebViewForTab(false, true, "about:blank"))
     }
 
     @Test
-    fun existingBackgroundWebViewStaysAliveAcrossTabSwitches() {
-        assertTrue(shouldMaterializeWebViewForTab(false, true, false, "https://example.com/"))
+    fun commonTrackerBlockingIsEnabledByDefault() {
+        assertTrue(DEFAULT_TRACKER_BLOCKING_ENABLED)
+    }
+
+    @Test
+    fun trackerHostMatchingBlocksExactDomainsAndSubdomainsOnly() {
+        assertTrue(isKnownTrackerHost("google-analytics.com"))
+        assertTrue(isKnownTrackerHost("www.google-analytics.com"))
+        assertTrue(isKnownTrackerHost("pagead.googlesyndication.com"))
+        assertTrue(isKnownTrackerHost("analytics.tiktok.com"))
+        assertFalse(isKnownTrackerHost("notgoogle-analytics.com"))
+        assertFalse(isKnownTrackerHost("google-analytics.com.attacker.example"))
+        assertFalse(isKnownTrackerHost("cdn.example.com"))
+        assertFalse(isKnownTrackerHost(null))
     }
 }
