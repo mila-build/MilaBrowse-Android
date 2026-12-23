@@ -196,6 +196,8 @@ class BrowserController(
     var pageCacheEnabled by mutableStateOf(true)
     var dataSaverEnabled by mutableStateOf(false)
     var swipeToRefreshEnabled by mutableStateOf(true)
+    var showTabGroupInOmnibox by mutableStateOf(DEFAULT_TAB_GROUP_OMNIBOX_ENABLED)
+    var pageLoadingStyle by mutableStateOf(DEFAULT_PAGE_LOADING_STYLE)
     var downloadConcurrency by mutableIntStateOf(5)
         private set
     var wifiOnlyDownloads by mutableStateOf(false)
@@ -591,19 +593,56 @@ class BrowserController(
         persistTabs()
     }
 
-    fun setTabGroup(tabIds: Collection<String>, name: String?) {
+    fun setTabGroup(tabIds: Collection<String>, name: String?, iconKey: String? = null) {
         if (privateMode) return
         val normalized = normalizeTabGroupName(name)
         val validIds = tabIds.toSet()
         if (validIds.isEmpty()) return
+        val existingIcon = normalized?.let { groupIconFor(activeProfileId, it) }
+        val resolvedIcon = if (normalized == null) null else {
+            iconKey?.takeIf { it in profileIconKeys } ?: existingIcon ?: "folder"
+        }
         tabs.indices.forEach { index ->
             val tab = tabs[index]
-            if (tab.profileId == activeProfileId && tab.id in validIds) {
-                tabs[index] = tab.copy(groupName = normalized)
+            if (tab.profileId == activeProfileId &&
+                (tab.id in validIds || (normalized != null && tab.groupName == normalized))
+            ) {
+                tabs[index] = if (tab.id in validIds) {
+                    tab.copy(groupName = normalized, groupIconKey = resolvedIcon)
+                } else {
+                    tab.copy(groupIconKey = resolvedIcon)
+                }
             }
         }
         persistTabs()
         toastText = if (normalized == null) "Tab group removed" else "Tabs added to $normalized"
+    }
+
+    fun groupIconFor(profileId: String, groupName: String): String? =
+        tabs.firstOrNull { it.profileId == profileId && it.groupName == groupName }?.groupIconKey
+            ?.takeIf { it in profileIconKeys }
+            ?: "folder"
+
+    fun updateTabGroupIcon(groupName: String, iconKey: String, profileId: String = activeProfileId) {
+        if (privateMode || iconKey !in profileIconKeys) return
+        var changed = false
+        tabs.indices.forEach { index ->
+            val tab = tabs[index]
+            if (tab.profileId == profileId && tab.groupName == groupName) {
+                tabs[index] = tab.copy(groupIconKey = iconKey)
+                changed = true
+            }
+        }
+        recentlyClosedTabs.indices.forEach { index ->
+            val tab = recentlyClosedTabs[index]
+            if (tab.profileId == profileId && tab.groupName == groupName) {
+                recentlyClosedTabs[index] = tab.copy(groupIconKey = iconKey)
+            }
+        }
+        if (changed) {
+            persistTabs()
+            persistRecentlyClosedTabs()
+        }
     }
 
     fun switchToTabGroup(groupName: String) {
@@ -4976,7 +5015,8 @@ class BrowserController(
         tabs.filterNot { it.isPrivate }.forEach { t ->
             array.put(JSONObject().put("id", t.id).put("profile", t.profileId).put("web", t.webProfileName)
                 .put("url", t.url).put("title", t.title).put("thumbnail", t.thumbnailPath ?: "")
-                .put("pinned", t.isPinned).put("group", t.groupName ?: "").put("desktopSite", t.desktopSite)
+                .put("pinned", t.isPinned).put("group", t.groupName ?: "")
+                .put("groupIcon", t.groupIconKey ?: "").put("desktopSite", t.desktopSite)
                 .put("opener", t.openerTabId ?: ""))
         }
         val activeMap = JSONObject()
@@ -5070,7 +5110,8 @@ class BrowserController(
                     .put("url", tab.url)
                     .put("title", tab.title)
                     .put("pinned", tab.isPinned)
-                    .put("group", tab.groupName ?: "").put("desktopSite", tab.desktopSite)
+                    .put("group", tab.groupName ?: "").put("groupIcon", tab.groupIconKey ?: "")
+                    .put("desktopSite", tab.desktopSite)
                     .put("webViewStatePath", tab.webViewStatePath ?: ""))
             }
         }
@@ -5097,6 +5138,7 @@ class BrowserController(
                         title = item.optString("title", fallbackPageTitle(url)),
                         isPinned = item.optBoolean("pinned", false),
                         groupName = normalizeTabGroupName(item.optString("group").ifBlank { null }),
+                        groupIconKey = item.optString("groupIcon").takeIf { it in profileIconKeys },
                         desktopSite = item.optBoolean("desktopSite", profiles.firstOrNull { it.id == profileId }?.desktopSite == true),
                         webViewStatePath = item.optString("webViewStatePath")
                             .takeIf { it.isNotBlank() && isValidRecentlyClosedStatePath(it) }
@@ -5237,6 +5279,10 @@ class BrowserController(
         pageCacheEnabled = prefs.getBoolean("pageCacheEnabled", true)
         dataSaverEnabled = prefs.getBoolean("dataSaverEnabled", false)
         swipeToRefreshEnabled = prefs.getBoolean("swipeToRefreshEnabled", true)
+        showTabGroupInOmnibox = prefs.getBoolean(
+            "showTabGroupInOmnibox", DEFAULT_TAB_GROUP_OMNIBOX_ENABLED
+        )
+        pageLoadingStyle = normalizePageLoadingStyle(prefs.getString("pageLoadingStyle", DEFAULT_PAGE_LOADING_STYLE))
         downloadConcurrency = prefs.getInt("downloadConcurrency", 5).coerceIn(1, 8)
         wifiOnlyDownloads = prefs.getBoolean("wifiOnlyDownloads", false)
         toolbarGradientIndex = prefs.getInt("toolbarGradientIndex", 0).coerceIn(0, milaGradients.lastIndex)
@@ -5339,6 +5385,7 @@ class BrowserController(
                     thumbnailPath = o.optString("thumbnail").ifBlank { null },
                     isPinned = o.optBoolean("pinned", false),
                     groupName = normalizeTabGroupName(o.optString("group").ifBlank { null }),
+                    groupIconKey = o.optString("groupIcon").takeIf { it in profileIconKeys },
                     desktopSite = o.optBoolean("desktopSite", profiles.firstOrNull { it.id == profile }?.desktopSite == true),
                     openerTabId = o.optString("opener").ifBlank { null }
                 ))
@@ -5624,6 +5671,15 @@ class BrowserController(
         swipeToRefreshEnabled = value
         persistSetting("swipeToRefreshEnabled", value)
     }
+    fun updateShowTabGroupInOmnibox(value: Boolean) {
+        showTabGroupInOmnibox = value
+        persistSetting("showTabGroupInOmnibox", value)
+    }
+    fun updatePageLoadingStyle(value: String) {
+        val normalized = normalizePageLoadingStyle(value)
+        pageLoadingStyle = normalized
+        persistSetting("pageLoadingStyle", normalized)
+    }
     fun updateToolbarDensity(value: String) {
         val normalized = value.takeIf { it in setOf("Compact", "Comfortable") } ?: "Compact"
         toolbarDensity = normalized
@@ -5719,6 +5775,8 @@ class BrowserController(
 
         updatePageCacheEnabled(true)
         updateSwipeToRefreshEnabled(true)
+        updateShowTabGroupInOmnibox(DEFAULT_TAB_GROUP_OMNIBOX_ENABLED)
+        updatePageLoadingStyle(DEFAULT_PAGE_LOADING_STYLE)
     }
 
     /** Toolbar/New Tab overflow: independent of Profiles and always closes to Browser. */
