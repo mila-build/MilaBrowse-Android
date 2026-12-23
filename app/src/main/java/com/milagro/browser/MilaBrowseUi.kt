@@ -205,7 +205,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.awaitPointerEvent
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -217,7 +216,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
@@ -1039,17 +1037,19 @@ private fun GoogleMorphLoader(
     val rotation by transition.animateFloat(
         initialValue = 0f,
         targetValue = if (animate) 360f else 0f,
-        animationSpec = if (animate) {
-            infiniteRepeatable(tween(1450, easing = LinearEasing), repeatMode = RepeatMode.Restart)
-        } else tween(0),
+        animationSpec = infiniteRepeatable(
+            tween(if (animate) 1450 else 0, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
         label = "google-loader-rotation"
     )
     val morph by transition.animateFloat(
         initialValue = 0f,
         targetValue = if (animate) 4f else 0f,
-        animationSpec = if (animate) {
-            infiniteRepeatable(tween(2100, easing = LinearEasing), repeatMode = RepeatMode.Restart)
-        } else tween(0),
+        animationSpec = infiniteRepeatable(
+            tween(if (animate) 2100 else 0, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
         label = "google-loader-shapes"
     )
     val colors = listOf(
@@ -5315,6 +5315,8 @@ private fun DownloadsScreen(controller: BrowserController) {
                     }
                 }
             }
+        }
+    }
     if (showClearCompletedConfirmation) {
         AlertDialog(
             onDismissRequest = { showClearCompletedConfirmation = false },
