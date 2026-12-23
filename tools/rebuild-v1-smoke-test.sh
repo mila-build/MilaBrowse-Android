@@ -1975,7 +1975,9 @@ source = Path(sys.argv[1]).read_text()
 pause_start = source.index("fun onActivityPaused()")
 pause_end = source.index("fun onActivityWindowFocusChanged(", pause_start)
 pause_block = source[pause_start:pause_end]
-if ".onPause()" in pause_block or ".pauseTimers()" in pause_block:
+# Ignore explanatory comments: only executable lines should trigger this guard.
+pause_code = "\\n".join(line.split("//", 1)[0] for line in pause_block.splitlines())
+if ".onPause(" in pause_code or ".pauseTimers(" in pause_code:
     raise SystemExit("Activity backgrounding must not suspend retained tabs or the process-wide WebView timer scheduler.")
 if "setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)" not in source:
     raise SystemExit("Every retained tab must keep its renderer bound while hidden.")
