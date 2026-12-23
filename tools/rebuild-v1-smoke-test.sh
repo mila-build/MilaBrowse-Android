@@ -3820,38 +3820,97 @@ tap_clickable_ancestor "$OUT/history-roundtrip-forward-more.xml" desc "Forward"
 wait_for_ui_text "TAB_STATE_" "history-forward-target"
 wait_for_saved_url "tab-live-target.html" "history-forward-url"
 
-# Force a real Activity recreation instead of only recomposing the browser UI.
-# The main Activity delegates orientation/screen-size changes to Android and
-# restores bounded per-tab WebView history from savedInstanceState.
+# BrowserActivity declares orientation/screenSize/screenLayout/smallestScreenSize
+# in manifest configChanges, so rotation is intentionally handled in-place. The
+# old Activity must retain the same active WebView and live document; expecting
+# onSaveInstanceState/restoreState logs here would be a false failure because
+# Android does not recreate this Activity for a handled configuration change.
+rotation_before="$OUT/wait-history-forward-target.xml"
+rotation_before_tick="$(extract_live_timer_tick "$rotation_before")"
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
 sleep 3
-assert_browser_activity "After portrait-to-landscape Activity recreation"
+assert_browser_activity "After portrait-to-landscape in-place resize"
 wait_for_ui_text "TAB_STATE_" "activity-restored-tab"
-restore_state_logged=false
-for attempt in $(seq 1 12); do
-  timeout -k 2 5 adb logcat -d -s MilaBrowseWebView:D > "$OUT/activity-restoration.log" 2>&1 || true
-  if grep -Fq "ACTIVITY_STATE_SAVED" "$OUT/activity-restoration.log" &&
-     grep -Fq "RESTORE_STATE_OK" "$OUT/activity-restoration.log"; then
-    restore_state_logged=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$restore_state_logged" != true ]]; then
-  echo "Activity recreation did not save and restore the active WebView navigation state."
-  cat "$OUT/activity-restoration.log"
-  exit 1
-fi
+wait_for_live_timer_advance "$rotation_before_tick" "Landscape resize retained live WebView" \
+  "/data/local/tmp/mila-activity-landscape-retained.xml" "$OUT/activity-landscape-retained.xml"
+rotation_after_tick="$(extract_live_timer_tick "$OUT/activity-landscape-retained.xml")"
+rotation_preferences="$(read_browser_prefs)"
+printf '%s\\n' "$rotation_preferences" > "$OUT/activity-landscape-retained-preferences.xml"
+python3 - "$rotation_before" "$OUT/activity-landscape-retained.xml" \
+  "$OUT/history-forward-url-preferences.xml" "$OUT/activity-landscape-retained-preferences.xml" \
+  "$rotation_before_tick" "$rotation_after_tick" <<'PY'
+import json, re, sys
+import xml.etree.ElementTree as ET
+
+before_path, after_path, before_prefs_path, after_prefs_path, before_tick, after_tick = sys.argv[1:]
+def hierarchy(path):
+    return ET.parse(path).getroot()
+def dimensions(root):
+    node = root.find("./node")
+    if node is None:
+        raise SystemExit("Activity rotation screenshot hierarchy has no root node.")
+    values = [int(value) for value in re.findall(r"-?\\d+", node.attrib.get("bounds", ""))]
+    if len(values) != 4:
+        raise SystemExit("Activity rotation screenshot hierarchy has invalid root bounds.")
+    return values[2] - values[0], values[3] - values[1]
+before, after = hierarchy(before_path), hierarchy(after_path)
+before_rotation = before.attrib.get("rotation")
+after_rotation = after.attrib.get("rotation")
+before_width, before_height = dimensions(before)
+after_width, after_height = dimensions(after)
+if before_rotation == after_rotation or not (before_width < before_height and after_width > after_height):
+    raise SystemExit(
+        "The emulator did not complete a portrait-to-landscape configuration change: "
+        f"{before_rotation=} {after_rotation=} {before_width}x{before_height} -> "
+        f"{after_width}x{after_height}."
+    )
+def live_tokens(path):
+    source = open(path, encoding="utf-8", errors="replace").read()
+    return set(re.findall(r"TAB_STATE_\\d+", source))
+before_tokens, after_tokens = live_tokens(before_path), live_tokens(after_path)
+if len(before_tokens) != 1 or before_tokens != after_tokens:
+    raise SystemExit(
+        "The same live document was not retained through rotation: "
+        f"{sorted(before_tokens)} -> {sorted(after_tokens)}."
+    )
+if int(after_tick) <= int(before_tick):
+    raise SystemExit(f"The WebView timer did not keep advancing: {before_tick} -> {after_tick}.")
+def active_tab(path):
+    root = ET.parse(path).getroot()
+    def value(name):
+        node = root.find(f"./string[@name='{name}']")
+        return node.text if node is not None and node.text else ""
+    tabs = json.loads(value("tabs") or "[]")
+    active_id = value("activeTabId")
+    active = next((tab for tab in tabs if tab.get("id") == active_id), None)
+    if active is None:
+        raise SystemExit(f"No persisted active tab was found in {path}.")
+    return value("activeProfileId"), active_id, active.get("url", "")
+before_tab, after_tab = active_tab(before_prefs_path), active_tab(after_prefs_path)
+if before_tab[:2] != after_tab[:2] or "tab-live-target.html" not in after_tab[2]:
+    raise SystemExit(f"The active tab/profile/navigation changed during rotation: {before_tab!r} -> {after_tab!r}.")
+print(
+    "BrowserActivity handled portrait-to-landscape in place; rotation changed "
+    f"{before_rotation}->{after_rotation}, bounds changed {before_width}x{before_height} -> "
+    f"{after_width}x{after_height}, document {next(iter(after_tokens))} and active tab were retained, "
+    f"and its timer advanced {before_tick}->{after_tick}."
+)
+PY
+capture_screen "activity-landscape-retained-tab" "Live tab after in-place landscape resize"
 open_more_menu "activity-restored-history-back"
 tap_clickable_ancestor "$OUT/activity-restored-history-back-more.xml" desc "Back"
 wait_for_saved_url "spa-route-from-replacestate" "activity-restored-history-back-url"
 wait_for_ui_text "Mila Browser Render Check" "activity-restored-history-back-page"
+portrait_before_tick="$(extract_live_timer_tick "$OUT/wait-activity-restored-history-back-page.xml")"
 adb shell settings put system user_rotation 0
 sleep 3
 assert_browser_activity "After landscape-to-portrait in-place resize"
 wait_for_ui_text "Mila Browser Render Check" "activity-restored-after-second-rotation"
+wait_for_live_timer_advance "$portrait_before_tick" "Portrait resize retained live WebView" \
+  "/data/local/tmp/mila-activity-portrait-retained.xml" "$OUT/activity-portrait-retained.xml"
 wait_for_saved_url "spa-route-from-replacestate" "activity-restored-after-second-rotation-url"
+capture_screen "activity-portrait-retained-page" "Live page after in-place portrait resize"
 # Keep the emulator pinned in portrait for the remaining tab/profile checks.
 # Re-enabling sensor rotation here can change Activity bounds during the tab-grid
 # interaction. BrowserActivity now handles orientation/size changes in place so
@@ -6010,6 +6069,8 @@ required_screenshots=(
   settings-privacy-security-full.png
   settings-performance-full.png
   settings-about-full.png
+  activity-landscape-retained-tab.png
+  activity-portrait-retained-page.png
   settings-amoled.png
   omnibox-editing.png
   tab-live-refresh-baseline.png
@@ -6090,6 +6151,10 @@ done
   for screenshot in "${required_screen_screenshots[@]}"; do
     echo "- $screenshot"
   done
+  echo
+  echo "## Rotation lifecycle captures"
+  echo "- activity-landscape-retained-tab.png"
+  echo "- activity-portrait-retained-page.png"
   echo
   echo "## Complete Settings category pages"
   for screenshot in \
