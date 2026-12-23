@@ -2534,8 +2534,15 @@ if "tint = if (enabled) accent" not in actions or "horizontalArrangement = Arran
 icon_halo = section("private fun MilaIconHalo(", "@Composable\nprivate fun MilaIconOrb(")
 icon_orb = section("private fun MilaIconOrb(", "@Composable\nprivate fun ProfileIconMark(")
 profile_mark = section("private fun ProfileIconMark(", "@Composable\nprivate fun ProfileEditorPickerPill(")
-if "Brush.radialGradient" not in icon_halo or "tint.copy(alpha = 0.24f)" not in icon_halo:
-    raise SystemExit("Orb-off icons must retain a visible, soft halo derived from the icon's own tint.")
+if (
+    ".drawBehind" not in icon_halo
+    or "Brush.radialGradient" not in icon_halo
+    or "drawArc(" not in icon_halo
+    or "Color.White.copy(alpha = 0.82f)" not in icon_halo
+    or "tint.copy(alpha = 0.24f)" not in icon_halo
+    or ".border(" in icon_halo
+):
+    raise SystemExit("Orb-off icons must show a tint-derived refracted light field and broken highlights, not only a circular border.")
 if "MilaIconHalo(" not in icon_orb or "tint = iconTint ?: tint" not in icon_orb:
     raise SystemExit("Disabling refractive orbs must switch to the separate icon-colour halo renderer.")
 if "MilaIconHalo(" not in profile_mark:
