@@ -269,6 +269,7 @@ class BrowserController(
     var profileDraftIconOrbEnabled by mutableStateOf(true)
     var profileDraftGroupIconKey by mutableStateOf("folder")
     var profileDraftToolbarGradientIndex by mutableStateOf(0)
+    var profileDraftOmniboxLoadingStyle by mutableStateOf(DEFAULT_PAGE_LOADING_STYLE)
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var fileChooserTabId: String? = null
     private var fullscreenVideoView: View? = null
@@ -315,6 +316,9 @@ class BrowserController(
     val activeToolbarGradientIndex: Int
         get() = (activeProfile?.toolbarGradientIndex?.takeIf { it >= 0 } ?: toolbarGradientIndex)
             .coerceIn(0, milaGradients.lastIndex)
+    val activeOmniboxLoadingStyle: String
+        get() = activeProfile?.omniboxLoadingStyle?.takeIf { it in pageLoadingStyleOptions }
+            ?: normalizePageLoadingStyle(pageLoadingStyle)
     val activeToolbarShowBack: Boolean get() = activeProfile?.toolbarShowBack ?: toolbarShowBack
     val activeToolbarShowPageIcon: Boolean get() = activeProfile?.toolbarShowPageIcon ?: toolbarShowPageIcon
     val activeToolbarShowReload: Boolean get() = activeProfile?.toolbarShowReload ?: toolbarShowReload
@@ -1857,7 +1861,8 @@ class BrowserController(
         iconKey: String = "person",
         iconOrbEnabled: Boolean = true,
         groupIconKey: String = "folder",
-        toolbarGradientIndex: Int = activeToolbarGradientIndex
+        toolbarGradientIndex: Int = activeToolbarGradientIndex,
+        omniboxLoadingStyle: String = activeOmniboxLoadingStyle
     ) {
         if (privateMode) return
         if (!profileIsolationAvailable || !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
@@ -1876,7 +1881,8 @@ class BrowserController(
             toolbarShowReload = activeToolbarShowReload,
             iconKey = iconKey,
             iconOrbEnabled = iconOrbEnabled,
-            groupIconKey = groupIconKey.takeIf { it in profileIconKeys } ?: "folder"
+            groupIconKey = groupIconKey.takeIf { it in profileIconKeys } ?: "folder",
+            omniboxLoadingStyle = normalizePageLoadingStyle(omniboxLoadingStyle)
         ))
         persistProfiles()
         switchProfile(id)
@@ -1897,6 +1903,8 @@ class BrowserController(
         profileDraftGroupIconKey = profile?.groupIconKey?.takeIf { it in profileIconKeys } ?: "folder"
         profileDraftToolbarGradientIndex = profile?.toolbarGradientIndex
             ?.takeIf { it in milaGradients.indices } ?: activeToolbarGradientIndex
+        profileDraftOmniboxLoadingStyle = profile?.omniboxLoadingStyle
+            ?.takeIf { it in pageLoadingStyleOptions } ?: activeOmniboxLoadingStyle
         sheet = MilaSheet.PROFILE_EDITOR
     }
 
@@ -1911,7 +1919,8 @@ class BrowserController(
                 profileDraftIconKey,
                 profileDraftIconOrbEnabled,
                 profileDraftGroupIconKey,
-                profileDraftToolbarGradientIndex
+                profileDraftToolbarGradientIndex,
+                profileDraftOmniboxLoadingStyle
             )
         } else {
             val profile = profiles.firstOrNull { it.id == id } ?: return
@@ -1923,7 +1932,8 @@ class BrowserController(
                 profileDraftIconKey,
                 profileDraftIconOrbEnabled,
                 profileDraftGroupIconKey,
-                profileDraftToolbarGradientIndex
+                profileDraftToolbarGradientIndex,
+                profileDraftOmniboxLoadingStyle
             )
         }
         profileEditorId = null
@@ -1945,7 +1955,8 @@ class BrowserController(
         iconKey: String? = null,
         iconOrbEnabled: Boolean? = null,
         groupIconKey: String? = null,
-        toolbarGradientIndex: Int? = null
+        toolbarGradientIndex: Int? = null,
+        omniboxLoadingStyle: String? = null
     ) {
         val index = profiles.indexOfFirst { it.id == id }
         if (index < 0) return
@@ -1956,7 +1967,9 @@ class BrowserController(
             iconOrbEnabled = iconOrbEnabled ?: profiles[index].iconOrbEnabled,
             groupIconKey = groupIconKey?.takeIf { it in profileIconKeys } ?: profiles[index].groupIconKey,
             toolbarGradientIndex = toolbarGradientIndex?.coerceIn(0, milaGradients.lastIndex)
-                ?: profiles[index].toolbarGradientIndex
+                ?: profiles[index].toolbarGradientIndex,
+            omniboxLoadingStyle = omniboxLoadingStyle?.let(::normalizePageLoadingStyle)
+                ?: profiles[index].omniboxLoadingStyle
         )
         persistProfiles()
     }
@@ -5066,6 +5079,7 @@ class BrowserController(
                 .put("icon", p.iconKey)
                 .put("iconOrb", p.iconOrbEnabled)
                 .put("groupIcon", p.groupIconKey)
+                .put("omniboxLoadingStyle", p.omniboxLoadingStyle)
                 .put("desktopSite", p.desktopSite))
         }
         prefs.edit().putString("profiles", array.toString()).apply()
@@ -5414,7 +5428,10 @@ class BrowserController(
                         desktopSite = o.optBoolean("desktopSite", false),
                         iconOrbEnabled = o.optBoolean("iconOrb", true),
                         groupIconKey = o.optString("groupIcon", "folder")
-                            .takeIf { it in profileIconKeys } ?: "folder"
+                            .takeIf { it in profileIconKeys } ?: "folder",
+                        omniboxLoadingStyle = normalizePageLoadingStyle(
+                            o.optString("omniboxLoadingStyle", prefs.getString("pageLoadingStyle", DEFAULT_PAGE_LOADING_STYLE))
+                        )
                     ))
                 }
             }

@@ -65,7 +65,9 @@ data class BrowserProfile(
     val iconKey: String = "person",
     val desktopSite: Boolean = false,
     val iconOrbEnabled: Boolean = true,
-    val groupIconKey: String = "folder"
+    val groupIconKey: String = "folder",
+    /** Omnibox progress treatment selected for this profile. */
+    val omniboxLoadingStyle: String = ""
 )
 
 /**

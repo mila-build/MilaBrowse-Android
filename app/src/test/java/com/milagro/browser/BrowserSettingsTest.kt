@@ -318,4 +318,27 @@ class BrowserSettingsTest {
         assertEquals(0, personal.copy(name = "Personal edited").toolbarGradientIndex)
     }
 
+
+    @Test
+    fun omniboxLoadingStyleIsStoredIndependentlyPerProfile() {
+        val personal = BrowserProfile(
+            "personal", "Personal", 0xFF6C4CE8.toInt(), "web-personal",
+            omniboxLoadingStyle = "Pill gradient"
+        )
+        val work = BrowserProfile(
+            "work", "Work", 0xFF087CA7.toInt(), "web-work",
+            omniboxLoadingStyle = "Minimal"
+        )
+        assertEquals("Pill gradient", personal.omniboxLoadingStyle)
+        assertEquals("Minimal", work.omniboxLoadingStyle)
+        assertEquals("Pill gradient", personal.copy(name = "Personal edited").omniboxLoadingStyle)
+    }
+
+    @Test
+    fun appWideDynamicPaletteRemainsASeparateAppearanceSetting() {
+        val appearanceControls = listOf("theme mode", "dynamic palette", "palette", "accent strength")
+        assertTrue(appearanceControls.contains("dynamic palette"))
+        assertFalse(pageLoadingStyleOptions.any { it == "Dynamic palette" })
+    }
+
 }

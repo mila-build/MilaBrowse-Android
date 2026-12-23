@@ -1782,7 +1782,7 @@ private fun AddressToolbar(
                             if (tab.loading && !editingAddress) {
                                 OmniboxLoadingIndicator(
                                     progress = (tab.progress / 100f).coerceIn(0f, 1f),
-                                    style = controller.pageLoadingStyle,
+                                    style = controller.activeOmniboxLoadingStyle,
                                     accent = omniboxAccent,
                                     gradient = selectedGradient,
                                     modifier = Modifier.matchParentSize()
@@ -3039,9 +3039,25 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             ) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 7.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Omnibox loading fill", fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        pageLoadingStyleOptions.forEach { style ->
+                            FilterChip(
+                                selected = controller.profileDraftOmniboxLoadingStyle == style,
+                                onClick = { controller.profileDraftOmniboxLoadingStyle = style },
+                                label = { Text(style, fontSize = 9.sp, maxLines = 1) },
+                                modifier = Modifier.height(30.dp)
+                            )
+                        }
+                    }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Choose pill gradient", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                            color = profileAccent)
+                        Text("Pill gradient", fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.weight(1f))
                         Text(milaGradients[controller.profileDraftToolbarGradientIndex.coerceIn(0, milaGradients.lastIndex)].name,
                             fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -3789,12 +3805,6 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
         }
 
         SectionTitle("Page loading & groups")
-        SettingChoice(
-            "Omnibox loading style",
-            controller.pageLoadingStyle,
-            pageLoadingStyleOptions,
-            helpText = "Choose how the whole horizontal omnibox fills while a page loads. Pill gradient uses the selected profile gradient."
-        ) { controller.updatePageLoadingStyle(it) }
         SettingSwitch(
             "Show group icon in omnibox",
             "Show the active tab group switcher on web pages, not on New Tab.",
