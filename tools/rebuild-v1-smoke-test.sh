@@ -2614,15 +2614,14 @@ icon_orb = section("private fun MilaIconOrb(", "@Composable\nprivate fun Profile
 profile_mark = section("private fun ProfileIconMark(", "@Composable\nprivate fun ProfileEditorPickerPill(")
 if (
     ".clip(CircleShape)" not in icon_halo
-    or ".border(" in icon_halo
+    or ".border(" not in icon_halo
     or "Brush.radialGradient" not in icon_halo
-    or "tint.copy(alpha = 0.16f)" not in icon_halo
-    or "tint.copy(alpha = 0.07f)" not in icon_halo
-    or "Color.Transparent" not in icon_halo
+    or "tint.copy(alpha = 0.24f)" not in icon_halo
+    or "androidx.compose.foundation.BorderStroke(0.7.dp, tint.copy(alpha = 0.30f))" not in icon_halo
     or "drawBehind" in icon_halo
     or "drawArc(" in icon_halo
 ):
-    raise SystemExit("Orbs Off must use a flat, softly diffused accent halo without a rim, reflection or refractive arcs.")
+    raise SystemExit("Orb-off icons must use the restored soft tint-gradient circle with a quiet circular edge, without refractive arcs.")
 if (
     "MilaIconHalo(" not in icon_orb
     or "tint = tint" not in icon_orb
