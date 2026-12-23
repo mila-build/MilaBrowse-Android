@@ -45,7 +45,24 @@ data class BrowserProfile(
  */
 internal fun normalizeProfileWebStoreNames(profiles: List<BrowserProfile>): List<BrowserProfile> {
     val usedNames = mutableSetOf<String>()
-    return profiles.mapIndexed { index, profile ->
+    val normalizedByIndex = arrayOfNulls<BrowserProfile>(profiles.size)
+    // Legacy versions could persist one shared store name for multiple profiles.
+    // Give Personal (then any explicitly default profile) first claim to its old
+    // store so a user-reordered profile list can never hand Personal's existing
+    // cookies to a secondary profile during migration. The original display order
+    // is restored below; this only controls ownership of duplicate legacy stores.
+    val migrationOrder = profiles.indices.sortedWith(
+        compareBy<Int> {
+            when {
+                profiles[it].id == "personal" -> 0
+                profiles[it].isDefault -> 1
+                else -> 2
+            }
+        }.thenBy { it }
+    )
+
+    migrationOrder.forEach { index ->
+        val profile = profiles[index]
         val storedName = profile.webProfileName.trim()
         val usableStoredName = storedName.startsWith("mila_profile_") &&
             storedName !in usedNames
@@ -61,9 +78,14 @@ internal fun normalizeProfileWebStoreNames(profiles: List<BrowserProfile>): List
             candidate
         }
         usedNames.add(resolvedName)
-        if (resolvedName == profile.webProfileName) profile
-        else profile.copy(webProfileName = resolvedName)
+        normalizedByIndex[index] = if (resolvedName == profile.webProfileName) {
+            profile
+        } else {
+            profile.copy(webProfileName = resolvedName)
+        }
     }
+
+    return profiles.indices.map { index -> normalizedByIndex[index] ?: profiles[index] }
 }
 
 /** Apply toolbar presentation preferences to the owning profile. */
