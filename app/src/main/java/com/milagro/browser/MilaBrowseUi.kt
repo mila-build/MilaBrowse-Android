@@ -944,8 +944,16 @@ private fun compactToastMessage(message: String): String {
 }
 
 private fun toastForegroundColor(accent: Color): Color {
-    val luminance = 0.2126f * accent.red + 0.7152f * accent.green + 0.0722f * accent.blue
-    return if (luminance > 0.54f) Color(0xFF11151B) else Color.White
+    fun linearSrgb(channel: Float): Double {
+        val value = channel.toDouble()
+        return if (value <= 0.04045) value / 12.92
+        else Math.pow((value + 0.055) / 1.055, 2.4)
+    }
+
+    val luminance = 0.2126 * linearSrgb(accent.red) +
+        0.7152 * linearSrgb(accent.green) +
+        0.0722 * linearSrgb(accent.blue)
+    return if (luminance > 0.179) Color.Black else Color.White
 }
 
 @Composable
