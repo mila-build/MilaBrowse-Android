@@ -1212,31 +1212,14 @@ private fun BrowserScreen(controller: BrowserController) {
             Modifier.fillMaxWidth().weight(1f).background(MaterialTheme.colorScheme.background)
                 .pointerInput(addressEditing) {
                     if (addressEditing) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(
-                                requireUnconsumed = false,
-                                pass = PointerEventPass.Initial
-                            )
-                            var maximumMovePx = 0f
-                            var released = false
-                            while (!released) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                maximumMovePx = maxOf(
-                                    maximumMovePx,
-                                    (change.position - down.position).getDistance()
-                                )
-                                released = !change.pressed
+                        detectTapGestures(
+                            onTap = {
+                                if (shouldDismissAddressEditorOnGesture(0f, viewConfiguration.touchSlop)) {
+                                    addressEditing = false
+                                    pageFocusManager.clearFocus()
+                                }
                             }
-                            if (released && shouldDismissAddressEditorOnGesture(
-                                    maximumMovePx,
-                                    viewConfiguration.touchSlop
-                                )
-                            ) {
-                                addressEditing = false
-                                pageFocusManager.clearFocus()
-                            }
-                        }
+                        )
                     }
                 }
         ) {
@@ -1361,18 +1344,6 @@ private fun BrowserScreen(controller: BrowserController) {
                     controller,
                     Modifier.fillMaxSize()
                         .alpha(if (addressEditing) 0f else 1f)
-                        .then(
-                            if (addressEditing) {
-                                Modifier.pointerInput(addressEditing) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                                            event.changes.forEach { it.consume() }
-                                        }
-                                    }
-                                }
-                            } else Modifier
-                        )
                 )
             } else {
                 val visibleError = tab?.errorMessage
@@ -5447,6 +5418,7 @@ private fun DownloadsScreen(controller: BrowserController) {
         )
     }
         }
+    }
     }
 }
 
