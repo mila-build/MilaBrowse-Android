@@ -3161,7 +3161,8 @@ if [[ "$tab_card_count" -lt 2 ]]; then
   echo "Expected at least two tab preview cards; found $tab_card_count."
   exit 1
 fi
-grep -Fq 'content-desc="Preview of New tab (Mila Home)"' "$OUT/tabs-1.xml" || {
+# TabPreviewCard intentionally normalizes an about:blank tab to its visible Mila Home label.
+grep -Fq 'content-desc="Preview of Mila Home (Mila Home)"' "$OUT/tabs-1.xml" || {
   echo "A newly created about:blank tab is missing its accessible Mila Home preview label."
   exit 1
 }

@@ -61,7 +61,11 @@
       documentIdentity.setAttribute("aria-live", "off");
       let timerTicks = 0;
       const updateAccessibleTimer = () => {
-        const accessibleState = liveDocumentMarker + " LIVE_TIMER_TICK_" + timerTicks;
+        const accessibleState = token + " " + liveDocumentMarker + " LIVE_TIMER_TICK_" + timerTicks;
+        // Update the same heading that carries the page identity, so older WebView
+        // providers that omit sibling accessibility nodes still expose timer ticks.
+        state.textContent = accessibleState;
+        state.setAttribute("aria-label", accessibleState);
         documentIdentity.textContent = accessibleState;
         documentIdentity.setAttribute("aria-label", accessibleState);
       };
