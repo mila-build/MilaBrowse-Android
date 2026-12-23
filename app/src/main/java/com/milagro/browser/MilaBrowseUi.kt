@@ -5085,7 +5085,11 @@ private fun BrowserMenuSheet(
                     SectionTitle("Browser")
                 }
                 item(key = "tool-clear-cache") {
-                    ToolIconAction("Clear cache", Icons.Default.Refresh) {
+                    ToolIconAction(
+                        "Clear cache",
+                        Icons.Default.Refresh,
+                        helpText = "Clears the shared temporary WebView resource cache across all profiles. It does not remove cookies, browsing history or website storage."
+                    ) {
                         controller.clearWebViewResourceCache()
                     }
                 }
@@ -5095,19 +5099,6 @@ private fun BrowserMenuSheet(
                             showClearData = true
                         }
                     }
-                }
-                item(key = "tool-clear-cache-scope", span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        if (controller.privateMode) {
-                            "Clear cache affects all profiles; private session data is removed when Private Mode closes."
-                        } else {
-                            "Clear cache is shared across profiles. Clear data opens profile-scoped choices for history, site data, downloads and offline pages."
-                        },
-                        fontSize = 9.sp,
-                        lineHeight = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 1.dp)
-                    )
                 }
             }
         }
@@ -5496,8 +5487,10 @@ private fun CompactNavigationAction(
 private fun ToolIconAction(
     label: String,
     icon: ImageVector,
+    helpText: String? = null,
     onClick: () -> Unit
 ) {
+    var helpExpanded by rememberSaveable { mutableStateOf(false) }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -5528,6 +5521,44 @@ private fun ToolIconAction(
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Medium
             )
+            if (helpText != null) {
+                Box {
+                    IconButton(
+                        onClick = { helpExpanded = !helpExpanded },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.HelpOutline,
+                            contentDescription = "$label information",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = helpExpanded,
+                        onDismissRequest = { helpExpanded = false },
+                        modifier = Modifier.width(248.dp)
+                    ) {
+                        Column(
+                            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                "Shared temporary WebView cache",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                helpText,
+                                fontSize = 10.sp,
+                                lineHeight = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

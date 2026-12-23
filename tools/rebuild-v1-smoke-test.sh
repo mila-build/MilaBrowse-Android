@@ -2069,6 +2069,12 @@ if 'item(key = "tool-private-downloads")' not in general:
     raise SystemExit("Private Mode must retain its session-only Downloads destination.")
 if 'item(key = "tool-clear-cache")' not in general or 'item(key = "tool-clear-data")' not in general or 'item(key = "tool-stop-loading")' not in general:
     raise SystemExit("General More tools must keep adjacent Clear cache and Clear data actions, plus conditional current-page Stop.")
+if 'tool-clear-cache-scope' in general:
+    raise SystemExit("The Clear cache scope warning must not remain as a separate full-width note.")
+if 'helpText = "Clears the shared temporary WebView resource cache across all profiles.' not in general:
+    raise SystemExit("Clear cache must expose its shared WebView resource-cache explanation through the in-pill help control.")
+if 'Icons.Default.HelpOutline' not in source or 'contentDescription = "$label information"' not in source:
+    raise SystemExit("Clear cache must provide an accessible in-pill question-mark help control.")
 if 'ClearBrowsingDataDialog(controller)' not in general:
     raise SystemExit("General Clear data must reuse the profile-scoped selection and confirmation dialog.")
 if 'ToolIconAction("Site information"' not in general:
@@ -2541,6 +2547,18 @@ dump_ui "/data/local/tmp/mila-general-clear-data-cancelled.xml" "$OUT/general-cl
 adb shell screencap -p /sdcard/mila-browser-tools-pill-grid.png
 adb pull /sdcard/mila-browser-tools-pill-grid.png "$OUT/browser-tools-pill-grid.png" >/dev/null
 assert_not_black_screen "$OUT/browser-tools-pill-grid.png" "Browser More Tools action pill grid"
+tap_node "$OUT/general-clear-data-cancelled.xml" desc "Clear cache information"
+wait_for_ui_text "shared temporary WebView resource cache across all profiles" "clear-cache-help"
+dump_ui "/data/local/tmp/mila-clear-cache-help.xml" "$OUT/clear-cache-help.xml"
+grep -Fq 'shared temporary WebView resource cache across all profiles' "$OUT/clear-cache-help.xml" || {
+  echo "The Clear cache question-mark control did not reveal the shared-cache explanation."
+  exit 1
+}
+adb shell screencap -p /sdcard/mila-clear-cache-help-popover.png
+adb pull /sdcard/mila-clear-cache-help-popover.png "$OUT/clear-cache-help-popover.png" >/dev/null
+assert_not_black_screen "$OUT/clear-cache-help-popover.png" "Clear cache shared-scope help popover"
+tap_node "$OUT/clear-cache-help.xml" desc "Clear cache information"
+dump_ui "/data/local/tmp/mila-general-clear-data-cancelled.xml" "$OUT/general-clear-data-cancelled.xml"
 tap_node "$OUT/general-clear-data-cancelled.xml" desc "Clear cache"
 wait_for_ui_text "WebView HTTP cache cleared" "clear-cache-floating-toast"
 dump_ui "/data/local/tmp/mila-clear-cache-floating-toast.xml" "$OUT/clear-cache-floating-toast.xml"
