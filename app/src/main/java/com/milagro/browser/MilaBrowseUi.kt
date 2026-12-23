@@ -5536,7 +5536,6 @@ private fun SitePermissionsContent(controller: BrowserController) {
                     item.origin,
                     "${item.permission} · ${if (item.allowed) "Allowed" else "Blocked"}",
                     Icons.Default.Security,
-                    onClick = {},
                     onDelete = { controller.removeSitePermission(item.id) }
                 )
             }
@@ -7701,7 +7700,7 @@ private fun PageListRow(
     title: String,
     url: String,
     icon: ImageVector,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)? = null,
     onDelete: (() -> Unit)?,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
@@ -7712,7 +7711,11 @@ private fun PageListRow(
                 .fillMaxWidth()
                 .heightIn(min = 60.dp)
                 .clip(milaCorner(10.dp))
-                .clickable(role = Role.Button, onClick = onClick)
+                .then(
+                    onClick?.let { click ->
+                        Modifier.clickable(role = Role.Button, onClick = click)
+                    } ?: Modifier
+                )
                 .padding(horizontal = 7.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)

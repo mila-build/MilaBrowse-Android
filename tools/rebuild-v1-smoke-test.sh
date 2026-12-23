@@ -2535,6 +2535,14 @@ if 'ToolIconAction("Site information"' not in general:
     raise SystemExit("General More tools must retain current-page Site information.")
 if source.count("MilaFeedbackHosts(") != 3:
     raise SystemExit("Floating notifications must be hosted in both the normal browser window and the active modal sheet.")
+if "onClick = {}" in source:
+    raise SystemExit("The browser UI must not expose an inert click handler.")
+page_list_row = section("private fun PageListRow(", "private fun EmptyState(")
+if "onClick: (() -> Unit)? = null" not in page_list_row or "onClick?.let" not in page_list_row:
+    raise SystemExit("Page list rows must only expose a tap target when an action is provided.")
+site_permissions = section("private fun SitePermissionsContent(", "private fun SitePermissionsScreen(")
+if "onClick =" in site_permissions:
+    raise SystemExit("Site permission rows must remain informational; only their explicit Remove action is interactive.")
 if 'val groups = listOf("Scripts", "Privacy", "Saved", "Activity")' not in profile or 'groups.chunked(2)' not in profile:
     raise SystemExit("Profile More tools must contain only the four balanced profile-specific categories.")
 activity_actions = profile.split('"Activity" -> listOf(', 1)[1].split('else -> emptyList()', 1)[0]
