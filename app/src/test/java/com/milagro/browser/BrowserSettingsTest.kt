@@ -147,7 +147,7 @@ class BrowserSettingsTest {
                 "theme mode system light dark amoled oled black",
                 "dynamic palette mila palette accent strength",
                 "interface density action labels icon size corner style",
-                "floating toolbar toolbar placement address label toolbar size visible toolbar actions back button home button tabs button reload button website icon toolbar gradient app animations reduce page blur restore appearance browser layout defaults"
+                "floating toolbar toolbar placement address label toolbar size visible toolbar actions back button home button tabs button reload button website icon app animations reduce page blur restore appearance browser layout defaults"
             ),
             "Search & home" to listOf(
                 "search engine google bing duckduckgo brave provider",
@@ -178,7 +178,7 @@ class BrowserSettingsTest {
         assertEquals(listOf("Search & home"), matchingSettingsCategories("New Tab density", groups))
         assertEquals(listOf("Performance"), matchingSettingsCategories("Page cache", groups))
         assertEquals(listOf("Appearance"), matchingSettingsCategories("Website icon", groups))
-        assertEquals(listOf("Appearance"), matchingSettingsCategories("Toolbar gradient", groups))
+        assertEquals(emptyList<String>(), matchingSettingsCategories("Pill gradient", groups))
         assertEquals(listOf("Appearance"), matchingSettingsCategories("Mila palette & accent", groups))
         assertEquals(listOf("Appearance"), matchingSettingsCategories("Restore appearance & browser layout defaults", groups))
         assertEquals(listOf("Browsing & websites"), matchingSettingsCategories("Reader theme", groups))

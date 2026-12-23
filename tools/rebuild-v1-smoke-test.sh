@@ -1673,6 +1673,27 @@ PY
   assert_not_black_screen "$OUT/profile-color-picker.png" "Separate profile color picker showing Teal"
   tap_node "$OUT/profile-color-picker.xml" desc "Profile color Teal"
   dump_ui "/data/local/tmp/mila-profile-editor-ready.xml" "$OUT/profile-editor-ready.xml"
+  # Expand the fourth Pill gradient pill: it also owns the omnibox loading fill choices.
+  tap_node "$OUT/profile-editor-ready.xml" desc "Expand Pill gradient"
+  wait_for_ui_text "Omnibox loading fill" "profile-omnibox-loading-choices"
+  dump_ui "/data/local/tmp/mila-profile-omnibox-loading-choices.xml" "$OUT/profile-omnibox-loading-choices.xml"
+  for style in "Pill gradient" "Mila accent" "Minimal"; do
+    grep -Fq "text=\\"$style\\"" "$OUT/profile-omnibox-loading-choices.xml" || {
+      echo "The profile editor is missing the $style omnibox loading fill choice."
+      cat "$OUT/profile-omnibox-loading-choices.xml"
+      exit 1
+    }
+  done
+  adb shell screencap -p /sdcard/mila-profile-omnibox-loading-choices.png
+  adb pull /sdcard/mila-profile-omnibox-loading-choices.png "$OUT/profile-omnibox-loading-choices.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-omnibox-loading-choices.png" "Profile-owned omnibox fill and gradient controls"
+  tap_node "$OUT/profile-omnibox-loading-choices.xml" text "Minimal"
+  dump_ui "/data/local/tmp/mila-profile-omnibox-minimal.xml" "$OUT/profile-omnibox-minimal.xml"
+  grep -Fq 'text="Minimal"' "$OUT/profile-omnibox-minimal.xml" || {
+    echo "The Minimal omnibox loading fill is not available after selection."
+    exit 1
+  }
+  dump_ui "/data/local/tmp/mila-profile-editor-ready.xml" "$OUT/profile-editor-ready.xml"
   adb shell screencap -p /sdcard/mila-profile-icon-teal-selected.png
   adb pull /sdcard/mila-profile-icon-teal-selected.png "$OUT/profile-icon-teal-selected.png" >/dev/null
   assert_not_black_screen "$OUT/profile-icon-teal-selected.png" "Code icon and Teal color selected"
@@ -1730,7 +1751,9 @@ if qa.get("iconOrb") is not False:
     raise SystemExit(f"QAProfile halo-only icon preference did not persist: {qa.get('iconOrb')!r}")
 if qa.get("accent") != (0xFF0891B2 - 2**32):
     raise SystemExit(f"QAProfile Teal accent did not persist: {qa.get('accent')!r}")
-print("QAProfile icon=code and coordinated Teal accent persisted in the profile store.")
+if qa.get("omniboxLoadingStyle") != "Minimal":
+    raise SystemExit(f"QAProfile omnibox fill choice did not persist: {qa.get('omniboxLoadingStyle')!r}")
+print("QAProfile icon=code, Teal accent and per-profile Minimal omnibox fill persisted.")
 PY
   PROFILE_CREATED=true
 else
@@ -1963,8 +1986,8 @@ if "MilaIconOrb(" not in tab_selection:
 profile_editor_start = source.index("private fun ProfileEditorSheet")
 profile_editor_end = source.index("@Composable", profile_editor_start + 1)
 profile_editor = source[profile_editor_start:profile_editor_end]
-if profile_editor.count(".height(38.dp).clip(CircleShape)") < 2 or 'Modifier.size(38.dp).clip(CircleShape)' not in profile_editor:
-    raise SystemExit("Create Profile's icon, color and orb controls must fit in one compact three-control row.")
+if profile_editor.count("ProfileEditorPickerPill(") != 4 or "Profile icon orb" not in profile_editor:
+    raise SystemExit("Create Profile must fit four compact profile pills alongside the icon-orb switch.")
 if "profileDraftIconOrbEnabled" not in profile_editor or ".toggleable(" not in profile_editor or "ProfileIconMark(" not in profile_editor:
     raise SystemExit("Create Profile must expose the per-profile orb/halo switch and preview.")
 PY
@@ -2520,8 +2543,12 @@ if "MilaIconOrb(" not in tab_preview_actions or "MilaIconOrb(" not in empty_stat
 if "MilaIconOrb(" not in context_sheet:
     raise SystemExit("Context menu category and action icons must use the shared refraction icon.")
 profile_editor = source[source.index("private fun ProfileEditorSheet("):source.index("private fun SettingsCategoryAccordion(")]
-if profile_editor.count("Modifier.weight(1f).height(38.dp)") != 3 or "expandedProfilePicker == \\"icons\\") 0.22f" not in profile_editor or "expandedProfilePicker == \\"colors\\") 0.22f" not in profile_editor or "expandedProfilePicker == \\"group-icons\\") 0.22f" not in profile_editor:
-    raise SystemExit("Profile icon, profile color and group icon selectors must use compact pills with a clear active category.")
+if profile_editor.count("ProfileEditorPickerPill(") != 4 or 'expandedProfilePicker == "pill-gradient"' not in profile_editor:
+    raise SystemExit("Profile editor must expose four compact, expandable pills including Pill gradient.")
+if "expandedProfilePicker == \"icons\"" not in profile_editor or "expandedProfilePicker == \"colors\"" not in profile_editor or "expandedProfilePicker == \"group-icons\"" not in profile_editor:
+    raise SystemExit("Profile icon, profile color and group icon must remain independently expandable.")
+if "profileDraftOmniboxLoadingStyle" not in profile_editor or "pageLoadingStyleOptions" not in profile_editor:
+    raise SystemExit("Omnibox loading fill choices must live inside the profile-owned Pill gradient panel.")
 if "profileDraftGroupIconKey" not in profile_editor or "Choose group icon" not in profile_editor:
     raise SystemExit("Profile editor must expose an icon-only group icon picker.")
 if "Profile icon orb" not in profile_editor or "stateDescription" not in profile_editor or "profileDraftIconOrbEnabled" not in profile_editor:
@@ -2531,18 +2558,22 @@ if "ProfileIconMark(" not in source or "orbEnabled = profile.iconOrbEnabled" not
 if "TabGroupSwitcher(" not in source or "controller.switchToTabGroup(name)" not in source:
     raise SystemExit("The browser must expose a working quick switcher for the current profile's groups.")
 appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(")
-if "pageLoadingStyleOptions" not in appearance or "controller.updatePageLoadingStyle(it)" not in appearance:
-    raise SystemExit("Appearance must persist the selectable omnibox loading style.")
+if "pageLoadingStyleOptions" in appearance or "controller.updatePageLoadingStyle(it)" in appearance:
+    raise SystemExit("Omnibox loading style must be profile-owned, not an Appearance-wide setting.")
+if '"Dynamic palette"' not in appearance or "controller::updateDynamicPalette" not in appearance:
+    raise SystemExit("Appearance must retain the separate app-wide Dynamic palette control.")
+if "profileDraftOmniboxLoadingStyle" not in profile_editor or "pageLoadingStyleOptions" not in profile_editor:
+    raise SystemExit("Profile creation/editing must persist the selected omnibox loading fill.")
 if "controller.showTabGroupInOmnibox" not in appearance or "controller.updateShowTabGroupInOmnibox" not in appearance:
     raise SystemExit("Appearance must provide a working toggle for the omnibox group icon.")
 new_tab = section("private fun NewTabPage(", "private fun AddressToolbar(")
 if "TabGroupSwitcher(" in new_tab:
     raise SystemExit("The group icon must not appear on Home or New Tab.")
 address_toolbar = section("private fun AddressToolbar(", "private fun TabsCounterButton(")
-if "OmniboxLoadingIndicator(" not in address_toolbar or "controller.pageLoadingStyle" not in address_toolbar:
+if "OmniboxLoadingIndicator(" not in address_toolbar or "controller.activeOmniboxLoadingStyle" not in address_toolbar:
     raise SystemExit("Page loading progress must render inside the configured omnibox.")
-if "GoogleMorphLoader(" not in source or "drawPath(path, colors[index])" not in source:
-    raise SystemExit("Swipe-to-refresh must use the Google-style shape-morph loader.")
+if "PlayStoreMorphLoader(" not in source or "geometricLoadingShape(" not in source or "Play Store-style geometric loading" not in source:
+    raise SystemExit("Swipe-to-refresh must use the Play Store-style morphing shape loader.")
 if "shouldDismissAddressEditorOnGesture(" not in source or "shouldDismissAddressEditorOnGesture(maximumMovePx" not in models:
     raise SystemExit("Omnibox editing must remain stable during a drag/swipe gesture.")
 if "cachedLongPressEditable" not in controller or "isEditableTarget = cachedLongPressEditable" not in controller:
@@ -2635,7 +2666,7 @@ positions = [settings_root.find(label) for label in expected_order]
 if any(position < 0 for position in positions) or positions != sorted(positions):
     raise SystemExit("Settings categories must be ordered Appearance, Search, Browsing, Privacy, Performance, About.")
 search_index = settings_root[settings_root.index("val searchableSettingsGroups = remember {"):settings_root.index("val matchingCategories")]
-required_search_labels = ("website icon", "toolbar gradient", "downloaded files", "offline reading list", "reader theme light dark")
+required_search_labels = ("website icon", "downloaded files", "offline reading list", "reader theme light dark")
 if any(label not in search_index.lower() for label in required_search_labels):
     raise SystemExit("Settings search index is missing one or more visible control labels.")
 appearance_search_index = section('"Appearance" to listOf(', '"Search & home" to listOf(')
@@ -4067,7 +4098,7 @@ grep -Fq 'text="System"' "$OUT/settings-appearance-flat.xml" || {
 }
 for control in "Theme mode" "Dynamic palette" "Mila palette &amp; accent" "Accent strength" \
                "Interface density" "Action labels" "Icon size" "Corner style" \
-               "Omnibox loading style" "Show group icon in omnibox" \
+               "Show group icon in omnibox" \
                "Toolbar placement" "Toolbar size" "Back button" "Home button" \
                "Tabs button" "Reload button" "App animations" "Reduce page blur"; do
   grep -Fq "$control" "$OUT/settings-appearance-flat.xml" || {
