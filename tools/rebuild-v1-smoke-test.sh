@@ -2826,8 +2826,13 @@ if "normalizeProfileWebStoreNames(restored)" not in controller_web_profiles or '
 controller_tabs = controller_section("private fun loadTabs()", "private fun loadCollections()")
 if 'BrowserTab(o.getString("id"), profile, webNameFor(profile)' not in controller_tabs:
     raise SystemExit("Restored tabs must use their owning profile's WebView store, not a stale tab-level name.")
-if "WebViewCompat.setProfile(view, owningStoreName)" not in controller:
-    raise SystemExit("WebViews must attach to the normalized owning profile store before navigation.")
+if (
+    "ProfileStore.getInstance().getOrCreateProfile(owningStoreName)" not in controller
+    or "WebViewCompat.setProfile(view, namedProfile.name)" not in controller
+    or "WebViewCompat.getProfile(view).name" not in controller
+    or "webProfileAssignmentMatches(owningStoreName, assignedStoreName)" not in controller
+):
+    raise SystemExit("WebViews must attach to the verified owning profile store and confirm the assigned WebView profile before navigation.")
 if 'contentDescription = if (isSelected) "Deselect tab" else "Select tab"' not in tab_selection_orb:
     raise SystemExit("The tab selection orb must expose the correct selected/unselected accessibility action.")
 if ".toggleable(" not in tab_selection_orb or "role = Role.Checkbox" not in tab_selection_orb:
@@ -2862,7 +2867,7 @@ if (
     or "Color.White" not in toast_contrast
     or "controller.activeProfile?.accent?.let(::Color) ?: accent" not in source
     or source.count("MilaFloatingFeedback(") != 3
-    or source.count("profileAccent = profileAccent") != 2
+    or source.count("profileAccent = profileAccent") != 3
     or "toastHostState.showSnackbar(" not in source
     or "compactToastMessage(message)" not in source
     or "compactToastMessage(data.visuals.message)" not in toast_host
