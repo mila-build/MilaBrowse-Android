@@ -2898,7 +2898,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         onValueChange = { controller.profileDraftIconOrbEnabled = it }
                     )
                     .semantics {
-                        contentDescription = "Profile icon orbs"
+                        contentDescription = "Profile icon orb"
                         stateDescription = if (controller.profileDraftIconOrbEnabled) "On" else "Off"
                     },
                 shape = CircleShape,
@@ -6376,7 +6376,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         tint = profileAccent,
                         size = 24.dp,
                         iconSize = 13.dp,
-                        contentDescription = "Profile tools"
+                        contentDescription = "More tools"
                     )
                 }
             }
