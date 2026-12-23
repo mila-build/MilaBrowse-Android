@@ -276,6 +276,46 @@ private fun milaIconSize(base: androidx.compose.ui.unit.Dp): androidx.compose.ui
  * Profile-aware refractive icon well used by app controls and content actions.
  * The selected profile controls the orb; each glyph keeps its own semantic tint.
  */
+/**
+ * Softer icon-colour halo used when refractive orbs are disabled.
+ * Unlike the glass orb, this is a simple tinted circular glow with a quiet edge;
+ * its colour follows the glyph itself (for example, a blue glyph gets a pale-blue halo).
+ */
+@Composable
+private fun MilaIconHalo(
+    icon: ImageVector,
+    tint: Color,
+    size: androidx.compose.ui.unit.Dp = 27.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 15.dp,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null
+) {
+    Box(
+        modifier = modifier.size(size).clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        tint.copy(alpha = 0.24f),
+                        tint.copy(alpha = 0.12f),
+                        tint.copy(alpha = 0.045f)
+                    )
+                )
+            )
+            .border(
+                androidx.compose.foundation.BorderStroke(0.7.dp, tint.copy(alpha = 0.30f)),
+                CircleShape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        MaterialIcon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(milaIconSize(iconSize))
+        )
+    }
+}
+
 @Composable
 private fun MilaIconOrb(
     icon: ImageVector,
@@ -288,10 +328,14 @@ private fun MilaIconOrb(
     iconTint: Color? = null
 ) {
     if (!orbEnabled) {
-        Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
-            MaterialIcon(imageVector = icon, contentDescription = contentDescription, tint = iconTint ?: tint,
-                modifier = Modifier.size(milaIconSize(iconSize)))
-        }
+        MilaIconHalo(
+            icon = icon,
+            tint = iconTint ?: tint,
+            size = size,
+            iconSize = iconSize,
+            modifier = modifier,
+            contentDescription = contentDescription
+        )
     } else {
     Box(
         modifier = modifier.size(size).clip(CircleShape)
@@ -351,40 +395,14 @@ private fun ProfileIconMark(
             orbEnabled = true
         )
     } else {
-        Box(
-            modifier = modifier.size(size).clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        listOf(
-                            tint.copy(alpha = 0.22f),
-                            tint.copy(alpha = 0.11f),
-                            tint.copy(alpha = 0.035f)
-                        )
-                    )
-                )
-                .border(
-                    androidx.compose.foundation.BorderStroke(
-                        0.7.dp,
-                        Brush.sweepGradient(
-                            listOf(
-                                tint.copy(alpha = 0.34f),
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
-                                tint.copy(alpha = 0.12f),
-                                tint.copy(alpha = 0.34f)
-                            )
-                        )
-                    ),
-                    CircleShape
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            MaterialIcon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier.size(milaIconSize(iconSize))
-            )
-        }
+        MilaIconHalo(
+            icon = icon,
+            tint = tint,
+            size = size,
+            iconSize = iconSize,
+            modifier = modifier,
+            contentDescription = contentDescription
+        )
     }
 }
 

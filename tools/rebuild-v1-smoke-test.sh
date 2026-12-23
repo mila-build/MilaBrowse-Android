@@ -2530,9 +2530,17 @@ if 'item(key = "tool-settings")' in general or 'ToolIconAction("Settings"' in ge
     raise SystemExit("Settings must not be duplicated as a General More tools tile.")
 if "tint = if (enabled) accent" not in actions or "horizontalArrangement = Arrangement.Center" not in actions:
     raise SystemExit("Profile More tools action pills must center their profile-accent icon and label.")
-icon_orb = section("private fun MilaIconOrb(", "private fun milaCorner(")
+icon_halo = section("private fun MilaIconHalo(", "@Composable\nprivate fun MilaIconOrb(")
+icon_orb = section("private fun MilaIconOrb(", "@Composable\nprivate fun ProfileIconMark(")
+profile_mark = section("private fun ProfileIconMark(", "@Composable\nprivate fun ProfileEditorPickerPill(")
+if "Brush.radialGradient" not in icon_halo or "tint.copy(alpha = 0.24f)" not in icon_halo:
+    raise SystemExit("Orb-off icons must retain a visible, soft halo derived from the icon's own tint.")
+if "MilaIconHalo(" not in icon_orb or "tint = iconTint ?: tint" not in icon_orb:
+    raise SystemExit("Disabling refractive orbs must switch to the separate icon-colour halo renderer.")
+if "MilaIconHalo(" not in profile_mark:
+    raise SystemExit("Profile and group icons must use the same distinct soft halo when refractive orbs are off.")
 if "Brush.radialGradient" not in icon_orb or "Brush.sweepGradient" not in icon_orb:
-    raise SystemExit("Mila content icons must restore the colored circular refraction treatment.")
+    raise SystemExit("Mila refractive orbs must retain their distinct radial and glass-edge treatment.")
 if "MilaIconOrb(" not in profile or "MilaIconOrb(" not in actions:
     raise SystemExit("Profile category and action icons must use the shared profile-colored circular treatment.")
 settings_categories = section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
