@@ -2911,7 +2911,7 @@ if (
     or "Color.White" not in toast_contrast
     or "controller.activeProfile?.accent?.let(::Color) ?: accent" not in source
     or source.count("MilaFloatingFeedback(") != 3
-    or source.count("profileAccent = profileAccent") != 3
+    or toast_host.count("profileAccent = profileAccent") != 2
     or "toastHostState.showSnackbar(" not in source
     or "compactToastMessage(message)" not in source
     or "compactToastMessage(data.visuals.message)" not in toast_host
