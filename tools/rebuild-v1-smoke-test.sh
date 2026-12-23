@@ -3567,7 +3567,11 @@ type_text_in_chunks "$search_url"
 # as a substring and then normalized into an invalid navigation host.
 wait_for_focused_edit_text_exact "$search_url" "home-search-entered"
 dump_ui "/data/local/tmp/mila-home-search-ready.xml" "$OUT/home-search-ready.xml"
-tap_node "$OUT/home-search-ready.xml" desc "Search"
+# The focused omnibox exposes its submit action as the Android IME action on
+# hosted emulators; there is no separate Compose node labelled "Search" while
+# suggestions are visible. Dispatch the native editor action instead of
+# guessing/tapping a toolbar accessibility label.
+adb shell input keyevent 66
 wait_for_saved_url "search-target.html" "render-target"
 wait_for_ui_text "WEBSITE_CONTENT_RENDERED" "search-rendered"
 title_visible=false
