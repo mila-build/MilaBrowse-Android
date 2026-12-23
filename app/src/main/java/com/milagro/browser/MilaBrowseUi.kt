@@ -5639,6 +5639,19 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     val profileTabs = controller.tabsForCurrentProfile()
     val recentlyClosed = controller.recentlyClosedForCurrentProfile()
     val groupNames = profileTabs.mapNotNull { it.groupName }.distinct().sorted()
+    val selectedTabItems = profileTabs.filter { it.id in selectedTabIds }
+    val bookmarkableSelectedTabCount = selectedTabItems.count { tab ->
+        tab.url != "about:blank" && controller.bookmarks.none {
+            it.profileId == tab.profileId && it.url == tab.url
+        }
+    }
+    val shareableSelectedTabCount = selectedTabItems.count { tab ->
+        tab.url.startsWith("http://", ignoreCase = true) ||
+            tab.url.startsWith("https://", ignoreCase = true)
+    }
+    val canKeepSelectedTabs = selectedTabItems.isNotEmpty() &&
+        selectedTabItems.size < profileTabs.size
+    val hasGroupedSelectedTabs = selectedTabItems.any { it.groupName != null }
     val orderedProfileTabs = orderPinnedTabsFirst(profileTabs, controller.activeProfileId)
     val visibleTabs = if (showRecentlyClosed) {
         recentlyClosed.filter { tab -> tabSearchQuery.isBlank() || tab.title.contains(tabSearchQuery, true) || tab.url.contains(tabSearchQuery, true) }
@@ -5945,23 +5958,43 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     if (selectedTabIds.isNotEmpty()) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            TabSelectionAction("Group", Icons.Default.Folder, profileAccent) { groupDialogVisible = true }
-                            TabSelectionAction("Save", Icons.Default.BookmarkBorder, profileAccent,
-                                enabled = !controller.privateMode) {
-                                controller.bookmarkTabs(selectedTabIds)
-                                selectedTabIds.clear()
+                            if (!controller.privateMode) {
+                                TabSelectionAction("Group", Icons.Default.Folder, profileAccent) {
+                                    groupNameDraft = selectedTabItems.mapNotNull { it.groupName }
+                                        .distinct().singleOrNull().orEmpty()
+                                    groupDialogVisible = true
+                                }
+                                TabSelectionAction(
+                                    "Save",
+                                    Icons.Default.BookmarkBorder,
+                                    profileAccent,
+                                    enabled = bookmarkableSelectedTabCount > 0
+                                ) {
+                                    controller.bookmarkTabs(selectedTabIds.toList())
+                                    selectedTabIds.clear()
+                                }
                             }
-                            TabSelectionAction("Share", Icons.Default.Share, profileAccent) {
-                                controller.shareTabs(selectedTabIds)
+                            TabSelectionAction(
+                                "Share",
+                                Icons.Default.Share,
+                                profileAccent,
+                                enabled = shareableSelectedTabCount > 0
+                            ) {
+                                controller.shareTabs(selectedTabIds.toList())
                                 selectedTabIds.clear()
                             }
                             TabSelectionAction("Close", Icons.Default.Delete, MaterialTheme.colorScheme.error) {
-                                controller.closeTabs(selectedTabIds)
+                                controller.closeTabs(selectedTabIds.toList())
                                 selectedTabIds.clear()
                                 selectionMode = false
                             }
                             if (!controller.privateMode) {
-                                TabSelectionAction("Keep", Icons.Default.Tab, profileAccent) {
+                                TabSelectionAction(
+                                    "Keep",
+                                    Icons.Default.Tab,
+                                    profileAccent,
+                                    enabled = canKeepSelectedTabs
+                                ) {
                                     keepSelectedConfirmation = true
                                 }
                             }
@@ -6035,45 +6068,165 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     if (keepSelectedConfirmation) {
         AlertDialog(
             onDismissRequest = { keepSelectedConfirmation = false },
-            title = { Text("Close other tabs?") },
+            shape = milaCorner(22.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    MilaIconOrb(Icons.Default.Tab, tint = profileAccent, size = 34.dp, iconSize = 18.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Keep selected tabs?", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text(
+                            "${selectedTabItems.size} selected · ${(profileTabs.size - selectedTabItems.size).coerceAtLeast(0)} will close",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
             text = {
-                Text("The selected tabs will stay open. All other tabs in this profile will close.")
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(
+                        "The selected tabs stay open. The other tabs in ${controller.activeProfile?.name ?: "this profile"} will close."
+                    )
+                    Text(
+                        "You can reopen closed tabs from Recently closed.",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    controller.closeOtherTabs(selectedTabIds.toList())
-                    selectedTabIds.clear()
-                    selectionMode = false
-                    keepSelectedConfirmation = false
-                }) { Text("Keep selected") }
+                TextButton(
+                    onClick = {
+                        controller.closeOtherTabs(selectedTabIds.toList())
+                        selectedTabIds.clear()
+                        selectionMode = false
+                        keepSelectedConfirmation = false
+                    },
+                    shape = CircleShape
+                ) { Text("Keep selected") }
             },
             dismissButton = {
-                TextButton(onClick = { keepSelectedConfirmation = false }) { Text("Cancel") }
+                TextButton(onClick = { keepSelectedConfirmation = false }, shape = CircleShape) {
+                    Text("Cancel")
+                }
             }
         )
     }
     if (groupDialogVisible) {
         AlertDialog(
             onDismissRequest = { groupDialogVisible = false },
-            title = { Text("Create tab group") },
+            shape = milaCorner(22.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    MilaIconOrb(Icons.Default.Folder, tint = profileAccent, size = 34.dp, iconSize = 18.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Group selected tabs", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text(
+                            "${selectedTabItems.size} selected · ${controller.activeProfile?.name ?: "this profile"}",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
             text = {
-                OutlinedTextField(
-                    value = groupNameDraft,
-                    onValueChange = { groupNameDraft = it.take(32) },
-                    singleLine = true,
-                    label = { Text("Group name") }
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text(
+                        "Choose an existing group or enter a name for a new group.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (groupNames.isNotEmpty()) {
+                        Text(
+                            "Existing groups",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            groupNames.forEach { group ->
+                                FilterChip(
+                                    selected = groupNameDraft.trim().equals(group, ignoreCase = true),
+                                    onClick = { groupNameDraft = group },
+                                    label = { Text(group, fontSize = 10.sp, maxLines = 1) }
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            "No groups yet. Your first name will create one.",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    OutlinedTextField(
+                        value = groupNameDraft,
+                        onValueChange = { groupNameDraft = it.take(32) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = milaCorner(14.dp),
+                        label = { Text("Group name") },
+                        placeholder = { Text("e.g. Work or Research") },
+                        leadingIcon = {
+                            MilaIconOrb(Icons.Default.Folder, tint = profileAccent, size = 25.dp, iconSize = 13.dp)
+                        },
+                        supportingText = {
+                            Text("${groupNameDraft.length}/32 characters", fontSize = 9.sp)
+                        }
+                    )
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    controller.setTabGroup(selectedTabIds, groupNameDraft)
-                    groupDialogVisible = false
-                    groupNameDraft = ""
-                    selectedTabIds.clear()
-                    selectionMode = false
-                }) { Text("Save") }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (hasGroupedSelectedTabs) {
+                        TextButton(
+                            onClick = {
+                                controller.setTabGroup(selectedTabIds.toList(), null)
+                                groupDialogVisible = false
+                                groupNameDraft = ""
+                                selectedTabIds.clear()
+                                selectionMode = false
+                            },
+                            shape = CircleShape
+                        ) { Text("Remove group") }
+                    }
+                    TextButton(
+                        enabled = groupNameDraft.isNotBlank(),
+                        onClick = {
+                            controller.setTabGroup(selectedTabIds.toList(), groupNameDraft.trim())
+                            groupDialogVisible = false
+                            groupNameDraft = ""
+                            selectedTabIds.clear()
+                            selectionMode = false
+                        },
+                        shape = CircleShape
+                    ) { Text("Save group") }
+                }
             },
-            dismissButton = { TextButton(onClick = { groupDialogVisible = false }) { Text("Cancel") } }
+            dismissButton = {
+                TextButton(onClick = { groupDialogVisible = false }, shape = CircleShape) {
+                    Text("Cancel")
+                }
+            }
         )
     }
     deleteConfirmation?.let { profile ->
