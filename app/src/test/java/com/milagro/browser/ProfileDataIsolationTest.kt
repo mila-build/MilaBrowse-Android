@@ -8,19 +8,37 @@ import org.junit.Test
 
 class ProfileDataIsolationTest {
     @Test
-    fun personalKeepsItsLegacyStoreEvenWhenTheVisibleProfileOrderWasReversed() {
+    fun everyProfileUsingALegacySharedStoreGetsFreshStorageInVisibleOrder() {
         val restored = listOf(
             BrowserProfile("work", "Work", 0xFF00A884.toInt(), "mila_profile_shared"),
             BrowserProfile("personal", "Personal", 0xFF4285F4.toInt(), "mila_profile_shared", true)
         )
 
+        assertEquals(setOf("mila_profile_shared"), duplicateProfileWebStoreNames(restored))
         val normalized = normalizeProfileWebStoreNames(restored)
 
-        // Personal owns the legacy cookie jar regardless of the visible list order.
-        assertEquals("mila_profile_work", normalized[0].webProfileName)
-        assertEquals("mila_profile_shared", normalized[1].webProfileName)
+        // Neither profile may keep a jar that could already contain the other's cookies.
+        assertEquals("mila_profile_work_isolated", normalized[0].webProfileName)
+        assertEquals("mila_profile_personal_isolated", normalized[1].webProfileName)
+        assertFalse(normalized.any { it.webProfileName == "mila_profile_shared" })
         assertEquals(listOf("work", "personal"), normalized.map { it.id })
         assertEquals(2, normalized.map { it.webProfileName }.distinct().size)
+    }
+
+    @Test
+    fun generatedRecoveryNamesCannotCollideWithAUniqueExistingStore() {
+        val restored = listOf(
+            BrowserProfile("work", "Work", 0xFF00A884.toInt(), "mila_profile_shared"),
+            BrowserProfile("personal", "Personal", 0xFF4285F4.toInt(), "mila_profile_shared", true),
+            BrowserProfile("school", "School", 0xFF7856C5.toInt(), "mila_profile_work_isolated")
+        )
+
+        val normalized = normalizeProfileWebStoreNames(restored)
+
+        assertEquals("mila_profile_work_isolated_0_1", normalized[0].webProfileName)
+        assertEquals("mila_profile_personal_isolated", normalized[1].webProfileName)
+        assertEquals("mila_profile_work_isolated", normalized[2].webProfileName)
+        assertEquals(3, normalized.map { it.webProfileName }.distinct().size)
     }
 
     @Test
@@ -37,8 +55,8 @@ class ProfileDataIsolationTest {
         assertEquals(4, normalized.map { it.webProfileName }.distinct().size)
         assertEquals("mila_profile_personal", normalized[0].webProfileName)
         assertEquals("mila_profile_shared", normalized[1].webProfileName)
-        assertEquals("mila_profile_school", normalized[2].webProfileName)
-        assertEquals("mila_profile_travel", normalized[3].webProfileName)
+        assertEquals("mila_profile_school_isolated", normalized[2].webProfileName)
+        assertEquals("mila_profile_travel_isolated", normalized[3].webProfileName)
     }
 
     @Test
