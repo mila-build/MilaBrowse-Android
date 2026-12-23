@@ -268,6 +268,7 @@ class BrowserController(
     var profileDraftIconKey by mutableStateOf("person")
     var profileDraftIconOrbEnabled by mutableStateOf(true)
     var profileDraftGroupIconKey by mutableStateOf("folder")
+    var profileDraftToolbarGradientIndex by mutableStateOf(0)
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var fileChooserTabId: String? = null
     private var fullscreenVideoView: View? = null
@@ -1855,7 +1856,8 @@ class BrowserController(
         accent: Int,
         iconKey: String = "person",
         iconOrbEnabled: Boolean = true,
-        groupIconKey: String = "folder"
+        groupIconKey: String = "folder",
+        toolbarGradientIndex: Int = activeToolbarGradientIndex
     ) {
         if (privateMode) return
         if (!profileIsolationAvailable || !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
@@ -1868,7 +1870,7 @@ class BrowserController(
             id, name.ifBlank { "Profile " + (profiles.size + 1) }, accent, "mila_profile_" + id,
             tabPreviewSize = activeTabPreviewSize,
             toolbarDensity = activeToolbarDensity,
-            toolbarGradientIndex = activeToolbarGradientIndex,
+            toolbarGradientIndex = toolbarGradientIndex.coerceIn(0, milaGradients.lastIndex),
             toolbarShowBack = activeToolbarShowBack,
             toolbarShowPageIcon = activeToolbarShowPageIcon,
             toolbarShowReload = activeToolbarShowReload,
@@ -1893,6 +1895,8 @@ class BrowserController(
         profileDraftIconKey = profile?.iconKey ?: "person"
         profileDraftIconOrbEnabled = profile?.iconOrbEnabled ?: true
         profileDraftGroupIconKey = profile?.groupIconKey?.takeIf { it in profileIconKeys } ?: "folder"
+        profileDraftToolbarGradientIndex = profile?.toolbarGradientIndex
+            ?.takeIf { it in milaGradients.indices } ?: activeToolbarGradientIndex
         sheet = MilaSheet.PROFILE_EDITOR
     }
 
@@ -1906,7 +1910,8 @@ class BrowserController(
                 color,
                 profileDraftIconKey,
                 profileDraftIconOrbEnabled,
-                profileDraftGroupIconKey
+                profileDraftGroupIconKey,
+                profileDraftToolbarGradientIndex
             )
         } else {
             val profile = profiles.firstOrNull { it.id == id } ?: return
@@ -1917,7 +1922,8 @@ class BrowserController(
                 color,
                 profileDraftIconKey,
                 profileDraftIconOrbEnabled,
-                profileDraftGroupIconKey
+                profileDraftGroupIconKey,
+                profileDraftToolbarGradientIndex
             )
         }
         profileEditorId = null
@@ -1938,7 +1944,8 @@ class BrowserController(
         accent: Int,
         iconKey: String? = null,
         iconOrbEnabled: Boolean? = null,
-        groupIconKey: String? = null
+        groupIconKey: String? = null,
+        toolbarGradientIndex: Int? = null
     ) {
         val index = profiles.indexOfFirst { it.id == id }
         if (index < 0) return
@@ -1947,7 +1954,9 @@ class BrowserController(
             accent = accent,
             iconKey = iconKey ?: profiles[index].iconKey,
             iconOrbEnabled = iconOrbEnabled ?: profiles[index].iconOrbEnabled,
-            groupIconKey = groupIconKey?.takeIf { it in profileIconKeys } ?: profiles[index].groupIconKey
+            groupIconKey = groupIconKey?.takeIf { it in profileIconKeys } ?: profiles[index].groupIconKey,
+            toolbarGradientIndex = toolbarGradientIndex?.coerceIn(0, milaGradients.lastIndex)
+                ?: profiles[index].toolbarGradientIndex
         )
         persistProfiles()
     }

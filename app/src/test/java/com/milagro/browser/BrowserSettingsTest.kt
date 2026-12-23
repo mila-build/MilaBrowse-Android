@@ -297,4 +297,25 @@ class BrowserSettingsTest {
         assertEquals(listOf("Browsing & websites"), matchingSettingsCategories("profile switch sound", groups))
     }
 
+
+    @Test
+    fun pageLoadingStyleMigratesLegacyGoogleLabelToPillGradient() {
+        assertEquals(listOf("Pill gradient", "Mila accent", "Minimal"), pageLoadingStyleOptions)
+        assertEquals("Pill gradient", DEFAULT_PAGE_LOADING_STYLE)
+        assertEquals("Pill gradient", normalizePageLoadingStyle("Google shapes"))
+        assertEquals("Pill gradient", normalizePageLoadingStyle(null))
+        assertEquals("Mila accent", normalizePageLoadingStyle("Mila accent"))
+    }
+
+    @Test
+    fun pillGradientChoiceIsStoredIndependentlyOnEachProfile() {
+        val personal = BrowserProfile("personal", "Personal", 0xFF6C4CE8.toInt(), "web-personal")
+            .copy(toolbarGradientIndex = 0)
+        val work = BrowserProfile("work", "Work", 0xFF087CA7.toInt(), "web-work")
+            .copy(toolbarGradientIndex = 4)
+        assertEquals(0, personal.toolbarGradientIndex)
+        assertEquals(4, work.toolbarGradientIndex)
+        assertEquals(0, personal.copy(name = "Personal edited").toolbarGradientIndex)
+    }
+
 }

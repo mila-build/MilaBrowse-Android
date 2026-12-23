@@ -387,6 +387,44 @@ private fun ProfileIconMark(
 }
 
 @Composable
+private fun ProfileEditorPickerPill(
+    label: String,
+    accessibilityLabel: String,
+    accent: Color,
+    expanded: Boolean,
+    modifier: Modifier = Modifier,
+    leadingContent: @Composable () -> Unit,
+    onClick: () -> Unit
+) {
+    val actionLabel = if (expanded) "Collapse $accessibilityLabel" else "Expand $accessibilityLabel"
+    Surface(
+        modifier = modifier.height(34.dp).clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = actionLabel, onClick = onClick)
+            .semantics {
+                contentDescription = actionLabel
+                this.selected = expanded
+                stateDescription = if (expanded) "Expanded" else "Collapsed"
+            },
+        shape = CircleShape,
+        color = accent.copy(alpha = if (expanded) 0.22f else 0.13f),
+        border = androidx.compose.foundation.BorderStroke(
+            if (expanded) 1.dp else 0.8.dp, accent.copy(alpha = if (expanded) 0.64f else 0.38f)
+        )
+    ) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            leadingContent()
+            Text(label, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Clip)
+            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = null, tint = accent, modifier = Modifier.size(10.dp))
+        }
+    }
+}
+
+@Composable
 private fun TabGroupBadge(
     groupName: String,
     groupIconKey: String?,
@@ -1027,73 +1065,62 @@ private fun MilaFloatingFeedback(
 private fun Modifier.milaAnimateContentSize(enabled: Boolean): Modifier =
     if (enabled) animateContentSize(animationSpec = tween(durationMillis = 180)) else this
 
+private fun geometricLoadingShape(center: Offset, radius: Float, sides: Int, innerRadius: Float? = null): Path {
+    val count = if (innerRadius == null) sides else sides * 2
+    return Path().apply {
+        for (index in 0 until count) {
+            val pointRadius = if (innerRadius != null && index % 2 == 1) innerRadius else radius
+            val angle = -Math.PI / 2.0 + index * 2.0 * Math.PI / count
+            val x = center.x + cos(angle).toFloat() * pointRadius
+            val y = center.y + sin(angle).toFloat() * pointRadius
+            if (index == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
+    }
+}
+
 @Composable
-private fun GoogleMorphLoader(
+private fun PlayStoreMorphLoader(
     modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp = 24.dp,
+    size: androidx.compose.ui.unit.Dp = 27.dp,
+    accent: Color,
+    gradient: MilaGradientPalette,
     animate: Boolean = true
 ) {
-    val transition = rememberInfiniteTransition(label = "google-loader")
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = if (animate) 360f else 0f,
-        animationSpec = infiniteRepeatable(
-            tween(if (animate) 1450 else 0, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "google-loader-rotation"
-    )
-    val morph by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = if (animate) 4f else 0f,
-        animationSpec = infiniteRepeatable(
-            tween(if (animate) 2100 else 0, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "google-loader-shapes"
-    )
-    val colors = listOf(
-        Color(0xFF4285F4), Color(0xFFDB4437),
-        Color(0xFFF4B400), Color(0xFF0F9D58)
-    )
-    Canvas(modifier.size(size).semantics { contentDescription = "Google-style loading" }) {
+    val transition = rememberInfiniteTransition(label = "play-store-geometric-loader")
+    val rotation by transition.animateFloat(initialValue = 0f, targetValue = if (animate) 360f else 0f,
+        animationSpec = infiniteRepeatable(tween(if (animate) 1850 else 0, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart), label = "geometric-loader-rotation")
+    val morph by transition.animateFloat(initialValue = 0f, targetValue = if (animate) 8f else 0f,
+        animationSpec = infiniteRepeatable(tween(if (animate) 2300 else 0, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart), label = "geometric-loader-morph")
+    val colors = listOf(accent, Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()),
+        Color(milaPalettes[2].color.toInt()), Color(milaPalettes[4].color.toInt()),
+        Color(milaPalettes[5].color.toInt()), Color(milaPalettes[8].color.toInt()),
+        Color(milaPalettes[10].color.toInt()))
+    Canvas(modifier.size(size).semantics { contentDescription = "Play Store-style geometric loading" }) {
         val diameter = minOf(this.size.width, this.size.height)
-        val orbit = diameter * 0.27f
-        val extent = diameter * 0.105f
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
-        for (index in 0..3) {
-            val angle = Math.toRadians((rotation + index * 90f).toDouble())
-            val point = Offset(
-                center.x + cos(angle).toFloat() * orbit,
-                center.y + sin(angle).toFloat() * orbit
-            )
-            val shape = floor((morph + index * 0.76f) % 4f).toInt()
-            val boundsTopLeft = Offset(point.x - extent, point.y - extent)
-            val shapeSize = Size(extent * 2f, extent * 2f)
-            when (shape) {
-                0 -> drawCircle(colors[index], radius = extent, center = point)
-                1 -> drawRoundRect(
-                    colors[index], topLeft = boundsTopLeft, size = shapeSize,
-                    cornerRadius = CornerRadius(extent * 0.38f)
-                )
-                2 -> {
-                    val path = Path().apply {
-                        moveTo(point.x, point.y - extent)
-                        lineTo(point.x + extent, point.y + extent)
-                        lineTo(point.x - extent, point.y + extent)
-                        close()
-                    }
-                    drawPath(path, colors[index])
-                }
+        val orbit = diameter * 0.29f
+        val extent = diameter * 0.105f
+        colors.forEachIndexed { index, color ->
+            val angle = Math.toRadians((rotation + index * (360f / colors.size)).toDouble())
+            val point = Offset(center.x + cos(angle).toFloat() * orbit, center.y + sin(angle).toFloat() * orbit)
+            when (floor((morph + index * 0.91f) % 8f).toInt()) {
+                0 -> drawCircle(color, radius = extent, center = point)
+                1 -> drawRect(color, topLeft = Offset(point.x - extent, point.y - extent),
+                    size = Size(extent * 2f, extent * 2f))
+                2 -> drawRoundRect(color, topLeft = Offset(point.x - extent, point.y - extent),
+                    size = Size(extent * 2f, extent * 2f), cornerRadius = CornerRadius(extent * 0.38f))
+                3 -> drawPath(geometricLoadingShape(point, extent, 5, extent * 0.44f), color)
+                4 -> drawPath(geometricLoadingShape(point, extent, 3), color)
+                5 -> drawPath(geometricLoadingShape(point, extent, 4), color)
+                6 -> drawPath(geometricLoadingShape(point, extent, 6), color)
                 else -> {
-                    val path = Path().apply {
-                        moveTo(point.x, point.y - extent)
-                        lineTo(point.x + extent, point.y)
-                        lineTo(point.x, point.y + extent)
-                        lineTo(point.x - extent, point.y)
-                        close()
-                    }
-                    drawPath(path, colors[index])
+                    drawRoundRect(color, topLeft = Offset(point.x - extent, point.y - extent * 0.24f),
+                        size = Size(extent * 2f, extent * 0.48f), cornerRadius = CornerRadius(extent * 0.24f))
+                    drawRoundRect(color, topLeft = Offset(point.x - extent * 0.24f, point.y - extent),
+                        size = Size(extent * 0.48f, extent * 2f), cornerRadius = CornerRadius(extent * 0.24f))
                 }
             }
         }
@@ -1101,72 +1128,47 @@ private fun GoogleMorphLoader(
 }
 
 @Composable
-private fun OmniboxLoadingIndicator(progress: Float, style: String, accent: Color) {
-    val transition = rememberInfiniteTransition(label = "omnibox-loading")
-    val travel by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            tween(1050, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "omnibox-loading-travel"
-    )
-    val track = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)
-    val googleColors = listOf(
-        Color(0xFF4285F4), Color(0xFFDB4437),
-        Color(0xFFF4B400), Color(0xFF0F9D58)
-    )
-    Canvas(
-        Modifier.fillMaxWidth().height(2.dp).padding(horizontal = 10.dp)
-            .semantics { contentDescription = "Page loading progress" }
-    ) {
-        val determinate = progress > 0.005f && progress < 0.995f
-        val length = if (determinate) size.width * progress.coerceIn(0f, 1f)
-            else size.width * 0.28f
-        val start = if (determinate || progress >= 0.995f) 0f
-            else (size.width - length) * travel
-        drawRoundRect(
-            color = track,
-            size = Size(size.width, size.height),
-            cornerRadius = CornerRadius(size.height / 2f)
-        )
-        when (style) {
-            "Google shapes" -> {
-                if (progress >= 0.995f) {
-                    val segment = size.width / googleColors.size
-                    googleColors.forEachIndexed { index, color ->
-                        drawRoundRect(
-                            color = color,
-                            topLeft = Offset(index * segment, 0f),
-                            size = Size(segment + 0.6f, size.height),
-                            cornerRadius = CornerRadius(size.height / 2f)
-                        )
-                    }
-                } else {
-                    val segment = length / googleColors.size
-                    googleColors.forEachIndexed { index, color ->
-                        drawRoundRect(
-                            color = color,
-                            topLeft = Offset(start + index * segment, 0f),
-                            size = Size(segment + 0.8f, size.height),
-                            cornerRadius = CornerRadius(size.height / 2f)
-                        )
-                    }
-                }
-            }
-            "Minimal" -> drawRoundRect(
-                color = accent.copy(alpha = 0.72f),
-                topLeft = Offset(start, 0f),
-                size = Size(length, size.height),
-                cornerRadius = CornerRadius(size.height / 2f)
-            )
-            else -> drawRoundRect(
-                color = accent,
-                topLeft = Offset(start, 0f),
-                size = Size(length, size.height),
-                cornerRadius = CornerRadius(size.height / 2f)
-            )
+private fun OmniboxLoadingIndicator(
+    progress: Float,
+    style: String,
+    accent: Color,
+    gradient: MilaGradientPalette,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "omnibox-pill-progress")
+    val travel by transition.animateFloat(initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1250, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "omnibox-pill-progress-travel")
+    Canvas(modifier.fillMaxSize().clip(milaCorner(18.dp)).semantics {
+        contentDescription = "Full-width omnibox loading progress"
+    }) {
+        val normalized = progress.coerceIn(0f, 1f)
+        val indeterminate = normalized <= 0.005f
+        val fraction = when {
+            normalized >= 0.995f -> 1f
+            indeterminate -> 0.34f
+            else -> normalized
+        }
+        val fillWidth = (size.width * fraction).coerceIn(1f, size.width)
+        val startX = if (indeterminate) (size.width - fillWidth) * travel else 0f
+        val radius = CornerRadius(minOf(size.height / 2f, 18.dp.toPx()))
+        drawRoundRect(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
+            size = Size(size.width, size.height), cornerRadius = radius)
+        val fillBrush: Brush = when (style) {
+            "Mila accent" -> SolidColor(accent.copy(alpha = 0.34f))
+            "Minimal" -> SolidColor(accent.copy(alpha = 0.18f))
+            else -> Brush.horizontalGradient(
+                colors = listOf(Color(gradient.startColor.toInt()).copy(alpha = 0.36f),
+                    Color(gradient.endColor.toInt()).copy(alpha = 0.42f)),
+                startX = startX, endX = (startX + fillWidth).coerceAtLeast(startX + 1f))
+        }
+        drawRoundRect(brush = fillBrush, topLeft = Offset(startX, 0f),
+            size = Size(fillWidth, size.height), cornerRadius = radius)
+        if (!indeterminate && normalized < 0.995f) {
+            val edgeWidth = 2.dp.toPx()
+            drawRoundRect(color = accent.copy(alpha = 0.72f),
+                topLeft = Offset((fillWidth - edgeWidth).coerceAtLeast(0f), size.height * 0.12f),
+                size = Size(edgeWidth, size.height * 0.76f), cornerRadius = CornerRadius(edgeWidth))
         }
     }
 }
@@ -1303,8 +1305,11 @@ private fun BrowserScreen(controller: BrowserController) {
                                     modifier = Modifier.size(20.dp)
                                 )
                             } else {
-                                GoogleMorphLoader(
-                                    size = 25.dp,
+                                PlayStoreMorphLoader(
+                                    size = 29.dp,
+                                    accent = controller.activeProfile?.accent?.let(::Color)
+                                        ?: MaterialTheme.colorScheme.primary,
+                                    gradient = milaGradients[controller.activeToolbarGradientIndex],
                                     animate = !controller.reducedMotionEnabled
                                 )
                             }
@@ -1772,8 +1777,18 @@ private fun AddressToolbar(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
                         shape = milaCorner(18.dp)
                     ) {
-                        Row(Modifier.fillMaxWidth().padding(start = 5.dp, end = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.fillMaxWidth().height(44.dp)) {
+                            if (tab.loading && !editingAddress) {
+                                OmniboxLoadingIndicator(
+                                    progress = (tab.progress / 100f).coerceIn(0f, 1f),
+                                    style = controller.pageLoadingStyle,
+                                    accent = omniboxAccent,
+                                    gradient = selectedGradient,
+                                    modifier = Modifier.matchParentSize()
+                                )
+                            }
+                            Row(Modifier.fillMaxSize().padding(start = 5.dp, end = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
                             Box {
                                 IconButton(
                                     onClick = { searchEngineMenuExpanded = true },
@@ -1878,6 +1893,7 @@ private fun AddressToolbar(
                                     Icon(Icons.Default.Mic, contentDescription = "Voice input", modifier = Modifier.size(milaIconSize(17.dp)))
                                 }
                             }
+                            }
                         }
                     }
 
@@ -1924,14 +1940,6 @@ private fun AddressToolbar(
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(milaIconSize(20.dp)))
                         }
                     }
-                }
-
-                if (tab.loading && !editingAddress) {
-                    OmniboxLoadingIndicator(
-                        progress = (tab.progress / 100f).coerceIn(0f, 1f),
-                        style = controller.pageLoadingStyle,
-                        accent = omniboxAccent
-                    )
                 }
 
                 AnimatedVisibility(
@@ -2874,134 +2882,49 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape)
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = if (expandedProfilePicker == "icons") "Collapse profile icons" else "Expand profile icons"
-                    ) {
-                        if (expandedProfilePicker != "icons") focusManager.clearFocus()
-                        expandedProfilePicker = if (expandedProfilePicker == "icons") "" else "icons"
-                    }
-                    .semantics {
-                        contentDescription = if (expandedProfilePicker == "icons") "Collapse profile icons" else "Expand profile icons"
-                        this.selected = expandedProfilePicker == "icons"
-                    },
-                shape = CircleShape,
-                color = profileAccent.copy(alpha = if (expandedProfilePicker == "icons") 0.22f else 0.13f),
-                border = androidx.compose.foundation.BorderStroke(
-                    if (expandedProfilePicker == "icons") 1.dp else 0.8.dp,
-                    profileAccent.copy(alpha = if (expandedProfilePicker == "icons") 0.64f else 0.38f)
-                )
-            ) {
-                Row(
-                    Modifier.fillMaxSize().padding(horizontal = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    ProfileIconMark(
-                        profileGlyph(controller.profileDraftIconKey),
-                        tint = profileAccent,
-                        orbEnabled = controller.profileDraftIconOrbEnabled,
-                        size = 21.dp,
-                        iconSize = 12.dp
-                    )
-                    Text("Profile icon", color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Icon(
-                        if (expandedProfilePicker == "icons") Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = null, tint = profileAccent, modifier = Modifier.size(14.dp)
-                    )
-                }
+            ProfileEditorPickerPill("Icon", "Profile icon", profileAccent, expandedProfilePicker == "icons",
+                Modifier.weight(1f), leadingContent = {
+                    ProfileIconMark(profileGlyph(controller.profileDraftIconKey), tint = profileAccent,
+                        orbEnabled = controller.profileDraftIconOrbEnabled, size = 16.dp, iconSize = 9.dp)
+                }) {
+                if (expandedProfilePicker != "icons") focusManager.clearFocus()
+                expandedProfilePicker = if (expandedProfilePicker == "icons") "" else "icons"
+            }
+            ProfileEditorPickerPill("Color", "Profile color", profileAccent, expandedProfilePicker == "colors",
+                Modifier.weight(1f), leadingContent = {
+                    Box(Modifier.size(14.dp).clip(CircleShape).background(profileAccent)
+                        .border(0.7.dp, profileAccent.copy(alpha = 0.78f), CircleShape))
+                }) {
+                if (expandedProfilePicker != "colors") focusManager.clearFocus()
+                expandedProfilePicker = if (expandedProfilePicker == "colors") "" else "colors"
+            }
+            ProfileEditorPickerPill("Group", "Group icon", profileAccent, expandedProfilePicker == "group-icons",
+                Modifier.weight(1f), leadingContent = {
+                    ProfileIconMark(profileGlyph(controller.profileDraftGroupIconKey), tint = profileAccent,
+                        orbEnabled = controller.profileDraftIconOrbEnabled, size = 16.dp, iconSize = 9.dp)
+                }) {
+                if (expandedProfilePicker != "group-icons") focusManager.clearFocus()
+                expandedProfilePicker = if (expandedProfilePicker == "group-icons") "" else "group-icons"
+            }
+            val draftGradient = milaGradients[
+                controller.profileDraftToolbarGradientIndex.coerceIn(0, milaGradients.lastIndex)
+            ]
+            ProfileEditorPickerPill("Gradient", "Pill gradient", profileAccent, expandedProfilePicker == "pill-gradient",
+                Modifier.weight(1f), leadingContent = {
+                    Box(Modifier.size(15.dp).clip(CircleShape).background(Brush.linearGradient(listOf(
+                        Color(draftGradient.startColor.toInt()), Color(draftGradient.endColor.toInt())
+                    ))))
+                }) {
+                if (expandedProfilePicker != "pill-gradient") focusManager.clearFocus()
+                expandedProfilePicker = if (expandedProfilePicker == "pill-gradient") "" else "pill-gradient"
             }
             Surface(
-                modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape)
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = if (expandedProfilePicker == "colors") "Collapse profile colors" else "Expand profile colors"
-                    ) {
-                        if (expandedProfilePicker != "colors") focusManager.clearFocus()
-                        expandedProfilePicker = if (expandedProfilePicker == "colors") "" else "colors"
-                    }
-                    .semantics {
-                        contentDescription = if (expandedProfilePicker == "colors") "Collapse profile colors" else "Expand profile colors"
-                        this.selected = expandedProfilePicker == "colors"
-                    },
-                shape = CircleShape,
-                color = profileAccent.copy(alpha = if (expandedProfilePicker == "colors") 0.22f else 0.13f),
-                border = androidx.compose.foundation.BorderStroke(
-                    if (expandedProfilePicker == "colors") 1.dp else 0.8.dp,
-                    profileAccent.copy(alpha = if (expandedProfilePicker == "colors") 0.64f else 0.38f)
-                )
-            ) {
-                Row(
-                    Modifier.fillMaxSize().padding(horizontal = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Box(
-                        Modifier.size(20.dp).clip(CircleShape)
-                            .background(profileAccent)
-                            .border(0.8.dp, profileAccent.copy(alpha = 0.76f), CircleShape)
-                    )
-                    Text("Profile color", color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Icon(
-                        if (expandedProfilePicker == "colors") Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = null, tint = profileAccent, modifier = Modifier.size(14.dp)
-                    )
-                }
-            }
-            Surface(
-                modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape)
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = if (expandedProfilePicker == "group-icons") "Collapse group icons" else "Expand group icons"
-                    ) {
-                        if (expandedProfilePicker != "group-icons") focusManager.clearFocus()
-                        expandedProfilePicker = if (expandedProfilePicker == "group-icons") "" else "group-icons"
-                    }
-                    .semantics {
-                        contentDescription = if (expandedProfilePicker == "group-icons") "Collapse group icons" else "Expand group icons"
-                        this.selected = expandedProfilePicker == "group-icons"
-                    },
-                shape = CircleShape,
-                color = profileAccent.copy(alpha = if (expandedProfilePicker == "group-icons") 0.22f else 0.13f),
-                border = androidx.compose.foundation.BorderStroke(
-                    if (expandedProfilePicker == "group-icons") 1.dp else 0.8.dp,
-                    profileAccent.copy(alpha = if (expandedProfilePicker == "group-icons") 0.64f else 0.38f)
-                )
-            ) {
-                Row(
-                    Modifier.fillMaxSize().padding(horizontal = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    ProfileIconMark(
-                        profileGlyph(controller.profileDraftGroupIconKey),
-                        tint = profileAccent,
-                        orbEnabled = controller.profileDraftIconOrbEnabled,
-                        size = 19.dp,
-                        iconSize = 11.dp
-                    )
-                    Text("Group icon", color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Icon(
-                        if (expandedProfilePicker == "group-icons") Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = null, tint = profileAccent, modifier = Modifier.size(12.dp)
-                    )
-                }
-            }
-            Surface(
-                modifier = Modifier.size(38.dp).clip(CircleShape)
-                    .toggleable(
-                        value = controller.profileDraftIconOrbEnabled,
-                        role = Role.Switch,
-                        onValueChange = { controller.profileDraftIconOrbEnabled = it }
-                    )
+                modifier = Modifier.size(32.dp).clip(CircleShape)
+                    .toggleable(value = controller.profileDraftIconOrbEnabled, role = Role.Switch,
+                        onValueChange = { controller.profileDraftIconOrbEnabled = it })
                     .semantics {
                         contentDescription = "Profile icon orb"
                         stateDescription = if (controller.profileDraftIconOrbEnabled) "On" else "Off"
@@ -3009,18 +2932,12 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 shape = CircleShape,
                 color = profileAccent.copy(alpha = 0.14f),
                 border = androidx.compose.foundation.BorderStroke(
-                    0.8.dp,
-                    profileAccent.copy(alpha = if (controller.profileDraftIconOrbEnabled) 0.68f else 0.42f)
+                    0.8.dp, profileAccent.copy(alpha = if (controller.profileDraftIconOrbEnabled) 0.68f else 0.42f)
                 )
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    ProfileIconMark(
-                        profileGlyph(controller.profileDraftIconKey),
-                        tint = profileAccent,
-                        orbEnabled = controller.profileDraftIconOrbEnabled,
-                        size = 25.dp,
-                        iconSize = 14.dp
-                    )
+                    ProfileIconMark(profileGlyph(controller.profileDraftIconKey), tint = profileAccent,
+                        orbEnabled = controller.profileDraftIconOrbEnabled, size = 22.dp, iconSize = 12.dp)
                 }
             }
         }
@@ -3108,6 +3025,53 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                 }
                             }
                             repeat(5 - rowKeys.size) { Spacer(Modifier.size(42.dp)) }
+                        }
+                    }
+                }
+            }
+        }
+        AnimatedVisibility(visible = expandedProfilePicker == "pill-gradient") {
+            Surface(
+                modifier = Modifier.fillMaxWidth(), shape = milaCorner(15.dp),
+                color = profileAccent.copy(alpha = 0.055f),
+                border = androidx.compose.foundation.BorderStroke(0.8.dp, profileAccent.copy(alpha = 0.22f))
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Choose pill gradient", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                            color = profileAccent)
+                        Spacer(Modifier.weight(1f))
+                        Text(milaGradients[controller.profileDraftToolbarGradientIndex.coerceIn(0, milaGradients.lastIndex)].name,
+                            fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    milaGradients.chunked(7).forEachIndexed { rowIndex, rowGradients ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            rowGradients.forEachIndexed { indexInRow, gradient ->
+                                val index = rowIndex * 7 + indexInRow
+                                val selected = controller.profileDraftToolbarGradientIndex == index
+                                Box(
+                                    Modifier.size(38.dp).clip(CircleShape)
+                                        .background(Brush.linearGradient(listOf(
+                                            Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt())
+                                        )))
+                                        .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                            else Modifier.border(0.8.dp, profileAccent.copy(alpha = 0.28f), CircleShape))
+                                        .clickable(role = Role.Button, onClickLabel = "Choose ${gradient.name} pill gradient") {
+                                            controller.profileDraftToolbarGradientIndex = index
+                                        }
+                                        .semantics {
+                                            contentDescription = "${gradient.name} pill gradient"
+                                            this.selected = selected
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) Icon(Icons.Default.Check, null, tint = Color.White,
+                                        modifier = Modifier.size(15.dp))
+                                }
+                            }
+                            repeat(7 - rowGradients.size) { Spacer(Modifier.size(38.dp)) }
                         }
                     }
                 }
@@ -3353,7 +3317,7 @@ private fun SettingsScreen(controller: BrowserController) {
                 "theme mode system light dark amoled oled black",
                 "dynamic palette mila palette accent strength",
                 "interface density action labels icon size corner style",
-                "floating toolbar toolbar placement address label toolbar size visible toolbar actions back button home button tabs button reload button website icon toolbar gradient",
+                "floating toolbar toolbar placement address label toolbar size visible toolbar actions back button home button tabs button reload button website icon",
                 "app animations reduce page blur restore appearance browser layout defaults"
             ),
             "Search & home" to listOf(
@@ -3828,7 +3792,7 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
             "Omnibox loading style",
             controller.pageLoadingStyle,
             pageLoadingStyleOptions,
-            helpText = "Choose the progress treatment inside the address bar. This only changes the indicator, not website or toolbar colors."
+            helpText = "Choose how the whole horizontal omnibox fills while a page loads. Pill gradient uses the selected profile gradient."
         ) { controller.updatePageLoadingStyle(it) }
         SettingSwitch(
             "Show group icon in omnibox",
@@ -3855,36 +3819,6 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
         SettingSwitch("Tabs button", null, controller.activeToolbarShowTabs, onChange = controller::updateToolbarShowTabs)
         SettingSwitch("Reload button", null, controller.activeToolbarShowReload, onChange = controller::updateToolbarShowReload)
         SettingSwitch("Website icon", null, controller.activeToolbarShowPageIcon, onChange = controller::updateToolbarShowPageIcon)
-
-        SectionTitle("Toolbar gradient")
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            milaGradients.forEachIndexed { index, gradient ->
-                Box(
-                    modifier = Modifier.size(44.dp).clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(
-                            Color(gradient.startColor.toInt()),
-                            Color(gradient.endColor.toInt())
-                        )))
-                        .accessibleSwatch("Toolbar gradient ${gradient.name}") {
-                            controller.setToolbarGradient(index)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (controller.activeToolbarGradientIndex == index) {
-                        Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(15.dp))
-                    }
-                }
-            }
-        }
-        Text(
-            milaGradients[controller.activeToolbarGradientIndex].name,
-            fontSize = 10.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
 
         SectionTitle("Motion & surfaces")
         SettingSwitch(

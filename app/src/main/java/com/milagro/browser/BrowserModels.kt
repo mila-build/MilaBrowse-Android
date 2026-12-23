@@ -5,13 +5,19 @@ import java.util.UUID
 
 internal const val DEFAULT_ACTION_LABEL_MODE = "Icons only"
 internal const val DEFAULT_TAB_GROUP_OMNIBOX_ENABLED = true
-internal const val DEFAULT_PAGE_LOADING_STYLE = "Google shapes"
+internal const val DEFAULT_PAGE_LOADING_STYLE = "Pill gradient"
 internal const val DEFAULT_HAPTIC_FEEDBACK_ENABLED = true
 internal const val DEFAULT_PROFILE_SWITCH_SOUND_ENABLED = true
-internal val pageLoadingStyleOptions = listOf("Google shapes", "Mila accent", "Minimal")
+internal val pageLoadingStyleOptions = listOf("Pill gradient", "Mila accent", "Minimal")
 
-internal fun normalizePageLoadingStyle(value: String?): String =
-    value?.takeIf { it in pageLoadingStyleOptions } ?: DEFAULT_PAGE_LOADING_STYLE
+internal fun normalizePageLoadingStyle(value: String?): String {
+    val normalized = value?.trim().orEmpty()
+    return when {
+        normalized == "Google shapes" -> "Pill gradient"
+        normalized in pageLoadingStyleOptions -> normalized
+        else -> DEFAULT_PAGE_LOADING_STYLE
+    }
+}
 
 internal fun shouldDismissAddressEditorOnGesture(maximumMovePx: Float, touchSlopPx: Float): Boolean =
     maximumMovePx.isFinite() && touchSlopPx.isFinite() &&
