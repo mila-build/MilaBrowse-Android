@@ -405,7 +405,8 @@ private fun TabGroupSectionHeader(
             if (groupName.isNullOrBlank()) Icons.Default.Tab else Icons.Default.Folder,
             tint = accent,
             size = 24.dp,
-            iconSize = 13.dp
+            iconSize = 13.dp,
+            contentDescription = groupName?.let { "Tab group $it" } ?: "Ungrouped tabs"
         )
         Text(
             groupName?.takeIf { it.isNotBlank() } ?: "Ungrouped",
