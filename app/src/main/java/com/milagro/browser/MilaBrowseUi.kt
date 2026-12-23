@@ -965,7 +965,7 @@ private fun MilaFloatingFeedback(
         border = androidx.compose.foundation.BorderStroke(0.8.dp, foreground.copy(alpha = 0.22f))
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(
+            modifier = Modifier.heightIn(min = 36.dp).padding(
                 start = 12.dp,
                 end = 4.dp,
                 top = 3.dp,
@@ -980,7 +980,7 @@ private fun MilaFloatingFeedback(
             )
             Text(
                 compactToastMessage(message),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f, fill = false),
                 color = foreground,
                 fontSize = 12.sp,
                 lineHeight = 14.sp,
@@ -992,7 +992,7 @@ private fun MilaFloatingFeedback(
                 Text(
                     actionLabel,
                     modifier = Modifier.clip(CircleShape)
-                        .clickable(onClick = onAction)
+                        .clickable(role = Role.Button, onClick = onAction)
                         .padding(horizontal = 8.dp, vertical = 7.dp),
                     color = foreground,
                     fontSize = 11.sp,
@@ -1001,7 +1001,11 @@ private fun MilaFloatingFeedback(
                 )
             }
             if (onDismiss != null) {
-                IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                Box(
+                    modifier = Modifier.size(28.dp).clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         Icons.Default.Close,
                         contentDescription = "Dismiss",
