@@ -2725,8 +2725,14 @@ if "tint = Color(profile.accent)" not in source:
     raise SystemExit("Downloads lost its per-profile icon tint.")
 if "tint = accent," not in source:
     raise SystemExit("Profiles list lost its per-profile icon tint.")
-if "tint = if (privateMode) MaterialTheme.colorScheme.primary else accent" not in source:
-    raise SystemExit("Home profile switcher lost its profile accent icon tint.")
+home_profile_switcher = section("private fun ProfileSwitcherButton(", "@Composable\\nprivate fun NewTabPage(")
+if (
+    "if (privateMode)" not in home_profile_switcher
+    or "ProfileIconMark(" not in home_profile_switcher
+    or "tint = accent," not in home_profile_switcher
+    or "tint = MaterialTheme.colorScheme.primary" not in home_profile_switcher
+):
+    raise SystemExit("Home profile switcher must tint its saved profile glyph with the profile accent and retain the Private-mode app accent.")
 palette_getter = controller_section("val activePaletteIndex: Int", "val activeToolbarDensity:")
 palette_setter = controller_section("fun setPalette(value: Int)", "fun updateSearchEngine(value: String)")
 if "paletteIndex.coerceIn(0, milaPalettes.lastIndex)" not in palette_getter or "activeProfile" in palette_getter:
