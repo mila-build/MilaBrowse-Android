@@ -2694,7 +2694,10 @@ toast_host = section(
 )
 feedback = section("private fun MilaFloatingFeedback(", "private fun Modifier.milaAnimateContentSize(")
 if (
-    "toastHostState.showSnackbar(" not in source
+    "controller.activeProfile?.accent?.let(::Color) ?: accent" not in source
+    or source.count("MilaFloatingFeedback(") != 3
+    or source.count("profileAccent = profileAccent") != 2
+    or "toastHostState.showSnackbar(" not in source
     or "compactToastMessage(message)" not in source
     or "compactToastMessage(data.visuals.message)" not in toast_host
     or "color = profileAccent" not in feedback
