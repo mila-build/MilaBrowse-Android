@@ -1,5 +1,5 @@
-name: Mila Browse v0.52.0 parallel build and emulator validation
-run-name: Mila Browse 0.52.0 — ten-slot build and acceptance run
+name: Mila Browse v0.52.0 build, quality and emulator acceptance
+run-name: Mila Browse 0.52.0 — parallel API 31/36/37 acceptance
 
 on:
   pull_request:
@@ -12,6 +12,22 @@ on:
       - "gradlew"
       - "gradle/wrapper/**"
       - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/validate-ui-contracts.py"
+      - "tools/gradle-with-plugin-resolution-retry.sh"
+      - "tools/requirements-smoke.txt"
+      - "tools/browser-fixtures/**"
+      - ".github/workflows/rebuild-v1.yml"
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle.properties"
+      - "gradlew"
+      - "gradle/wrapper/**"
+      - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/validate-ui-contracts.py"
       - "tools/gradle-with-plugin-resolution-retry.sh"
       - "tools/requirements-smoke.txt"
       - "tools/browser-fixtures/**"
@@ -19,7 +35,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   actions: read
 
 concurrency:
@@ -199,6 +215,7 @@ jobs:
               fi
               printf '%s bytes\n' "$size" > quality-evidence/release-apk-size.txt
               sha256sum "$APK" > quality-evidence/release-apk-sha256.txt
+              cp "$APK" quality-evidence/app-release-unsigned.apk
               ;;
             lint-debug)
               bash tools/gradle-with-plugin-resolution-retry.sh quality-evidence/gradle-lint-debug.log :app:lintDebug
@@ -251,7 +268,7 @@ jobs:
           retention-days: 30
 
   static-validation:
-    name: Shell and fixture static validation
+    name: Static source, shell and fixture validation
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -263,14 +280,16 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Validate shell scripts and Python fixtures
+      - name: Validate UI source contracts, shell scripts and fixtures
         shell: bash
         run: |
           set -euo pipefail
           bash -n tools/rebuild-v1-smoke-test.sh
           bash -n tools/gradle-with-plugin-resolution-retry.sh
+          python -m py_compile tools/validate-ui-contracts.py
+          python tools/validate-ui-contracts.py
           python -m compileall -q tools/browser-fixtures
-          echo "Shell syntax and Python fixture compilation passed."
+          echo "UI source contracts, shell syntax and Python fixture compilation passed."
 
   emulator:
     name: Android API ${{ matrix.api }} UI and browser acceptance
@@ -315,11 +334,11 @@ jobs:
           python -m pip install --disable-pip-version-check -r tools/requirements-smoke.txt
           python3 -c "import numpy; from PIL import Image; print('NumPy', numpy.__version__, 'Pillow available')"
 
-      - name: Validate emulator smoke-test script
+      - name: Validate emulator acceptance runner
         shell: bash
         run: bash -n tools/rebuild-v1-smoke-test.sh
 
-      - name: Run real Mila Browse emulator and browser acceptance
+      - name: Run full Mila Browse emulator and browser acceptance
         id: smoke
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -367,3 +386,161 @@ jobs:
           [[ "$QUALITY_RESULT" == success ]]
           [[ "$STATIC_RESULT" == success ]]
           [[ "$EMULATOR_RESULT" == success ]]
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    name: Sign and publish validated Mila Browse APK
+    needs: [build, quality, static-validation, emulator, validation-summary]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out validated source
+        uses: actions/checkout@v7
+
+      - name: Download the validated unsigned release APK
+        uses: actions/download-artifact@v7
+        with:
+          name: MilaBrowse-v0.52.0-quality-release-build
+          path: release-input
+
+      - name: Restore persistent signing identity
+        env:
+          MILA_SIGNING_RECOVERY_B64: ${{ secrets.MILA_RELEASE_SIGNING_RECOVERY_B64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY_DIR="$RUNNER_TEMP/mila-signing"
+          RECOVERY_ZIP="$KEY_DIR/MilaBrowse-v0.43.0-private-signing-recovery.zip"
+          KEYSTORE="$KEY_DIR/MilaBrowse-v0.43.0-signing-key.p12"
+          PASSWORD_FILE="$KEY_DIR/KEYSTORE_PASSWORD.txt"
+          ALIAS_FILE="$KEY_DIR/KEY_ALIAS.txt"
+          CERTIFICATE="$KEY_DIR/certificate.pem"
+          mkdir -p "$KEY_DIR" release-output
+          if [[ -z "${MILA_SIGNING_RECOVERY_B64:-}" ]]; then
+            echo "::error::MILA_RELEASE_SIGNING_RECOVERY_B64 is missing. Refusing to create a different signing identity."
+            exit 1
+          fi
+          printf '%s' "$MILA_SIGNING_RECOVERY_B64" | base64 --decode > "$RECOVERY_ZIP"
+          unset MILA_SIGNING_RECOVERY_B64
+          unzip -q "$RECOVERY_ZIP" -d "$KEY_DIR"
+          rm -f "$RECOVERY_ZIP"
+          test -s "$KEYSTORE" && test -s "$PASSWORD_FILE" && test -s "$ALIAS_FILE"
+          KEY_PASSWORD="$(cat "$PASSWORD_FILE")"
+          KEY_ALIAS="$(cat "$ALIAS_FILE")"
+          test -n "$KEY_PASSWORD" && test "$KEY_ALIAS" = "mila-release-v0430"
+          echo "::add-mask::$KEY_PASSWORD"
+          echo "::add-mask::$KEY_ALIAS"
+          keytool -list -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$KEY_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          keytool -exportcert -rfc -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$KEY_PASSWORD" -alias "$KEY_ALIAS" -file "$CERTIFICATE"
+          CERT_SHA256="$(openssl x509 -in "$CERTIFICATE" -noout -fingerprint -sha256 | sed 's/.*=//;s/://g' | tr '[:lower:]' '[:upper:]')"
+          EXPECTED_CERT_SHA256="51B43512C9D1A62CEF3957525152746AC4DBECA79792340070B2E00FB424B948"
+          if [[ "$CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
+            echo "::error::Recovered certificate does not match the established Mila Browse signing identity. Refusing to sign."
+            exit 1
+          fi
+          {
+            echo "MILA_RELEASE_KEYSTORE_FILE=$KEYSTORE"
+            echo "MILA_RELEASE_KEYSTORE_PASSWORD=$KEY_PASSWORD"
+            echo "MILA_RELEASE_KEY_ALIAS=$KEY_ALIAS"
+            echo "MILA_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
+            echo "MILA_RELEASE_CERT_SHA256=$CERT_SHA256"
+          } >> "$GITHUB_ENV"
+
+      - name: Sign and verify the validated APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          UNSIGNED_APK="release-input/app-release-unsigned.apk"
+          SIGNED_APK="release-output/MilaBrowse-v0.52.0-release-signed.apk"
+          test -s "$UNSIGNED_APK"
+          UNSIGNED_SIZE="$(stat -c '%s' "$UNSIGNED_APK")"
+          if (( UNSIGNED_SIZE >= 15000000 )); then
+            echo "Unsigned release APK exceeds the 15,000,000-byte limit: $UNSIGNED_SIZE"
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$UNSIGNED_APK" > release-output/UNSIGNED_APK_ALIGNMENT.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+            --ks "$MILA_RELEASE_KEYSTORE_FILE" \
+            --ks-key-alias "$MILA_RELEASE_KEY_ALIAS" \
+            --ks-pass env:MILA_RELEASE_KEYSTORE_PASSWORD \
+            --key-pass env:MILA_RELEASE_KEY_PASSWORD \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --out "$SIGNED_APK" "$UNSIGNED_APK"
+          SIGNED_SIZE="$(stat -c '%s' "$SIGNED_APK")"
+          if (( SIGNED_SIZE >= 15000000 )); then
+            echo "Signed release APK exceeds the 15,000,000-byte limit: $SIGNED_SIZE"
+            exit 1
+          fi
+          unzip -t "$SIGNED_APK" > release-output/APK_ZIP_TEST.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$SIGNED_APK" > release-output/APK_BADGING.txt
+          grep -q "package: name='com.milagro.browser' versionCode='54' versionName='0.52.0'" release-output/APK_BADGING.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$SIGNED_APK" > release-output/APK_SIGNATURE.txt
+          APK_CERT_SHA256="$(awk '/Signer #1 certificate SHA-256 digest:/ {print toupper($NF); exit}' release-output/APK_SIGNATURE.txt)"
+          if [[ -z "$MILA_RELEASE_CERT_SHA256" || "$APK_CERT_SHA256" != "$MILA_RELEASE_CERT_SHA256" ]]; then
+            echo "Signed APK certificate does not match the established signing identity."
+            exit 1
+          fi
+          printf '%s bytes\n' "$UNSIGNED_SIZE" > release-output/UNSIGNED_APK_SIZE_BYTES.txt
+          printf '%s bytes\n' "$SIGNED_SIZE" > release-output/APK_SIZE_BYTES.txt
+          sha256sum "$SIGNED_APK" > release-output/SHA256SUMS.txt
+          {
+            echo "# Mila Browse v0.52.0 signed release"
+            echo
+            echo "- Package: com.milagro.browser"
+            echo "- Version: 0.52.0 (versionCode 54)"
+            echo "- Source commit: $GITHUB_SHA"
+            echo "- Debug and release builds: passed"
+            echo "- Android lint and unit tests: passed"
+            echo "- Android emulator acceptance: API 31, API 36 and API 37 passed"
+            echo "- Full-page Settings screenshots and screen evidence: API 37 artifact"
+            echo "- APK ZIP integrity, alignment and signature verification: passed"
+            echo "- Signing certificate SHA-256: $MILA_RELEASE_CERT_SHA256"
+            echo "- APK size: $SIGNED_SIZE bytes (limit: strictly below 15,000,000 bytes)"
+            echo
+            cat release-output/SHA256SUMS.txt
+          } > release-output/RELEASE_REPORT.md
+
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${MILA_RELEASE_KEYSTORE_FILE:-}" && -f "$MILA_RELEASE_KEYSTORE_FILE" ]]; then
+            rm -f "$MILA_RELEASE_KEYSTORE_FILE"
+          fi
+          rm -rf "$RUNNER_TEMP/mila-signing"
+          {
+            echo "MILA_RELEASE_KEYSTORE_FILE="
+            echo "MILA_RELEASE_KEYSTORE_PASSWORD="
+            echo "MILA_RELEASE_KEY_ALIAS="
+            echo "MILA_RELEASE_KEY_PASSWORD="
+            echo "MILA_RELEASE_CERT_SHA256="
+          } >> "$GITHUB_ENV"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v0.52.0"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists; refusing to overwrite it."
+            exit 1
+          fi
+          gh release create "$TAG" \
+            release-output/MilaBrowse-v0.52.0-release-signed.apk#MilaBrowse-v0.52.0-release-signed.apk \
+            release-output/SHA256SUMS.txt \
+            release-output/RELEASE_REPORT.md \
+            release-output/APK_SIZE_BYTES.txt \
+            release-output/UNSIGNED_APK_SIZE_BYTES.txt \
+            --title "Mila Browse v0.52.0" \
+            --notes-file release-output/RELEASE_REPORT.md
+
+      - name: Upload release verification evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.52.0-signed-release-evidence
+          path: release-output/
+          if-no-files-found: error
+          retention-days: 90
