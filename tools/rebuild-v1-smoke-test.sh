@@ -4504,7 +4504,9 @@ for control in "Theme mode" "Dynamic palette" "Mila palette &amp; accent" "Accen
                "Show group icon in omnibox" \
                "Toolbar placement" "Toolbar size" "Back button" "Home button" \
                "Tabs button" "Reload button" "App animations" "Reduce page blur"; do
-  grep -Fq "$control" "$OUT/settings-appearance-flat.xml" || {
+  # The section heading is intentionally styled in all caps in the UI;
+  # accessibility text preserves that casing, so compare labels case-insensitively.
+  grep -Fiq "$control" "$OUT/settings-appearance-flat.xml" || {
     echo "Flattened Appearance is missing $control."
     exit 1
   }
