@@ -2427,10 +2427,10 @@ if "TabGroupSwitcher(" not in source or "controller.switchToTabGroup(name)" not 
     raise SystemExit("The browser must expose a working quick switcher for the current profile's groups.")
 if "TabGroupBadge(" not in source or "TabGroupSectionHeader(" not in tabs_manager:
     raise SystemExit("Grouped tabs must show folder marks on cards and render as separate grid sections.")
-if "MilaIconOrb(" not in profile_editor:
-    raise SystemExit("Profile icon picker must use the refraction treatment.")
-if "MilaIconOrb(" not in source[source.index("private fun DownloadsScreen("):source.index("private fun formatDownloadEta(")]:
-    raise SystemExit("Downloads profile chips and status content must use the refraction treatment.")
+if "ProfileIconMark(" not in profile_editor:
+    raise SystemExit("Profile icon picker must honor the selected orb or soft-halo presentation.")
+if "ProfileIconMark(" not in source[source.index("private fun DownloadsScreen("):source.index("private fun formatDownloadEta(")]:
+    raise SystemExit("Downloads profile chips must honor each profile's stored orb or halo style.")
 history = section("private fun HistoryVisitRow(", "private fun ReadingListScreen(")
 if "Remove from history" not in history or "History actions for $title" not in history:
     raise SystemExit("History row actions must be available through the item menu.")
