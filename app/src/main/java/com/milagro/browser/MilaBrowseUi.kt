@@ -203,7 +203,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -288,108 +287,20 @@ private fun MilaIconHalo(
     contentDescription: String? = null
 ) {
     Box(
-        modifier = modifier.size(size).drawBehind {
-            val diameter = minOf(this.size.width, this.size.height)
-            val center = Offset(this.size.width / 2f, this.size.height / 2f)
-            val haloRadius = diameter * 0.70f
-
-            // A tinted ring-shaped light field sits outside the glyph, not a
-            // filled icon disc. Its hue always follows the icon's own tint.
-            drawCircle(
-                brush = Brush.radialGradient(
+        modifier = modifier.size(size).clip(CircleShape)
+            .background(
+                Brush.radialGradient(
                     colors = listOf(
-                        Color.Transparent,
-                        tint.copy(alpha = 0.07f),
                         tint.copy(alpha = 0.24f),
-                        tint.copy(alpha = 0.13f),
-                        Color.Transparent
-                    ),
-                    center = center,
-                    radius = haloRadius
-                ),
-                radius = haloRadius
+                        tint.copy(alpha = 0.12f),
+                        tint.copy(alpha = 0.045f)
+                    )
+                )
             )
-
-            // Offset white-to-tint reflections give the halo a refracted,
-            // glass-lit quality without reusing the orb's continuous rim.
-            val upperReflection = Offset(
-                center.x - diameter * 0.17f,
-                center.y - diameter * 0.17f
-            )
-            val upperRadius = diameter * 0.34f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.66f),
-                        tint.copy(alpha = 0.30f),
-                        Color.Transparent
-                    ),
-                    center = upperReflection,
-                    radius = upperRadius
-                ),
-                radius = upperRadius,
-                center = upperReflection
-            )
-
-            val lowerReflection = Offset(
-                center.x + diameter * 0.19f,
-                center.y + diameter * 0.19f
-            )
-            val lowerRadius = diameter * 0.38f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        tint.copy(alpha = 0.36f),
-                        tint.copy(alpha = 0.17f),
-                        Color.Transparent
-                    ),
-                    center = lowerReflection,
-                    radius = lowerRadius
-                ),
-                radius = lowerRadius,
-                center = lowerReflection
-            )
-
-            // Two broken light arcs add visible refraction while keeping this
-            // lighter halo distinct from the full orb's closed sweep border.
-            val arcInset = diameter * 0.17f
-            val arcSize = Size(diameter * 0.66f, diameter * 0.66f)
-            drawArc(
-                brush = Brush.sweepGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        tint.copy(alpha = 0.48f),
-                        Color.White.copy(alpha = 0.82f),
-                        tint.copy(alpha = 0.20f),
-                        Color.Transparent
-                    ),
-                    center = center
-                ),
-                startAngle = 204f,
-                sweepAngle = 108f,
-                useCenter = false,
-                topLeft = Offset(arcInset, arcInset),
-                size = arcSize,
-                style = Stroke(width = diameter * 0.065f)
-            )
-            drawArc(
-                brush = Brush.sweepGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        tint.copy(alpha = 0.30f),
-                        Color.White.copy(alpha = 0.48f),
-                        Color.Transparent
-                    ),
-                    center = center
-                ),
-                startAngle = 18f,
-                sweepAngle = 64f,
-                useCenter = false,
-                topLeft = Offset(arcInset, arcInset),
-                size = arcSize,
-                style = Stroke(width = diameter * 0.045f)
-            )
-        },
+            .border(
+                androidx.compose.foundation.BorderStroke(0.7.dp, tint.copy(alpha = 0.30f)),
+                CircleShape
+            ),
         contentAlignment = Alignment.Center
     ) {
         MaterialIcon(
@@ -401,10 +312,6 @@ private fun MilaIconHalo(
     }
 }
 
-/**
- * Profile-aware refractive icon well used by app controls and content actions.
- * The selected profile controls the orb; each glyph keeps its own semantic tint.
- */
 @Composable
 private fun MilaIconOrb(
     icon: ImageVector,
