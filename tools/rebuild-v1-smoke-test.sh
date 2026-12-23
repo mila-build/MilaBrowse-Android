@@ -4504,13 +4504,39 @@ for control in "Theme mode" "Dynamic palette" "Mila palette &amp; accent" "Accen
                "Show group icon in omnibox" \
                "Toolbar placement" "Toolbar size" "Back button" "Home button" \
                "Tabs button" "Reload button" "App animations" "Reduce page blur"; do
-  # The section heading is intentionally styled in all caps in the UI;
-  # accessibility text preserves that casing, so compare labels case-insensitively.
+  # Compose only exposes controls that are currently in the scroll viewport.
+  # Scroll lower settings into view before deciding that a control is missing.
+  if ! grep -Fiq "$control" "$OUT/settings-appearance-flat.xml"; then
+    ensure_setting_text_reachable "$OUT/settings-appearance-flat.xml" "$control" "/sdcard/mila-settings-appearance-control.xml" || {
+      echo "Flattened Appearance is missing reachable control $control."
+      exit 1
+    }
+  fi
   grep -Fiq "$control" "$OUT/settings-appearance-flat.xml" || {
-    echo "Flattened Appearance is missing $control."
+    echo "Flattened Appearance is missing $control after scrolling it into view."
     exit 1
   }
 done
+
+# Full-page capture and Theme mode interaction both start at the category top.
+appearance_at_top=false
+for attempt in $(seq 1 12); do
+  dump_ui "/data/local/tmp/mila-settings-appearance-top.xml" "$OUT/settings-appearance-flat.xml"
+  center="$(find_center "$OUT/settings-appearance-flat.xml" text "Theme mode" 2>/dev/null || true)"
+  if [[ -n "$center" ]]; then
+    read -r _ center_y <<< "$center"
+    if [[ "$center_y" =~ ^[0-9]+$ ]] && (( center_y >= 260 && center_y < display_height - 200 )); then
+      appearance_at_top=true
+      break
+    fi
+  fi
+  adb shell input swipe "$((display_width / 2))" "$((display_height / 4))" "$((display_width / 2))" "$((display_height * 4 / 5))" 450
+  sleep 0.5
+done
+if [[ "$appearance_at_top" != true ]]; then
+  echo "Could not return the expanded Appearance category to its top position."
+  exit 1
+fi
 for home_control in "Quick links" "Saved pages" "Recently visited" "New Tab density"; do
   if grep -Fq "text=\"$home_control\"" "$OUT/settings-appearance-flat.xml"; then
     echo "Appearance incorrectly owns the Search & home control $home_control."
