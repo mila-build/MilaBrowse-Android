@@ -237,6 +237,11 @@ focused = [
     if node.attrib.get("class") == "android.widget.EditText"
     and node.attrib.get("focused") == "true"
 ]
+# Compose may expose the empty omnibox's visible hint as the EditText text.
+# Treat only this exact placeholder as empty; typed URLs still require an exact
+# match so duplicate/appended text cannot pass the navigation assertion.
+if expected == "" and focused == ["Search or enter address"]:
+    focused = [""]
 raise SystemExit(0 if len(focused) == 1 and focused[0] == expected else 1)
 PY
     then
