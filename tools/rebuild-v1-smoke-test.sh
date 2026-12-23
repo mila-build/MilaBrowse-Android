@@ -1828,6 +1828,21 @@ grep -Fq 'content-desc="Deselect tab"' "$OUT/tabs-selected-actions.xml" || {
   cat "$OUT/tabs-selected-actions.xml"
   exit 1
 }
+grep -Fq 'content-desc="Stop selecting tabs"' "$OUT/tabs-selected-actions.xml" || {
+  echo "The selection-mode toolbar check icon must use the Mila orb."
+  cat "$OUT/tabs-selected-actions.xml"
+  exit 1
+}
+grep -Fq 'content-desc="Keep"' "$OUT/tabs-selected-actions.xml" || {
+  echo "The selected-tabs Keep action is missing."
+  cat "$OUT/tabs-selected-actions.xml"
+  exit 1
+}
+if grep -Fq 'content-desc="More"' "$OUT/tabs-selected-actions.xml"; then
+  echo "The duplicate selected-tabs overflow menu is still visible."
+  cat "$OUT/tabs-selected-actions.xml"
+  exit 1
+}
 adb shell screencap -p /sdcard/mila-tabs-selected-actions.png
 adb pull /sdcard/mila-tabs-selected-actions.png "$OUT/tabs-selected-actions.png" >/dev/null
 assert_not_black_screen "$OUT/tabs-selected-actions.png" "Selected tabs destructive action using trash icon"
@@ -1991,9 +2006,10 @@ if [[ "$tools_reopened" != true ]]; then
 fi
 
 # This is This Profile -> More Tools, not the browser-wide overflow.
-# It keeps four profile-data categories plus a separate active-page Stop pill.
-grep -Fq 'content-desc="Stop"' "$OUT/browser-tools-actions.xml" || {
-  echo "Profile More Tools is missing its dedicated Stop action."
+# Stop is intentionally nested inside the Activity category rather than shown at the top level.
+if grep -Fq 'content-desc="Stop"' "$OUT/browser-tools-actions.xml"; then
+  echo "Profile Stop must appear inside Activity, not as a separate top-level action."
+  cat "$OUT/browser-tools-actions.xml"
   exit 1
 }
 for profile_pill in "Scripts" "Privacy" "Saved" "Activity"; do
