@@ -2692,14 +2692,21 @@ toast_host = section(
     "SnackbarHost(\n                hostState = toastHostState,",
     "SnackbarHost(\n                hostState = snackbarHostState,"
 )
+feedback = section("private fun MilaFloatingFeedback(", "private fun Modifier.milaAnimateContentSize(")
 if (
     "toastHostState.showSnackbar(" not in source
-    or "shape = CircleShape" not in toast_host
-    or "color = scheme.inverseSurface" not in toast_host
-    or "vertical = 72.dp" not in toast_host
+    or "compactToastMessage(message)" not in source
+    or "compactToastMessage(data.visuals.message)" not in toast_host
+    or "color = profileAccent" not in feedback
+    or "widthIn(max = 356.dp)" not in feedback
+    or "maxLines = 1" not in feedback
+    or "MilaIconOrb(" in feedback
+    or "color = scheme.inverseSurface" in feedback
+    or "padding(bottom = 10.dp)" not in toast_host
+    or "vertical = 72.dp" in source
     or "zIndex(50f)" not in source
 ):
-    raise SystemExit("Activity feedback must use the floating rounded Mila toast surface above browser sheets.")
+    raise SystemExit("Floating feedback must be a compact, one-line pill filled with the active profile accent and anchored above the navigation bar.")
 appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(controller: BrowserController) {")
 if "SettingsCategoryAccordion(" in appearance or "ScreenHeader(" in appearance:
     raise SystemExit("Appearance must expose its controls directly without a second nested Settings screen.")
@@ -3016,10 +3023,15 @@ grep -Fq 'content-desc="Clear cache information"' "$OUT/clear-cache-help-dismiss
   exit 1
 }
 tap_node "$OUT/clear-cache-help-dismissed.xml" desc "Clear cache"
-wait_for_ui_text "WebView HTTP cache cleared" "clear-cache-floating-toast"
+wait_for_ui_text "Shared cache cleared" "clear-cache-floating-toast"
 dump_ui "/data/local/tmp/mila-clear-cache-floating-toast.xml" "$OUT/clear-cache-floating-toast.xml"
-grep -Fq 'content-desc="Dismiss notification"' "$OUT/clear-cache-floating-toast.xml" || {
-  echo "The browser toast is missing its floating notification dismiss control."
+grep -Fq 'content-desc="Dismiss"' "$OUT/clear-cache-floating-toast.xml" || {
+  echo "The compact profile-colored toast is missing its dismiss control."
+  exit 1
+}
+grep -Fq 'text="Shared cache cleared"' "$OUT/clear-cache-floating-toast.xml" || {
+  echo "The cache toast must use the short, one-line feedback label."
+  cat "$OUT/clear-cache-floating-toast.xml"
   exit 1
 }
 adb shell screencap -p /sdcard/mila-clear-cache-floating-toast.png
