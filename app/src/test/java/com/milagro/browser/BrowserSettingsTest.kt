@@ -270,4 +270,31 @@ class BrowserSettingsTest {
         assertEquals(milaPalettes[4].color.toInt(), paletteColorAt(4))
         assertEquals(milaPalettes.last().color.toInt(), paletteColorAt(999))
     }
+    @Test
+    fun customLongPressMenuOnlyHandlesLinksImagesAndVideos() {
+        assertFalse(shouldUseCustomWebContextMenuForTarget(0, false, false, false))
+        assertFalse(shouldUseCustomWebContextMenuForTarget(0, false, false, false, isEditableTarget = true))
+        assertTrue(shouldUseCustomWebContextMenuForTarget(0, hasLink = true, hasImage = false, hasVideo = false))
+        assertTrue(shouldUseCustomWebContextMenuForTarget(0, hasLink = false, hasImage = true, hasVideo = false))
+        assertTrue(shouldUseCustomWebContextMenuForTarget(0, hasLink = false, hasImage = false, hasVideo = true))
+        assertFalse(shouldUseCustomWebContextMenuForTarget(0, hasLink = true, hasImage = true, hasVideo = true, isEditableTarget = true))
+    }
+
+    @Test
+    fun addressEditorSwipeDoesNotDismissTheUnderlyingViewport() {
+        assertTrue(shouldDismissAddressEditorOnGesture(maximumMovePx = 1f, touchSlopPx = 8f))
+        assertFalse(shouldDismissAddressEditorOnGesture(maximumMovePx = 24f, touchSlopPx = 8f))
+    }
+
+    @Test
+    fun interactionFeedbackDefaultsAreEnabledAndSearchUnderBrowsingSettings() {
+        assertTrue(DEFAULT_HAPTIC_FEEDBACK_ENABLED)
+        assertTrue(DEFAULT_PROFILE_SWITCH_SOUND_ENABLED)
+        val groups = listOf(
+            "Browsing & websites" to listOf("interaction feedback haptic vibration sound profile switch")
+        )
+        assertEquals(listOf("Browsing & websites"), matchingSettingsCategories("vibration", groups))
+        assertEquals(listOf("Browsing & websites"), matchingSettingsCategories("profile switch sound", groups))
+    }
+
 }

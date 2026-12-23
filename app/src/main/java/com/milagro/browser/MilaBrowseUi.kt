@@ -267,6 +267,8 @@ private val LocalMilaActionLabels = compositionLocalOf { false }
 private val LocalMilaIconScale = compositionLocalOf { 0.88f }
 private val LocalMilaCornerScale = compositionLocalOf { 1f }
 private val LocalHistoryProfileAccent = compositionLocalOf { Color(0xFF356FCA) }
+private val LocalMilaProfileAccent = compositionLocalOf { Color(0xFF356FCA) }
+private val LocalMilaProfileOrbEnabled = compositionLocalOf { true }
 
 @Composable
 private fun milaIconSize(base: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
@@ -279,12 +281,19 @@ private fun milaIconSize(base: androidx.compose.ui.unit.Dp): androidx.compose.ui
 @Composable
 private fun MilaIconOrb(
     icon: ImageVector,
-    tint: Color = MaterialTheme.colorScheme.primary,
+    tint: Color = LocalMilaProfileAccent.current,
     size: androidx.compose.ui.unit.Dp = 27.dp,
     iconSize: androidx.compose.ui.unit.Dp = 15.dp,
     modifier: Modifier = Modifier,
-    contentDescription: String? = null
+    contentDescription: String? = null,
+    orbEnabled: Boolean = LocalMilaProfileOrbEnabled.current
 ) {
+    if (!orbEnabled) {
+        Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = contentDescription, tint = tint,
+                modifier = Modifier.size(milaIconSize(iconSize)))
+        }
+    } else {
     Box(
         modifier = modifier.size(size).clip(CircleShape)
             .background(
@@ -319,6 +328,7 @@ private fun MilaIconOrb(
         Icon(icon, contentDescription = contentDescription, tint = tint,
             modifier = Modifier.size(milaIconSize(iconSize)))
     }
+    }
 }
 
 @Composable
@@ -338,7 +348,8 @@ private fun ProfileIconMark(
             size = size,
             iconSize = iconSize,
             contentDescription = contentDescription,
-            modifier = modifier
+            modifier = modifier,
+            orbEnabled = true
         )
     } else {
         Box(
@@ -677,6 +688,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             LocalMilaActionLabels provides (controller.actionLabelMode == "Small labels"),
             LocalMilaIconScale provides milaIconScaleForMode(controller.iconSizeMode),
             LocalMilaCornerScale provides milaCornerScaleForStyle(controller.cornerStyle),
+            LocalMilaProfileAccent provides profileAccent,
+            LocalMilaProfileOrbEnabled provides (controller.activeProfile?.iconOrbEnabled ?: true),
             LocalHistoryProfileAccent provides (
                 controller.activeProfile?.accent?.let(::Color) ?: MaterialTheme.colorScheme.primary
             )
@@ -1430,21 +1443,14 @@ private fun TabGroupSwitcher(controller: BrowserController) {
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
-            groups.forEach { (name, tabsInGroup) ->
+            groups.forEach { (name, _) ->
                 DropdownMenuItem(
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                name,
-                                fontSize = 11.sp,
-                                fontWeight = if (name == activeGroup) FontWeight.SemiBold else FontWeight.Medium
-                            )
-                            Text(
-                                "${tabsInGroup.size} ${if (tabsInGroup.size == 1) "tab" else "tabs"}",
-                                fontSize = 9.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            name,
+                            fontSize = 11.sp,
+                            fontWeight = if (name == activeGroup) FontWeight.SemiBold else FontWeight.Medium
+                        )
                     },
                     leadingIcon = {
                         ProfileIconMark(profileGlyph(controller.groupIconFor(controller.activeProfileId, name)), tint = accent, orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true, size = 25.dp, iconSize = 13.dp)
@@ -2930,7 +2936,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         size = 21.dp,
                         iconSize = 12.dp
                     )
-                    Text("Profile icon", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
+                    Text("Profile icon", color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Icon(
                         if (expandedProfilePicker == "icons") Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -2968,7 +2974,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                             .background(profileAccent)
                             .border(0.8.dp, profileAccent.copy(alpha = 0.76f), CircleShape)
                     )
-                    Text("Profile color", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
+                    Text("Profile color", color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Icon(
                         if (expandedProfilePicker == "colors") Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -3008,7 +3014,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         size = 19.dp,
                         iconSize = 11.dp
                     )
-                    Text("Group icon", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
+                    Text("Group icon", color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Icon(
                         if (expandedProfilePicker == "group-icons") Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -3385,6 +3391,7 @@ private fun SettingsScreen(controller: BrowserController) {
             "Browsing & websites" to listOf(
                 "website behavior javascript pop up windows load images",
                 "tabs tab card size tab previews confirm closing tabs swipe to refresh",
+                "interaction feedback haptic vibration vibrate sound profile switch touch feedback",
                 "webpage text size reader text size reader line spacing reader theme light dark"
             ),
             "Privacy & security" to listOf(
@@ -3576,6 +3583,19 @@ private fun SettingsScreen(controller: BrowserController) {
                     SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
                     SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
                     SettingSwitch("Swipe to refresh", null, controller.swipeToRefreshEnabled, onChange = controller::updateSwipeToRefreshEnabled)
+                    SectionTitle("Interaction feedback")
+                    SettingSwitch(
+                        "Haptic feedback",
+                        "Vibrate for important actions such as closing tabs or profiles, clearing data and refreshing pages.",
+                        controller.hapticFeedbackEnabled,
+                        onChange = controller::updateHapticFeedbackEnabled
+                    )
+                    SettingSwitch(
+                        "Profile switch sound",
+                        "Play a very short, quiet click when switching between profiles.",
+                        controller.profileSwitchSoundEnabled,
+                        onChange = controller::updateProfileSwitchSoundEnabled
+                    )
                     SectionTitle("Page text & Reader Mode")
                     SettingChoice(
                         "Webpage text size",
@@ -4844,6 +4864,12 @@ private fun DownloadsScreen(controller: BrowserController) {
     val profileLabel = if (controller.privateMode) "Private session" else {
         selectedProfile?.name ?: "Personal"
     }
+    val downloadProfileAccent = selectedProfile?.accent?.let(::Color) ?: LocalMilaProfileAccent.current
+    val downloadColorScheme = MaterialTheme.colorScheme.copy(
+        primary = downloadProfileAccent,
+        secondary = downloadProfileAccent,
+        tertiary = downloadProfileAccent
+    )
     var showAddDownload by rememberSaveable { mutableStateOf(false) }
     var manualDownloadUrl by rememberSaveable { mutableStateOf("") }
     var statusFilter by rememberSaveable(selectedProfileId, controller.privateMode) {
@@ -4891,7 +4917,12 @@ private fun DownloadsScreen(controller: BrowserController) {
         if (newestFirst) rows else rows.sortedBy { it.title.lowercase() }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+    CompositionLocalProvider(
+        LocalMilaProfileAccent provides downloadProfileAccent,
+        LocalMilaProfileOrbEnabled provides (selectedProfile?.iconOrbEnabled ?: true)
+    ) {
+        MaterialTheme(colorScheme = downloadColorScheme) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
         ScreenHeader(
             title = "Downloads",
             subtitle = profileLabel,
@@ -5412,6 +5443,9 @@ private fun DownloadsScreen(controller: BrowserController) {
                 TextButton(onClick = { showQueueSettings = false }) { Text("Done") }
             }
         )
+    }
+            }
+        }
     }
 }
 

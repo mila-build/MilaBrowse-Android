@@ -1,6 +1,8 @@
 package com.milagro.browser
 
 import android.app.DownloadManager
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -34,6 +36,7 @@ import android.webkit.GeolocationPermissions
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.ViewCompat
@@ -196,6 +199,8 @@ class BrowserController(
     var pageCacheEnabled by mutableStateOf(true)
     var dataSaverEnabled by mutableStateOf(false)
     var swipeToRefreshEnabled by mutableStateOf(true)
+    var hapticFeedbackEnabled by mutableStateOf(DEFAULT_HAPTIC_FEEDBACK_ENABLED)
+    var profileSwitchSoundEnabled by mutableStateOf(DEFAULT_PROFILE_SWITCH_SOUND_ENABLED)
     var showTabGroupInOmnibox by mutableStateOf(DEFAULT_TAB_GROUP_OMNIBOX_ENABLED)
     var pageLoadingStyle by mutableStateOf(DEFAULT_PAGE_LOADING_STYLE)
     var downloadConcurrency by mutableIntStateOf(5)
@@ -672,7 +677,8 @@ class BrowserController(
         val ids = tabIds.toSet().filter { id ->
             tabs.any { it.id == id && it.profileId == activeProfileId && it.isPrivate == privateMode }
         }
-        ids.forEach(::closeTab)
+        if (ids.isNotEmpty()) performImportantHapticFeedback()
+        ids.forEach { closeTab(it, provideFeedback = false) }
     }
 
     fun closeOtherTabs(keepTabIds: Collection<String>) {
@@ -1565,8 +1571,9 @@ class BrowserController(
         closeTabReturnsToProfiles = false
     }
 
-    fun closeTab(tabId: String) {
+    fun closeTab(tabId: String, provideFeedback: Boolean = true) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (provideFeedback) performImportantHapticFeedback()
         if (pageContextMenu?.tabId == tabId) {
             pageContextMenu = null
             if (sheet == MilaSheet.PAGE_CONTEXT_MENU) sheet = MilaSheet.NONE
@@ -1809,7 +1816,8 @@ class BrowserController(
 
     fun switchProfile(profileId: String) {
         if (privateMode) return
-        if (profileId != activeProfileId) rememberCurrentTabForBack()
+        val switchingProfile = profileId != activeProfileId
+        if (switchingProfile) rememberCurrentTabForBack()
         if (profileId != activeProfileId && showTabPreviews) {
             val outgoingTab = tabs.firstOrNull { it.id == activeTabId && it.profileId == activeProfileId }
             val outgoingView = webViews[activeTabId]
@@ -1825,6 +1833,7 @@ class BrowserController(
         if (activeTabId.isNotBlank() && tabs.any { it.id == activeTabId && it.profileId == activeProfileId }) {
             activeTabIdsByProfile[activeProfileId] = activeTabId
         }
+        if (switchingProfile) playProfileSwitchSound()
         activeProfileId = profileId
         val rememberedId = activeTabIdsByProfile[profileId]
         val existing = tabs.firstOrNull { it.id == rememberedId && it.profileId == profileId }
@@ -1947,6 +1956,7 @@ class BrowserController(
         if (privateMode) return
         val profile = profiles.firstOrNull { it.id == id } ?: return
         if (!canDeleteProfile(profile, profiles.size)) return
+        performImportantHapticFeedback()
         closeProfileDownloadEngine(id)
         tabs.filter { it.profileId == id }.forEach { tab ->
             previewCaptureVersions[tab.id] = (previewCaptureVersions[tab.id] ?: 0L) + 1L
@@ -2117,6 +2127,7 @@ class BrowserController(
                     if (temporaryView) view.destroy()
                 }
             }
+            performImportantHapticFeedback()
             toastText = "WebView HTTP cache cleared (shared across profiles)"
         } catch (_: Throwable) {
             toastText = "WebView cache could not be cleared"
@@ -3127,6 +3138,7 @@ class BrowserController(
                     pullToRefreshProgress = 0f
                     pullToRefreshReady = false
                     if (shouldReload && webViews[tabId] === view && activeTabId == tabId) {
+                        performImportantHapticFeedback()
                         lastRefreshAtElapsedMs = now
                         pageRefreshActive = true
                         view.post {
@@ -4226,6 +4238,9 @@ class BrowserController(
         }
         val profile = activeProfile ?: return
         val profileId = profile.id
+        if (clearHistory || clearSiteData || clearDownloads || clearOfflinePages) {
+            performImportantHapticFeedback()
+        }
         val canClearSiteData = WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)
         if (clearHistory) {
             history.removeAll { it.profileId == profileId }
@@ -5317,6 +5332,8 @@ class BrowserController(
         pageCacheEnabled = prefs.getBoolean("pageCacheEnabled", true)
         dataSaverEnabled = prefs.getBoolean("dataSaverEnabled", false)
         swipeToRefreshEnabled = prefs.getBoolean("swipeToRefreshEnabled", true)
+        hapticFeedbackEnabled = prefs.getBoolean("hapticFeedbackEnabled", DEFAULT_HAPTIC_FEEDBACK_ENABLED)
+        profileSwitchSoundEnabled = prefs.getBoolean("profileSwitchSoundEnabled", DEFAULT_PROFILE_SWITCH_SOUND_ENABLED)
         showTabGroupInOmnibox = prefs.getBoolean(
             "showTabGroupInOmnibox", DEFAULT_TAB_GROUP_OMNIBOX_ENABLED
         )
@@ -5668,6 +5685,30 @@ class BrowserController(
         persistSetting("cornerStyle", normalized)
     }
     fun setConfirmClose(value: Boolean) { confirmCloseTabs = value; persistSetting("confirmCloseTabs", value) }
+    fun updateHapticFeedbackEnabled(value: Boolean) {
+        hapticFeedbackEnabled = value
+        persistSetting("hapticFeedbackEnabled", value)
+    }
+    fun updateProfileSwitchSoundEnabled(value: Boolean) {
+        profileSwitchSoundEnabled = value
+        persistSetting("profileSwitchSoundEnabled", value)
+    }
+    private fun performImportantHapticFeedback() {
+        if (!hapticFeedbackEnabled) return
+        runCatching {
+            activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+    }
+    private fun playProfileSwitchSound() {
+        if (!profileSwitchSoundEnabled) return
+        val tone = runCatching { ToneGenerator(AudioManager.STREAM_SYSTEM, 20) }.getOrNull() ?: return
+        val started = runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP, 26) }.getOrDefault(false)
+        if (!started) {
+            runCatching { tone.release() }
+            return
+        }
+        Handler(Looper.getMainLooper()).postDelayed({ runCatching { tone.release() } }, 90L)
+    }
     fun updateAccentStrength(value: String) {
         val normalized = value.takeIf { it in accentStrengthOptions } ?: "Strong"
         accentStrength = normalized
