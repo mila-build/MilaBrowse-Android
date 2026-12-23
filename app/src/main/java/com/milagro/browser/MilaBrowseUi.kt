@@ -6785,7 +6785,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    MilaIconHalo(
+                    MilaIconOrb(
                         Icons.Default.Folder,
                         tint = profileAccent,
                         size = 23.dp,
