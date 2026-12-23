@@ -2959,6 +2959,7 @@ class BrowserController(
         var cachedLongPressImageUrl: String? = null
         var cachedLongPressVideoUrl: String? = null
         var cachedLongPressLabel: String? = null
+        var cachedLongPressEditable = false
         var longPressProbeRunnable: Runnable? = null
         var refreshStartX = 0f
         var refreshStartY = 0f
@@ -2980,6 +2981,7 @@ class BrowserController(
                     cachedLongPressImageUrl = null
                     cachedLongPressVideoUrl = null
                     cachedLongPressLabel = null
+                    cachedLongPressEditable = false
                     longPressProbeRunnable?.let(view::removeCallbacks)
                     refreshStartX = event.x
                     refreshStartY = event.y
@@ -3003,6 +3005,8 @@ class BrowserController(
                             link: href,
                             image: img ? (img.currentSrc || img.src) : null,
                             video: video ? (video.currentSrc || video.src || video.poster) : null,
+                            editable: !!(e && (e.isContentEditable ||
+                              (e.closest && e.closest('input,textarea,select,[contenteditable="true"]')))),
                             label: a ? (a.innerText || a.getAttribute('aria-label') || '') :
                               (e ? (e.innerText || e.getAttribute('aria-label') || e.alt || '') : '')
                           });
@@ -3028,6 +3032,7 @@ class BrowserController(
                                     cachedLongPressLinkUrl = cleanProbe(json.optString("link"))
                                     cachedLongPressImageUrl = cleanProbe(json.optString("image"))
                                     cachedLongPressVideoUrl = cleanProbe(json.optString("video"))
+                                    cachedLongPressEditable = json.optBoolean("editable", false)
                                     cachedLongPressLabel = cleanProbe(json.optString("label"))
                                 }
                             }
@@ -3179,7 +3184,14 @@ class BrowserController(
                 val link = cachedLongPressLinkUrl
                 val image = cachedLongPressImageUrl
                 val video = cachedLongPressVideoUrl
-                if (link.isNullOrBlank() && image.isNullOrBlank() && video.isNullOrBlank()) {
+                if (!shouldUseCustomWebContextMenuForTarget(
+                        hitTestType = hitType,
+                        hasLink = !link.isNullOrBlank(),
+                        hasImage = !image.isNullOrBlank(),
+                        hasVideo = !video.isNullOrBlank(),
+                        isEditableTarget = cachedLongPressEditable
+                    )
+                ) {
                     return@setOnLongClickListener false
                 }
                 val viewLocation = IntArray(2)
