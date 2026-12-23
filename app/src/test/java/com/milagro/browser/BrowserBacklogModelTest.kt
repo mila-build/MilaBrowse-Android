@@ -678,4 +678,31 @@ class BrowserBacklogModelTest {
         )
     }
 
+    @Test
+    fun customPageLongPressOnlyOpensForLinksImagesAndVideos() {
+        assertTrue(shouldUseCustomWebContextMenuForTarget(0, hasLink = true, hasImage = false, hasVideo = false))
+        assertTrue(shouldUseCustomWebContextMenuForTarget(0, hasLink = false, hasImage = true, hasVideo = false))
+        assertTrue(shouldUseCustomWebContextMenuForTarget(0, hasLink = false, hasImage = false, hasVideo = true))
+        assertTrue(shouldUseCustomWebContextMenuForTarget(7, hasLink = false, hasImage = false, hasVideo = false))
+        assertTrue(shouldUseCustomWebContextMenuForTarget(5, hasLink = false, hasImage = false, hasVideo = false))
+        assertTrue(shouldUseCustomWebContextMenuForTarget(8, hasLink = false, hasImage = false, hasVideo = false))
+
+        assertFalse(shouldUseCustomWebContextMenuForTarget(0, hasLink = false, hasImage = false, hasVideo = false))
+        assertFalse(shouldUseCustomWebContextMenuForTarget(0, hasLink = false, hasImage = false, hasVideo = false, isEditableTarget = true))
+        assertFalse(shouldUseCustomWebContextMenuForTarget(0, hasLink = true, hasImage = false, hasVideo = false, isEditableTarget = true))
+        assertFalse(shouldUseCustomWebContextMenuForTarget(0, hasLink = false, hasImage = true, hasVideo = false, isEditableTarget = true))
+        assertFalse(shouldUseCustomWebContextMenuForTarget(0, hasLink = false, hasImage = false, hasVideo = true, isEditableTarget = true))
+        assertFalse(shouldUseCustomWebContextMenuForTarget(9, hasLink = false, hasImage = false, hasVideo = false))
+    }
+
+    @Test
+    fun addressEditorDismissesOnTapButNotOnViewportSwipe() {
+        assertTrue(shouldDismissAddressEditorOnGesture(maximumMovePx = 0f, touchSlopPx = 12f))
+        assertTrue(shouldDismissAddressEditorOnGesture(maximumMovePx = 11.5f, touchSlopPx = 12f))
+        assertTrue(shouldDismissAddressEditorOnGesture(maximumMovePx = 12f, touchSlopPx = 12f))
+        assertFalse(shouldDismissAddressEditorOnGesture(maximumMovePx = 12.1f, touchSlopPx = 12f))
+        assertFalse(shouldDismissAddressEditorOnGesture(maximumMovePx = Float.NaN, touchSlopPx = 12f))
+        assertFalse(shouldDismissAddressEditorOnGesture(maximumMovePx = 2f, touchSlopPx = Float.NaN))
+    }
+
 }
