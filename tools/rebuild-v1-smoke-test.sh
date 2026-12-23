@@ -5733,6 +5733,44 @@ if [[ -s "$OUT/screenshot-capture-warnings.txt" ]]; then
   exit 1
 fi
 
+# Keep a guaranteed screenshot set in every successful emulator evidence bundle.
+# These files cover the screens and interactions requested for visual review.
+required_screenshots=(
+  home.png
+  tabs-grid-two-tabs.png
+  browser-tools-pill-grid.png
+  clear-cache-floating-toast.png
+  settings-reorganized.png
+  settings-appearance-flat.png
+  settings-browsing-expanded.png
+  settings-performance.png
+  settings-amoled.png
+  omnibox-editing.png
+  tab-live-refresh-baseline.png
+  tab-live-refresh-ready.png
+  tab-live-refresh-cancelled.png
+  profile-tools-categories.png
+  profile-tools-activity.png
+  history-management.png
+)
+if [[ "$PROFILE_CREATED" == true ]]; then
+  required_screenshots+=(
+    profile-icon-halo.png
+    profile-icon-picker.png
+    profile-color-picker.png
+    profile-omnibox-loading-choices.png
+    profile-group-icons-expanded.png
+    tabs-grouped-layout.png
+  )
+fi
+for screenshot in "${required_screenshots[@]}"; do
+  if [[ ! -s "$OUT/$screenshot" ]]; then
+    echo "Required emulator screenshot is missing: $screenshot"
+    exit 1
+  fi
+done
+printf 'Verified %s required screenshots for the emulator evidence bundle.\\n' "${#required_screenshots[@]}"
+
 echo "[12/12] Check crash log and save report"
 timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat.txt"
 if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser'; then
