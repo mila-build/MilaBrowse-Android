@@ -535,8 +535,8 @@ private fun MilaCompactDialog(
             tonalElevation = 5.dp
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (title != null) {
                     CompositionLocalProvider(LocalContentColor provides titleContentColor) {
@@ -6783,12 +6783,33 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
             title = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    MilaIconOrb(Icons.Default.Folder, tint = profileAccent, size = 28.dp, iconSize = 14.dp)
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text("Group selected tabs", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("${selectedTabItems.size} selected", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MilaIconHalo(
+                        Icons.Default.Folder,
+                        tint = profileAccent,
+                        size = 23.dp,
+                        iconSize = 12.dp
+                    )
+                    Text(
+                        "Group selected tabs",
+                        modifier = Modifier.weight(1f),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.52f),
+                        shape = CircleShape
+                    ) {
+                        Text(
+                            "${selectedTabItems.size} selected",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
                     }
                 }
             },
@@ -6810,18 +6831,56 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             }
                         }
                     }
-                    OutlinedTextField(
-                        value = groupNameDraft,
-                        onValueChange = { groupNameDraft = it.take(32) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = milaCorner(12.dp),
-                        label = { Text("Group name") },
-                        placeholder = { Text("New group") },
-                        leadingIcon = {
-                            MilaIconOrb(Icons.Default.Folder, tint = profileAccent, size = 23.dp, iconSize = 12.dp)
+                    Box(
+                        modifier = Modifier.fillMaxWidth()
+                            .height(46.dp)
+                            .clip(milaCorner(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f))
+                            .border(
+                                0.8.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.56f),
+                                milaCorner(12.dp)
+                            )
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            MaterialIcon(
+                                imageVector = Icons.Default.Folder,
+                                contentDescription = null,
+                                tint = profileAccent,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            BasicTextField(
+                                value = groupNameDraft,
+                                onValueChange = { groupNameDraft = it.take(32) },
+                                modifier = Modifier.fillMaxWidth()
+                                    .semantics { contentDescription = "Group name" },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                decorationBox = { innerTextField ->
+                                    Box {
+                                        if (groupNameDraft.isBlank()) {
+                                            Text(
+                                                "Group name",
+                                                fontSize = 13.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                }
+                            )
                         }
-                    )
+                    }
                 }
             },
             confirmButton = {
