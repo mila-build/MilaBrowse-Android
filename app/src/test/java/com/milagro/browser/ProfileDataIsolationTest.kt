@@ -8,6 +8,34 @@ import org.junit.Test
 
 class ProfileDataIsolationTest {
     @Test
+    fun restoredProfilesReceiveUniqueNamedWebViewStores() {
+        val restored = listOf(
+            BrowserProfile("personal", "Personal", 0xFF4285F4.toInt(), "mila_profile_personal", true),
+            BrowserProfile("work", "Work", 0xFF00A884.toInt(), "mila_profile_shared"),
+            BrowserProfile("school", "School", 0xFF7856C5.toInt(), "mila_profile_shared"),
+            BrowserProfile("travel", "Travel", 0xFFDB8A26.toInt(), "")
+        )
+
+        val normalized = normalizeProfileWebStoreNames(restored)
+
+        assertEquals(4, normalized.map { it.webProfileName }.distinct().size)
+        assertEquals("mila_profile_personal", normalized[0].webProfileName)
+        assertEquals("mila_profile_shared", normalized[1].webProfileName)
+        assertEquals("mila_profile_school", normalized[2].webProfileName)
+        assertEquals("mila_profile_travel", normalized[3].webProfileName)
+    }
+
+    @Test
+    fun profileIconOrbPreferenceDefaultsOnAndCanBeDisabledIndependently() {
+        val existing = BrowserProfile("work", "Work", 0xFF00A884.toInt(), "mila_profile_work")
+        val plainIcon = existing.copy(iconOrbEnabled = false)
+
+        assertTrue(existing.iconOrbEnabled)
+        assertFalse(plainIcon.iconOrbEnabled)
+        assertEquals(existing.webProfileName, plainIcon.webProfileName)
+    }
+
+    @Test
     fun downloadsAreVisibleOnlyInTheirOwningProfile() {
         val items = listOf(
             MilaDownload(1L, "personal.pdf", "https://example.com/personal.pdf", "Complete", "personal"),
