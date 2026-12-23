@@ -304,6 +304,129 @@ private fun MilaIconOrb(
 }
 
 @Composable
+private fun ProfileIconMark(
+    icon: ImageVector,
+    tint: Color,
+    orbEnabled: Boolean,
+    size: androidx.compose.ui.unit.Dp = 27.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 15.dp,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier
+) {
+    if (orbEnabled) {
+        MilaIconOrb(
+            icon = icon,
+            tint = tint,
+            size = size,
+            iconSize = iconSize,
+            contentDescription = contentDescription,
+            modifier = modifier
+        )
+    } else {
+        Box(
+            modifier = modifier.size(size).clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        listOf(
+                            tint.copy(alpha = 0.22f),
+                            tint.copy(alpha = 0.11f),
+                            tint.copy(alpha = 0.035f)
+                        )
+                    )
+                )
+                .border(
+                    androidx.compose.foundation.BorderStroke(
+                        0.7.dp,
+                        Brush.sweepGradient(
+                            listOf(
+                                tint.copy(alpha = 0.34f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+                                tint.copy(alpha = 0.12f),
+                                tint.copy(alpha = 0.34f)
+                            )
+                        )
+                    ),
+                    CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(milaIconSize(iconSize))
+            )
+        }
+    }
+}
+
+@Composable
+private fun TabGroupBadge(groupName: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
+        shape = CircleShape
+    ) {
+        Row(
+            Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            MilaIconOrb(
+                Icons.Default.Folder,
+                tint = MaterialTheme.colorScheme.primary,
+                size = 14.dp,
+                iconSize = 8.dp
+            )
+            Text(
+                groupName,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                fontSize = 7.sp,
+                lineHeight = 8.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun TabGroupSectionHeader(
+    groupName: String?,
+    tabCount: Int,
+    accent: Color
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        MilaIconOrb(
+            if (groupName.isNullOrBlank()) Icons.Default.Tab else Icons.Default.Folder,
+            tint = accent,
+            size = 24.dp,
+            iconSize = 13.dp
+        )
+        Text(
+            groupName?.takeIf { it.isNotBlank() } ?: "Ungrouped",
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            "$tabCount ${if (tabCount == 1) "tab" else "tabs"}",
+            fontSize = 8.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            color = accent.copy(alpha = 0.16f)
+        )
+    }
+}
+
+@Composable
 private fun milaCorner(base: androidx.compose.ui.unit.Dp): RoundedCornerShape =
     RoundedCornerShape(base * LocalMilaCornerScale.current)
 
@@ -1056,8 +1179,9 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
     } else {
         controller.activeProfile?.name?.takeIf { it.isNotBlank() } ?: "Personal"
     }
+    val profile = controller.activeProfile
     val profileIcon = if (privateMode) Icons.Default.VisibilityOff
-        else profileGlyph(controller.activeProfile?.iconKey ?: "person")
+        else profileGlyph(profile?.iconKey ?: "person")
     val pillShape = RoundedCornerShape(50)
 
     Row(
@@ -1072,13 +1196,24 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        MilaIconOrb(
-            profileIcon,
-            contentDescription = "Profiles",
-            tint = if (privateMode) MaterialTheme.colorScheme.primary else accent,
-            size = 21.dp,
-            iconSize = 12.dp
-        )
+        if (privateMode) {
+            MilaIconOrb(
+                profileIcon,
+                contentDescription = "Profiles",
+                tint = MaterialTheme.colorScheme.primary,
+                size = 21.dp,
+                iconSize = 12.dp
+            )
+        } else {
+            ProfileIconMark(
+                profileIcon,
+                tint = accent,
+                orbEnabled = profile?.iconOrbEnabled ?: true,
+                size = 21.dp,
+                iconSize = 12.dp,
+                contentDescription = "Profiles"
+            )
+        }
         Text(
             text = profileName,
             modifier = Modifier.widthIn(max = 82.dp),
@@ -1470,6 +1605,10 @@ private fun AddressToolbar(
                                 }
                             }
                         }
+                    }
+
+                    if (!editingAddress) {
+                        TabGroupSwitcher(controller)
                     }
 
                     if (toolbarNavigationActionsVisible && controller.activeToolbarShowPageIcon &&
@@ -2498,14 +2637,15 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    MilaIconOrb(
+                    ProfileIconMark(
                         profileGlyph(controller.profileDraftIconKey),
                         tint = profileAccent,
-                        size = 23.dp,
-                        iconSize = 13.dp
+                        orbEnabled = controller.profileDraftIconOrbEnabled,
+                        size = 21.dp,
+                        iconSize = 12.dp
                     )
                     Text("Profile icon", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Icon(
                         if (expandedProfilePicker == "icons") Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = null, tint = profileAccent, modifier = Modifier.size(milaIconSize(16.dp))
@@ -2581,11 +2721,12 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    MilaIconOrb(
+                                    ProfileIconMark(
                                         profileGlyph(key),
                                         tint = profileAccent,
-                                        size = 27.dp,
-                                        iconSize = 16.dp
+                                        orbEnabled = controller.profileDraftIconOrbEnabled,
+                                        size = 25.dp,
+                                        iconSize = 15.dp
                                     )
                                 }
                             }
@@ -4380,11 +4521,12 @@ private fun DownloadsScreen(controller: BrowserController) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            MilaIconOrb(
+                            ProfileIconMark(
                                 profileGlyph(profile.iconKey),
                                 tint = Color(profile.accent),
-                                size = 23.dp,
-                                iconSize = 13.dp
+                                orbEnabled = profile.iconOrbEnabled,
+                                size = 21.dp,
+                                iconSize = 12.dp
                             )
                             Text(
                                 profile.name,
@@ -5824,7 +5966,13 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                MilaIconOrb(profileGlyph(profile.iconKey), tint = accent, size = 21.dp, iconSize = 12.dp)
+                                ProfileIconMark(
+                                    profileGlyph(profile.iconKey),
+                                    tint = accent,
+                                    orbEnabled = profile.iconOrbEnabled,
+                                    size = 21.dp,
+                                    iconSize = 12.dp
+                                )
                                 Text(
                                     profile.name,
                                     modifier = Modifier.widthIn(max = 82.dp),
