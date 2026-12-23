@@ -2330,6 +2330,7 @@ private fun TabPreviewCard(
     isCurrent: Boolean = false,
     isPinned: Boolean = false,
     groupName: String? = null,
+    groupIconKey: String? = null,
     selectionMode: Boolean = false,
     isRecentlyClosed: Boolean = false,
     isSelected: Boolean = false,
@@ -2463,7 +2464,7 @@ private fun TabPreviewCard(
                                     )
                                 }
                                 if (!groupName.isNullOrBlank()) {
-                                    TabGroupBadge(groupName)
+                                    TabGroupBadge(groupName, groupIconKey, tabActionTint)
                                 }
                             }
                         }
@@ -6337,7 +6338,13 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 if (group != "All") {
-                                    MilaIconOrb(Icons.Default.Folder, tint = profileAccent, size = 16.dp, iconSize = 9.dp)
+                                    ProfileIconMark(
+                                        profileGlyph(controller.groupIconFor(controller.activeProfileId, group)),
+                                        tint = profileAccent,
+                                        orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true,
+                                        size = 16.dp,
+                                        iconSize = 9.dp
+                                    )
                                 }
                                 Text(group, fontSize = 10.sp)
                             }
@@ -6486,14 +6493,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 tabSections.forEach { (sectionName, sectionTabs) ->
-                    if (!showRecentlyClosed) {
-                        item(
-                            key = "tab-group-section-${sectionName ?: "ungrouped"}",
-                            span = { GridItemSpan(maxLineSpan) }
-                        ) {
-                            TabGroupSectionHeader(sectionName, sectionTabs.size, profileAccent)
-                        }
-                    }
                     gridItems(sectionTabs, key = { it.id }) { tab ->
                         val recentlyClosedItem = showRecentlyClosed
                         TabPreviewCard(
@@ -6516,6 +6515,8 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             isCurrent = !recentlyClosedItem && tab.id == controller.activeTabId,
                             isPinned = !recentlyClosedItem && tab.isPinned,
                             groupName = if (recentlyClosedItem) "Closed" else tab.groupName,
+                            groupIconKey = if (recentlyClosedItem || tab.groupName.isNullOrBlank()) null
+                                else tab.groupIconKey ?: controller.groupIconFor(controller.activeProfileId, tab.groupName),
                             selectionMode = selectionMode,
                             isRecentlyClosed = recentlyClosedItem,
                             isSelected = tab.id in selectedTabIds,
