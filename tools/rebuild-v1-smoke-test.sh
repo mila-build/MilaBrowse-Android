@@ -1558,11 +1558,29 @@ if [[ "$stable_add_profile_enabled" == "true" ]]; then
   tap_node "$OUT/profile-editor.xml" desc "Profile icon orb"
   sleep 0.25
   dump_ui "/data/local/tmp/mila-profile-icon-halo-off.xml" "$OUT/profile-icon-halo-off.xml"
-  grep -Eq 'stateDescription="Off"|stateDescription="off"' "$OUT/profile-icon-halo-off.xml" || {
-    echo "The profile icon orb toggle did not expose its Off state."
-    cat "$OUT/profile-icon-halo-off.xml"
-    exit 1
-  }
+  # Compose exports the toggle's state on its checkable parent node. Some
+  # Android UiAutomator versions omit stateDescription from hierarchy XML.
+  python3 - "$OUT/profile-icon-halo-off.xml" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+root = ET.parse(sys.argv[1]).getroot()
+parents = {child: parent for parent in root.iter() for child in parent}
+toggle = next((node for node in root.iter("node")
+               if node.attrib.get("content-desc") == "Profile icon orb"), None)
+if toggle is None:
+    raise SystemExit("The profile icon orb control disappeared after tapping it.")
+ancestor = parents.get(toggle)
+while ancestor is not None:
+    if ancestor.attrib.get("checkable") == "true":
+        if ancestor.attrib.get("checked") != "false":
+            raise SystemExit("The profile icon orb did not switch to its unchecked/halo state.")
+        break
+    ancestor = parents.get(ancestor)
+else:
+    raise SystemExit("The profile icon orb is not exposed as a checkable control.")
+print("Profile icon orb toggle state changed to Off (checked=false).")
+PY
   adb shell screencap -p /sdcard/mila-profile-icon-halo.png
   adb pull /sdcard/mila-profile-icon-halo.png "$OUT/profile-icon-halo.png" >/dev/null
   assert_not_black_screen "$OUT/profile-icon-halo.png" "Profile icon with soft accent halo"
@@ -5468,6 +5486,26 @@ if grep -A6 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser';
   echo "Mila Browse fatal exception detected"
   exit 1
 fi
+if [[ "$PROFILE_CREATED" == true ]]; then
+  python3 - "$OUT/logcat.txt" <<'PY'
+import re, sys
+
+log = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+records = re.findall(
+    r"PROFILE_STORE_VERIFIED\\s+tab=\\S+\\s+expected=(\\S+)\\s+actual=(\\S+)",
+    log,
+)
+if not records:
+    raise SystemExit("No runtime WebView profile-store verification was recorded.")
+if any(expected != actual for expected, actual in records):
+    raise SystemExit("A WebView was attached to a profile store other than its owner.")
+if "mila_profile_personal" not in {expected for expected, _ in records}:
+    raise SystemExit("Personal's actual WebView store was not verified.")
+if len({expected for expected, _ in records}) < 2:
+    raise SystemExit("A second distinct profile WebView store was not verified.")
+print("Personal and named-profile WebViews both reported their own distinct, exact ProfileStore names.")
+PY
+fi
 {
   echo "# Mila Browse v0.52.0 Android emulator smoke tests"
   echo
@@ -5532,6 +5570,8 @@ fi
   echo "- User-gesture and delayed JavaScript popups opened, rendered and closed back to their opener: passed"
   if [[ "$PROFILE_CREATED" == true ]]; then
     echo "- Combined Profiles sheet switched profiles, kept profile-owned tabs and created a profile: passed"
+    echo "- Runtime WebView ProfileStore names matched Personal and the named profile exactly: passed"
+    echo "- All non-blank tabs across profiles remained materialized in the background while switching: passed"
     echo "- Named WebView profile did not see Personal profile cookies/localStorage: passed"
     echo "- Personal profile data remained intact after named-profile navigation: passed"
   else
