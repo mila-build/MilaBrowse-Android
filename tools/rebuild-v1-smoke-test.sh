@@ -2115,8 +2115,8 @@ adb shell screencap -p /sdcard/mila-tabs-grouped-layout.png
 adb pull /sdcard/mila-tabs-grouped-layout.png "$OUT/tabs-grouped-layout.png" >/dev/null
 assert_not_black_screen "$OUT/tabs-grouped-layout.png" "Tabs grouped under a named section"
 
-# Close the manager to verify that the folder control beside the address bar
-# (or New Tab search field) can switch directly to the current profile's group.
+# Close the manager to verify that the profile's group icon appears only
+# in a web-page omnibox (never in the New Tab/Home header).
 press_system_back
 sleep 0.5
 dump_ui "/data/local/tmp/mila-tabs-group-switcher-ready.xml" "$OUT/tabs-group-switcher-ready.xml"
@@ -4067,6 +4067,7 @@ grep -Fq 'text="System"' "$OUT/settings-appearance-flat.xml" || {
 }
 for control in "Theme mode" "Dynamic palette" "Mila palette &amp; accent" "Accent strength" \
                "Interface density" "Action labels" "Icon size" "Corner style" \
+               "Omnibox loading style" "Show group icon in omnibox" \
                "Toolbar placement" "Toolbar size" "Back button" "Home button" \
                "Tabs button" "Reload button" "App animations" "Reduce page blur"; do
   grep -Fq "$control" "$OUT/settings-appearance-flat.xml" || {
@@ -5215,6 +5216,13 @@ grep -Fq 'content-desc="Clear address text"' "$OUT/voice-input.xml" || {
 adb shell screencap -p /sdcard/mila-omnibox-editing.png
 adb pull /sdcard/mila-omnibox-editing.png "$OUT/omnibox-editing.png" >/dev/null
 assert_not_black_screen "$OUT/omnibox-editing.png" "Editable omnibox with selected provider and clear-text action"
+for hidden_control in "More tools" "Switch tab group" "Tabs, "; do
+  if grep -Fq "content-desc=\"$hidden_control" "$OUT/voice-input.xml"; then
+    echo "Browser chrome control $hidden_control remained visible while editing the omnibox."
+    cat "$OUT/voice-input.xml"
+    exit 1
+  fi
+done
 tap_node "$OUT/voice-input.xml" desc "Clear address text"
 sleep 0.35
 dump_ui "/data/local/tmp/mila-omnibox-cleared.xml" "$OUT/omnibox-cleared.xml"
