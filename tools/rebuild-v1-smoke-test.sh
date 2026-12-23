@@ -2898,8 +2898,8 @@ if (
 ):
     raise SystemExit("Both tab-card layouts must tint their selection orb, bookmark and close/restore actions with the active profile color.")
 toast_host = section(
-    "SnackbarHost(\n                hostState = toastHostState,",
-    "SnackbarHost(\n                hostState = snackbarHostState,"
+    "@Composable\nprivate fun MilaFeedbackHosts(",
+    "@Composable\nprivate fun MilaFloatingFeedback("
 )
 feedback = section("private fun MilaFloatingFeedback(", "private fun Modifier.milaAnimateContentSize(")
 toast_contrast = section("private fun toastForegroundColor(", "@Composable\nprivate fun MilaFloatingFeedback(")
