@@ -270,6 +270,7 @@ class BrowserController(
     var profileDraftName by mutableStateOf("")
     var profileDraftAccent by mutableStateOf(0)
     var profileDraftIconKey by mutableStateOf("person")
+    var profileDraftIconOrbEnabled by mutableStateOf(true)
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var fileChooserTabId: String? = null
     private var fullscreenVideoView: View? = null
@@ -612,6 +613,22 @@ class BrowserController(
         }
         persistTabs()
         toastText = if (normalized == null) "Tab group removed" else "Tabs added to $normalized"
+    }
+
+    fun switchToTabGroup(groupName: String) {
+        if (privateMode) return
+        val groupedTabs = tabs.filter {
+            it.profileId == activeProfileId && !it.isPrivate && it.groupName == groupName
+        }
+        if (groupedTabs.isEmpty()) return
+        val groupedIds = groupedTabs.mapTo(mutableSetOf()) { it.id }
+        val target = groupedTabs.firstOrNull { it.id == activeTabId }
+            ?: tabVisitHistory.asReversed().firstNotNullOfOrNull { id ->
+                groupedTabs.firstOrNull { it.id == id }
+            }
+            ?: groupedTabs.first()
+        if (target.id != activeTabId) selectTab(target.id)
+        toastText = "Switched to $groupName"
     }
 
     fun closeTabs(tabIds: Collection<String>) {
@@ -1770,7 +1787,12 @@ class BrowserController(
         prefs.edit().putString("activeProfileId", profileId).putString("activeTabId", activeTabId).apply()
     }
 
-    fun createProfile(name: String, accent: Int, iconKey: String = "person") {
+    fun createProfile(
+        name: String,
+        accent: Int,
+        iconKey: String = "person",
+        iconOrbEnabled: Boolean = true
+    ) {
         if (privateMode) return
         if (!profileIsolationAvailable || !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             profileIsolationAvailable = false
@@ -1786,7 +1808,8 @@ class BrowserController(
             toolbarShowBack = activeToolbarShowBack,
             toolbarShowPageIcon = activeToolbarShowPageIcon,
             toolbarShowReload = activeToolbarShowReload,
-            iconKey = iconKey
+            iconKey = iconKey,
+            iconOrbEnabled = iconOrbEnabled
         ))
         persistProfiles()
         switchProfile(id)
@@ -1803,6 +1826,7 @@ class BrowserController(
             paletteIndexForAccent(profile.accent, activePaletteIndex)
         }
         profileDraftIconKey = profile?.iconKey ?: "person"
+        profileDraftIconOrbEnabled = profile?.iconOrbEnabled ?: true
         sheet = MilaSheet.PROFILE_EDITOR
     }
 
@@ -1811,11 +1835,11 @@ class BrowserController(
         val id = profileEditorId
         if (id == null) {
             if (!profileIsolationAvailable) return
-            createProfile(profileDraftName, color, profileDraftIconKey)
+            createProfile(profileDraftName, color, profileDraftIconKey, profileDraftIconOrbEnabled)
         } else {
             val profile = profiles.firstOrNull { it.id == id } ?: return
             if (!canEditProfile(profile, profileIsolationAvailable)) return
-            updateProfile(id, profileDraftName, color, profileDraftIconKey)
+            updateProfile(id, profileDraftName, color, profileDraftIconKey, profileDraftIconOrbEnabled)
         }
         profileEditorId = null
         sheet = if (profileEditorReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
@@ -1829,13 +1853,20 @@ class BrowserController(
         profileEditorReturnsToProfiles = false
     }
 
-    fun updateProfile(id: String, name: String, accent: Int, iconKey: String? = null) {
+    fun updateProfile(
+        id: String,
+        name: String,
+        accent: Int,
+        iconKey: String? = null,
+        iconOrbEnabled: Boolean? = null
+    ) {
         val index = profiles.indexOfFirst { it.id == id }
         if (index < 0) return
         profiles[index] = profiles[index].copy(
             name = name.ifBlank { profiles[index].name },
             accent = accent,
-            iconKey = iconKey ?: profiles[index].iconKey
+            iconKey = iconKey ?: profiles[index].iconKey,
+            iconOrbEnabled = iconOrbEnabled ?: profiles[index].iconOrbEnabled
         )
         persistProfiles()
     }
@@ -2474,7 +2505,12 @@ class BrowserController(
             if (supportsProfiles) {
                 try {
                     // Profile selection must be the first WebView operation.
-                    WebViewCompat.setProfile(view, tab.webProfileName)
+                    val owningStoreName = profiles.firstOrNull { it.id == tab.profileId }?.webProfileName
+                        ?: webNameFor(tab.profileId)
+                    if (tab.webProfileName != owningStoreName) {
+                        updateTab(tabId) { it.copy(webProfileName = owningStoreName) }
+                    }
+                    WebViewCompat.setProfile(view, owningStoreName)
                 } catch (error: Throwable) {
                     profileIsolationAvailable = false
                     view.destroy()
@@ -2748,7 +2784,8 @@ class BrowserController(
                 val popupTab = BrowserTab(
                     id = UUID.randomUUID().toString(),
                     profileId = opener.profileId,
-                    webProfileName = opener.webProfileName,
+                    webProfileName = profiles.firstOrNull { it.id == opener.profileId }?.webProfileName
+                        ?: webNameFor(opener.profileId),
                     isPrivate = privateMode,
                     isPopup = true,
                     openerTabId = opener.id
@@ -4898,6 +4935,7 @@ class BrowserController(
                 .put("toolbarShowHome", p.toolbarShowHome ?: toolbarShowHome)
                 .put("toolbarShowTabs", p.toolbarShowTabs ?: toolbarShowTabs)
                 .put("icon", p.iconKey)
+                .put("iconOrb", p.iconOrbEnabled)
                 .put("desktopSite", p.desktopSite))
         }
         prefs.edit().putString("profiles", array.toString()).apply()
@@ -5215,28 +5253,42 @@ class BrowserController(
     private fun loadProfiles() {
         try {
             val array = JSONArray(prefs.getString("profiles", "[]"))
-            for (i in 0 until array.length()) {
-                val o = array.getJSONObject(i)
-                val id = o.getString("id")
-                profiles.add(BrowserProfile(
-                    id = id,
-                    name = o.getString("name"),
-                    accent = o.optInt("accent", 0xFF4285F4.toInt()),
-                    webProfileName = o.optString("web", "mila_profile_" + id),
-                    isDefault = o.optBoolean("default", false),
-                    tabPreviewSize = o.optString("tabPreviewSize", ""),
-                    toolbarDensity = o.optString("toolbarDensity", ""),
-                    toolbarGradientIndex = o.optInt("toolbarGradientIndex", -1),
-                    toolbarShowBack = if (o.has("toolbarShowBack")) o.optBoolean("toolbarShowBack") else null,
-                    toolbarShowPageIcon = if (o.has("toolbarShowPageIcon")) o.optBoolean("toolbarShowPageIcon") else null,
-                    toolbarShowReload = if (o.has("toolbarShowReload")) o.optBoolean("toolbarShowReload") else null,
-                    toolbarShowHome = if (o.has("toolbarShowHome")) o.optBoolean("toolbarShowHome") else null,
-                    toolbarShowTabs = if (o.has("toolbarShowTabs")) o.optBoolean("toolbarShowTabs") else null,
-                    iconKey = o.optString("icon", "person"),
-                    desktopSite = o.optBoolean("desktopSite", false)
-                ))
+            val restored = buildList {
+                for (i in 0 until array.length()) {
+                    val o = array.getJSONObject(i)
+                    val id = o.getString("id")
+                    add(BrowserProfile(
+                        id = id,
+                        name = o.getString("name"),
+                        accent = o.optInt("accent", 0xFF4285F4.toInt()),
+                        webProfileName = o.optString("web").ifBlank { "mila_profile_" + id },
+                        isDefault = o.optBoolean("default", false),
+                        tabPreviewSize = o.optString("tabPreviewSize", ""),
+                        toolbarDensity = o.optString("toolbarDensity", ""),
+                        toolbarGradientIndex = o.optInt("toolbarGradientIndex", -1),
+                        toolbarShowBack = if (o.has("toolbarShowBack")) o.optBoolean("toolbarShowBack") else null,
+                        toolbarShowPageIcon = if (o.has("toolbarShowPageIcon")) o.optBoolean("toolbarShowPageIcon") else null,
+                        toolbarShowReload = if (o.has("toolbarShowReload")) o.optBoolean("toolbarShowReload") else null,
+                        toolbarShowHome = if (o.has("toolbarShowHome")) o.optBoolean("toolbarShowHome") else null,
+                        toolbarShowTabs = if (o.has("toolbarShowTabs")) o.optBoolean("toolbarShowTabs") else null,
+                        iconKey = o.optString("icon", "person"),
+                        desktopSite = o.optBoolean("desktopSite", false),
+                        iconOrbEnabled = o.optBoolean("iconOrb", true)
+                    ))
+                }
             }
-        } catch (_: Throwable) { profiles.clear() }
+            val normalized = normalizeProfileWebStoreNames(restored)
+            profiles.clear()
+            profiles.addAll(normalized)
+            if (normalized != restored) {
+                // Persist only the corrected store names; no profile website data
+                // is copied or merged while repairing legacy duplicate identities.
+                persistProfiles()
+                toastText = "Profile website storage was separated. Sign in again in affected profiles."
+            }
+        } catch (_: Throwable) {
+            profiles.clear()
+        }
     }
 
     private fun loadTabs() {
@@ -5245,7 +5297,9 @@ class BrowserController(
             for (i in 0 until array.length()) {
                 val o = array.getJSONObject(i)
                 val profile = o.optString("profile", activeProfileId)
-                tabs.add(BrowserTab(o.getString("id"), profile, o.optString("web", webNameFor(profile)),
+                // The owning profile is the source of truth for its cookie jar.
+                // Never restore a tab with a stale or shared legacy WebView name.
+                tabs.add(BrowserTab(o.getString("id"), profile, webNameFor(profile),
                     o.optString("url", "about:blank"), o.optString("title", "New tab"),
                     thumbnailPath = o.optString("thumbnail").ifBlank { null },
                     isPinned = o.optBoolean("pinned", false),
