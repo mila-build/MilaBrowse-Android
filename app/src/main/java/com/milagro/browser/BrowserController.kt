@@ -2517,15 +2517,15 @@ class BrowserController(
                         )
                     }
                 } catch (error: Throwable) {
-                    profileIsolationAvailable = false
+                    // MULTI_PROFILE was advertised, so falling back to WebView's
+                    // process-global default store would silently mix Personal with
+                    // another profile or make the profile label lie. Fail closed
+                    // for every profile rather than opening an unverified WebView.
                     view.destroy()
-                    val isDefaultProfile = tab.profileId == "personal" ||
-                        profiles.any { it.id == tab.profileId && it.isDefault }
-                    if (!isDefaultProfile) {
-                        throw IllegalStateException("The selected profile's isolated WebView store could not be opened", error)
-                    }
-                    // A failed named-profile selection must never reuse the destroyed view.
-                    view = WebView(activity)
+                    throw IllegalStateException(
+                        "The selected profile's isolated WebView store could not be opened; default-store fallback was refused",
+                        error
+                    )
                 }
             } else if (tab.profileId != "personal" &&
                 profiles.none { it.id == tab.profileId && it.isDefault }
@@ -4254,15 +4254,19 @@ class BrowserController(
         val isDefaultProfile = tab.profileId == "personal" ||
             profiles.any { it.id == tab.profileId && it.isDefault }
         if (!profileIsolationAvailable) {
-            // Only the default Personal store may use WebView's global CookieManager.
-            // A secondary profile is never allowed to borrow those credentials.
-            return if (isDefaultProfile) CookieManager.getInstance() else null
+            // The global jar is valid only when MULTI_PROFILE is genuinely unsupported
+            // and this is the sole Personal profile. Other providers must use the
+            // exact named store or fail closed.
+            return if (mayUseProcessDefaultCookieStore(
+                    privateMode = false,
+                    multiProfileAvailable = false,
+                    isDefaultProfile = isDefaultProfile
+                )
+            ) CookieManager.getInstance() else null
         }
-        return try {
-            WebViewCompat.getProfile(view).getCookieManager()
-        } catch (_: Throwable) {
-            if (isDefaultProfile) CookieManager.getInstance() else null
-        }
+        // Never fall back to the process-global Default jar after a named-profile
+        // lookup failure. That would give a profile the wrong website identity.
+        return runCatching { WebViewCompat.getProfile(view).getCookieManager() }.getOrNull()
     }
 
     private fun profileDownloadEngine(profileId: String): ProfileDownloadEngine? {
