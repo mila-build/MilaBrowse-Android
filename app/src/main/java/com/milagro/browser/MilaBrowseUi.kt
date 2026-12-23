@@ -273,8 +273,8 @@ private fun milaIconSize(base: androidx.compose.ui.unit.Dp): androidx.compose.ui
     base * LocalMilaIconScale.current
 
 /**
- * Profile-aware colored icon well used in tool and screen content.
- * Header and toolbar IconButtons intentionally remain plain glyphs.
+ * Profile-aware refractive icon well used by app controls and content actions.
+ * The selected profile controls the orb; each glyph keeps its own semantic tint.
  */
 @Composable
 private fun MilaIconOrb(
@@ -284,11 +284,12 @@ private fun MilaIconOrb(
     iconSize: androidx.compose.ui.unit.Dp = 15.dp,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
-    orbEnabled: Boolean = LocalMilaProfileOrbEnabled.current
+    orbEnabled: Boolean = LocalMilaProfileOrbEnabled.current,
+    iconTint: Color? = null
 ) {
     if (!orbEnabled) {
         Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
-            MaterialIcon(imageVector = icon, contentDescription = contentDescription, tint = tint,
+            MaterialIcon(imageVector = icon, contentDescription = contentDescription, tint = iconTint ?: tint,
                 modifier = Modifier.size(milaIconSize(iconSize)))
         }
     } else {
@@ -323,7 +324,7 @@ private fun MilaIconOrb(
             Modifier.align(Alignment.TopStart).padding(size * 0.16f).size(size * 0.19f)
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.54f), CircleShape)
         )
-        MaterialIcon(imageVector = icon, contentDescription = contentDescription, tint = tint,
+        MaterialIcon(imageVector = icon, contentDescription = contentDescription, tint = iconTint ?: tint,
             modifier = Modifier.size(milaIconSize(iconSize)))
     }
     }
@@ -400,11 +401,13 @@ private fun Icon(
 ) {
     MilaIconOrb(
         icon = imageVector,
-        tint = tint,
+        tint = LocalMilaProfileAccent.current,
         size = 26.dp,
         iconSize = 14.dp,
         modifier = modifier,
-        contentDescription = contentDescription
+        contentDescription = contentDescription,
+        orbEnabled = LocalMilaProfileOrbEnabled.current,
+        iconTint = tint
     )
 }
 
