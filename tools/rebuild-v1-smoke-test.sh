@@ -2571,9 +2571,9 @@ if 'item(key = "tool-settings")' in general or 'ToolIconAction("Settings"' in ge
     raise SystemExit("Settings must not be duplicated as a General More tools tile.")
 if "tint = if (enabled) accent" not in actions or "horizontalArrangement = Arrangement.Center" not in actions:
     raise SystemExit("Profile More tools action pills must center their profile-accent icon and label.")
-icon_halo = section("private fun MilaIconHalo(", "@Composable\\nprivate fun MilaIconOrb(")
-icon_orb = section("private fun MilaIconOrb(", "@Composable\\nprivate fun ProfileIconMark(")
-profile_mark = section("private fun ProfileIconMark(", "@Composable\\nprivate fun ProfileEditorPickerPill(")
+icon_halo = section("private fun MilaIconHalo(", "@Composable\nprivate fun MilaIconOrb(")
+icon_orb = section("private fun MilaIconOrb(", "@Composable\nprivate fun ProfileIconMark(")
+profile_mark = section("private fun ProfileIconMark(", "@Composable\nprivate fun ProfileEditorPickerPill(")
 if (
     ".clip(CircleShape)" not in icon_halo
     or ".border(" not in icon_halo
