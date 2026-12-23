@@ -1978,7 +1978,11 @@ if [[ "$tools_reopened" != true ]]; then
 fi
 
 # This is This Profile -> More Tools, not the browser-wide overflow.
-# It must contain five visibly labeled profile-scoped chips arranged in a readable two-row layout and one shared guide button.
+# It keeps four profile-data categories plus a separate active-page Stop pill.
+grep -Fq 'content-desc="Stop"' "$OUT/browser-tools-actions.xml" || {
+  echo "Profile More Tools is missing its dedicated Stop action."
+  exit 1
+}
 for profile_pill in "Scripts" "Privacy" "Saved" "Activity"; do
   grep -Fq "content-desc=\"$profile_pill category\"" "$OUT/browser-tools-actions.xml" || {
     echo "Profile More Tools is missing the accessible $profile_pill category chip."
@@ -2025,8 +2029,8 @@ if [[ "$scripts_expanded" != true ]]; then
   cat "$OUT/profile-tools-scripts-expanded.xml"
   exit 1
 fi
-if grep -Eq 'content-desc="(Stop|Clear Cache|Site info|Site information)"' "$OUT/profile-tools-scripts-expanded.xml"; then
-  echo "Profile More Tools still exposes page-only or browser-wide actions."
+if grep -Eq 'content-desc="(Clear Cache|Site info|Site information)"' "$OUT/profile-tools-scripts-expanded.xml"; then
+  echo "Profile category content still exposes browser-wide cache or unrelated site-information actions."
   cat "$OUT/profile-tools-scripts-expanded.xml"
   exit 1
 fi
@@ -2063,14 +2067,20 @@ for duplicate_key in (
         raise SystemExit("General More tools duplicates a profile-owned library or activity action: " + duplicate_key)
 if 'item(key = "tool-private-downloads")' not in general:
     raise SystemExit("Private Mode must retain its session-only Downloads destination.")
-if 'item(key = "tool-clear-cache")' not in general or 'item(key = "tool-stop-loading")' not in general:
-    raise SystemExit("General More tools must retain browser-wide cache and current-page Stop actions.")
+if 'item(key = "tool-clear-cache")' not in general or 'item(key = "tool-clear-data")' not in general or 'item(key = "tool-stop-loading")' not in general:
+    raise SystemExit("General More tools must keep adjacent Clear cache and Clear data actions, plus conditional current-page Stop.")
+if 'ClearBrowsingDataDialog(controller)' not in general:
+    raise SystemExit("General Clear data must reuse the profile-scoped selection and confirmation dialog.")
 if 'ToolIconAction("Site information"' not in general:
     raise SystemExit("General More tools must retain current-page Site information.")
 if 'val groups = listOf("Scripts", "Privacy", "Saved", "Activity")' not in profile or 'groups.chunked(2)' not in profile:
     raise SystemExit("Profile More tools must contain only the four balanced profile-specific categories.")
-if '"Sites"' in profile or 'controller.clearWebViewResourceCache()' in profile or 'stopCurrentPageLoading()' in profile:
-    raise SystemExit("Profile More tools still contains page-only or browser-wide actions.")
+if 'label = "Stop"' not in profile or 'enabled = controller.activeTab?.loading == true' not in profile:
+    raise SystemExit("Profile Stop must remain profile-coloured and only activate while the current page is loading.")
+if '"Sites"' in profile or 'controller.clearWebViewResourceCache()' in profile:
+    raise SystemExit("Profile More tools must not reintroduce the removed Sites category or browser-wide cache action.")
+if 'label = "Stop"' not in profile or 'controller.stopCurrentPageLoading()' not in profile:
+    raise SystemExit("Profile More tools must expose its separate profile-accent Stop action.")
 if "tint = categoryTint" not in profile or "horizontalArrangement = Arrangement.Center" not in profile:
     raise SystemExit("Profile More tools categories must center their accent-tinted icon and label inside each pill.")
 if '"Profile tools"' in profile:
@@ -2406,7 +2416,7 @@ for category in Scripts Privacy Saved Activity; do
     exit 1
   }
 done
-for forbidden in "Back" "Forward" "Home" "New tab" "Settings" "Customizations" "Stop" "Clear Cache" "Site info" "Clear cache" "Site information" "Desktop site"; do
+for forbidden in "Back" "Forward" "Home" "New tab" "Settings" "Customizations" "Clear Cache" "Site info" "Clear cache" "Site information" "Desktop site"; do
   if grep -Fq "text=\"$forbidden\"" "$OUT/browser-tools-actions.xml"; then
     echo "Profile More Tools incorrectly contains browser/page action: $forbidden"
     exit 1
@@ -2456,14 +2466,36 @@ for duplicate in "Site permissions" "Bookmark page" "Bookmarks" "Reading list" "
   fi
 done
 ensure_menu_item_reachable "$OUT/settings-split-more.xml" "Clear cache" "/sdcard/mila-general-clear-cache-scroll.xml"
-grep -Fq 'content-desc="Clear cache"' "$OUT/settings-split-more.xml" || {
-  echo "General More Tools does not expose shared browser cache."
+ensure_menu_item_reachable "$OUT/settings-split-more.xml" "Clear data" "/sdcard/mila-general-clear-data-scroll.xml"
+for action in "Clear cache" "Clear data"; do
+  grep -Fq "content-desc=\"$action\"" "$OUT/settings-split-more.xml" || {
+    echo "General More Tools is missing $action."
+    exit 1
+  }
+done
+grep -Fq "Clear cache is shared across profiles" "$OUT/settings-split-more.xml" || {
+  echo "General More Tools does not distinguish shared cache from profile-scoped clear data."
   exit 1
 }
-grep -Fq "Clears the shared temporary WebView cache across all profiles" "$OUT/settings-split-more.xml" || {
-  echo "General More Tools does not disclose the shared cache scope."
-  exit 1
-}
+python3 - "$OUT/settings-split-more.xml" <<'PY'
+import re, sys
+import xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+def bounds(label):
+    node=next((n for n in root.iter("node") if n.attrib.get("content-desc")==label),None)
+    values=list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds","")))) if node is not None else []
+    return values if len(values)==4 else None
+cache, data = bounds("Clear cache"), bounds("Clear data")
+if not cache or not data:
+    raise SystemExit(f"Missing measurable Clear cache/data row bounds: {cache}, {data}")
+cy=(cache[1]+cache[3])//2
+dy=(data[1]+data[3])//2
+if abs(cy-dy)>12 or max(cache[0],data[0]) < min(cache[2],data[2]):
+    raise SystemExit(f"Clear cache and Clear data must be side-by-side on the same row: {cache}, {data}")
+if cache[2] > 1080 or data[2] > 1080 or min(cache[0],data[0]) < 0:
+    raise SystemExit(f"Clear cache/data row exceeds the visible viewport: {cache}, {data}")
+print("Clear cache and Clear data fit side-by-side on one Browser row.")
+PY
 if ! grep -Fq 'content-desc="Settings"' "$OUT/settings-split-more.xml"; then
   echo "The Settings gear is missing from the general More Tools header."
   exit 1
@@ -2490,9 +2522,35 @@ if gb[0] <= tb[0] or abs(((gb[1] + gb[3]) // 2) - ((tb[1] + tb[3]) // 2)) > 48:
     raise SystemExit(f"Settings gear is not aligned beside More tools: title={tb}, gear={gb}")
 print("Settings gear is aligned beside the general More Tools heading.")
 PY
+# Exercise the new shortcut; it must open the same scoped checklist as Settings.
+tap_node "$OUT/settings-split-more.xml" desc "Clear data"
+wait_for_ui_text "Clear browsing data" "general-clear-data-dialog"
+dump_ui "/data/local/tmp/mila-general-clear-data-dialog.xml" "$OUT/general-clear-data-dialog.xml"
+for choice in "History" "Cookies, cache &amp; site data" "Downloaded files" "Offline reading list"; do
+  grep -Fq "$choice" "$OUT/general-clear-data-dialog.xml" || {
+    echo "General Clear data dialog is missing $choice."
+    exit 1
+  }
+done
+adb shell screencap -p /sdcard/mila-general-clear-data-dialog.png
+adb pull /sdcard/mila-general-clear-data-dialog.png "$OUT/general-clear-data-dialog.png" >/dev/null
+assert_not_black_screen "$OUT/general-clear-data-dialog.png" "General More Tools clear data checklist"
+tap_node "$OUT/general-clear-data-dialog.xml" text "Cancel"
+wait_for_ui_text "More tools" "general-clear-data-cancelled"
+dump_ui "/data/local/tmp/mila-general-clear-data-cancelled.xml" "$OUT/general-clear-data-cancelled.xml"
 adb shell screencap -p /sdcard/mila-browser-tools-pill-grid.png
 adb pull /sdcard/mila-browser-tools-pill-grid.png "$OUT/browser-tools-pill-grid.png" >/dev/null
 assert_not_black_screen "$OUT/browser-tools-pill-grid.png" "Browser More Tools action pill grid"
+tap_node "$OUT/general-clear-data-cancelled.xml" desc "Clear cache"
+wait_for_ui_text "WebView HTTP cache cleared" "clear-cache-floating-toast"
+dump_ui "/data/local/tmp/mila-clear-cache-floating-toast.xml" "$OUT/clear-cache-floating-toast.xml"
+grep -Fq 'content-desc="Dismiss notification"' "$OUT/clear-cache-floating-toast.xml" || {
+  echo "The browser toast is missing its floating notification dismiss control."
+  exit 1
+}
+adb shell screencap -p /sdcard/mila-clear-cache-floating-toast.png
+adb pull /sdcard/mila-clear-cache-floating-toast.png "$OUT/clear-cache-floating-toast.png" >/dev/null
+assert_not_black_screen "$OUT/clear-cache-floating-toast.png" "Floating Mila notification pill"
 
 tap_node "$OUT/settings-split-more.xml" desc "Settings"
 wait_for_ui_text "Appearance" "settings-screen"
@@ -4618,6 +4676,24 @@ grep -Fq 'content-desc="Voice input"' "$OUT/voice-input.xml" || {
   echo "Address editing is missing its explicit voice-input action."
   exit 1
 }
+grep -Fq 'content-desc="Clear address text"' "$OUT/voice-input.xml" || {
+  echo "Address editing is missing its accessible clear-text action."
+  exit 1
+}
+adb shell screencap -p /sdcard/mila-omnibox-editing.png
+adb pull /sdcard/mila-omnibox-editing.png "$OUT/omnibox-editing.png" >/dev/null
+assert_not_black_screen "$OUT/omnibox-editing.png" "Editable omnibox with selected provider and clear-text action"
+tap_node "$OUT/voice-input.xml" desc "Clear address text"
+sleep 0.35
+dump_ui "/data/local/tmp/mila-omnibox-cleared.xml" "$OUT/omnibox-cleared.xml"
+python3 - "$OUT/omnibox-cleared.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+fields=[n for n in root.iter("node") if n.attrib.get("class")=="android.widget.EditText" and n.attrib.get("focused")=="true"]
+if len(fields)!=1 or fields[0].attrib.get("text","")!="":
+    raise SystemExit("Clear address text did not empty the focused omnibox field.")
+print("Omnibox clear-text button empties the focused editor without submitting the page.")
+PY
 press_system_back
 wait_for_ui_text "Address bar" "reader-fixture-after-address-edit"
 open_more_menu "reader-mode"
@@ -5019,8 +5095,8 @@ fi
   else
     echo "- Add profile was captured disabled because this emulator WebView does not advertise isolated MULTI_PROFILE storage."
   fi
-  echo "- Profile More Tools keeps four balanced profile-only groups: Scripts, Privacy, Saved and Activity: passed"
-  echo "- General More Tools owns page actions and shared browser cache; regular-profile libraries and Downloads appear only under Profiles: passed"
+  echo "- Profile More Tools keeps a separate Stop action above four balanced profile-only groups: Scripts, Privacy, Saved and Activity: passed"
+  echo "- General More Tools keeps Clear cache and profile-scoped Clear data side-by-side; profile libraries and Downloads remain under Profiles: passed"
   echo "- Private Mode retains its own session-only Downloads action; cache scope is disclosed as shared across profiles: passed"
   echo "- Reader Mode extracts cloned article text, strips page chrome/forms without mutating the original DOM, and exposes text/spacing/theme controls: passed"
   echo "- Settings exposes one flat Appearance section with System, Light, Dark and AMOLED, Dynamic palette and Mila palette/accent: passed"

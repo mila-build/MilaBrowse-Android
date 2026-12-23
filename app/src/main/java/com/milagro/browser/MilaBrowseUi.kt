@@ -7,7 +7,6 @@ import android.provider.Settings as AndroidSettings
 import android.os.Build
 import android.Manifest
 import android.speech.RecognizerIntent
-import android.widget.Toast
 import android.net.Uri
 import android.text.InputType
 import android.text.Editable
@@ -168,7 +167,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
@@ -761,15 +759,50 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 72.dp)
                     .navigationBarsPadding(),
                 snackbar = { data ->
-                    Snackbar(
-                        snackbarData = data,
+                    Surface(
                         modifier = Modifier.widthIn(max = 420.dp),
                         shape = CircleShape,
-                        containerColor = scheme.inverseSurface,
-                        contentColor = scheme.inverseOnSurface,
-                        actionColor = profileAccent,
-                        dismissActionContentColor = scheme.inverseOnSurface
-                    )
+                        color = scheme.inverseSurface,
+                        shadowElevation = 8.dp,
+                        border = androidx.compose.foundation.BorderStroke(
+                            0.8.dp, profileAccent.copy(alpha = 0.32f)
+                        )
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 5.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            MilaIconOrb(
+                                Icons.Default.Info,
+                                tint = profileAccent,
+                                size = 24.dp,
+                                iconSize = 13.dp
+                            )
+                            Text(
+                                data.visuals.message,
+                                modifier = Modifier.weight(1f),
+                                color = scheme.inverseOnSurface,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (data.visuals.withDismissAction) {
+                                IconButton(
+                                    onClick = { data.dismiss() },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Dismiss notification",
+                                        tint = scheme.inverseOnSurface,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             )
             SnackbarHost(
@@ -907,14 +940,14 @@ private fun BrowserScreen(controller: BrowserController) {
                         }
                     },
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.99f),
-                    shape = RoundedCornerShape(22.dp),
-                    shadowElevation = 5.dp,
+                    shape = CircleShape,
+                    shadowElevation = 7.dp,
                     border = androidx.compose.foundation.BorderStroke(
                         0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)
                     )
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -944,12 +977,12 @@ private fun BrowserScreen(controller: BrowserController) {
                         if (!refreshCancelled) {
                             if (controller.pageRefreshActive) {
                                 LinearProgressIndicator(
-                                    modifier = Modifier.width(112.dp).height(3.dp)
+                                    modifier = Modifier.width(96.dp).height(3.dp)
                                 )
                             } else {
                                 LinearProgressIndicator(
                                     progress = { refreshVisualProgress.coerceIn(0f, 1f) },
-                                    modifier = Modifier.width(112.dp).height(3.dp)
+                                    modifier = Modifier.width(96.dp).height(3.dp)
                                 )
                             }
                         }
@@ -1400,6 +1433,24 @@ private fun AddressToolbar(
                                 }
                             )
 
+                            if (editingAddress && addressQuery.isNotBlank()) {
+                                IconButton(
+                                    onClick = {
+                                        addressInput.text.clear()
+                                        addressInput.requestFocus()
+                                    },
+                                    modifier = Modifier.size(30.dp).semantics {
+                                        contentDescription = "Clear address text"
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(milaIconSize(15.dp))
+                                    )
+                                }
+                            }
                             if (editingAddress) {
                                 IconButton(
                                     onClick = {
@@ -1410,7 +1461,7 @@ private fun AddressToolbar(
                                         }
                                         runCatching { voiceLauncher.launch(speechIntent) }
                                             .onFailure {
-                                                Toast.makeText(context, "Voice input isn't available on this device", Toast.LENGTH_SHORT).show()
+                                                controller.notifyToast("Voice input isn't available on this device")
                                             }
                                     },
                                     modifier = Modifier.size(30.dp)
@@ -2767,10 +2818,6 @@ private fun SettingsScreen(controller: BrowserController) {
     val searchFocusRequester = remember { FocusRequester() }
     val searchKeyboardController = LocalSoftwareKeyboardController.current
     var showClearData by rememberSaveable { mutableStateOf(false) }
-    var clearHistory by rememberSaveable { mutableStateOf(true) }
-    var clearSiteData by rememberSaveable { mutableStateOf(true) }
-    var clearDownloads by rememberSaveable { mutableStateOf(false) }
-    var clearOfflinePages by rememberSaveable { mutableStateOf(false) }
     val searchableSettingsGroups = remember {
         listOf(
             "Appearance" to listOf(
@@ -3095,58 +3142,69 @@ private fun SettingsScreen(controller: BrowserController) {
         }
     }
     if (showClearData) {
-        AlertDialog(
-            onDismissRequest = { showClearData = false },
-            shape = milaCorner(22.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = MaterialTheme.colorScheme.onSurface,
-            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            title = { Text("Clear browsing data", fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(
-                        "Choose what to remove from ${controller.activeProfile?.name ?: "this profile"}.",
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    SettingCheckOption("History", Icons.Default.History, clearHistory) { clearHistory = it }
-                    SettingCheckOption(
-                        "Cookies, cache & site data",
-                        Icons.Default.Security,
-                        clearSiteData
-                    ) { clearSiteData = it }
-                    SettingCheckOption("Downloaded files", Icons.Default.Download, clearDownloads) {
-                        clearDownloads = it
-                    }
-                    SettingCheckOption("Offline reading list", Icons.Default.Article, clearOfflinePages) {
-                        clearOfflinePages = it
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = clearHistory || clearSiteData || clearDownloads || clearOfflinePages,
-                    shape = CircleShape,
-                    onClick = {
-                        showClearData = false
-                        controller.clearCurrentProfileBrowsingData(
-                            clearHistory = clearHistory,
-                            clearSiteData = clearSiteData,
-                            clearDownloads = clearDownloads,
-                            clearOfflinePages = clearOfflinePages
-                        )
-                    }
-                ) { Text("Clear selected") }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showClearData = false },
-                    shape = CircleShape
-                ) { Text("Cancel") }
-            }
-        )
+        ClearBrowsingDataDialog(controller) { showClearData = false }
     }
 }
+
+@Composable
+private fun ClearBrowsingDataDialog(
+    controller: BrowserController,
+    onDismiss: () -> Unit
+) {
+    var clearHistory by rememberSaveable { mutableStateOf(true) }
+    var clearSiteData by rememberSaveable { mutableStateOf(true) }
+    var clearDownloads by rememberSaveable { mutableStateOf(false) }
+    var clearOfflinePages by rememberSaveable { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = milaCorner(22.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        title = { Text("Clear browsing data", fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(
+                    "Choose what to remove from ${controller.activeProfile?.name ?: "this profile"}.",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SettingCheckOption("History", Icons.Default.History, clearHistory) { clearHistory = it }
+                SettingCheckOption(
+                    "Cookies, cache & site data",
+                    Icons.Default.Security,
+                    clearSiteData
+                ) { clearSiteData = it }
+                SettingCheckOption("Downloaded files", Icons.Default.Download, clearDownloads) {
+                    clearDownloads = it
+                }
+                SettingCheckOption("Offline reading list", Icons.Default.Article, clearOfflinePages) {
+                    clearOfflinePages = it
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = clearHistory || clearSiteData || clearDownloads || clearOfflinePages,
+                shape = CircleShape,
+                onClick = {
+                    onDismiss()
+                    controller.clearCurrentProfileBrowsingData(
+                        clearHistory = clearHistory,
+                        clearSiteData = clearSiteData,
+                        clearDownloads = clearDownloads,
+                        clearOfflinePages = clearOfflinePages
+                    )
+                }
+            ) { Text("Clear selected") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, shape = CircleShape) { Text("Cancel") }
+        }
+    )
+}
+
 @Composable
 private fun AppearanceSettingsContent(controller: BrowserController) {
     Column(
@@ -4867,6 +4925,7 @@ private fun BrowserMenuSheet(
         controller.sheet == MilaSheet.TABS_TOOLS
     val openedFromTabs = controller.sheet == MilaSheet.TABS_TOOLS
     var showTranslationPicker by rememberSaveable { mutableStateOf(false) }
+    var showClearData by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().heightIn(max = 520.dp)
             .padding(horizontal = 14.dp).padding(bottom = 18.dp)
@@ -5030,9 +5089,20 @@ private fun BrowserMenuSheet(
                         controller.clearWebViewResourceCache()
                     }
                 }
+                if (!controller.privateMode) {
+                    item(key = "tool-clear-data") {
+                        ToolIconAction("Clear data", Icons.Default.Delete) {
+                            showClearData = true
+                        }
+                    }
+                }
                 item(key = "tool-clear-cache-scope", span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        "Clears the shared temporary WebView cache across all profiles; cookies and saved data remain.",
+                        if (controller.privateMode) {
+                            "Clear cache affects all profiles; private session data is removed when Private Mode closes."
+                        } else {
+                            "Clear cache is shared across profiles. Clear data opens profile-scoped choices for history, site data, downloads and offline pages."
+                        },
                         fontSize = 9.sp,
                         lineHeight = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -5041,6 +5111,9 @@ private fun BrowserMenuSheet(
                 }
             }
         }
+    }
+    if (showClearData) {
+        ClearBrowsingDataDialog(controller) { showClearData = false }
     }
     if (showTranslationPicker) {
         AlertDialog(
@@ -5142,6 +5215,22 @@ private fun ProfileMoreToolsContent(
                     contentDescription = "Guide for ${expandedGroup.ifBlank { "profile tools" }}",
                     modifier = Modifier.size(milaIconSize(16.dp))
                 )
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Start,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ProfileToolActionRow(
+                label = "Stop",
+                icon = Icons.Default.Pause,
+                enabled = controller.activeTab?.loading == true,
+                tint = profileAccent,
+                modifier = Modifier.width(132.dp)
+            ) {
+                controller.stopCurrentPageLoading()
             }
         }
 
