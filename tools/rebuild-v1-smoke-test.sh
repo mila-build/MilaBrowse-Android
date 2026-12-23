@@ -310,6 +310,7 @@ assert_screenshot_matches_home() {
     return 0
   fi
   python3 - "$HOME_SCREENSHOT_REFERENCE" "$image" "$label" "$OUT/screenshot-capture-warnings.txt" <<'PY'
+import numpy as np
 from PIL import Image, ImageChops
 import sys
 
@@ -321,9 +322,9 @@ if reference.size != current.size:
 else:
     width, height = reference.size
     box = (0, int(height * 0.06), width, int(height * 0.94))
-    difference = ImageChops.difference(reference.crop(box), current.crop(box))
-    changed = sum(1 for pixel in difference.getdata() if max(pixel) >= 18)
-    area = max(1, difference.width * difference.height)
+    difference = np.asarray(ImageChops.difference(reference.crop(box), current.crop(box)))
+    changed = int(np.count_nonzero(np.any(difference >= 18, axis=2)))
+    area = max(1, difference.shape[0] * difference.shape[1])
     ratio = changed / area
     print(f"{label}: {changed} changed content pixels versus Home ({ratio:.3%}).")
     message = "" if changed >= 1200 and ratio >= 0.001 else (
