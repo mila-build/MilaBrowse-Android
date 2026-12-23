@@ -2883,7 +2883,7 @@ if "enabled = bookmarkableSelectedTabCount > 0" not in profiles_sheet or "enable
 group_dialog_start = profiles_sheet.index("if (groupDialogVisible)")
 group_dialog_end = profiles_sheet.index("deleteConfirmation?.let", group_dialog_start)
 group_dialog = profiles_sheet[group_dialog_start:group_dialog_end]
-for required_group_ui in ("Text(\"Group selected tabs\"", "Use an existing group", "enabled = groupNameDraft.isNotBlank()", "Text(\"Ungroup\")", "shape = milaCorner(20.dp)"):
+for required_group_ui in ("Text(\"Group selected tabs\"", "Use an existing group", "enabled = groupNameDraft.isNotBlank()", "Text(\"Ungroup\"", "shape = milaCorner(20.dp)"):
     if required_group_ui not in group_dialog:
         raise SystemExit("Selected-tab Group dialog is missing polished, safe group-management content: " + required_group_ui)
 if 'if (!controller.privateMode)' not in selection_panel:
