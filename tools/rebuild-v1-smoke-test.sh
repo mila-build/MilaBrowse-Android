@@ -2138,13 +2138,33 @@ adb shell screencap -p /sdcard/mila-tabs-grouped-layout.png
 adb pull /sdcard/mila-tabs-grouped-layout.png "$OUT/tabs-grouped-layout.png" >/dev/null
 assert_not_black_screen "$OUT/tabs-grouped-layout.png" "Tabs grouped under a named section"
 
-# Close the manager to verify that the profile's group icon appears only
-# in a web-page omnibox (never in the New Tab/Home header).
+# Close the manager and confirm the group switcher is hidden on New Tab/Home.
+# The omnibox group switcher is intentionally available only after a webpage is
+# opened; do not treat the Home search field as a browser-page omnibox.
 press_system_back
 sleep 0.5
+dump_ui "/data/local/tmp/mila-tabs-newtab-no-group-switcher.xml" "$OUT/tabs-newtab-no-group-switcher.xml"
+if grep -Fq 'content-desc="Switch tab group' "$OUT/tabs-newtab-no-group-switcher.xml"; then
+  echo "The optional tab-group switcher must remain hidden on New Tab/Home."
+  cat "$OUT/tabs-newtab-no-group-switcher.xml"
+  exit 1
+fi
+# Navigate the current grouped tab to the local render fixture, preserving the
+# group's membership while moving from the New Tab page into a webpage.
+group_switcher_url='http://127.0.0.1:8765/search-target.html'
+center="$(find_center "$OUT/tabs-newtab-no-group-switcher.xml" class "android.widget.EditText")"
+read -r gx gy <<< "$center"
+adb shell input tap "$gx" "$gy"
+wait_for_address_editor_focus "qa-group-webpage"
+type_text_in_chunks "$group_switcher_url"
+wait_for_focused_edit_text_exact "$group_switcher_url" "qa-group-webpage-entered"
+dump_ui "/data/local/tmp/mila-qa-group-webpage-entered.xml" "$OUT/qa-group-webpage-entered.xml"
+tap_node "$OUT/qa-group-webpage-entered.xml" desc "Search"
+wait_for_saved_url "search-target.html" "tabs-group-switcher-page"
+wait_for_ui_text "WEBSITE_CONTENT_RENDERED" "tabs-group-switcher-page-rendered"
 dump_ui "/data/local/tmp/mila-tabs-group-switcher-ready.xml" "$OUT/tabs-group-switcher-ready.xml"
 grep -Fq 'content-desc="Switch tab group, current QA Group"' "$OUT/tabs-group-switcher-ready.xml" || {
-  echo "The active QA Group is missing its quick switcher beside the browser address/search field."
+  echo "The active QA Group is missing its optional webpage-omnibox switcher."
   cat "$OUT/tabs-group-switcher-ready.xml"
   exit 1
 }
