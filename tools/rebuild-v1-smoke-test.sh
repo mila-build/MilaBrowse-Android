@@ -2291,8 +2291,18 @@ if "pageTitle?.let" not in tab_card:
     raise SystemExit("Tab previews must display the page title alongside the domain.")
 if "val tabActionTint = MaterialTheme.colorScheme.primary" not in tab_card or tab_card.count("tint = tabActionTint") != 4:
     raise SystemExit("Tab bookmark and close actions must use the active profile color in compact and wide card layouts.")
-if "toastHostState.showSnackbar(" not in source or "containerColor = scheme.inverseSurface" not in source:
-    raise SystemExit("Activity feedback must use the floating Mila toast surface.")
+toast_host = section(
+    "SnackbarHost(\n                hostState = toastHostState,",
+    "SnackbarHost(\n                hostState = snackbarHostState,"
+)
+if (
+    "toastHostState.showSnackbar(" not in source
+    or "shape = CircleShape" not in toast_host
+    or "color = scheme.inverseSurface" not in toast_host
+    or "vertical = 72.dp" not in toast_host
+    or "zIndex(50f)" not in toast_host
+):
+    raise SystemExit("Activity feedback must use the floating rounded Mila toast surface above browser sheets.")
 appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(controller: BrowserController) {")
 if "SettingsCategoryAccordion(" in appearance or "ScreenHeader(" in appearance:
     raise SystemExit("Appearance must expose its controls directly without a second nested Settings screen.")
