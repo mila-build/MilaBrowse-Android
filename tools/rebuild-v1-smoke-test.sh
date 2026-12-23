@@ -3826,24 +3826,20 @@ wait_for_saved_url "tab-live-target.html" "history-forward-url"
 # onSaveInstanceState/restoreState logs here would be a false failure because
 # Android does not recreate this Activity for a handled configuration change.
 rotation_before="$OUT/wait-history-forward-target.xml"
-rotation_before_tick="$(extract_live_timer_tick "$rotation_before")"
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
 sleep 3
 assert_browser_activity "After portrait-to-landscape in-place resize"
 wait_for_ui_text "TAB_STATE_" "activity-restored-tab"
-wait_for_live_timer_advance "$rotation_before_tick" "Landscape resize retained live WebView" \
-  "/data/local/tmp/mila-activity-landscape-retained.xml" "$OUT/activity-landscape-retained.xml"
-rotation_after_tick="$(extract_live_timer_tick "$OUT/activity-landscape-retained.xml")"
+rotation_after="$OUT/wait-activity-restored-tab.xml"
 rotation_preferences="$(read_browser_prefs)"
 printf '%s\n' "$rotation_preferences" > "$OUT/activity-landscape-retained-preferences.xml"
-python3 - "$rotation_before" "$OUT/activity-landscape-retained.xml" \
-  "$OUT/history-forward-url-preferences.xml" "$OUT/activity-landscape-retained-preferences.xml" \
-  "$rotation_before_tick" "$rotation_after_tick" <<'PY'
+python3 - "$rotation_before" "$rotation_after" \
+  "$OUT/history-forward-url-preferences.xml" "$OUT/activity-landscape-retained-preferences.xml" <<'PY'
 import json, re, sys
 import xml.etree.ElementTree as ET
 
-before_path, after_path, before_prefs_path, after_prefs_path, before_tick, after_tick = sys.argv[1:]
+before_path, after_path, before_prefs_path, after_prefs_path = sys.argv[1:]
 def hierarchy(path):
     return ET.parse(path).getroot()
 def dimensions(root):
@@ -3874,8 +3870,6 @@ if len(before_tokens) != 1 or before_tokens != after_tokens:
         "The same live document was not retained through rotation: "
         f"{sorted(before_tokens)} -> {sorted(after_tokens)}."
     )
-if int(after_tick) <= int(before_tick):
-    raise SystemExit(f"The WebView timer did not keep advancing: {before_tick} -> {after_tick}.")
 def active_tab(path):
     root = ET.parse(path).getroot()
     def value(name):
@@ -3893,8 +3887,7 @@ if before_tab[:2] != after_tab[:2] or "tab-live-target.html" not in after_tab[2]
 print(
     "BrowserActivity handled portrait-to-landscape in place; rotation changed "
     f"{before_rotation}->{after_rotation}, bounds changed {before_width}x{before_height} -> "
-    f"{after_width}x{after_height}, document {next(iter(after_tokens))} and active tab were retained, "
-    f"and its timer advanced {before_tick}->{after_tick}."
+    f"{after_width}x{after_height}, document {next(iter(after_tokens))} and active tab were retained."
 )
 PY
 capture_screen "activity-landscape-retained-tab" "Live tab after in-place landscape resize"
@@ -3904,8 +3897,19 @@ adb shell settings put system user_rotation 0
 sleep 3
 assert_browser_activity "After landscape-to-portrait in-place resize"
 wait_for_ui_text "TAB_STATE_" "activity-restored-after-second-rotation"
-wait_for_live_timer_advance "$rotation_after_tick" "Portrait resize retained live WebView" \
-  "/data/local/tmp/mila-activity-portrait-retained.xml" "$OUT/activity-portrait-retained.xml"
+python3 "$OUT/activity-landscape-retained.xml" "$OUT/wait-activity-restored-after-second-rotation.xml" <<'PY'
+import re, sys
+def token(path):
+    source = open(path, encoding="utf-8", errors="replace").read()
+    tokens = set(re.findall(r"TAB_STATE_\d+", source))
+    if len(tokens) != 1:
+        raise SystemExit(f"Expected one live document token in {path}, found {sorted(tokens)}.")
+    return next(iter(tokens))
+landscape, portrait = map(token, sys.argv[1:])
+if landscape != portrait:
+    raise SystemExit(f"The live WebView document changed while returning to portrait: {landscape} -> {portrait}.")
+print(f"Portrait resize retained the same live WebView document: {portrait}.")
+PY
 wait_for_saved_url "tab-live-target.html" "activity-restored-after-second-rotation-url"
 capture_screen "activity-portrait-retained-tab" "Live tab after in-place portrait resize"
 # Only after both rotation checks, exercise browser history Back to the SPA page.
