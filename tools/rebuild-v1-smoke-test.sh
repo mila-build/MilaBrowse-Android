@@ -2437,7 +2437,26 @@ if max(widths) - min(widths) > 8:
 print("The four profile-only categories fit in two aligned, non-overlapping rows.")
 PY
 
-tap_node "$OUT/profile-tools-scripts-expanded.xml" desc "Guide for Scripts"
+# Activity was the last category opened above. Reselect Scripts and refresh
+# its accessibility tree before using the category's guide button; never tap
+# against the stale Scripts hierarchy captured before switching to Activity.
+tap_node "$OUT/profile-tools-activity-expanded.xml" desc "Scripts category"
+scripts_guide_ready=false
+for attempt in $(seq 1 8); do
+  sleep 0.35
+  dump_ui "/data/local/tmp/mila-profile-tools-scripts-guide-source.xml" "$OUT/profile-tools-scripts-guide-source.xml"
+  if grep -Fq 'content-desc="Guide for Scripts"' "$OUT/profile-tools-scripts-guide-source.xml" &&
+     ! grep -Fq 'content-desc="Guide for Activity"' "$OUT/profile-tools-scripts-guide-source.xml"; then
+    scripts_guide_ready=true
+    break
+  fi
+done
+if [[ "$scripts_guide_ready" != true ]]; then
+  echo "Reselecting Scripts did not restore its own contextual guide."
+  cat "$OUT/profile-tools-scripts-guide-source.xml"
+  exit 1
+fi
+tap_node "$OUT/profile-tools-scripts-guide-source.xml" desc "Guide for Scripts"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-profile-tools-guide.xml" "$OUT/profile-tools-guide.xml"
 grep -Fq "Import, write, edit and control user scripts for this browser profile." "$OUT/profile-tools-guide.xml" || {
