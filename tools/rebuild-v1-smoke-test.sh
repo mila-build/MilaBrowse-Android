@@ -1986,6 +1986,18 @@ if "val eligibleTabs = openTabs.filter" not in host_block or "obtainWebView(tab.
     raise SystemExit("The stable WebView host must materialize every open tab across all regular profiles.")
 print("Background tab lifecycle keeps retained WebViews running and renderer-bound.")
 PY
+python3 - app/src/main/AndroidManifest.xml <<'PY'
+import sys
+from pathlib import Path
+manifest = Path(sys.argv[1]).read_text()
+start = manifest.index('android:name=".browser.BrowserActivity"')
+end = manifest.index("</activity>", start)
+activity = manifest[start:end]
+for change in ("orientation", "screenSize", "screenLayout", "smallestScreenSize"):
+    if change not in activity:
+        raise SystemExit(f"BrowserActivity must handle {change} changes in place to retain live WebViews.")
+print("BrowserActivity retains live WebViews across rotation and window-size changes.")
+PY
 dump_ui "/data/local/tmp/mila-tabs-selection-panel.xml" "$OUT/tabs-selection-panel.xml"
 grep -Fq 'text="Select all"' "$OUT/tabs-selection-panel.xml" || {
   echo "The Select control did not open its real selection actions panel."
@@ -3442,17 +3454,14 @@ wait_for_saved_url "spa-route-from-replacestate" "activity-restored-history-back
 wait_for_ui_text "Mila Browser Render Check" "activity-restored-history-back-page"
 adb shell settings put system user_rotation 0
 sleep 3
-assert_browser_activity "After landscape-to-portrait Activity recreation"
+assert_browser_activity "After landscape-to-portrait in-place resize"
 wait_for_ui_text "Mila Browser Render Check" "activity-restored-after-second-rotation"
 wait_for_saved_url "spa-route-from-replacestate" "activity-restored-after-second-rotation-url"
 # Keep the emulator pinned in portrait for the remaining tab/profile checks.
-# Re-enabling sensor rotation here allows Android 12 emulators to rotate during
-# the tab-grid interaction. That legitimately recreates BrowserActivity and
-# restores WebView navigation state (which reloads the page), invalidating the
-# following assertion that a tab switch preserves the same in-memory document.
-# The earlier explicit portrait/landscape rotation test already covered Activity
-# recreation and history restoration; the remaining checks must isolate tab
-# switching from another configuration change.
+# Re-enabling sensor rotation here can change Activity bounds during the tab-grid
+# interaction. BrowserActivity now handles orientation/size changes in place so
+# its WebView host and live renderers are not discarded; pin the emulator anyway
+# so the following identity checks isolate tab switching from layout transitions.
 if [[ "$(adb shell settings get system accelerometer_rotation | tr -d '\r')" != "0" ]]; then
   adb shell settings put system accelerometer_rotation 0
 fi
