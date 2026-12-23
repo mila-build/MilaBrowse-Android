@@ -2273,10 +2273,11 @@ private fun TabPreviewActionButton(
     description: String,
     icon: ImageVector,
     tint: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Box(
-        Modifier
+        modifier
             .size(36.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
@@ -5812,26 +5813,14 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     }
                 }
             }
-            Surface(
-                modifier = Modifier.align(Alignment.CenterEnd).size(34.dp)
-                    .clip(CircleShape)
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = "Open new tab"
-                    ) {
-                        controller.sheet = MilaSheet.NONE
-                        controller.createTab(profileId = controller.activeProfileId)
-                    }
-                    .semantics { contentDescription = "New tab" },
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                shape = CircleShape,
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
-                )
+            TabPreviewActionButton(
+                description = "New tab",
+                icon = Icons.Default.Add,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.align(Alignment.CenterEnd)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    MilaIconOrb(Icons.Default.Add, size = 25.dp, iconSize = 15.dp)
-                }
+                controller.sheet = MilaSheet.NONE
+                controller.createTab(profileId = controller.activeProfileId)
             }
         }
 

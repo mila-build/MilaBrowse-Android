@@ -2054,6 +2054,7 @@ def controller_section(start, end):
 general = section("private fun BrowserMenuSheet(", "private fun ProfileMoreToolsContent(")
 profile = section("private fun ProfileMoreToolsContent(", "private fun ProfileToolActionRow(")
 actions = section("private fun ProfileToolActionRow(", "private fun CompactNavigationAction(")
+profiles_sheet = section("private fun ProfilesSheet(", "private fun SharedSheetContent(")
 if 'item(key = "tool-scripts")' in general or 'ToolIconAction("User scripts"' in general:
     raise SystemExit("General browser More tools still contains User scripts.")
 for duplicate_key in (
@@ -2077,6 +2078,11 @@ if 'Icons.Default.HelpOutline' not in source or 'contentDescription = "$label in
     raise SystemExit("Clear cache must provide an accessible in-pill question-mark help control.")
 if 'ClearBrowsingDataDialog(controller)' not in general:
     raise SystemExit("General Clear data must reuse the profile-scoped selection and confirmation dialog.")
+new_tab_header = profiles_sheet.split('AnimatedVisibility(visible = tabSearchExpanded)', 1)[0]
+if 'TabPreviewActionButton(\n                description = "New tab"' not in new_tab_header:
+    raise SystemExit("The Profiles sheet New tab action must use the shared single-orb action control.")
+if 'Surface(\n                modifier = Modifier.align(Alignment.CenterEnd).size(34.dp)' in new_tab_header or 'MilaIconOrb(Icons.Default.Add, size = 25.dp' in new_tab_header:
+    raise SystemExit("The Profiles sheet New tab action must not wrap its icon orb in a second circular surface.")
 if 'ToolIconAction("Site information"' not in general:
     raise SystemExit("General More tools must retain current-page Site information.")
 if 'val groups = listOf("Scripts", "Privacy", "Saved", "Activity")' not in profile or 'groups.chunked(2)' not in profile:
