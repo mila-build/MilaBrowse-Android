@@ -27,6 +27,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -191,6 +194,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberInfiniteTransition
+import androidx.compose.runtime.rememberInfiniteTransition
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -199,6 +203,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.awaitPointerEvent
@@ -210,6 +215,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
@@ -373,69 +379,39 @@ private fun ProfileIconMark(
 }
 
 @Composable
-private fun TabGroupBadge(groupName: String, modifier: Modifier = Modifier) {
+private fun TabGroupBadge(
+    groupName: String,
+    groupIconKey: String?,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
     Surface(
         modifier = modifier,
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
-        shape = CircleShape
+        color = accent.copy(alpha = 0.12f),
+        shape = CircleShape,
+        border = androidx.compose.foundation.BorderStroke(0.6.dp, accent.copy(alpha = 0.25f))
     ) {
         Row(
             Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            MilaIconOrb(
-                Icons.Default.Folder,
-                tint = MaterialTheme.colorScheme.primary,
+            ProfileIconMark(
+                profileGlyph(groupIconKey?.takeIf { it in profileIconKeys } ?: "folder"),
+                tint = accent,
+                orbEnabled = true,
                 size = 14.dp,
                 iconSize = 8.dp
             )
             Text(
                 groupName,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 7.sp,
                 lineHeight = 8.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
-    }
-}
-
-@Composable
-private fun TabGroupSectionHeader(
-    groupName: String?,
-    tabCount: Int,
-    accent: Color
-) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 1.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        MilaIconOrb(
-            if (groupName.isNullOrBlank()) Icons.Default.Tab else Icons.Default.Folder,
-            tint = accent,
-            size = 24.dp,
-            iconSize = 13.dp,
-            contentDescription = groupName?.let { "Tab group $it" } ?: "Ungrouped tabs"
-        )
-        Text(
-            groupName?.takeIf { it.isNotBlank() } ?: "Ungrouped",
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            "$tabCount ${if (tabCount == 1) "tab" else "tabs"}",
-            fontSize = 8.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        HorizontalDivider(
-            modifier = Modifier.weight(1f),
-            color = accent.copy(alpha = 0.16f)
-        )
     }
 }
 
@@ -1427,9 +1403,10 @@ private fun TabGroupSwitcher(controller: BrowserController) {
                 contentDescription = activeGroup?.let { "Switch tab group, current $it" } ?: "Switch tab group"
             }
         ) {
-            MilaIconOrb(
-                Icons.Default.Folder,
+            ProfileIconMark(
+                profileGlyph(controller.groupIconFor(controller.activeProfileId, activeGroup.orEmpty())),
                 tint = accent,
+                orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true,
                 size = 22.dp,
                 iconSize = 12.dp
             )
@@ -1455,7 +1432,7 @@ private fun TabGroupSwitcher(controller: BrowserController) {
                         }
                     },
                     leadingIcon = {
-                        MilaIconOrb(Icons.Default.Folder, tint = accent, size = 25.dp, iconSize = 13.dp)
+                        ProfileIconMark(profileGlyph(controller.groupIconFor(controller.activeProfileId, name)), tint = accent, orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true, size = 25.dp, iconSize = 13.dp)
                     },
                     trailingIcon = {
                         if (name == activeGroup) {
@@ -1553,7 +1530,6 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
         ) {
             ProfileSwitcherButton(controller)
             Spacer(Modifier.weight(1f))
-            if (!controller.privateMode) TabGroupSwitcher(controller)
             TabsCounterButton(controller.tabsForCurrentProfile().size) {
                 controller.openTabsManager()
             }
@@ -1912,11 +1888,7 @@ private fun AddressToolbar(
                         }
                     }
 
-                    if (!editingAddress) {
-                        TabGroupSwitcher(controller)
-                    }
-
-                    if (!editingAddress) {
+                    if (!editingAddress && controller.showTabGroupInOmnibox) {
                         TabGroupSwitcher(controller)
                     }
 
