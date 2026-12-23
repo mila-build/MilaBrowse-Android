@@ -1543,14 +1543,30 @@ if [[ "$stable_add_profile_enabled" == "true" ]]; then
     echo "Create profile still combines its icon and color selectors."
     exit 1
   }
+  grep -Fq 'content-desc="Profile icon orb"' "$OUT/profile-editor.xml" || {
+    echo "Create profile is missing the third icon-orb style toggle."
+    exit 1
+  }
   if grep -Fq 'text="20"' "$OUT/profile-editor.xml"; then
     echo "Create profile still exposes the old icon-count label."
     exit 1
   fi
   adb shell screencap -p /sdcard/mila-profile-create-icon-pill.png
   adb pull /sdcard/mila-profile-create-icon-pill.png "$OUT/profile-create-icon-pill.png" >/dev/null
-  assert_not_black_screen "$OUT/profile-create-icon-pill.png" "Compact Create Profile icon pill"
-  center="$(find_center "$OUT/profile-editor.xml" text "Name")"
+  assert_not_black_screen "$OUT/profile-create-icon-pill.png" "Compact Create Profile icon, color and orb controls"
+  # Save QAProfile using the plain icon with its soft accent halo, not the refractive orb.
+  tap_node "$OUT/profile-editor.xml" desc "Profile icon orb"
+  sleep 0.25
+  dump_ui "/data/local/tmp/mila-profile-icon-halo-off.xml" "$OUT/profile-icon-halo-off.xml"
+  grep -Eq 'stateDescription="Off"|stateDescription="off"' "$OUT/profile-icon-halo-off.xml" || {
+    echo "The profile icon orb toggle did not expose its Off state."
+    cat "$OUT/profile-icon-halo-off.xml"
+    exit 1
+  }
+  adb shell screencap -p /sdcard/mila-profile-icon-halo.png
+  adb pull /sdcard/mila-profile-icon-halo.png "$OUT/profile-icon-halo.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-icon-halo.png" "Profile icon with soft accent halo"
+  center="$(find_center "$OUT/profile-icon-halo-off.xml" text "Name")"
   read -r nx ny <<< "$center"
   adb shell input tap "$nx" "$ny"
   wait_for_focused_edit_text_ready "profile-name"
@@ -1689,6 +1705,8 @@ if qa is None:
     raise SystemExit("QAProfile was not persisted.")
 if qa.get("icon") != "code":
     raise SystemExit(f"QAProfile icon did not persist: {qa.get('icon')!r}")
+if qa.get("iconOrb") is not False:
+    raise SystemExit(f"QAProfile halo-only icon preference did not persist: {qa.get('iconOrb')!r}")
 if qa.get("accent") != (0xFF0891B2 - 2**32):
     raise SystemExit(f"QAProfile Teal accent did not persist: {qa.get('accent')!r}")
 print("QAProfile icon=code and coordinated Teal accent persisted in the profile store.")
@@ -1907,8 +1925,10 @@ if "MilaIconOrb(" not in tab_selection:
 profile_editor_start = source.index("private fun ProfileEditorSheet")
 profile_editor_end = source.index("@Composable", profile_editor_start + 1)
 profile_editor = source[profile_editor_start:profile_editor_end]
-if profile_editor.count(".height(42.dp).clip(CircleShape)") < 2:
-    raise SystemExit("Create Profile's icon and color selectors are not both using the refined compact sizing.")
+if profile_editor.count(".height(38.dp).clip(CircleShape)") < 2 or 'Modifier.size(38.dp).clip(CircleShape)' not in profile_editor:
+    raise SystemExit("Create Profile's icon, color and orb controls must fit in one compact three-control row.")
+if "profileDraftIconOrbEnabled" not in profile_editor or ".toggleable(" not in profile_editor or "ProfileIconMark(" not in profile_editor:
+    raise SystemExit("Create Profile must expose the per-profile orb/halo switch and preview.")
 PY
 dump_ui "/data/local/tmp/mila-tabs-selection-panel.xml" "$OUT/tabs-selection-panel.xml"
 grep -Fq 'text="Select all"' "$OUT/tabs-selection-panel.xml" || {
@@ -2346,8 +2366,16 @@ if "MilaIconOrb(" not in tab_preview_actions or "MilaIconOrb(" not in empty_stat
 if "MilaIconOrb(" not in context_sheet:
     raise SystemExit("Context menu category and action icons must use the shared refraction icon.")
 profile_editor = source[source.index("private fun ProfileEditorSheet("):source.index("private fun SettingsCategoryAccordion(")]
-if profile_editor.count("Modifier.weight(1f).height(42.dp)") != 2 or "expandedProfilePicker == \"icons\") 0.14f" not in profile_editor or "expandedProfilePicker == \"colors\") 0.14f" not in profile_editor:
-    raise SystemExit("Profile icon and color selectors must use compact, balanced pills with a clear active category.")
+if profile_editor.count("Modifier.weight(1f).height(38.dp)") != 2 or "expandedProfilePicker == \"icons\") 0.22f" not in profile_editor or "expandedProfilePicker == \"colors\") 0.22f" not in profile_editor:
+    raise SystemExit("Profile icon and color selectors must use solid, balanced compact pills with a clear active category.")
+if "Profile icon orb" not in profile_editor or "stateDescription" not in profile_editor or "profileDraftIconOrbEnabled" not in profile_editor:
+    raise SystemExit("Profile editor's third control must toggle and announce the per-profile icon orb setting.")
+if "ProfileIconMark(" not in source or "orbEnabled = profile.iconOrbEnabled" not in source:
+    raise SystemExit("Profile selector surfaces must honor each profile's saved orb/halo style.")
+if "TabGroupSwitcher(" not in source or "controller.switchToTabGroup(name)" not in source:
+    raise SystemExit("The browser must expose a working quick switcher for the current profile's groups.")
+if "TabGroupBadge(" not in source or "TabGroupSectionHeader(" not in tabs_manager:
+    raise SystemExit("Grouped tabs must show folder marks on cards and render as separate grid sections.")
 if "MilaIconOrb(" not in profile_editor:
     raise SystemExit("Profile icon picker must use the refraction treatment.")
 if "MilaIconOrb(" not in source[source.index("private fun DownloadsScreen("):source.index("private fun formatDownloadEta(")]:
@@ -2495,6 +2523,14 @@ if "TabSelectionOrb(" not in tab_card or "Checkbox(" in tab_card:
     raise SystemExit("Both tab preview layouts must use the orb-backed selection control.")
 if "MilaIconOrb(" not in tab_selection_orb or "Icons.Default.Check" not in tab_selection_orb:
     raise SystemExit("Selected tab checkmarks must render inside the shared Mila icon orb.")
+controller_web_profiles = controller_section("private fun loadProfiles()", "private fun loadTabs()")
+if "normalizeProfileWebStoreNames(restored)" not in controller_web_profiles or 'iconOrbEnabled = o.optBoolean("iconOrb", true)' not in controller_web_profiles:
+    raise SystemExit("Restored profiles must repair blank/duplicate WebView stores and restore the icon-orb preference.")
+controller_tabs = controller_section("private fun loadTabs()", "private fun loadCollections()")
+if 'BrowserTab(o.getString("id"), profile, webNameFor(profile)' not in controller_tabs:
+    raise SystemExit("Restored tabs must use their owning profile's WebView store, not a stale tab-level name.")
+if "WebViewCompat.setProfile(view, owningStoreName)" not in controller:
+    raise SystemExit("WebViews must attach to the normalized owning profile store before navigation.")
 if 'contentDescription = if (isSelected) "Deselect tab" else "Select tab"' not in tab_selection_orb:
     raise SystemExit("The tab selection orb must expose the correct selected/unselected accessibility action.")
 if ".toggleable(" not in tab_selection_orb or "role = Role.Checkbox" not in tab_selection_orb:
