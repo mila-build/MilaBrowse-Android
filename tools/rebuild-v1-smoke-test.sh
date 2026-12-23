@@ -2110,7 +2110,7 @@ if grep -Fq 'text="Ungrouped"' "$OUT/tabs-grouped-layout.xml" || grep -Fq 'text=
   echo "The duplicate group-count/long-line heading or ungrouped label is still taking space."
   cat "$OUT/tabs-grouped-layout.xml"
   exit 1
-}
+fi
 adb shell screencap -p /sdcard/mila-tabs-grouped-layout.png
 adb pull /sdcard/mila-tabs-grouped-layout.png "$OUT/tabs-grouped-layout.png" >/dev/null
 assert_not_black_screen "$OUT/tabs-grouped-layout.png" "Tabs grouped under a named section"
