@@ -28,6 +28,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -186,6 +190,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberInfiniteTransition
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -196,6 +201,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.awaitPointerEvent
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -206,6 +212,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -233,6 +241,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.floor
 import java.util.Locale
 import java.time.Instant
 import java.time.LocalDate
@@ -1030,6 +1041,148 @@ private fun Modifier.milaAnimateContentSize(enabled: Boolean): Modifier =
     if (enabled) animateContentSize(animationSpec = tween(durationMillis = 180)) else this
 
 @Composable
+private fun GoogleMorphLoader(
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 24.dp,
+    animate: Boolean = true
+) {
+    val transition = rememberInfiniteTransition(label = "google-loader")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = if (animate) 360f else 0f,
+        animationSpec = if (animate) {
+            infiniteRepeatable(tween(1450, easing = LinearEasing), repeatMode = RepeatMode.Restart)
+        } else tween(0),
+        label = "google-loader-rotation"
+    )
+    val morph by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = if (animate) 4f else 0f,
+        animationSpec = if (animate) {
+            infiniteRepeatable(tween(2100, easing = LinearEasing), repeatMode = RepeatMode.Restart)
+        } else tween(0),
+        label = "google-loader-shapes"
+    )
+    val colors = listOf(
+        Color(0xFF4285F4), Color(0xFFDB4437),
+        Color(0xFFF4B400), Color(0xFF0F9D58)
+    )
+    Canvas(modifier.size(size).semantics { contentDescription = "Google-style loading" }) {
+        val diameter = minOf(this.size.width, this.size.height)
+        val orbit = diameter * 0.27f
+        val extent = diameter * 0.105f
+        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+        for (index in 0..3) {
+            val angle = Math.toRadians((rotation + index * 90f).toDouble())
+            val point = Offset(
+                center.x + cos(angle).toFloat() * orbit,
+                center.y + sin(angle).toFloat() * orbit
+            )
+            val shape = floor((morph + index * 0.76f) % 4f).toInt()
+            val boundsTopLeft = Offset(point.x - extent, point.y - extent)
+            val shapeSize = Size(extent * 2f, extent * 2f)
+            when (shape) {
+                0 -> drawCircle(colors[index], radius = extent, center = point)
+                1 -> drawRoundRect(
+                    colors[index], topLeft = boundsTopLeft, size = shapeSize,
+                    cornerRadius = CornerRadius(extent * 0.38f)
+                )
+                2 -> {
+                    val path = Path().apply {
+                        moveTo(point.x, point.y - extent)
+                        lineTo(point.x + extent, point.y + extent)
+                        lineTo(point.x - extent, point.y + extent)
+                        close()
+                    }
+                    drawPath(path, colors[index])
+                }
+                else -> {
+                    val path = Path().apply {
+                        moveTo(point.x, point.y - extent)
+                        lineTo(point.x + extent, point.y)
+                        lineTo(point.x, point.y + extent)
+                        lineTo(point.x - extent, point.y)
+                        close()
+                    }
+                    drawPath(path, colors[index])
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OmniboxLoadingIndicator(progress: Float, style: String, accent: Color) {
+    val transition = rememberInfiniteTransition(label = "omnibox-loading")
+    val travel by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(1050, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "omnibox-loading-travel"
+    )
+    val track = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)
+    val googleColors = listOf(
+        Color(0xFF4285F4), Color(0xFFDB4437),
+        Color(0xFFF4B400), Color(0xFF0F9D58)
+    )
+    Canvas(
+        Modifier.fillMaxWidth().height(2.dp).padding(horizontal = 10.dp)
+            .semantics { contentDescription = "Page loading progress" }
+    ) {
+        val determinate = progress > 0.005f && progress < 0.995f
+        val length = if (determinate) size.width * progress.coerceIn(0f, 1f)
+            else size.width * 0.28f
+        val start = if (determinate || progress >= 0.995f) 0f
+            else (size.width - length) * travel
+        drawRoundRect(
+            color = track,
+            size = Size(size.width, size.height),
+            cornerRadius = CornerRadius(size.height / 2f)
+        )
+        when (style) {
+            "Google shapes" -> {
+                if (progress >= 0.995f) {
+                    val segment = size.width / googleColors.size
+                    googleColors.forEachIndexed { index, color ->
+                        drawRoundRect(
+                            color = color,
+                            topLeft = Offset(index * segment, 0f),
+                            size = Size(segment + 0.6f, size.height),
+                            cornerRadius = CornerRadius(size.height / 2f)
+                        )
+                    }
+                } else {
+                    val segment = length / googleColors.size
+                    googleColors.forEachIndexed { index, color ->
+                        drawRoundRect(
+                            color = color,
+                            topLeft = Offset(start + index * segment, 0f),
+                            size = Size(segment + 0.8f, size.height),
+                            cornerRadius = CornerRadius(size.height / 2f)
+                        )
+                    }
+                }
+            }
+            "Minimal" -> drawRoundRect(
+                color = accent.copy(alpha = 0.72f),
+                topLeft = Offset(start, 0f),
+                size = Size(length, size.height),
+                cornerRadius = CornerRadius(size.height / 2f)
+            )
+            else -> drawRoundRect(
+                color = accent,
+                topLeft = Offset(start, 0f),
+                size = Size(length, size.height),
+                cornerRadius = CornerRadius(size.height / 2f)
+            )
+        }
+    }
+}
+
+@Composable
 private fun BrowserScreen(controller: BrowserController) {
     val tab = controller.activeTab
     val isNewTab = tab == null || (tab.url == "about:blank" && !tab.isPopup)
@@ -1066,27 +1219,31 @@ private fun BrowserScreen(controller: BrowserController) {
                 )
             }
         }
-        if (isBrowserScreen && (toolbarOnTop || splitToolbar)) {
-            if (!isNewTab && tab?.loading == true) {
-                LinearProgressIndicator(
-                    progress = { (tab.progress / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(2.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = Color.Transparent
-                )
-            } else {
-                Spacer(Modifier.height(2.dp))
-            }
-        }
-
         Box(
             Modifier.fillMaxWidth().weight(1f).background(MaterialTheme.colorScheme.background)
                 .pointerInput(addressEditing) {
                     if (addressEditing) {
                         awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            val up = waitForUpOrCancellation(pass = PointerEventPass.Initial)
-                            if (up != null) {
+                            val down = awaitFirstDown(
+                                requireUnconsumed = false,
+                                pass = PointerEventPass.Initial
+                            )
+                            var maximumMovePx = 0f
+                            var released = false
+                            while (!released) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                maximumMovePx = maxOf(
+                                    maximumMovePx,
+                                    (change.position - down.position).getDistance()
+                                )
+                                released = !change.pressed
+                            }
+                            if (released && shouldDismissAddressEditorOnGesture(
+                                    maximumMovePx,
+                                    viewConfiguration.touchSlop
+                                )
+                            ) {
                                 addressEditing = false
                                 pageFocusManager.clearFocus()
                             }
@@ -1166,13 +1323,19 @@ private fun BrowserScreen(controller: BrowserController) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            MilaIconOrb(
-                                if (refreshCancelled) Icons.Default.Close else Icons.Default.Refresh,
-                                tint = if (refreshCancelled) MaterialTheme.colorScheme.error
-                                    else MaterialTheme.colorScheme.primary,
-                                size = 25.dp,
-                                iconSize = 14.dp
-                            )
+                            if (refreshCancelled) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            } else {
+                                GoogleMorphLoader(
+                                    size = 25.dp,
+                                    animate = !controller.reducedMotionEnabled
+                                )
+                            }
                             Text(
                                 when {
                                     controller.pageRefreshActive -> "Refreshing"
@@ -1231,16 +1394,6 @@ private fun BrowserScreen(controller: BrowserController) {
         }
 
         if (isBrowserScreen && !isNewTab && toolbarOnBottom) {
-            if (!isNewTab && tab?.loading == true) {
-                LinearProgressIndicator(
-                    progress = { (tab.progress / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(2.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = Color.Transparent
-                )
-            } else {
-                Spacer(Modifier.height(2.dp))
-            }
             key(tab?.id ?: "no-active-tab") {
                 AddressToolbar(
                     controller = controller,
