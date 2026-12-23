@@ -304,6 +304,39 @@ wait_for_google_signin_content() {
   return 1
 }
 
+assert_screenshot_matches_home() {
+  local image="$1" label="$2"
+  if [[ -z "${HOME_SCREENSHOT_REFERENCE:-}" || "$image" == "$HOME_SCREENSHOT_REFERENCE" ]]; then
+    return 0
+  fi
+  python3 - "$HOME_SCREENSHOT_REFERENCE" "$image" "$label" "$OUT/screenshot-capture-warnings.txt" <<'PY'
+from PIL import Image, ImageChops
+import sys
+
+reference_path, current_path, label, warning_path = sys.argv[1:]
+reference = Image.open(reference_path).convert("RGB")
+current = Image.open(current_path).convert("RGB")
+if reference.size != current.size:
+    message = f"{label}: capture dimensions differ from Home: {reference.size} -> {current.size}"
+else:
+    width, height = reference.size
+    box = (0, int(height * 0.06), width, int(height * 0.94))
+    difference = ImageChops.difference(reference.crop(box), current.crop(box))
+    changed = sum(1 for pixel in difference.getdata() if max(pixel) >= 18)
+    area = max(1, difference.width * difference.height)
+    ratio = changed / area
+    print(f"{label}: {changed} changed content pixels versus Home ({ratio:.3%}).")
+    message = "" if changed >= 1200 and ratio >= 0.001 else (
+        f"{label}: screen capture stayed on the Home launch surface "
+        f"({changed} changed pixels, {ratio:.3%}); expected the visible UI to change."
+    )
+if message:
+    with open(warning_path, "a", encoding="utf-8") as stream:
+        stream.write(message + "\\n")
+    print("SCREENSHOT WARNING:", message)
+PY
+}
+
 assert_not_black_screen() {
   local image="$1" label="$2"
   python3 - "$image" "$label" <<'PY'
@@ -356,6 +389,7 @@ print(f"{label}: {width}x{height}, non-black ratio={ratio:.3f}, distinct color b
 if ratio < 0.12: raise SystemExit(f"{label}: mostly black screen")
 if len(color_bins) < 6: raise SystemExit(f"{label}: screenshot is blank or nearly uniform")
 PY
+  assert_screenshot_matches_home "$image" "$label"
 }
 
 assert_toolbar_visible() {
@@ -1383,7 +1417,10 @@ fi
 assert_new_tab_header_safe_area "$OUT/home.xml"
 adb shell screencap -p /sdcard/mila-home.png
 adb pull /sdcard/mila-home.png "$OUT/home.png" >/dev/null
+adb exec-out screencap -p > "$OUT/home-exec-out.png"
 assert_not_black_screen "$OUT/home.png" "Screenshot-matched New Tab"
+assert_not_black_screen "$OUT/home-exec-out.png" "New Tab direct screencap diagnostic"
+HOME_SCREENSHOT_REFERENCE="$OUT/home.png"
 
 echo "[2A] Capture aligned two-tab preview grid and new-profile flow"
 open_profile_menu "early-tabs-one"
@@ -1586,7 +1623,9 @@ print("Profile icon orb toggle state changed to Off (checked=false).")
 PY
   adb shell screencap -p /sdcard/mila-profile-icon-halo.png
   adb pull /sdcard/mila-profile-icon-halo.png "$OUT/profile-icon-halo.png" >/dev/null
+  adb exec-out screencap -p > "$OUT/profile-icon-halo-exec-out.png"
   assert_not_black_screen "$OUT/profile-icon-halo.png" "Profile icon with soft accent halo"
+  assert_not_black_screen "$OUT/profile-icon-halo-exec-out.png" "Profile icon halo direct screencap diagnostic"
   center="$(find_center "$OUT/profile-icon-halo-off.xml" text "Name")"
   read -r nx ny <<< "$center"
   adb shell input tap "$nx" "$ny"
@@ -2600,7 +2639,7 @@ if '"Dynamic palette"' not in appearance or "controller::updateDynamicPalette" n
     raise SystemExit("Appearance must retain the separate app-wide Dynamic palette control.")
 if "profileDraftOmniboxLoadingStyle" not in profile_editor or "pageLoadingStyleOptions" not in profile_editor:
     raise SystemExit("Profile creation/editing must persist the selected omnibox loading fill.")
-if "controller.showTabGroupInOmnibox" not in appearance or "controller.updateShowTabGroupInOmnibox" not in appearance:
+if "controller.showTabGroupInOmnibox" not in appearance or "controller::updateShowTabGroupInOmnibox" not in appearance:
     raise SystemExit("Appearance must provide a working toggle for the omnibox group icon.")
 new_tab = section("private fun NewTabPage(", "private fun AddressToolbar(")
 if "TabGroupSwitcher(" in new_tab:
@@ -5680,6 +5719,12 @@ if active is None or "external-link-origin.html" not in active.get("url", ""):
     raise SystemExit("The original page was not restored in its own tab.")
 print("Cross-origin and same-origin page navigations stayed in one WebView; two Back gestures restored the previous URL and original page scroll.")
 PY
+
+if [[ -s "$OUT/screenshot-capture-warnings.txt" ]]; then
+  echo "Emulator screenshot capture did not render the visible Compose screens:"
+  cat "$OUT/screenshot-capture-warnings.txt"
+  exit 1
+fi
 
 echo "[12/12] Check crash log and save report"
 timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat.txt"
