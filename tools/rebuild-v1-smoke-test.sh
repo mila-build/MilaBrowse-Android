@@ -759,28 +759,100 @@ ensure_setting_text_reachable() {
 }
 
 ensure_menu_item_reachable() {
-  # Keep nested retry loops from overwriting a caller's attempt counter.
+  # Use the actual LazyVerticalGrid bounds from UiAutomator rather than fixed
+  # screen coordinates. The bottom-sheet/grid position varies between Android
+  # releases, and a screen-relative swipe can land on the sheet scrim/handle.
   local attempt
   local xml="$1" label="$2" remote="$3"
-  local center y
+  local geometry reachable swipe_x swipe_start swipe_end
+
   for attempt in $(seq 1 8); do
-    if grep -Fq "content-desc=\"$label\"" "$xml"; then
-      center="$(find_center "$xml" desc "$label" 2>/dev/null || true)"
-      if [[ -n "$center" ]]; then
-        read -r _ y <<< "$center"
-        if [[ "$y" =~ ^[0-9]+$ ]] && (( y < display_height - 180 )); then
-          return 0
-        fi
-      fi
+    geometry="$(python3 - "$xml" "$label" "$display_width" "$display_height" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+path, label = sys.argv[1], sys.argv[2]
+screen_w, screen_h = int(sys.argv[3]), int(sys.argv[4])
+root = ET.parse(path).getroot()
+
+def node_bounds(node):
+    values = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+    return values if len(values) == 4 else None
+
+target = next((n for n in root.iter("node")
+               if n.attrib.get("content-desc") == label and node_bounds(n)), None)
+target_box = node_bounds(target) if target is not None else None
+
+# Compose LazyVerticalGrid exposes one large scrollable accessibility node.
+# Prefer a wide content viewport over a nested control or full-screen root.
+scrollables = []
+for node in root.iter("node"):
+    if node.attrib.get("scrollable") != "true":
+        continue
+    box = node_bounds(node)
+    if box is None:
+        continue
+    left, top, right, bottom = box
+    width, height = right - left, bottom - top
+    if width >= int(screen_w * 0.70) and height >= int(screen_h * 0.20):
+        scrollables.append((width * height, box))
+
+scroll_box = max(scrollables, key=lambda item: item[0])[1] if scrollables else None
+if scroll_box:
+    left, top, right, bottom = scroll_box
+    # A row must fit within the actual grid viewport, not merely have its
+    # center above a guessed navigation-bar threshold.
+    reachable = bool(
+        target_box
+        and target_box[0] >= left
+        and target_box[2] <= right
+        and target_box[1] >= top
+        and target_box[3] <= bottom - 8
+    )
+    center_x = (left + right) // 2
+    height = max(1, bottom - top)
+    swipe_start = min(bottom - 12, top + int(height * 0.82))
+    swipe_end = max(top + 12, top + int(height * 0.25))
+else:
+    # Older WebView/Compose accessibility bridges may omit scrollable=true.
+    reachable = bool(target_box and (target_box[1] + target_box[3]) // 2 < screen_h - 80)
+    center_x = screen_w // 2
+    swipe_start = int(screen_h * 0.82)
+    swipe_end = int(screen_h * 0.48)
+
+print(int(reachable), center_x, swipe_start, swipe_end)
+PY
+)" || {
+      echo "Could not calculate the More Tools scroll viewport for $label."
+      return 1
+    }"
+    read -r reachable swipe_x swipe_start swipe_end <<< "$geometry"
+    if [[ "$reachable" == "1" ]]; then
+      return 0
     fi
-    # Keep both endpoints inside the LazyVerticalGrid viewport. The old
-    # one-third-screen endpoint crossed above the bottom sheet on API 31 and
-    # could drag/dismiss the parent sheet instead of scrolling the grid.
-    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height * 3 / 5))" 450
+    if [[ ! "$swipe_x" =~ ^[0-9]+$ || ! "$swipe_start" =~ ^[0-9]+$ || ! "$swipe_end" =~ ^[0-9]+$ ]]; then
+      echo "Invalid More Tools scroll coordinates for $label: $geometry"
+      return 1
+    fi
+    echo "Scrolling More Tools grid for $label inside its measured bounds: x=$swipe_x y=$swipe_start->$swipe_end."
+    adb shell input swipe "$swipe_x" "$swipe_start" "$swipe_x" "$swipe_end" 420
     sleep 0.5
     dump_ui "$remote" "$xml"
   done
-  echo "Could not scroll the More tools sheet until $label was fully reachable."
+
+  echo "Could not scroll the More tools grid until $label was fully reachable."
+  python3 - "$xml" "$label" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+label = sys.argv[2]
+for node in root.iter("node"):
+    desc = node.attrib.get("content-desc", "")
+    if desc == label or node.attrib.get("scrollable") == "true":
+        print("More Tools diagnostic:", {
+            "text": node.attrib.get("text", ""),
+            "content-desc": desc,
+            "scrollable": node.attrib.get("scrollable", ""),
+            "bounds": node.attrib.get("bounds", "")
+        })
+PY
   return 1
 }
 
@@ -2684,9 +2756,18 @@ grep -Fq 'shared temporary WebView resource cache across all profiles' "$OUT/cle
 adb shell screencap -p /sdcard/mila-clear-cache-help-popover.png
 adb pull /sdcard/mila-clear-cache-help-popover.png "$OUT/clear-cache-help-popover.png" >/dev/null
 assert_not_black_screen "$OUT/clear-cache-help-popover.png" "Clear cache shared-scope help popover"
-tap_node "$OUT/clear-cache-help.xml" desc "Clear cache information"
-dump_ui "/data/local/tmp/mila-general-clear-data-cancelled.xml" "$OUT/general-clear-data-cancelled.xml"
-tap_node "$OUT/general-clear-data-cancelled.xml" desc "Clear cache"
+# The help Popup removes the underlying help button from the accessibility
+# tree while it is open. Tap the inert More tools title in the cached pre-popup
+# hierarchy to dismiss the popup without activating another action.
+tap_node "$OUT/settings-split-more.xml" text "More tools"
+sleep 0.4
+dump_ui "/data/local/tmp/mila-clear-cache-help-dismissed.xml" "$OUT/clear-cache-help-dismissed.xml"
+grep -Fq 'content-desc="Clear cache information"' "$OUT/clear-cache-help-dismissed.xml" || {
+  echo "Dismissing the Clear cache help popover did not restore the More Tools grid."
+  cat "$OUT/clear-cache-help-dismissed.xml"
+  exit 1
+}
+tap_node "$OUT/clear-cache-help-dismissed.xml" desc "Clear cache"
 wait_for_ui_text "WebView HTTP cache cleared" "clear-cache-floating-toast"
 dump_ui "/data/local/tmp/mila-clear-cache-floating-toast.xml" "$OUT/clear-cache-floating-toast.xml"
 grep -Fq 'content-desc="Dismiss notification"' "$OUT/clear-cache-floating-toast.xml" || {
