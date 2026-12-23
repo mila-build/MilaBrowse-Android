@@ -5306,13 +5306,16 @@ class BrowserController(
                     ))
                 }
             }
+            val legacySharedStores = duplicateProfileWebStoreNames(restored)
             val normalized = normalizeProfileWebStoreNames(restored)
             profiles.clear()
             profiles.addAll(normalized)
             if (normalized != restored) {
-                // Persist only the corrected store names; no profile website data
-                // is copied or merged while repairing legacy duplicate identities.
+                // Do not copy or merge data from a legacy shared cookie jar. Every
+                // affected profile now has a fresh store, and the orphaned shared
+                // namespace is queued for deletion on the next safe startup.
                 persistProfiles()
+                legacySharedStores.forEach(::queueProfileStoreDeletion)
                 toastText = "Profile website storage was separated. Sign in again in affected profiles."
             }
         } catch (_: Throwable) {
