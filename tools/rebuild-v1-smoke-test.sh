@@ -2272,18 +2272,13 @@ dump_ui "/data/local/tmp/mila-tabs-selection-partial.xml" "$OUT/tabs-selection-p
 tap_node "$OUT/tabs-selection-partial.xml" desc "Keep"
 wait_for_ui_text "Keep selected tabs?" "tabs-keep-confirmation"
 dump_ui "/data/local/tmp/mila-tabs-keep-confirmation.xml" "$OUT/tabs-keep-confirmation.xml"
-for required in 'text="Keep selected tabs?"' 'text="1 selected · 1 will close"' 'text="You can reopen closed tabs from Recently closed."' 'text="Keep selected"' 'text="Cancel"'; do
+for required in 'text="Keep selected tabs?"' 'text="1 selected · 1 will close"' 'text="Keep selected"' 'text="Cancel"'; do
   grep -Fq "$required" "$OUT/tabs-keep-confirmation.xml" || {
     echo "The selected-tab Keep confirmation is missing $required."
     cat "$OUT/tabs-keep-confirmation.xml"
     exit 1
   }
 done
-if ! grep -Eq 'text="The selected tabs stay open\. The other tabs in [^"]+ will close\."' "$OUT/tabs-keep-confirmation.xml"; then
-  echo "The selected-tab Keep confirmation must identify the currently active profile whose other tabs will close."
-  cat "$OUT/tabs-keep-confirmation.xml"
-  exit 1
-fi
 adb shell screencap -p /sdcard/mila-tabs-keep-confirmation.png
 adb pull /sdcard/mila-tabs-keep-confirmation.png "$OUT/tabs-keep-confirmation.png" >/dev/null
 assert_not_black_screen "$OUT/tabs-keep-confirmation.png" "Selected tabs Keep confirmation dialog"
@@ -2721,8 +2716,8 @@ if 'enabled = canKeepSelectedTabs' not in profiles_sheet or 'controller.closeOth
     raise SystemExit("The selected-tabs Keep action must be state-aware and explain the close-other-tabs behavior.")
 if 'selectedTabItems.isNotEmpty()' not in profiles_sheet or 'selectedTabItems.size < profileTabs.size' not in profiles_sheet:
     raise SystemExit("Keep must be enabled only when a non-empty proper subset of this profile's tabs is selected.")
-if 'The selected tabs stay open. The other tabs in' not in profiles_sheet or 'You can reopen closed tabs from Recently closed.' not in profiles_sheet:
-    raise SystemExit("Keep confirmation must explain which tabs close and how to restore them.")
+if '${selectedTabItems.size} selected · ${(profileTabs.size - selectedTabItems.size).coerceAtLeast(0)} will close' not in profiles_sheet:
+    raise SystemExit("Keep confirmation must show the compact selected/closing tab-count summary.")
 if 'TabSelectionAction("More", Icons.Default.MoreVert' in profiles_sheet or 'bulkMenuExpanded' in profiles_sheet:
     raise SystemExit("The selected-tabs overflow menu must be removed.")
 if 'Close all tabs in this profile?' in profiles_sheet or 'bulkCloseAction' in profiles_sheet:
@@ -2888,7 +2883,7 @@ if "enabled = bookmarkableSelectedTabCount > 0" not in profiles_sheet or "enable
 group_dialog_start = profiles_sheet.index("if (groupDialogVisible)")
 group_dialog_end = profiles_sheet.index("deleteConfirmation?.let", group_dialog_start)
 group_dialog = profiles_sheet[group_dialog_start:group_dialog_end]
-for required_group_ui in ("Text(\"Group selected tabs\"", "Existing groups", "enabled = groupNameDraft.isNotBlank()", "Text(\"Remove group\")", "shape = milaCorner(22.dp)"):
+for required_group_ui in ("Text(\"Group selected tabs\"", "Use an existing group", "enabled = groupNameDraft.isNotBlank()", "Text(\"Ungroup\")", "shape = milaCorner(20.dp)"):
     if required_group_ui not in group_dialog:
         raise SystemExit("Selected-tab Group dialog is missing polished, safe group-management content: " + required_group_ui)
 if 'if (!controller.privateMode)' not in selection_panel:
