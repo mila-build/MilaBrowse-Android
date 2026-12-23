@@ -956,43 +956,22 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         .heightIn(max = 720.dp)
                 ) {
                     SharedSheetContent(controller, navigateFromToolsSheet)
+                    MilaFeedbackHosts(
+                        toastHostState = toastHostState,
+                        snackbarHostState = snackbarHostState,
+                        profileAccent = profileAccent,
+                        modifier = Modifier.matchParentSize().zIndex(50f)
+                    )
                 }
             }
         }
 
-        Box(
-            modifier = Modifier.fillMaxSize().zIndex(50f),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            SnackbarHost(
-                hostState = toastHostState,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
-                    .navigationBarsPadding().padding(bottom = 10.dp),
-                snackbar = { data ->
-                    MilaFloatingFeedback(
-                        message = compactToastMessage(data.visuals.message),
-                        profileAccent = profileAccent,
-                        onDismiss = if (data.visuals.withDismissAction) {
-                            { data.dismiss() }
-                        } else null
-                    )
-                }
-            )
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
-                    .navigationBarsPadding().padding(bottom = 56.dp),
-                snackbar = { data ->
-                    MilaFloatingFeedback(
-                        message = compactToastMessage(data.visuals.message),
-                        profileAccent = profileAccent,
-                        actionLabel = data.visuals.actionLabel,
-                        onAction = { data.performAction() },
-                        onDismiss = if (data.visuals.withDismissAction) {
-                            { data.dismiss() }
-                        } else null
-                    )
-                }
+        if (controller.sheet == MilaSheet.NONE || controller.sheet == MilaSheet.PAGE_CONTEXT_MENU) {
+            MilaFeedbackHosts(
+                toastHostState = toastHostState,
+                snackbarHostState = snackbarHostState,
+                profileAccent = profileAccent,
+                modifier = Modifier.fillMaxSize().zIndex(50f)
             )
         }
         }
@@ -1039,6 +1018,50 @@ private fun toastForegroundColor(accent: Color): Color {
         0.7152 * linearSrgb(accent.green) +
         0.0722 * linearSrgb(accent.blue)
     return if (luminance > 0.179) Color.Black else Color.White
+}
+
+@Composable
+private fun MilaFeedbackHosts(
+    toastHostState: SnackbarHostState,
+    snackbarHostState: SnackbarHostState,
+    profileAccent: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        SnackbarHost(
+            hostState = toastHostState,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                .navigationBarsPadding().padding(bottom = 10.dp),
+            snackbar = { data ->
+                MilaFloatingFeedback(
+                    message = compactToastMessage(data.visuals.message),
+                    profileAccent = profileAccent,
+                    onDismiss = if (data.visuals.withDismissAction) {
+                        { data.dismiss() }
+                    } else null
+                )
+            }
+        )
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                .navigationBarsPadding().padding(bottom = 56.dp),
+            snackbar = { data ->
+                MilaFloatingFeedback(
+                    message = compactToastMessage(data.visuals.message),
+                    profileAccent = profileAccent,
+                    actionLabel = data.visuals.actionLabel,
+                    onAction = { data.performAction() },
+                    onDismiss = if (data.visuals.withDismissAction) {
+                        { data.dismiss() }
+                    } else null
+                )
+            }
+        )
+    }
 }
 
 @Composable

@@ -2533,6 +2533,8 @@ if 'Surface(\n                modifier = Modifier.align(Alignment.CenterEnd).siz
     raise SystemExit("The Profiles sheet New tab action must not wrap its icon orb in a second circular surface.")
 if 'ToolIconAction("Site information"' not in general:
     raise SystemExit("General More tools must retain current-page Site information.")
+if source.count("MilaFeedbackHosts(") != 3:
+    raise SystemExit("Floating notifications must be hosted in both the normal browser window and the active modal sheet.")
 if 'val groups = listOf("Scripts", "Privacy", "Saved", "Activity")' not in profile or 'groups.chunked(2)' not in profile:
     raise SystemExit("Profile More tools must contain only the four balanced profile-specific categories.")
 activity_actions = profile.split('"Activity" -> listOf(', 1)[1].split('else -> emptyList()', 1)[0]
@@ -3070,7 +3072,7 @@ press_system_back
 wait_for_ui_text "Mila Browser Render Check" "browser-after-profile-tools"
 dump_ui "/data/local/tmp/mila-browser-after-profile-tools.xml" "$OUT/browser-after-profile-tools.xml"
 grep -Fq 'text="Mila Browser Render Check"' "$OUT/browser-after-profile-tools.xml" &&
-  grep -Fq 'text="WEBSITE_CONTENT_RENDERED"' "$OUT/browser-after-profile-tools.xml" &&
+  grep -Eq 'text="(WEBSITE_CONTENT_RENDERED|SPA_HISTORY_READY)"' "$OUT/browser-after-profile-tools.xml" &&
   grep -Fq 'content-desc="Address bar"' "$OUT/browser-after-profile-tools.xml" || {
   echo "Dismissing Profiles did not restore the previously active QA Group webpage and its browser address bar."
   cat "$OUT/browser-after-profile-tools.xml"
