@@ -19,9 +19,12 @@ internal fun shouldUseCustomWebContextMenuForTarget(
     hitTestType: Int,
     hasLink: Boolean,
     hasImage: Boolean,
-    hasVideo: Boolean
-): Boolean = shouldUseCustomWebContextMenu(hitTestType) ||
-    (hitTestType == 0 && (hasLink || hasImage || hasVideo))
+    hasVideo: Boolean,
+    isEditableTarget: Boolean = false
+): Boolean = !isEditableTarget && (
+    shouldUseCustomWebContextMenu(hitTestType) ||
+        (hitTestType == 0 && (hasLink || hasImage || hasVideo))
+    )
 
 internal fun normalizeActionLabelMode(value: String?): String =
     value?.takeIf { it in setOf("Icons only", "Small labels") } ?: DEFAULT_ACTION_LABEL_MODE
@@ -53,7 +56,8 @@ data class BrowserProfile(
     val toolbarShowTabs: Boolean? = null,
     val iconKey: String = "person",
     val desktopSite: Boolean = false,
-    val iconOrbEnabled: Boolean = true
+    val iconOrbEnabled: Boolean = true,
+    val groupIconKey: String = "folder"
 )
 
 /**
@@ -1313,7 +1317,8 @@ internal val profileIconKeys = listOf(
     "world",
     "favorite",
     "car",
-    "home"
+    "home",
+    "folder"
 )
 
 /** Keep random profile-scoped storage suffixes out of the visible Downloads list. */
