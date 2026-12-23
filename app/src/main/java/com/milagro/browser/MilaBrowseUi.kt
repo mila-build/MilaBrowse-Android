@@ -284,7 +284,8 @@ private fun MilaIconHalo(
     size: androidx.compose.ui.unit.Dp = 27.dp,
     iconSize: androidx.compose.ui.unit.Dp = 15.dp,
     modifier: Modifier = Modifier,
-    contentDescription: String? = null
+    contentDescription: String? = null,
+    iconTint: Color? = null
 ) {
     Box(
         modifier = modifier.size(size).clip(CircleShape)
@@ -306,7 +307,7 @@ private fun MilaIconHalo(
         MaterialIcon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = tint,
+            tint = iconTint ?: tint,
             modifier = Modifier.size(milaIconSize(iconSize))
         )
     }
@@ -326,11 +327,12 @@ private fun MilaIconOrb(
     if (!orbEnabled) {
         MilaIconHalo(
             icon = icon,
-            tint = iconTint ?: tint,
+            tint = tint,
             size = size,
             iconSize = iconSize,
             modifier = modifier,
-            contentDescription = contentDescription
+            contentDescription = contentDescription,
+            iconTint = iconTint
         )
     } else {
     Box(
