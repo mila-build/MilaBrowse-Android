@@ -773,7 +773,10 @@ ensure_menu_item_reachable() {
         fi
       fi
     fi
-    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 3))" 450
+    # Keep both endpoints inside the LazyVerticalGrid viewport. The old
+    # one-third-screen endpoint crossed above the bottom sheet on API 31 and
+    # could drag/dismiss the parent sheet instead of scrolling the grid.
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height * 3 / 5))" 450
     sleep 0.5
     dump_ui "$remote" "$xml"
   done
@@ -2600,8 +2603,11 @@ for action in "Clear cache" "Clear data"; do
     exit 1
   }
 done
-grep -Fq "Clear cache is shared across profiles" "$OUT/settings-split-more.xml" || {
-  echo "General More Tools does not distinguish shared cache from profile-scoped clear data."
+# The shared-cache explanation lives in the question-mark popover, not
+# inline in the grid. Verify the visible help affordance here; its full text is
+# asserted after the popover is opened below.
+grep -Fq 'content-desc="Clear cache information"' "$OUT/settings-split-more.xml" || {
+  echo "General More Tools is missing the in-pill Clear cache information control."
   exit 1
 }
 python3 - "$OUT/settings-split-more.xml" <<'PY'
