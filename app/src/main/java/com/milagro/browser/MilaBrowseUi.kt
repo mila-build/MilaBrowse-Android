@@ -1139,6 +1139,7 @@ private fun OmniboxLoadingIndicator(
     val travel by transition.animateFloat(initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(1250, easing = LinearEasing), repeatMode = RepeatMode.Restart),
         label = "omnibox-pill-progress-travel")
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f)
     Canvas(modifier.fillMaxSize().clip(milaCorner(18.dp)).semantics {
         contentDescription = "Full-width omnibox loading progress"
     }) {
@@ -1152,7 +1153,7 @@ private fun OmniboxLoadingIndicator(
         val fillWidth = (size.width * fraction).coerceIn(1f, size.width)
         val startX = if (indeterminate) (size.width - fillWidth) * travel else 0f
         val radius = CornerRadius(minOf(size.height / 2f, 18.dp.toPx()))
-        drawRoundRect(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
+        drawRoundRect(color = trackColor,
             size = Size(size.width, size.height), cornerRadius = radius)
         val fillBrush: Brush = when (style) {
             "Mila accent" -> SolidColor(accent.copy(alpha = 0.34f))
