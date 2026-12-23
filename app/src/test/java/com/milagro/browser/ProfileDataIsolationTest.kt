@@ -70,4 +70,22 @@ class ProfileDataIsolationTest {
         assertFalse(webProfileAssignmentMatches("mila_profile_work", null))
         assertFalse(webProfileAssignmentMatches("", "mila_profile_work"))
     }
+
+    @Test
+    fun processDefaultCookieStoreIsNeverUsedAsFallbackOnMultiProfileProviders() {
+        assertFalse(mayUseProcessDefaultCookieStore(false, true, true))
+        assertFalse(mayUseProcessDefaultCookieStore(false, true, false))
+    }
+
+    @Test
+    fun unsupportedProviderAllowsOnlyPersonalToUseItsSingleDefaultStore() {
+        assertTrue(mayUseProcessDefaultCookieStore(false, false, true))
+        assertFalse(mayUseProcessDefaultCookieStore(false, false, false))
+    }
+
+    @Test
+    fun privateProcessMayUseItsOwnIsolatedDefaultCookieStore() {
+        assertTrue(mayUseProcessDefaultCookieStore(true, false, true))
+        assertTrue(mayUseProcessDefaultCookieStore(true, true, false))
+    }
 }
