@@ -2082,10 +2082,10 @@ private fun TabPreviewCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (selectionMode) {
-                                    Checkbox(
-                                        checked = isSelected,
-                                        onCheckedChange = { onToggleSelection() },
-                                        modifier = Modifier.size(40.dp)
+                                    TabSelectionOrb(
+                                        isSelected = isSelected,
+                                        tint = tabActionTint,
+                                        onToggleSelection = onToggleSelection
                                     )
                                 } else {
                                     if (!isRecentlyClosed) {
@@ -2239,10 +2239,10 @@ private fun TabPreviewCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (selectionMode) {
-                                Checkbox(
-                                    checked = isSelected,
-                                    onCheckedChange = { onToggleSelection() },
-                                    modifier = Modifier.size(40.dp)
+                                TabSelectionOrb(
+                                    isSelected = isSelected,
+                                    tint = tabActionTint,
+                                    onToggleSelection = onToggleSelection
                                 )
                             } else {
                                 if (!isRecentlyClosed) {
@@ -5154,7 +5154,7 @@ private fun ProfileMoreToolsContent(
         "Scripts" -> "Import, write, edit and control user scripts for this browser profile."
         "Privacy" -> "Review saved site permissions for this profile and remove individual grants."
         "Saved" -> "Open this profile's bookmarks and offline reading list, or save the current page."
-        "Activity" -> "View this profile's browsing history and downloads."
+        "Activity" -> "View this profile's browsing history and downloads, or stop the current page."
         else -> "Choose an important profile category to reveal its actions here."
     }
     val actions = when (expandedGroup) {
@@ -5170,7 +5170,8 @@ private fun ProfileMoreToolsContent(
         )
         "Activity" -> listOf(
             Triple("History", Icons.Default.History) { onNavigateToScreen(MilaScreen.HISTORY) },
-            Triple("Downloads", Icons.Default.Download) { onNavigateToScreen(MilaScreen.DOWNLOADS) }
+            Triple("Downloads", Icons.Default.Download) { onNavigateToScreen(MilaScreen.DOWNLOADS) },
+            Triple("Stop", Icons.Default.Pause) { controller.stopCurrentPageLoading() }
         )
         else -> emptyList()
     }
@@ -5207,22 +5208,6 @@ private fun ProfileMoreToolsContent(
                     contentDescription = "Guide for ${expandedGroup.ifBlank { "profile tools" }}",
                     modifier = Modifier.size(milaIconSize(16.dp))
                 )
-            }
-        }
-
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Start,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ProfileToolActionRow(
-                label = "Stop",
-                icon = Icons.Default.Pause,
-                enabled = controller.activeTab?.loading == true,
-                tint = profileAccent,
-                modifier = Modifier.width(132.dp)
-            ) {
-                controller.stopCurrentPageLoading()
             }
         }
 
@@ -5565,6 +5550,35 @@ private fun ToolIconAction(
 }
 
 @Composable
+private fun TabSelectionOrb(
+    isSelected: Boolean,
+    tint: Color,
+    onToggleSelection: () -> Unit
+) {
+    val checkTint = if (isSelected) tint
+        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
+    Box(
+        modifier = Modifier.size(40.dp)
+            .toggleable(
+                value = isSelected,
+                role = Role.Checkbox,
+                onValueChange = { onToggleSelection() }
+            )
+            .semantics {
+                contentDescription = if (isSelected) "Deselect tab" else "Select tab"
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        MilaIconOrb(
+            Icons.Default.Check,
+            tint = checkTint,
+            size = 25.dp,
+            iconSize = 14.dp
+        )
+    }
+}
+
+@Composable
 private fun TabSelectionAction(
     label: String,
     icon: ImageVector,
@@ -5608,8 +5622,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     var selectedGroup by rememberSaveable { mutableStateOf("All") }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var showRecentlyClosed by rememberSaveable { mutableStateOf(false) }
-    var bulkCloseAction by rememberSaveable { mutableStateOf("") }
-    var bulkMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    var keepSelectedConfirmation by rememberSaveable { mutableStateOf(false) }
     val selectedTabIds = remember { mutableStateListOf<String>() }
     val activeProfile = controller.activeProfile
     val profileAccent = activeProfile?.accent?.let(::Color) ?: MaterialTheme.colorScheme.primary
@@ -5683,12 +5696,12 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         enabled = !showRecentlyClosed,
                         modifier = Modifier.size(36.dp)
                     ) {
-                        Icon(
+                        MilaIconOrb(
                             Icons.Default.Check,
-                            contentDescription = if (selectionMode) "Stop selecting tabs" else "Select multiple tabs",
-                            tint = if (selectionMode) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(milaIconSize(16.dp))
+                            tint = if (selectionMode) profileAccent else MaterialTheme.colorScheme.onSurface,
+                            size = 23.dp,
+                            iconSize = 13.dp,
+                            contentDescription = if (selectionMode) "Stop selecting tabs" else "Select multiple tabs"
                         )
                     }
                     IconButton(
@@ -5939,18 +5952,8 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 selectionMode = false
                             }
                             if (!controller.privateMode) {
-                                Box {
-                                    TabSelectionAction("More", Icons.Default.MoreVert, profileAccent) { bulkMenuExpanded = true }
-                                    DropdownMenu(expanded = bulkMenuExpanded, onDismissRequest = { bulkMenuExpanded = false }) {
-                                        DropdownMenuItem(text = { Text("Close other tabs") }, onClick = {
-                                            bulkMenuExpanded = false
-                                            bulkCloseAction = "others"
-                                        })
-                                        DropdownMenuItem(text = { Text("Close all tabs") }, onClick = {
-                                            bulkMenuExpanded = false
-                                            bulkCloseAction = "all"
-                                        })
-                                    }
+                                TabSelectionAction("Keep", Icons.Default.Tab, profileAccent) {
+                                    keepSelectedConfirmation = true
                                 }
                             }
                         }
@@ -6020,28 +6023,24 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         }
     }
 
-    if (bulkCloseAction.isNotBlank()) {
-        val closingOthers = bulkCloseAction == "others"
+    if (keepSelectedConfirmation) {
         AlertDialog(
-            onDismissRequest = { bulkCloseAction = "" },
-            title = { Text(if (closingOthers) "Close other tabs?" else "Close all tabs in this profile?") },
+            onDismissRequest = { keepSelectedConfirmation = false },
+            title = { Text("Close other tabs?") },
             text = {
-                Text(
-                    if (closingOthers) "Tabs selected above will stay open. All other tabs in this profile will close."
-                    else "Every tab in this profile will close. A new blank tab will remain."
-                )
+                Text("The selected tabs will stay open. All other tabs in this profile will close.")
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val keep = selectedTabIds.toList()
-                    if (closingOthers) controller.closeOtherTabs(keep)
-                    else controller.closeAllTabsInCurrentProfile()
+                    controller.closeOtherTabs(selectedTabIds.toList())
                     selectedTabIds.clear()
                     selectionMode = false
-                    bulkCloseAction = ""
-                }) { Text("Close tabs") }
+                    keepSelectedConfirmation = false
+                }) { Text("Keep selected") }
             },
-            dismissButton = { TextButton(onClick = { bulkCloseAction = "" }) { Text("Cancel") } }
+            dismissButton = {
+                TextButton(onClick = { keepSelectedConfirmation = false }) { Text("Cancel") }
+            }
         )
     }
     if (groupDialogVisible) {

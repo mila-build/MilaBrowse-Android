@@ -1823,6 +1823,11 @@ grep -Fq 'content-desc="Close"' "$OUT/tabs-selected-actions.xml" || {
   echo "Selected tabs are missing the Close action with its trash/delete icon."
   exit 1
 }
+grep -Fq 'content-desc="Deselect tab"' "$OUT/tabs-selected-actions.xml" || {
+  echo "Selected tab checkmarks must be rendered inside accessible Mila icon orbs."
+  cat "$OUT/tabs-selected-actions.xml"
+  exit 1
+}
 adb shell screencap -p /sdcard/mila-tabs-selected-actions.png
 adb pull /sdcard/mila-tabs-selected-actions.png "$OUT/tabs-selected-actions.png" >/dev/null
 assert_not_black_screen "$OUT/tabs-selected-actions.png" "Selected tabs destructive action using trash icon"
@@ -2046,6 +2051,27 @@ adb shell screencap -p /sdcard/mila-profile-tools-categories.png
 adb pull /sdcard/mila-profile-tools-categories.png "$OUT/profile-tools-categories.png" >/dev/null
 assert_not_black_screen "$OUT/profile-tools-categories.png" "Four profile-specific More Tools categories"
 
+tap_node "$OUT/profile-tools-scripts-expanded.xml" desc "Activity category"
+activity_expanded=false
+for attempt in $(seq 1 8); do
+  sleep 0.35
+  dump_ui "/data/local/tmp/mila-profile-tools-activity-expanded.xml" "$OUT/profile-tools-activity-expanded.xml"
+  if grep -Fq 'content-desc="History"' "$OUT/profile-tools-activity-expanded.xml" &&
+     grep -Fq 'content-desc="Downloads"' "$OUT/profile-tools-activity-expanded.xml" &&
+     grep -Fq 'content-desc="Stop"' "$OUT/profile-tools-activity-expanded.xml"; then
+    activity_expanded=true
+    break
+  fi
+done
+if [[ "$activity_expanded" != true ]]; then
+  echo "The Activity category must contain History, Downloads and the profile-scoped Stop action."
+  cat "$OUT/profile-tools-activity-expanded.xml"
+  exit 1
+fi
+adb shell screencap -p /sdcard/mila-profile-tools-activity.png
+adb pull /sdcard/mila-profile-tools-activity.png "$OUT/profile-tools-activity.png" >/dev/null
+assert_not_black_screen "$OUT/profile-tools-activity.png" "Activity category with History, Downloads and Stop"
+
 python3 - "app/src/main/java/com/milagro/browser/MilaBrowseUi.kt" "app/src/main/java/com/milagro/browser/BrowserController.kt" "app/src/main/java/com/milagro/browser/BrowserModels.kt" <<'PY'
 import sys
 source = open(sys.argv[1], encoding="utf-8").read()
@@ -2099,12 +2125,21 @@ if 'ToolIconAction("Site information"' not in general:
     raise SystemExit("General More tools must retain current-page Site information.")
 if 'val groups = listOf("Scripts", "Privacy", "Saved", "Activity")' not in profile or 'groups.chunked(2)' not in profile:
     raise SystemExit("Profile More tools must contain only the four balanced profile-specific categories.")
-if 'label = "Stop"' not in profile or 'enabled = controller.activeTab?.loading == true' not in profile:
-    raise SystemExit("Profile Stop must remain profile-coloured and only activate while the current page is loading.")
+activity_actions = profile.split('"Activity" -> listOf(', 1)[1].split('else -> emptyList()', 1)[0]
+if 'Triple("Stop", Icons.Default.Pause) { controller.stopCurrentPageLoading() }' not in activity_actions:
+    raise SystemExit("Profile Stop must live inside the Activity category.")
+if 'ProfileToolActionRow(\n                label = "Stop"' in profile:
+    raise SystemExit("Profile Stop must not remain as a separate action above the categories.")
+if 'enabled = action.first != "Stop" || controller.activeTab?.loading == true' not in profile:
+    raise SystemExit("The Activity Stop action must be disabled unless the active page is loading.")
 if '"Sites"' in profile or 'controller.clearWebViewResourceCache()' in profile:
     raise SystemExit("Profile More tools must not reintroduce the removed Sites category or browser-wide cache action.")
-if 'label = "Stop"' not in profile or 'controller.stopCurrentPageLoading()' not in profile:
-    raise SystemExit("Profile More tools must expose its separate profile-accent Stop action.")
+if 'TabSelectionAction("Keep", Icons.Default.Tab, profileAccent)' not in profiles_sheet or 'controller.closeOtherTabs(selectedTabIds.toList())' not in profiles_sheet:
+    raise SystemExit("The selected-tabs Keep action must retain the distinct close-other-tabs behavior.")
+if 'TabSelectionAction("More", Icons.Default.MoreVert' in profiles_sheet or 'bulkMenuExpanded' in profiles_sheet:
+    raise SystemExit("The selected-tabs overflow menu must be removed.")
+if 'Close all tabs in this profile?' in profiles_sheet or 'bulkCloseAction' in profiles_sheet:
+    raise SystemExit("The duplicate Close all operation must be removed from the selected-tabs menu.")
 if "tint = categoryTint" not in profile or "horizontalArrangement = Arrangement.Center" not in profile:
     raise SystemExit("Profile More tools categories must center their accent-tinted icon and label inside each pill.")
 if '"Profile tools"' in profile:
@@ -2283,6 +2318,17 @@ if ".toggleable(" not in setting_switch or "Switch(checked = checked, onCheckedC
 if ".clickable(enabled = enabled, role = Role.Switch)" in setting_switch:
     raise SystemExit("Settings switches still expose duplicate nested click semantics.")
 tab_card = section("private fun TabPreviewCard(", "@Composable\nprivate fun TabPreviewActionButton(")
+tab_selection_orb = section("private fun TabSelectionOrb(", "@Composable\nprivate fun TabSelectionAction(")
+if "TabSelectionOrb(" not in tab_card or "Checkbox(" in tab_card:
+    raise SystemExit("Both tab preview layouts must use the orb-backed selection control.")
+if "MilaIconOrb(" not in tab_selection_orb or "Icons.Default.Check" not in tab_selection_orb:
+    raise SystemExit("Selected tab checkmarks must render inside the shared Mila icon orb.")
+if 'contentDescription = if (isSelected) "Deselect tab" else "Select tab"' not in tab_selection_orb:
+    raise SystemExit("The tab selection orb must expose the correct selected/unselected accessibility action.")
+if ".toggleable(" not in tab_selection_orb or "role = Role.Checkbox" not in tab_selection_orb:
+    raise SystemExit("The tab selection orb must retain accessible checkbox interaction semantics.")
+if "MilaIconOrb(" not in profiles_sheet or 'contentDescription = if (selectionMode) "Stop selecting tabs" else "Select multiple tabs"' not in profiles_sheet:
+    raise SystemExit("The Profiles selection-mode check action must also use the Mila orb.")
 if "val pageTitle = tab.title.trim().takeIf" not in tab_card or "val previewTitle = pageTitle ?: domain" not in tab_card:
     raise SystemExit("Tab previews must resolve the real page title independently from the website domain.")
 if "Preview of $previewTitle ($domain)" not in tab_card or "fontSize = 9.sp" not in tab_card:
