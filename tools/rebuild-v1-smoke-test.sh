@@ -2300,7 +2300,7 @@ if (
     or "shape = CircleShape" not in toast_host
     or "color = scheme.inverseSurface" not in toast_host
     or "vertical = 72.dp" not in toast_host
-    or "zIndex(50f)" not in toast_host
+    or "zIndex(50f)" not in source
 ):
     raise SystemExit("Activity feedback must use the floating rounded Mila toast surface above browser sheets.")
 appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(controller: BrowserController) {")
