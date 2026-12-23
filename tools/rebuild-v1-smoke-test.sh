@@ -823,7 +823,7 @@ PY
 )" || {
       echo "Could not calculate the More Tools scroll viewport for $label."
       return 1
-    }"
+    }
     read -r reachable swipe_x swipe_start swipe_end <<< "$geometry"
     if [[ "$reachable" == "1" ]]; then
       return 0
