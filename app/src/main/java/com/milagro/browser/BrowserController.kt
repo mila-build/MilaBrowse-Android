@@ -511,14 +511,16 @@ class BrowserController(
         activityResumed = false
         previewRefreshHandler.removeCallbacks(previewRefreshRunnable)
         profileSheetOpenRequest += 1L
-        // Pause the currently visible WebView when Android actually backgrounds
-        // the Activity. Hidden tabs retain their independent loading/document state.
-        webViews.values.toList().forEach { view -> runCatching { view.onPause() } }
-        // Timer pause is process-wide for WebViews in this browser process.
-        // Private Mode runs in its own process and is paused independently.
-        webViews.values.firstOrNull()?.pauseTimers()
+        // Retained browser tabs must remain live when the Activity moves behind
+        // another app. WebView.pauseTimers() is process-wide: calling it for the
+        // selected tab also freezes JavaScript timers in every hidden tab and
+        // every other named profile. Likewise, WebView.onPause() suspends page
+        // processing such as media/animation. Keep each retained renderer bound
+        // and running; Android may still apply its own background resource policy.
+        // Closing a tab or disposing the Activity remains the only app-owned path
+        // that destroys its WebView.
         cancelPendingPreviewCaptures()
-        logPreviewLifecycle("ACTIVITY_PAUSED")
+        logPreviewLifecycle("ACTIVITY_PAUSED_TABS_RETAINED count=${webViews.size}")
     }
 
     fun onActivityWindowFocusChanged(hasFocus: Boolean) {
