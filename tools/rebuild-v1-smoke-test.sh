@@ -2101,8 +2101,13 @@ grep -Fq 'QA Group' "$OUT/tabs-group-name-entered.xml" || {
 tap_node "$OUT/tabs-group-name-entered.xml" text "Save group"
 wait_for_ui_text "QA Group" "tabs-group-created"
 dump_ui "/data/local/tmp/mila-tabs-grouped-layout.xml" "$OUT/tabs-grouped-layout.xml"
-grep -Fq 'content-desc="Tab group QA Group"' "$OUT/tabs-grouped-layout.xml" || {
-  echo "The tab grid did not render QA Group as a distinct grouped section."
+grep -Fq 'text="QA Group"' "$OUT/tabs-grouped-layout.xml" || {
+  echo "The Profiles group filter and tab badges did not render the QA Group label."
+  cat "$OUT/tabs-grouped-layout.xml"
+  exit 1
+}
+if grep -Fq 'text="Ungrouped"' "$OUT/tabs-grouped-layout.xml" || grep -Fq 'text="2 tabs"' "$OUT/tabs-grouped-layout.xml"; then
+  echo "The duplicate group-count/long-line heading or ungrouped label is still taking space."
   cat "$OUT/tabs-grouped-layout.xml"
   exit 1
 }
@@ -2148,13 +2153,25 @@ dump_ui "/data/local/tmp/mila-profile-icons-collapsed.xml" "$OUT/profile-icons-c
 tap_node "$OUT/profile-icons-collapsed.xml" desc "Expand profile icons"
 wait_for_ui_text "person profile icon" "profile-icon-grid"
 dump_ui "/data/local/tmp/mila-profile-icons-expanded.xml" "$OUT/profile-icons-expanded.xml"
-for glyph in person work school shopping travel media code secure games reading fitness food pets photos business science world favorite car home; do
+for glyph in person work school shopping travel media code secure games reading fitness food pets photos business science world favorite car home folder; do
   grep -Fq "content-desc=\"$glyph profile icon\"" "$OUT/profile-icons-expanded.xml" || {
     echo "The expandable profile picker is missing the $glyph glyph."
     exit 1
   }
 done
-tap_node "$OUT/profile-icons-expanded.xml" desc "Cancel profile editing"
+tap_node "$OUT/profile-icons-expanded.xml" desc "Expand group icons"
+wait_for_ui_text "Choose group icon" "profile-group-icons-grid"
+dump_ui "/data/local/tmp/mila-profile-group-icons-expanded.xml" "$OUT/profile-group-icons-expanded.xml"
+adb shell screencap -p /sdcard/mila-profile-group-icons-expanded.png
+adb pull /sdcard/mila-profile-group-icons-expanded.png "$OUT/profile-group-icons-expanded.png" >/dev/null
+assert_not_black_screen "$OUT/profile-group-icons-expanded.png" "Profile editor group-icon picker"
+for glyph in person work school shopping travel media code secure games reading fitness food pets photos business science world favorite car home folder; do
+  grep -Fq "content-desc=\"$glyph group icon\"" "$OUT/profile-group-icons-expanded.xml" || {
+    echo "The profile group-icon picker is missing the $glyph glyph."
+    exit 1
+  }
+done
+tap_node "$OUT/profile-group-icons-expanded.xml" desc "Cancel profile editing"
 wait_for_ui_text "Profiles" "tabs-after-profile-editor-cancel"
 dump_ui "/data/local/tmp/mila-tabs-after-profile-editor.xml" "$OUT/tabs-after-profile-editor.xml"
 grep -Fq 'content-desc="Edit profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
