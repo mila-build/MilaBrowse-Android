@@ -2503,16 +2503,39 @@ if "MilaIconOrb(" not in tab_preview_actions or "MilaIconOrb(" not in empty_stat
 if "MilaIconOrb(" not in context_sheet:
     raise SystemExit("Context menu category and action icons must use the shared refraction icon.")
 profile_editor = source[source.index("private fun ProfileEditorSheet("):source.index("private fun SettingsCategoryAccordion(")]
-if profile_editor.count("Modifier.weight(1f).height(38.dp)") != 2 or "expandedProfilePicker == \"icons\") 0.22f" not in profile_editor or "expandedProfilePicker == \"colors\") 0.22f" not in profile_editor:
-    raise SystemExit("Profile icon and color selectors must use solid, balanced compact pills with a clear active category.")
+if profile_editor.count("Modifier.weight(1f).height(38.dp)") != 3 or "expandedProfilePicker == \\"icons\\") 0.22f" not in profile_editor or "expandedProfilePicker == \\"colors\\") 0.22f" not in profile_editor or "expandedProfilePicker == \\"group-icons\\") 0.22f" not in profile_editor:
+    raise SystemExit("Profile icon, profile color and group icon selectors must use compact pills with a clear active category.")
+if "profileDraftGroupIconKey" not in profile_editor or "Choose group icon" not in profile_editor:
+    raise SystemExit("Profile editor must expose an icon-only group icon picker.")
 if "Profile icon orb" not in profile_editor or "stateDescription" not in profile_editor or "profileDraftIconOrbEnabled" not in profile_editor:
     raise SystemExit("Profile editor's third control must toggle and announce the per-profile icon orb setting.")
 if "ProfileIconMark(" not in source or "orbEnabled = profile.iconOrbEnabled" not in source:
     raise SystemExit("Profile selector surfaces must honor each profile's saved orb/halo style.")
 if "TabGroupSwitcher(" not in source or "controller.switchToTabGroup(name)" not in source:
     raise SystemExit("The browser must expose a working quick switcher for the current profile's groups.")
-if "TabGroupBadge(" not in source or "TabGroupSectionHeader(" not in tabs_manager:
-    raise SystemExit("Grouped tabs must show folder marks on cards and render as separate grid sections.")
+appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(")
+if "pageLoadingStyleOptions" not in appearance or "controller.updatePageLoadingStyle(it)" not in appearance:
+    raise SystemExit("Appearance must persist the selectable omnibox loading style.")
+if "controller.showTabGroupInOmnibox" not in appearance or "controller.updateShowTabGroupInOmnibox" not in appearance:
+    raise SystemExit("Appearance must provide a working toggle for the omnibox group icon.")
+new_tab = section("private fun NewTabPage(", "private fun AddressToolbar(")
+if "TabGroupSwitcher(" in new_tab:
+    raise SystemExit("The group icon must not appear on Home or New Tab.")
+address_toolbar = section("private fun AddressToolbar(", "private fun TabsCounterButton(")
+if "OmniboxLoadingIndicator(" not in address_toolbar or "controller.pageLoadingStyle" not in address_toolbar:
+    raise SystemExit("Page loading progress must render inside the configured omnibox.")
+if "GoogleMorphLoader(" not in source or "drawPath(path, colors[index])" not in source:
+    raise SystemExit("Swipe-to-refresh must use the Google-style shape-morph loader.")
+if "shouldDismissAddressEditorOnGesture(" not in source or "shouldDismissAddressEditorOnGesture(maximumMovePx" not in models:
+    raise SystemExit("Omnibox editing must remain stable during a drag/swipe gesture.")
+if "cachedLongPressEditable" not in controller or "isEditableTarget = cachedLongPressEditable" not in controller:
+    raise SystemExit("Custom page long-press must reject editable DOM targets.")
+if "shouldUseCustomWebContextMenuForTarget(" not in controller:
+    raise SystemExit("Custom page long-press must use positive link/image/video target detection.")
+if "TabGroupBadge(" not in source or "TabGroupSectionHeader(" in source or '"Ungrouped"' in source:
+    raise SystemExit("Grouped tabs must keep their icon badges without duplicate count/line headers or an ungrouped heading.")
+if "groupIconFor(controller.activeProfileId" not in source:
+    raise SystemExit("Group cards, filters and the omnibox must use each group's saved icon.")
 if "ProfileIconMark(" not in profile_editor:
     raise SystemExit("Profile icon picker must honor the selected orb or soft-halo presentation.")
 if "ProfileIconMark(" not in source[source.index("private fun DownloadsScreen("):source.index("private fun formatDownloadEta(")]:
