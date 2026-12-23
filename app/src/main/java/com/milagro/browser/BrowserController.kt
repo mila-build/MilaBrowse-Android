@@ -5316,6 +5316,9 @@ class BrowserController(
                 // namespace is queued for deletion on the next safe startup.
                 persistProfiles()
                 legacySharedStores.forEach(::queueProfileStoreDeletion)
+                // No WebViews have been created yet, so the legacy jars can be
+                // deleted now; failures remain queued for the next safe startup.
+                deletePendingProfileStores()
                 toastText = "Profile website storage was separated. Sign in again in affected profiles."
             }
         } catch (_: Throwable) {
