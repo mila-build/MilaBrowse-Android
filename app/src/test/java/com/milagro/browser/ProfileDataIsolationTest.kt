@@ -54,9 +54,10 @@ class ProfileDataIsolationTest {
 
         assertEquals(4, normalized.map { it.webProfileName }.distinct().size)
         assertEquals("mila_profile_personal", normalized[0].webProfileName)
-        assertEquals("mila_profile_shared", normalized[1].webProfileName)
+        assertEquals("mila_profile_work_isolated", normalized[1].webProfileName)
         assertEquals("mila_profile_school_isolated", normalized[2].webProfileName)
         assertEquals("mila_profile_travel_isolated", normalized[3].webProfileName)
+        assertFalse(normalized.any { it.webProfileName == "mila_profile_shared" })
     }
 
     @Test
