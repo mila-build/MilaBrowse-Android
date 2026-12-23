@@ -262,6 +262,7 @@ class BrowserController(
     var profileDraftAccent by mutableStateOf(0)
     var profileDraftIconKey by mutableStateOf("person")
     var profileDraftIconOrbEnabled by mutableStateOf(true)
+    var profileDraftGroupIconKey by mutableStateOf("folder")
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var fileChooserTabId: String? = null
     private var fullscreenVideoView: View? = null
@@ -600,7 +601,11 @@ class BrowserController(
         if (validIds.isEmpty()) return
         val existingIcon = normalized?.let { groupIconFor(activeProfileId, it) }
         val resolvedIcon = if (normalized == null) null else {
-            iconKey?.takeIf { it in profileIconKeys } ?: existingIcon ?: "folder"
+            iconKey?.takeIf { it in profileIconKeys }
+                ?: existingIcon
+                ?: profiles.firstOrNull { it.id == activeProfileId }?.groupIconKey
+                    ?.takeIf { it in profileIconKeys }
+                ?: "folder"
         }
         tabs.indices.forEach { index ->
             val tab = tabs[index]
@@ -618,9 +623,11 @@ class BrowserController(
         toastText = if (normalized == null) "Tab group removed" else "Tabs added to $normalized"
     }
 
-    fun groupIconFor(profileId: String, groupName: String): String? =
+    fun groupIconFor(profileId: String, groupName: String): String =
         tabs.firstOrNull { it.profileId == profileId && it.groupName == groupName }?.groupIconKey
             ?.takeIf { it in profileIconKeys }
+            ?: profiles.firstOrNull { it.id == profileId }?.groupIconKey
+                ?.takeIf { it in profileIconKeys }
             ?: "folder"
 
     fun updateTabGroupIcon(groupName: String, iconKey: String, profileId: String = activeProfileId) {
@@ -1838,7 +1845,8 @@ class BrowserController(
         name: String,
         accent: Int,
         iconKey: String = "person",
-        iconOrbEnabled: Boolean = true
+        iconOrbEnabled: Boolean = true,
+        groupIconKey: String = "folder"
     ) {
         if (privateMode) return
         if (!profileIsolationAvailable || !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
@@ -1856,7 +1864,8 @@ class BrowserController(
             toolbarShowPageIcon = activeToolbarShowPageIcon,
             toolbarShowReload = activeToolbarShowReload,
             iconKey = iconKey,
-            iconOrbEnabled = iconOrbEnabled
+            iconOrbEnabled = iconOrbEnabled,
+            groupIconKey = groupIconKey.takeIf { it in profileIconKeys } ?: "folder"
         ))
         persistProfiles()
         switchProfile(id)
@@ -1874,6 +1883,7 @@ class BrowserController(
         }
         profileDraftIconKey = profile?.iconKey ?: "person"
         profileDraftIconOrbEnabled = profile?.iconOrbEnabled ?: true
+        profileDraftGroupIconKey = profile?.groupIconKey?.takeIf { it in profileIconKeys } ?: "folder"
         sheet = MilaSheet.PROFILE_EDITOR
     }
 
@@ -1882,11 +1892,24 @@ class BrowserController(
         val id = profileEditorId
         if (id == null) {
             if (!profileIsolationAvailable) return
-            createProfile(profileDraftName, color, profileDraftIconKey, profileDraftIconOrbEnabled)
+            createProfile(
+                profileDraftName,
+                color,
+                profileDraftIconKey,
+                profileDraftIconOrbEnabled,
+                profileDraftGroupIconKey
+            )
         } else {
             val profile = profiles.firstOrNull { it.id == id } ?: return
             if (!canEditProfile(profile, profileIsolationAvailable)) return
-            updateProfile(id, profileDraftName, color, profileDraftIconKey, profileDraftIconOrbEnabled)
+            updateProfile(
+                id,
+                profileDraftName,
+                color,
+                profileDraftIconKey,
+                profileDraftIconOrbEnabled,
+                profileDraftGroupIconKey
+            )
         }
         profileEditorId = null
         sheet = if (profileEditorReturnsToProfiles) MilaSheet.PROFILES else MilaSheet.NONE
@@ -1905,7 +1928,8 @@ class BrowserController(
         name: String,
         accent: Int,
         iconKey: String? = null,
-        iconOrbEnabled: Boolean? = null
+        iconOrbEnabled: Boolean? = null,
+        groupIconKey: String? = null
     ) {
         val index = profiles.indexOfFirst { it.id == id }
         if (index < 0) return
@@ -1913,7 +1937,8 @@ class BrowserController(
             name = name.ifBlank { profiles[index].name },
             accent = accent,
             iconKey = iconKey ?: profiles[index].iconKey,
-            iconOrbEnabled = iconOrbEnabled ?: profiles[index].iconOrbEnabled
+            iconOrbEnabled = iconOrbEnabled ?: profiles[index].iconOrbEnabled,
+            groupIconKey = groupIconKey?.takeIf { it in profileIconKeys } ?: profiles[index].groupIconKey
         )
         persistProfiles()
     }
@@ -5004,6 +5029,7 @@ class BrowserController(
                 .put("toolbarShowTabs", p.toolbarShowTabs ?: toolbarShowTabs)
                 .put("icon", p.iconKey)
                 .put("iconOrb", p.iconOrbEnabled)
+                .put("groupIcon", p.groupIconKey)
                 .put("desktopSite", p.desktopSite))
         }
         prefs.edit().putString("profiles", array.toString()).apply()
@@ -5348,7 +5374,9 @@ class BrowserController(
                         toolbarShowTabs = if (o.has("toolbarShowTabs")) o.optBoolean("toolbarShowTabs") else null,
                         iconKey = o.optString("icon", "person"),
                         desktopSite = o.optBoolean("desktopSite", false),
-                        iconOrbEnabled = o.optBoolean("iconOrb", true)
+                        iconOrbEnabled = o.optBoolean("iconOrb", true),
+                        groupIconKey = o.optString("groupIcon", "folder")
+                            .takeIf { it in profileIconKeys } ?: "folder"
                     ))
                 }
             }
