@@ -2474,7 +2474,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape)
+                modifier = Modifier.weight(1f).height(42.dp).clip(CircleShape)
                     .clickable(
                         role = Role.Button,
                         onClickLabel = if (expandedProfilePicker == "icons") "Collapse profile icons" else "Expand profile icons"
@@ -2501,11 +2501,11 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     MilaIconOrb(
                         profileGlyph(controller.profileDraftIconKey),
                         tint = profileAccent,
-                        size = 21.dp,
-                        iconSize = 12.dp
+                        size = 23.dp,
+                        iconSize = 13.dp
                     )
                     Text("Profile icon", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Icon(
                         if (expandedProfilePicker == "icons") Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = null, tint = profileAccent, modifier = Modifier.size(milaIconSize(16.dp))
@@ -2513,7 +2513,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
             Surface(
-                modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape)
+                modifier = Modifier.weight(1f).height(42.dp).clip(CircleShape)
                     .clickable(
                         role = Role.Button,
                         onClickLabel = if (expandedProfilePicker == "colors") "Collapse profile colors" else "Expand profile colors"
@@ -2538,12 +2538,12 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Box(
-                        Modifier.size(16.dp).clip(CircleShape)
+                        Modifier.size(19.dp).clip(CircleShape)
                             .background(profileAccent)
                             .border(1.dp, profileAccent.copy(alpha = 0.60f), CircleShape)
                     )
                     Text("Profile color", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Icon(
                         if (expandedProfilePicker == "colors") Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = null, tint = profileAccent, modifier = Modifier.size(milaIconSize(16.dp))
@@ -5917,7 +5917,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        MilaIconOrb(Icons.Default.Check, tint = profileAccent, size = 27.dp, iconSize = 15.dp)
+                        Icon(Icons.Default.Check, contentDescription = null, tint = profileAccent, modifier = Modifier.size(milaIconSize(17.dp)))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text("Select tabs", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface)
