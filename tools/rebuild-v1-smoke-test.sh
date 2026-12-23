@@ -5492,7 +5492,7 @@ import re, sys
 
 log = open(sys.argv[1], encoding="utf-8", errors="replace").read()
 records = re.findall(
-    r"PROFILE_STORE_VERIFIED\\s+tab=\\S+\\s+expected=(\\S+)\\s+actual=(\\S+)",
+    r"PROFILE_STORE_VERIFIED\s+tab=\S+\s+expected=(\S+)\s+actual=(\S+)",
     log,
 )
 if not records:
