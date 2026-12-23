@@ -273,9 +273,8 @@ private fun milaIconSize(base: androidx.compose.ui.unit.Dp): androidx.compose.ui
     base * LocalMilaIconScale.current
 
 /**
- * Icon-colour refraction used when the stronger glass orbs are disabled.
- * This is a soft coloured light field around the glyph, with offset reflections
- * and broken light arcs; it deliberately avoids the orb's closed glass rim.
+ * Flat, softly diffused profile-accent halo for the non-orb state.
+ * It deliberately has no glass rim, specular highlight, reflection, or broken arcs.
  */
 @Composable
 private fun MilaIconHalo(
@@ -292,15 +291,11 @@ private fun MilaIconHalo(
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        tint.copy(alpha = 0.24f),
-                        tint.copy(alpha = 0.12f),
-                        tint.copy(alpha = 0.045f)
+                        tint.copy(alpha = 0.16f),
+                        tint.copy(alpha = 0.07f),
+                        Color.Transparent
                     )
                 )
-            )
-            .border(
-                androidx.compose.foundation.BorderStroke(0.7.dp, tint.copy(alpha = 0.30f)),
-                CircleShape
             ),
         contentAlignment = Alignment.Center
     ) {
