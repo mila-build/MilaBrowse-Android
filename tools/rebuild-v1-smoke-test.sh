@@ -3061,16 +3061,18 @@ tap_node "$OUT/after-profile-tools.xml" desc "Close sheet"
 wait_for_ui_text "Profiles" "browser-after-profile-tools-tabs"
 dump_ui "/data/local/tmp/mila-after-profile-tools-tabs.xml" "$OUT/after-profile-tools-tabs.xml"
 press_system_back
-wait_for_ui_text "Mila Browse" "browser-after-profile-tools"
+wait_for_ui_text "Mila Browser Render Check" "browser-after-profile-tools"
 dump_ui "/data/local/tmp/mila-browser-after-profile-tools.xml" "$OUT/browser-after-profile-tools.xml"
-grep -Fq 'text="Search with Mila Browse"' "$OUT/browser-after-profile-tools.xml" || {
-  echo "Leaving Profiles from a blank New Tab did not restore the Home search field."
+grep -Fq 'text="Mila Browser Render Check"' "$OUT/browser-after-profile-tools.xml" &&
+  grep -Fq 'text="WEBSITE_CONTENT_RENDERED"' "$OUT/browser-after-profile-tools.xml" &&
+  grep -Fq 'content-desc="Address bar"' "$OUT/browser-after-profile-tools.xml" || {
+  echo "Dismissing Profiles did not restore the previously active QA Group webpage and its browser address bar."
+  cat "$OUT/browser-after-profile-tools.xml"
   exit 1
 }
-if grep -Eq 'content-desc="Address bar"|content-desc="Browser toolbar"' "$OUT/browser-after-profile-tools.xml"; then
-  echo "The blank New Tab incorrectly restored the browser address toolbar."
-  exit 1
-fi
+adb shell screencap -p /sdcard/mila-browser-after-profile-tools.png
+adb pull /sdcard/mila-browser-after-profile-tools.png "$OUT/browser-after-profile-tools.png" >/dev/null
+assert_not_black_screen "$OUT/browser-after-profile-tools.png" "Restored active QA Group webpage after dismissing Profiles"
 
 # Settings is a gear in the general More Tools header, beside its title.
 open_more_menu "settings-split"
@@ -5763,6 +5765,7 @@ required_screenshots=(
   tab-live-refresh-cancelled.png
   profile-tools-categories.png
   profile-tools-activity.png
+  browser-after-profile-tools.png
   history-management.png
 )
 if [[ "$PROFILE_CREATED" == true ]]; then
