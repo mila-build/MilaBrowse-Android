@@ -3806,6 +3806,20 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
             controller.updateCornerStyle(it)
         }
 
+        SectionTitle("Page loading & groups")
+        SettingChoice(
+            "Omnibox loading style",
+            controller.pageLoadingStyle,
+            pageLoadingStyleOptions,
+            helpText = "Choose the progress treatment inside the address bar. This only changes the indicator, not website or toolbar colors."
+        ) { controller.updatePageLoadingStyle(it) }
+        SettingSwitch(
+            "Show group icon in omnibox",
+            "Show the active tab group switcher on web pages, not on New Tab.",
+            controller.showTabGroupInOmnibox,
+            onChange = controller::updateShowTabGroupInOmnibox
+        )
+
         SectionTitle("Floating toolbar")
         SettingChoice(
             "Toolbar placement",
