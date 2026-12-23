@@ -5313,8 +5313,6 @@ private fun DownloadsScreen(controller: BrowserController) {
                     }
                 }
             }
-        }
-    }
     if (showClearCompletedConfirmation) {
         AlertDialog(
             onDismissRequest = { showClearCompletedConfirmation = false },
@@ -5444,7 +5442,6 @@ private fun DownloadsScreen(controller: BrowserController) {
             }
         )
     }
-            }
         }
     }
 }
