@@ -34,8 +34,37 @@ data class BrowserProfile(
     val toolbarShowHome: Boolean? = null,
     val toolbarShowTabs: Boolean? = null,
     val iconKey: String = "person",
-    val desktopSite: Boolean = false
+    val desktopSite: Boolean = false,
+    val iconOrbEnabled: Boolean = true
 )
+
+/**
+ * Enforce one named WebView store per profile. Older profile records can contain
+ * blank or duplicated names; those must never silently attach to the default or
+ * another profile's cookie jar after restore.
+ */
+internal fun normalizeProfileWebStoreNames(profiles: List<BrowserProfile>): List<BrowserProfile> {
+    val usedNames = mutableSetOf<String>()
+    return profiles.mapIndexed { index, profile ->
+        val storedName = profile.webProfileName.trim()
+        val usableStoredName = storedName.startsWith("mila_profile_") &&
+            storedName !in usedNames
+        val resolvedName = if (usableStoredName) {
+            storedName
+        } else {
+            val baseName = "mila_profile_" + profile.id
+            var candidate = baseName
+            var suffix = 1
+            while (candidate in usedNames) {
+                candidate = "${baseName}_${index}_${suffix++}"
+            }
+            candidate
+        }
+        usedNames.add(resolvedName)
+        if (resolvedName == profile.webProfileName) profile
+        else profile.copy(webProfileName = resolvedName)
+    }
+}
 
 /** Apply toolbar presentation preferences to the owning profile. */
 internal fun BrowserProfile.withToolbarPreferences(
