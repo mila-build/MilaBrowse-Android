@@ -35,7 +35,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
 concurrency:
@@ -388,7 +388,9 @@ jobs:
           [[ "$EMULATOR_RESULT" == success ]]
 
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    permissions:
+      contents: write
     name: Sign and publish validated Mila Browse APK
     needs: [build, quality, static-validation, emulator, validation-summary]
     runs-on: ubuntu-latest
