@@ -4,6 +4,24 @@ import kotlin.math.roundToInt
 import java.util.UUID
 
 internal const val DEFAULT_ACTION_LABEL_MODE = "Icons only"
+internal const val DEFAULT_TAB_GROUP_OMNIBOX_ENABLED = true
+internal const val DEFAULT_PAGE_LOADING_STYLE = "Google shapes"
+internal val pageLoadingStyleOptions = listOf("Google shapes", "Mila accent", "Minimal")
+
+internal fun normalizePageLoadingStyle(value: String?): String =
+    value?.takeIf { it in pageLoadingStyleOptions } ?: DEFAULT_PAGE_LOADING_STYLE
+
+internal fun shouldDismissAddressEditorOnGesture(maximumMovePx: Float, touchSlopPx: Float): Boolean =
+    maximumMovePx.isFinite() && touchSlopPx.isFinite() &&
+        maximumMovePx >= 0f && touchSlopPx >= 0f && maximumMovePx <= touchSlopPx
+
+internal fun shouldUseCustomWebContextMenuForTarget(
+    hitTestType: Int,
+    hasLink: Boolean,
+    hasImage: Boolean,
+    hasVideo: Boolean
+): Boolean = shouldUseCustomWebContextMenu(hitTestType) ||
+    (hitTestType == 0 && (hasLink || hasImage || hasVideo))
 
 internal fun normalizeActionLabelMode(value: String?): String =
     value?.takeIf { it in setOf("Icons only", "Small labels") } ?: DEFAULT_ACTION_LABEL_MODE
@@ -356,6 +374,7 @@ data class BrowserTab(
     val isPopup: Boolean = false,
     val isPinned: Boolean = false,
     val groupName: String? = null,
+    val groupIconKey: String? = null,
     val desktopSite: Boolean = false,
     /** Private app-file snapshot of WebView back/forward history for recently closed tabs. */
     val webViewStatePath: String? = null,
