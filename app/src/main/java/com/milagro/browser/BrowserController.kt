@@ -803,7 +803,13 @@ class BrowserController(
                     ProfileStore.getInstance().getProfile(owner.webProfileName)?.geolocationPermissions
                         ?: throw IllegalStateException("The profile geolocation store is unavailable")
                 } else {
-                    if (owner.id != "personal" && !owner.isDefault) {
+                    val isDefaultProfile = owner.id == "personal" || owner.isDefault
+                    if (!mayUseProcessDefaultStore(
+                            privateMode = false,
+                            multiProfileAvailable = false,
+                            isDefaultProfile = isDefaultProfile
+                        )
+                    ) {
                         throw IllegalStateException("Isolated profile geolocation is unavailable")
                     }
                     GeolocationPermissions.getInstance()
@@ -823,6 +829,17 @@ class BrowserController(
                             ProfileStore.getInstance().getProfile(owner.webProfileName)?.geolocationPermissions
                                 ?: throw IllegalStateException("Profile location store unavailable")
                         } else {
+                            val isDefaultProfile = owner.id == "personal" || owner.isDefault
+                            if (!mayUseProcessDefaultStore(
+                                    privateMode = false,
+                                    multiProfileAvailable = false,
+                                    isDefaultProfile = isDefaultProfile
+                                )
+                            ) {
+                                throw IllegalStateException(
+                                    "The legacy WebView permission store is only available to Personal"
+                                )
+                            }
                             GeolocationPermissions.getInstance()
                         }
                         store.allow(item.origin)
@@ -4257,7 +4274,7 @@ class BrowserController(
             // The global jar is valid only when MULTI_PROFILE is genuinely unsupported
             // and this is the sole Personal profile. Other providers must use the
             // exact named store or fail closed.
-            return if (mayUseProcessDefaultCookieStore(
+            return if (mayUseProcessDefaultStore(
                     privateMode = false,
                     multiProfileAvailable = false,
                     isDefaultProfile = isDefaultProfile
