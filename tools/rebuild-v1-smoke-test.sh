@@ -1948,7 +1948,45 @@ fi
 adb shell screencap -p /sdcard/mila-tabs-selected-actions.png
 adb pull /sdcard/mila-tabs-selected-actions.png "$OUT/tabs-selected-actions.png" >/dev/null
 assert_not_black_screen "$OUT/tabs-selected-actions.png" "Selected tabs destructive action using trash icon"
-tap_node "$OUT/tabs-selected-actions.xml" text "Done"
+
+# Check the actual Group surface, including its selected-tab summary and safe
+# empty-name validation. Cancel keeps the current multi-selection unchanged.
+tap_node "$OUT/tabs-selected-actions.xml" desc "Group"
+wait_for_ui_text "Group selected tabs" "tabs-group-dialog"
+dump_ui "/data/local/tmp/mila-tabs-group-dialog.xml" "$OUT/tabs-group-dialog.xml"
+for required in 'text="Group selected tabs"' 'text="Group name"' 'text="Save group"' 'text="Cancel"'; do
+  grep -Fq "$required" "$OUT/tabs-group-dialog.xml" || {
+    echo "The selected-tab Group dialog is missing $required."
+    cat "$OUT/tabs-group-dialog.xml"
+    exit 1
+  }
+done
+adb shell screencap -p /sdcard/mila-tabs-group-dialog.png
+adb pull /sdcard/mila-tabs-group-dialog.png "$OUT/tabs-group-dialog.png" >/dev/null
+assert_not_black_screen "$OUT/tabs-group-dialog.png" "Selected tabs group-management dialog"
+tap_node "$OUT/tabs-group-dialog.xml" text "Cancel"
+sleep 0.3
+dump_ui "/data/local/tmp/mila-tabs-selected-after-group.xml" "$OUT/tabs-selected-after-group.xml"
+tap_node "$OUT/tabs-selected-after-group.xml" desc "Deselect tab"
+wait_for_ui_text "selected" "tabs-selection-partial"
+dump_ui "/data/local/tmp/mila-tabs-selection-partial.xml" "$OUT/tabs-selection-partial.xml"
+tap_node "$OUT/tabs-selection-partial.xml" desc "Keep"
+wait_for_ui_text "Keep selected tabs?" "tabs-keep-confirmation"
+dump_ui "/data/local/tmp/mila-tabs-keep-confirmation.xml" "$OUT/tabs-keep-confirmation.xml"
+for required in 'text="Keep selected tabs?"' 'text="Keep selected"' 'text="Cancel"'; do
+  grep -Fq "$required" "$OUT/tabs-keep-confirmation.xml" || {
+    echo "The selected-tab Keep confirmation is missing $required."
+    cat "$OUT/tabs-keep-confirmation.xml"
+    exit 1
+  }
+done
+adb shell screencap -p /sdcard/mila-tabs-keep-confirmation.png
+adb pull /sdcard/mila-tabs-keep-confirmation.png "$OUT/tabs-keep-confirmation.png" >/dev/null
+assert_not_black_screen "$OUT/tabs-keep-confirmation.png" "Selected tabs Keep confirmation dialog"
+tap_node "$OUT/tabs-keep-confirmation.xml" text "Cancel"
+sleep 0.3
+dump_ui "/data/local/tmp/mila-tabs-selection-before-done.xml" "$OUT/tabs-selection-before-done.xml"
+tap_node "$OUT/tabs-selection-before-done.xml" text "Done"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-tabs-selection-finished.xml" "$OUT/tabs-selection-finished.xml"
 
@@ -2252,8 +2290,8 @@ if 'enabled = action.first != "Stop" || controller.activeTab?.loading == true' n
     raise SystemExit("The Activity Stop action must be disabled unless the active page is loading.")
 if '"Sites"' in profile or 'controller.clearWebViewResourceCache()' in profile:
     raise SystemExit("Profile More tools must not reintroduce the removed Sites category or browser-wide cache action.")
-if 'TabSelectionAction("Keep", Icons.Default.Tab, profileAccent)' not in profiles_sheet or 'controller.closeOtherTabs(selectedTabIds.toList())' not in profiles_sheet:
-    raise SystemExit("The selected-tabs Keep action must retain the distinct close-other-tabs behavior.")
+if 'enabled = canKeepSelectedTabs' not in profiles_sheet or 'controller.closeOtherTabs(selectedTabIds.toList())' not in profiles_sheet or 'Text("Keep selected tabs?")' not in profiles_sheet:
+    raise SystemExit("The selected-tabs Keep action must be state-aware and explain the close-other-tabs behavior.")
 if 'TabSelectionAction("More", Icons.Default.MoreVert' in profiles_sheet or 'bulkMenuExpanded' in profiles_sheet:
     raise SystemExit("The selected-tabs overflow menu must be removed.")
 if 'Close all tabs in this profile?' in profiles_sheet or 'bulkCloseAction' in profiles_sheet:
@@ -2346,6 +2384,16 @@ if "MilaIconOrb(" not in tab_selection_orb:
     raise SystemExit("Individual selected tab checkmarks must remain inside Mila orbs.")
 if "MilaIconOrb(" not in selection_actions or "TabSelectionAction(" not in selection_panel:
     raise SystemExit("Select action pills must keep the shared profile-colored refraction icon treatment.")
+if "enabled = bookmarkableSelectedTabCount > 0" not in profiles_sheet or "enabled = shareableSelectedTabCount > 0" not in profiles_sheet:
+    raise SystemExit("Selected-tab Save and Share must be disabled when none of the selected tabs can be acted on.")
+group_dialog_start = profiles_sheet.index("if (groupDialogVisible)")
+group_dialog_end = profiles_sheet.index("deleteConfirmation?.let", group_dialog_start)
+group_dialog = profiles_sheet[group_dialog_start:group_dialog_end]
+for required_group_ui in ("Text(\"Group selected tabs\"", "Existing groups", "enabled = groupNameDraft.isNotBlank()", "Text(\"Remove group\")", "shape = milaCorner(22.dp)"):
+    if required_group_ui not in group_dialog:
+        raise SystemExit("Selected-tab Group dialog is missing polished, safe group-management content: " + required_group_ui)
+if 'if (!controller.privateMode)' not in selection_panel:
+    raise SystemExit("Private Mode must not offer profile-persistent Group, Save or Keep actions.")
 if "MilaIconOrb(" not in recent_panel or '"RESTORE"' not in recent_panel or "available to restore" not in recent_panel:
     raise SystemExit("Recently Closed content must use the current profile-colored restore panel style.")
 if "isRecentlyClosed = recentlyClosedItem" not in tab_grid or "controller.reopenRecentlyClosedTab(tab.id)" not in tab_grid:
