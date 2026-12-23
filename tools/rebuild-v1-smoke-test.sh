@@ -402,6 +402,136 @@ capture_screen() {
   assert_not_black_screen "$local_file" "$label"
 }
 
+# Capture every scroll position of an expanded Settings category, then stitch
+# the scrollable column into one tall, readable page image. The Settings screen
+# header is fixed above the column and is kept once; original viewport captures
+# are also retained in the evidence bundle.
+capture_full_settings() {
+  local name="$1" label="$2"
+  local display_size display_width display_height attempt frame_count=0
+  local screenshot previous next
+  display_size="$(adb shell wm size | sed -n 's/.*size: //p' | tail -n 1 | tr -d '\r')"
+  display_width="$(printf '%s' "$display_size" | cut -d x -f1)"
+  display_height="$(printf '%s' "$display_size" | cut -d x -f2)"
+  if [[ ! "$display_width" =~ ^[0-9]+$ || ! "$display_height" =~ ^[0-9]+$ ]]; then
+    echo "Could not read emulator dimensions for the full Settings screenshot: $display_size"
+    return 1
+  fi
+
+  screenshot="$name-viewport-00"
+  capture_screen "$screenshot" "$label (top viewport)"
+  previous="$OUT/$screenshot.png"
+
+  for attempt in $(seq 1 10); do
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 82 / 100))" \
+      "$((display_width / 2))" "$((display_height * 30 / 100))" 480
+    sleep 0.45
+    screenshot="$name-viewport-$(printf '%02d' "$attempt")"
+    capture_screen "$screenshot" "$label (scroll viewport $attempt)"
+    next="$OUT/$screenshot.png"
+    # A repeated viewport means the scroll reached the end of the category.
+    if ! python3 - "$previous" "$next" <<'PY'
+import sys
+import numpy as np
+from PIL import Image
+
+a = np.asarray(Image.open(sys.argv[1]).convert("RGB"), dtype=np.int16)
+b = np.asarray(Image.open(sys.argv[2]).convert("RGB"), dtype=np.int16)
+if a.shape != b.shape:
+    raise SystemExit(0)
+top, bottom = int(a.shape[0] * 0.12), int(a.shape[0] * 0.95)
+difference = float(np.abs(a[top:bottom] - b[top:bottom]).mean())
+print(f"Settings scroll viewport changed by {difference:.2f} mean pixel levels.")
+if difference < 1.5:
+    raise SystemExit(1)
+PY
+    then
+      rm -f "$next"
+      break
+    fi
+    previous="$next"
+    frame_count=$((frame_count + 1))
+  done
+
+  python3 - "$OUT/$name-full.png" "$OUT/$name-viewport-"*.png <<'PY'
+import sys
+import numpy as np
+from PIL import Image
+
+output = sys.argv[1]
+paths = sorted(sys.argv[2:])
+images = [np.asarray(Image.open(path).convert("RGB")) for path in paths]
+if not images:
+    raise SystemExit("No Settings screenshots were captured.")
+height, width, _ = images[0].shape
+if any(image.shape != images[0].shape for image in images):
+    raise SystemExit("Settings viewport screenshots have inconsistent dimensions.")
+
+# Keep the fixed Settings title/header once, stitch the scrollable content, and
+# retain the system navigation inset once at the bottom of the full-page image.
+top = int(height * 0.12)
+bottom = int(height * 0.95)
+content_height = bottom - top
+small_width = min(160, width)
+small_height = max(32, round(content_height * small_width / width))
+
+def reduced(panel):
+    return np.asarray(
+        Image.fromarray(panel).resize((small_width, small_height), Image.BILINEAR),
+        dtype=np.int16,
+    )
+
+parts = [images[0][:top], images[0][top:bottom]]
+for index in range(1, len(images)):
+    previous = reduced(images[index - 1][top:bottom])
+    current = reduced(images[index][top:bottom])
+    best_shift, best_score = None, float("inf")
+    x1, x2 = int(small_width * 0.08), int(small_width * 0.92)
+    max_shift = min(int(small_height * 0.72), small_height - 24)
+    for shift in range(8, max_shift):
+        overlap = small_height - shift
+        score = float(np.abs(
+            previous[shift:, x1:x2] - current[:overlap, x1:x2]
+        ).mean())
+        if score < best_score:
+            best_shift, best_score = shift, score
+
+    if best_shift is None or best_score > 34:
+        # If texture/animation prevents alignment, retain the entire viewport
+        # rather than omit any settings rows from the evidence image.
+        print(
+            f"Settings stitch fallback at frame {index}: "
+            f"alignment score {best_score:.2f}; retaining full viewport."
+        )
+        parts.append(images[index][top:bottom])
+    else:
+        pixel_shift = max(1, round(best_shift * width / small_width))
+        pixel_shift = min(pixel_shift, content_height)
+        print(
+            f"Settings viewport {index}: stitched {pixel_shift}px "
+            f"of newly revealed content (match {best_score:.2f})."
+        )
+        parts.append(images[index][bottom - pixel_shift:bottom])
+
+parts.append(images[-1][bottom:])
+stitched = np.concatenate(parts, axis=0)
+Image.fromarray(stitched).save(output, optimize=True)
+print(
+    f"Saved complete Settings page: {output} "
+    f"({stitched.shape[1]}x{stitched.shape[0]}, {len(images)} viewports)."
+)
+PY
+
+  # Return the Settings list to its top position using the same gesture in
+  # reverse. The category remains expanded for subsequent UI assertions.
+  for ((attempt = 0; attempt < frame_count; attempt++)); do
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 30 / 100))" \
+      "$((display_width / 2))" "$((display_height * 82 / 100))" 480
+    sleep 0.35
+  done
+  echo "Captured complete $label Settings page across $((frame_count + 1)) viewport(s)."
+}
+
 assert_toolbar_visible() {
   local image="$1"
   python3 - "$image" <<'PY'
@@ -4274,6 +4404,7 @@ fi
 adb shell screencap -p /sdcard/mila-settings-appearance-flat.png
 adb pull /sdcard/mila-settings-appearance-flat.png "$OUT/settings-appearance-flat.png" >/dev/null
 assert_not_black_screen "$OUT/settings-appearance-flat.png" "Flattened Appearance settings"
+capture_full_settings "settings-appearance" "Appearance"
 
 # Theme mode has four explicit choices. AMOLED is dark and the app/WebView
 # canvas is pure black, even though the standard Dark mode is also dark.
@@ -4430,6 +4561,22 @@ adb shell screencap -p /sdcard/mila-settings-appearance-restored.png
 adb pull /sdcard/mila-settings-appearance-restored.png "$OUT/settings-appearance-restored.png" >/dev/null
 assert_not_black_screen "$OUT/settings-appearance-restored.png" "Restored Appearance defaults"
 
+# Search & home owns provider, address suggestions and New Tab content.
+# Capture the full expanded category, including controls below the first viewport.
+press_system_back
+wait_for_ui_text "Search &amp; home" "settings-search-home-root"
+dump_ui "/data/local/tmp/mila-settings-search-home-root.xml" "$OUT/settings-search-home-root.xml"
+tap_node "$OUT/settings-search-home-root.xml" text "Search & home"
+wait_for_ui_text "Address suggestions" "settings-search-home-expanded"
+dump_ui "/data/local/tmp/mila-settings-search-home-expanded.xml" "$OUT/settings-search-home-expanded.xml"
+for control in "Search engine" "Address suggestions" "Quick links" "Saved pages" "Recently visited" "New Tab density"; do
+  grep -Fq "text=\"$control\"" "$OUT/settings-search-home-expanded.xml" || {
+    echo "Search & home is missing $control."
+    exit 1
+  }
+done
+capture_full_settings "settings-search-home" "Search & home"
+
 # Browsing owns tabs, page gestures and Reader typography; Performance owns
 # data-saving and resource behavior only.
 press_system_back
@@ -4449,10 +4596,28 @@ done
 adb shell screencap -p /sdcard/mila-settings-browsing-expanded.png
 adb pull /sdcard/mila-settings-browsing-expanded.png "$OUT/settings-browsing-expanded.png" >/dev/null
 assert_not_black_screen "$OUT/settings-browsing-expanded.png" "Browsing & websites settings"
+capture_full_settings "settings-browsing" "Browsing & websites"
 
 press_system_back
 dump_ui "/data/local/tmp/mila-settings-after-browsing.xml" "$OUT/settings-after-browsing.xml"
-tap_node "$OUT/settings-after-browsing.xml" text "Performance"
+tap_node "$OUT/settings-after-browsing.xml" text "Privacy & security"
+wait_for_ui_text "Third-party cookies" "settings-privacy-expanded"
+dump_ui "/data/local/tmp/mila-settings-privacy-expanded.xml" "$OUT/settings-privacy-expanded.xml"
+for control in "Safe Browsing" "Third-party cookies" "Clear browsing data"; do
+  grep -Fq "text=\"$control\"" "$OUT/settings-privacy-expanded.xml" || {
+    echo "Privacy & security is missing $control."
+    exit 1
+  }
+done
+grep -Fq "Site permissions" "$OUT/settings-privacy-expanded.xml" || {
+  echo "Privacy & security is missing its profile-scoped Site permissions section."
+  exit 1
+}
+capture_full_settings "settings-privacy-security" "Privacy & security"
+
+press_system_back
+dump_ui "/data/local/tmp/mila-settings-after-privacy.xml" "$OUT/settings-after-privacy.xml"
+tap_node "$OUT/settings-after-privacy.xml" text "Performance"
 wait_for_ui_text "Block known trackers" "settings-performance-expanded"
 dump_ui "/data/local/tmp/mila-settings-performance-expanded.xml" "$OUT/settings-performance-expanded.xml"
 for control in "Data Saver" "Page cache" "Block known trackers"; do
@@ -4470,6 +4635,7 @@ done
 adb shell screencap -p /sdcard/mila-settings-performance.png
 adb pull /sdcard/mila-settings-performance.png "$OUT/settings-performance.png" >/dev/null
 assert_not_black_screen "$OUT/settings-performance.png" "Focused Performance settings"
+capture_full_settings "settings-performance" "Performance"
 
 # Querying a single setting should open only its owning category.
 press_system_back
@@ -4500,6 +4666,7 @@ grep -Fq 'Version 0.52.0' "$OUT/settings-about.xml" || {
   echo "About does not display the actual app version in its action subtitle."
   exit 1
 }
+capture_full_settings "settings-about" "About"
 press_system_back
 sleep 1
 
@@ -5828,6 +5995,12 @@ required_screenshots=(
   settings-appearance-flat.png
   settings-browsing-expanded.png
   settings-performance.png
+  settings-appearance-full.png
+  settings-search-home-full.png
+  settings-browsing-full.png
+  settings-privacy-security-full.png
+  settings-performance-full.png
+  settings-about-full.png
   settings-amoled.png
   omnibox-editing.png
   tab-live-refresh-baseline.png
@@ -5906,6 +6079,17 @@ done
   echo "All ten navigable MilaScreen destinations were captured and checked on Android API $API_LEVEL."
   echo
   for screenshot in "${required_screen_screenshots[@]}"; do
+    echo "- $screenshot"
+  done
+  echo
+  echo "## Complete Settings category pages"
+  for screenshot in \
+    settings-appearance-full.png \
+    settings-search-home-full.png \
+    settings-browsing-full.png \
+    settings-privacy-security-full.png \
+    settings-performance-full.png \
+    settings-about-full.png; do
     echo "- $screenshot"
   done
 } > "$OUT/SCREENSHOT_MANIFEST.md"
