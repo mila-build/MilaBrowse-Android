@@ -2358,8 +2358,13 @@ if "Preview of $previewTitle ($domain)" not in tab_card or "fontSize = 9.sp" not
     raise SystemExit("Tab previews must expose the real title in semantics and visible card content.")
 if "pageTitle?.let" not in tab_card:
     raise SystemExit("Tab previews must display the page title alongside the domain.")
-if "val tabActionTint = MaterialTheme.colorScheme.primary" not in tab_card or tab_card.count("tint = tabActionTint") != 4:
-    raise SystemExit("Tab bookmark and close actions must use the active profile color in compact and wide card layouts.")
+if (
+    "val tabActionTint = MaterialTheme.colorScheme.primary" not in tab_card
+    or tab_card.count("tint = tabActionTint") != 6
+    or tab_card.count("TabSelectionOrb(") != 2
+    or tab_card.count("TabPreviewActionButton(") != 4
+):
+    raise SystemExit("Both tab-card layouts must tint their selection orb, bookmark and close/restore actions with the active profile color.")
 toast_host = section(
     "SnackbarHost(\n                hostState = toastHostState,",
     "SnackbarHost(\n                hostState = snackbarHostState,"
