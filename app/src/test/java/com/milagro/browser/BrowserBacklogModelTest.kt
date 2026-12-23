@@ -679,6 +679,32 @@ class BrowserBacklogModelTest {
     }
 
     @Test
+    fun profileStoresItsDefaultGroupIconIndependentlyFromTheProfileGlyphAndColor() {
+        val profile = BrowserProfile(
+            id = "work",
+            name = "Work",
+            accent = 0xFF4285F4.toInt(),
+            webProfileName = "mila_profile_work"
+        )
+        assertEquals("folder", profile.groupIconKey)
+        val updated = profile.copy(groupIconKey = "science")
+        assertEquals("science", updated.groupIconKey)
+        assertEquals("person", updated.iconKey)
+        assertEquals(profile.accent, updated.accent)
+    }
+
+    @Test
+    fun omniboxPageLoadingStyleOptionsDefaultToGoogleShapesAndRejectUnknownValues() {
+        assertEquals("Google shapes", DEFAULT_PAGE_LOADING_STYLE)
+        assertEquals(listOf("Google shapes", "Mila accent", "Minimal"), pageLoadingStyleOptions)
+        assertEquals("Google shapes", normalizePageLoadingStyle(null))
+        assertEquals("Mila accent", normalizePageLoadingStyle("Mila accent"))
+        assertEquals("Minimal", normalizePageLoadingStyle("Minimal"))
+        assertEquals("Google shapes", normalizePageLoadingStyle("unknown"))
+        assertTrue(DEFAULT_TAB_GROUP_OMNIBOX_ENABLED)
+    }
+
+    @Test
     fun customPageLongPressOnlyOpensForLinksImagesAndVideos() {
         assertTrue(shouldUseCustomWebContextMenuForTarget(0, hasLink = true, hasImage = false, hasVideo = false))
         assertTrue(shouldUseCustomWebContextMenuForTarget(0, hasLink = false, hasImage = true, hasVideo = false))
