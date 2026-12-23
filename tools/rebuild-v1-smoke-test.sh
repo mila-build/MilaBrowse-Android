@@ -1818,7 +1818,15 @@ adb pull /sdcard/mila-tabs-selection-panel.png "$OUT/tabs-selection-panel.png" >
 assert_not_black_screen "$OUT/tabs-selection-panel.png" "Profile Manager tab selection actions"
 tap_node "$OUT/tabs-selection-panel.xml" text "Select all"
 wait_for_ui_text "selected" "tabs-selection-all"
-tap_node "$OUT/wait-tabs-selection-all.xml" text "Done"
+dump_ui "/data/local/tmp/mila-tabs-selected-actions.xml" "$OUT/tabs-selected-actions.xml"
+grep -Fq 'content-desc="Close"' "$OUT/tabs-selected-actions.xml" || {
+  echo "Selected tabs are missing the Close action with its trash/delete icon."
+  exit 1
+}
+adb shell screencap -p /sdcard/mila-tabs-selected-actions.png
+adb pull /sdcard/mila-tabs-selected-actions.png "$OUT/tabs-selected-actions.png" >/dev/null
+assert_not_black_screen "$OUT/tabs-selected-actions.png" "Selected tabs destructive action using trash icon"
+tap_node "$OUT/tabs-selected-actions.xml" text "Done"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-tabs-selection-finished.xml" "$OUT/tabs-selection-finished.xml"
 
@@ -2081,6 +2089,10 @@ if 'ClearBrowsingDataDialog(controller)' not in general:
 new_tab_header = profiles_sheet.split('AnimatedVisibility(visible = tabSearchExpanded)', 1)[0]
 if 'TabPreviewActionButton(\n                description = "New tab"' not in new_tab_header:
     raise SystemExit("The Profiles sheet New tab action must use the shared single-orb action control.")
+if 'TabSelectionAction("Close", Icons.Default.Delete, MaterialTheme.colorScheme.error)' not in profiles_sheet:
+    raise SystemExit("The selected-tabs destructive action must use the trash/delete glyph.")
+if 'Icon(Icons.Default.Delete, contentDescription = "Delete profile"' not in profiles_sheet:
+    raise SystemExit("The Profiles manager must retain its accessible trash/delete profile action.")
 if 'Surface(\n                modifier = Modifier.align(Alignment.CenterEnd).size(34.dp)' in new_tab_header or 'MilaIconOrb(Icons.Default.Add, size = 25.dp' in new_tab_header:
     raise SystemExit("The Profiles sheet New tab action must not wrap its icon orb in a second circular surface.")
 if 'ToolIconAction("Site information"' not in general:

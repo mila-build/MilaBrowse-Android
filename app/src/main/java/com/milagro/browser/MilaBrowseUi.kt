@@ -5933,7 +5933,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 controller.shareTabs(selectedTabIds)
                                 selectedTabIds.clear()
                             }
-                            TabSelectionAction("Close", Icons.Default.Close, MaterialTheme.colorScheme.error) {
+                            TabSelectionAction("Close", Icons.Default.Delete, MaterialTheme.colorScheme.error) {
                                 controller.closeTabs(selectedTabIds)
                                 selectedTabIds.clear()
                                 selectionMode = false
