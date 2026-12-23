@@ -2953,6 +2953,46 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
             Surface(
+                modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (expandedProfilePicker == "group-icons") "Collapse group icons" else "Expand group icons"
+                    ) {
+                        if (expandedProfilePicker != "group-icons") focusManager.clearFocus()
+                        expandedProfilePicker = if (expandedProfilePicker == "group-icons") "" else "group-icons"
+                    }
+                    .semantics {
+                        contentDescription = if (expandedProfilePicker == "group-icons") "Collapse group icons" else "Expand group icons"
+                        this.selected = expandedProfilePicker == "group-icons"
+                    },
+                shape = CircleShape,
+                color = profileAccent.copy(alpha = if (expandedProfilePicker == "group-icons") 0.22f else 0.13f),
+                border = androidx.compose.foundation.BorderStroke(
+                    if (expandedProfilePicker == "group-icons") 1.dp else 0.8.dp,
+                    profileAccent.copy(alpha = if (expandedProfilePicker == "group-icons") 0.64f else 0.38f)
+                )
+            ) {
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    ProfileIconMark(
+                        profileGlyph(controller.profileDraftGroupIconKey),
+                        tint = profileAccent,
+                        orbEnabled = controller.profileDraftIconOrbEnabled,
+                        size = 19.dp,
+                        iconSize = 11.dp
+                    )
+                    Text("Group icon", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Icon(
+                        if (expandedProfilePicker == "group-icons") Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null, tint = profileAccent, modifier = Modifier.size(12.dp)
+                    )
+                }
+            }
+            Surface(
                 modifier = Modifier.size(38.dp).clip(CircleShape)
                     .toggleable(
                         value = controller.profileDraftIconOrbEnabled,
@@ -3007,6 +3047,50 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                         }
                                         .semantics {
                                             contentDescription = "$key profile icon"
+                                            this.selected = selected
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    ProfileIconMark(
+                                        profileGlyph(key),
+                                        tint = profileAccent,
+                                        orbEnabled = controller.profileDraftIconOrbEnabled,
+                                        size = 25.dp,
+                                        iconSize = 15.dp
+                                    )
+                                }
+                            }
+                            repeat(5 - rowKeys.size) { Spacer(Modifier.size(42.dp)) }
+                        }
+                    }
+                }
+            }
+        }
+        AnimatedVisibility(visible = expandedProfilePicker == "group-icons") {
+            Surface(
+                modifier = Modifier.fillMaxWidth(), shape = milaCorner(15.dp),
+                color = profileAccent.copy(alpha = 0.055f),
+                border = androidx.compose.foundation.BorderStroke(0.8.dp, profileAccent.copy(alpha = 0.22f))
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text("Choose group icon", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = profileAccent)
+                    profileIconKeys.chunked(5).forEach { rowKeys ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            rowKeys.forEach { key ->
+                                val selected = controller.profileDraftGroupIconKey == key
+                                Box(
+                                    modifier = Modifier.size(42.dp).clip(milaCorner(12.dp))
+                                        .then(if (selected) Modifier.border(1.5.dp, profileAccent, milaCorner(12.dp)) else Modifier)
+                                        .background(if (selected) profileAccent.copy(alpha = 0.15f) else Color.Transparent)
+                                        .clickable(role = Role.Button, onClickLabel = "Choose $key group icon") {
+                                            controller.profileDraftGroupIconKey = key
+                                        }
+                                        .semantics {
+                                            contentDescription = "$key group icon"
                                             this.selected = selected
                                         },
                                     contentAlignment = Alignment.Center
