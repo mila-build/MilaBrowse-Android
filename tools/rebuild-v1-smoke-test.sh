@@ -1863,20 +1863,21 @@ if [[ "$PROFILE_CREATED" == true ]]; then
     echo "The Teal QAProfile could not be reselected for profile-color verification."
     exit 1
   }
-  grep -Fq 'Current profile indicator' "$OUT/profile-menu-qa-accent-active.xml" || {
-    echo "The selected profile pill is missing its compact accent-color dot."
+  if grep -Fq 'Current profile indicator' "$OUT/profile-menu-qa-accent-active.xml"; then
+    echo "Profile switching must not add a selected-state dot to the profile pill."
     cat "$OUT/profile-menu-qa-accent-active.xml"
     exit 1
-  }
-  adb shell screencap -p /sdcard/mila-profile-qa-dot-active.png
-  adb pull /sdcard/mila-profile-qa-dot-active.png "$OUT/profile-qa-dot-active.png" >/dev/null
-  assert_not_black_screen "$OUT/profile-qa-dot-active.png" "Teal QAProfile pill with compact current dot"
+  fi
+  adb shell screencap -p /sdcard/mila-profile-qa-active-pill.png
+  adb pull /sdcard/mila-profile-qa-active-pill.png "$OUT/profile-qa-active-pill.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-qa-active-pill.png" "Teal QAProfile pill without a selected-state dot"
   ACTIVE_PROFILE_NAME="QAProfile"
 else
-  grep -Fq 'Current profile indicator' "$OUT/profile-menu-personal-current.xml" || {
-    echo "The selected Personal profile pill is missing its compact accent-color dot."
+  if grep -Fq 'Current profile indicator' "$OUT/profile-menu-personal-current.xml"; then
+    echo "The Personal profile pill unexpectedly exposes a selected-state dot."
+    cat "$OUT/profile-menu-personal-current.xml"
     exit 1
-  }
+  fi
 fi
 
 # The selection/Keep/group checks below need a true partial selection. With only
