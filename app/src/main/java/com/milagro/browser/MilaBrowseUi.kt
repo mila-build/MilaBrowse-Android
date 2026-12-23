@@ -5418,7 +5418,6 @@ private fun DownloadsScreen(controller: BrowserController) {
         )
     }
         }
-    }
 }
 
 private fun formatDownloadEta(millis: Long): String {
