@@ -2418,14 +2418,14 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             .heightIn(max = 600.dp)
             .padding(horizontal = 20.dp)
             .padding(bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
         Text(
             if (controller.profileEditorId == null) "Create profile" else "Edit profile",
@@ -2474,7 +2474,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                modifier = Modifier.weight(1f).height(42.dp).clip(CircleShape)
+                modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape)
                     .clickable(
                         role = Role.Button,
                         onClickLabel = if (expandedProfilePicker == "icons") "Collapse profile icons" else "Expand profile icons"
@@ -2487,11 +2487,14 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         this.selected = expandedProfilePicker == "icons"
                     },
                 shape = CircleShape,
-                color = profileAccent.copy(alpha = 0.075f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, profileAccent.copy(alpha = 0.28f))
+                color = profileAccent.copy(alpha = if (expandedProfilePicker == "icons") 0.14f else 0.055f),
+                border = androidx.compose.foundation.BorderStroke(
+                    if (expandedProfilePicker == "icons") 1.1.dp else 0.7.dp,
+                    profileAccent.copy(alpha = if (expandedProfilePicker == "icons") 0.52f else 0.22f)
+                )
             ) {
                 Row(
-                    Modifier.fillMaxSize().padding(horizontal = 9.dp),
+                    Modifier.fillMaxSize().padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -2510,7 +2513,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
             Surface(
-                modifier = Modifier.weight(1f).height(42.dp).clip(CircleShape)
+                modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape)
                     .clickable(
                         role = Role.Button,
                         onClickLabel = if (expandedProfilePicker == "colors") "Collapse profile colors" else "Expand profile colors"
@@ -2523,15 +2526,22 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         this.selected = expandedProfilePicker == "colors"
                     },
                 shape = CircleShape,
-                color = profileAccent.copy(alpha = 0.075f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, profileAccent.copy(alpha = 0.28f))
+                color = profileAccent.copy(alpha = if (expandedProfilePicker == "colors") 0.14f else 0.055f),
+                border = androidx.compose.foundation.BorderStroke(
+                    if (expandedProfilePicker == "colors") 1.1.dp else 0.7.dp,
+                    profileAccent.copy(alpha = if (expandedProfilePicker == "colors") 0.52f else 0.22f)
+                )
             ) {
                 Row(
-                    Modifier.fillMaxSize().padding(horizontal = 9.dp),
+                    Modifier.fillMaxSize().padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(Modifier.size(17.dp).clip(CircleShape).background(profileAccent))
+                    Box(
+                        Modifier.size(16.dp).clip(CircleShape)
+                            .background(profileAccent)
+                            .border(1.dp, profileAccent.copy(alpha = 0.60f), CircleShape)
+                    )
                     Text("Profile color", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Icon(
@@ -2548,8 +2558,8 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 border = androidx.compose.foundation.BorderStroke(0.8.dp, profileAccent.copy(alpha = 0.22f))
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text("Choose profile icon", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                         color = profileAccent)
@@ -2559,7 +2569,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                             rowKeys.forEach { key ->
                                 val selected = controller.profileDraftIconKey == key
                                 Box(
-                                    modifier = Modifier.size(44.dp).clip(milaCorner(12.dp))
+                                    modifier = Modifier.size(42.dp).clip(milaCorner(12.dp))
                                         .then(if (selected) Modifier.border(1.5.dp, profileAccent, milaCorner(12.dp)) else Modifier)
                                         .background(if (selected) profileAccent.copy(alpha = 0.15f) else Color.Transparent)
                                         .clickable(role = Role.Button, onClickLabel = "Choose $key profile icon") {
@@ -2574,12 +2584,12 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                     MilaIconOrb(
                                         profileGlyph(key),
                                         tint = profileAccent,
-                                        size = 29.dp,
-                                        iconSize = 18.dp
+                                        size = 27.dp,
+                                        iconSize = 16.dp
                                     )
                                 }
                             }
-                            repeat(5 - rowKeys.size) { Spacer(Modifier.size(44.dp)) }
+                            repeat(5 - rowKeys.size) { Spacer(Modifier.size(42.dp)) }
                         }
                     }
                 }
@@ -2592,8 +2602,8 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 border = androidx.compose.foundation.BorderStroke(0.8.dp, profileAccent.copy(alpha = 0.22f))
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Choose profile color", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
@@ -2609,13 +2619,13 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                             rowPalettes.forEachIndexed { indexInRow, palette ->
                                 val index = rowIndex * 5 + indexInRow
                                 Box(
-                                    modifier = Modifier.size(44.dp).accessibleSwatch("Profile color ${palette.name}") {
+                                    modifier = Modifier.size(42.dp).accessibleSwatch("Profile color ${palette.name}") {
                                         controller.profileDraftAccent = index
                                     },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Box(
-                                        Modifier.size(25.dp).clip(CircleShape)
+                                        Modifier.size(23.dp).clip(CircleShape)
                                             .background(Color(palette.color.toInt()))
                                             .then(if (controller.profileDraftAccent == index)
                                                 Modifier.border(2.dp, profileAccent, CircleShape) else Modifier),
@@ -2628,7 +2638,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                     }
                                 }
                             }
-                            repeat(5 - rowPalettes.size) { Spacer(Modifier.size(44.dp)) }
+                            repeat(5 - rowPalettes.size) { Spacer(Modifier.size(42.dp)) }
                         }
                     }
                 }
@@ -5696,12 +5706,11 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         enabled = !showRecentlyClosed,
                         modifier = Modifier.size(36.dp)
                     ) {
-                        MilaIconOrb(
+                        Icon(
                             Icons.Default.Check,
                             tint = if (selectionMode) profileAccent else MaterialTheme.colorScheme.onSurface,
-                            size = 23.dp,
-                            iconSize = 13.dp,
-                            contentDescription = if (selectionMode) "Stop selecting tabs" else "Select multiple tabs"
+                            contentDescription = if (selectionMode) "Stop selecting tabs" else "Select multiple tabs",
+                            modifier = Modifier.size(milaIconSize(16.dp))
                         )
                     }
                     IconButton(

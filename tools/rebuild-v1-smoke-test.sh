@@ -1494,6 +1494,9 @@ if [[ "$stable_add_profile_enabled" == "true" ]]; then
   adb shell screencap -p /sdcard/mila-profile-editor-filled.png
   adb pull /sdcard/mila-profile-editor-filled.png "$OUT/profile-editor-filled.png" >/dev/null
   assert_not_black_screen "$OUT/profile-editor-filled.png" "QAProfile name entered with keyboard dismissed"
+  adb shell screencap -p /sdcard/mila-profile-selector-categories.png
+  adb pull /sdcard/mila-profile-selector-categories.png "$OUT/profile-selector-categories.png" >/dev/null
+  assert_not_black_screen "$OUT/profile-selector-categories.png" "Compact Profile icon and color category selectors"
   # Icon and color use independent compact pills and independently expanded panels.
   tap_node "$OUT/profile-editor-ready.xml" desc "Expand profile icons"
   wait_for_ui_text "code profile icon" "profile-icon-picker"
@@ -2205,7 +2208,10 @@ if "MilaIconOrb(" not in tab_preview_actions or "MilaIconOrb(" not in empty_stat
     raise SystemExit("Tab preview actions and empty states must use the shared refraction icon.")
 if "MilaIconOrb(" not in context_sheet:
     raise SystemExit("Context menu category and action icons must use the shared refraction icon.")
-if "MilaIconOrb(" not in source[source.index("private fun ProfileEditorSheet("):source.index("private fun SettingsCategoryAccordion(")]:
+profile_editor = source[source.index("private fun ProfileEditorSheet("):source.index("private fun SettingsCategoryAccordion(")]
+if profile_editor.count("Modifier.weight(1f).height(38.dp)") != 2 or "expandedProfilePicker == \"icons\") 0.14f" not in profile_editor or "expandedProfilePicker == \"colors\") 0.14f" not in profile_editor:
+    raise SystemExit("Profile icon and color selectors must use compact, balanced pills with a clear active category.")
+if "MilaIconOrb(" not in profile_editor:
     raise SystemExit("Profile icon picker must use the refraction treatment.")
 if "MilaIconOrb(" not in source[source.index("private fun DownloadsScreen("):source.index("private fun formatDownloadEta(")]:
     raise SystemExit("Downloads profile chips and status content must use the refraction treatment.")
@@ -2343,8 +2349,9 @@ if 'contentDescription = if (isSelected) "Deselect tab" else "Select tab"' not i
     raise SystemExit("The tab selection orb must expose the correct selected/unselected accessibility action.")
 if ".toggleable(" not in tab_selection_orb or "role = Role.Checkbox" not in tab_selection_orb:
     raise SystemExit("The tab selection orb must retain accessible checkbox interaction semantics.")
-if "MilaIconOrb(" not in profiles_sheet or 'contentDescription = if (selectionMode) "Stop selecting tabs" else "Select multiple tabs"' not in profiles_sheet:
-    raise SystemExit("The Profiles selection-mode check action must also use the Mila orb.")
+selection_header_control = profiles_sheet.split('selectionMode = !selectionMode', 1)[1].split('IconButton(\n                        onClick = {\n                            showRecentlyClosed', 1)[0]
+if "MilaIconOrb(" in selection_header_control or "Icons.Default.Check" not in selection_header_control or 'contentDescription = if (selectionMode) "Stop selecting tabs" else "Select multiple tabs"' not in selection_header_control:
+    raise SystemExit("The Profiles selection-mode toolbar check must remain a plain glyph, not an orb.")
 if "val pageTitle = tab.title.trim().takeIf" not in tab_card or "val previewTitle = pageTitle ?: domain" not in tab_card:
     raise SystemExit("Tab previews must resolve the real page title independently from the website domain.")
 if "Preview of $previewTitle ($domain)" not in tab_card or "fontSize = 9.sp" not in tab_card:
