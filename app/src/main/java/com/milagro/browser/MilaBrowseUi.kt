@@ -338,52 +338,15 @@ private fun ProfileIconMark(
     contentDescription: String? = null,
     modifier: Modifier = Modifier
 ) {
-    if (orbEnabled) {
-        MilaIconOrb(
-            icon = icon,
-            tint = tint,
-            size = size,
-            iconSize = iconSize,
-            contentDescription = contentDescription,
-            modifier = modifier,
-            orbEnabled = true
-        )
-    } else {
-        Box(
-            modifier = modifier.size(size).clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        listOf(
-                            tint.copy(alpha = 0.22f),
-                            tint.copy(alpha = 0.11f),
-                            tint.copy(alpha = 0.035f)
-                        )
-                    )
-                )
-                .border(
-                    androidx.compose.foundation.BorderStroke(
-                        0.7.dp,
-                        Brush.sweepGradient(
-                            listOf(
-                                tint.copy(alpha = 0.34f),
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
-                                tint.copy(alpha = 0.12f),
-                                tint.copy(alpha = 0.34f)
-                            )
-                        )
-                    ),
-                    CircleShape
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                icon,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier.size(milaIconSize(iconSize))
-            )
-        }
-    }
+    MilaIconOrb(
+        icon = icon,
+        tint = tint,
+        size = size,
+        iconSize = iconSize,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        orbEnabled = orbEnabled
+    )
 }
 
 @Composable
