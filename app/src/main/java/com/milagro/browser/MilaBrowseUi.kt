@@ -393,6 +393,7 @@ private fun TabGroupBadge(
     groupName: String,
     groupIconKey: String?,
     accent: Color,
+    orbEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -409,7 +410,7 @@ private fun TabGroupBadge(
             ProfileIconMark(
                 profileGlyph(groupIconKey?.takeIf { it in profileIconKeys } ?: "folder"),
                 tint = accent,
-                orbEnabled = true,
+                orbEnabled = orbEnabled,
                 size = 14.dp,
                 iconSize = 8.dp
             )
@@ -2360,6 +2361,8 @@ private fun TabPreviewCard(
     isPinned: Boolean = false,
     groupName: String? = null,
     groupIconKey: String? = null,
+    groupAccent: Color = MaterialTheme.colorScheme.primary,
+    groupOrbEnabled: Boolean = true,
     selectionMode: Boolean = false,
     isRecentlyClosed: Boolean = false,
     isSelected: Boolean = false,
@@ -2493,7 +2496,7 @@ private fun TabPreviewCard(
                                     )
                                 }
                                 if (!groupName.isNullOrBlank()) {
-                                    TabGroupBadge(groupName, groupIconKey, tabActionTint)
+                                    TabGroupBadge(groupName, groupIconKey, groupAccent, groupOrbEnabled)
                                 }
                             }
                         }
@@ -2651,7 +2654,7 @@ private fun TabPreviewCard(
                                     )
                                 }
                                 if (!groupName.isNullOrBlank()) {
-                                    TabGroupBadge(groupName, groupIconKey, tabActionTint)
+                                    TabGroupBadge(groupName, groupIconKey, groupAccent, groupOrbEnabled)
                                 }
                                 if (isPinned) MilaIconOrb(
                                     Icons.Default.Bookmark,
@@ -6669,6 +6672,8 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             groupName = if (recentlyClosedItem) "Closed" else tab.groupName,
                             groupIconKey = if (recentlyClosedItem || tab.groupName.isNullOrBlank()) null
                                 else tab.groupIconKey ?: controller.groupIconFor(controller.activeProfileId, tab.groupName),
+                            groupAccent = profileAccent,
+                            groupOrbEnabled = controller.activeProfile?.iconOrbEnabled ?: true,
                             selectionMode = selectionMode,
                             isRecentlyClosed = recentlyClosedItem,
                             isSelected = tab.id in selectedTabIds,
