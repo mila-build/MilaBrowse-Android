@@ -2624,6 +2624,13 @@ if "expandedProfilePicker == \"icons\"" not in profile_editor or "expandedProfil
     raise SystemExit("Profile icon, profile color and group icon must remain independently expandable.")
 if "profileDraftOmniboxLoadingStyle" not in profile_editor or "pageLoadingStyleOptions" not in profile_editor:
     raise SystemExit("Omnibox loading fill choices must live inside the profile-owned Pill gradient panel.")
+loading_fill_panel = profile_editor.split('AnimatedVisibility(visible = expandedProfilePicker == "pill-gradient")', 1)[1].split('AnimatedVisibility(visible = expandedProfilePicker == "colors")', 1)[0]
+if (
+    "Arrangement.spacedBy(8.dp)" not in loading_fill_panel
+    or "Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)" not in loading_fill_panel
+    or "pageLoadingStyleOptions.forEach { style ->" not in loading_fill_panel
+):
+    raise SystemExit("Pill gradient, Mila accent and Minimal controls must have clear horizontal and vertical spacing.")
 if "profileDraftGroupIconKey" not in profile_editor or "Choose group icon" not in profile_editor:
     raise SystemExit("Profile editor must expose an icon-only group icon picker.")
 if "Profile icon orb" not in profile_editor or "stateDescription" not in profile_editor or "profileDraftIconOrbEnabled" not in profile_editor:
