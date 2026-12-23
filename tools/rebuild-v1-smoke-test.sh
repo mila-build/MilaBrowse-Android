@@ -2396,8 +2396,8 @@ def controller_section(start, end):
 general = section("private fun BrowserMenuSheet(", "private fun ProfileMoreToolsContent(")
 profile = section("private fun ProfileMoreToolsContent(", "private fun ProfileToolActionRow(")
 actions = section("private fun ProfileToolActionRow(", "private fun CompactNavigationAction(")
-profiles_sheet = section("private fun ProfilesSheet("
-tabs_manager = profiles_sheet, "private fun SharedSheetContent(")
+profiles_sheet = section("private fun ProfilesSheet(", "private fun SharedSheetContent(")
+tabs_manager = section("private fun TabsManagerScreen(", "private fun SettingsScreen(")
 if 'item(key = "tool-scripts")' in general or 'ToolIconAction("User scripts"' in general:
     raise SystemExit("General browser More tools still contains User scripts.")
 for duplicate_key in (
