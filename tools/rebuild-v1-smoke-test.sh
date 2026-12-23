@@ -1842,7 +1842,7 @@ if grep -Fq 'content-desc="More"' "$OUT/tabs-selected-actions.xml"; then
   echo "The duplicate selected-tabs overflow menu is still visible."
   cat "$OUT/tabs-selected-actions.xml"
   exit 1
-}
+fi
 adb shell screencap -p /sdcard/mila-tabs-selected-actions.png
 adb pull /sdcard/mila-tabs-selected-actions.png "$OUT/tabs-selected-actions.png" >/dev/null
 assert_not_black_screen "$OUT/tabs-selected-actions.png" "Selected tabs destructive action using trash icon"
