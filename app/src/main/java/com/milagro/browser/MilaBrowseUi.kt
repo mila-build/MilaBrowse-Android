@@ -2609,11 +2609,11 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                modifier = Modifier.weight(1f).height(42.dp).clip(CircleShape)
+                modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape)
                     .clickable(
                         role = Role.Button,
                         onClickLabel = if (expandedProfilePicker == "icons") "Collapse profile icons" else "Expand profile icons"
@@ -2626,16 +2626,16 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         this.selected = expandedProfilePicker == "icons"
                     },
                 shape = CircleShape,
-                color = profileAccent.copy(alpha = if (expandedProfilePicker == "icons") 0.14f else 0.055f),
+                color = profileAccent.copy(alpha = if (expandedProfilePicker == "icons") 0.22f else 0.13f),
                 border = androidx.compose.foundation.BorderStroke(
-                    if (expandedProfilePicker == "icons") 1.1.dp else 0.7.dp,
-                    profileAccent.copy(alpha = if (expandedProfilePicker == "icons") 0.52f else 0.22f)
+                    if (expandedProfilePicker == "icons") 1.dp else 0.8.dp,
+                    profileAccent.copy(alpha = if (expandedProfilePicker == "icons") 0.64f else 0.38f)
                 )
             ) {
                 Row(
-                    Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                    Modifier.fillMaxSize().padding(horizontal = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     ProfileIconMark(
                         profileGlyph(controller.profileDraftIconKey),
@@ -2648,12 +2648,12 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Icon(
                         if (expandedProfilePicker == "icons") Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = null, tint = profileAccent, modifier = Modifier.size(milaIconSize(16.dp))
+                        contentDescription = null, tint = profileAccent, modifier = Modifier.size(14.dp)
                     )
                 }
             }
             Surface(
-                modifier = Modifier.weight(1f).height(42.dp).clip(CircleShape)
+                modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape)
                     .clickable(
                         role = Role.Button,
                         onClickLabel = if (expandedProfilePicker == "colors") "Collapse profile colors" else "Expand profile colors"
@@ -2666,27 +2666,55 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         this.selected = expandedProfilePicker == "colors"
                     },
                 shape = CircleShape,
-                color = profileAccent.copy(alpha = if (expandedProfilePicker == "colors") 0.14f else 0.055f),
+                color = profileAccent.copy(alpha = if (expandedProfilePicker == "colors") 0.22f else 0.13f),
                 border = androidx.compose.foundation.BorderStroke(
-                    if (expandedProfilePicker == "colors") 1.1.dp else 0.7.dp,
-                    profileAccent.copy(alpha = if (expandedProfilePicker == "colors") 0.52f else 0.22f)
+                    if (expandedProfilePicker == "colors") 1.dp else 0.8.dp,
+                    profileAccent.copy(alpha = if (expandedProfilePicker == "colors") 0.64f else 0.38f)
                 )
             ) {
                 Row(
-                    Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                    Modifier.fillMaxSize().padding(horizontal = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Box(
-                        Modifier.size(19.dp).clip(CircleShape)
+                        Modifier.size(20.dp).clip(CircleShape)
                             .background(profileAccent)
-                            .border(1.dp, profileAccent.copy(alpha = 0.60f), CircleShape)
+                            .border(0.8.dp, profileAccent.copy(alpha = 0.76f), CircleShape)
                     )
                     Text("Profile color", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Icon(
                         if (expandedProfilePicker == "colors") Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = null, tint = profileAccent, modifier = Modifier.size(milaIconSize(16.dp))
+                        contentDescription = null, tint = profileAccent, modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+            Surface(
+                modifier = Modifier.size(38.dp).clip(CircleShape)
+                    .toggleable(
+                        value = controller.profileDraftIconOrbEnabled,
+                        role = Role.Switch,
+                        onValueChange = { controller.profileDraftIconOrbEnabled = it }
+                    )
+                    .semantics {
+                        contentDescription = "Profile icon orb"
+                        stateDescription = if (controller.profileDraftIconOrbEnabled) "On" else "Off"
+                    },
+                shape = CircleShape,
+                color = profileAccent.copy(alpha = 0.14f),
+                border = androidx.compose.foundation.BorderStroke(
+                    0.8.dp,
+                    profileAccent.copy(alpha = if (controller.profileDraftIconOrbEnabled) 0.68f else 0.42f)
+                )
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    ProfileIconMark(
+                        profileGlyph(controller.profileDraftIconKey),
+                        tint = profileAccent,
+                        orbEnabled = controller.profileDraftIconOrbEnabled,
+                        size = 25.dp,
+                        iconSize = 14.dp
                     )
                 }
             }
