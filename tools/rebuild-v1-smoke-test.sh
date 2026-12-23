@@ -2725,7 +2725,7 @@ if "tint = Color(profile.accent)" not in source:
     raise SystemExit("Downloads lost its per-profile icon tint.")
 if "tint = accent," not in source:
     raise SystemExit("Profiles list lost its per-profile icon tint.")
-home_profile_switcher = section("private fun ProfileSwitcherButton(", "@Composable\\nprivate fun NewTabPage(")
+home_profile_switcher = source[source.index("private fun ProfileSwitcherButton("):source.index("private fun NewTabPage(")]
 if (
     "if (privateMode)" not in home_profile_switcher
     or "ProfileIconMark(" not in home_profile_switcher
