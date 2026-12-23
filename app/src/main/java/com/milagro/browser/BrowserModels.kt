@@ -307,6 +307,17 @@ internal fun isKnownTrackerHost(hostValue: String?): Boolean {
 internal fun webProfileAssignmentMatches(expectedStoreName: String, actualStoreName: String?): Boolean =
     expectedStoreName.isNotBlank() && expectedStoreName == actualStoreName
 
+/**
+ * The process-global cookie jar is only safe for Private Mode's isolated process,
+ * or Personal on providers that do not implement WebView MULTI_PROFILE at all.
+ * A failed named-profile lookup must never silently borrow the default jar.
+ */
+internal fun mayUseProcessDefaultCookieStore(
+    privateMode: Boolean,
+    multiProfileAvailable: Boolean,
+    isDefaultProfile: Boolean
+): Boolean = privateMode || (!multiProfileAvailable && isDefaultProfile)
+
 data class BrowserTab(
     val id: String,
     val profileId: String,
