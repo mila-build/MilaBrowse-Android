@@ -39,53 +39,52 @@ data class BrowserProfile(
 )
 
 /**
- * Enforce one named WebView store per profile. Older profile records can contain
- * blank or duplicated names; those must never silently attach to the default or
- * another profile's cookie jar after restore.
+ * Find legacy WebView stores that were assigned to more than one profile.
+ * Every profile using one of these namespaces must migrate to fresh storage;
+ * the old shared namespace is queued for deletion after the profiles are saved.
+ */
+internal fun duplicateProfileWebStoreNames(profiles: List<BrowserProfile>): Set<String> =
+    profiles.asSequence()
+        .map { it.webProfileName.trim() }
+        .filter { it.startsWith("mila_profile_") }
+        .groupingBy { it }
+        .eachCount()
+        .filterValues { it > 1 }
+        .keys
+
+/**
+ * Enforce one named WebView store per profile. A duplicate legacy store is never
+ * retained by any profile because it may already contain another profile's
+ * cookies. Every owner moves to a fresh unique namespace instead.
  */
 internal fun normalizeProfileWebStoreNames(profiles: List<BrowserProfile>): List<BrowserProfile> {
+    val originalNames = profiles.map { it.webProfileName.trim() }
+    val duplicateNames = duplicateProfileWebStoreNames(profiles)
+    // Reserve every old valid name, including duplicated ones, so a generated
+    // recovery name cannot accidentally point back to a legacy shared cookie jar.
+    val reservedNames = originalNames.filter { it.startsWith("mila_profile_") }.toMutableSet()
     val usedNames = mutableSetOf<String>()
-    val normalizedByIndex = arrayOfNulls<BrowserProfile>(profiles.size)
-    // Legacy versions could persist one shared store name for multiple profiles.
-    // Give Personal (then any explicitly default profile) first claim to its old
-    // store so a user-reordered profile list can never hand Personal's existing
-    // cookies to a secondary profile during migration. The original display order
-    // is restored below; this only controls ownership of duplicate legacy stores.
-    val migrationOrder = profiles.indices.sortedWith(
-        compareBy<Int> {
-            when {
-                profiles[it].id == "personal" -> 0
-                profiles[it].isDefault -> 1
-                else -> 2
-            }
-        }.thenBy { it }
-    )
 
-    migrationOrder.forEach { index ->
-        val profile = profiles[index]
-        val storedName = profile.webProfileName.trim()
+    return profiles.mapIndexed { index, profile ->
+        val storedName = originalNames[index]
         val usableStoredName = storedName.startsWith("mila_profile_") &&
+            storedName !in duplicateNames &&
             storedName !in usedNames
         val resolvedName = if (usableStoredName) {
             storedName
         } else {
-            val baseName = "mila_profile_" + profile.id
+            val baseName = "mila_profile_${profile.id}_isolated"
             var candidate = baseName
             var suffix = 1
-            while (candidate in usedNames) {
+            while (candidate in reservedNames || candidate in usedNames) {
                 candidate = "${baseName}_${index}_${suffix++}"
             }
             candidate
         }
         usedNames.add(resolvedName)
-        normalizedByIndex[index] = if (resolvedName == profile.webProfileName) {
-            profile
-        } else {
-            profile.copy(webProfileName = resolvedName)
-        }
+        if (resolvedName == profile.webProfileName) profile
+        else profile.copy(webProfileName = resolvedName)
     }
-
-    return profiles.indices.map { index -> normalizedByIndex[index] ?: profiles[index] }
 }
 
 /** Apply toolbar presentation preferences to the owning profile. */
