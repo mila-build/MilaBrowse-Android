@@ -153,7 +153,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Web
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -241,6 +240,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -513,6 +513,59 @@ private fun TabGroupBadge(
 @Composable
 private fun milaCorner(base: androidx.compose.ui.unit.Dp): RoundedCornerShape =
     RoundedCornerShape(base * LocalMilaCornerScale.current)
+
+@Composable
+private fun MilaCompactDialog(
+    onDismissRequest: () -> Unit,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+    shape: androidx.compose.ui.graphics.Shape = milaCorner(20.dp),
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    titleContentColor: Color = MaterialTheme.colorScheme.onSurface,
+    textContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
+) {
+    Dialog(onDismissRequest = onDismissRequest) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
+            shape = shape,
+            color = containerColor,
+            contentColor = titleContentColor,
+            tonalElevation = 5.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                if (title != null) {
+                    CompositionLocalProvider(LocalContentColor provides titleContentColor) {
+                        Box(Modifier.fillMaxWidth()) { title() }
+                    }
+                }
+                if (text != null) {
+                    CompositionLocalProvider(LocalContentColor provides textContentColor) {
+                        Box(
+                            Modifier.fillMaxWidth()
+                                .heightIn(max = 420.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            text()
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    dismissButton?.invoke()
+                    confirmButton()
+                }
+            }
+        }
+    }
+}
 
 private fun profileGlyph(key: String): ImageVector = when (key) {
     "work" -> Icons.Default.Work
@@ -3808,7 +3861,7 @@ private fun ClearBrowsingDataDialog(
     var clearDownloads by rememberSaveable { mutableStateOf(false) }
     var clearOfflinePages by rememberSaveable { mutableStateOf(false) }
 
-    AlertDialog(
+    MilaCompactDialog(
         onDismissRequest = onDismiss,
         shape = milaCorner(22.dp),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -3817,11 +3870,6 @@ private fun ClearBrowsingDataDialog(
         title = { Text("Clear browsing data", fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(
-                    "Choose what to remove from ${controller.activeProfile?.name ?: "this profile"}.",
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 SettingCheckOption("History", Icons.Default.History, clearHistory) { clearHistory = it }
                 SettingCheckOption(
                     "Cookies, cache & site data",
@@ -4366,7 +4414,7 @@ private fun BookmarksScreen(controller: BrowserController) {
         }
     }
     if (showNewFolder) {
-        AlertDialog(
+        MilaCompactDialog(
             onDismissRequest = { showNewFolder = false },
             title = { Text("New bookmark folder") },
             text = {
@@ -4390,17 +4438,12 @@ private fun BookmarksScreen(controller: BrowserController) {
     }
     val pendingImport = pendingBookmarkImport
     if (pendingImport != null) {
-        AlertDialog(
+        MilaCompactDialog(
             onDismissRequest = { pendingBookmarkImport = null },
             title = { Text("Preview bookmark import") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text(
-                        "Choose which profile receives these bookmarks. Nothing is saved until you confirm.",
-                        color = MilaMuted,
-                        fontSize = 12.sp
-                    )
-                    Text("Profile", fontWeight = FontWeight.Medium, fontSize = 12.sp)
+                    Text("Import to", fontWeight = FontWeight.Medium, fontSize = 11.sp)
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -4413,28 +4456,14 @@ private fun BookmarksScreen(controller: BrowserController) {
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Column {
-                            Text("${importCandidates.size}", fontWeight = FontWeight.SemiBold)
-                            Text("Valid", color = MilaMuted, fontSize = 10.sp)
-                        }
-                        Column {
-                            Text("${uniqueImportCandidates.size}", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                            Text("To import", color = MilaMuted, fontSize = 10.sp)
-                        }
-                        Column {
-                            Text("$duplicateImportCount", fontWeight = FontWeight.SemiBold)
-                            Text("Duplicates", color = MilaMuted, fontSize = 10.sp)
-                        }
-                    }
-                    HorizontalDivider(color = MilaStroke)
-                    Text("Preview", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        "${uniqueImportCandidates.size} new · $duplicateImportCount duplicates",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text("Preview", fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     if (uniqueImportCandidates.isEmpty()) {
-                        Text(
-                            "There are no new bookmarks for this profile. Existing bookmarks will remain unchanged.",
-                            color = MilaMuted,
-                            fontSize = 12.sp
-                        )
+                        Text("No new bookmarks to import.", color = MilaMuted, fontSize = 11.sp)
                     } else {
                         Column(
                             Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState()),
@@ -4472,7 +4501,7 @@ private fun BookmarksScreen(controller: BrowserController) {
     }
     val currentEditingBookmark = editingBookmark
     if (currentEditingBookmark != null) {
-        AlertDialog(
+        MilaCompactDialog(
             onDismissRequest = { editingBookmark = null },
             title = { Text("Edit bookmark") },
             text = {
@@ -4684,7 +4713,7 @@ private fun HistoryScreen(controller: BrowserController) {
         }
     }
     if (confirmClear) {
-        AlertDialog(
+        MilaCompactDialog(
             onDismissRequest = { confirmClear = false },
             shape = milaCorner(22.dp),
             containerColor = MaterialTheme.colorScheme.surface,
@@ -4692,7 +4721,7 @@ private fun HistoryScreen(controller: BrowserController) {
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             title = { Text("Clear this profile's history?") },
             text = {
-                Text("This removes visited pages from ${controller.activeProfile?.name ?: "this profile"} only. Other profiles, bookmarks and downloads are unchanged.")
+                Text("Only this profile's browsing history is cleared.", fontSize = 12.sp)
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -4746,7 +4775,7 @@ private fun ReadingListScreen(controller: BrowserController) {
         }
     }
     if (renamePageId != null) {
-        AlertDialog(
+        MilaCompactDialog(
             onDismissRequest = { renamePageId = null },
             title = { Text("Rename saved article") },
             text = {
@@ -4857,10 +4886,10 @@ private fun ReaderModeScreen(controller: BrowserController) {
         }
     }
     if (showHelp) {
-        AlertDialog(
+        MilaCompactDialog(
             onDismissRequest = { showHelp = false },
             title = { Text("Reader controls") },
-            text = { Text("A− and A+ change text size. Line cycles line spacing. Light and Dark change the reading surface. These settings affect the reader view only.") },
+            text = { Text("A− / A+  Text size\nLine  Spacing\nLight / Dark  Reading theme", fontSize = 12.sp, lineHeight = 18.sp) },
             confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
         )
     }
@@ -5362,11 +5391,11 @@ private fun DownloadsScreen(controller: BrowserController) {
         }
     }
     if (showClearCompletedConfirmation) {
-        AlertDialog(
+        MilaCompactDialog(
             onDismissRequest = { showClearCompletedConfirmation = false },
             title = { Text("Clear completed downloads?") },
             text = {
-                Text("Remove ${downloads.count { it.status == "Complete" }} completed files and their saved queue entries from $profileLabel. Active and paused transfers will stay untouched.")
+                Text("${downloads.count { it.status == "Complete" }} completed downloads will be removed.", fontSize = 12.sp)
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -5380,7 +5409,7 @@ private fun DownloadsScreen(controller: BrowserController) {
         )
     }
     if (showAddDownload) {
-        AlertDialog(
+        MilaCompactDialog(
             onDismissRequest = { showAddDownload = false },
             title = { Text("New download") },
             text = {
@@ -5404,10 +5433,10 @@ private fun DownloadsScreen(controller: BrowserController) {
         )
     }
     deletingDownload?.let { item ->
-        AlertDialog(
+        MilaCompactDialog(
             onDismissRequest = { deletingDownload = null },
             title = { Text("Delete download?") },
-            text = { Text("This removes the download and its partial or completed file from this profile.") },
+            text = { Text("Delete this download and its saved file?", fontSize = 12.sp) },
             confirmButton = {
                 TextButton(onClick = {
                     deletingDownload = null
@@ -5420,11 +5449,11 @@ private fun DownloadsScreen(controller: BrowserController) {
         )
     }
     if (showQueueSettings) {
-        AlertDialog(
+        MilaCompactDialog(
             onDismissRequest = { showQueueSettings = false },
             title = { Text("Download manager") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Concurrent transfers", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -5439,44 +5468,17 @@ private fun DownloadsScreen(controller: BrowserController) {
                             )
                         }
                     }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f),
-                        shape = milaCorner(12.dp)
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Speed,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(milaIconSize(17.dp))
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Per-file acceleration · up to 16 parts", fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    "Uses parallel byte ranges when the server supports them; otherwise the transfer falls back to one stream.",
-                                    fontSize = 9.sp,
-                                    lineHeight = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        "Per-file acceleration · up to 16 parts when supported",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text("Wi-Fi only", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                            Text(
-                                "Apply to new downloads in this profile.",
-                                fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                         Switch(
                             checked = controller.wifiOnlyDownloads,
@@ -5750,12 +5752,12 @@ private fun BrowserMenuSheet(
         ClearBrowsingDataDialog(controller) { showClearData = false }
     }
     if (showTranslationPicker) {
-        AlertDialog(
+        MilaCompactDialog(
             onDismissRequest = { showTranslationPicker = false },
             title = { Text("Translate page") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Choose a language. Google Translate opens in a new tab and uses the network.", fontSize = 12.sp, color = MilaMuted)
+                    Text("Language", fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     listOf(
                         "English" to "en", "Spanish" to "es", "French" to "fr",
                         "German" to "de", "Portuguese" to "pt", "Hindi" to "hi",
@@ -6734,7 +6736,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     }
 
     if (keepSelectedConfirmation) {
-        AlertDialog(
+        MilaCompactDialog(
             onDismissRequest = { keepSelectedConfirmation = false },
             shape = milaCorner(22.dp),
             containerColor = MaterialTheme.colorScheme.surface,
@@ -6756,18 +6758,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     }
                 }
             },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(
-                        "The selected tabs stay open. The other tabs in ${controller.activeProfile?.name ?: "this profile"} will close."
-                    )
-                    Text(
-                        "You can reopen closed tabs from Recently closed.",
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -6787,42 +6777,25 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         )
     }
     if (groupDialogVisible) {
-        AlertDialog(
+        MilaCompactDialog(
             onDismissRequest = { groupDialogVisible = false },
-            shape = milaCorner(22.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = MaterialTheme.colorScheme.onSurface,
-            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            shape = milaCorner(20.dp),
             title = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    MilaIconOrb(Icons.Default.Folder, tint = profileAccent, size = 34.dp, iconSize = 18.dp)
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    MilaIconOrb(Icons.Default.Folder, tint = profileAccent, size = 28.dp, iconSize = 14.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text("Group selected tabs", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text(
-                            "${selectedTabItems.size} selected · ${controller.activeProfile?.name ?: "this profile"}",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Text("${selectedTabItems.size} selected", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text(
-                        "Choose an existing group or enter a name for a new group.",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     if (groupNames.isNotEmpty()) {
-                        Text(
-                            "Existing groups",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Text("Use an existing group", fontSize = 10.sp, fontWeight = FontWeight.Medium)
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -6836,26 +6809,17 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 )
                             }
                         }
-                    } else {
-                        Text(
-                            "No groups yet. Your first name will create one.",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                     OutlinedTextField(
                         value = groupNameDraft,
                         onValueChange = { groupNameDraft = it.take(32) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = milaCorner(14.dp),
+                        shape = milaCorner(12.dp),
                         label = { Text("Group name") },
-                        placeholder = { Text("e.g. Work or Research") },
+                        placeholder = { Text("New group") },
                         leadingIcon = {
-                            MilaIconOrb(Icons.Default.Folder, tint = profileAccent, size = 25.dp, iconSize = 13.dp)
-                        },
-                        supportingText = {
-                            Text("${groupNameDraft.length}/32 characters", fontSize = 9.sp)
+                            MilaIconOrb(Icons.Default.Folder, tint = profileAccent, size = 23.dp, iconSize = 12.dp)
                         }
                     )
                 }
@@ -6863,7 +6827,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
             confirmButton = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     if (hasGroupedSelectedTabs) {
                         TextButton(
@@ -6873,9 +6837,8 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 groupNameDraft = ""
                                 selectedTabIds.clear()
                                 selectionMode = false
-                            },
-                            shape = CircleShape
-                        ) { Text("Remove group") }
+                            }
+                        ) { Text("Ungroup", fontSize = 11.sp) }
                     }
                     TextButton(
                         enabled = groupNameDraft.isNotBlank(),
@@ -6885,20 +6848,19 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             groupNameDraft = ""
                             selectedTabIds.clear()
                             selectionMode = false
-                        },
-                        shape = CircleShape
-                    ) { Text("Save group") }
+                        }
+                    ) { Text("Save group", fontSize = 11.sp) }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { groupDialogVisible = false }, shape = CircleShape) {
-                    Text("Cancel")
+                TextButton(onClick = { groupDialogVisible = false }) {
+                    Text("Cancel", fontSize = 11.sp)
                 }
             }
         )
     }
     deleteConfirmation?.let { profile ->
-        AlertDialog(
+        MilaCompactDialog(
             onDismissRequest = { deleteConfirmation = null },
             title = { Text("Delete profile?") },
             text = { Text(profile.name) },
