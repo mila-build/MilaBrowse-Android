@@ -3077,9 +3077,10 @@ class BrowserController(
         view.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
         view.clipToOutline = true
         view.setBackgroundColor(webSurfaceColor)
-        // Keep every opened tab's renderer bound, including tabs in background profiles.
-        // Tab/profile switching only changes visibility and input; it never pauses or destroys a page.
-        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
+        // Keep the selected, visible tab bound. Invisible background tabs can be
+        // deprioritized by Android under memory pressure instead of pinning every
+        // renderer at the same priority; onRenderProcessGone recreates a tab when selected.
+        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
             runCatching {
                 WebSettingsCompat.setWebAuthenticationSupport(
