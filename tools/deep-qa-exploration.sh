@@ -27,7 +27,7 @@ mkdir -p "$ADB_RETRY_DIR"
 cat > "$ADB_RETRY_DIR/adb" <<'ADB_RETRY'
 #!/usr/bin/env bash
 REAL="$DEEP_QA_REAL_ADB"
-TMP="$RUNNER_TEMP/adb-retry-$.log"
+TMP="$RUNNER_TEMP/adb-retry-$$.log"
 attempt=1
 rc=1
 while (( attempt <= 3 )); do
@@ -231,55 +231,6 @@ fi
 REPLAY_FAILURE_COUNT=0
 REPLAY_RECOVERED_COUNT=0
 REPLAY_UNRESOLVED_COUNT=0
-python3 - "$OUT/replay-all/replays.json" "$OUT/auto-repair/replays.json" "$TRACE_COUNT" "$OUT/replay-unresolved.txt" <<'PY'
-import json, sys
-from pathlib import Path
-
-all_path, repair_path, expected_traces, unresolved_path = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4])
-def read(path):
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
-original = read(all_path)
-repaired = read(repair_path)
-repairs = {str(item.get("id")): item for item in repaired.get("repairs", []) if isinstance(item, dict)}
-failed_ids, recovered_ids, unresolved_ids = [], [], []
-traces = original.get("traces", [])
-for item in traces:
-    if not isinstance(item, dict):
-        continue
-    recorded = item.get("recorded")
-    replays = item.get("replays") if isinstance(item.get("replays"), list) else []
-    mismatch = item.get("status") != "replayed" or not replays or any(
-        not isinstance(replay, dict) or replay.get("outcome") != recorded for replay in replays
-    )
-    if not mismatch:
-        continue
-    trace_id = str(item.get("id") or item.get("sha256") or "unknown")
-    failed_ids.append(trace_id)
-    repair = repairs.get(trace_id, {})
-    attempts = repair.get("attempts") if isinstance(repair.get("attempts"), list) else []
-    stable = any(
-        attempt.get("result") == "accepted"
-        and attempt.get("oraclesKept") is True
-        and len(attempt.get("replaysAfter") or []) == 3
-        and all(outcome == recorded for outcome in attempt.get("replaysAfter") or [])
-        for attempt in attempts if isinstance(attempt, dict)
-    )
-    if stable:
-        recovered_ids.append(trace_id)
-    else:
-        unresolved_ids.append(trace_id)
-if expected_traces > len(traces):
-    unresolved_ids.extend(f"trace-{index+1}-not-replayed" for index in range(len(traces), expected_traces))
-unresolved_path.write_text("\n".join(unresolved_ids) + ("\n" if unresolved_ids else ""), encoding="utf-8")
-print(len(failed_ids), len(recovered_ids), len(unresolved_ids), sep="\t")
-PY
-read -r REPLAY_FAILURE_COUNT REPLAY_RECOVERED_COUNT REPLAY_UNRESOLVED_COUNT < <(
-  python3 -c 'print("0\t0\t0")' 2>/dev/null
-) 2>/dev/null || true
 counts="$(python3 - "$OUT/replay-all/replays.json" "$OUT/auto-repair/replays.json" "$TRACE_COUNT" "$OUT/replay-unresolved.txt" <<'PY'
 import json, sys
 from pathlib import Path
