@@ -692,10 +692,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         )
     }
     // Apply global strength only at render time, preserving each profile's saved color.
-    val profileAccent = if (controller.privateMode) accent
-        else controller.activeProfile?.accent?.let {
-            Color(accentColorForStrength(it, controller.accentStrength))
-        } ?: accent
+    val profileBaseAccent = controller.activeProfile?.accent?.let(::Color) ?: accent
+    val profileAccent = if (controller.privateMode || controller.activeProfile == null) accent
+        else Color(accentColorForStrength(profileBaseAccent.toArgb(), controller.accentStrength))
     val profileScheme = scheme.copy(
         primary = profileAccent,
         secondary = profileAccent,
