@@ -1769,6 +1769,32 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
     }
 }
 
+private fun toolbarAddressDisplayText(tab: BrowserTab, mode: String): String {
+    if (tab.url == "about:blank") return ""
+    val host = runCatching { Uri.parse(tab.url).host }
+        .getOrNull()?.lowercase()?.removePrefix("www.")?.trimEnd('.')
+        ?.takeIf { it.isNotBlank() }
+    val title = tab.title.takeIf { it.isNotBlank() && it != tab.url }
+    return when (mode) {
+        "Page title" -> title ?: host ?: "Search or type URL"
+        "Subdomain" -> host ?: title ?: "Search or type URL"
+        else -> {
+            if (host == null) title ?: "Search or type URL"
+            else if (host.matches(Regex("""^\d{1,3}(?:\.\d{1,3}){3}$"""))) host
+            else {
+                val labels = host.split('.').filter { it.isNotBlank() }
+                val multiLabelSuffixes = setOf(
+                    "co.uk", "org.uk", "gov.uk", "ac.uk",
+                    "com.au", "net.au", "org.au", "co.in",
+                    "com.ng", "com.br", "co.jp", "co.nz", "com.sg"
+                )
+                val suffix = labels.takeLast(2).joinToString(".")
+                val count = if (labels.size >= 3 && suffix in multiLabelSuffixes) 3 else 2
+                labels.takeLast(count.coerceAtMost(labels.size)).joinToString(".")
+            }
+        }
+    }
+}
 @Composable
 private fun AddressToolbar(
     controller: BrowserController,
@@ -2376,18 +2402,6 @@ private fun SearchField(
     }
 }
 
-@Composable
-private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    MilaIconAction(
-        label = label,
-        icon = icon,
-        modifier = Modifier.width(if (LocalMilaCompactUi.current) 62.dp else 70.dp),
-        onClick = onClick
-    )
-}
-
-@Composable
-private fun MilaHomeTabPreview() {
     Column(
         Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -3605,7 +3619,7 @@ private fun SettingsScreen(controller: BrowserController) {
             if ("Search & home" in matchingCategories) {
                 SettingsCategoryAccordion(
                     title = "Search & home",
-                    summary = "Search provider, address suggestions and New Tab content",
+                    summary = "Search provider and address suggestions",
                     icon = Icons.Default.Search,
                     expanded = expandedCategory == "Search & home",
                     onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Search & home") }
@@ -3624,7 +3638,7 @@ private fun SettingsScreen(controller: BrowserController) {
                         onChange = controller::updateAddressSuggestionsEnabled,
                         helpText = "Show suggestions while editing the address or search field."
                     )
-remove dead New Tab settings                }
+                }
             }
 
             if ("Browsing & websites" in matchingCategories) {
