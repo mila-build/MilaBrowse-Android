@@ -48,7 +48,7 @@ if 'helpText = "Clears the shared temporary WebView resource cache across all pr
 tool_action = section("private fun ToolIconAction(", "private fun TabSelectionOrb(")
 if "helpText?.takeIf" not in tool_action or "color = MaterialTheme.colorScheme.onSurfaceVariant" not in tool_action:
     raise SystemExit("Tool action explanations must remain inline with the same full-row action, without a separate help overlay.")
-if "SettingHelpIcon(" in source or "contentDescription = "$label information"" in source:
+if "SettingHelpIcon(" in source or 'contentDescription = "$label information"' in source:
     raise SystemExit("Floating help popovers must not remain in browser controls.")
 if 'ClearBrowsingDataDialog(controller)' not in general:
     raise SystemExit("General Clear data must reuse the profile-scoped selection and confirmation dialog.")
