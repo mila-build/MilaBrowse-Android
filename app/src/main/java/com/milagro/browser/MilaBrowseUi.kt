@@ -27,6 +27,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
@@ -156,6 +157,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon as MaterialIcon
@@ -254,6 +257,12 @@ private val MilaSurface = Color(0xFFFFFFFF)
 private val MilaText = Color(0xFF202124)
 private val MilaMuted = Color(0xFF687078)
 private val MilaStroke = Color(0xFFE4E9E7)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private val MilaFastSheetMotionScheme = object : MotionScheme by MotionScheme.standard() {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
+        tween(durationMillis = 190)
+}
 
 private val LocalMilaCompactUi = compositionLocalOf { true }
 private val LocalMilaAnimationsEnabled = compositionLocalOf { false }
@@ -690,7 +699,7 @@ private fun blendColor(base: Color, accent: Color, amount: Float): Color {
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val context = LocalContext.current
@@ -1024,6 +1033,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         }
 
         if (controller.sheet != MilaSheet.NONE && controller.sheet != MilaSheet.PAGE_CONTEXT_MENU) {
+            MaterialTheme(motionScheme = MilaFastSheetMotionScheme) {
             ModalBottomSheet(
                 onDismissRequest = {
                     if (suppressToolsSheetReturn) {
@@ -1066,6 +1076,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         modifier = Modifier.matchParentSize().zIndex(50f)
                     )
                 }
+            }
             }
         }
 
@@ -6124,7 +6135,7 @@ private fun ProfileToolActionRow(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(34.dp)
+            .height(44.dp)
             .clip(CircleShape)
             .milaButtonAction(label, enabled = enabled, onClick = onClick),
         shape = CircleShape,
@@ -6134,25 +6145,26 @@ private fun ProfileToolActionRow(
             accent.copy(alpha = if (enabled) 0.26f else 0.12f)
         )
     ) {
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 5.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            MilaIconOrb(
-                icon,
+            MaterialIcon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
                 tint = if (enabled) accent
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
-                size = 20.dp,
-                iconSize = 12.dp
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
             )
-            Spacer(Modifier.width(4.dp))
             Text(
                 label,
-                fontSize = 9.sp,
+                modifier = Modifier.fillMaxWidth(),
+                fontSize = 8.5.sp,
                 lineHeight = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                 fontWeight = FontWeight.Medium
@@ -6306,18 +6318,34 @@ private fun TabSelectionAction(
     onClick: () -> Unit
 ) {
     Surface(
-        modifier = Modifier.height(34.dp).clip(CircleShape)
+        modifier = Modifier.height(44.dp).clip(CircleShape)
             .milaButtonAction(label, enabled = enabled, onClick = onClick),
         shape = CircleShape,
         color = tint.copy(alpha = if (enabled) 0.075f else 0.035f),
         border = androidx.compose.foundation.BorderStroke(0.7.dp, tint.copy(alpha = if (enabled) 0.28f else 0.12f))
     ) {
-        Row(Modifier.padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-            MilaIconOrb(icon, tint = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant,
-                size = 21.dp, iconSize = 12.dp)
-            Text(label, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            MaterialIcon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                label,
+                modifier = Modifier.fillMaxWidth(),
+                fontSize = 8.5.sp,
+                lineHeight = 10.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
