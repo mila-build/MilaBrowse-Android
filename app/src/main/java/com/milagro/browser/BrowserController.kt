@@ -2302,7 +2302,6 @@ class BrowserController(
             activeTab ?: return
         }
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
-        toastText = "Opening page in Mila Browse"
         sheet = MilaSheet.NONE
         screen = MilaScreen.BROWSER
         // If this tab already owns a WebView, schedule the navigation on its attached surface.
