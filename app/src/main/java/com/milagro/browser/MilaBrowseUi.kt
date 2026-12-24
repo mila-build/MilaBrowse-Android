@@ -1350,8 +1350,8 @@ private fun BrowserScreen(controller: BrowserController) {
                     }
                 }
         ) {
-            // Keep every tab's WebView in one stable host. Inactive pages remain
-            // attached and alive so their document and scroll state are not reloaded.
+            // Keep one stable host. The controller attaches only the selected
+            // WebView and retains inactive instances detached for later selection.
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
