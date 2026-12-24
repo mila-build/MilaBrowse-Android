@@ -381,7 +381,7 @@ restore_defaults = (
     'updateActionLabelMode(DEFAULT_ACTION_LABEL_MODE)',
     'updateIconSizeMode("Small")',
     'updateCornerStyle("Rounded")',
-    "updateReducedMotion(false)",
+    "updateReducedMotion(true)",
     "updateReduceBlur(false)",
     'updateTabPreviewSize("Compact")',
     'updateToolbarDensity("Compact")',
