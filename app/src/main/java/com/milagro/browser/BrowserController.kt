@@ -3114,8 +3114,11 @@ class BrowserController(
                     handleExternalAppLink(uri.toString(), tabId)
                     return true
                 }
-                if (!request.isForMainFrame) return false
+                // Google OAuth is also opened by some sites in an iframe or popup.
+                // Route the account host before the ordinary subframe early-return,
+                // otherwise Google can still reject that embedded authentication UI.
                 if (routeGoogleOAuthToExternalBrowser(uri.toString())) return true
+                if (!request.isForMainFrame) return false
                 if (isHttpOrHttpsUrl(uri.toString())) {
                     // Preserve normal WebView history while attaching the opt-out signal
                     // to direct user-clicked main-frame GET navigations.
