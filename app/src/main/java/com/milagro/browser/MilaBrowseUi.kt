@@ -690,6 +690,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             onBackground = MilaText
         )
     }
+    // Apply the global strength to each profile's rendered accent; persisted profile colors stay intact.
     val profileAccent = if (controller.privateMode) accent
         else controller.activeProfile?.accent?.let {
             Color(accentColorForStrength(it, controller.accentStrength))
