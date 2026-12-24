@@ -2576,7 +2576,7 @@ class BrowserController(
         // A tab URL only needs to invalidate the binding while no WebView exists.
         // Once a page has a live WebView, SPA/redirect URL changes must not rebind
         // every tab or disturb the renderer that already owns that document.
-        val selectedTab = eligibleTabs.firstOrNull { shouldAttachWebViewToHost(it.id, selectedTabId) }
+        val selectedTab = eligibleTabs.firstOrNull { isSelectedWebView(it.id, selectedTabId) }
         val selectedWebViewTarget = selectedTab
             ?.takeIf { webViews[it.id] == null }
             ?.url
@@ -3014,32 +3014,9 @@ class BrowserController(
                 if (!privateMode) recordHistory(current, title, tab.profileId)
                 applyScripts(view, current, tab.profileId)
 
-                // onPageFinished reports navigation completion, not necessarily that
-                // Chromium has committed the corresponding pixels to the WebView surface.
-                // Wait for the WebView visual state before snapshotting tabs and explicitly
-                // request a fresh frame. This avoids storing/carrying a stale blank frame on
-                // newer WebView providers where DOM accessibility can lead surface paint.
-                val visualStateRequestId = android.os.SystemClock.uptimeMillis()
-                view.postVisualStateCallback(
-                    visualStateRequestId,
-                    object : WebView.VisualStateCallback() {
-                        override fun onComplete(requestId: Long) {
-                            if (webViews[tabId] !== view) return
-                            view.invalidate()
-                            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-                                val provider = WebView.getCurrentWebViewPackage()
-                                Log.d(
-                                    "MilaBrowseWebView",
-                                    "VISUAL_STATE_READY api=${android.os.Build.VERSION.SDK_INT} provider=${provider?.packageName}/${provider?.versionName} profile=${tab.webProfileName} attached=${view.isAttachedToWindow} shown=${view.isShown} hardware=${view.isHardwareAccelerated} size=${view.width}x${view.height}"
-                                )
-                            }
-                            if (showTabPreviews && !privateMode && activityResumed) {
-                                val latest = tabs.firstOrNull { it.id == tabId }
-                                if (latest != null) capturePreview(view, latest)
-                            }
-                        }
-                    }
-                )
+                // Tab previews are captured when the user opens the tab grid or
+                // leaves a tab, not for every page load. This keeps navigation free
+                // of PixelCopy and thumbnail compression work.
                 if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                     val provider = WebView.getCurrentWebViewPackage()
                     Log.d(

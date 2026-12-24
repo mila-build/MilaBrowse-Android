@@ -1316,12 +1316,11 @@ private fun BrowserScreen(controller: BrowserController) {
     var showRefreshCancelled by remember(tab?.id) { mutableStateOf(false) }
     val pageFocusManager = LocalFocusManager.current
 
-    LaunchedEffect(controller.screen, tab?.id) {
+    LaunchedEffect(controller.screen) {
         if (controller.screen == MilaScreen.BROWSER) {
-            if (!isNewTab) {
-                // Resume the existing page surface. No URL load or WebView recreation.
-                controller.refreshActiveWebViewAfterOverlay()
-            }
+            // Resume only when returning from a destination screen. Tab selection
+            // itself is handled by the persistent WebView host.
+            controller.refreshActiveWebViewAfterOverlay()
         } else {
             controller.pauseActiveWebViewForOverlay()
         }
