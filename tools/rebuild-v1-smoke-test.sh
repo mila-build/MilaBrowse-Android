@@ -1940,7 +1940,7 @@ PY
   # On taller emulator layouts the full palette (including Teal) fits inside the
   # editor and Compose correctly reports that its ScrollView cannot scroll.
   # Only compute a swipe when the target swatch is not already visible.
-  if grep -Fq 'content-desc="Profile color Teal"' "$OUT/profile-color-picker.xml"; then
+  if grep -Fq 'content-desc="Select Profile color Teal"' "$OUT/profile-color-picker.xml"; then
     scroll_points="0 0 0"
   else
     scroll_points="$(python3 - "$OUT/profile-color-picker.xml" <<'PY'
@@ -1967,7 +1967,7 @@ PY
   teal_visible=false
   for attempt in $(seq 1 8); do
     dump_ui "/data/local/tmp/mila-profile-color-picker.xml" "$OUT/profile-color-picker.xml"
-    if grep -Fq 'content-desc="Profile color Teal"' "$OUT/profile-color-picker.xml"; then
+    if grep -Fq 'content-desc="Select Profile color Teal"' "$OUT/profile-color-picker.xml"; then
       teal_visible=true
       break
     fi
@@ -1986,7 +1986,7 @@ PY
   adb shell screencap -p /sdcard/mila-profile-color-picker.png
   adb pull /sdcard/mila-profile-color-picker.png "$OUT/profile-color-picker.png" >/dev/null
   assert_not_black_screen "$OUT/profile-color-picker.png" "Separate profile color picker showing Teal"
-  tap_node "$OUT/profile-color-picker.xml" desc "Profile color Teal"
+  tap_node "$OUT/profile-color-picker.xml" desc "Select Profile color Teal"
   dump_ui "/data/local/tmp/mila-profile-editor-ready.xml" "$OUT/profile-editor-ready.xml"
   # Expand the fourth Pill gradient pill: it also owns the omnibox loading fill choices.
   tap_node "$OUT/profile-editor-ready.xml" desc "Expand Pill gradient"
