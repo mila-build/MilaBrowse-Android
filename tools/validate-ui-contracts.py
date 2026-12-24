@@ -107,13 +107,13 @@ if '"Profile tools"' in profile:
     raise SystemExit("The redundant Profile tools label must not appear above the profile name.")
 if "Modifier.size(5.dp).background(profileAccent, CircleShape)" not in profile:
     raise SystemExit("The selected Profile More tools category must show its active-profile-accent dot.")
-setting_choice = section("private fun SettingChoice(", "@Composable\\nprivate fun SettingAction(")
+setting_choice = section("private fun SettingChoice(", "@Composable\nprivate fun SettingAction(")
 if (
     ".milaButtonAction(" not in setting_choice
     or '"$title, current value $current. Change $title."' not in setting_choice
 ):
     raise SystemExit("Settings choice rows must expose the current value and the full-row click as one accessible action.")
-action_modifier = section("private fun Modifier.milaButtonAction(", "@Composable\\nprivate fun MilaIconActionButton(")
+action_modifier = section("private fun Modifier.milaButtonAction(", "@Composable\nprivate fun MilaIconActionButton(")
 if "semantics(mergeDescendants = true)" not in action_modifier or "onClickLabel = label" not in action_modifier:
     raise SystemExit("Shared UI actions must merge their visible content and explicit click label into one semantic target.")
 category_header = section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
@@ -156,7 +156,7 @@ settings_categories = section("private fun SettingsCategoryAccordion(", "@Compos
 clear_options = section("private fun SettingCheckOption(", "@Composable\nprivate fun SettingsScreen(")
 home_profile = section("private fun ProfileSwitcherButton(", "@Composable\nprivate fun NewTabPage(")
 tab_action = section("private fun TabPreviewActionButton(", "@Composable\nprivate fun AddTabCard(")
-compact_navigation = section("private fun CompactNavigationAction(", "@Composable\nprivate fun ToolIconAction(")
+compact_navigation = section("private fun CompactNavigationAction(", "@Composable\n@Suppress(\"UNUSED_PARAMETER\")\nprivate fun ToolIconAction(")
 context_actions = section("private fun ContextMenuActionRow(", "@Composable\nprivate fun SiteInfoSheet(")
 site_info = section("private fun SiteInfoSheet(", "@Composable\nprivate fun SitePermissionSheet(")
 site_permission = section("private fun SitePermissionSheet(", "@Composable\nprivate fun CloseTabSheet(")
@@ -413,7 +413,7 @@ if "searchFocusRequester.requestFocus()" not in source or "searchKeyboardControl
     raise SystemExit("Settings search must focus its field and open the keyboard when activated.")
 if ".toggleable(" not in source or "Checkbox(checked = checked, onCheckedChange = null)" not in source:
     raise SystemExit("Clear-data option rows must expose one accessible toggle control each.")
-setting_switch = section("private fun SettingSwitch(", "@Composable\nprivate fun SettingChoice(")
+setting_switch = section("private fun SettingSwitch(", "@Composable\n@Suppress(\"UNUSED_PARAMETER\")\nprivate fun SettingChoice(")
 if ".toggleable(" not in setting_switch or "Switch(checked = checked, onCheckedChange = null, enabled = enabled)" not in setting_switch:
     raise SystemExit("Settings switches must expose one accessible full-row toggle, not duplicate nested switch controls.")
 if (
