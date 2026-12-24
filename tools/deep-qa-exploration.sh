@@ -264,6 +264,125 @@ PY
 )" || counts="0 0 0"
 read -r REPLAY_FAILURE_COUNT REPLAY_RECOVERED_COUNT REPLAY_UNRESOLVED_COUNT <<< "$counts"
 
+python3 - "$OUT" <<'PY'
+import json, re, sys
+from pathlib import Path
+
+out = Path(sys.argv[1])
+property_issues, crashes, anrs, html_reports, screenshot_count = [], [], [], [], 0
+for root in (out / "kea2", out / "kea2-retry"):
+    if not root.is_dir():
+        continue
+    for result_dir in sorted(root.glob("res_*")):
+        for result_file in sorted(result_dir.glob("result_*.json")):
+            try:
+                stats = json.loads(result_file.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            for name, values in stats.items():
+                if not isinstance(values, dict):
+                    continue
+                failed = int(values.get("fail", 0) or 0)
+                errors = int(values.get("error", 0) or 0)
+                if failed or errors:
+                    property_issues.append({
+                        "property": str(name), "fails": failed, "errors": errors,
+                        "kind": str(values.get("kind", "unknown")),
+                        "result_file": str(result_file.relative_to(out)),
+                    })
+        for exec_file in sorted(result_dir.glob("property_exec_info_*.json")):
+            for line_no, line in enumerate(exec_file.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(event, dict) or event.get("state") not in ("fail", "error"):
+                    continue
+                tb = str(event.get("tb", ""))
+                detail = next((x.strip() for x in reversed(tb.splitlines()) if x.strip()), "No traceback summary")
+                property_issues.append({
+                    "property": str(event.get("propName", "Unknown property")),
+                    "state": str(event.get("state")),
+                    "step": event.get("startStepsCount"),
+                    "detail": detail[:240],
+                    "evidence": f"{exec_file.relative_to(out)}:{line_no}",
+                })
+        for crash_log in sorted(result_dir.glob("output_*/crash-dump.log")):
+            raw = crash_log.read_text(encoding="utf-8", errors="replace")
+            crash_re = re.compile(r"(?:(?:StepsCount:\s*(?P<steps>\d+)\s*\nCrashScreen:\s*(?P<screen>[^\n]*)\s*\n))?(?P<time>\d{14})\ncrash:\n(?P<body>.*?)\n// crash end", re.S)
+            anr_re = re.compile(r"(?:(?:StepsCount:\s*(?P<steps>\d+)\s*\nCrashScreen:\s*(?P<screen>[^\n]*)\s*\n))?(?P<time>\d{14})\nanr:\n(?P<body>.*?)\nanr end", re.S)
+            for match in crash_re.finditer(raw):
+                body = match.group("body")
+                title_match = re.search(r"// Long Msg:\s*(.+)", body)
+                crashes.append({
+                    "time": match.group("time"), "steps": match.group("steps"),
+                    "detail": title_match.group(1).strip() if title_match else "Crash captured",
+                    "evidence": str(crash_log.relative_to(out)),
+                })
+            for match in anr_re.finditer(raw):
+                body = match.group("body")
+                title_match = re.search(r"Reason:\s*(.+)", body)
+                anrs.append({
+                    "time": match.group("time"), "steps": match.group("steps"),
+                    "detail": title_match.group(1).strip() if title_match else "ANR captured",
+                    "evidence": str(crash_log.relative_to(out)),
+                })
+        for report in sorted(result_dir.glob("bug_report.html")):
+            html_reports.append(str(report.relative_to(out)))
+        screenshot_count += sum(1 for _ in result_dir.glob("output_*/screenshots/*.png"))
+
+deduplicated = {}
+for item in property_issues:
+    key = (item.get("property"), item.get("state"), item.get("detail"), item.get("fails"), item.get("errors"))
+    deduplicated[key] = item
+property_issues = list(deduplicated.values())
+finding_count = len(property_issues) + len(crashes) + len(anrs)
+summary = {
+    "property_failures_or_errors": property_issues,
+    "crashes": crashes,
+    "anrs": anrs,
+    "html_reports": html_reports,
+    "screenshot_count": screenshot_count,
+    "finding_count": finding_count,
+}
+(out / "kea2-summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+lines = [
+    "# Kea2 / Fastbot findings", "",
+    f"- Property failures/errors: {len(property_issues)}",
+    f"- Crash events: {len(crashes)}",
+    f"- ANR events: {len(anrs)}",
+    f"- Device screenshots: {screenshot_count}",
+    f"- HTML bug reports: {len(html_reports)}", "",
+    "## Property failures and errors", "",
+]
+for item in property_issues:
+    detail = f" — {item.get('detail')}" if item.get("detail") else ""
+    counts = f" (fails {item.get('fails', 0)}, errors {item.get('errors', 0)})" if "fails" in item else f" (step {item.get('step')})"
+    lines.append(f"- **{item.get('property')}**{counts}{detail}")
+if not property_issues:
+    lines.append("- No property failure/error records were found.")
+lines += ["", "## Crashes", ""]
+for item in crashes:
+    lines.append(f"- {item['time']} — step {item.get('steps')}, {item['detail']} — {item['evidence']}")
+if not crashes:
+    lines.append("- No crash blocks were parsed from Kea2 crash-dump logs.")
+lines += ["", "## ANRs", ""]
+for item in anrs:
+    lines.append(f"- {item['time']} — step {item.get('steps')}, {item['detail']} — {item['evidence']}")
+if not anrs:
+    lines.append("- No ANR blocks were parsed from Kea2 crash-dump logs.")
+lines += ["", "## HTML reports", ""] + [f"- {p}" for p in html_reports]
+if not html_reports:
+    lines.append("- No HTML bug report was produced.")
+(out / "kea2-summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+(out / "kea2-summary-count.txt").write_text(str(finding_count) + "\n", encoding="utf-8")
+PY
+KEA2_FINDING_COUNT="$(cat "$OUT/kea2-summary-count.txt" 2>/dev/null || echo 0)"
+KEA2_FINDINGS_EXIT=0
+if [[ "$KEA2_FINDING_COUNT" -gt 0 ]]; then
+  KEA2_FINDINGS_EXIT=1
+fi
+
 {
   echo "# Mila Browse deep QA — full findings"
   echo
@@ -284,6 +403,8 @@ read -r REPLAY_FAILURE_COUNT REPLAY_RECOVERED_COUNT REPLAY_UNRESOLVED_COUNT <<< 
   echo "- Pierridotite recovery crawl exit: $MAP_RETRY_EXIT"
   echo "- App findings reported by screen mapper: $APP_FINDINGS_COUNT"
   echo "- Crash/ANR findings gate: $APP_FINDINGS_EXIT"
+  echo "- Kea2 property/crash/ANR findings: $KEA2_FINDING_COUNT"
+  echo "- Kea2 findings gate: $KEA2_FINDINGS_EXIT"
   echo
   echo "## Pierridotite screen map"
   echo
@@ -316,6 +437,7 @@ read -r REPLAY_FAILURE_COUNT REPLAY_RECOVERED_COUNT REPLAY_UNRESOLVED_COUNT <<< 
   echo
   cat "$OUT/kea2-console.log" 2>/dev/null || true
   cat "$OUT/kea2-retry-console.log" 2>/dev/null || true
+  cat "$OUT/kea2-summary.md" 2>/dev/null || true
   echo
   echo "## Crash and ANR matches"
   echo
@@ -328,7 +450,7 @@ read -r REPLAY_FAILURE_COUNT REPLAY_RECOVERED_COUNT REPLAY_UNRESOLVED_COUNT <<< 
   echo "ECR repair only changes replay actions; it does not edit Mila Browse source."
 } > "$OUT/DEEP_QA_REPORT.md"
 
-if [[ "$INSTALL_EXIT" -ne 0 || "$MAP_EXIT" -ne 0 || "$REPLAY_EXIT" -ne 0 || "$KEA2_EXIT" -ne 0 || "$KEA2_RETRY_EXIT" -ne 0 || "$REPLAY_UNRESOLVED_COUNT" -gt 0 || "$APP_FINDINGS_EXIT" -ne 0 || ( "$REPAIR_ENABLED" == true && "$REPAIR_EXIT" -ne 0 ) ]]; then
+if [[ "$INSTALL_EXIT" -ne 0 || "$MAP_EXIT" -ne 0 || "$REPLAY_EXIT" -ne 0 || "$KEA2_EXIT" -ne 0 || "$KEA2_RETRY_EXIT" -ne 0 || "$REPLAY_UNRESOLVED_COUNT" -gt 0 || "$APP_FINDINGS_EXIT" -ne 0 || "$KEA2_FINDINGS_EXIT" -ne 0 || ( "$REPAIR_ENABLED" == true && "$REPAIR_EXIT" -ne 0 ) ]]; then
   echo "::error::One or more QA stages failed. All available stages completed; see DEEP_QA_REPORT.md and full artifact."
   exit 1
 fi
