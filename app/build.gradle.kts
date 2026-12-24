@@ -99,6 +99,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.webkit:webkit:1.18.0")
+    implementation("androidx.browser:browser:1.10.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.2.0")
     implementation(project(":download-manager"))
 
