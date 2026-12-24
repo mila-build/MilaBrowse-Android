@@ -308,8 +308,8 @@ internal fun tabGridPreviewHeightDp(previewSize: String): Int =
     (tabGridCardHeightDp(previewSize) - TAB_GRID_CARD_VERTICAL_PADDING_DP).coerceAtLeast(1)
 
 /**
- * Every opened page gets its own live WebView, even while another tab or profile is selected.
- * Only empty New Tabs avoid creating a renderer until they are navigated.
+ * A tab is attached to the shared renderer host only while selected. Inactive
+ * WebView instances are retained by the controller and reattached on selection.
  */
 internal fun shouldAttachWebViewToHost(tabId: String, selectedTabId: String): Boolean =
     tabId.isNotBlank() && tabId == selectedTabId
