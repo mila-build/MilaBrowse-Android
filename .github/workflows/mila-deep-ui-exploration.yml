@@ -236,7 +236,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash "$GITHUB_WORKSPACE/tools/deep-qa-exploration.sh"
 
-      - name: Copy exploration evidence from runner temp
+      - name: Copy and sanitize exploration evidence paths
         if: always()
         shell: bash
         run: |
@@ -246,6 +246,33 @@ jobs:
           if [[ -d "$SOURCE" ]]; then
             mkdir -p "$DEST"
             cp -a "$SOURCE/." "$DEST/"
+            # Crawler-generated trace names can contain ':' and other characters
+            # rejected by the GitHub artifact service. Rename path components
+            # only; all screenshots, XML, traces and report contents stay intact.
+            python - "$DEST" <<'PY'
+          import os
+          import re
+          import sys
+
+          root = sys.argv[1]
+          replacements = 0
+          invalid = re.compile(r'[<>:"|?*\\x00-\\x1f]')
+          for current, directories, files in os.walk(root, topdown=False):
+              for name in directories + files:
+                  safe = invalid.sub("_", name).rstrip(" .") or "_"
+                  if safe == name:
+                      continue
+                  source = os.path.join(current, name)
+                  stem, suffix = os.path.splitext(safe)
+                  destination = os.path.join(current, safe)
+                  index = 2
+                  while os.path.lexists(destination):
+                      destination = os.path.join(current, f"{stem}-{index}{suffix}")
+                      index += 1
+                  os.replace(source, destination)
+                  replacements += 1
+          print(f"Sanitized {replacements} crawler evidence path component(s).")
+          PY
           fi
 
       - name: Upload maps, screenshots, traces, replay and fuzz reports
