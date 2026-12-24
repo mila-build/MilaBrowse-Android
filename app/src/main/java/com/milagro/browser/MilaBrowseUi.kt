@@ -273,7 +273,7 @@ private fun MilaMilaAnimatedVisibility(
     content: @Composable () -> Unit
 ) {
     val animationsEnabled = LocalMilaAnimationsEnabled.current
-    ComposeMilaAnimatedVisibility(
+    ComposeAnimatedVisibility(
         visible = visible,
         enter = if (animationsEnabled) enter else EnterTransition.None,
         exit = if (animationsEnabled) exit else ExitTransition.None
