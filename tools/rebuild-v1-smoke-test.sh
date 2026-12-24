@@ -164,6 +164,26 @@ wait_for_ui_text() {
   return 1
 }
 
+# A WebView DOM update is not consistently re-emitted into UiAutomator on older
+# providers. Record the actual JavaScript click through the fixture's same-origin
+# HTTP endpoint so the tab-retention test verifies execution, not accessibility.
+wait_for_live_interaction() {
+  local token="$1" count="$2" label="$3"
+  local expected="$token $count"
+  local log_path="/tmp/mila-live-interactions.log"
+  local attempt
+  for attempt in $(seq 1 30); do
+    if grep -Fqx "$expected" "$log_path" 2>/dev/null; then
+      echo "$label: JavaScript click recorded for $expected."
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "Timed out waiting for $label JavaScript click: $expected"
+  cat "$log_path" 2>/dev/null || true
+  return 1
+}
+
 # WebView accessibility differs by provider: older providers can expose an
 # accessible HTML button as text, while newer providers expose its aria-label
 # as content-desc. Accept either exact representation but do not accept a
@@ -1006,7 +1026,8 @@ reset_settings_scroll_to_top() {
         return 0
       fi
     fi
-    adb shell input swipe "$((display_width / 2))" "$((display_height / 4))" "$((display_width / 2))" "$((display_height * 4 / 5))" 450
+    # Move the finger upward so the Settings content scrolls toward its top.
+    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
     sleep 0.45
     dump_ui "$remote" "$xml"
   done
@@ -1546,8 +1567,8 @@ list_shared_preview_files() {
 adb wait-for-device
 ensure_gesture_navigation
 timeout 45 adb shell pm list packages >/dev/null
-rm -f /tmp/mila-download-range-requests.log
-python3 tools/browser-fixtures/server.py --port 8765 --range-log /tmp/mila-download-range-requests.log > /tmp/mila-browser-fixtures.log 2>&1 &
+rm -f /tmp/mila-download-range-requests.log /tmp/mila-live-interactions.log
+python3 tools/browser-fixtures/server.py --port 8765 --range-log /tmp/mila-download-range-requests.log --interaction-log /tmp/mila-live-interactions.log > /tmp/mila-browser-fixtures.log 2>&1 &
 FIXTURE_SERVER_PID=$!
 fixture_ready=false
 for attempt in $(seq 1 20); do
@@ -3411,6 +3432,24 @@ wait_for_ui_text "A–Z" "bookmark-manager-after-edit"
 press_system_back
 wait_for_ui_text "Address bar" "bookmark-manager-returned"
 
+echo "Capture the profile History screen with its visited-page rows"
+open_profile_tool_action "history-screen" "Activity" "History"
+wait_for_ui_text "Mila Browser Render Check" "history-screen-entry"
+dump_ui "/data/local/tmp/mila-history-screen.xml" "$OUT/history-screen.xml"
+grep -Fq 'text="History"' "$OUT/history-screen.xml" || {
+  echo "History screen did not render its screen heading."
+  cat "$OUT/history-screen.xml"
+  exit 1
+}
+grep -Fq 'Mila Browser Render Check' "$OUT/history-screen.xml" || {
+  echo "History screen did not include the previously visited browser fixture page."
+  cat "$OUT/history-screen.xml"
+  exit 1
+}
+capture_screen "screen-history" "History screen"
+tap_node "$OUT/history-screen.xml" desc "Back"
+wait_for_ui_text "Address bar" "history-screen-returned"
+
 echo "Verify SPA pushState and replaceState URLs persist without reloading the page"
 dump_ui "/sdcard/mila-spa-history-ready.xml" "$OUT/spa-history-ready.xml"
 # More Tools overlays can leave WebView 91 with a collapsed accessibility
@@ -3919,7 +3958,7 @@ grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
   exit 1
 }
 tap_node_control "$OUT/tab-live-restored.xml" "Resume JavaScript"
-wait_for_ui_text "LIVE_INTERACTION_RESUMED_1" "tab-live-javascript-after-tab-switch"
+wait_for_live_interaction "$live_tab_state" 1 "tab-live-javascript-after-tab-switch"
 # The Activity may background hidden-page timers. Its return contract is that the
 # exact active document remains available and can execute JavaScript again.
 adb shell input keyevent 3
@@ -3934,7 +3973,7 @@ grep -Fq "$live_tab_state" "$OUT/tab-live-after-resume.xml" || {
   exit 1
 }
 tap_node_control "$OUT/tab-live-after-resume.xml" "Resume JavaScript"
-wait_for_ui_text "LIVE_INTERACTION_RESUMED_2" "tab-live-javascript-after-app-resume"
+wait_for_live_interaction "$live_tab_state" 2 "tab-live-javascript-after-app-resume"
 # WebView 91 on Android 12 can return a truncated accessibility snapshot after
 # changing tabs. Confirm that Chromium reactivated the same owning WebView and
 # did not reload or finish the document a second time.
@@ -4928,6 +4967,21 @@ if [[ "$pause_control_visible" != true ]]; then
   cat "$OUT/personal-slow-controls-running.xml"
   exit 1
 fi
+for speed_attempt in $(seq 1 20); do
+  dump_ui "/data/local/tmp/mila-personal-slow-controls-running.xml" "$OUT/personal-slow-controls-running.xml"
+  if grep -Fq '/s' "$OUT/personal-slow-controls-running.xml" &&
+     grep -Fq ' / ' "$OUT/personal-slow-controls-running.xml"; then
+    break
+  fi
+  sleep 0.5
+done
+if ! grep -Fq '/s' "$OUT/personal-slow-controls-running.xml" ||
+   ! grep -Fq ' / ' "$OUT/personal-slow-controls-running.xml"; then
+  echo "The active download row did not expose transferred/total bytes and live speed."
+  cat "$OUT/personal-slow-controls-running.xml"
+  exit 1
+fi
+capture_screen "screen-downloads-active" "Active Downloads with byte totals and transfer speed"
 tap_node "$OUT/personal-slow-controls-running.xml" desc "Pause transfer"
 wait_for_ui_text "PAUSED" "personal-slow-controls-paused"
 dump_ui "/data/local/tmp/mila-personal-slow-controls-paused.xml" "$OUT/personal-slow-controls-paused.xml"

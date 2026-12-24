@@ -81,6 +81,12 @@
       documentIdentity.addEventListener("click", () => {
         resumeInteractionChecks += 1;
         updateAccessibleTimer();
+        // Verify that the same retained document still executes JavaScript after
+        // tab selection and Activity resume, even on providers that do not expose
+        // updated DOM text through accessibility snapshots.
+        const interactionUrl = "/live-interaction?token=" + encodeURIComponent(token) +
+          "&count=" + resumeInteractionChecks;
+        fetch(interactionUrl, { cache: "no-store", keepalive: true }).catch(() => {});
       });
       updateAccessibleTimer();
       // Fifteen-second ticks exercise active documents without requiring Android

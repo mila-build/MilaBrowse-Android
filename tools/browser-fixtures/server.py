@@ -16,7 +16,7 @@ import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 
 SPA_ROUTES = {
@@ -29,6 +29,7 @@ RANGE_FIXTURE_LENGTH = 1024 * 1024
 RANGE_FIXTURE_BYTES = bytes((index * 31 + 17) & 0xFF for index in range(RANGE_FIXTURE_LENGTH))
 RANGE_FIXTURE_SHA256 = hashlib.sha256(RANGE_FIXTURE_BYTES).hexdigest()
 RANGE_LOG_LOCK = threading.Lock()
+INTERACTION_LOG_LOCK = threading.Lock()
 
 # Large enough to keep a parallel Fetch transfer active while the emulator
 # drives pause/resume/cancel/retry controls. The byte payload is deterministic.
@@ -40,9 +41,24 @@ SLOW_FIXTURE_CHUNK_DELAY_SECONDS = 0.05
 
 class MilaFixtureHandler(SimpleHTTPRequestHandler):
     range_log_path = Path("/tmp/mila-download-range-requests.log")
+    interaction_log_path = Path("/tmp/mila-live-interactions.log")
 
     def do_GET(self) -> None:
         parsed = urlsplit(self.path)
+        if parsed.path == "/live-interaction":
+            query = parse_qs(parsed.query)
+            token = query.get("token", [""])[0]
+            count = query.get("count", [""])[0]
+            if re.fullmatch(r"TAB_STATE_\d+", token) and count in {"1", "2"}:
+                with INTERACTION_LOG_LOCK:
+                    with self.interaction_log_path.open("a", encoding="ascii") as stream:
+                        stream.write(f"{token} {count}\n")
+                self.send_response(204)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+            else:
+                self.send_error(400, "Invalid live interaction marker")
+            return
         if parsed.path == "/mila-range-16.bin":
             self.serve_parallel_range_fixture()
             return
@@ -149,10 +165,13 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--range-log", type=Path, default=Path("/tmp/mila-download-range-requests.log"))
+    parser.add_argument("--interaction-log", type=Path, default=Path("/tmp/mila-live-interactions.log"))
     args = parser.parse_args()
     fixture_root = Path(__file__).resolve().parent
     MilaFixtureHandler.range_log_path = args.range_log
     MilaFixtureHandler.range_log_path.parent.mkdir(parents=True, exist_ok=True)
+    MilaFixtureHandler.interaction_log_path = args.interaction_log
+    MilaFixtureHandler.interaction_log_path.parent.mkdir(parents=True, exist_ok=True)
     handler = partial(MilaFixtureHandler, directory=str(fixture_root))
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler)
     print(f"Serving Mila Browse fixtures from {fixture_root} on 127.0.0.1:{args.port}", flush=True)
