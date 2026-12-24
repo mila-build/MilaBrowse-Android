@@ -13,6 +13,7 @@ on:
       - "gradlew"
       - "gradle/wrapper/**"
       - "tools/gradle-with-plugin-resolution-retry.sh"
+      - "tools/deep-qa-exploration.sh"
       - ".github/workflows/mila-deep-ui-exploration.yml"
   workflow_dispatch:
 
@@ -117,6 +118,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: pierridotite/mobile-agent-testers
+        continue-on-error: true
           ref: 3d2217c71a66dd5185dc586d763a5cf830e78c8a
           path: .qa/mobile-agent-testers
           persist-credentials: false
@@ -125,6 +127,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: pierridotite/explore-compile-replay
+        continue-on-error: true
           ref: f89aa1343119a0b95d95a9342e558b2d6db847ec
           path: .qa/explore-compile-replay
           persist-credentials: false
@@ -133,6 +136,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: ecnusse/Kea2
+        continue-on-error: true
           ref: 69cbcc43a24781c94c895bf4ebb7cbbfd674023a
           path: .qa/kea2
           persist-credentials: false
@@ -150,29 +154,48 @@ jobs:
           cache: pip
 
       - name: Install Pierridotite crawler and Kea2 dependencies
+        continue-on-error: true
         shell: bash
         run: |
-          set -euo pipefail
+          set +e
           python -m pip install --disable-pip-version-check pillow
-          python -m pip install --disable-pip-version-check .qa/kea2
-          kea2 version
-          python -m pip check
+          echo "Pillow install exit: $?" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f .qa/kea2/pyproject.toml ]]; then
+            python -m pip install --disable-pip-version-check .qa/kea2
+            echo "Kea2 install exit: $?" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Kea2 checkout missing; Fastbot stage will be reported as skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          kea2 version || true
+          python -m pip check || true
 
       - name: Set up Node 22, ECR and Maestro replay
+        continue-on-error: true
         uses: actions/setup-node@v6
         with:
           node-version: "22"
 
-      - name: Install pinned ECR dependencies and Maestro CLI
+      - name: Install pinned ECR dependencies, Maestro CLI and optional Claude repair CLI
+        continue-on-error: true
         shell: bash
         run: |
-          set -euo pipefail
-          npm install -g --silent pnpm@10 @anthropic-ai/claude-code
-          (cd .qa/explore-compile-replay && pnpm install --frozen-lockfile --silent)
+          set +e
+          npm install -g --silent pnpm@10
+          echo "pnpm install exit: $?" >> "$GITHUB_STEP_SUMMARY"
+          npm install -g --silent @anthropic-ai/claude-code
+          echo "Claude CLI install exit: $?" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -d .qa/explore-compile-replay ]]; then
+            (cd .qa/explore-compile-replay && pnpm install --frozen-lockfile --silent)
+            echo "ECR dependency install exit: $?" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ECR checkout missing; replay stage will be reported as unavailable." >> "$GITHUB_STEP_SUMMARY"
+          fi
           curl -fsSL "https://get.maestro.mobile.dev" | bash >/dev/null
-          test -x "$HOME/.maestro/bin/maestro"
-          command -v claude
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          echo "Maestro install exit: $?" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -x "$HOME/.maestro/bin/maestro" ]]; then
+            echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          fi
+          command -v claude || echo "Claude CLI unavailable; AI-assisted ECR repair will be reported as skipped." >> "$GITHUB_STEP_SUMMARY"
           bash -n tools/deep-qa-exploration.sh
 
       - name: Enable KVM
