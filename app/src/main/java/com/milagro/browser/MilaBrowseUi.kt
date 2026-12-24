@@ -1317,10 +1317,13 @@ private fun BrowserScreen(controller: BrowserController) {
     val pageFocusManager = LocalFocusManager.current
 
     LaunchedEffect(controller.screen, tab?.id) {
-        if (controller.screen == MilaScreen.BROWSER && !isNewTab) {
-            // The browser screen returns without an exit animation. WebView posts
-            // its visual-state/accessibility work to its own queue.
-            controller.refreshActiveWebViewAfterOverlay()
+        if (controller.screen == MilaScreen.BROWSER) {
+            if (!isNewTab) {
+                // Resume the existing page surface. No URL load or WebView recreation.
+                controller.refreshActiveWebViewAfterOverlay()
+            }
+        } else {
+            controller.pauseActiveWebViewForOverlay()
         }
     }
 
@@ -1366,7 +1369,8 @@ private fun BrowserScreen(controller: BrowserController) {
                 },
                 update = { host ->
                     host.visibility = if (isBrowserScreen) android.view.View.VISIBLE else android.view.View.INVISIBLE
-                    host.alpha = if (isNewTab || !isBrowserScreen) 0f else 1f
+                    host.alpha = 1f
+                    host.setBackgroundColor(controller.webSurfaceColor)
                     controller.bindWebViewHost(host, tab?.id.orEmpty(), openTabs)
                 }
             )

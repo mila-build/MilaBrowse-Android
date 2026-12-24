@@ -69,6 +69,12 @@ class BrowserActivity : ComponentActivity() {
         setContent { MilaBrowseApp(controller = browser, activity = this) }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        configureMilaWindow(this)
+        controller?.updateSystemThemeIfNeeded()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         controller?.saveWebViewStates(outState)
         super.onSaveInstanceState(outState)

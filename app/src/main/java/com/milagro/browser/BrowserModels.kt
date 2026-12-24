@@ -307,11 +307,8 @@ internal fun tabGridCompactCardHeightDp(previewSize: String): Int = when (previe
 internal fun tabGridPreviewHeightDp(previewSize: String): Int =
     (tabGridCardHeightDp(previewSize) - TAB_GRID_CARD_VERTICAL_PADDING_DP).coerceAtLeast(1)
 
-/**
- * A tab is attached to the shared renderer host only while selected. Inactive
- * WebView instances are retained by the controller and reattached on selection.
- */
-internal fun shouldAttachWebViewToHost(tabId: String, selectedTabId: String): Boolean =
+/** True only for the tab that may receive browser input and accessibility focus. */
+internal fun isSelectedWebView(tabId: String, selectedTabId: String): Boolean =
     tabId.isNotBlank() && tabId == selectedTabId
 
 internal fun shouldMaterializeWebViewForTab(

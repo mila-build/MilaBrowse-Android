@@ -11,10 +11,10 @@ class WebViewMaterializationTest {
     }
 
     @Test
-    fun onlyTheSelectedTabIsAttachedToTheRendererHost() {
-        assertTrue(shouldAttachWebViewToHost("active-tab", "active-tab"))
-        assertFalse(shouldAttachWebViewToHost("background-tab", "active-tab"))
-        assertFalse(shouldAttachWebViewToHost("", "active-tab"))
+    fun onlyTheSelectedTabReceivesBrowserInput() {
+        assertTrue(isSelectedWebView("active-tab", "active-tab"))
+        assertFalse(isSelectedWebView("background-tab", "active-tab"))
+        assertFalse(isSelectedWebView("", "active-tab"))
     }
 
     @Test

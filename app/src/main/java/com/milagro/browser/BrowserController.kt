@@ -111,6 +111,7 @@ class BrowserController(
         activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     }
     private val webViews = LinkedHashMap<String, WebView>()
+    private val pausedWebViewIds = mutableSetOf<String>()
     private val receivedPageFavicons = mutableMapOf<String, Bitmap>()
     var pageFaviconRevision by mutableIntStateOf(0)
         private set
@@ -543,17 +544,32 @@ class BrowserController(
         }
     }
 
+    private fun pauseWebViewRenderer(tabId: String, view: WebView) {
+        if (pausedWebViewIds.add(tabId)) runCatching { view.onPause() }
+    }
+
+    private fun resumeWebViewRenderer(tabId: String, view: WebView) {
+        if (pausedWebViewIds.remove(tabId)) {
+            runCatching {
+                view.resumeTimers()
+                view.onResume()
+            }
+        }
+    }
+
+    fun pauseActiveWebViewForOverlay() {
+        webViews[activeTabId]?.let { pauseWebViewRenderer(activeTabId, it) }
+    }
+
     fun onActivityResumed() {
         reloadSharedProtectionPreferences()
         refreshDefaultBrowserStatus()
         updateSystemThemeIfNeeded()
         activityResumed = true
+        if (screen != MilaScreen.BROWSER) return
         val tabId = activeTabId
         val view = webViews[tabId] ?: return
-        // Only the foreground tab is attached to the browser host. Background
-        // renderers stay detached and paused until that tab is selected again.
-        view.resumeTimers()
-        view.onResume()
+        resumeWebViewRenderer(tabId, view)
         view.post {
             if (!activityResumed || webViews[tabId] !== view || activeTabId != tabId) return@post
             // Resume the same renderer/document after returning from another app.
@@ -583,9 +599,9 @@ class BrowserController(
 
     fun onActivityPaused() {
         activityResumed = false
-        // Pause only the foreground renderer. pauseTimers() is process-wide and
-        // would freeze the active scheduler for every retained WebView.
-        webViews[activeTabId]?.let { runCatching { it.onPause() } }
+        // Pause only the selected renderer. Keep the WebView instance attached
+        // so Android does not tear down its surface when the user returns.
+        webViews[activeTabId]?.let { pauseWebViewRenderer(activeTabId, it) }
         cancelPendingPreviewCaptures()
         logPreviewLifecycle("ACTIVITY_PAUSED_TABS_RETAINED count=${webViews.size}")
     }
@@ -965,6 +981,7 @@ class BrowserController(
             toastText = "Site permission history is not retained in Private Mode"
             return
         }
+        sheet = MilaSheet.NONE
         screen = MilaScreen.SITE_PERMISSIONS
     }
 
@@ -1012,6 +1029,7 @@ class BrowserController(
             }
             enqueueProfileDownload(profileId, url, null, null, null, null)
         }
+        sheet = MilaSheet.NONE
         screen = MilaScreen.DOWNLOADS
     }
 
@@ -1157,6 +1175,7 @@ class BrowserController(
                     return@withContext
                 }
                 readerDocument = MilaReaderDocument(page.title, page.url, content)
+                sheet = MilaSheet.NONE
                 screen = MilaScreen.READER
             }
         }
@@ -1353,6 +1372,7 @@ class BrowserController(
                     url = tab.url,
                     text = text
                 )
+                sheet = MilaSheet.NONE
                 screen = MilaScreen.READER
             }.onFailure {
                 toastText = "Reader Mode isn't available for login, form or short-content pages"
@@ -2203,6 +2223,7 @@ class BrowserController(
         }
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
         toastText = "Opening page in Mila Browse"
+        sheet = MilaSheet.NONE
         screen = MilaScreen.BROWSER
         // If this tab already owns a WebView, schedule the navigation on its attached surface.
         // Otherwise BrowserScreen creates it and onWebViewAttached() dispatches the saved URL.
@@ -2294,6 +2315,7 @@ class BrowserController(
             }
             // The stable FrameLayout host observes the new generation and creates a
             // replacement renderer without replacing the host or any other live tab.
+            sheet = MilaSheet.NONE
             screen = MilaScreen.BROWSER
         }
     }
@@ -2305,6 +2327,7 @@ class BrowserController(
                 canGoBack = false, canGoForward = false, errorMessage = null)
         }
         webViews[tab.id]?.let { view -> loadUrlWhenAttached(tab.id, view, "about:blank") }
+        sheet = MilaSheet.NONE
         screen = MilaScreen.BROWSER
         if (!privateMode) persistTabs()
     }
@@ -2570,21 +2593,43 @@ class BrowserController(
         lastBoundSelectedWebViewTarget = selectedWebViewTarget
         lastBoundTabSignature = tabSignature
 
-        // Detach every inactive renderer from the host instead of keeping a
-        // stack of transparent WebViews composited underneath the selected page.
-        // Instances stay in webViews, so tab switches preserve the live document,
-        // scroll position, form state and history without reloading.
+        // Keep each already-open WebView attached to the same host. Inactive
+        // pages are INVISIBLE (not alpha-layered or detached), so Chromium keeps
+        // the live document and renderer surface across tab changes.
         webViews.forEach { (tabId, view) ->
-            if (tabId != selectedTabId && view.parent === host) {
+            val selected = isSelectedWebView(tabId, selectedTabId)
+            if (view.parent !== host) {
+                (view.parent as? ViewGroup)?.removeView(view)
+                host.addView(
+                    view,
+                    android.widget.FrameLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+            if (selected) {
+                view.visibility = View.VISIBLE
+                view.alpha = 1f
+                view.isFocusable = true
+                view.isFocusableInTouchMode = true
+                view.isClickable = true
+                view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                if (activityResumed && screen == MilaScreen.BROWSER) {
+                    resumeWebViewRenderer(tabId, view)
+                } else {
+                    pauseWebViewRenderer(tabId, view)
+                }
+                view.bringToFront()
+            } else {
                 view.clearFocus()
-                runCatching { view.onPause() }
-                host.removeView(view)
-                view.alpha = 0f
-                view.visibility = View.GONE
+                view.visibility = View.INVISIBLE
+                view.alpha = 1f
                 view.isFocusable = false
                 view.isFocusableInTouchMode = false
                 view.isClickable = false
                 view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                pauseWebViewRenderer(tabId, view)
             }
         }
 
@@ -2627,9 +2672,8 @@ class BrowserController(
         view.isClickable = true
         view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         // A retained renderer is resumed only when it becomes the selected tab.
-        if (!isNewWebView && activityResumed) {
-            view.resumeTimers()
-            view.onResume()
+        if (!isNewWebView && activityResumed && screen == MilaScreen.BROWSER) {
+            resumeWebViewRenderer(tab.id, view)
         }
         view.bringToFront()
         view.requestLayout()
@@ -2721,8 +2765,10 @@ class BrowserController(
      * The WebView instance, document, scroll position and navigation history are kept.
      */
     fun refreshActiveWebViewAfterOverlay() {
+        if (screen != MilaScreen.BROWSER || !activityResumed) return
         val tabId = activeTabId
         val view = webViews[tabId] ?: return
+        resumeWebViewRenderer(tabId, view)
         view.post {
             if (webViews[tabId] !== view || activeTabId != tabId || screen != MilaScreen.BROWSER) {
                 return@post
@@ -3016,6 +3062,7 @@ class BrowserController(
                 pendingWebViewLoads.remove(tabId)
                 removeDoNotTrackScriptHandler(tabId)
                 if (webViews[tabId] === view) webViews.remove(tabId)
+                pausedWebViewIds.remove(tabId)
                 originalUserAgents.remove(tabId)
                 restoredWebViewTabIds.remove(tabId)
                 try {
@@ -3527,6 +3574,7 @@ class BrowserController(
         pendingWebViewLoads.remove(tabId)
         removeDoNotTrackScriptHandler(tabId)
         val view = webViews.remove(tabId) ?: return
+        pausedWebViewIds.remove(tabId)
         receivedPageFavicons.remove(tabId)?.let {
             if (!it.isRecycled) it.recycle()
             pageFaviconRevision++
@@ -3913,6 +3961,7 @@ class BrowserController(
             if (activeProfileId != bookmark.profileId) return
             createTab(bookmark.url, bookmark.profileId)
         }
+        sheet = MilaSheet.NONE
         screen = MilaScreen.BROWSER
         toastText = "Opening saved page in Mila Browse"
     }
@@ -3923,6 +3972,7 @@ class BrowserController(
         if (activeProfileId != item.profileId) return
         createTab(item.url, item.profileId)
         if (activeTab?.url == item.url) {
+            sheet = MilaSheet.NONE
             screen = MilaScreen.BROWSER
             toastText = "Opening page from history"
         }
@@ -3982,6 +4032,7 @@ class BrowserController(
         scriptDraftCode = item?.source.orEmpty()
         scriptDraftEnabled = item?.enabled ?: false
         scriptDraftAllowPrivate = item?.allowPrivate ?: false
+        sheet = MilaSheet.NONE
         screen = MilaScreen.SCRIPTS
     }
 
@@ -4668,6 +4719,7 @@ class BrowserController(
                 ?: throw IllegalStateException("The profile download engine is unavailable")
             engine.enqueue(url, destination, userAgent, cookies, mimeType, wifiOnlyDownloads)
             DownloadExecutionCoordinator.ensureActive(activity, profileId, wifiOnlyDownloads)
+            sheet = MilaSheet.NONE
             screen = MilaScreen.DOWNLOADS
         } catch (_: Throwable) {
             toastText = "Download couldn't start"
@@ -4725,6 +4777,7 @@ class BrowserController(
         privateDownloadUserAgents[id] = userAgent
         privateDownloadRequestedMimeTypes[id] = mimeType
         privateDownloadQueue.add(id)
+        sheet = MilaSheet.NONE
         screen = MilaScreen.DOWNLOADS
         pumpPrivateDownloadQueue()
     }
@@ -6356,6 +6409,7 @@ class BrowserController(
         }
         originalUserAgents.clear()
         webViews.clear()
+        pausedWebViewIds.clear()
         pendingRestoredWebViewStates.clear()
         restoredWebViewTabIds.clear()
         if (privateMode) {
