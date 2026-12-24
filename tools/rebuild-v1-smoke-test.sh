@@ -3869,7 +3869,9 @@ fi
 tap_node "$OUT/tabs-1.xml" desc-prefix "Preview of $live_tab_state"
 wait_for_active_tab_url_contains "live=$live_tab_state" "tab-live-active-restored"
 wait_for_ui_control "Resume JavaScript" "tab-live-restored" 30
-dump_ui "/data/local/tmp/mila-tab-live-restored.xml" "$OUT/tab-live-restored.xml"
+# Tap the same fresh hierarchy that proved the WebView control is present.
+# A second UiAutomator dump can race WebView accessibility and omit the node.
+cp "$OUT/wait-tab-live-restored.xml" "$OUT/tab-live-restored.xml"
 grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
   echo "Switching back to the original tab did not restore its address/document token."
   exit 1
@@ -3883,7 +3885,8 @@ sleep 2
 start_activity com.milagro.browser/.browser.BrowserActivity
 wait_for_active_tab_url_contains "live=$live_tab_state" "tab-live-after-app-resume"
 wait_for_ui_control "Resume JavaScript" "tab-live-after-resume" 30
-dump_ui "/data/local/tmp/mila-tab-live-after-resume.xml" "$OUT/tab-live-after-resume.xml"
+# Keep the matching hierarchy instead of taking a second, racy snapshot.
+cp "$OUT/wait-tab-live-after-resume.xml" "$OUT/tab-live-after-resume.xml"
 grep -Fq "$live_tab_state" "$OUT/tab-live-after-resume.xml" || {
   echo "Resuming the Activity did not restore the original tab document token."
   exit 1
@@ -4222,7 +4225,8 @@ capture_full_settings "settings-appearance" "Appearance"
 
 # Theme mode has four explicit choices. AMOLED is dark and the app/WebView
 # canvas is pure black, even though the standard Dark mode is also dark.
-tap_node "$OUT/settings-appearance-flat.xml" desc "Theme mode options"
+# Tap the row's clickable semantics, not the icon's non-clickable child node.
+tap_node "$OUT/settings-appearance-flat.xml" desc "Theme mode, current value System"
 wait_for_ui_text "AMOLED" "settings-theme-mode-options"
 dump_ui "/data/local/tmp/mila-settings-theme-mode-options.xml" "$OUT/settings-theme-mode-options.xml"
 for option in "Theme mode option System" "Theme mode option Light" "Theme mode option Dark" "Theme mode option AMOLED"; do
