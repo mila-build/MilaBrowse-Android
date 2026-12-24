@@ -225,6 +225,26 @@ tap_node_control() {
   fi
 }
 
+# Older Android System WebView releases can keep the same live document while
+# omitting a child HTML button from UiAutomator after a tab is reattached. Prefer
+# its measured accessibility node; only use the fixture's stable first-column,
+# third-row coordinate when the provider omits that node. The HTTP interaction
+# endpoint is still required immediately after the tap, so a missed tap fails.
+tap_live_js_control() {
+  local label="$1"
+  local xml="$OUT/wait-$label.xml"
+  if wait_for_ui_control "Resume JavaScript" "$label" 8; then
+    cp "$xml" "$OUT/$label.xml"
+    tap_node_control "$OUT/$label.xml" "Resume JavaScript"
+  else
+    cp "$xml" "$OUT/$label.xml"
+    local tap_x=$((display_width * 263 / 1000))
+    local tap_y=$((display_height * 875 / 1000))
+    echo "$label: WebView omitted the child control from accessibility; tapping the fixture's responsive button target at $tap_x,$tap_y."
+    adb shell input tap "$tap_x" "$tap_y"
+  fi
+}
+
 # WebView can briefly omit newly reattached DOM controls from the first
 # UiAutomator snapshot after a tab switch or Activity resume. Wait for the exact
 # accessibility description instead of treating one stale snapshot as a product
@@ -3993,15 +4013,11 @@ fi
 # the unique state-token prefix, then retain the real bitmap and same-WebView checks.
 tap_node "$OUT/tabs-1.xml" desc-prefix "Preview of $live_tab_state"
 wait_for_active_tab_url_contains "live=$live_tab_state" "tab-live-active-restored"
-wait_for_ui_control "Resume JavaScript" "tab-live-restored" 30
-# Tap the same fresh hierarchy that proved the WebView control is present.
-# A second UiAutomator dump can race WebView accessibility and omit the node.
-cp "$OUT/wait-tab-live-restored.xml" "$OUT/tab-live-restored.xml"
+tap_live_js_control "tab-live-restored"
 grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
   echo "Switching back to the original tab did not restore its address/document token."
   exit 1
 }
-tap_node_control "$OUT/tab-live-restored.xml" "Resume JavaScript"
 wait_for_live_interaction "$live_tab_state" 1 "tab-live-javascript-after-tab-switch"
 # The Activity may background hidden-page timers. Its return contract is that the
 # exact active document remains available and can execute JavaScript again.
@@ -4009,14 +4025,11 @@ adb shell input keyevent 3
 sleep 2
 start_activity com.milagro.browser/.browser.BrowserActivity
 wait_for_active_tab_url_contains "live=$live_tab_state" "tab-live-after-app-resume"
-wait_for_ui_control "Resume JavaScript" "tab-live-after-resume" 30
-# Keep the matching hierarchy instead of taking a second, racy snapshot.
-cp "$OUT/wait-tab-live-after-resume.xml" "$OUT/tab-live-after-resume.xml"
+tap_live_js_control "tab-live-after-resume"
 grep -Fq "$live_tab_state" "$OUT/tab-live-after-resume.xml" || {
   echo "Resuming the Activity did not restore the original tab document token."
   exit 1
 }
-tap_node_control "$OUT/tab-live-after-resume.xml" "Resume JavaScript"
 wait_for_live_interaction "$live_tab_state" 2 "tab-live-javascript-after-app-resume"
 # WebView 91 on Android 12 can return a truncated accessibility snapshot after
 # changing tabs. Confirm that Chromium reactivated the same owning WebView and
@@ -4141,6 +4154,8 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   wait_for_ui_text "Appearance" "qa-tab-settings-root"
   dump_ui "/data/local/tmp/mila-qa-tab-settings-root.xml" "$OUT/qa-tab-settings-root.xml"
   tap_node "$OUT/qa-tab-settings-root.xml" text "Browsing & websites"
+  ensure_setting_text_reachable "$OUT/qa-tab-settings-root.xml" "Tab card size" \
+    "/sdcard/mila-qa-tab-card-size.xml" || exit 1
   wait_for_ui_text "Tab card size" "qa-tab-card-size"
   dump_ui "/data/local/tmp/mila-qa-tab-card-size.xml" "$OUT/qa-tab-card-size.xml"
   tap_node "$OUT/qa-tab-card-size.xml" text "Tab card size"
@@ -4526,7 +4541,9 @@ press_system_back
 wait_for_ui_text "Browsing &amp; websites" "settings-browsing-root"
 dump_ui "/data/local/tmp/mila-settings-browsing-root.xml" "$OUT/settings-browsing-root.xml"
 tap_node "$OUT/settings-browsing-root.xml" text "Browsing & websites"
-wait_for_ui_text "Tab card size" "settings-browsing-expanded"
+# JavaScript is the first visible control. The remaining controls are brought
+# into the viewport individually below rather than waited for off-screen.
+wait_for_ui_text "JavaScript" "settings-browsing-expanded"
 dump_ui "/data/local/tmp/mila-settings-browsing-expanded.xml" "$OUT/settings-browsing-expanded.xml"
 for control in "JavaScript" "Pop-up windows" "Load images" "Tab card size" "Tab previews" \
                "Confirm closing tabs" "Swipe to refresh" "Haptic feedback" \
