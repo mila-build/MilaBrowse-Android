@@ -20,7 +20,7 @@ REPAIR_LIMIT="${AUTO_REPAIR_TRACE_LIMIT:-8}"
 REPAIR_ENABLED=false
 MAP_FIRST_EXIT=0
 MAP_RETRY_EXIT=not-run
-KEA2_RETRY_EXIT=not-run
+KEA2_RETRY_EXIT=0
 REAL_ADB="$(command -v adb)"
 ADB_RETRY_DIR="$RUNNER_TEMP/deep-qa-bin"
 mkdir -p "$ADB_RETRY_DIR"
@@ -240,7 +240,7 @@ fi
   echo "- Traces eligible for repair: $REPAIR_TRACE_COUNT"
   echo "- Repair runner exit: $REPAIR_EXIT"
   echo "- Kea2/Fastbot first run exit: $KEA2_EXIT (0 success, 1 property failure, 2 crash/ANR, 3 both, 4 runner error)"
-  echo "- Kea2/Fastbot recovery run exit: $KEA2_RETRY_EXIT"
+  echo "- Kea2/Fastbot recovery run exit: $KEA2_RETRY_EXIT (0 means the recovery run was not needed or passed)"
   echo "- Pierridotite first crawl exit: $MAP_FIRST_EXIT"
   echo "- Pierridotite recovery crawl exit: $MAP_RETRY_EXIT"
   echo "- App findings reported by screen mapper: $APP_FINDINGS_COUNT"
