@@ -305,11 +305,13 @@ private fun MilaIconActionButton(
         modifier = modifier.size(48.dp).milaButtonAction(label, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        MaterialIcon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(milaIconSize(iconSize)),
-            tint = tint
+        MilaIconOrb(
+            icon = icon,
+            tint = LocalMilaProfileAccent.current,
+            size = 30.dp,
+            iconSize = iconSize,
+            orbEnabled = LocalMilaProfileOrbEnabled.current,
+            iconTint = tint
         )
     }
 }
@@ -383,7 +385,7 @@ private fun MilaIconOrb(
     iconSize: androidx.compose.ui.unit.Dp = 15.dp,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
-    orbEnabled: Boolean = false,
+    orbEnabled: Boolean = LocalMilaProfileOrbEnabled.current,
     iconTint: Color? = null
 ) {
     if (!orbEnabled) {
@@ -477,11 +479,15 @@ private fun Icon(
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current
 ) {
-    MaterialIcon(
-        imageVector = imageVector,
-        contentDescription = contentDescription,
+    MilaIconOrb(
+        icon = imageVector,
+        tint = LocalMilaProfileAccent.current,
+        size = 26.dp,
+        iconSize = 14.dp,
         modifier = modifier,
-        tint = tint
+        contentDescription = contentDescription,
+        orbEnabled = LocalMilaProfileOrbEnabled.current,
+        iconTint = tint
     )
 }
 
@@ -6145,26 +6151,25 @@ private fun ProfileToolActionRow(
             accent.copy(alpha = if (enabled) 0.26f else 0.12f)
         )
     ) {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 3.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 5.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            MaterialIcon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
+            MilaIconOrb(
+                icon,
                 tint = if (enabled) accent
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
+                size = 20.dp,
+                iconSize = 11.dp
             )
+            Spacer(Modifier.width(4.dp))
             Text(
                 label,
-                modifier = Modifier.fillMaxWidth(),
                 fontSize = 8.5.sp,
                 lineHeight = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                 fontWeight = FontWeight.Medium
@@ -6324,26 +6329,25 @@ private fun TabSelectionAction(
         color = tint.copy(alpha = if (enabled) 0.075f else 0.035f),
         border = androidx.compose.foundation.BorderStroke(0.7.dp, tint.copy(alpha = if (enabled) 0.28f else 0.12f))
     ) {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 3.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 7.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            MaterialIcon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant
+            MilaIconOrb(
+                icon,
+                tint = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant,
+                size = 21.dp,
+                iconSize = 12.dp
             )
+            Spacer(Modifier.width(5.dp))
             Text(
                 label,
-                modifier = Modifier.fillMaxWidth(),
-                fontSize = 8.5.sp,
-                lineHeight = 10.sp,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -7209,26 +7213,25 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
                         0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
                     )
                 ) {
-                    Column(
+                    Row(
                         Modifier.fillMaxWidth().heightIn(min = 50.dp)
-                            .padding(horizontal = 6.dp, vertical = 5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        MaterialIcon(
-                            imageVector = action.icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp),
-                            tint = MaterialTheme.colorScheme.primary
+                        MilaIconOrb(
+                            action.icon,
+                            tint = MaterialTheme.colorScheme.primary,
+                            size = 22.dp,
+                            iconSize = 12.dp
                         )
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             action.label,
-                            modifier = Modifier.fillMaxWidth(),
                             fontSize = 9.sp,
                             lineHeight = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Medium
                         )
