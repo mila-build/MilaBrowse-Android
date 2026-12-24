@@ -1588,9 +1588,16 @@ adb reverse tcp:8765 tcp:8765
 
 echo "[1/10] Install clean source build"
 adb push "$APK_PATH" /data/local/tmp/mila-browse-debug.apk
-install_out="$(adb shell pm install -t -r /data/local/tmp/mila-browse-debug.apk 2>&1)"
+install_status=0
+install_out="$(adb shell pm install -t -r /data/local/tmp/mila-browse-debug.apk 2>&1)" || install_status=$?
 printf '%s\\n' "$install_out"
-grep -q '^Success' <<< "$install_out"
+if [[ "$install_status" -ne 0 ]] || ! grep -q '^Success' <<< "$install_out"; then
+  echo "Package installation failed (pm exit $install_status). Emulator diagnostics:"
+  adb devices -l || true
+  adb shell getprop sys.boot_completed || true
+  adb shell df -h /data || true
+  exit 1
+fi
 
 echo "[2/10] Verify screenshot-matched New Tab home and search controls"
 adb shell am force-stop com.milagro.browser
