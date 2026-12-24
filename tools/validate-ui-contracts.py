@@ -101,8 +101,8 @@ if 'TabSelectionAction("More", Icons.Default.MoreVert' in profiles_sheet or 'bul
     raise SystemExit("The selected-tabs overflow menu must be removed.")
 if 'Close all tabs in this profile?' in profiles_sheet or 'bulkCloseAction' in profiles_sheet:
     raise SystemExit("The duplicate Close all operation must be removed from the selected-tabs menu.")
-if "tint = categoryTint" not in profile or "horizontalArrangement = Arrangement.Center" not in profile:
-    raise SystemExit("Profile More tools categories must center their accent-tinted icon and label inside each pill.")
+if "tint = profileAccent" not in profile or "horizontalArrangement = Arrangement.Center" not in profile:
+    raise SystemExit("Profile More tools categories must center their active-profile-accent icon and label inside each pill.")
 if '"Profile tools"' in profile:
     raise SystemExit("The redundant Profile tools label must not appear above the profile name.")
 if "Modifier.size(5.dp).background(categoryTint, CircleShape)" not in profile:
