@@ -11,13 +11,20 @@ class WebViewMaterializationTest {
     }
 
     @Test
-    fun everyOpenedBackgroundPageGetsItsOwnWebViewBeforeSelection() {
+    fun onlyTheSelectedTabIsAttachedToTheRendererHost() {
+        assertTrue(shouldAttachWebViewToHost("active-tab", "active-tab"))
+        assertFalse(shouldAttachWebViewToHost("background-tab", "active-tab"))
+        assertFalse(shouldAttachWebViewToHost("", "active-tab"))
+    }
+
+    @Test
+    fun openedPagesCanCreateTheirRendererWhenSelected() {
         assertTrue(shouldMaterializeWebViewForTab(false, false, "https://example.com/"))
         assertTrue(shouldMaterializeWebViewForTab(false, false, "https://work.example/dashboard"))
     }
 
     @Test
-    fun existingBackgroundWebViewsStayMaterializedAcrossTabSwitches() {
+    fun retainedWebViewsCanBeReattachedWhenTheirTabIsSelected() {
         assertTrue(shouldMaterializeWebViewForTab(true, false, "https://example.com/"))
     }
 
