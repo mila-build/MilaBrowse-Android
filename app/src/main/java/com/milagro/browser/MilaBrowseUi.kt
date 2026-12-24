@@ -6253,27 +6253,16 @@ private fun ToolIconAction(
             verticalAlignment = Alignment.CenterVertically
         ) {
             MilaIconOrb(icon, tint = accent, size = 27.dp, iconSize = 15.dp)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(
-                    label,
-                    fontSize = 10.5.sp,
-                    lineHeight = 12.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Medium
-                )
-                helpText?.takeIf { it.isNotBlank() }?.let {
-                    Text(
-                        it,
-                        fontSize = 8.sp,
-                        lineHeight = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            Text(
+                label,
+                modifier = Modifier.weight(1f),
+                fontSize = 10.5.sp,
+                lineHeight = 12.5.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Medium
+            )
             if (!helpText.isNullOrBlank()) {
                 Box {
                     IconButton(
