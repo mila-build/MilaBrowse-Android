@@ -3903,7 +3903,7 @@ private fun SettingsScreen(controller: BrowserController) {
                     ) { controller.updateExternalAppLinkMode(it) }
                     SettingActionHelpRow(
                         "Default browser",
-                        Icons.Default.Language,
+                        Icons.Default.OpenInBrowser,
                         if (controller.isDefaultBrowser) {
                             "Mila Browse is selected to open web links by default."
                         } else {
