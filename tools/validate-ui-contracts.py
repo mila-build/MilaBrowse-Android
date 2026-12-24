@@ -228,7 +228,6 @@ if "Brush.linearGradient(" not in downloads or "downloadProfileAccent.copy(alpha
     raise SystemExit("Downloads entries must use the current profile-accent gradient card treatment.")
 if "downloadDisplayName(item.title)" not in downloads or "fileExtension" not in downloads:
     raise SystemExit("Downloads must display the file title and its real extension in separate compact labels.")
-    raise SystemExit("Downloads must display the file title and its real extension in separate compact labels.")
 if "Uri.parse(item.url).host" in downloads or "transferDetails" in downloads or "item.status.uppercase(Locale.ROOT)" in downloads:
     raise SystemExit("Downloads rows must not show URL hosts, transfer-detail paragraphs, or a text status badge.")
 tabs_manager = section("private fun ProfilesSheet(", "@Composable\nprivate fun SharedSheetContent(")
