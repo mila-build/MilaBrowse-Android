@@ -907,6 +907,21 @@ internal fun accentStrengthSoftening(value: String): Float = when (value) {
     else -> 0f
 }
 
+/** Applies the selected accent strength to a stored ARGB color without mutating the stored color. */
+internal fun accentColorForStrength(color: Int, strength: String): Int {
+    val blend = accentStrengthSoftening(strength).coerceIn(0f, 0.35f)
+    if (blend == 0f) return color
+
+    val alpha = (color ushr 24) and 0xFF
+    fun soften(channel: Int): Int =
+        (channel + (255 - channel) * blend).roundToInt().coerceIn(0, 255)
+
+    val red = soften((color ushr 16) and 0xFF)
+    val green = soften((color ushr 8) and 0xFF)
+    val blue = soften(color and 0xFF)
+    return (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+}
+
 /** Live scale factors for the shared app icon and corner system. */
 internal fun milaIconScaleForMode(mode: String): Float = when (mode) {
     "Standard" -> 1f

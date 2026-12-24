@@ -634,16 +634,6 @@ private fun Modifier.accessibleSwatch(label: String, onSelect: () -> Unit): Modi
         contentDescription = label
     }
 
-private fun softenAccent(color: Color, amount: Float): Color {
-    val blend = amount.coerceIn(0f, 0.35f)
-    return Color(
-        red = color.red + (1f - color.red) * blend,
-        green = color.green + (1f - color.green) * blend,
-        blue = color.blue + (1f - color.blue) * blend,
-        alpha = color.alpha
-    )
-}
-
 private fun blendColor(base: Color, accent: Color, amount: Float): Color {
     val blend = amount.coerceIn(0f, 1f)
     return Color(
@@ -660,8 +650,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val context = LocalContext.current
     val globalPaletteAccent = milaPalettes[controller.paletteIndex.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
     val baseAccent = Color(globalPaletteAccent)
-    val accentSoftening = accentStrengthSoftening(controller.accentStrength)
-    val accent = softenAccent(baseAccent, accentSoftening)
+    val accent = Color(accentColorForStrength(globalPaletteAccent, controller.accentStrength))
     val amoledTheme = controller.themeMode == "AMOLED"
     val dynamicLightBackground = if (controller.dynamicPalette) blendColor(MilaBackground, accent, 0.065f) else MilaBackground
     val dynamicLightSurface = if (controller.dynamicPalette) blendColor(MilaSurface, accent, 0.045f) else MilaSurface
@@ -703,7 +692,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         )
     }
     val profileAccent = if (controller.privateMode) accent
-        else controller.activeProfile?.accent?.let(::Color) ?: accent
+        else controller.activeProfile?.accent?.let {
+            Color(accentColorForStrength(it, controller.accentStrength))
+        } ?: accent
     val profileScheme = scheme.copy(
         primary = profileAccent,
         secondary = profileAccent,
@@ -828,9 +819,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             LocalMilaCornerScale provides milaCornerScaleForStyle(controller.cornerStyle),
             LocalMilaProfileAccent provides profileAccent,
             LocalMilaProfileOrbEnabled provides (controller.activeProfile?.iconOrbEnabled ?: true),
-            LocalHistoryProfileAccent provides (
-                controller.activeProfile?.accent?.let(::Color) ?: MaterialTheme.colorScheme.primary
-            )
+            LocalHistoryProfileAccent provides profileAccent
         ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -1433,8 +1422,7 @@ private fun BrowserScreen(controller: BrowserController) {
                             } else {
                                 PlayStoreMorphLoader(
                                     size = 29.dp,
-                                    accent = controller.activeProfile?.accent?.let(::Color)
-                                        ?: MaterialTheme.colorScheme.primary,
+                                    accent = LocalMilaProfileAccent.current,
                                     gradient = milaGradients[controller.activeToolbarGradientIndex],
                                     animate = !controller.reducedMotionEnabled
                                 )
@@ -1524,7 +1512,7 @@ private fun TabGroupSwitcher(controller: BrowserController) {
         .toSortedMap()
     var expanded by rememberSaveable(controller.activeProfileId) { mutableStateOf(false) }
     if (groups.isEmpty()) return
-    val accent = controller.activeProfile?.accent?.let(::Color) ?: MaterialTheme.colorScheme.primary
+    val accent = LocalMilaProfileAccent.current
     val activeGroup = controller.activeTab?.groupName
     Box {
         IconButton(
@@ -1576,8 +1564,7 @@ private fun TabGroupSwitcher(controller: BrowserController) {
 @Composable
 private fun ProfileSwitcherButton(controller: BrowserController) {
     val privateMode = controller.privateMode
-    val accent = controller.activeProfile?.accent?.let { Color(it) }
-        ?: MaterialTheme.colorScheme.primary
+    val accent = LocalMilaProfileAccent.current
     val profileName = if (privateMode) {
         "Private"
     } else {
@@ -1842,7 +1829,7 @@ private fun AddressToolbar(
     val splitFloating = controller.toolbarPosition == "Split floating"
     val toolbarHeight = if (compactToolbar) 52.dp else 60.dp
     val selectedGradient = milaGradients[controller.activeToolbarGradientIndex]
-    val omniboxAccent = controller.activeProfile?.accent?.let(::Color) ?: MaterialTheme.colorScheme.primary
+    val omniboxAccent = LocalMilaProfileAccent.current
     val toolbarBorderBrush = Brush.horizontalGradient(
         listOf(
             Color(selectedGradient.startColor.toInt()).copy(alpha = 0.42f),
@@ -4716,8 +4703,7 @@ private fun HistoryScreen(controller: BrowserController) {
         visibleHistory.sortedByDescending { it.visitedAt }
             .groupBy { historySectionTitle(it.visitedAt, today) }.toList()
     }
-    val profileAccent = controller.activeProfile?.accent?.let(::Color)
-        ?: MaterialTheme.colorScheme.primary
+    val profileAccent = LocalMilaProfileAccent.current
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
         ScreenHeader("History", "Recent pages saved in ${controller.activeProfile?.name ?: "this profile"}") {
@@ -5081,7 +5067,9 @@ private fun DownloadsScreen(controller: BrowserController) {
     val profileLabel = if (controller.privateMode) "Private session" else {
         selectedProfile?.name ?: "Personal"
     }
-    val downloadProfileAccent = selectedProfile?.accent?.let(::Color) ?: LocalMilaProfileAccent.current
+    val downloadProfileAccent = selectedProfile?.accent?.let {
+        Color(accentColorForStrength(it, controller.accentStrength))
+    } ?: LocalMilaProfileAccent.current
     val downloadColorScheme = MaterialTheme.colorScheme.copy(
         primary = downloadProfileAccent,
         secondary = downloadProfileAccent,
@@ -6033,8 +6021,7 @@ private fun ProfileMoreToolsContent(
     val groups = listOf("Scripts", "Privacy", "Saved", "Activity")
     var expandedGroup by rememberSaveable { mutableStateOf("") }
     var categoryHelp by rememberSaveable { mutableStateOf<String?>(null) }
-    val profileAccent = controller.activeProfile?.accent?.let(::Color)
-        ?: MaterialTheme.colorScheme.primary
+    val profileAccent = LocalMilaProfileAccent.current
     val categoryHelpText = when (expandedGroup) {
         "Scripts" -> "Import, write, edit and control user scripts for this browser profile."
         "Privacy" -> "Review saved site permissions for this profile and remove individual grants."
@@ -6510,7 +6497,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     var keepSelectedConfirmation by rememberSaveable { mutableStateOf(false) }
     val selectedTabIds = remember { mutableStateListOf<String>() }
     val activeProfile = controller.activeProfile
-    val profileAccent = activeProfile?.accent?.let(::Color) ?: MaterialTheme.colorScheme.primary
+    val profileAccent = LocalMilaProfileAccent.current
     val profileTabs = controller.tabsForCurrentProfile()
     val recentlyClosed = controller.recentlyClosedForCurrentProfile()
     val groupNames = profileTabs.mapNotNull { it.groupName }.distinct().sorted()

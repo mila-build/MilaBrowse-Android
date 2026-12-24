@@ -265,6 +265,17 @@ class BrowserSettingsTest {
     }
 
     @Test
+    fun accentStrengthChangesTheRenderedAccentWithoutChangingTheStoredPaletteColor() {
+        val baseAccent = 0xFF4285F4.toInt()
+
+        assertEquals(baseAccent, accentColorForStrength(baseAccent, "Strong"))
+        assertEquals(0xFF5591F5.toInt(), accentColorForStrength(baseAccent, "Medium"))
+        assertEquals(0xFF6CA0F6.toInt(), accentColorForStrength(baseAccent, "Soft"))
+        assertEquals(0xFF7EACF8.toInt(), accentColorForStrength(baseAccent, "Subtle"))
+        assertEquals(baseAccent, accentColorForStrength(baseAccent, "unknown"))
+    }
+
+    @Test
     fun paletteColorSelectionIsClampedAndMatchesTheDisplayedSwatch() {
         assertEquals(milaPalettes.first().color.toInt(), paletteColorAt(-1))
         assertEquals(milaPalettes[4].color.toInt(), paletteColorAt(4))
