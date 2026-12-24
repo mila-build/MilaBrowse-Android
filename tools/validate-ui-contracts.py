@@ -54,8 +54,8 @@ if 'TabPreviewActionButton(\n                description = "New tab"' not in new
     raise SystemExit("The Profiles sheet New tab action must use the shared single-orb action control.")
 if 'TabSelectionAction("Close", Icons.Default.Delete, MaterialTheme.colorScheme.error)' not in profiles_sheet:
     raise SystemExit("The selected-tabs destructive action must use the trash/delete glyph.")
-if 'Icon(Icons.Default.Delete, contentDescription = "Delete profile"' not in profiles_sheet:
-    raise SystemExit("The Profiles manager must retain its accessible trash/delete profile action.")
+if 'MilaIconActionButton(\n                        "Delete profile", Icons.Default.Delete' not in profiles_sheet:
+    raise SystemExit("The Profiles manager must retain its labeled Delete profile action, disabled for the permanent profile.")
 if 'Surface(\n                modifier = Modifier.align(Alignment.CenterEnd).size(34.dp)' in new_tab_header or 'MilaIconOrb(Icons.Default.Add, size = 25.dp' in new_tab_header:
     raise SystemExit("The Profiles sheet New tab action must not wrap its icon orb in a second circular surface.")
 if 'ToolIconAction("Site information"' not in general:
@@ -158,13 +158,12 @@ if "MilaIconOrb(" not in compact_navigation or "MilaIconOrb(" not in context_act
     raise SystemExit("Navigation and context action content must use the shared refraction well.")
 if "MilaIconOrb(" not in site_info or "MilaIconOrb(" not in site_permission:
     raise SystemExit("Site information and permission content must use the shared refraction well.")
-home_actions = section("private fun MilaIconAction(", "@Composable\nprivate fun QuickAction(")
 tab_preview_actions = section("private fun TabPreviewActionButton(", "@Composable\nprivate fun AddTabCard(")
 new_tab_cards = section("private fun AddTabCard(", "@Composable\nprivate fun ProfileEditorSheet(")
 context_sheet = section("private fun PageContextMenuSheet(", "@Composable\nprivate fun FindSheet(")
 empty_state = source[source.index("private fun EmptyState("):]
-if "MilaIconOrb(" not in home_actions or "MilaIconOrb(" not in new_tab_cards:
-    raise SystemExit("Home shortcuts and New Tab cards must use the shared refraction icon.")
+if "MilaIconOrb(" not in new_tab_cards:
+    raise SystemExit("New Tab cards must use the shared refraction icon.")
 if "MilaIconOrb(" not in tab_preview_actions or "MilaIconOrb(" not in empty_state:
     raise SystemExit("Tab preview actions and empty states must use the shared refraction icon.")
 if "MilaIconOrb(" not in context_sheet:
@@ -203,21 +202,17 @@ if "controller.showTabGroupInOmnibox" not in appearance or "controller::updateSh
 new_tab = section("private fun NewTabPage(", "private fun AddressToolbar(")
 if "TabGroupSwitcher(" in new_tab:
     raise SystemExit("The group icon must not appear on Home or New Tab.")
-home_settings_contracts = (
-    "controller.newTabDensity == \"Compact\"",
-    "controller.showHomeQuickLinks",
-    "controller.showHomeSavedPages",
-    "controller.showHomeRecentPages",
-    "newTabSavedPages(",
-    "newTabRecentPages(",
-    'label = "History"',
-    'label = "Tabs"',
-    'label = "Downloads"',
-)
-if any(contract not in new_tab for contract in home_settings_contracts):
-    raise SystemExit("New Tab density, quick links, saved pages and recent visits must affect Home content.")
-if 'label = "Bookmarks"' in new_tab:
-    raise SystemExit("The removed Bookmarks quick-link shortcut must stay off the New Tab quick-link row.")
+if (
+    "SearchField(" not in new_tab
+    or "ProfileSwitcherButton(controller)" not in new_tab
+    or "TabsCounterButton(" not in new_tab
+    or "NewTabPageEntryRow" in source
+    or "Recently visited" in new_tab
+    or 'label = "History"' in new_tab
+    or 'label = "Tabs"' in new_tab
+    or 'label = "Downloads"' in new_tab
+):
+    raise SystemExit("Home must remain a clean profile/tabs header and centered search surface without shortcuts or visited-page content.")
 address_toolbar = section("private fun AddressToolbar(", "private fun TabsCounterButton(")
 if "OmniboxLoadingIndicator(" not in address_toolbar or "controller.activeOmniboxLoadingStyle" not in address_toolbar:
     raise SystemExit("Page loading progress must render inside the configured omnibox.")
@@ -359,11 +354,11 @@ if any(label not in search_index.lower() for label in required_search_labels):
     raise SystemExit("Settings search index is missing one or more visible control labels.")
 appearance_search_index = section('"Appearance" to listOf(', '"Search & home" to listOf(')
 search_home_index = section('"Search & home" to listOf(', '"Browsing & websites" to listOf(')
-home_search_labels = ("quick links", "saved pages", "recently visited", "new tab density")
-if any(label not in search_home_index.lower() for label in home_search_labels):
-    raise SystemExit("Search & home is missing one or more New Tab controls from its search index.")
-if any(label in appearance_search_index.lower() for label in home_search_labels):
-    raise SystemExit("Appearance search index still owns New Tab content controls.")
+removed_home_search_labels = ("quick links", "saved pages", "recently visited", "new tab density")
+if any(label in search_home_index.lower() for label in removed_home_search_labels):
+    raise SystemExit("Search & home must not index removed Home shortcuts or saved/recent-page sections.")
+if any(label in appearance_search_index.lower() for label in removed_home_search_labels):
+    raise SystemExit("Appearance search index still owns removed Home content controls.")
 if "initialMilaThemeMode(" not in models or "prefs.contains(\"darkMode\")" not in controller:
     raise SystemExit("Fresh installs must use System while legacy dark-mode preferences remain compatible.")
 restore = controller_section("fun restoreToolbarDefaults()", "/** Toolbar/New Tab overflow")
