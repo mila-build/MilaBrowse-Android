@@ -266,6 +266,14 @@ if (
     or "refresh-cancelled" in smoke_test
 ):
     raise SystemExit("The emulator test must prove reverse-drag tracking while held and refresh-on-release beyond the threshold, not the removed sticky-cancel behavior.")
+if (
+    'tap_node "$OUT/tabs-group-delete-menu.xml" text "Delete group"' not in smoke_test
+    or "group_member_tabs" not in smoke_test
+    or "tabs-group-deleted.png" not in smoke_test
+    or 'content-desc="Keep"' in smoke_test
+    or "tabs-keep-confirmation" in smoke_test
+):
+    raise SystemExit("The emulator test must verify group deletion preserves its tabs and must not require the removed Keep action.")
 if "shouldDismissAddressEditorOnGesture(" not in source or "shouldDismissAddressEditorOnGesture(maximumMovePx" not in models:
     raise SystemExit("Omnibox editing must remain stable during a drag/swipe gesture.")
 if "cachedLongPressEditable" not in controller or "isEditableTarget = cachedLongPressEditable" not in controller:
