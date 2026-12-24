@@ -1140,6 +1140,22 @@ internal fun isGoogleOAuthUrl(rawUrl: String): Boolean {
     return scheme in setOf("http", "https") && host == "accounts.google.com"
 }
 
+/**
+ * When Google authentication is opened inside a site's iframe or popup, the
+ * complete top-level site must be opened in the supported browser. Opening only
+ * the Google iframe URL loses the page that initiated the sign-in flow.
+ */
+internal fun googleOAuthExternalBrowserTarget(
+    rawAuthUrl: String,
+    topLevelDocumentUrl: String?
+): String? {
+    if (!isGoogleOAuthUrl(rawAuthUrl)) return null
+    val parentPage = topLevelDocumentUrl?.trim()?.takeIf {
+        it.isNotBlank() && isHttpOrHttpsUrl(it) && !isGoogleOAuthUrl(it)
+    }
+    return parentPage ?: rawAuthUrl
+}
+
 /** Keep Google account and identity endpoints from being broken by downloaded ad filters. */
 internal fun shouldBypassGoogleOAuthResourceBlocking(
     rawRequestUrl: String,
