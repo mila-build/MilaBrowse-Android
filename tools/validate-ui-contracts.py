@@ -292,8 +292,15 @@ if 'contentDescription = "Remove $title"' in history:
     raise SystemExit("History must not show the old dedicated trash button.")
 if "historySectionTitle" not in history or "groupedHistory" not in history:
     raise SystemExit("History must render the visit list in date groups.")
-if "Brush.linearGradient(" not in history or "profileAccent.copy(alpha = 0.24f)" not in history:
-    raise SystemExit("History entries must use the current profile-accent gradient card treatment.")
+if (
+    "Brush.linearGradient(" not in history
+    or "profileAccent.copy(alpha = if (isSelected) 0.40f else 0.16f)" not in history
+    or "selectionMode" not in history
+    or "selectedHistoryIds" not in history
+    or "controller.removeHistoryEntries(selectedHistoryIds.toList())" not in history
+    or "if (selectionMode) onToggleSelection() else onOpen()" not in history
+):
+    raise SystemExit("History must use compact profile-accent rows, tap-only navigation, multi-selection and undoable bulk deletion.")
 downloads = section("private fun DownloadsScreen(", "private fun formatDownloadEta(")
 if "Brush.linearGradient(" not in downloads or "downloadProfileAccent.copy(alpha = 0.24f)" not in downloads:
     raise SystemExit("Downloads entries must use the current profile-accent gradient card treatment.")
@@ -501,29 +508,28 @@ toast_host = section(
     "@Composable\nprivate fun MilaFloatingFeedback("
 )
 feedback = section("private fun MilaFloatingFeedback(", "private fun Modifier.milaAnimateContentSize(")
-toast_contrast = section("private fun toastForegroundColor(", "@Composable\nprivate fun MilaFloatingFeedback(")
 if (
-    "fun linearSrgb(channel: Float): Double" not in toast_contrast
-    or "Math.pow((value + 0.055) / 1.055, 2.4)" not in toast_contrast
-    or "luminance > 0.179" not in toast_contrast
-    or "Color.Black" not in toast_contrast
-    or "Color.White" not in toast_contrast
+    "contentAlignment = Alignment.BottomCenter" not in toast_host
+    or "padding(bottom = 82.dp)" not in toast_host
+    or "padding(bottom = 132.dp)" not in toast_host
+    or "navigationBarsPadding()" not in toast_host
     or "controller.activeProfile?.accent?.let(::Color) ?: accent" not in source
     or source.count("MilaFloatingFeedback(") != 3
     or toast_host.count("profileAccent = profileAccent") != 2
     or "toastHostState.showSnackbar(" not in source
+    or "actionLabel = controller.toastActionLabel.takeIf" not in source
+    or "controller.performToastAction()" not in source
     or "compactToastMessage(message)" not in source
     or "compactToastMessage(data.visuals.message)" not in toast_host
+    or "shape = RoundedCornerShape(18.dp)" not in feedback
+    or "color = MaterialTheme.colorScheme.surface" not in feedback
+    or "profileAccent.copy(alpha = 0.24f)" not in feedback
     or "color = profileAccent" not in feedback
     or "widthIn(max = 356.dp)" not in feedback
-    or "maxLines = 1" not in feedback
-    or "MilaIconOrb(" in feedback
     or "color = scheme.inverseSurface" in feedback
-    or "padding(bottom = 10.dp)" not in toast_host
-    or "vertical = 72.dp" in source
     or "zIndex(50f)" not in source
 ):
-    raise SystemExit("Floating feedback must be a compact, one-line pill filled with the active profile accent and anchored above the navigation bar.")
+    raise SystemExit("Mila feedback must be centered above navigation, surface-toned, profile-accented and offer optional real actions.");
 appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(controller: BrowserController) {")
 if "SettingsCategoryAccordion(" in appearance or "ScreenHeader(" in appearance:
     raise SystemExit("Appearance must expose its controls directly without a second nested Settings screen.")
