@@ -3827,12 +3827,13 @@ fi
 # the unique state-token prefix, then retain the real bitmap and same-WebView checks.
 tap_node "$OUT/tabs-1.xml" desc-prefix "Preview of $live_tab_state"
 wait_for_active_tab_url_contains "live=$live_tab_state" "tab-live-active-restored"
-wait_for_ui_desc "Resume JavaScript" "tab-live-restored" 30 "$OUT/tab-live-restored.xml"
+wait_for_ui_text "Resume JavaScript" "tab-live-restored" 30
+dump_ui "/data/local/tmp/mila-tab-live-restored.xml" "$OUT/tab-live-restored.xml"
 grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
   echo "Switching back to the original tab did not restore its address/document token."
   exit 1
 }
-tap_node "$OUT/tab-live-restored.xml" desc "Resume JavaScript"
+tap_node "$OUT/tab-live-restored.xml" text "Resume JavaScript"
 wait_for_ui_text "LIVE_INTERACTION_RESUMED_1" "tab-live-javascript-after-tab-switch"
 # The Activity may background hidden-page timers. Its return contract is that the
 # exact active document remains available and can execute JavaScript again.
@@ -3840,12 +3841,13 @@ adb shell input keyevent 3
 sleep 2
 start_activity com.milagro.browser/.browser.BrowserActivity
 wait_for_active_tab_url_contains "live=$live_tab_state" "tab-live-after-app-resume"
-wait_for_ui_desc "Resume JavaScript" "tab-live-after-resume" 30 "$OUT/tab-live-after-resume.xml"
+wait_for_ui_text "Resume JavaScript" "tab-live-after-resume" 30
+dump_ui "/data/local/tmp/mila-tab-live-after-resume.xml" "$OUT/tab-live-after-resume.xml"
 grep -Fq "$live_tab_state" "$OUT/tab-live-after-resume.xml" || {
   echo "Resuming the Activity did not restore the original tab document token."
   exit 1
 }
-tap_node "$OUT/tab-live-after-resume.xml" desc "Resume JavaScript"
+tap_node "$OUT/tab-live-after-resume.xml" text "Resume JavaScript"
 wait_for_ui_text "LIVE_INTERACTION_RESUMED_2" "tab-live-javascript-after-app-resume"
 # WebView 91 on Android 12 can return a truncated accessibility snapshot after
 # changing tabs. Confirm that Chromium reactivated the same owning WebView and
