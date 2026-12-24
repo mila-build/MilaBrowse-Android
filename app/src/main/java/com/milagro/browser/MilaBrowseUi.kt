@@ -7664,7 +7664,12 @@ private fun SettingSwitch(
                         )
                     )
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f)
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.20f)
+                        )
+                    )
                 }
             )
             .border(
