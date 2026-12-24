@@ -2918,7 +2918,7 @@ for attempt in $(seq 1 8); do
   sleep 0.35
   dump_ui "/data/local/tmp/mila-profile-tools-protection-expanded.xml" "$OUT/profile-tools-protection-expanded.xml"
   if grep -Fq 'text="Ad blocker"' "$OUT/profile-tools-protection-expanded.xml" &&
-     grep -Fq 'text="Open links in apps"' "$OUT/profile-tools-protection-expanded.xml"; then
+     grep -Eq 'content-desc="Open links in apps, current value [^"]+\. Change Open links in apps\."' "$OUT/profile-tools-protection-expanded.xml"; then
     protection_expanded=true
     break
   fi
