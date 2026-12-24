@@ -48,6 +48,44 @@ class GoogleOAuthRoutingTest {
     }
 
     @Test
+    fun iframeSignInOpensTheOriginatingWebsiteInTheSupportedBrowser() {
+        assertTrue(
+            googleOAuthExternalBrowserTarget(
+                "https://accounts.google.com/gsi/iframe/select",
+                "https://example.com/login"
+            ) == "https://example.com/login"
+        )
+        assertTrue(
+            googleOAuthExternalBrowserTarget(
+                "https://accounts.google.com/o/oauth2/v2/auth",
+                "https://shop.example.com/account"
+            ) == "https://shop.example.com/account"
+        )
+    }
+
+    @Test
+    fun directGoogleAccountNavigationOpensTheAccountUrl() {
+        assertTrue(
+            googleOAuthExternalBrowserTarget(
+                "https://accounts.google.com/signin",
+                "https://accounts.google.com/signin"
+            ) == "https://accounts.google.com/signin"
+        )
+        assertTrue(
+            googleOAuthExternalBrowserTarget(
+                "https://accounts.google.com/signin",
+                "about:blank"
+            ) == "https://accounts.google.com/signin"
+        )
+        assertFalse(
+            googleOAuthExternalBrowserTarget(
+                "https://www.google.com/search?q=mila",
+                "https://example.com/"
+            ) != null
+        )
+    }
+
+    @Test
     fun googleAccountRequestsDoNotReceiveDoNotTrackOverrides() {
         assertTrue(doNotTrackRequestHeaders(enabled = true).containsKey("DNT"))
         assertTrue(doNotTrackRequestHeaders(enabled = true, rawUrl = "https://example.com/").containsKey("DNT"))
