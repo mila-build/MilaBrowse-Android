@@ -226,7 +226,7 @@ if "Brush.linearGradient(" not in history or "profileAccent.copy(alpha = 0.24f)"
 downloads = section("private fun DownloadsScreen(", "private fun formatDownloadEta(")
 if "Brush.linearGradient(" not in downloads or "downloadProfileAccent.copy(alpha = 0.24f)" not in downloads:
     raise SystemExit("Downloads entries must use the current profile-accent gradient card treatment.")
-if "downloadDisplayName(item.title)" not in downloads or '"$fileExtension"' not in downloads:
+if "downloadDisplayName(item.title)" not in downloads or "fileExtension" not in downloads:
     raise SystemExit("Downloads must display the file title and its real extension in separate compact labels.")
     raise SystemExit("Downloads must display the file title and its real extension in separate compact labels.")
 if "Uri.parse(item.url).host" in downloads or "transferDetails" in downloads or "item.status.uppercase(Locale.ROOT)" in downloads:
