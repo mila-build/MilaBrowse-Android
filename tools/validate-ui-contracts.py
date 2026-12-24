@@ -615,10 +615,13 @@ if (
 if (
     'DO_NOT_TRACK_DOCUMENT_START_SCRIPT' not in controller
     or 'WebViewFeature.DOCUMENT_START_SCRIPT' not in controller
-    or 'doNotTrackRequestHeaders(doNotTrackEnabled)' not in controller
+    or 'doNotTrackRequestHeaders(doNotTrackEnabled, url)' not in controller
+    or 'rawUrl = uri.toString()' not in controller
+    or 'isGoogleOAuthUrl(rawUrl)' not in models
+    or 'host === "accounts.google.com"' not in models
     or 'prefs.edit().putBoolean("doNotTrackEnabled", value).apply()' not in controller
 ):
-    raise SystemExit("Do Not Track must persist, add document-start navigator signals where supported, and set DNT request headers on browser-initiated page loads.")
+    raise SystemExit("Do Not Track must persist and use document-start/request signals, while leaving Google account authentication untouched.")
 if (
     "RoleManager.ROLE_BROWSER" not in controller
     or "createRequestRoleIntent" not in controller
