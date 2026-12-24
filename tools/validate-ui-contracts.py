@@ -110,7 +110,7 @@ if any(
 ):
     raise SystemExit("The unused Keep/close-other-tabs action and its confirmation must stay removed.")
 for required_label in ("Group", "Save", "Share", "Close"):
-    if not re.search(r'TabSelectionAction\\(\\s*"' + required_label + r'"', profiles_sheet):
+    if not re.search(r'TabSelectionAction\(\s*"' + required_label + r'"', profiles_sheet):
         raise SystemExit("The selected-tabs toolbar must expose the supported Group, Save, Share and Close actions.")
 if 'Modifier.longPressReorderTarget(group, groupBounds)' not in profiles_sheet:
     raise SystemExit("Tab groups must support long-press drag-and-drop reordering.")
