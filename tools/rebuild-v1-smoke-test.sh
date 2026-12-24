@@ -3803,7 +3803,7 @@ grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
   exit 1
 }
 wait_for_active_tab_url_contains "live=$live_tab_state" "tab-live-active-restored"
-tap_node "$OUT/tab-live-restored.xml" text "Resume JavaScript"
+tap_node "$OUT/tab-live-restored.xml" desc "Resume JavaScript"
 wait_for_ui_text "LIVE_INTERACTION_RESUMED_1" "tab-live-javascript-after-tab-switch"
 # The Activity may background hidden-page timers. Its return contract is that the
 # exact active document remains available and can execute JavaScript again.
@@ -3812,7 +3812,7 @@ sleep 2
 start_activity com.milagro.browser/.browser.BrowserActivity
 wait_for_active_tab_url_contains "live=$live_tab_state" "tab-live-after-app-resume"
 dump_ui "/data/local/tmp/mila-tab-live-after-resume.xml" "$OUT/tab-live-after-resume.xml"
-tap_node "$OUT/tab-live-after-resume.xml" text "Resume JavaScript"
+tap_node "$OUT/tab-live-after-resume.xml" desc "Resume JavaScript"
 wait_for_ui_text "LIVE_INTERACTION_RESUMED_2" "tab-live-javascript-after-app-resume"
 # WebView 91 on Android 12 can return a truncated accessibility snapshot after
 # changing tabs. Confirm that Chromium reactivated the same owning WebView and
