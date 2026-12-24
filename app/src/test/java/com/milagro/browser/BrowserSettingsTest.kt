@@ -471,9 +471,9 @@ class BrowserSettingsTest {
         assertTrue(DEFAULT_DO_NOT_TRACK_ENABLED)
         assertEquals(mapOf("DNT" to "1"), doNotTrackRequestHeaders(enabled = true))
         assertTrue(doNotTrackRequestHeaders(enabled = false).isEmpty())
-        assertTrue(DO_NOT_TRACK_DOCUMENT_START_SCRIPT.contains("navigator"))
-        assertTrue(DO_NOT_TRACK_DOCUMENT_START_SCRIPT.contains("\\\"1\\\""))
-        assertFalse(DO_NOT_TRACK_DISABLED_SCRIPT.contains("\\\"1\\\""))
+        assertTrue(DO_NOT_TRACK_DOCUMENT_START_SCRIPT.contains("Navigator"))
+        assertTrue(DO_NOT_TRACK_DOCUMENT_START_SCRIPT.contains("\"1\""))
+        assertFalse(DO_NOT_TRACK_DISABLED_SCRIPT.contains("\"1\""))
 
         assertTrue(isDefaultBrowserPackage("com.milagro.browser", "com.milagro.browser"))
         assertFalse(isDefaultBrowserPackage("com.android.chrome", "com.milagro.browser"))
