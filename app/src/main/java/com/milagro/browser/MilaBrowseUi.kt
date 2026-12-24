@@ -294,7 +294,13 @@ private fun MilaIconActionButton(
         modifier = modifier.size(48.dp).milaButtonAction(label, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(milaIconSize(iconSize)))
+        MilaIconOrb(
+            icon,
+            tint = tint,
+            size = 30.dp,
+            iconSize = iconSize,
+            contentDescription = null
+        )
     }
 }
 
