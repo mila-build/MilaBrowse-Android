@@ -44,9 +44,12 @@ if 'item(key = "tool-clear-cache")' not in general or 'item(key = "tool-clear-da
 if 'tool-clear-cache-scope' in general:
     raise SystemExit("The Clear cache scope warning must not remain as a separate full-width note.")
 if 'helpText = "Clears the shared temporary WebView resource cache across all profiles.' not in general:
-    raise SystemExit("Clear cache must expose its shared WebView resource-cache explanation through the in-pill help control.")
-if 'Icons.Default.HelpOutline' not in source or 'contentDescription = "$label information"' not in source:
-    raise SystemExit("Clear cache must provide an accessible in-pill question-mark help control.")
+    raise SystemExit("Clear cache must expose its shared WebView resource-cache explanation.")
+tool_action = section("private fun ToolIconAction(", "private fun TabSelectionOrb(")
+if "helpText?.takeIf" not in tool_action or "color = MaterialTheme.colorScheme.onSurfaceVariant" not in tool_action:
+    raise SystemExit("Tool action explanations must remain inline with the same full-row action, without a separate help overlay.")
+if "SettingHelpIcon(" in source or "contentDescription = "$label information"" in source:
+    raise SystemExit("Floating help popovers must not remain in browser controls.")
 if 'ClearBrowsingDataDialog(controller)' not in general:
     raise SystemExit("General Clear data must reuse the profile-scoped selection and confirmation dialog.")
 new_tab_header = profiles_sheet.split('AnimatedVisibility(visible = tabSearchExpanded)', 1)[0]
