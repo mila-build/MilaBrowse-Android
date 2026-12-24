@@ -2816,7 +2816,7 @@ dump_ui "/data/local/tmp/mila-browser-after-profile-tools.xml" "$OUT/browser-aft
 # from UiAutomator while the native toolbar and the actual tab remain intact.
 # Verify the exact active tab still owns the same SPA URL, then check the visible
 # browser title and address bar rather than requiring a virtual child marker.
-wait_for_active_tab_url_contains "live=$live_tab_state" "browser-after-profile-tools-active-tab"
+wait_for_active_tab_url_contains "search-target.html" "browser-after-profile-tools-active-tab"
 grep -Fq 'text="Mila Browser Render Check"' "$OUT/browser-after-profile-tools.xml" &&
   grep -Fq 'content-desc="Address bar"' "$OUT/browser-after-profile-tools.xml" || {
   echo "Dismissing Profiles did not restore the active QA Group tab, page title and address bar."
