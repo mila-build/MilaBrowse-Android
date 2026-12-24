@@ -2580,9 +2580,29 @@ class BrowserController(
                     // restoring its current entry. Do not issue a duplicate loadUrl here.
                     val restoredHistory = view.copyBackForwardList()
                     val restoredItem = restoredHistory.currentItem
+                    val restoredUrl = restoredItem?.url?.takeIf { it.isNotBlank() }
+                    if (!restoredUrl.isNullOrBlank() && routeGoogleOAuthToExternalBrowser(restoredUrl)) {
+                        // Older builds could persist an account page inside WebView.
+                        // Move that page to a supported browser before the user submits
+                        // credentials, then leave the original tab on a safe blank page.
+                        view.stopLoading()
+                        view.loadUrl("about:blank")
+                        updateTab(tabId) {
+                            it.copy(
+                                url = "about:blank",
+                                title = "New tab",
+                                loading = false,
+                                progress = 100,
+                                canGoBack = false,
+                                canGoForward = false,
+                                errorMessage = null
+                            )
+                        }
+                        return@runWhenWebViewAttached
+                    }
                     updateTab(tabId) {
                         it.copy(
-                            url = restoredItem?.url?.takeIf { url -> url.isNotBlank() } ?: it.url,
+                            url = restoredUrl ?: it.url,
                             title = restoredItem?.title?.takeIf { title -> title.isNotBlank() } ?: it.title,
                             canGoBack = restoredHistory.currentIndex > 0,
                             canGoForward = restoredHistory.currentIndex < restoredHistory.size - 1
