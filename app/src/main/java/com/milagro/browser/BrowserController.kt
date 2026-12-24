@@ -2541,10 +2541,9 @@ class BrowserController(
     }
 
     /**
-     * Keep every opened page in every profile attached to one persistent FrameLayout.
-     * All non-blank tabs are materialized and retain their own live WebView renderer.
-     * Background pages are alpha-hidden, never detached or paused on tab/profile switches;
-     * only the selected page receives input and sits on top.
+     * Keep one stable host for the selected tab's WebView. Previously opened
+     * inactive renderers remain in memory but are detached and paused; selecting
+     * them reattaches the same instance without reloading the page.
      */
     fun bindWebViewHost(
         host: android.widget.FrameLayout,
