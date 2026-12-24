@@ -251,7 +251,10 @@ if (
     or "setOnChildScrollUpCallback" not in source
     or "controller.canActiveWebViewScrollUp()" not in source
     or "setOnRefreshListener" not in source
-    or "setColorSchemeColors(MaterialTheme.colorScheme.primary.toArgb())" not in source
+    or "val refreshIndicatorColor = MaterialTheme.colorScheme.primary.toArgb()" not in source
+    or "val refreshProgressBackgroundColor = MaterialTheme.colorScheme.surface.toArgb()" not in source
+    or "refreshLayout.setColorSchemeColors(refreshIndicatorColor)" not in source
+    or "refreshLayout.setProgressBackgroundColorSchemeColor(refreshProgressBackgroundColor)" not in source
     or "PlayStoreMorphLoader(" in source
     or "geometricLoadingShape(" in source
 ):
