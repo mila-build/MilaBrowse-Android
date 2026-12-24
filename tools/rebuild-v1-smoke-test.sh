@@ -2612,16 +2612,21 @@ root_node=next(iter(hierarchy.findall("node")),None)
 root_bounds=list(map(int,re.findall(r"-?\d+",root_node.attrib.get("bounds","") if root_node is not None else "")))
 sheet_scrim=next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")=="Close sheet"),None)
 profiles=next((n for n in hierarchy.iter("node") if n.attrib.get("text")=="Profiles"),None)
-control_names=("Search tabs","Select multiple tabs","Show recently closed tabs","Edit profile","Add profile","Delete profile","More tools")
-controls={name:next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")==name),None) for name in control_names}
-missing=[name for name,node in controls.items() if node is None]
-if len(root_bounds)!=4 or sheet_scrim is None or profiles is None or missing:
-    raise SystemExit(f"Compact Profiles sheet, scrim, title or header controls were not found: {missing}")
+header_control_names=("Search tabs","Select multiple tabs","Show recently closed tabs","More tools")
+profile_action_names=("Edit profile","Add profile","Delete profile","New tab")
+header_controls={name:next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")==name),None) for name in header_control_names}
+profile_actions={name:next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")==name),None) for name in profile_action_names}
+missing_header=[name for name,node in header_controls.items() if node is None]
+missing_actions=[name for name,node in profile_actions.items() if node is None]
+if len(root_bounds)!=4 or sheet_scrim is None or profiles is None or missing_header or missing_actions:
+    raise SystemExit(f"Compact Profiles sheet, scrim, title, header controls or second-row profile actions were not found: header={missing_header}, actions={missing_actions}")
 scrim_bounds=list(map(int,re.findall(r"-?\d+",sheet_scrim.attrib.get("bounds",""))))
 profiles_bounds=list(map(int,re.findall(r"-?\d+",profiles.attrib.get("bounds",""))))
-control_bounds={name:list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds","")))) for name,node in controls.items()}
-if len(scrim_bounds)!=4 or len(profiles_bounds)!=4 or any(len(bounds)!=4 for bounds in control_bounds.values()):
-    raise SystemExit("Profiles header bounds were missing or malformed.")
+header_bounds={name:list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds","")))) for name,node in header_controls.items()}
+action_bounds={name:list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds","")))) for name,node in profile_actions.items()}
+all_control_bounds=list(header_bounds.values())+list(action_bounds.values())
+if len(scrim_bounds)!=4 or len(profiles_bounds)!=4 or any(len(bounds)!=4 for bounds in all_control_bounds):
+    raise SystemExit("Profiles header or profile-action row bounds were missing or malformed.")
 root_height=root_bounds[3]-root_bounds[1]
 sheet_top=scrim_bounds[3]
 sheet_height=root_bounds[3]-sheet_top
@@ -2630,10 +2635,15 @@ if scrim_bounds[1]!=root_bounds[1] or sheet_top <= root_bounds[1]+root_height*0.
 if sheet_height<=0 or sheet_height>=root_height*0.80:
     raise SystemExit(f"Profiles bottom sheet is not compact: top={sheet_top}, root={root_bounds}")
 header_centers=[(profiles_bounds[1]+profiles_bounds[3])//2]
-header_centers.extend((bounds[1]+bounds[3])//2 for bounds in control_bounds.values())
+header_centers.extend((bounds[1]+bounds[3])//2 for bounds in header_bounds.values())
 if max(header_centers)-min(header_centers)>54:
-    raise SystemExit(f"Profiles title and controls are not aligned in one horizontal header row: centers={header_centers}")
-print(f"Compact Profiles sheet and single-line header verified: root={root_bounds}, sheet_top={sheet_top}, sheet_height={sheet_height}px.")
+    raise SystemExit(f"Profiles title and Search/Select/History/Tools controls are not aligned on the first header row: centers={header_centers}")
+action_centers=[(bounds[1]+bounds[3])//2 for bounds in action_bounds.values()]
+if max(action_centers)-min(action_centers)>54:
+    raise SystemExit(f"Profiles Edit/Add/Delete/New Tab actions are not aligned on their second row: centers={action_centers}")
+if min(action_centers)<=max(header_centers)+54:
+    raise SystemExit(f"Profiles action controls must remain on the distinct row below the title/header: header={header_centers}, actions={action_centers}")
+print(f"Compact two-row Profiles sheet verified: root={root_bounds}, sheet_top={sheet_top}, sheet_height={sheet_height}px, header_centers={header_centers}, action_centers={action_centers}.")
 
 PY
 adb shell screencap -p /sdcard/mila-browser-tools-sheet.png
