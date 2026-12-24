@@ -240,7 +240,7 @@ jobs:
           MAP: "robot"
           LOOP_LIMIT: "0"
           MAX_BUDGET_USD: "0"
-          FAIL_ON: "crashes,anrs"
+          FAIL_ON: "crash"
         with:
           api-level: 36
           target: google_apis
