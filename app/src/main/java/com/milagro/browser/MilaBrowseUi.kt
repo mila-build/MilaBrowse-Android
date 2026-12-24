@@ -6519,6 +6519,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         "Add profile",
                         Icons.Default.Add,
                         modifier = Modifier.size(40.dp),
+                        enabled = controller.profileIsolationAvailable,
                         iconSize = 17.dp
                     ) { controller.openProfileEditor() }
                     MilaIconActionButton(
