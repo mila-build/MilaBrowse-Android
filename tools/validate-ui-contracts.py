@@ -73,11 +73,12 @@ site_permissions = section("private fun SitePermissionsContent(", "private fun S
 if "onClick =" in site_permissions:
     raise SystemExit("Site permission rows must remain informational; only their explicit Remove action is interactive.")
 if (
-    'val groups = listOf("Scripts", "Privacy", "Saved", "Activity", "Protection")' not in profile
+    'val groups = listOf("Scripts", "Privacy", "Saved", "Activity", "Protection", "Do Not Track")' not in profile
     or 'groups.chunked(2)' not in profile
     or '"Protection" to Icons.Default.Security' not in profile
+    or '"Do Not Track" to Icons.Default.VisibilityOff' not in profile
 ):
-    raise SystemExit("Profile More tools must retain its four profile categories and add Protection as a fifth two-column category.")
+    raise SystemExit("Profile More tools must fit six categories in three two-column rows, pairing Protection with Do Not Track.")
 activity_actions = profile.split('"Activity" -> listOf(', 1)[1].split('else -> emptyList()', 1)[0]
 if 'Triple("Stop", Icons.Default.Pause) { controller.stopCurrentPageLoading() }' not in activity_actions:
     raise SystemExit("Profile Stop must live inside the Activity category.")
@@ -509,6 +510,8 @@ if '"Block known trackers"' in source:
     raise SystemExit("The old limited tracker-only setting label must be replaced by the shared Ad blocker label.")
 if (
     '"Open links in apps"' not in browsing
+    or '"Default browser"' not in browsing
+    or "controller.requestDefaultBrowser()" not in browsing
     or "externalAppLinkModeOptions" not in browsing
     or not any(callback in browsing for callback in (
         "controller::updateExternalAppLinkMode",
@@ -519,6 +522,9 @@ if (
 protection = section("private fun ProfileMoreToolsContent(", "private fun ProfileToolActionRow(")
 if (
     '"Protection"' not in protection
+    or '"Do Not Track"' not in protection
+    or 'controller.doNotTrackEnabled' not in protection
+    or 'controller::updateDoNotTrack' not in protection
     or '"Ad blocker"' not in protection
     or "controller.contentBlockerEnabled" not in protection
     or "controller::updateContentBlocker" not in protection
@@ -542,6 +548,19 @@ if (
 ):
     raise SystemExit("Ad blocker must use cached EasyList and EasyPrivacy subscriptions and enforce their compiled network rules.")
 if (
+    'DO_NOT_TRACK_DOCUMENT_START_SCRIPT' not in controller
+    or 'WebViewFeature.DOCUMENT_START_SCRIPT' not in controller
+    or 'doNotTrackRequestHeaders(doNotTrackEnabled)' not in controller
+    or 'prefs.edit().putBoolean("doNotTrackEnabled", value).apply()' not in controller
+):
+    raise SystemExit("Do Not Track must persist, add document-start navigator signals where supported, and set DNT request headers on browser-initiated page loads.")
+if (
+    "RoleManager.ROLE_BROWSER" not in controller
+    or "createRequestRoleIntent" not in controller
+    or "Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS" not in controller
+):
+    raise SystemExit("Default browser must use Android's browser role request and a legacy default-app settings fallback.")
+if (
     "shouldAskBeforeOpeningExternalApp(externalAppLinkMode)" not in controller
     or "shouldBlockExternalAppLinks(externalAppLinkMode)" not in controller
     or "Intent.CATEGORY_BROWSABLE" not in controller
@@ -550,4 +569,4 @@ if (
     or "Stay in Mila" not in source
 ):
     raise SystemExit("External app links must obey allow/ask/block settings and show an explicit in-browser confirmation when required.")
-print("Settings categories, New Tab ownership, filter subscriptions, shared Protection controls and external app-link policy passed source guards.")
+print("Settings categories, New Tab ownership, ad filtering, shared Protection/Do Not Track controls, default browser role and external app-link policy passed source guards.")

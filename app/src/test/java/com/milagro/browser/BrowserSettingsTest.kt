@@ -157,6 +157,7 @@ class BrowserSettingsTest {
             "Browsing & websites" to listOf(
                 "javascript pop up windows load images",
                 "tabs tab card size tab previews confirm closing tabs swipe to refresh",
+                "open links in apps external apps default browser make mila browse browser app http https",
                 "webpage text size reader text size reader line spacing reader theme light dark"
             ),
             "Privacy & security" to listOf(
@@ -165,7 +166,11 @@ class BrowserSettingsTest {
                 "site permissions profile access",
                 "clear browsing data history cookies cache site data downloaded files offline reading list"
             ),
-            "Performance" to listOf("data saver data saving image requests", "page cache resource reuse", "block known trackers")
+            "Performance" to listOf(
+                "data saver data saving image requests",
+                "page cache resource reuse",
+                "ad blocker easylist easyprivacy trackers do not track dnt tracking preference"
+            )
         )
 
         assertEquals(listOf("Appearance"), matchingSettingsCategories("AMOLED", groups))
@@ -182,6 +187,8 @@ class BrowserSettingsTest {
         assertEquals(listOf("Appearance"), matchingSettingsCategories("Mila palette & accent", groups))
         assertEquals(listOf("Appearance"), matchingSettingsCategories("Restore appearance & browser layout defaults", groups))
         assertEquals(listOf("Browsing & websites"), matchingSettingsCategories("Reader theme", groups))
+        assertEquals(listOf("Browsing & websites"), matchingSettingsCategories("Default browser", groups))
+        assertEquals(listOf("Performance"), matchingSettingsCategories("Do Not Track", groups))
         assertEquals(listOf("Privacy & security"), matchingSettingsCategories("Downloaded files", groups))
         assertEquals(listOf("Privacy & security"), matchingSettingsCategories("Offline reading list", groups))
         assertEquals(listOf("Privacy & security", "Performance"), matchingSettingsCategories("cache", groups))
@@ -457,6 +464,21 @@ class BrowserSettingsTest {
         assertFalse(isExternalAppLinkScheme("javascript"))
         assertFalse(isExternalAppLinkScheme("blob"))
         assertFalse(isExternalAppLinkScheme("data"))
+    }
+
+    @Test
+    fun doNotTrackUsesTheStandardOptOutHeaderAndDefaultBrowserCheckIsPackageExact() {
+        assertTrue(DEFAULT_DO_NOT_TRACK_ENABLED)
+        assertEquals(mapOf("DNT" to "1"), doNotTrackRequestHeaders(enabled = true))
+        assertTrue(doNotTrackRequestHeaders(enabled = false).isEmpty())
+        assertTrue(DO_NOT_TRACK_DOCUMENT_START_SCRIPT.contains("navigator"))
+        assertTrue(DO_NOT_TRACK_DOCUMENT_START_SCRIPT.contains("\\\"1\\\""))
+        assertFalse(DO_NOT_TRACK_DISABLED_SCRIPT.contains("\\\"1\\\""))
+
+        assertTrue(isDefaultBrowserPackage("com.milagro.browser", "com.milagro.browser"))
+        assertFalse(isDefaultBrowserPackage("com.android.chrome", "com.milagro.browser"))
+        assertFalse(isDefaultBrowserPackage(null, "com.milagro.browser"))
+        assertFalse(isDefaultBrowserPackage("com.milagro.browser", ""))
     }
 
     @Test

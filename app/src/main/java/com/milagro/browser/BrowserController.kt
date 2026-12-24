@@ -1,6 +1,7 @@
 package com.milagro.browser
 
 import android.app.DownloadManager
+import android.app.role.RoleManager
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.content.ActivityNotFoundException
@@ -18,6 +19,7 @@ import android.net.Uri
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.provider.MediaStore
+import android.provider.Settings
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
@@ -51,6 +53,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.webkit.ProfileStore
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebStorageCompat
@@ -112,6 +115,7 @@ class BrowserController(
     var pageFaviconRevision by mutableIntStateOf(0)
         private set
     private val originalUserAgents = mutableMapOf<String, String>()
+    private val doNotTrackScriptHandlers = mutableMapOf<String, ScriptHandler>()
     // Most-recent-first tab visit history; newest visited tab is stored last.
     private val tabVisitHistory = mutableListOf<String>()
     private val pendingRestoredWebViewStates = mutableMapOf<String, Bundle>()
@@ -234,8 +238,11 @@ class BrowserController(
     var thirdPartyCookiesEnabled by mutableStateOf(true)
     var popupsEnabled by mutableStateOf(true)
     var imagesEnabled by mutableStateOf(true)
-    // General Settings and Profiles > More tools share this single persisted switch.
+    // General Settings and Profiles > More tools share these single persisted preferences.
     var contentBlockerEnabled by mutableStateOf(DEFAULT_TRACKER_BLOCKING_ENABLED)
+    var doNotTrackEnabled by mutableStateOf(DEFAULT_DO_NOT_TRACK_ENABLED)
+    var isDefaultBrowser by mutableStateOf(false)
+        private set
     var adBlockFilterCount by mutableIntStateOf(AdBlockRuleSet.builtInOnly().ruleCount)
         private set
     var adBlockListsUpdatedAt by mutableStateOf(0L)
@@ -419,6 +426,7 @@ class BrowserController(
             }
             activeTab?.let { activeTabIdsByProfile[it.profileId] = it.id }
         }
+        refreshDefaultBrowserStatus()
         loadAdBlockRules()
     }
 
@@ -551,6 +559,7 @@ class BrowserController(
 
     fun onActivityResumed() {
         reloadSharedProtectionPreferences()
+        refreshDefaultBrowserStatus()
         updateSystemThemeIfNeeded()
         activityResumed = true
         schedulePreviewRefreshLoop()
@@ -2529,7 +2538,8 @@ class BrowserController(
 
             pendingWebViewLoads.remove(tabId)
             try {
-                view.loadUrl(url)
+                val requestHeaders = doNotTrackRequestHeaders(doNotTrackEnabled)
+                if (requestHeaders.isEmpty()) view.loadUrl(url) else view.loadUrl(url, requestHeaders)
             } catch (error: Throwable) {
                 updateTab(tabId) {
                     it.copy(
@@ -2945,17 +2955,25 @@ class BrowserController(
                 }
                 if (!request.isForMainFrame) return false
                 if (isHttpOrHttpsUrl(uri.toString())) {
-                    // Ordinary HTTP(S) links always navigate in this WebView,
-                    // regardless of origin. This preserves a familiar browser
-                    // history stack: Android Back returns through every page before
-                    // moving to another tab or exiting. Only real new-window requests
-                    // are promoted to tabs in WebChromeClient.onCreateWindow().
+                    // Preserve normal WebView history while attaching the opt-out signal
+                    // to direct user-clicked main-frame GET navigations.
+                    if (doNotTrackEnabled && request.hasGesture()) {
+                        view.loadUrl(uri.toString(), doNotTrackRequestHeaders(enabled = true))
+                        return true
+                    }
+                    // Ordinary HTTP(S) links always navigate in this WebView.
                     return false
                 }
                 return true
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                if (doNotTrackEnabled && doNotTrackScriptHandlers[tabId] == null) {
+                    // Older WebView providers may not support document-start scripts.
+                    // This is a best-effort fallback; the HTTP request signal is still used
+                    // for browser-initiated top-level loads.
+                    view.evaluateJavascript(DO_NOT_TRACK_DOCUMENT_START_SCRIPT, null)
+                }
                 val current = url ?: return
                 updateTab(tabId) {
                     it.copy(url = current, title = fallbackPageTitle(current), loading = true, progress = 5, errorMessage = null)
@@ -3041,6 +3059,7 @@ class BrowserController(
                 if (activeTabId == tabId) pageRefreshActive = false
                 cancelPendingCallbacksForTab(tabId)
                 pendingWebViewLoads.remove(tabId)
+                removeDoNotTrackScriptHandler(tabId)
                 if (webViews[tabId] === view) webViews.remove(tabId)
                 originalUserAgents.remove(tabId)
                 restoredWebViewTabIds.remove(tabId)
@@ -3507,6 +3526,7 @@ class BrowserController(
         }
 
         webViews[tabId] = view
+        configureDoNotTrackForWebView(tabId, view)
         // Initial URL delivery is owned exclusively by onWebViewAttached().
         // Keeping navigation out of construction prevents duplicate loads and keeps
         // WebView creation separate from the navigation event path.
@@ -3550,6 +3570,7 @@ class BrowserController(
         if (fullscreenVideoTabId == tabId) hideFullscreenVideo()
         cancelPendingCallbacksForTab(tabId)
         pendingWebViewLoads.remove(tabId)
+        removeDoNotTrackScriptHandler(tabId)
         val view = webViews.remove(tabId) ?: return
         receivedPageFavicons.remove(tabId)?.let {
             if (!it.isRecycled) it.recycle()
@@ -5544,6 +5565,7 @@ class BrowserController(
         searchEngine = prefs.getString("searchEngine", "Google") ?: "Google"
         addressSuggestionsEnabled = prefs.getBoolean("addressSuggestionsEnabled", true)
         contentBlockerEnabled = prefs.getBoolean("contentBlockerEnabled", DEFAULT_TRACKER_BLOCKING_ENABLED)
+        doNotTrackEnabled = prefs.getBoolean("doNotTrackEnabled", DEFAULT_DO_NOT_TRACK_ENABLED)
         externalAppLinkMode = normalizeExternalAppLinkMode(
             prefs.getString("externalAppLinkMode", DEFAULT_EXTERNAL_APP_LINK_MODE)
         )
@@ -5867,6 +5889,11 @@ class BrowserController(
         )
         if (pendingExternalAppLink != null && shouldBlockExternalAppLinks(externalAppLinkMode)) {
             dismissPendingExternalAppLink()
+        }
+        val storedDoNotTrack = prefs.getBoolean("doNotTrackEnabled", DEFAULT_DO_NOT_TRACK_ENABLED)
+        if (storedDoNotTrack != doNotTrackEnabled) {
+            doNotTrackEnabled = storedDoNotTrack
+            webViews.toList().forEach { (tabId, view) -> configureDoNotTrackForWebView(tabId, view) }
         }
     }
 
@@ -6230,6 +6257,84 @@ class BrowserController(
             "(()=>{let s=document.getElementById('mila-reduced-effects');if(!s){s=document.createElement('style');s.id='mila-reduced-effects';(document.head||document.documentElement).appendChild(s);}s.textContent=${JSONObject.quote(css)};})();"
         }
         view.evaluateJavascript(script, null)
+    }
+
+    private fun removeDoNotTrackScriptHandler(tabId: String) {
+        doNotTrackScriptHandlers.remove(tabId)?.let { handler ->
+            runCatching { handler.remove() }
+        }
+    }
+
+    private fun configureDoNotTrackForWebView(tabId: String, view: WebView) {
+        if (doNotTrackEnabled) {
+            if (doNotTrackScriptHandlers[tabId] == null &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+            ) {
+                runCatching {
+                    doNotTrackScriptHandlers[tabId] = WebViewCompat.addDocumentStartJavaScript(
+                        view,
+                        DO_NOT_TRACK_DOCUMENT_START_SCRIPT,
+                        setOf("http://*", "https://*")
+                    )
+                }
+            }
+            view.evaluateJavascript(DO_NOT_TRACK_DOCUMENT_START_SCRIPT, null)
+        } else {
+            removeDoNotTrackScriptHandler(tabId)
+            view.evaluateJavascript(DO_NOT_TRACK_DISABLED_SCRIPT, null)
+        }
+    }
+
+    fun updateDoNotTrack(value: Boolean) {
+        doNotTrackEnabled = value
+        prefs.edit().putBoolean("doNotTrackEnabled", value).apply()
+        webViews.toList().forEach { (tabId, view) -> configureDoNotTrackForWebView(tabId, view) }
+    }
+
+    private fun resolvedDefaultBrowserPackage(): String? {
+        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+        return runCatching {
+            activity.packageManager.resolveActivity(
+                browserIntent,
+                PackageManager.MATCH_DEFAULT_ONLY
+            )?.activityInfo?.packageName
+        }.getOrNull()
+    }
+
+    fun refreshDefaultBrowserStatus() {
+        isDefaultBrowser = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val roleManager = activity.getSystemService(RoleManager::class.java)
+            if (roleManager?.isRoleAvailable(RoleManager.ROLE_BROWSER) == true) {
+                roleManager.isRoleHeld(RoleManager.ROLE_BROWSER)
+            } else {
+                isDefaultBrowserPackage(resolvedDefaultBrowserPackage(), activity.packageName)
+            }
+        } else {
+            isDefaultBrowserPackage(resolvedDefaultBrowserPackage(), activity.packageName)
+        }
+    }
+
+    fun requestDefaultBrowser() {
+        refreshDefaultBrowserStatus()
+        if (isDefaultBrowser) {
+            toastText = "Mila Browse is already the default browser"
+            return
+        }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val roleManager = activity.getSystemService(RoleManager::class.java)
+                if (roleManager?.isRoleAvailable(RoleManager.ROLE_BROWSER) == true) {
+                    activity.startActivity(roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER))
+                    return
+                }
+            }
+            activity.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            toastText = "Open Android Settings > Apps > Default apps > Browser app to choose Mila Browse"
+        } catch (_: SecurityException) {
+            toastText = "Open Android Settings > Apps > Default apps > Browser app to choose Mila Browse"
+        }
     }
 
     fun updateContentBlocker(value: Boolean) {

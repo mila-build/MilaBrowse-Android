@@ -319,6 +319,39 @@ internal fun shouldMaterializeWebViewForTab(
     (url.isNotBlank() && !url.equals("about:blank", ignoreCase = true))
 
 internal const val DEFAULT_TRACKER_BLOCKING_ENABLED = true
+internal const val DEFAULT_DO_NOT_TRACK_ENABLED = true
+
+internal fun doNotTrackRequestHeaders(enabled: Boolean): Map<String, String> =
+    if (enabled) mapOf("DNT" to "1") else emptyMap()
+
+internal fun isDefaultBrowserPackage(resolvedPackageName: String?, appPackageName: String): Boolean =
+    appPackageName.isNotBlank() && resolvedPackageName == appPackageName
+
+internal const val DO_NOT_TRACK_DOCUMENT_START_SCRIPT = """
+    (() => {
+        const descriptor = { configurable: true, enumerable: true, get: () => "1" };
+        try {
+            if (window.Navigator) {
+                Object.defineProperty(Navigator.prototype, "doNotTrack", descriptor);
+                Object.defineProperty(Navigator.prototype, "msDoNotTrack", descriptor);
+            }
+        } catch (_) {}
+        try { Object.defineProperty(window, "doNotTrack", descriptor); } catch (_) {}
+    })();
+"""
+
+internal const val DO_NOT_TRACK_DISABLED_SCRIPT = """
+    (() => {
+        const descriptor = { configurable: true, enumerable: true, get: () => null };
+        try {
+            if (window.Navigator) {
+                Object.defineProperty(Navigator.prototype, "doNotTrack", descriptor);
+                Object.defineProperty(Navigator.prototype, "msDoNotTrack", descriptor);
+            }
+        } catch (_) {}
+        try { Object.defineProperty(window, "doNotTrack", descriptor); } catch (_) {}
+    })();
+"""
 internal const val DEFAULT_EXTERNAL_APP_LINK_MODE = "Ask every time"
 internal val externalAppLinkModeOptions = listOf(
     "Allow supported apps",

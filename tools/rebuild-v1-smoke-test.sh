@@ -2708,7 +2708,7 @@ if grep -Fq 'content-desc="Stop"' "$OUT/browser-tools-actions.xml"; then
   cat "$OUT/browser-tools-actions.xml"
   exit 1
 fi
-for profile_pill in "Scripts" "Privacy" "Saved" "Activity"; do
+for profile_pill in "Scripts" "Privacy" "Saved" "Activity" "Protection" "Do Not Track"; do
   grep -Fq "content-desc=\"$profile_pill category\"" "$OUT/browser-tools-actions.xml" || {
     echo "Profile More Tools is missing the accessible $profile_pill category chip."
     exit 1
@@ -2718,9 +2718,9 @@ for profile_pill in "Scripts" "Privacy" "Saved" "Activity"; do
     exit 1
   }
 done
-category_count="$(grep -o 'content-desc="[A-Za-z]* category"' "$OUT/browser-tools-actions.xml" | wc -l | tr -d ' ')"
-[[ "$category_count" == "4" ]] || {
-  echo "Profile More Tools must expose exactly four profile-specific categories; found $category_count."
+category_count="$(grep -o 'content-desc="[^"]* category"' "$OUT/browser-tools-actions.xml" | wc -l | tr -d ' ')"
+[[ "$category_count" == "6" ]] || {
+  echo "Profile More Tools must expose exactly six profile-specific categories; found $category_count."
   exit 1
 }
 guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/browser-tools-actions.xml" | wc -l | tr -d ' ')"
@@ -2761,7 +2761,7 @@ if grep -Eq 'content-desc="(Clear Cache|Site info|Site information)"' "$OUT/prof
 fi
 adb shell screencap -p /sdcard/mila-profile-tools-categories.png
 adb pull /sdcard/mila-profile-tools-categories.png "$OUT/profile-tools-categories.png" >/dev/null
-assert_not_black_screen "$OUT/profile-tools-categories.png" "Four profile-specific More Tools categories"
+assert_not_black_screen "$OUT/profile-tools-categories.png" "Six profile-specific More Tools categories"
 
 tap_node "$OUT/profile-tools-scripts-expanded.xml" desc "Activity category"
 activity_expanded=false
@@ -2787,7 +2787,7 @@ assert_not_black_screen "$OUT/profile-tools-activity.png" "Activity category wit
 python3 - "$OUT/browser-tools-actions.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-categories = ("Scripts", "Privacy", "Saved", "Activity")
+categories = ("Scripts", "Privacy", "Saved", "Activity", "Protection", "Do Not Track")
 bounds = {}
 for node in root.iter("node"):
     label = node.attrib.get("content-desc", "")
@@ -2802,8 +2802,8 @@ rows = {}
 for name in categories:
     box = bounds[name]
     rows.setdefault(box[1], []).append((name, box))
-if len(rows) != 2 or any(len(entries) != 2 for entries in rows.values()):
-    raise SystemExit(f"Four profile categories must form two balanced rows of two: {rows}")
+if len(rows) != 3 or any(len(entries) != 2 for entries in rows.values()):
+    raise SystemExit(f"Six profile categories must form three balanced rows of two: {rows}")
 for top, entries in sorted(rows.items()):
     centers = [(box[1] + box[3]) // 2 for _, box in entries]
     if max(centers) - min(centers) > 6:
@@ -2819,13 +2819,50 @@ if min(box[0] for box in bounds.values()) < 0 or max(box[2] for box in bounds.va
 widths = [box[2] - box[0] for box in bounds.values()]
 if max(widths) - min(widths) > 8:
     raise SystemExit(f"Profile category pills do not use a consistent two-column width: {widths}")
-print("The four profile-only categories fit in two aligned, non-overlapping rows.")
+print("All six profile-only categories fit in three aligned, non-overlapping rows.")
 PY
 
+# Verify that Protection and Do Not Track remain paired as the last row and
+# that both expanded panels expose the same live browser-wide settings.
+tap_node "$OUT/browser-tools-actions.xml" desc "Protection category"
+protection_expanded=false
+for attempt in $(seq 1 8); do
+  sleep 0.35
+  dump_ui "/data/local/tmp/mila-profile-tools-protection-expanded.xml" "$OUT/profile-tools-protection-expanded.xml"
+  if grep -Fq 'text="Ad blocker"' "$OUT/profile-tools-protection-expanded.xml" &&
+     grep -Fq 'text="Open links in apps"' "$OUT/profile-tools-protection-expanded.xml"; then
+    protection_expanded=true
+    break
+  fi
+done
+if [[ "$protection_expanded" != true ]]; then
+  echo "Protection must expose the shared Ad blocker and Open links in apps controls."
+  cat "$OUT/profile-tools-protection-expanded.xml"
+  exit 1
+fi
+capture_screen "profile-tools-protection" "Profile Protection settings"
+
+tap_node "$OUT/profile-tools-protection-expanded.xml" desc "Do Not Track category"
+dnt_expanded=false
+for attempt in $(seq 1 8); do
+  sleep 0.35
+  dump_ui "/data/local/tmp/mila-profile-tools-do-not-track-expanded.xml" "$OUT/profile-tools-do-not-track-expanded.xml"
+  dnt_label_count="$(grep -o 'text="Do Not Track"' "$OUT/profile-tools-do-not-track-expanded.xml" | wc -l | tr -d ' ')"
+  if [[ "$dnt_label_count" -ge 2 ]]; then
+    dnt_expanded=true
+    break
+  fi
+done
+if [[ "$dnt_expanded" != true ]]; then
+  echo "Do Not Track category must expose its shared setting switch."
+  cat "$OUT/profile-tools-do-not-track-expanded.xml"
+  exit 1
+fi
+capture_screen "profile-tools-do-not-track" "Profile Do Not Track setting"
+
 # Activity was the last category opened above. Reselect Scripts and refresh
-# its accessibility tree before using the category's guide button; never tap
-# against the stale Scripts hierarchy captured before switching to Activity.
-tap_node "$OUT/profile-tools-activity-expanded.xml" desc "Scripts category"
+# its accessibility tree before using the category's guide button.
+tap_node "$OUT/profile-tools-do-not-track-expanded.xml" desc "Scripts category"
 scripts_guide_ready=false
 for attempt in $(seq 1 8); do
   sleep 0.35
@@ -5939,6 +5976,8 @@ required_screenshots=(
   tab-live-refresh-ready.png
   tab-live-refresh-cancelled.png
   profile-tools-categories.png
+  profile-tools-protection.png
+  profile-tools-do-not-track.png
   profile-tools-activity.png
   browser-after-profile-tools.png
   history-management.png
@@ -6046,7 +6085,9 @@ echo "Verified screenshot coverage for all ten navigable Mila Browse screens."
   else
     echo "- Add profile was captured disabled because this emulator WebView does not advertise isolated MULTI_PROFILE storage."
   fi
-  echo "- Profile More Tools keeps four balanced profile-only groups; Activity contains History, Downloads and the loading-only Stop action, with no separate Stop row: passed"
+  echo "- Profile More Tools keeps six categories in three aligned rows; Protection and Do Not Track share the final row: passed"
+  echo "- Protection exposes the shared Ad blocker and app-link policy; Do Not Track exposes its shared browser-wide privacy preference: passed"
+  echo "- Default browser action opens Android\x27s role chooser or legacy default-app settings: UI source and role contract verified"
   echo "- General More Tools keeps Clear cache and profile-scoped Clear data side-by-side; profile libraries and Downloads remain under Profiles: passed"
   echo "- Private Mode retains its own session-only Downloads action; cache scope is disclosed as shared across profiles: passed"
   echo "- Reader Mode extracts cloned article text, strips page chrome/forms without mutating the original DOM, and exposes text/spacing/theme controls: passed"

@@ -3709,6 +3709,7 @@ private fun SettingsScreen(controller: BrowserController) {
                 "tabs tab card size tab previews confirm closing tabs swipe to refresh",
                 "interaction feedback haptic vibration vibrate sound profile switch touch feedback",
                 "open links in apps external apps app links intent tel mailto stay in mila block apps ask before opening",
+                "default browser make mila browse browser app open link handler",
                 "webpage text size reader text size reader line spacing reader theme light dark"
             ),
             "Privacy & security" to listOf(
@@ -3720,7 +3721,7 @@ private fun SettingsScreen(controller: BrowserController) {
             "Performance" to listOf(
                 "data saver data saving image requests",
                 "page cache resource reuse",
-                "ad blocker block ads advertisements easylist easyprivacy trackers tracking filter lists filter refresh network performance"
+                "ad blocker block ads advertisements easylist easyprivacy trackers tracking filter lists filter refresh network performance do not track dnt privacy signal website tracking preference"
             ),
             "About" to listOf("mila browse version application information")
         )
@@ -3900,6 +3901,15 @@ private fun SettingsScreen(controller: BrowserController) {
                         externalAppLinkModeOptions,
                         helpText = "Choose whether links such as mailto, tel, intent and supported app schemes can leave Mila Browse. HTTP and HTTPS links always stay in Mila Browse."
                     ) { controller.updateExternalAppLinkMode(it) }
+                    SettingActionHelpRow(
+                        "Default browser",
+                        Icons.Default.Language,
+                        if (controller.isDefaultBrowser) {
+                            "Mila Browse is selected to open web links by default."
+                        } else {
+                            "Make Mila Browse the app that opens HTTP and HTTPS links."
+                        }
+                    ) { controller.requestDefaultBrowser() }
                     SectionTitle("Tabs & browsing")
                     SettingChoice("Tab card size", controller.tabPreviewSize, listOf("Compact", "Comfortable", "Spacious")) {
                         controller.updateTabPreviewSize(it)
@@ -4015,6 +4025,13 @@ private fun SettingsScreen(controller: BrowserController) {
                         controller.contentBlockerEnabled,
                         onChange = controller::updateContentBlocker,
                         helpText = "Blocks matching ad and tracking requests and hides supported ad placeholders using built-in rules, EasyList and EasyPrivacy. Update lists in Profiles > More tools > Protection."
+                    )
+                    SettingSwitch(
+                        "Do Not Track",
+                        "Sends a privacy preference signal to websites.",
+                        controller.doNotTrackEnabled,
+                        onChange = controller::updateDoNotTrack,
+                        helpText = "Sends DNT: 1 on browser-initiated page loads and exposes navigator.doNotTrack as 1 before page scripts on supported WebView versions. Sites may ignore this signal; it does not block trackers."
                     )
                 }
             }
@@ -6220,7 +6237,7 @@ private fun ProfileMoreToolsContent(
     controller: BrowserController,
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
-    val groups = listOf("Scripts", "Privacy", "Saved", "Activity", "Protection")
+    val groups = listOf("Scripts", "Privacy", "Saved", "Activity", "Protection", "Do Not Track")
     var expandedGroup by rememberSaveable { mutableStateOf("") }
     var categoryHelp by rememberSaveable { mutableStateOf<String?>(null) }
     val profileAccent = LocalMilaProfileAccent.current
@@ -6231,6 +6248,7 @@ private fun ProfileMoreToolsContent(
         "Saved" -> "Open this profile's bookmarks and offline reading list, or save the current page."
         "Activity" -> "View this profile's browsing history and downloads, or stop the current page."
         "Protection" -> "Control ad blocking and choose when links are allowed to open other apps."
+        "Do Not Track" -> "Send the same Do Not Track preference from General Settings across regular and Private browsing."
         else -> "Choose an important profile category to reveal its actions here."
     }
     val actions = when (expandedGroup) {
@@ -6250,6 +6268,7 @@ private fun ProfileMoreToolsContent(
             Triple("Stop", Icons.Default.Pause) { controller.stopCurrentPageLoading() }
         )
         "Protection" -> emptyList()
+        "Do Not Track" -> emptyList()
         else -> emptyList()
     }
     val icons = mapOf(
@@ -6257,7 +6276,8 @@ private fun ProfileMoreToolsContent(
         "Privacy" to Icons.Default.Security,
         "Saved" to Icons.Default.BookmarkBorder,
         "Activity" to Icons.Default.History,
-        "Protection" to Icons.Default.Security
+        "Protection" to Icons.Default.Security,
+        "Do Not Track" to Icons.Default.VisibilityOff
     )
 
     Column(
@@ -6465,6 +6485,16 @@ private fun ProfileMoreToolsContent(
                                 helpText = "Choose whether app links open automatically, ask first, or are blocked. HTTP and HTTPS links remain in Mila Browse."
                             ) { controller.updateExternalAppLinkMode(it) }
                         }
+                    } else if (expandedGroup == "Do Not Track") {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SettingSwitch(
+                                "Do Not Track",
+                                "Applies across regular and Private browsing.",
+                                controller.doNotTrackEnabled,
+                                onChange = controller::updateDoNotTrack,
+                                helpText = "This is the same Do Not Track switch as General Settings > Performance. It sends a privacy preference signal where supported; websites may ignore it."
+                            )
+                        }
                     } else if (actions.isNotEmpty()) {
                         Row(
                             Modifier.fillMaxWidth(),
@@ -6482,7 +6512,7 @@ private fun ProfileMoreToolsContent(
                                 )
                             }
                         }
-                    } else if (expandedGroup.isNotBlank() && expandedGroup != "Protection") {
+                    } else if (expandedGroup.isNotBlank() && expandedGroup != "Protection" && expandedGroup != "Do Not Track") {
                         Text(
                             "No action is available for this page yet.",
                             fontSize = 9.sp,
