@@ -6151,25 +6151,26 @@ private fun ProfileToolActionRow(
             accent.copy(alpha = if (enabled) 0.26f else 0.12f)
         )
     ) {
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 5.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             MilaIconOrb(
                 icon,
                 tint = if (enabled) accent
                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
-                size = 20.dp,
-                iconSize = 11.dp
+                size = 18.dp,
+                iconSize = 10.dp
             )
-            Spacer(Modifier.width(4.dp))
             Text(
                 label,
-                fontSize = 8.5.sp,
-                lineHeight = 10.sp,
+                modifier = Modifier.fillMaxWidth(),
+                fontSize = 8.sp,
+                lineHeight = 9.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                 fontWeight = FontWeight.Medium
@@ -6225,7 +6226,6 @@ private fun CompactNavigationAction(
 }
 
 @Composable
-@Suppress("UNUSED_PARAMETER")
 private fun ToolIconAction(
     label: String,
     icon: ImageVector,
@@ -6233,6 +6233,7 @@ private fun ToolIconAction(
     onClick: () -> Unit
 ) {
     val accent = LocalMilaProfileAccent.current
+    var helpExpanded by rememberSaveable(label) { mutableStateOf(false) }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -6273,12 +6274,55 @@ private fun ToolIconAction(
                     )
                 }
             }
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(milaIconSize(17.dp))
-            )
+            if (!helpText.isNullOrBlank()) {
+                Box {
+                    IconButton(
+                        onClick = { helpExpanded = !helpExpanded },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.HelpOutline,
+                            contentDescription = "$label guide",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(milaIconSize(17.dp))
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = helpExpanded,
+                        onDismissRequest = { helpExpanded = false },
+                        modifier = Modifier.width(260.dp)
+                    ) {
+                        Column(
+                            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                label,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                helpText,
+                                fontSize = 10.sp,
+                                lineHeight = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(
+                                onClick = { helpExpanded = false },
+                                modifier = Modifier.align(Alignment.End)
+                            ) { Text("Done", fontSize = 10.sp) }
+                        }
+                    }
+                }
+            } else {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(milaIconSize(17.dp))
+                )
+            }
         }
     }
 }
@@ -6329,25 +6373,26 @@ private fun TabSelectionAction(
         color = tint.copy(alpha = if (enabled) 0.075f else 0.035f),
         border = androidx.compose.foundation.BorderStroke(0.7.dp, tint.copy(alpha = if (enabled) 0.28f else 0.12f))
     ) {
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 7.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             MilaIconOrb(
                 icon,
                 tint = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant,
-                size = 21.dp,
-                iconSize = 12.dp
+                size = 18.dp,
+                iconSize = 10.dp
             )
-            Spacer(Modifier.width(5.dp))
             Text(
                 label,
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
+                modifier = Modifier.fillMaxWidth(),
+                fontSize = 8.5.sp,
+                lineHeight = 10.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -7411,29 +7456,16 @@ private fun ScreenHeader(
             iconSize = 16.dp,
             onClick = onBack
         )
-        Column(
-            Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(1.dp)
-        ) {
-            Text(
-                title,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = if (compact) 15.sp else 17.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (subtitle.isNotBlank()) {
-                Text(
-                    subtitle,
-                    fontSize = 8.5.sp,
-                    lineHeight = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            fontWeight = FontWeight.SemiBold,
+            fontSize = if (compact) 15.sp else 17.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        if (subtitle.isNotBlank()) SettingHelpIcon(title, subtitle)
         if (resolvedActionIcon != null && onAction != null) {
             MilaIconActionButton(
                 resolvedActionDescription,
@@ -7443,6 +7475,52 @@ private fun ScreenHeader(
                 iconSize = 16.dp,
                 onClick = onAction
             )
+        }
+    }
+}
+
+@Composable
+private fun SettingHelpIcon(title: String, message: String?) {
+    val help = message?.trim()?.takeIf { it.isNotEmpty() } ?: return
+    var expanded by rememberSaveable(title) { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.size(48.dp)
+        ) {
+            Icon(
+                Icons.Default.HelpOutline,
+                contentDescription = "$title guide",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(milaIconSize(17.dp))
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            Column(
+                Modifier.width(260.dp).padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(
+                    title,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    help,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(
+                    onClick = { expanded = false },
+                    modifier = Modifier.align(Alignment.End),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) { Text("Done", fontSize = 10.sp) }
+            }
         }
     }
 }
