@@ -4930,7 +4930,9 @@ private fun ReaderModeScreen(controller: BrowserController) {
                 IconButton(
                     onClick = { controller.updateReaderTextScale(fontScale - 10) },
                     enabled = fontScale > 80,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(48.dp).semantics {
+                        contentDescription = "Decrease reader text size"
+                    }
                 ) {
                     Text("A−", fontSize = 11.sp, color = pageText)
                 }
@@ -4938,7 +4940,9 @@ private fun ReaderModeScreen(controller: BrowserController) {
                 IconButton(
                     onClick = { controller.updateReaderTextScale(fontScale + 10) },
                     enabled = fontScale < 180,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(48.dp).semantics {
+                        contentDescription = "Increase reader text size"
+                    }
                 ) {
                     Text("A+", fontSize = 11.sp, color = pageText)
                 }
