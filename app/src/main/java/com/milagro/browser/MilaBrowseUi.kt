@@ -1194,7 +1194,7 @@ private fun MilaFloatingFeedback(
                 Text(
                     actionLabel,
                     modifier = Modifier.clip(CircleShape)
-                        .clickable(role = Role.Button, onClick = onAction)
+                        .milaButtonAction(actionLabel, onClick = onAction)
                         .padding(horizontal = 8.dp, vertical = 7.dp),
                     color = foreground,
                     fontSize = 11.sp,
@@ -1205,7 +1205,7 @@ private fun MilaFloatingFeedback(
             if (onDismiss != null) {
                 Box(
                     modifier = Modifier.size(28.dp).clip(CircleShape)
-                        .clickable(role = Role.Button, onClick = onDismiss),
+                        .milaButtonAction("Dismiss notification", onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -1664,7 +1664,7 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
             .clip(pillShape)
             .background(accent.copy(alpha = 0.08f))
             .border(1.dp, accent.copy(alpha = 0.20f), pillShape)
-            .clickable(role = Role.Button, onClick = controller::openProfiles)
+            .milaButtonAction("Switch profile: ${profileName}", onClick = controller::openProfiles)
             .padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -4595,7 +4595,10 @@ private fun HistoryVisitRow(
                 )
             )
             .border(0.8.dp, profileAccent.copy(alpha = 0.24f), rowShape)
-            .clickable(role = Role.Button, onClick = onOpen)
+            .milaButtonAction(
+                "Open history entry: ${title} · ${host.ifBlank { item.url }}",
+                onClick = onOpen
+            )
             .padding(start = 9.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp)
