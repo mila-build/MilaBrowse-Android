@@ -132,6 +132,8 @@ if '"Profile tools"' in profile:
 if "Modifier.size(5.dp).background(profileAccent, CircleShape)" not in profile:
     raise SystemExit("The selected Profile More tools category must show its active-profile-accent dot.")
 setting_choice = section("private fun SettingChoice(", "@Composable\nprivate fun SettingAction(")
+if "SettingHelpIcon(title, helpText, size = 34.dp)" not in setting_choice:
+    raise SystemExit("Settings choice rows must retain compact question-mark guides when help text is supplied.")
 if (
     ".milaButtonAction(" not in setting_choice
     or '"$title, current value $current. Change $title."' not in setting_choice
@@ -485,9 +487,11 @@ if "searchFocusRequester.requestFocus()" not in source or "searchKeyboardControl
     raise SystemExit("Settings search must focus its field and open the keyboard when activated.")
 if ".toggleable(" not in source or "Checkbox(checked = checked, onCheckedChange = null)" not in source:
     raise SystemExit("Clear-data option rows must expose one accessible toggle control each.")
-setting_switch = section("private fun SettingSwitch(", "@Composable\n@Suppress(\"UNUSED_PARAMETER\")\nprivate fun SettingChoice(")
+setting_switch = section("private fun SettingSwitch(", "@Composable\nprivate fun SettingChoice(")
 if ".toggleable(" not in setting_switch or "Switch(checked = checked, onCheckedChange = null, enabled = enabled)" not in setting_switch:
     raise SystemExit("Settings switches must expose one accessible full-row toggle, not duplicate nested switch controls.")
+if "SettingHelpIcon(title, helpText, size = 34.dp)" not in setting_switch:
+    raise SystemExit("Settings switches must retain compact question-mark guides when help text is supplied.")
 if (
     "if (checked)" not in setting_switch
     or "surfaceVariant.copy(alpha = 0.30f)" not in setting_switch
