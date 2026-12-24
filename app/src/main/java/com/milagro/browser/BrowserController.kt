@@ -3145,7 +3145,7 @@ class BrowserController(
             override fun onPageFinished(view: WebView, url: String?) {
                 if (webViews[tabId] === view && activeTabId == tabId) pageRefreshActive = false
                 val current = url ?: view.url ?: return
-                applyReducedVisualEffects(view)
+                applyReducedPageBlur(view)
                 applyAdBlockCosmetics(view, current)
                 val title = view.title?.takeIf { it.isNotBlank() && it != current }
                     ?: fallbackPageTitle(current)
@@ -6299,19 +6299,20 @@ class BrowserController(
         view.evaluateJavascript(script, null)
     }
 
-    private fun applyReducedVisualEffects(view: WebView) {
-        val css = buildString {
-            if (reducedMotionEnabled) {
-                append("*{animation-duration:0.001ms!important;animation-iteration-count:1!important;transition-duration:0.001ms!important;scroll-behavior:auto!important}")
-            }
-            if (reduceBlurEnabled) {
-                append("*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}")
-            }
+    private fun applyReducedPageBlur(view: WebView) {
+        // Reduced Motion controls Mila's native Compose transitions only. Applying
+        // blanket animation/transition CSS to third-party documents changes their
+        // behavior and can break sign-in dialogs, menus and page scripts.
+        val allowPageBlurOverride = reduceBlurEnabled && !isGoogleOAuthUrl(view.url.orEmpty())
+        val css = if (allowPageBlurOverride) {
+            "*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}"
+        } else {
+            ""
         }
         val script = if (css.isBlank()) {
-            "document.getElementById('mila-reduced-effects')?.remove();"
+            "document.getElementById('mila-reduced-page-blur')?.remove();"
         } else {
-            "(()=>{let s=document.getElementById('mila-reduced-effects');if(!s){s=document.createElement('style');s.id='mila-reduced-effects';(document.head||document.documentElement).appendChild(s);}s.textContent=${JSONObject.quote(css)};})();"
+            "(()=>{let s=document.getElementById('mila-reduced-page-blur');if(!s){s=document.createElement('style');s.id='mila-reduced-page-blur';(document.head||document.documentElement).appendChild(s);}s.textContent=${JSONObject.quote(css)};})();"
         }
         view.evaluateJavascript(script, null)
     }
@@ -6406,14 +6407,15 @@ class BrowserController(
 
     fun updateReducedMotion(value: Boolean) {
         reducedMotionEnabled = value
+        // Reduced Motion is an app UI preference. Website CSS/animations are
+        // left untouched so each page retains its own interaction behavior.
         persistSetting("reducedMotionEnabled", value)
-        webViews.values.forEach(::applyReducedVisualEffects)
     }
 
     fun updateReduceBlur(value: Boolean) {
         reduceBlurEnabled = value
         persistSetting("reduceBlurEnabled", value)
-        webViews.values.forEach(::applyReducedVisualEffects)
+        webViews.values.forEach(::applyReducedPageBlur)
     }
 
     fun updateReaderTextScale(value: Int) {
