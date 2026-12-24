@@ -66,6 +66,8 @@ if "onClick = {}" in source:
 page_list_row = section("private fun PageListRow(", "private fun EmptyState(")
 if "onClick: (() -> Unit)? = null" not in page_list_row or "onClick?.let" not in page_list_row:
     raise SystemExit("Page list rows must only expose a tap target when an action is provided.")
+if "HorizontalDivider(" in page_list_row or "milaCorner(15.dp)" not in page_list_row:
+    raise SystemExit("Legacy divider-only page rows must use the current compact Mila card treatment.")
 site_permissions = section("private fun SitePermissionsContent(", "private fun SitePermissionsScreen(")
 if "onClick =" in site_permissions:
     raise SystemExit("Site permission rows must remain informational; only their explicit Remove action is interactive.")
@@ -217,6 +219,9 @@ if "ProfileIconMark(" not in source[source.index("private fun DownloadsScreen(")
 history = section("private fun HistoryVisitRow(", "private fun ReadingListScreen(")
 if "Remove from history" not in history or "History actions for $title" not in history:
     raise SystemExit("History row actions must be available through the item menu.")
+screen_header = section("private fun ScreenHeader(", "private fun settingIconFor(")
+if "MilaIconOrb(" not in screen_header or "Icons.AutoMirrored.Filled.ArrowBack" not in screen_header:
+    raise SystemExit("Library screen headers must use the current Mila orb action icons.")
 if 'contentDescription = "Remove $title"' in history:
     raise SystemExit("History must not show the old dedicated trash button.")
 if "historySectionTitle" not in history or "groupedHistory" not in history:
@@ -230,6 +235,12 @@ if "downloadDisplayName(item.title)" not in downloads or "fileExtension" not in 
     raise SystemExit("Downloads must display the file title and its real extension in separate compact labels.")
 if "Uri.parse(item.url).host" in downloads or "transferDetails" in downloads or "item.status.uppercase(Locale.ROOT)" in downloads:
     raise SystemExit("Downloads rows must not show URL hosts, transfer-detail paragraphs, or a text status badge.")
+if "bytesSummary" not in downloads or "speedSummary" not in downloads or "etaSummary" not in downloads:
+    raise SystemExit("Downloads must keep byte totals, transfer speed and ETA when available.")
+if "formatDownloadBytes(item.downloadedBytes)" not in downloads or "formatDownloadBytes(item.totalBytes)" not in downloads:
+    raise SystemExit("Downloads must show transferred and total byte amounts.")
+if "formatDownloadEta(it)" not in downloads:
+    raise SystemExit("Downloads must show ETA when the transfer manager supplies it.")
 tabs_manager = section("private fun ProfilesSheet(", "@Composable\nprivate fun SharedSheetContent(")
 if '"Select tabs"' not in tabs_manager or '"Select all"' not in tabs_manager:
     raise SystemExit("Profile Manager Select must open a working selection panel.")
@@ -371,6 +382,8 @@ if ".toggleable(" not in source or "Checkbox(checked = checked, onCheckedChange 
 setting_switch = section("private fun SettingSwitch(", "@Composable\nprivate fun SettingChoice(")
 if ".toggleable(" not in setting_switch or "Switch(checked = checked, onCheckedChange = null, enabled = enabled)" not in setting_switch:
     raise SystemExit("Settings switches must expose one accessible full-row toggle, not duplicate nested switch controls.")
+if "if (checked)" not in setting_switch or "surfaceVariant.copy(alpha = 0.24f)" not in setting_switch:
+    raise SystemExit("Settings switches must accent enabled values while preserving neutral grey for disabled values.")
 if ".clickable(enabled = enabled, role = Role.Switch)" in setting_switch:
     raise SystemExit("Settings switches still expose duplicate nested click semantics.")
 tab_card = section("private fun TabPreviewCard(", "@Composable\nprivate fun TabPreviewActionButton(")

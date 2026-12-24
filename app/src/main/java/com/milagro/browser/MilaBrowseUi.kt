@@ -4070,7 +4070,7 @@ private fun ScriptsScreen(controller: BrowserController) {
             }
         }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
         ScreenHeader(if (controller.isScriptEditorOpen) "User script" else "User scripts", "") {
             if (controller.isScriptEditorOpen) {
                 controller.isScriptEditorOpen = false
@@ -4290,7 +4290,7 @@ private fun BookmarksScreen(controller: BrowserController) {
             (query.isBlank() || bookmark.title.contains(query, true) || bookmark.url.contains(query, true))
     }
     val orderedVisible = if (sortMode == "A–Z") visible.sortedBy { it.title.lowercase() } else visible
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
         ScreenHeader(
             "Bookmarks",
             "Profile-saved pages. Search and folder controls are kept out of the content until requested."
@@ -4814,7 +4814,7 @@ private fun ReadingListScreen(controller: BrowserController) {
     val pages = controller.offlinePagesForCurrentProfile()
     var renamePageId by rememberSaveable { mutableStateOf<String?>(null) }
     var renameTitle by rememberSaveable { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
         ScreenHeader(
             "Reading list",
             "Offline reading stores extracted article text only. Embedded images, video, scripts and interactive page features are not archived."
@@ -5101,11 +5101,13 @@ private fun DownloadsScreen(controller: BrowserController) {
                                 downloadsSearchQuery = ""
                                 controller.refreshDownloadsForProfile(profile.id)
                             },
-                        color = Color(profile.accent).copy(alpha = if (selected) 0.16f else 0.075f),
+                        color = if (selected) Color(profile.accent).copy(alpha = 0.16f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
                         shape = milaCorner(14.dp),
                         border = androidx.compose.foundation.BorderStroke(
                             if (selected) 1.dp else 0.7.dp,
-                            Color(profile.accent).copy(alpha = if (selected) 0.58f else 0.26f)
+                            if (selected) Color(profile.accent).copy(alpha = 0.58f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f)
                         )
                     ) {
                         Row(
@@ -5291,6 +5293,25 @@ private fun DownloadsScreen(controller: BrowserController) {
                         "html", "htm", "txt", "md", "csv", "json", "xml" -> Icons.Default.Article
                         else -> Icons.Default.Download
                     }
+                    val statusAccent = when (item.status) {
+                        "Complete", "Downloading" -> downloadProfileAccent
+                        "Failed", "Cancelled" -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    val statusFill = when (item.status) {
+                        "Complete", "Downloading" -> downloadProfileAccent.copy(alpha = 0.12f)
+                        "Failed", "Cancelled" -> MaterialTheme.colorScheme.error.copy(alpha = 0.10f)
+                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    }
+                    val bytesSummary = if (item.totalBytes > 0L) {
+                        "${formatDownloadBytes(item.downloadedBytes)} / ${formatDownloadBytes(item.totalBytes)}"
+                    } else {
+                        "${formatDownloadBytes(item.downloadedBytes)} downloaded"
+                    }
+                    val speedSummary = item.speedBytesPerSecond.takeIf { it > 0L }
+                        ?.let { "${formatDownloadBytes(it)}/s" }
+                    val etaSummary = item.etaMillis.takeIf { it > 0L && item.status == "Downloading" }
+                        ?.let { "ETA ${formatDownloadEta(it)}" }
                     val rowShape = milaCorner(15.dp)
                     Column(
                         modifier = Modifier.fillMaxWidth()
@@ -5452,13 +5473,69 @@ private fun DownloadsScreen(controller: BrowserController) {
                             item.progressPercent?.let { percent ->
                                 LinearProgressIndicator(
                                     progress = { percent.coerceIn(0, 100) / 100f },
-                                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 4.dp).height(2.dp)
+                                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 4.dp).height(2.dp),
+                                    color = downloadProfileAccent,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
                                 )
                             } ?: if (item.status == "Downloading") {
                                 LinearProgressIndicator(
-                                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 4.dp).height(2.dp)
+                                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 4.dp).height(2.dp),
+                                    color = downloadProfileAccent,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
                                 )
                             } else Unit
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Surface(
+                                color = statusFill,
+                                shape = milaCorner(7.dp),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    0.6.dp,
+                                    statusAccent.copy(alpha = 0.22f)
+                                )
+                            ) {
+                                Text(
+                                    item.status,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                    fontSize = 7.sp,
+                                    lineHeight = 9.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = statusAccent,
+                                    maxLines = 1
+                                )
+                            }
+                            Text(
+                                bytesSummary,
+                                modifier = Modifier.weight(1f),
+                                fontSize = 8.sp,
+                                lineHeight = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            speedSummary?.let {
+                                Text(
+                                    it,
+                                    fontSize = 8.sp,
+                                    lineHeight = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = downloadProfileAccent,
+                                    maxLines = 1
+                                )
+                            }
+                            etaSummary?.let {
+                                Text(
+                                    it,
+                                    fontSize = 8.sp,
+                                    lineHeight = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }                }
@@ -5569,7 +5646,6 @@ private fun DownloadsScreen(controller: BrowserController) {
     }
         }
     }
-}
 
 private fun formatDownloadEta(millis: Long): String {
     if (millis <= 0L) return "—"
@@ -5623,7 +5699,7 @@ private fun SitePermissionsContent(controller: BrowserController) {
 @Composable
 private fun SitePermissionsScreen(controller: BrowserController) {
     val profileName = controller.activeProfile?.name ?: "Personal"
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
         ScreenHeader(
             "Site permissions",
             "Saved for $profileName. Remove a row to clear Mila's saved decision; Location is cleared by origin in WebView. Camera and microphone are Android app-level permissions and must be revoked in system Settings."
@@ -7376,6 +7452,7 @@ private fun ScreenHeader(
     onBack: () -> Unit
 ) {
     val compact = LocalMilaCompactUi.current
+    val accent = LocalMilaProfileAccent.current
     val resolvedActionIcon = actionIcon ?: when (actionLabel?.lowercase()) {
         "export", "share" -> Icons.Default.Share
         "clear", "delete" -> Icons.Default.Delete
@@ -7395,10 +7472,12 @@ private fun ScreenHeader(
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(
+            MilaIconOrb(
                 Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
-                modifier = Modifier.size(milaIconSize(19.dp))
+                tint = accent,
+                size = 30.dp,
+                iconSize = 16.dp,
+                contentDescription = "Back"
             )
         }
         Text(
@@ -7413,10 +7492,12 @@ private fun ScreenHeader(
         if (subtitle.isNotBlank()) SettingHelpIcon(title, subtitle)
         if (resolvedActionIcon != null && onAction != null) {
             IconButton(onClick = onAction, modifier = Modifier.size(48.dp)) {
-                Icon(
+                MilaIconOrb(
                     resolvedActionIcon,
-                    contentDescription = resolvedActionDescription,
-                    modifier = Modifier.size(milaIconSize(19.dp))
+                    tint = accent,
+                    size = 30.dp,
+                    iconSize = 16.dp,
+                    contentDescription = resolvedActionDescription
                 )
             }
         }
@@ -7565,14 +7646,33 @@ private fun SettingSwitch(
     helpText: String? = subtitle
 ) {
     val compact = LocalMilaCompactUi.current
+    val accent = MaterialTheme.colorScheme.primary
     val guidance = helpText?.takeIf { it.isNotBlank() } ?: defaultSettingHelp(title)
+    val rowShape = milaCorner(15.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = if (compact) 48.dp else 52.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f))
-            .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f), CircleShape)
+            .clip(rowShape)
+            .background(
+                if (checked) {
+                    Brush.linearGradient(
+                        listOf(
+                            accent.copy(alpha = 0.18f),
+                            accent.copy(alpha = 0.075f),
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
+                        )
+                    )
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f)
+                }
+            )
+            .border(
+                if (checked) 0.9.dp else 0.6.dp,
+                if (checked) accent.copy(alpha = 0.38f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
+                rowShape
+            )
             .toggleable(
                 value = checked,
                 enabled = enabled,
@@ -7585,8 +7685,7 @@ private fun SettingSwitch(
     ) {
         MilaIconOrb(
             settingIconFor(title),
-            tint = if (checked) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (checked) accent else MaterialTheme.colorScheme.onSurfaceVariant,
             size = 28.dp,
             iconSize = 16.dp
         )
@@ -7659,13 +7758,17 @@ private fun SettingChoice(
                 overflow = TextOverflow.Ellipsis
             )
             Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
-                shape = milaCorner(8.dp)
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                shape = milaCorner(8.dp),
+                border = androidx.compose.foundation.BorderStroke(
+                    0.6.dp,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                )
             ) {
                 Text(
                     current,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = MaterialTheme.colorScheme.primary,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
@@ -7720,18 +7823,24 @@ private fun SettingAction(
     onClick: () -> Unit
 ) {
     val compact = LocalMilaCompactUi.current
+    val accent = LocalMilaProfileAccent.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clip(milaCorner(13.dp))
+            .heightIn(min = if (compact) 48.dp else 52.dp)
+            .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+            .border(
+                0.6.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
+                CircleShape
+            )
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        MilaIconOrb(icon, size = 29.dp, iconSize = 16.dp)
+        MilaIconOrb(icon, tint = accent, size = 29.dp, iconSize = 16.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
                 title,
@@ -7751,11 +7860,12 @@ private fun SettingAction(
                 )
             }
         }
-        Icon(
+        MilaIconOrb(
             Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = "Open $title",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(milaIconSize(16.dp))
+            tint = accent,
+            size = 25.dp,
+            iconSize = 13.dp,
+            contentDescription = "Open $title"
         )
     }
 }
@@ -7767,26 +7877,32 @@ private fun SettingActionHelpRow(
     helpText: String,
     onClick: () -> Unit
 ) {
+    val accent = LocalMilaProfileAccent.current
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f))
-            .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f), CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+            .border(
+                0.6.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
+                CircleShape
+            )
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 4.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        MilaIconOrb(icon, size = 27.dp, iconSize = 15.dp)
+        MilaIconOrb(icon, tint = accent, size = 27.dp, iconSize = 15.dp)
         Text(title, Modifier.weight(1f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
         SettingHelpIcon(title, helpText)
-        Icon(
+        MilaIconOrb(
             Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = "Open $title",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(milaIconSize(16.dp))
+            tint = accent,
+            size = 25.dp,
+            iconSize = 13.dp,
+            contentDescription = "Open $title"
         )
     }
 }
@@ -7801,60 +7917,64 @@ private fun PageListRow(
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     val compact = LocalMilaCompactUi.current
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 60.dp)
-                .clip(milaCorner(10.dp))
-                .then(
-                    onClick?.let { click ->
-                        Modifier.clickable(role = Role.Button, onClick = click)
-                    } ?: Modifier
-                )
-                .padding(horizontal = 7.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            MilaIconOrb(
-                icon,
-                tint = LocalHistoryProfileAccent.current,
-                size = 36.dp,
-                iconSize = 18.dp
+    val accent = LocalMilaProfileAccent.current
+    val rowShape = milaCorner(15.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = if (compact) 54.dp else 60.dp)
+            .clip(rowShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+            .border(
+                0.7.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
+                rowShape
             )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    title,
-                    fontSize = if (compact) 10.sp else 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            .then(
+                onClick?.let { click ->
+                    Modifier.clickable(role = Role.Button, onClick = click)
+                } ?: Modifier
+            )
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        MilaIconOrb(
+            icon,
+            tint = accent,
+            size = 34.dp,
+            iconSize = 17.dp
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title,
+                fontSize = if (compact) 10.sp else 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                url,
+                fontSize = 8.sp,
+                lineHeight = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        trailingContent?.invoke()
+        if (onDelete != null) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                MilaIconOrb(
+                    Icons.Default.Delete,
+                    tint = MaterialTheme.colorScheme.error,
+                    size = 29.dp,
+                    iconSize = 15.dp,
+                    contentDescription = "Remove $title"
                 )
-                Text(
-                    url,
-                    fontSize = 8.sp,
-                    lineHeight = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            trailingContent?.invoke()
-            if (onDelete != null) {
-                IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = "Remove $title",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(milaIconSize(16.dp))
-                    )
-                }
             }
         }
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f),
-            thickness = 0.6.dp
-        )
     }
 }
 
