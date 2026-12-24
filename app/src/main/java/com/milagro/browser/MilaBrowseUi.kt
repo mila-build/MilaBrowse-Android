@@ -6367,7 +6367,7 @@ private fun TabSelectionAction(
     onClick: () -> Unit
 ) {
     Surface(
-        modifier = Modifier.height(44.dp).clip(CircleShape)
+        modifier = Modifier.widthIn(min = 70.dp, max = 88.dp).height(44.dp).clip(CircleShape)
             .milaButtonAction(label, enabled = enabled, onClick = onClick),
         shape = CircleShape,
         color = tint.copy(alpha = if (enabled) 0.075f else 0.035f),
