@@ -1426,26 +1426,38 @@ wait_for_browser_pref() {
 
 read_switch_details() {
   local xml_path="$1" switch_name="$2"
-  python3 - "$xml_path" "$switch_name" <<'PY'
+  python3 - "$xml_path" "$switch_name" "Applies across regular and Private browsing." <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
+title, subtitle = sys.argv[2:4]
+
+def bounds(node):
+    values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
+    return values if len(values) == 4 and values[2] > values[0] and values[3] > values[1] else None
+
 matches = []
-for node in root.iter("node"):
-    if node.attrib.get("content-desc") != sys.argv[2]:
+for switch in root.iter("node"):
+    if switch.attrib.get("checkable") != "true" or switch.attrib.get("clickable") != "true":
         continue
-    if node.attrib.get("checkable") != "true" or node.attrib.get("enabled") != "true":
+    if switch.attrib.get("enabled") != "true":
         continue
-    bounds = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
-    if len(bounds) != 4 or bounds[2] <= bounds[0] or bounds[3] <= bounds[1]:
+    descendants = list(switch.iter("node"))
+    labels = {n.attrib.get("text", "") for n in descendants}
+    if title not in labels or subtitle not in labels:
         continue
-    checked = node.attrib.get("checked", "").lower()
+    title_nodes = [n for n in descendants if n.attrib.get("text") == title and bounds(n)]
+    if not title_nodes:
+        continue
+    title_node = min(title_nodes, key=lambda n: (bounds(n)[2] - bounds(n)[0]) * (bounds(n)[3] - bounds(n)[1]))
+    b = bounds(title_node)
+    checked = switch.attrib.get("checked", "").lower()
     if checked not in ("true", "false"):
-        state = node.attrib.get("stateDescription", "").lower()
+        state = switch.attrib.get("stateDescription", "").lower()
         checked = "true" if state == "on" else "false" if state == "off" else ""
     if checked in ("true", "false"):
-        matches.append(((bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2, checked))
+        matches.append(((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, checked))
 if len(matches) != 1:
-    raise SystemExit(f"Expected one enabled switch {sys.argv[2]!r}, found {matches}")
+    raise SystemExit(f"Expected one active {title!r} switch with its subtitle, found {matches}")
 print(*matches[0])
 PY
 }
