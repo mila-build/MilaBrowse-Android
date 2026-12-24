@@ -197,6 +197,21 @@ if "controller.showTabGroupInOmnibox" not in appearance or "controller::updateSh
 new_tab = section("private fun NewTabPage(", "private fun AddressToolbar(")
 if "TabGroupSwitcher(" in new_tab:
     raise SystemExit("The group icon must not appear on Home or New Tab.")
+home_settings_contracts = (
+    "controller.newTabDensity == \"Compact\"",
+    "controller.showHomeQuickLinks",
+    "controller.showHomeSavedPages",
+    "controller.showHomeRecentPages",
+    "newTabSavedPages(",
+    "newTabRecentPages(",
+    'label = "History"',
+    'label = "Tabs"',
+    'label = "Downloads"',
+)
+if any(contract not in new_tab for contract in home_settings_contracts):
+    raise SystemExit("New Tab density, quick links, saved pages and recent visits must affect Home content.")
+if 'label = "Bookmarks"' in new_tab:
+    raise SystemExit("The removed Bookmarks quick-link shortcut must stay off the New Tab quick-link row.")
 address_toolbar = section("private fun AddressToolbar(", "private fun TabsCounterButton(")
 if "OmniboxLoadingIndicator(" not in address_toolbar or "controller.activeOmniboxLoadingStyle" not in address_toolbar:
     raise SystemExit("Page loading progress must render inside the configured omnibox.")
