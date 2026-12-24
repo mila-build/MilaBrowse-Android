@@ -1560,7 +1560,7 @@ exercise_external_app_link_policy() {
     else
       dump_ui "/data/local/tmp/mila-external-app-link-current.xml" "$current_xml"
     fi
-    set_external_app_mode "$current_xml" "$target" "external-app-link-@$target// /-}"
+    set_external_app_mode "$current_xml" "$target" "external-app-link-policy"
   done
   current_xml="$OUT/external-app-link-current.xml"
   dump_ui "/data/local/tmp/mila-external-app-link-current.xml" "$current_xml"
