@@ -333,7 +333,7 @@ internal fun isDefaultBrowserPackage(resolvedPackageName: String?, appPackageNam
 
 internal const val DO_NOT_TRACK_DOCUMENT_START_SCRIPT = """
     (() => {
-        const host = (location.hostname || "").toLowerCase().replace(/\\.$/, "");
+        const host = (location.hostname || "").toLowerCase().replace(/\.$/, "");
         if (host === "accounts.google.com") return;
         const descriptor = { configurable: true, enumerable: true, get: () => "1" };
         try {
