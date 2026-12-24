@@ -49,8 +49,12 @@ if 'helpText = "Clears the shared temporary WebView resource cache across all pr
 tool_action = section("private fun ToolIconAction(", "private fun TabSelectionOrb(")
 if "helpText?.takeIf" not in tool_action or "color = MaterialTheme.colorScheme.onSurfaceVariant" not in tool_action:
     raise SystemExit("Tool action explanations must remain inline with the same full-row action, without a separate help overlay.")
-if "SettingHelpIcon(" in source or 'contentDescription = "$label information"' in source:
-    raise SystemExit("Floating help popovers must not remain in browser controls.")
+if (
+    "SettingHelpIcon(title, subtitle)" not in source
+    or 'contentDescription = "$title guide"' not in source
+    or "Icons.Default.HelpOutline" not in tool_action
+):
+    raise SystemExit("Screen headers and guided tool actions must retain their accessible question-mark help controls.")
 if 'ClearBrowsingDataDialog(controller)' not in general:
     raise SystemExit("General Clear data must reuse the profile-scoped selection and confirmation dialog.")
 new_tab_header = profiles_sheet.split('AnimatedVisibility(visible = tabSearchExpanded)', 1)[0]
@@ -143,8 +147,13 @@ if "Icons.Default.Settings" not in general or 'contentDescription = "Settings"' 
     raise SystemExit("General More tools must expose Settings as a header gear.")
 if 'item(key = "tool-settings")' in general or 'ToolIconAction("Settings"' in general:
     raise SystemExit("Settings must not be duplicated as a General More tools tile.")
-if "tint = if (enabled) accent" not in actions or "horizontalArrangement = Arrangement.Center" not in actions:
-    raise SystemExit("Profile More tools action pills must center their profile-accent icon and label.")
+if (
+    "tint = if (enabled) accent" not in actions
+    or "horizontalAlignment = Alignment.CenterHorizontally" not in actions
+    or "textAlign = androidx.compose.ui.text.style.TextAlign.Center" not in actions
+    or "MilaIconOrb(" not in actions
+):
+    raise SystemExit("Profile More tools action pills must center their profile-accent Orb above a centered, contained label.")
 icon_halo = section("private fun MilaIconHalo(", "@Composable\nprivate fun MilaIconOrb(")
 icon_orb = section("private fun MilaIconOrb(", "@Composable\nprivate fun ProfileIconMark(")
 profile_mark = section("private fun ProfileIconMark(", "@Composable\nprivate fun ProfileEditorPickerPill(")
