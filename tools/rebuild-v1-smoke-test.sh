@@ -2195,10 +2195,8 @@ else
   fi
 fi
 
-# The selection/Keep/group checks below need a true partial selection. With only
-# one tab in the newly created QAProfile, deselecting that tab correctly leaves
-# zero selected and hides Keep. Add a second live tab so the test can deselect one
-# while retaining another selected tab, matching the actual action's precondition.
+# Selection and grouping checks need two real live tabs so the Group
+# action proves it can assign a whole selection to one named group.
 if [[ "$PROFILE_CREATED" == true ]]; then
   tap_new_tab_from_profile_sheet "$OUT/profile-menu-qa-accent-active.xml" "qa-selection-second-tab"
   wait_for_ui_text "Mila Browse" "qa-selection-second-tab-home"
@@ -2206,7 +2204,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   cp "$OUT/qa-selection-two-tabs-tabs.xml" "$OUT/profile-menu-qa-accent-active.xml"
   qa_selection_tab_count="$(grep -o 'content-desc="Close tab"' "$OUT/profile-menu-qa-accent-active.xml" | wc -l | tr -d ' ')"
   if (( qa_selection_tab_count < 2 )); then
-    echo "QAProfile needs two real tabs before testing partial selection and Keep; found $qa_selection_tab_count."
+    echo "QAProfile needs two real tabs before testing multi-tab grouping; found $qa_selection_tab_count."
     cat "$OUT/profile-menu-qa-accent-active.xml"
     exit 1
   fi
@@ -2364,8 +2362,8 @@ grep -Fq 'content-desc="Stop selecting tabs"' "$OUT/tabs-selected-actions.xml" |
   cat "$OUT/tabs-selected-actions.xml"
   exit 1
 }
-grep -Fq 'content-desc="Keep"' "$OUT/tabs-selected-actions.xml" || {
-  echo "The selected-tabs Keep action is missing."
+grep -Fq 'content-desc="Group"' "$OUT/tabs-selected-actions.xml" || {
+  echo "Selected tabs are missing the working Group action."
   cat "$OUT/tabs-selected-actions.xml"
   exit 1
 }
@@ -2427,31 +2425,10 @@ assert_not_black_screen "$OUT/tabs-group-dialog.png" "Selected tabs group-manage
 tap_node "$OUT/tabs-group-dialog.xml" text "Cancel"
 sleep 0.3
 dump_ui "/data/local/tmp/mila-tabs-selected-after-group.xml" "$OUT/tabs-selected-after-group.xml"
-tap_node "$OUT/tabs-selected-after-group.xml" desc "Deselect tab"
-wait_for_ui_text "selected" "tabs-selection-partial"
-dump_ui "/data/local/tmp/mila-tabs-selection-partial.xml" "$OUT/tabs-selection-partial.xml"
-tap_node "$OUT/tabs-selection-partial.xml" desc "Keep"
-wait_for_ui_text "Keep selected tabs?" "tabs-keep-confirmation"
-dump_ui "/data/local/tmp/mila-tabs-keep-confirmation.xml" "$OUT/tabs-keep-confirmation.xml"
-for required in 'text="Keep selected tabs?"' 'text="1 selected · 1 will close"' 'text="Keep selected"' 'text="Cancel"'; do
-  grep -Fq "$required" "$OUT/tabs-keep-confirmation.xml" || {
-    echo "The selected-tab Keep confirmation is missing $required."
-    cat "$OUT/tabs-keep-confirmation.xml"
-    exit 1
-  }
-done
-adb shell screencap -p /sdcard/mila-tabs-keep-confirmation.png
-adb pull /sdcard/mila-tabs-keep-confirmation.png "$OUT/tabs-keep-confirmation.png" >/dev/null
-assert_not_black_screen "$OUT/tabs-keep-confirmation.png" "Selected tabs Keep confirmation dialog"
-tap_node "$OUT/tabs-keep-confirmation.xml" text "Cancel"
-sleep 0.3
+# Cancelling the first Group dialog must retain the current multi-selection.
+# Reopen it and commit a real named group before exercising the group switcher.
 dump_ui "/data/local/tmp/mila-tabs-selection-before-done.xml" "$OUT/tabs-selection-before-done.xml"
-# Select the full visible set again, create a real named group and verify the
-# grouped grid before testing the one-tap group switcher.
-tap_node "$OUT/tabs-selection-before-done.xml" text "Select all"
-wait_for_ui_text "selected" "tabs-selection-all-for-group"
-dump_ui "/data/local/tmp/mila-tabs-selection-ready-for-group.xml" "$OUT/tabs-selection-ready-for-group.xml"
-tap_node "$OUT/tabs-selection-ready-for-group.xml" desc "Group"
+tap_node "$OUT/tabs-selection-before-done.xml" desc "Group"
 wait_for_ui_text "Group selected tabs" "tabs-group-create-dialog"
 dump_ui "/data/local/tmp/mila-tabs-group-create-dialog.xml" "$OUT/tabs-group-create-dialog.xml"
 tap_node "$OUT/tabs-group-create-dialog.xml" desc "Group name"
