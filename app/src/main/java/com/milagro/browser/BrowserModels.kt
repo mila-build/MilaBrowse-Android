@@ -1326,6 +1326,13 @@ internal fun normalizeTabGroupName(value: String?): String? =
     value?.trim()?.replace(Regex("\\s+"), " ")?.take(32)?.takeIf { it.isNotBlank() }
 
 
+/** Keep user-initiated downloads alive unless Android reports an explicit user stop. */
+internal fun shouldRescheduleUserInitiatedDownloadJob(
+    stopReason: Int,
+    explicitUserStopReason: Int
+): Boolean = stopReason != explicitUserStopReason
+
+
 // Text and form-field long-press remains owned by WebView's native selector.
 // Android exposes image and anchor hit types, but no dedicated video hit type.
 // Unknown, email, phone, map and editable-field targets must retain WebView's
