@@ -100,12 +100,27 @@ if 'enabled = action.first != "Stop" || controller.activeTab?.loading == true' n
     raise SystemExit("The Activity Stop action must be disabled unless the active page is loading.")
 if '"Sites"' in profile or 'controller.clearWebViewResourceCache()' in profile:
     raise SystemExit("Profile More tools must not reintroduce the removed Sites category or browser-wide cache action.")
-if 'enabled = canKeepSelectedTabs' not in profiles_sheet or 'controller.closeOtherTabs(selectedTabIds.toList())' not in profiles_sheet or 'Text("Keep selected tabs?",' not in profiles_sheet:
-    raise SystemExit("The selected-tabs Keep action must be state-aware and explain the close-other-tabs behavior.")
-if 'selectedTabItems.isNotEmpty()' not in profiles_sheet or 'selectedTabItems.size < profileTabs.size' not in profiles_sheet:
-    raise SystemExit("Keep must be enabled only when a non-empty proper subset of this profile's tabs is selected.")
-if '${selectedTabItems.size} selected · ${(profileTabs.size - selectedTabItems.size).coerceAtLeast(0)} will close' not in profiles_sheet:
-    raise SystemExit("Keep confirmation must show the compact selected/closing tab-count summary.")
+if any(
+    unused_action in profiles_sheet
+    for unused_action in (
+        'TabSelectionAction("Keep"',
+        'keepSelectedConfirmation',
+        'Text("Keep selected tabs?",'
+    )
+):
+    raise SystemExit("The unused Keep/close-other-tabs action and its confirmation must stay removed.")
+for required_action in (
+    'TabSelectionAction("Group"',
+    'TabSelectionAction("Save"',
+    'TabSelectionAction("Share"',
+    'TabSelectionAction("Close"',
+):
+    if required_action not in profiles_sheet:
+        raise SystemExit("The selected-tabs toolbar must expose only the supported Group, Save, Share and Close actions.")
+if 'Modifier.longPressReorderTarget(group, groupBounds)' not in profiles_sheet:
+    raise SystemExit("Tab groups must support long-press drag-and-drop reordering.")
+if 'controller.deleteTabGroup(group)' not in profiles_sheet:
+    raise SystemExit("Tab groups must expose a working delete action.")
 if 'TabSelectionAction("More", Icons.Default.MoreVert' in profiles_sheet or 'bulkMenuExpanded' in profiles_sheet:
     raise SystemExit("The selected-tabs overflow menu must be removed.")
 if 'Close all tabs in this profile?' in profiles_sheet or 'bulkCloseAction' in profiles_sheet:
