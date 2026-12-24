@@ -261,7 +261,7 @@ private val MilaStroke = Color(0xFFE4E9E7)
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private val MilaFastSheetMotionScheme = object : MotionScheme by MotionScheme.standard() {
     override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
-        tween(durationMillis = 190)
+        tween(durationMillis = 160)
 }
 
 private val LocalMilaCompactUi = compositionLocalOf { true }
