@@ -7480,13 +7480,17 @@ private fun ScreenHeader(
 }
 
 @Composable
-private fun SettingHelpIcon(title: String, message: String?) {
+private fun SettingHelpIcon(
+    title: String,
+    message: String?,
+    size: androidx.compose.ui.unit.Dp = 48.dp
+) {
     val help = message?.trim()?.takeIf { it.isNotEmpty() } ?: return
     var expanded by rememberSaveable(title) { mutableStateOf(false) }
     Box {
         IconButton(
             onClick = { expanded = !expanded },
-            modifier = Modifier.size(48.dp)
+            modifier = Modifier.size(size)
         ) {
             Icon(
                 Icons.Default.HelpOutline,
@@ -7570,7 +7574,6 @@ private fun SectionTitle(title: String) {
 }
 
 @Composable
-@Suppress("UNUSED_PARAMETER")
 private fun SettingSwitch(
     title: String,
     subtitle: String?,
@@ -7630,12 +7633,14 @@ private fun SettingSwitch(
                     overflow = TextOverflow.Ellipsis)
             }
         }
+        if (!helpText.isNullOrBlank()) {
+            SettingHelpIcon(title, helpText, size = 34.dp)
+        }
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
 @Composable
-@Suppress("UNUSED_PARAMETER")
 private fun SettingChoice(
     title: String,
     current: String,
@@ -7676,6 +7681,9 @@ private fun SettingChoice(
                 Text(current, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                     color = MaterialTheme.colorScheme.primary, fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            if (!helpText.isNullOrBlank()) {
+                SettingHelpIcon(title, helpText, size = 34.dp)
             }
             Icon(Icons.Default.ExpandMore, contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
