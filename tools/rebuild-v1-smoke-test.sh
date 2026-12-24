@@ -1046,8 +1046,13 @@ reset_settings_scroll_to_top() {
         return 0
       fi
     fi
-    # Move the finger upward so the Settings content scrolls toward its top.
-    adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+    # Swipe up when the first control is below the target viewport. If it is
+    # above the viewport or missing, swipe down to return the category to top.
+    if [[ "$y" =~ ^[0-9]+$ ]] && (( y >= display_height * 2 / 3 )); then
+      adb shell input swipe "$((display_width / 2))" "$((display_height * 4 / 5))" "$((display_width / 2))" "$((display_height / 4))" 450
+    else
+      adb shell input swipe "$((display_width / 2))" "$((display_height / 4))" "$((display_width / 2))" "$((display_height * 4 / 5))" 450
+    fi
     sleep 0.45
     dump_ui "$remote" "$xml"
   done
@@ -3206,35 +3211,12 @@ grep -Fq 'text="Address suggestions"' "$OUT/settings-search-inline.xml" || {
   echo "Search & home did not expose address suggestions inline."
   exit 1
 }
-for home_control in "Quick links" "Saved pages" "Recently visited" "New Tab density"; do
-  grep -Fq "text=\"$home_control\"" "$OUT/settings-search-inline.xml" || {
-    echo "Search & home is missing its $home_control control."
+for removed_control in "Quick links" "Saved pages" "Recently visited" "New Tab density"; do
+  if grep -Fq "text=\"$removed_control\"" "$OUT/settings-search-inline.xml"; then
+    echo "Search & home still exposes removed Home control $removed_control."
     exit 1
-  }
+  fi
 done
-
-# Move New Tab preferences away from their defaults; the later Restore action
-# must bring them back to the clean-install values.
-for home_control in "Quick links" "Saved pages" "Recently visited"; do
-  tap_node "$OUT/settings-search-inline.xml" text "$home_control"
-done
-tap_node "$OUT/settings-search-inline.xml" desc "New Tab density options"
-wait_for_ui_text "New Tab density option Comfortable" "settings-newtab-density-options"
-dump_ui "/data/local/tmp/mila-settings-newtab-density-options.xml" "$OUT/settings-newtab-density-options.xml"
-tap_node "$OUT/settings-newtab-density-options.xml" desc "New Tab density option Comfortable"
-sleep 0.4
-home_preferences_before_reset="$(read_browser_prefs)"
-python3 - "$home_preferences_before_reset" <<'PY'
-import sys, xml.etree.ElementTree as ET
-root=ET.fromstring(sys.argv[1])
-for name in ("showHomeQuickLinks", "showHomeSavedPages", "showHomeRecentPages"):
-    node=root.find(f"./boolean[@name='{name}']")
-    if node is None or node.attrib.get("value") != "false":
-        raise SystemExit(f"{name} did not change before restore-defaults verification.")
-density=root.find("./string[@name='newTabDensity']")
-if density is None or density.text != "Comfortable":
-    raise SystemExit("New Tab density did not change before restore-defaults verification.")
-PY
 dump_ui "/data/local/tmp/mila-settings-search-home-modified.xml" "$OUT/settings-search-home-modified.xml"
 grep -Fq 'text="Settings"' "$OUT/settings-search-home-modified.xml" || {
   echo "Expanding Search & home left the Settings screen."
@@ -3244,7 +3226,7 @@ tap_node "$OUT/settings-search-home-modified.xml" text "Search & home"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-settings-search-collapsed.xml" "$OUT/settings-search-collapsed.xml"
 if grep -Fq 'text="Search engine"' "$OUT/settings-search-collapsed.xml" ||
-   grep -Fq 'text="Quick links"' "$OUT/settings-search-collapsed.xml"; then
+   grep -Fq 'text="Address suggestions"' "$OUT/settings-search-collapsed.xml"; then
   echo "Tapping Search & home again did not collapse its inline controls."
   exit 1
 fi
@@ -4519,19 +4501,25 @@ adb shell screencap -p /sdcard/mila-settings-appearance-restored.png
 adb pull /sdcard/mila-settings-appearance-restored.png "$OUT/settings-appearance-restored.png" >/dev/null
 assert_not_black_screen "$OUT/settings-appearance-restored.png" "Restored Appearance defaults"
 
-# Search & home owns provider, address suggestions and New Tab content.
-# Capture the full expanded category, including controls below the first viewport.
+# Search & home owns the provider and address suggestions only.
+# Capture the entire expanded category without removed Home content.
 press_system_back
 wait_for_ui_text "Search &amp; home" "settings-search-home-root"
 dump_ui "/data/local/tmp/mila-settings-search-home-root.xml" "$OUT/settings-search-home-root.xml"
 tap_node "$OUT/settings-search-home-root.xml" text "Search & home"
 wait_for_ui_text "Address suggestions" "settings-search-home-expanded"
 dump_ui "/data/local/tmp/mila-settings-search-home-expanded.xml" "$OUT/settings-search-home-expanded.xml"
-for control in "Search engine" "Address suggestions" "Quick links" "Saved pages" "Recently visited" "New Tab density"; do
+for control in "Search engine" "Address suggestions"; do
   grep -Fq "text=\"$control\"" "$OUT/settings-search-home-expanded.xml" || {
     echo "Search & home is missing $control."
     exit 1
   }
+done
+for removed_control in "Quick links" "Saved pages" "Recently visited" "New Tab density"; do
+  if grep -Fq "text=\"$removed_control\"" "$OUT/settings-search-home-expanded.xml"; then
+    echo "Search & home still exposes removed Home control $removed_control."
+    exit 1
+  fi
 done
 capture_full_settings "settings-search-home" "Search & home"
 
