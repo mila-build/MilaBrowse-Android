@@ -19,7 +19,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibility as ComposeAnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
@@ -27,14 +27,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -193,7 +189,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -261,12 +256,31 @@ private val MilaMuted = Color(0xFF687078)
 private val MilaStroke = Color(0xFFE4E9E7)
 
 private val LocalMilaCompactUi = compositionLocalOf { true }
+private val LocalMilaAnimationsEnabled = compositionLocalOf { false }
 private val LocalMilaActionLabels = compositionLocalOf { false }
 private val LocalMilaIconScale = compositionLocalOf { 0.88f }
 private val LocalMilaCornerScale = compositionLocalOf { 1f }
 private val LocalHistoryProfileAccent = compositionLocalOf { Color(0xFF356FCA) }
 private val LocalMilaProfileAccent = compositionLocalOf { Color(0xFF356FCA) }
 private val LocalMilaProfileOrbEnabled = compositionLocalOf { true }
+
+
+@Composable
+private fun MilaMilaAnimatedVisibility(
+    visible: Boolean,
+    enter: EnterTransition = fadeIn(tween(120)),
+    exit: ExitTransition = fadeOut(tween(90)),
+    content: @Composable () -> Unit
+) {
+    val animationsEnabled = LocalMilaAnimationsEnabled.current
+    ComposeMilaAnimatedVisibility(
+        visible = visible,
+        enter = if (animationsEnabled) enter else EnterTransition.None,
+        exit = if (animationsEnabled) exit else ExitTransition.None
+    ) {
+        content()
+    }
+}
 
 @Composable
 private fun milaIconSize(base: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
@@ -814,6 +828,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     MaterialTheme(colorScheme = screenScheme) {
         CompositionLocalProvider(
             LocalMilaCompactUi provides (controller.interfaceDensity == "Compact"),
+            LocalMilaAnimationsEnabled provides !controller.reducedMotionEnabled,
             LocalMilaActionLabels provides (controller.actionLabelMode == "Small labels"),
             LocalMilaIconScale provides milaIconScaleForMode(controller.iconSizeMode),
             LocalMilaCornerScale provides milaCornerScaleForStyle(controller.cornerStyle),
@@ -862,7 +877,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 } else {
                     fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 48 }
                 }
-                AnimatedVisibility(
+                MilaAnimatedVisibility(
                     visible = controller.screen != MilaScreen.BROWSER,
                     enter = enterScreen,
                     exit = exitScreen
@@ -1201,13 +1216,16 @@ private fun PlayStoreMorphLoader(
     gradient: MilaGradientPalette,
     animate: Boolean = true
 ) {
-    val transition = rememberInfiniteTransition(label = "play-store-geometric-loader")
-    val rotation by transition.animateFloat(initialValue = 0f, targetValue = if (animate) 360f else 0f,
-        animationSpec = infiniteRepeatable(tween(if (animate) 1850 else 0, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart), label = "geometric-loader-rotation")
-    val morph by transition.animateFloat(initialValue = 0f, targetValue = if (animate) 8f else 0f,
-        animationSpec = infiniteRepeatable(tween(if (animate) 2300 else 0, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart), label = "geometric-loader-morph")
+    val rotation by animateFloatAsState(
+        targetValue = if (animate) 360f else 0f,
+        animationSpec = tween(durationMillis = if (animate) 500 else 0),
+        label = "geometric-loader-rotation"
+    )
+    val morph by animateFloatAsState(
+        targetValue = if (animate) 8f else 0f,
+        animationSpec = tween(durationMillis = if (animate) 650 else 0),
+        label = "geometric-loader-morph"
+    )
     val colors = listOf(accent, Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()),
         Color(milaPalettes[2].color.toInt()), Color(milaPalettes[4].color.toInt()),
         Color(milaPalettes[5].color.toInt()), Color(milaPalettes[8].color.toInt()),
@@ -1249,10 +1267,9 @@ private fun OmniboxLoadingIndicator(
     gradient: MilaGradientPalette,
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "omnibox-pill-progress")
-    val travel by transition.animateFloat(initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1250, easing = LinearEasing), repeatMode = RepeatMode.Restart),
-        label = "omnibox-pill-progress-travel")
+    // Use a stationary indeterminate segment. A continuously moving shimmer
+    // adds a permanent animation clock to every loading WebView.
+    val travel = 0f
     val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f)
     Canvas(modifier.fillMaxSize().clip(milaCorner(18.dp)).semantics {
         contentDescription = "Full-width omnibox loading progress"
@@ -1303,14 +1320,9 @@ private fun BrowserScreen(controller: BrowserController) {
 
     LaunchedEffect(controller.screen, tab?.id) {
         if (controller.screen == MilaScreen.BROWSER && !isNewTab) {
-            // Let the outgoing Settings/Reader overlay finish its exit transition
-            // before asking WebView to publish its restored accessibility tree.
-            // Older API 31 WebView providers can otherwise return an empty virtual
-            // node subtree when the content-change event races the overlay animation.
-            kotlinx.coroutines.delay(260)
-            if (controller.screen == MilaScreen.BROWSER) {
-                controller.refreshActiveWebViewAfterOverlay()
-            }
+            // The browser screen returns without an exit animation. WebView posts
+            // its visual-state/accessibility work to its own queue.
+            controller.refreshActiveWebViewAfterOverlay()
         }
     }
 
@@ -1355,7 +1367,8 @@ private fun BrowserScreen(controller: BrowserController) {
                     }
                 },
                 update = { host ->
-                    host.alpha = if (isNewTab) 0f else 1f
+                    host.visibility = if (isBrowserScreen) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                    host.alpha = if (isNewTab || !isBrowserScreen) 0f else 1f
                     controller.bindWebViewHost(host, tab?.id.orEmpty(), openTabs)
                 }
             )
@@ -1617,7 +1630,7 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
     Row(
         modifier = Modifier
             .height(36.dp)
-            .animateContentSize()
+            .milaAnimateContentSize(LocalMilaAnimationsEnabled.current)
             .clip(pillShape)
             .background(accent.copy(alpha = 0.08f))
             .border(1.dp, accent.copy(alpha = 0.20f), pillShape)
@@ -2249,7 +2262,7 @@ private fun AddressToolbar(
                     }
                 }
 
-                AnimatedVisibility(
+                MilaAnimatedVisibility(
                     visible = editingAddress && suggestions.isNotEmpty(),
                     enter = if (controller.reducedMotionEnabled) {
                         EnterTransition.None
@@ -3277,7 +3290,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 expandedProfilePicker = if (expandedProfilePicker == "pill-gradient") "" else "pill-gradient"
             }
         }
-        AnimatedVisibility(visible = expandedProfilePicker == "icons") {
+        MilaAnimatedVisibility(visible = expandedProfilePicker == "icons") {
             Surface(
                 modifier = Modifier.fillMaxWidth(), shape = milaCorner(15.dp),
                 color = profileAccent.copy(alpha = 0.055f),
@@ -3322,7 +3335,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        AnimatedVisibility(visible = expandedProfilePicker == "group-icons") {
+        MilaAnimatedVisibility(visible = expandedProfilePicker == "group-icons") {
             Surface(
                 modifier = Modifier.fillMaxWidth(), shape = milaCorner(15.dp),
                 color = profileAccent.copy(alpha = 0.055f),
@@ -3366,7 +3379,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        AnimatedVisibility(visible = expandedProfilePicker == "pill-gradient") {
+        MilaAnimatedVisibility(visible = expandedProfilePicker == "pill-gradient") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = milaCorner(14.dp),
@@ -3455,7 +3468,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        AnimatedVisibility(visible = expandedProfilePicker == "colors") {
+        MilaAnimatedVisibility(visible = expandedProfilePicker == "colors") {
             Surface(
                 modifier = Modifier.fillMaxWidth(), shape = milaCorner(15.dp),
                 color = profileAccent.copy(alpha = 0.055f),
@@ -3567,7 +3580,7 @@ private fun SettingsCategoryAccordion(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize(tween(durationMillis = 210))
+            .milaAnimateContentSize(LocalMilaAnimationsEnabled.current)
             .clip(shape)
             .background(
                 if (expanded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f)
@@ -3615,7 +3628,7 @@ private fun SettingsCategoryAccordion(
                 Box(Modifier.size(7.dp).background(accent, CircleShape))
             }
         }
-        AnimatedVisibility(visible = expanded) {
+        MilaAnimatedVisibility(visible = expanded) {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(start = 9.dp, end = 9.dp, bottom = 9.dp),
                 shape = milaCorner(16.dp),
@@ -3774,7 +3787,7 @@ private fun SettingsScreen(controller: BrowserController) {
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            AnimatedVisibility(visible = searchActive) {
+            MilaAnimatedVisibility(visible = searchActive) {
                 OutlinedTextField(
                     colors = milaSearchFieldColors(),
                     value = filter,
@@ -4578,7 +4591,7 @@ private fun BookmarksScreen(controller: BrowserController) {
                 }
             }
         }
-        AnimatedVisibility(visible = searchExpanded && bookmarks.isNotEmpty()) {
+        MilaAnimatedVisibility(visible = searchExpanded && bookmarks.isNotEmpty()) {
             OutlinedTextField(
                 colors = milaSearchFieldColors(),
                 value = query,
@@ -4984,7 +4997,7 @@ private fun HistoryScreen(controller: BrowserController) {
                 }
             }
         }
-        AnimatedVisibility(visible = searchExpanded) {
+        MilaAnimatedVisibility(visible = searchExpanded) {
             OutlinedTextField(
                 colors = milaSearchFieldColors(),
                 value = query,
@@ -5523,7 +5536,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                 }
             }
         }
-        AnimatedVisibility(visible = downloadsSearchExpanded) {
+        MilaAnimatedVisibility(visible = downloadsSearchExpanded) {
             OutlinedTextField(
                 colors = milaSearchFieldColors(),
                 value = downloadsSearchQuery,
@@ -6383,7 +6396,7 @@ private fun ProfileMoreToolsContent(
             }
         }
 
-        AnimatedVisibility(
+        MilaAnimatedVisibility(
             visible = expandedGroup.isNotBlank() || categoryHelp == "",
             enter = if (controller.reducedMotionEnabled) EnterTransition.None
                 else fadeIn(tween(130)) + slideInVertically(tween(130)) { it / 14 },
@@ -7009,7 +7022,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
             }
         }
 
-        AnimatedVisibility(visible = tabSearchExpanded) {
+        MilaAnimatedVisibility(visible = tabSearchExpanded) {
             OutlinedTextField(
                 colors = milaSearchFieldColors(),
                 value = tabSearchQuery,
