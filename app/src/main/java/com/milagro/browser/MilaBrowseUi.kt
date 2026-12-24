@@ -3572,19 +3572,18 @@ private fun SettingsCategoryAccordion(
     content: @Composable () -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
-    val shape = milaCorner(20.dp)
+    val shape = milaCorner(18.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .milaAnimateContentSize(LocalMilaAnimationsEnabled.current)
             .clip(shape)
             .background(
-                if (expanded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f)
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f)
+                if (expanded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.16f)
             )
             .border(
                 if (expanded) 1.dp else 0.7.dp,
-                if (expanded) accent.copy(alpha = 0.40f)
+                if (expanded) accent.copy(alpha = 0.38f)
                 else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
                 shape
             )
@@ -3593,54 +3592,31 @@ private fun SettingsCategoryAccordion(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .clickable(role = Role.Button, onClick = onClick)
-                .semantics {
-                    contentDescription = "$title. $summary. ${if (expanded) "Expanded" else "Collapsed"}"
-                    this.selected = expanded
-                }
+                .milaButtonAction(
+                    "$title. $summary. ${if (expanded) "Expanded" else "Collapsed"}",
+                    selected = expanded,
+                    onClick = onClick
+                )
                 .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             MilaIconOrb(icon, tint = accent, size = 32.dp, iconSize = 17.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    title,
-                    fontSize = 12.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    summary,
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(title, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface)
+                Text(summary, fontSize = 10.sp, lineHeight = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
             }
-            if (expanded) {
-                Box(Modifier.size(7.dp).background(accent, CircleShape))
-            }
+            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
         }
-        MilaAnimatedVisibility(visible = expanded) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(start = 9.dp, end = 9.dp, bottom = 9.dp),
-                shape = milaCorner(16.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
-                border = androidx.compose.foundation.BorderStroke(
-                    0.6.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)
-                )
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    content()
-                }
-            }
+        if (expanded) {
+            Column(
+                Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) { content() }
         }
     }
 }
@@ -8003,6 +7979,7 @@ private fun defaultSettingHelp(title: String): String? = when (title) {
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun SettingSwitch(
     title: String,
     subtitle: String?,
@@ -8013,7 +7990,6 @@ private fun SettingSwitch(
 ) {
     val compact = LocalMilaCompactUi.current
     val accent = MaterialTheme.colorScheme.primary
-    val guidance = helpText?.takeIf { it.isNotBlank() } ?: defaultSettingHelp(title)
     val rowShape = milaCorner(15.dp)
     Row(
         modifier = Modifier
@@ -8022,20 +7998,15 @@ private fun SettingSwitch(
             .clip(rowShape)
             .background(
                 if (checked) {
-                    Brush.linearGradient(
-                        listOf(
-                            accent.copy(alpha = 0.18f),
-                            accent.copy(alpha = 0.075f),
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
-                        )
-                    )
+                    Brush.linearGradient(listOf(
+                        accent.copy(alpha = 0.18f), accent.copy(alpha = 0.075f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
+                    ))
                 } else {
-                    Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.20f)
-                        )
-                    )
+                    Brush.linearGradient(listOf(
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.20f)
+                    ))
                 }
             )
             .border(
@@ -8044,52 +8015,36 @@ private fun SettingSwitch(
                 else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
                 rowShape
             )
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Switch,
-                onValueChange = onChange
-            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = title
+                role = Role.Switch
+                stateDescription = if (checked) "On" else "Off"
+                if (!enabled) disabled()
+            }
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .padding(start = 9.dp, end = 6.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        MilaIconOrb(
-            settingIconFor(title),
+        MilaIconOrb(settingIconFor(title),
             tint = if (checked) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-            size = 28.dp,
-            iconSize = 16.dp
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(1.dp)
-        ) {
-            Text(
-                title,
-                fontSize = if (compact) 10.sp else 11.sp,
-                lineHeight = 13.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            size = 28.dp, iconSize = 16.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, fontSize = if (compact) 10.sp else 11.sp, lineHeight = 13.sp,
+                fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface)
             subtitle?.takeIf { it.isNotBlank() }?.let {
-                Text(
-                    it,
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(it, fontSize = 9.sp, lineHeight = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
             }
         }
-        SettingHelpIcon(title, guidance)
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun SettingChoice(
     title: String,
     current: String,
@@ -8099,7 +8054,6 @@ private fun SettingChoice(
 ) {
     val compact = LocalMilaCompactUi.current
     var expanded by rememberSaveable(title) { mutableStateOf(false) }
-    val guidance = helpText?.takeIf { it.isNotBlank() } ?: defaultSettingHelp(title)
     Box(Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -8108,60 +8062,35 @@ private fun SettingChoice(
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f))
                 .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f), CircleShape)
-                .clickable(role = Role.Button) { expanded = true }
-                .semantics { contentDescription = "$title, current value $current" }
-                .padding(start = 11.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                .milaButtonAction(
+                    "$title, current value $current. Change $title.",
+                    onClick = { expanded = true }
+                )
+                .padding(start = 11.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (title == "Search engine") {
-                SearchEngineMark(current, size = 19.dp)
-            } else {
-                MilaIconOrb(settingIconFor(title), size = 27.dp, iconSize = 15.dp)
-            }
-            Text(
-                title,
-                modifier = Modifier.weight(1f),
-                fontSize = if (compact) 11.sp else 12.sp,
-                lineHeight = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (title == "Search engine") SearchEngineMark(current, size = 19.dp)
+            else MilaIconOrb(settingIconFor(title), size = 27.dp, iconSize = 15.dp)
+            Text(title, modifier = Modifier.weight(1f), fontSize = if (compact) 11.sp else 12.sp,
+                lineHeight = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2,
+                overflow = TextOverflow.Ellipsis)
             Surface(
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                 shape = milaCorner(8.dp),
                 border = androidx.compose.foundation.BorderStroke(
-                    0.6.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                    0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                 )
             ) {
-                Text(
-                    current,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
+                Text(current, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                    color = MaterialTheme.colorScheme.primary, fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
-            SettingHelpIcon(title, guidance)
-            IconButton(
-                onClick = { expanded = true },
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    Icons.Default.ExpandMore,
-                    contentDescription = "$title options",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(milaIconSize(16.dp))
-                )
-            }
+            Icon(Icons.Default.ExpandMore, contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(milaIconSize(18.dp)))
         }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
-        ) {
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
                 DropdownMenuItem(
                     modifier = Modifier.semantics(mergeDescendants = true) {
