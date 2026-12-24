@@ -29,4 +29,21 @@ class GoogleOAuthRoutingTest {
         assertFalse(isHttpOrHttpsUrl("not a URL"))
         assertFalse(isHttpOrHttpsUrl("https:///missing-host"))
     }
+
+    @Test
+    fun googleOAuthAccountPagesAreRoutedOutOfEmbeddedWebView() {
+        assertTrue(isGoogleOAuthUrl("https://accounts.google.com/"))
+        assertTrue(isGoogleOAuthUrl("https://accounts.google.com/o/oauth2/v2/auth?client_id=test"))
+        assertTrue(isGoogleOAuthUrl("https://accounts.google.com/signin/v2/identifier"))
+        assertTrue(isGoogleOAuthUrl("http://accounts.google.com/ServiceLogin"))
+    }
+
+    @Test
+    fun normalGooglePagesAndLookalikeHostsStayInMilaWebView() {
+        assertFalse(isGoogleOAuthUrl("https://www.google.com/search?q=mila"))
+        assertFalse(isGoogleOAuthUrl("https://google.com/"))
+        assertFalse(isGoogleOAuthUrl("https://accounts.google.com.attacker.example/"))
+        assertFalse(isGoogleOAuthUrl("https://notaccounts.google.com/"))
+        assertFalse(isGoogleOAuthUrl("mailto:accounts.google.com"))
+    }
 }
