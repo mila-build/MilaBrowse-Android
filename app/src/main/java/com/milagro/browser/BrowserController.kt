@@ -2581,23 +2581,17 @@ class BrowserController(
                     val restoredHistory = view.copyBackForwardList()
                     val restoredItem = restoredHistory.currentItem
                     val restoredUrl = restoredItem?.url?.takeIf { it.isNotBlank() }
-                    if (!restoredUrl.isNullOrBlank() && routeGoogleOAuthToExternalBrowser(restoredUrl)) {
+                    val previousRestoredUrl = if (restoredHistory.currentIndex > 0) {
+                        restoredHistory.getItemAt(restoredHistory.currentIndex - 1)?.url
+                    } else {
+                        null
+                    }
+                    if (!restoredUrl.isNullOrBlank() &&
+                        routeGoogleOAuthToExternalBrowser(restoredUrl, previousRestoredUrl)
+                    ) {
                         // Older builds could persist an account page inside WebView.
-                        // Move that page to a supported browser before the user submits
-                        // credentials, then leave the original tab on a safe blank page.
-                        view.stopLoading()
-                        view.loadUrl("about:blank")
-                        updateTab(tabId) {
-                            it.copy(
-                                url = "about:blank",
-                                title = "New tab",
-                                loading = false,
-                                progress = 100,
-                                canGoBack = false,
-                                canGoForward = false,
-                                errorMessage = null
-                            )
-                        }
+                        // Keep the previous site page in this tab when it is available.
+                        returnToSafePageAfterGoogleOAuth(tabId, view, previousRestoredUrl)
                         return@loadCurrentTab
                     }
                     updateTab(tabId) {
@@ -2621,13 +2615,16 @@ class BrowserController(
     }
 
     /**
-     * Google blocks OAuth sign-in inside embedded WebViews. Open only Google
-     * account pages in a browser Custom Tab so Google can use its supported
-     * authentication surface; normal Google pages remain in the Mila WebView.
+     * Google blocks OAuth sign-in inside embedded WebViews. When authentication
+     * starts in a site's iframe/popup, open the complete originating page in a
+     * supported browser so its page context and Google sign-in script survive.
      */
-    private fun routeGoogleOAuthToExternalBrowser(rawUrl: String): Boolean {
-        if (!isGoogleOAuthUrl(rawUrl)) return false
-        val uri = Uri.parse(rawUrl)
+    private fun routeGoogleOAuthToExternalBrowser(
+        rawUrl: String,
+        topLevelDocumentUrl: String? = null
+    ): Boolean {
+        val targetUrl = googleOAuthExternalBrowserTarget(rawUrl, topLevelDocumentUrl) ?: return false
+        val uri = Uri.parse(targetUrl)
         val customTabsPackage = runCatching {
             CustomTabsClient.getPackageName(activity, null)
         }.getOrNull()?.takeIf { it != activity.packageName }
@@ -2656,11 +2653,49 @@ class BrowserController(
         }.getOrDefault(false)
 
         toastText = if (opened) {
-            "Google sign-in opened in your browser"
+            "Opened this page in your browser for Google sign-in"
         } else {
             "Google sign-in needs Chrome or another supported browser"
         }
         return true
+    }
+
+    private fun returnToSafePageAfterGoogleOAuth(
+        tabId: String,
+        view: WebView,
+        fallbackPageUrl: String?
+    ) {
+        view.stopLoading()
+        val safeFallback = fallbackPageUrl?.takeIf {
+            isHttpOrHttpsUrl(it) && !isGoogleOAuthUrl(it)
+        }
+        val history = view.copyBackForwardList()
+        val previousUrl = if (history.currentIndex > 0) {
+            history.getItemAt(history.currentIndex - 1)?.url
+                ?.takeIf { isHttpOrHttpsUrl(it) && !isGoogleOAuthUrl(it) }
+        } else {
+            null
+        }
+        val returnUrl = safeFallback ?: previousUrl
+        when {
+            returnUrl != null && previousUrl == returnUrl && view.canGoBack() -> view.goBack()
+            returnUrl != null -> view.loadUrl(returnUrl)
+            else -> {
+                view.loadUrl("about:blank")
+                updateTab(tabId) {
+                    it.copy(
+                        url = "about:blank",
+                        title = "New tab",
+                        loading = false,
+                        progress = 100,
+                        canGoBack = false,
+                        canGoForward = false,
+                        errorMessage = null
+                    )
+                }
+            }
+        }
+        if (activeTabId == tabId) pageRefreshActive = false
     }
 
     private fun loadUrlWhenAttached(tabId: String, view: WebView, url: String) {
@@ -3118,7 +3153,9 @@ class BrowserController(
                 // Google OAuth is also opened by some sites in an iframe or popup.
                 // Route the account host before the ordinary subframe early-return,
                 // otherwise Google can still reject that embedded authentication UI.
-                if (routeGoogleOAuthToExternalBrowser(uri.toString())) return true
+                // view.url is the owning page for an OAuth iframe or popup. Opening
+                // that page externally lets its complete Google flow continue in context.
+                if (routeGoogleOAuthToExternalBrowser(uri.toString(), view.url)) return true
                 if (!request.isForMainFrame) return false
                 if (isHttpOrHttpsUrl(uri.toString())) {
                     // Preserve normal WebView history while attaching the opt-out signal
@@ -3138,21 +3175,17 @@ class BrowserController(
                 // shouldOverrideUrlLoading is not called for every POST navigation.
                 // Catch Google OAuth at the committed main-frame boundary as well,
                 // before an embedded WebView can accept or submit account credentials.
-                if (routeGoogleOAuthToExternalBrowser(current)) {
-                    view.stopLoading()
-                    view.loadUrl("about:blank")
-                    if (activeTabId == tabId) pageRefreshActive = false
-                    updateTab(tabId) {
-                        it.copy(
-                            url = "about:blank",
-                            title = "New tab",
-                            loading = false,
-                            progress = 100,
-                            canGoBack = false,
-                            canGoForward = false,
-                            errorMessage = null
-                        )
-                    }
+                val currentTab = tabs.firstOrNull { it.id == tabId }
+                val openerPageUrl = currentTab?.openerTabId?.let { openerId ->
+                    tabs.firstOrNull { it.id == openerId }?.url
+                }
+                val pageBeforeOAuth = currentTab?.url
+                    ?.takeIf { isHttpOrHttpsUrl(it) && !isGoogleOAuthUrl(it) }
+                    ?: openerPageUrl
+                if (routeGoogleOAuthToExternalBrowser(current, pageBeforeOAuth)) {
+                    // Preserve the original tab page/history. A direct OAuth URL
+                    // with no known origin safely falls back to a blank tab.
+                    returnToSafePageAfterGoogleOAuth(tabId, view, pageBeforeOAuth)
                     return
                 }
                 if (doNotTrackEnabled && doNotTrackScriptHandlers[tabId] == null) {
