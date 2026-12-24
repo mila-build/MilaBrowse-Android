@@ -196,9 +196,9 @@ tap_node_control() {
   local xml="$1"
   local needle="$2"
   if grep -Fq "content-desc=\"$needle\"" "$xml"; then
-    tap_node "$xml" desc "$needle"
+    tap_clickable_ancestor "$xml" desc "$needle"
   elif grep -Fq "text=\"$needle\"" "$xml"; then
-    tap_node "$xml" text "$needle"
+    tap_clickable_ancestor "$xml" text "$needle"
   else
     echo "WebView control missing from fresh hierarchy: $needle"
     return 1
@@ -969,6 +969,27 @@ ensure_setting_text_reachable() {
     dump_ui "$remote" "$xml"
   done
   echo "Could not scroll Settings until $label was fully reachable."
+  return 1
+}
+
+reset_settings_scroll_to_top() {
+  # Return an expanded category to its first control before taking the full
+  # screenshot. The category remains expanded; only its scroll position moves.
+  local xml="$1" anchor="$2" remote="$3"
+  local attempt center y
+  for attempt in $(seq 1 10); do
+    center="$(find_center "$xml" text "$anchor" 2>/dev/null || true)"
+    if [[ -n "$center" ]]; then
+      read -r _ y <<< "$center"
+      if [[ "$y" =~ ^[0-9]+$ ]] && (( y >= 260 && y < 850 )); then
+        return 0
+      fi
+    fi
+    adb shell input swipe "$((display_width / 2))" "$((display_height / 4))" "$((display_width / 2))" "$((display_height * 4 / 5))" 450
+    sleep 0.45
+    dump_ui "$remote" "$xml"
+  done
+  echo "Could not return the expanded Settings category to its top: $anchor"
   return 1
 }
 
@@ -4404,13 +4425,18 @@ tap_node "$OUT/settings-browsing-root.xml" text "Browsing & websites"
 wait_for_ui_text "Tab card size" "settings-browsing-expanded"
 dump_ui "/data/local/tmp/mila-settings-browsing-expanded.xml" "$OUT/settings-browsing-expanded.xml"
 for control in "JavaScript" "Pop-up windows" "Load images" "Tab card size" "Tab previews" \
-               "Confirm closing tabs" "Swipe to refresh" "Webpage text size" \
-               "Reader text size" "Reader line spacing" "Reader theme"; do
+               "Confirm closing tabs" "Swipe to refresh" "Haptic feedback" \
+               "Profile switch sound" "Webpage text size" "Reader text size" \
+               "Reader line spacing" "Reader theme"; do
+  ensure_setting_text_reachable "$OUT/settings-browsing-expanded.xml" "$control" \
+    "/sdcard/mila-settings-browsing-control.xml" || exit 1
   grep -Fq "text=\"$control\"" "$OUT/settings-browsing-expanded.xml" || {
-    echo "Browsing & websites is missing $control."
+    echo "Browsing & websites is missing $control after scrolling it into view."
     exit 1
   }
 done
+reset_settings_scroll_to_top "$OUT/settings-browsing-expanded.xml" "JavaScript" \
+  "/sdcard/mila-settings-browsing-top.xml" || exit 1
 adb shell screencap -p /sdcard/mila-settings-browsing-expanded.png
 adb pull /sdcard/mila-settings-browsing-expanded.png "$OUT/settings-browsing-expanded.png" >/dev/null
 assert_not_black_screen "$OUT/settings-browsing-expanded.png" "Browsing & websites settings"
@@ -4421,16 +4447,16 @@ dump_ui "/data/local/tmp/mila-settings-after-browsing.xml" "$OUT/settings-after-
 tap_node "$OUT/settings-after-browsing.xml" text "Privacy & security"
 wait_for_ui_text "Third-party cookies" "settings-privacy-expanded"
 dump_ui "/data/local/tmp/mila-settings-privacy-expanded.xml" "$OUT/settings-privacy-expanded.xml"
-for control in "Safe Browsing" "Third-party cookies" "Clear browsing data"; do
+for control in "Safe Browsing" "Third-party cookies" "Site permissions" "Clear browsing data"; do
+  ensure_setting_text_reachable "$OUT/settings-privacy-expanded.xml" "$control" \
+    "/sdcard/mila-settings-privacy-control.xml" || exit 1
   grep -Fq "text=\"$control\"" "$OUT/settings-privacy-expanded.xml" || {
-    echo "Privacy & security is missing $control."
+    echo "Privacy & security is missing $control after scrolling it into view."
     exit 1
   }
 done
-grep -Fq "Site permissions" "$OUT/settings-privacy-expanded.xml" || {
-  echo "Privacy & security is missing its profile-scoped Site permissions section."
-  exit 1
-}
+reset_settings_scroll_to_top "$OUT/settings-privacy-expanded.xml" "Safe Browsing" \
+  "/sdcard/mila-settings-privacy-top.xml" || exit 1
 capture_full_settings "settings-privacy-security" "Privacy & security"
 
 press_system_back
@@ -4439,11 +4465,15 @@ tap_node "$OUT/settings-after-privacy.xml" text "Performance"
 wait_for_ui_text "Block known trackers" "settings-performance-expanded"
 dump_ui "/data/local/tmp/mila-settings-performance-expanded.xml" "$OUT/settings-performance-expanded.xml"
 for control in "Data Saver" "Page cache" "Block known trackers"; do
+  ensure_setting_text_reachable "$OUT/settings-performance-expanded.xml" "$control" \
+    "/sdcard/mila-settings-performance-control.xml" || exit 1
   grep -Fq "text=\"$control\"" "$OUT/settings-performance-expanded.xml" || {
-    echo "Performance is missing $control."
+    echo "Performance is missing $control after scrolling it into view."
     exit 1
   }
 done
+reset_settings_scroll_to_top "$OUT/settings-performance-expanded.xml" "Data Saver" \
+  "/sdcard/mila-settings-performance-top.xml" || exit 1
 for unrelated in "Tab card size" "Tab previews" "Confirm closing tabs" "Reader theme" "JavaScript" "Reduce page blur" "App animations"; do
   if grep -Fq "text=\"$unrelated\"" "$OUT/settings-performance-expanded.xml"; then
     echo "Performance incorrectly contains unrelated control: $unrelated"
