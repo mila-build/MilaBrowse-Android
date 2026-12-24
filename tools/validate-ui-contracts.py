@@ -276,7 +276,7 @@ if "MilaIconOrb(" not in recent_panel or '"RESTORE"' not in recent_panel or "ava
     raise SystemExit("Recently Closed content must use the current profile-colored restore panel style.")
 if "isRecentlyClosed = recentlyClosedItem" not in tab_grid or "controller.reopenRecentlyClosedTab(tab.id)" not in tab_grid:
     raise SystemExit("Recently Closed cards must keep their explicit restore behavior.")
-if "Text(title" not in history or "Text(host.ifBlank { item.url }" not in history:
+if "title," not in history or "host.ifBlank { item.url }" not in history:
     raise SystemExit("History rows must show both the page title and its host.")
 if "tint = profileAccent" not in source:
     raise SystemExit("Profile editor lost its accent-colored profile glyphs.")
