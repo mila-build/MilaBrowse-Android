@@ -228,6 +228,91 @@ if [[ "$APP_FINDINGS_COUNT" -gt 0 || -s "$OUT/crash-anr-summary.txt" ]]; then
   APP_FINDINGS_EXIT=1
 fi
 
+REPLAY_FAILURE_COUNT=0
+REPLAY_RECOVERED_COUNT=0
+REPLAY_UNRESOLVED_COUNT=0
+python3 - "$OUT/replay-all/replays.json" "$OUT/auto-repair/replays.json" "$TRACE_COUNT" "$OUT/replay-unresolved.txt" <<'PY'
+import json, sys
+from pathlib import Path
+
+all_path, repair_path, expected_traces, unresolved_path = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4])
+def read(path):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+original = read(all_path)
+repaired = read(repair_path)
+repairs = {str(item.get("id")): item for item in repaired.get("repairs", []) if isinstance(item, dict)}
+failed_ids, recovered_ids, unresolved_ids = [], [], []
+traces = original.get("traces", [])
+for item in traces:
+    if not isinstance(item, dict):
+        continue
+    recorded = item.get("recorded")
+    replays = item.get("replays") if isinstance(item.get("replays"), list) else []
+    mismatch = item.get("status") != "replayed" or not replays or any(
+        not isinstance(replay, dict) or replay.get("outcome") != recorded for replay in replays
+    )
+    if not mismatch:
+        continue
+    trace_id = str(item.get("id") or item.get("sha256") or "unknown")
+    failed_ids.append(trace_id)
+    repair = repairs.get(trace_id, {})
+    attempts = repair.get("attempts") if isinstance(repair.get("attempts"), list) else []
+    stable = any(
+        attempt.get("result") == "accepted"
+        and attempt.get("oraclesKept") is True
+        and len(attempt.get("replaysAfter") or []) == 3
+        and all(outcome == recorded for outcome in attempt.get("replaysAfter") or [])
+        for attempt in attempts if isinstance(attempt, dict)
+    )
+    if stable:
+        recovered_ids.append(trace_id)
+    else:
+        unresolved_ids.append(trace_id)
+if expected_traces > len(traces):
+    unresolved_ids.extend(f"trace-{index+1}-not-replayed" for index in range(len(traces), expected_traces))
+unresolved_path.write_text("\n".join(unresolved_ids) + ("\n" if unresolved_ids else ""), encoding="utf-8")
+print(len(failed_ids), len(recovered_ids), len(unresolved_ids), sep="\t")
+PY
+read -r REPLAY_FAILURE_COUNT REPLAY_RECOVERED_COUNT REPLAY_UNRESOLVED_COUNT < <(
+  python3 -c 'print("0\t0\t0")' 2>/dev/null
+) 2>/dev/null || true
+counts="$(python3 - "$OUT/replay-all/replays.json" "$OUT/auto-repair/replays.json" "$TRACE_COUNT" "$OUT/replay-unresolved.txt" <<'PY'
+import json, sys
+from pathlib import Path
+all_path, repair_path, expected_traces, unresolved_path = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4])
+def read(path):
+    try: return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError): return {}
+original, repaired = read(all_path), read(repair_path)
+repairs = {str(x.get("id")): x for x in repaired.get("repairs", []) if isinstance(x, dict)}
+traces = original.get("traces", []) if isinstance(original.get("traces"), list) else []
+failed, recovered, unresolved = [], [], []
+for item in traces:
+    if not isinstance(item, dict): continue
+    expected = item.get("recorded")
+    attempts = item.get("replays") if isinstance(item.get("replays"), list) else []
+    mismatch = item.get("status") != "replayed" or not attempts or any(not isinstance(x, dict) or x.get("outcome") != expected for x in attempts)
+    if not mismatch: continue
+    trace_id = str(item.get("id") or item.get("sha256") or "unknown")
+    failed.append(trace_id)
+    repair_attempts = repairs.get(trace_id, {}).get("attempts", [])
+    stable = any(a.get("result") == "accepted" and a.get("oraclesKept") is True and
+                 len(a.get("replaysAfter") or []) == 3 and
+                 all(result == expected for result in a.get("replaysAfter") or [])
+                 for a in repair_attempts if isinstance(a, dict))
+    (recovered if stable else unresolved).append(trace_id)
+if expected_traces > len(traces):
+    unresolved.extend(f"trace-{i+1}-not-replayed" for i in range(len(traces), expected_traces))
+unresolved_path.write_text("\n".join(unresolved) + ("\n" if unresolved else ""), encoding="utf-8")
+print(f"{len(failed)} {len(recovered)} {len(unresolved)}")
+PY
+)" || counts="0 0 0"
+read -r REPLAY_FAILURE_COUNT REPLAY_RECOVERED_COUNT REPLAY_UNRESOLVED_COUNT <<< "$counts"
+
 {
   echo "# Mila Browse deep QA — full findings"
   echo
@@ -235,6 +320,9 @@ fi
   echo "- Pierridotite crawler exit: $MAP_EXIT"
   echo "- Discovered trace paths: $TRACE_COUNT"
   echo "- Replay runner exit: $REPLAY_EXIT"
+  echo "- Traces with first replay mismatches: $REPLAY_FAILURE_COUNT"
+  echo "- Traces repaired and stably retested: $REPLAY_RECOVERED_COUNT"
+  echo "- Unresolved replay traces after repair: $REPLAY_UNRESOLVED_COUNT"
   echo "- Automatic ECR repair enabled: $REPAIR_ENABLED"
   echo "- Repair proposals per failed trace: $REPAIR_ATTEMPTS"
   echo "- Traces eligible for repair: $REPAIR_TRACE_COUNT"
@@ -263,6 +351,11 @@ fi
   echo "## No-model replay results"
   echo
   cat "$OUT/replay-all.log" 2>/dev/null || true
+  if [[ -s "$OUT/replay-unresolved.txt" ]]; then
+    echo
+    echo "Unresolved trace IDs:"
+    cat "$OUT/replay-unresolved.txt"
+  fi
   echo
   echo "## Automatic repair results"
   echo
@@ -284,7 +377,7 @@ fi
   echo "ECR repair only changes replay actions; it does not edit Mila Browse source."
 } > "$OUT/DEEP_QA_REPORT.md"
 
-if [[ "$INSTALL_EXIT" -ne 0 || "$MAP_EXIT" -ne 0 || "$REPLAY_EXIT" -ne 0 || "$KEA2_EXIT" -ne 0 || "$KEA2_RETRY_EXIT" -ne 0 || "$APP_FINDINGS_EXIT" -ne 0 || ( "$REPAIR_ENABLED" == true && "$REPAIR_EXIT" -ne 0 ) ]]; then
+if [[ "$INSTALL_EXIT" -ne 0 || "$MAP_EXIT" -ne 0 || "$REPLAY_EXIT" -ne 0 || "$KEA2_EXIT" -ne 0 || "$KEA2_RETRY_EXIT" -ne 0 || "$REPLAY_UNRESOLVED_COUNT" -gt 0 || "$APP_FINDINGS_EXIT" -ne 0 || ( "$REPAIR_ENABLED" == true && "$REPAIR_EXIT" -ne 0 ) ]]; then
   echo "::error::One or more QA stages failed. All available stages completed; see DEEP_QA_REPORT.md and full artifact."
   exit 1
 fi
