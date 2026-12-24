@@ -953,11 +953,32 @@ long_press_node() {
 # partially on tall devices, where its accessibility bounds extend under nav.
 ensure_setting_text_reachable() {
   # Settings use a scrollable page, so a valid control may be below the fold or
-  # only partially visible in the initial UiAutomator hierarchy.
-  local xml="$1" label="$2" remote="$3"
+  # only partially visible in the initial UiAutomator hierarchy. The optional
+  # contains mode handles profile-qualified labels such as "Site permissions · Personal".
+  local xml="$1" label="$2" remote="$3" match_mode="${4:-exact}"
   local attempt center y
   for attempt in $(seq 1 8); do
-    center="$(find_center "$xml" text "$label" 2>/dev/null || true)"
+    if [[ "$match_mode" == "contains" ]]; then
+      center="$(python3 - "$xml" "$label" "$display_height" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+needle = sys.argv[2]
+height = int(sys.argv[3])
+for node in root.iter("node"):
+    if needle not in node.attrib.get("text", ""):
+        continue
+    bounds = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+    if len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
+        y = (bounds[1] + bounds[3]) // 2
+        if 260 <= y < height - 200:
+            print((bounds[0] + bounds[2]) // 2, y)
+            raise SystemExit(0)
+raise SystemExit(1)
+PY
+)" || true
+    else
+      center="$(find_center "$xml" text "$label" 2>/dev/null || true)"
+    fi
     if [[ -n "$center" ]]; then
       read -r _ y <<< "$center"
       if [[ "$y" =~ ^[0-9]+$ ]] && (( y >= 260 && y < display_height - 200 )); then
@@ -4448,9 +4469,11 @@ tap_node "$OUT/settings-after-browsing.xml" text "Privacy & security"
 wait_for_ui_text "Third-party cookies" "settings-privacy-expanded"
 dump_ui "/data/local/tmp/mila-settings-privacy-expanded.xml" "$OUT/settings-privacy-expanded.xml"
 for control in "Safe Browsing" "Third-party cookies" "Site permissions" "Clear browsing data"; do
+  match_mode="exact"
+  [[ "$control" == "Site permissions" ]] && match_mode="contains"
   ensure_setting_text_reachable "$OUT/settings-privacy-expanded.xml" "$control" \
-    "/sdcard/mila-settings-privacy-control.xml" || exit 1
-  grep -Fq "text=\"$control\"" "$OUT/settings-privacy-expanded.xml" || {
+    "/sdcard/mila-settings-privacy-control.xml" "$match_mode" || exit 1
+  grep -Fq "$control" "$OUT/settings-privacy-expanded.xml" || {
     echo "Privacy & security is missing $control after scrolling it into view."
     exit 1
   }
