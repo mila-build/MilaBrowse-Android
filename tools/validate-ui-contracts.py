@@ -245,8 +245,16 @@ if (
 address_toolbar = section("private fun AddressToolbar(", "private fun TabsCounterButton(")
 if "OmniboxLoadingIndicator(" not in address_toolbar or "controller.activeOmniboxLoadingStyle" not in address_toolbar:
     raise SystemExit("Page loading progress must render inside the configured omnibox.")
-if "PlayStoreMorphLoader(" not in source or "geometricLoadingShape(" not in source or "Play Store-style geometric loading" not in source:
-    raise SystemExit("Swipe-to-refresh must use the Play Store-style morphing shape loader.")
+if (
+    "SwipeRefreshLayout(context)" not in source
+    or "setOnChildScrollUpCallback" not in source
+    or "controller.canActiveWebViewScrollUp()" not in source
+    or "setOnRefreshListener" not in source
+    or "setColorSchemeColors(MaterialTheme.colorScheme.primary.toArgb())" not in source
+    or "PlayStoreMorphLoader(" in source
+    or "geometricLoadingShape(" in source
+):
+    raise SystemExit("Swipe-to-refresh must use the native single-colour AndroidX indicator, track WebView scroll state, and remove the old morph loader.")
 if "shouldDismissAddressEditorOnGesture(" not in source or "shouldDismissAddressEditorOnGesture(maximumMovePx" not in models:
     raise SystemExit("Omnibox editing must remain stable during a drag/swipe gesture.")
 if "cachedLongPressEditable" not in controller or "isEditableTarget = cachedLongPressEditable" not in controller:
