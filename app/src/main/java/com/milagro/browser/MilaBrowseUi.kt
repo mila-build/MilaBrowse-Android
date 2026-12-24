@@ -281,6 +281,24 @@ private fun Modifier.milaButtonAction(
 )
 
 @Composable
+private fun MilaIconActionButton(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    iconSize: androidx.compose.ui.unit.Dp = 18.dp,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier.size(48.dp).milaButtonAction(label, enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(milaIconSize(iconSize)))
+    }
+}
+
+@Composable
 @Suppress("UNUSED_PARAMETER")
 private fun MilaAnimatedVisibility(
     visible: Boolean,
@@ -3173,16 +3191,17 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 fontWeight = FontWeight.SemiBold
             )
             Surface(
-                modifier = Modifier.height(30.dp).clip(CircleShape)
+                modifier = Modifier.height(34.dp).clip(CircleShape)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "Profile icon orb"
+                        role = Role.Switch
+                        stateDescription = if (controller.profileDraftIconOrbEnabled) "On" else "Off"
+                    }
                     .toggleable(
                         value = controller.profileDraftIconOrbEnabled,
                         role = Role.Switch,
                         onValueChange = { controller.profileDraftIconOrbEnabled = it }
-                    )
-                    .semantics {
-                        contentDescription = "Profile icon orb"
-                        stateDescription = if (controller.profileDraftIconOrbEnabled) "On" else "Off"
-                    },
+                    ),
                 shape = CircleShape,
                 color = profileAccent.copy(alpha = 0.12f),
                 border = androidx.compose.foundation.BorderStroke(
@@ -3307,13 +3326,11 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                     modifier = Modifier.size(42.dp).clip(milaCorner(12.dp))
                                         .then(if (selected) Modifier.border(1.5.dp, profileAccent, milaCorner(12.dp)) else Modifier)
                                         .background(if (selected) profileAccent.copy(alpha = 0.15f) else Color.Transparent)
-                                        .clickable(role = Role.Button, onClickLabel = "Choose $key profile icon") {
-                                            controller.profileDraftIconKey = key
-                                        }
-                                        .semantics {
-                                            contentDescription = "$key profile icon"
-                                            this.selected = selected
-                                        },
+                                        .milaButtonAction(
+                                            "$key profile icon",
+                                            selected = selected,
+                                            onClick = { controller.profileDraftIconKey = key }
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     ProfileIconMark(
@@ -3351,13 +3368,11 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                     modifier = Modifier.size(42.dp).clip(milaCorner(12.dp))
                                         .then(if (selected) Modifier.border(1.5.dp, profileAccent, milaCorner(12.dp)) else Modifier)
                                         .background(if (selected) profileAccent.copy(alpha = 0.15f) else Color.Transparent)
-                                        .clickable(role = Role.Button, onClickLabel = "Choose $key group icon") {
-                                            controller.profileDraftGroupIconKey = key
-                                        }
-                                        .semantics {
-                                            contentDescription = "$key group icon"
-                                            this.selected = selected
-                                        },
+                                        .milaButtonAction(
+                                            "$key group icon",
+                                            selected = selected,
+                                            onClick = { controller.profileDraftGroupIconKey = key }
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     ProfileIconMark(
@@ -3429,13 +3444,11 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                 val selected = controller.profileDraftToolbarGradientIndex == index
                                 Box(
                                     modifier = Modifier.size(30.dp)
-                                        .clickable(role = Role.Button, onClickLabel = "Choose ${gradient.name} pill gradient") {
-                                            controller.profileDraftToolbarGradientIndex = index
-                                        }
-                                        .semantics {
-                                            contentDescription = "${gradient.name} pill gradient"
-                                            this.selected = selected
-                                        },
+                                        .milaButtonAction(
+                                            "${gradient.name} pill gradient",
+                                            selected = selected,
+                                            onClick = { controller.profileDraftToolbarGradientIndex = index }
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Box(
@@ -3519,48 +3532,35 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = { controller.cancelProfileEditor() },
-                    modifier = Modifier.size(48.dp).semantics {
-                        contentDescription = "Cancel profile editing"
-                    }
-                ) {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = null,
-                        modifier = Modifier.size(milaIconSize(18.dp))
-                    )
-                }
-                if (LocalMilaActionLabels.current) {
-                    Text("Cancel", fontSize = 8.sp, lineHeight = 9.sp)
-                }
+            Row(
+                Modifier.heightIn(min = 48.dp).milaButtonAction(
+                    "Cancel profile editing",
+                    onClick = { controller.cancelProfileEditor() }
+                ).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(milaIconSize(18.dp)))
+                if (LocalMilaActionLabels.current) Text("Cancel", fontSize = 9.sp)
             }
-            Spacer(Modifier.width(4.dp))
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = { controller.saveProfileDraft() },
+            Spacer(Modifier.width(6.dp))
+            Row(
+                Modifier.heightIn(min = 48.dp).milaButtonAction(
+                    "Save profile",
                     enabled = controller.profileDraftName.isNotBlank(),
-                    modifier = Modifier.size(48.dp).semantics {
-                        contentDescription = "Save profile"
-                    }
-                ) {
-                    Icon(
-                        Icons.Default.Check,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(milaIconSize(19.dp))
-                    )
-                }
-                if (LocalMilaActionLabels.current) {
-                    Text("Save", fontSize = 8.sp, lineHeight = 9.sp)
-                }
+                    onClick = { controller.saveProfileDraft() }
+                ).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(milaIconSize(19.dp)))
+                if (LocalMilaActionLabels.current) Text("Save", fontSize = 9.sp)
             }
         }
     }
     }
 }
-
 
 @Composable
 private fun SettingsCategoryAccordion(
@@ -6702,16 +6702,10 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
             horizontalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             if (fullScreen) {
-                IconButton(
-                    onClick = { controller.navigateToScreen(MilaScreen.BROWSER) },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back to browser",
-                        modifier = Modifier.size(milaIconSize(18.dp))
-                    )
-                }
+                MilaIconActionButton(
+                    "Back to browser", Icons.AutoMirrored.Filled.ArrowBack,
+                    modifier = Modifier.size(40.dp), tint = profileAccent
+                ) { controller.navigateToScreen(MilaScreen.BROWSER) }
             }
             Text(
                 if (controller.privateMode) "Private" else "Profiles",
@@ -6719,105 +6713,72 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(0.dp)
-            ) {
-                IconButton(
-                    onClick = {
-                        tabSearchExpanded = !tabSearchExpanded
-                        if (!tabSearchExpanded) tabSearchQuery = ""
-                    },
-                    modifier = Modifier.size(36.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                MilaIconActionButton(
+                    if (tabSearchExpanded) "Close tab search" else "Search tabs",
+                    if (tabSearchExpanded) Icons.Default.Close else Icons.Default.Search,
+                    modifier = Modifier.size(40.dp), iconSize = 16.dp
                 ) {
-                    Icon(
-                        if (tabSearchExpanded) Icons.Default.Close else Icons.Default.Search,
-                        contentDescription = if (tabSearchExpanded) "Close tab search" else "Search tabs",
-                        modifier = Modifier.size(milaIconSize(16.dp))
-                    )
+                    tabSearchExpanded = !tabSearchExpanded
+                    if (!tabSearchExpanded) tabSearchQuery = ""
                 }
                 if (!controller.privateMode) {
-                    IconButton(
-                        onClick = {
-                            selectionMode = !selectionMode
-                            selectedTabIds.clear()
-                            showRecentlyClosed = false
-                        },
+                    MilaIconActionButton(
+                        if (selectionMode) "Stop selecting tabs" else "Select multiple tabs",
+                        Icons.Default.Check,
+                        modifier = Modifier.size(40.dp),
+                        tint = if (selectionMode) profileAccent else MaterialTheme.colorScheme.onSurface,
                         enabled = !showRecentlyClosed,
-                        modifier = Modifier.size(36.dp)
+                        iconSize = 16.dp
                     ) {
-                        Icon(
-                            Icons.Default.Check,
-                            tint = if (selectionMode) profileAccent else MaterialTheme.colorScheme.onSurface,
-                            contentDescription = if (selectionMode) "Stop selecting tabs" else "Select multiple tabs",
-                            modifier = Modifier.size(milaIconSize(16.dp))
-                        )
+                        selectionMode = !selectionMode
+                        selectedTabIds.clear()
+                        showRecentlyClosed = false
                     }
-                    IconButton(
-                        onClick = {
-                            showRecentlyClosed = !showRecentlyClosed
-                            selectedTabIds.clear()
-                            selectionMode = false
-                            selectedGroup = "All"
-                        },
-                        modifier = Modifier.size(36.dp)
+                    MilaIconActionButton(
+                        if (showRecentlyClosed) "Show open tabs" else "Show recently closed tabs",
+                        if (showRecentlyClosed) Icons.Default.Tab else Icons.Default.History,
+                        modifier = Modifier.size(40.dp), iconSize = 16.dp
                     ) {
-                        Icon(
-                            if (showRecentlyClosed) Icons.Default.Tab else Icons.Default.History,
-                            contentDescription = if (showRecentlyClosed) "Show open tabs" else "Show recently closed tabs",
-                            modifier = Modifier.size(milaIconSize(16.dp))
-                        )
+                        showRecentlyClosed = !showRecentlyClosed
+                        selectedTabIds.clear()
+                        selectionMode = false
+                        selectedGroup = "All"
                     }
-                    IconButton(
-                        enabled = activeProfile?.let {
-                            canEditProfile(it, controller.profileIsolationAvailable)
-                        } == true,
-                        onClick = { activeProfile?.let(controller::openProfileEditor) },
-                        modifier = Modifier.size(36.dp)
+                    MilaIconActionButton(
+                        "Edit profile", Icons.Default.Edit,
+                        modifier = Modifier.size(40.dp),
+                        enabled = activeProfile != null,
+                        iconSize = 16.dp
+                    ) { activeProfile?.let(controller::openProfileEditor) }
+                    MilaIconActionButton(
+                        "Add profile", Icons.Default.Add,
+                        modifier = Modifier.size(40.dp), iconSize = 17.dp
+                    ) { controller.openProfileEditor() }
+                    MilaIconActionButton(
+                        "Delete profile", Icons.Default.Delete,
+                        modifier = Modifier.size(40.dp),
+                        enabled = activeProfile != null,
+                        tint = MaterialTheme.colorScheme.error,
+                        iconSize = 16.dp
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit profile",
-                            modifier = Modifier.size(milaIconSize(16.dp)))
-                    }
-                    IconButton(
-                        enabled = controller.profileIsolationAvailable,
-                        onClick = { controller.openProfileEditor() },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Add profile",
-                            modifier = Modifier.size(milaIconSize(17.dp)))
-                    }
-                    IconButton(
-                        enabled = activeProfile != null && activeProfile.let {
-                            canDeleteProfile(it, controller.profiles.size)
-                        },
-                        onClick = { deleteConfirmation = activeProfile },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete profile",
-                            modifier = Modifier.size(milaIconSize(16.dp)))
+                        val profile = activeProfile
+                        if (profile == null) controller.toastText = "No active profile to delete."
+                        else if (canDeleteProfile(profile, controller.profiles.size)) deleteConfirmation = profile
+                        else controller.toastText = "Personal is the permanent browser profile and cannot be deleted."
                     }
                 }
-                IconButton(
-                    onClick = {
-                        if (fullScreen) controller.sheet = MilaSheet.TABS_TOOLS
-                        else controller.openProfileTools()
-                    },
-                    modifier = Modifier.size(36.dp)
+                MilaIconActionButton(
+                    "More tools", Icons.Default.Tune,
+                    modifier = Modifier.size(40.dp), tint = profileAccent, iconSize = 17.dp
                 ) {
-                    MilaIconOrb(
-                        icon = Icons.Default.Tune,
-                        tint = profileAccent,
-                        size = 24.dp,
-                        iconSize = 13.dp,
-                        contentDescription = "More tools"
-                    )
+                    if (fullScreen) controller.sheet = MilaSheet.TABS_TOOLS
+                    else controller.openProfileTools()
                 }
             }
         }
 
-        Box(
-            modifier = Modifier.fillMaxWidth().height(44.dp).padding(top = 3.dp, bottom = 6.dp)
-        ) {
+        
             if (!controller.privateMode) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(end = 42.dp)
@@ -6834,15 +6795,12 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 .height(36.dp)
                                 .widthIn(max = 132.dp)
                                 .clip(CircleShape)
-                                .clickable(
+                                .milaButtonAction(
+                                    "${profile.name} profile",
                                     enabled = enabled,
-                                    role = Role.Button,
+                                    selected = selected,
                                     onClick = { controller.switchProfile(profile.id) }
                                 )
-                                .semantics {
-                                    contentDescription = "${profile.name} profile"
-                                    this.selected = selected
-                                }
                                 .longPressReorderTarget(profile.id, profileBounds, controller::moveProfile),
                             color = accent.copy(alpha = if (selected) 0.16f else 0.075f),
                             shape = CircleShape,
