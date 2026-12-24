@@ -167,11 +167,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm install -g --silent pnpm@10
+          npm install -g --silent pnpm@10 @anthropic-ai/claude-code
           (cd .qa/explore-compile-replay && pnpm install --frozen-lockfile --silent)
           curl -fsSL "https://get.maestro.mobile.dev" | bash >/dev/null
           test -x "$HOME/.maestro/bin/maestro"
+          command -v claude
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          bash -n tools/deep-qa-exploration.sh
 
       - name: Enable KVM
         shell: bash
@@ -183,10 +185,15 @@ jobs:
             sudo udevadm trigger --name-match=kvm
           fi
 
-      - name: Run Pierridotite screen mapper, Maestro trace replay and Kea2 fuzzing
+      - name: Explore, replay, auto-repair failed paths and fuzz (API 36)
         uses: reactivecircus/android-emulator-runner@v2
         env:
           APP_APK: ${{ github.workspace }}/deep-qa-apk/MilaBrowse-debug.apk
+          AUTO_REPAIR_ATTEMPTS: "2"
+          AUTO_REPAIR_TRACE_LIMIT: "8"
+          MODEL: haiku
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         with:
           api-level: 36
           target: google_apis
@@ -196,71 +203,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            set -euo pipefail
-            OUT="$RUNNER_TEMP/deep-qa-evidence"
-            PIERRI="$GITHUB_WORKSPACE/.qa/mobile-agent-testers"
-            ECR="$GITHUB_WORKSPACE/.qa/explore-compile-replay"
-            mkdir -p "$OUT/pierridotite-map" "$OUT/kea2"
-
-            adb wait-for-device
-            adb install -r -g "$APP_APK"
-            adb shell logcat -c
-
-            # The Pierridotite robot mode is model-free. It opens reachable controls,
-            # fills forms with disposable test values and deliberately avoids destructive labels.
-            cd "$PIERRI"
-            export APP_ID
-            export ECR_REAL_ADB="$(command -v adb)"
-            PATH="$PIERRI/scripts/android/shim:$PATH" python3 scripts/android/crawl.py \
-              "$OUT/pierridotite-map" --app-id "$APP_ID" --persona anna \
-              --taps 180 --minutes 12 --depth 10
-
-            test -s "$OUT/pierridotite-map/report.md"
-            test -s "$OUT/pierridotite-map/findings.json"
-
-            # Compile and replay each explored path with Maestro and no AI model.
-            shopt -s nullglob
-            TRACE_FOLDERS=("$OUT/pierridotite-map"/map-*)
-            REPLAY_FAILURES=0
-            for folder in "${TRACE_FOLDERS[@]}"; do
-              if [[ -s "$folder/trace.json" ]]; then
-                echo "Replaying ${folder##*/} with Maestro"
-                python3 scripts/ecr_replay.py "$folder" --ecr "$ECR" || REPLAY_FAILURES=$((REPLAY_FAILURES + 1))
-              fi
-            done
-            printf '%s\n' "$REPLAY_FAILURES" > "$OUT/maestro-replay-failures.txt"
-
-            # Kea2/Fastbot fuzzing runs only on this disposable emulator installation.
-            # It is allowed to create and delete test-only tabs/profiles; no user device/data is touched.
-            mkdir -p "$RUNNER_TEMP/kea2-project"
-            cd "$RUNNER_TEMP/kea2-project"
-            kea2 init
-            set +e
-            kea2 run --serial emulator-5554 -p "$APP_ID" \
-              --running-minutes 5 --max-step 300 --throttle 500 \
-              --profile-period 20 --take-screenshots \
-              --pre-failure-screenshots 8 --post-failure-screenshots 5 \
-              --output-dir "$OUT/kea2"
-            KEA2_EXIT=$?
-            set -e
-            printf '%s\n' "$KEA2_EXIT" > "$OUT/kea2-exit-code.txt"
-
-            adb logcat -d -t 15000 > "$OUT/logcat.txt" 2>&1 || true
-            {
-              echo "# Mila Browse deep UI exploration"
-              echo
-              echo "- Pierridotite robot map: completed"
-              echo "- Screens mapped: $(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("screens_found", [])))' "$OUT/pierridotite-map/findings.json")"
-              echo "- Maestro replay failures: $REPLAY_FAILURES"
-              echo "- Kea2 exit code: $KEA2_EXIT (2 indicates crash/ANR; 1 indicates property violation)"
-              echo "- API: 36"
-            } | tee "$OUT/DEEP_QA_REPORT.md" >> "$GITHUB_STEP_SUMMARY"
-
-            if [[ "$KEA2_EXIT" -ne 0 ]]; then
-              echo "::error::Kea2 reported a crash, ANR, assertion failure or runner error (exit $KEA2_EXIT)."
-              exit "$KEA2_EXIT"
-            fi
+          script: bash "$GITHUB_WORKSPACE/tools/deep-qa-exploration.sh"
 
       - name: Copy exploration evidence from runner temp
         if: always()
