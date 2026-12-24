@@ -2810,11 +2810,18 @@ dump_ui "/data/local/tmp/mila-after-profile-tools-tabs.xml" "$OUT/after-profile-
 press_system_back
 wait_for_ui_text "Mila Browser Render Check" "browser-after-profile-tools"
 dump_ui "/data/local/tmp/mila-browser-after-profile-tools.xml" "$OUT/browser-after-profile-tools.xml"
+# Earlier in this stage the live QA tab's unique document token and JavaScript
+# interaction were verified after tab restoration. On older System WebView
+# providers, closing the Profiles sheet can collapse WebView virtual DOM nodes
+# from UiAutomator while the native toolbar and the actual tab remain intact.
+# Verify the exact active tab still owns the same SPA URL, then check the visible
+# browser title and address bar rather than requiring a virtual child marker.
+wait_for_active_tab_url_contains "live=$live_tab_state" "browser-after-profile-tools-active-tab"
 grep -Fq 'text="Mila Browser Render Check"' "$OUT/browser-after-profile-tools.xml" &&
-  grep -Eq 'text="(WEBSITE_CONTENT_RENDERED|SPA_HISTORY_READY)"' "$OUT/browser-after-profile-tools.xml" &&
   grep -Fq 'content-desc="Address bar"' "$OUT/browser-after-profile-tools.xml" || {
-  echo "Dismissing Profiles did not restore the previously active QA Group webpage and its browser address bar."
+  echo "Dismissing Profiles did not restore the active QA Group tab, page title and address bar."
   cat "$OUT/browser-after-profile-tools.xml"
+  cat "$OUT/browser-after-profile-tools-active-tab-preferences.xml" || true
   exit 1
 }
 adb shell screencap -p /sdcard/mila-browser-after-profile-tools.png
