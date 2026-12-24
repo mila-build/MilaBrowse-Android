@@ -138,7 +138,6 @@ class BrowserController(
     // the older pending capture instead of leaving orphaned files behind.
     private val previewCaptureJobs = mutableMapOf<String, Job>()
     private val previewCaptureVersions = mutableMapOf<String, Long>()
-    private var profileSheetOpenRequest = 0L
     private var activityResumed = true
     private var activityHasWindowFocus = false
     // Private downloads never enter Android DownloadManager or the normal profile queue.
@@ -584,7 +583,6 @@ class BrowserController(
 
     fun onActivityPaused() {
         activityResumed = false
-        profileSheetOpenRequest += 1L
         // Pause only the foreground renderer. pauseTimers() is process-wide and
         // would freeze the active scheduler for every retained WebView.
         webViews[activeTabId]?.let { runCatching { it.onPause() } }
@@ -6121,12 +6119,10 @@ class BrowserController(
 
     fun openProfiles() {
         screen = MilaScreen.BROWSER
-        val request = ++profileSheetOpenRequest
-        refreshActiveTabPreview {
-            if (request == profileSheetOpenRequest && activityResumed) {
-                sheet = MilaSheet.PROFILES
-            }
-        }
+        // Never hold the Profiles sheet behind PixelCopy or preview-file IO.
+        // The previous thumbnail is displayed immediately; capture refreshes in the background.
+        refreshActiveTabPreview()
+        sheet = MilaSheet.PROFILES
     }
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
