@@ -2523,7 +2523,38 @@ dump_ui "/data/local/tmp/mila-tabs-group-switcher-selected.xml" "$OUT/tabs-group
 tap_node "$OUT/tabs-group-switcher-selected.xml" desc-prefix "Tabs, "
 wait_for_ui_text "Profiles" "tabs-after-group-switcher"
 dump_ui "/data/local/tmp/mila-tabs-after-group-switcher.xml" "$OUT/tabs-after-group-switcher.xml"
-tap_node "$OUT/tabs-after-group-switcher.xml" desc "Edit profile"
+
+# Group management must allow deleting a named group without closing its tabs.
+tap_node "$OUT/tabs-after-group-switcher.xml" desc "Options for QA Group tab group"
+wait_for_ui_text "Delete group" "tabs-group-delete-menu"
+dump_ui "/data/local/tmp/mila-tabs-group-delete-menu.xml" "$OUT/tabs-group-delete-menu.xml"
+grep -Fq 'text="Delete group"' "$OUT/tabs-group-delete-menu.xml" || {
+  echo "The group options menu is missing its Delete group action."
+  cat "$OUT/tabs-group-delete-menu.xml"
+  exit 1
+}
+adb shell screencap -p /sdcard/mila-tabs-group-delete-menu.png
+adb pull /sdcard/mila-tabs-group-delete-menu.png "$OUT/tabs-group-delete-menu.png" >/dev/null
+assert_not_black_screen "$OUT/tabs-group-delete-menu.png" "Tab group delete menu"
+tap_node "$OUT/tabs-group-delete-menu.xml" text "Delete group"
+sleep 0.6
+dump_ui "/data/local/tmp/mila-tabs-group-deleted.xml" "$OUT/tabs-group-deleted.xml"
+if grep -Fq 'QA Group' "$OUT/tabs-group-deleted.xml"; then
+  echo "Deleting QA Group left its group label or filter visible."
+  cat "$OUT/tabs-group-deleted.xml"
+  exit 1
+fi
+group_member_tabs="$(grep -o 'content-desc="Close tab"' "$OUT/tabs-group-deleted.xml" | wc -l | tr -d ' ')"
+if (( group_member_tabs < 2 )); then
+  echo "Deleting a tab group closed its member tabs instead of ungrouping them: $group_member_tabs remain."
+  cat "$OUT/tabs-group-deleted.xml"
+  exit 1
+fi
+adb shell screencap -p /sdcard/mila-tabs-group-deleted.png
+adb pull /sdcard/mila-tabs-group-deleted.png "$OUT/tabs-group-deleted.png" >/dev/null
+assert_not_black_screen "$OUT/tabs-group-deleted.png" "Tabs remaining open after group deletion"
+
+tap_node "$OUT/tabs-group-deleted.xml" desc "Edit profile"
 wait_for_ui_text "Expand Profile icon" "profile-icons-collapsed"
 dump_ui "/data/local/tmp/mila-tabs-selection-finished.xml" "$OUT/tabs-selection-finished.xml"
 wait_for_ui_text "Expand Profile icon" "profile-icons-collapsed"
@@ -5974,6 +6005,8 @@ if [[ "$PROFILE_CREATED" == true ]]; then
     profile-omnibox-loading-choices.png
     profile-group-icons-expanded.png
     tabs-grouped-layout.png
+    tabs-group-delete-menu.png
+    tabs-group-deleted.png
   )
 fi
 for screenshot in "${required_screenshots[@]}"; do
