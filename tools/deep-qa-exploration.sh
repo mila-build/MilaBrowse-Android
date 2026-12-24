@@ -5,6 +5,8 @@ PIERRI="${GITHUB_WORKSPACE:?}/.qa/mobile-agent-testers"
 ECR="${GITHUB_WORKSPACE}/.qa/explore-compile-replay"
 APP_APK="${APP_APK:?}"
 APP_ID="${APP_ID:?}"
+ANDROID_SERIAL="${ANDROID_SERIAL:-emulator-5554}"
+export ANDROID_SERIAL
 mkdir -p "$OUT/pierridotite-map" "$OUT/kea2" "$OUT/replay-input-all/anna" "$OUT/replay-input-repair/anna" "$OUT/replay-all" "$OUT/auto-repair"
 INSTALL_EXIT=0
 MAP_EXIT=0
@@ -214,6 +216,18 @@ adb devices -l > "$OUT/adb-devices.txt" 2>&1 || true
 adb logcat -d -t 25000 > "$OUT/logcat.txt" 2>&1 || true
 grep -E -i 'FATAL EXCEPTION|ANR in |am_crash|am_anr|Fatal signal|Process .* has died' "$OUT/logcat.txt" > "$OUT/crash-anr-summary.txt" || true
 
+APP_FINDINGS_COUNT=0
+for map_report in "$OUT/pierridotite-map/findings.json" "$OUT/pierridotite-map-retry/findings.json"; do
+  if [[ -s "$map_report" ]]; then
+    count="$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("issues", [])))' "$map_report" 2>/dev/null || echo 0)"
+    APP_FINDINGS_COUNT=$((APP_FINDINGS_COUNT + count))
+  fi
+done
+APP_FINDINGS_EXIT=0
+if [[ "$APP_FINDINGS_COUNT" -gt 0 || -s "$OUT/crash-anr-summary.txt" ]]; then
+  APP_FINDINGS_EXIT=1
+fi
+
 {
   echo "# Mila Browse deep QA — full findings"
   echo
@@ -229,6 +243,8 @@ grep -E -i 'FATAL EXCEPTION|ANR in |am_crash|am_anr|Fatal signal|Process .* has 
   echo "- Kea2/Fastbot recovery run exit: $KEA2_RETRY_EXIT"
   echo "- Pierridotite first crawl exit: $MAP_FIRST_EXIT"
   echo "- Pierridotite recovery crawl exit: $MAP_RETRY_EXIT"
+  echo "- App findings reported by screen mapper: $APP_FINDINGS_COUNT"
+  echo "- Crash/ANR findings gate: $APP_FINDINGS_EXIT"
   echo
   echo "## Pierridotite screen map"
   echo
@@ -268,7 +284,7 @@ grep -E -i 'FATAL EXCEPTION|ANR in |am_crash|am_anr|Fatal signal|Process .* has 
   echo "ECR repair only changes replay actions; it does not edit Mila Browse source."
 } > "$OUT/DEEP_QA_REPORT.md"
 
-if [[ "$INSTALL_EXIT" -ne 0 || "$MAP_EXIT" -ne 0 || "$REPLAY_EXIT" -ne 0 || "$KEA2_EXIT" -ne 0 || "$KEA2_RETRY_EXIT" -ne 0 || ( "$REPAIR_ENABLED" == true && "$REPAIR_EXIT" -ne 0 ) ]]; then
+if [[ "$INSTALL_EXIT" -ne 0 || "$MAP_EXIT" -ne 0 || "$REPLAY_EXIT" -ne 0 || "$KEA2_EXIT" -ne 0 || "$KEA2_RETRY_EXIT" -ne 0 || "$APP_FINDINGS_EXIT" -ne 0 || ( "$REPAIR_ENABLED" == true && "$REPAIR_EXIT" -ne 0 ) ]]; then
   echo "::error::One or more QA stages failed. All available stages completed; see DEEP_QA_REPORT.md and full artifact."
   exit 1
 fi
