@@ -53,12 +53,21 @@ if "SettingHelpIcon(" in source or 'contentDescription = "$label information"' i
 if 'ClearBrowsingDataDialog(controller)' not in general:
     raise SystemExit("General Clear data must reuse the profile-scoped selection and confirmation dialog.")
 new_tab_header = profiles_sheet.split('AnimatedVisibility(visible = tabSearchExpanded)', 1)[0]
-if 'TabPreviewActionButton(\n                description = "New tab"' not in new_tab_header:
-    raise SystemExit("The Profiles sheet New tab action must use the shared single-orb action control.")
+if (
+    "TabPreviewActionButton(" not in new_tab_header
+    or 'description = "New tab"' not in new_tab_header
+    or 'controller.createTab(profileId = controller.activeProfileId)' not in new_tab_header
+    or 'Modifier.align(Alignment.CenterEnd)' not in new_tab_header
+):
+    raise SystemExit("The Profiles sheet must keep its single-orb New tab action at the right of the profile/action row in both regular and Private modes.")
 if 'TabSelectionAction("Close", Icons.Default.Delete, MaterialTheme.colorScheme.error)' not in profiles_sheet:
     raise SystemExit("The selected-tabs destructive action must use the trash/delete glyph.")
-if 'MilaIconActionButton(\n                        "Delete profile", Icons.Default.Delete' not in profiles_sheet:
-    raise SystemExit("The Profiles manager must retain its labeled Delete profile action, disabled for the permanent profile.")
+if (
+    '"Delete profile"' not in profiles_sheet
+    or 'Icons.Default.Delete' not in profiles_sheet
+    or 'canDeleteProfile(it, controller.profiles.size)' not in profiles_sheet
+):
+    raise SystemExit("The Profiles manager must retain a labeled Delete profile action, disabled for the permanent profile.")
 if 'Surface(\n                modifier = Modifier.align(Alignment.CenterEnd).size(34.dp)' in new_tab_header or 'MilaIconOrb(Icons.Default.Add, size = 25.dp' in new_tab_header:
     raise SystemExit("The Profiles sheet New tab action must not wrap its icon orb in a second circular surface.")
 if 'ToolIconAction("Site information"' not in general:
