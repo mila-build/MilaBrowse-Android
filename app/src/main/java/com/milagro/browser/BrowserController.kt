@@ -690,7 +690,10 @@ class BrowserController(
         val removed = tabs.mapIndexedNotNull { index, tab ->
             if (tab.profileId == activeProfileId && tab.groupName == groupName) index to tab else null
         }
-        if (removed.isEmpty()) return
+        val removedRecentlyClosed = recentlyClosedTabs.mapIndexedNotNull { index, tab ->
+            if (tab.profileId == activeProfileId && tab.groupName == groupName) index to tab else null
+        }
+        if (removed.isEmpty() && removedRecentlyClosed.isEmpty()) return
 
         tabs.indices.forEach { index ->
             val tab = tabs[index]
@@ -698,14 +701,27 @@ class BrowserController(
                 tabs[index] = tab.copy(groupName = null, groupIconKey = null)
             }
         }
+        recentlyClosedTabs.indices.forEach { index ->
+            val tab = recentlyClosedTabs[index]
+            if (tab.profileId == activeProfileId && tab.groupName == groupName) {
+                recentlyClosedTabs[index] = tab.copy(groupName = null, groupIconKey = null)
+            }
+        }
         persistTabs()
+        persistRecentlyClosedTabs()
         offerUndo("Tab group deleted", undo = {
             removed.forEach { (index, original) ->
                 val currentIndex = tabs.indexOfFirst { it.id == original.id }
                 if (currentIndex >= 0) tabs[currentIndex] = original
                 else tabs.add(index.coerceIn(0, tabs.size), original)
             }
+            removedRecentlyClosed.forEach { (index, original) ->
+                val currentIndex = recentlyClosedTabs.indexOfFirst { it.id == original.id }
+                if (currentIndex >= 0) recentlyClosedTabs[currentIndex] = original
+                else recentlyClosedTabs.add(index.coerceIn(0, recentlyClosedTabs.size), original)
+            }
             persistTabs()
+            persistRecentlyClosedTabs()
         })
     }
 
