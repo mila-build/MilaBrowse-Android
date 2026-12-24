@@ -222,6 +222,14 @@ if "Remove from history" not in history or "History actions for $title" not in h
 screen_header = section("private fun ScreenHeader(", "private fun settingIconFor(")
 if "MilaIconOrb(" not in screen_header or "Icons.AutoMirrored.Filled.ArrowBack" not in screen_header:
     raise SystemExit("Library screen headers must use the current Mila orb action icons.")
+scripts = section("private fun ScriptsScreen(", "@Composable\nprivate fun BookmarksScreen(")
+bookmarks = section("private fun BookmarksScreen(", "@Composable\nprivate fun HistoryVisitRow(")
+reading = section("private fun ReadingListScreen(", "@Composable\nprivate fun ReaderModeScreen(")
+downloads_toolbar = section("private fun DownloadsScreen(", "private fun formatDownloadEta(")
+if "MilaIconOrb(" not in scripts or "MilaIconOrb(" not in bookmarks or "MilaIconOrb(" not in reading:
+    raise SystemExit("Legacy Scripts, Bookmarks and Reading List actions must use the shared Mila orb style.")
+if "MilaIconOrb(" not in downloads_toolbar or "bytesSummary" not in downloads_toolbar:
+    raise SystemExit("Downloads toolbar and manager rows must use the current Mila action and telemetry treatment.")
 if 'contentDescription = "Remove $title"' in history:
     raise SystemExit("History must not show the old dedicated trash button.")
 if "historySectionTitle" not in history or "groupedHistory" not in history:

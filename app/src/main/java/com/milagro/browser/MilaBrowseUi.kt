@@ -4129,7 +4129,13 @@ private fun ScriptsScreen(controller: BrowserController) {
                     horizontalArrangement = Arrangement.End
                 ) {
                     IconButton(onClick = { showScriptHelp = !showScriptHelp }) {
-                        Icon(Icons.Default.HelpOutline, contentDescription = "Script editor help")
+                        MilaIconOrb(
+                            Icons.Default.HelpOutline,
+                            tint = LocalMilaProfileAccent.current,
+                            size = 29.dp,
+                            iconSize = 15.dp,
+                            contentDescription = "Script editor help"
+                        )
                     }
                 }
                 if (showScriptHelp) {
@@ -4157,14 +4163,27 @@ private fun ScriptsScreen(controller: BrowserController) {
                         },
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Cancel script editing", modifier = Modifier.size(milaIconSize(18.dp)))
+                        MilaIconOrb(
+                            Icons.Default.Close,
+                            tint = LocalMilaProfileAccent.current,
+                            size = 29.dp,
+                            iconSize = 15.dp,
+                            contentDescription = "Cancel script editing"
+                        )
                     }
                     IconButton(
                         onClick = { controller.saveScriptDraft() },
                         enabled = scriptPatternValid,
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(Icons.Default.Check, contentDescription = "Save script", modifier = Modifier.size(milaIconSize(19.dp)))
+                        MilaIconOrb(
+                            Icons.Default.Check,
+                            tint = if (scriptPatternValid) LocalMilaProfileAccent.current
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            size = 29.dp,
+                            iconSize = 15.dp,
+                            contentDescription = "Save script"
+                        )
                     }
                 }
             }
@@ -4179,8 +4198,13 @@ private fun ScriptsScreen(controller: BrowserController) {
                         onClick = { controller.openScriptEditor(null) },
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = "Write a user script",
-                            modifier = Modifier.size(milaIconSize(18.dp)))
+                        MilaIconOrb(
+                            Icons.Default.Add,
+                            tint = LocalMilaProfileAccent.current,
+                            size = 29.dp,
+                            iconSize = 15.dp,
+                            contentDescription = "Write a user script"
+                        )
                     }
                     IconButton(
                         onClick = { picker.launch(arrayOf(
@@ -4195,8 +4219,13 @@ private fun ScriptsScreen(controller: BrowserController) {
                         )) },
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(Icons.Default.FileUpload, contentDescription = "Import a user script",
-                            modifier = Modifier.size(milaIconSize(18.dp)))
+                        MilaIconOrb(
+                            Icons.Default.FileUpload,
+                            tint = LocalMilaProfileAccent.current,
+                            size = 29.dp,
+                            iconSize = 15.dp,
+                            contentDescription = "Import a user script"
+                        )
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -4302,25 +4331,44 @@ private fun BookmarksScreen(controller: BrowserController) {
         ) {
             IconButton(onClick = { searchExpanded = !searchExpanded; if (!searchExpanded) query = "" },
                 modifier = Modifier.size(48.dp)) {
-                Icon(if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
-                    contentDescription = if (searchExpanded) "Close bookmark search" else "Search bookmarks",
-                    modifier = Modifier.size(milaIconSize(18.dp)))
+                MilaIconOrb(
+                    if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
+                    tint = LocalMilaProfileAccent.current,
+                    size = 30.dp,
+                    iconSize = 16.dp,
+                    contentDescription = if (searchExpanded) "Close bookmark search" else "Search bookmarks"
+                )
             }
             IconButton(onClick = { showNewFolder = true }, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.CreateNewFolder, contentDescription = "New bookmark folder",
-                    modifier = Modifier.size(milaIconSize(18.dp)))
+                MilaIconOrb(
+                    Icons.Default.CreateNewFolder,
+                    tint = LocalMilaProfileAccent.current,
+                    size = 30.dp,
+                    iconSize = 16.dp,
+                    contentDescription = "New bookmark folder"
+                )
             }
             IconButton(
                 onClick = { picker.launch(arrayOf("text/html", "text/*", "application/x-netscape-bookmark")) },
                 modifier = Modifier.size(48.dp)
             ) {
-                Icon(Icons.Default.FileUpload, contentDescription = "Import bookmarks",
-                    modifier = Modifier.size(milaIconSize(18.dp)))
+                MilaIconOrb(
+                    Icons.Default.FileUpload,
+                    tint = LocalMilaProfileAccent.current,
+                    size = 30.dp,
+                    iconSize = 16.dp,
+                    contentDescription = "Import bookmarks"
+                )
             }
             if (bookmarks.isNotEmpty()) {
                 IconButton(onClick = controller::shareBookmarkExport, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.Share, contentDescription = "Export bookmarks",
-                        modifier = Modifier.size(milaIconSize(18.dp)))
+                    MilaIconOrb(
+                        Icons.Default.Share,
+                        tint = LocalMilaProfileAccent.current,
+                        size = 30.dp,
+                        iconSize = 16.dp,
+                        contentDescription = "Export bookmarks"
+                    )
                 }
             }
         }
@@ -4333,7 +4381,9 @@ private fun BookmarksScreen(controller: BrowserController) {
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall,
                 placeholder = { Text("Search bookmarks", fontSize = 11.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(milaIconSize(17.dp))) }
+                leadingIcon = {
+                    MilaIconOrb(Icons.Default.Search, tint = LocalMilaProfileAccent.current, size = 24.dp, iconSize = 13.dp)
+                }
             )
         }
         if (bookmarks.isNotEmpty()) {
@@ -4379,7 +4429,13 @@ private fun BookmarksScreen(controller: BrowserController) {
                         trailingContent = {
                             Box {
                                 IconButton(onClick = { menuExpanded = true }) {
-                                    Icon(Icons.Default.MoreVert, contentDescription = "Bookmark actions")
+                                    MilaIconOrb(
+                                        Icons.Default.MoreVert,
+                                        tint = LocalMilaProfileAccent.current,
+                                        size = 29.dp,
+                                        iconSize = 15.dp,
+                                        contentDescription = "Bookmark actions"
+                                    )
                                 }
                                 DropdownMenu(
                                     expanded = menuExpanded,
@@ -4835,13 +4891,25 @@ private fun ReadingListScreen(controller: BrowserController) {
                             )
                         }
                         IconButton(onClick = { controller.shareOfflinePage(page.id) }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.Share, contentDescription = "Share offline article")
+                            MilaIconOrb(
+                                Icons.Default.Share,
+                                tint = LocalMilaProfileAccent.current,
+                                size = 29.dp,
+                                iconSize = 15.dp,
+                                contentDescription = "Share offline article"
+                            )
                         }
                         IconButton(onClick = {
                             renamePageId = page.id
                             renameTitle = page.title
                         }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Rename offline article")
+                            MilaIconOrb(
+                                Icons.Default.Edit,
+                                tint = LocalMilaProfileAccent.current,
+                                size = 29.dp,
+                                iconSize = 15.dp,
+                                contentDescription = "Rename offline article"
+                            )
                         }
                     }
                 }
@@ -5195,18 +5263,32 @@ private fun DownloadsScreen(controller: BrowserController) {
                 },
                 modifier = Modifier.size(48.dp)
             ) {
-                Icon(
+                MilaIconOrb(
                     if (downloadsSearchExpanded) Icons.Default.Close else Icons.Default.Search,
-                    contentDescription = if (downloadsSearchExpanded) "Close download search" else "Search downloads",
-                    modifier = Modifier.size(milaIconSize(17.dp))
+                    tint = downloadProfileAccent,
+                    size = 30.dp,
+                    iconSize = 16.dp,
+                    contentDescription = if (downloadsSearchExpanded) "Close download search" else "Search downloads"
                 )
             }
             IconButton(onClick = { showQueueSettings = true }, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.Tune, contentDescription = "Download queue settings", modifier = Modifier.size(milaIconSize(17.dp)))
+                MilaIconOrb(
+                    Icons.Default.Tune,
+                    tint = downloadProfileAccent,
+                    size = 30.dp,
+                    iconSize = 16.dp,
+                    contentDescription = "Download queue settings"
+                )
             }
             Box {
                 IconButton(onClick = { sortMenuExpanded = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.Sort, contentDescription = "Sort downloads", modifier = Modifier.size(milaIconSize(17.dp)))
+                    MilaIconOrb(
+                        Icons.Default.Sort,
+                        tint = downloadProfileAccent,
+                        size = 30.dp,
+                        iconSize = 16.dp,
+                        contentDescription = "Sort downloads"
+                    )
                 }
                 DropdownMenu(
                     expanded = sortMenuExpanded,
@@ -5223,7 +5305,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                     if (downloads.any { it.status == "Complete" }) {
                         HorizontalDivider()
                         DropdownMenuItem(
-                            leadingIcon = { Icon(Icons.Default.Delete, null) },
+                            leadingIcon = { MilaIconOrb(Icons.Default.Delete, tint = MaterialTheme.colorScheme.error, size = 25.dp, iconSize = 13.dp) },
                             text = { Text("Clear completed") },
                             onClick = {
                                 sortMenuExpanded = false
@@ -5250,7 +5332,13 @@ private fun DownloadsScreen(controller: BrowserController) {
                         onClick = { downloadsSearchQuery = "" },
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear download search", modifier = Modifier.size(milaIconSize(16.dp)))
+                        MilaIconOrb(
+                            Icons.Default.Close,
+                            tint = downloadProfileAccent,
+                            size = 26.dp,
+                            iconSize = 14.dp,
+                            contentDescription = "Clear download search"
+                        )
                     }
                 },
                 textStyle = MaterialTheme.typography.bodySmall
@@ -5571,7 +5659,9 @@ private fun DownloadsScreen(controller: BrowserController) {
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     placeholder = { Text("https://example.com/file.zip", fontSize = 11.sp) },
-                    leadingIcon = { Icon(Icons.Default.Link, null, modifier = Modifier.size(milaIconSize(17.dp))) }
+                    leadingIcon = {
+                    MilaIconOrb(Icons.Default.Link, tint = downloadProfileAccent, size = 24.dp, iconSize = 13.dp)
+                }
                 )
             },
             confirmButton = {
@@ -7970,7 +8060,7 @@ private fun PageListRow(
         }
         trailingContent?.invoke()
         if (onDelete != null) {
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                 MilaIconOrb(
                     Icons.Default.Delete,
                     tint = MaterialTheme.colorScheme.error,
