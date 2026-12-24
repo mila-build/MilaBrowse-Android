@@ -1281,6 +1281,8 @@ private fun BrowserScreen(controller: BrowserController) {
     val toolbarOnTop = controller.toolbarPosition == "Top"
     val toolbarOnBottom = controller.toolbarPosition == "Bottom"
     val splitToolbar = controller.toolbarPosition == "Split floating"
+    val refreshIndicatorColor = MaterialTheme.colorScheme.primary.toArgb()
+    val refreshProgressBackgroundColor = MaterialTheme.colorScheme.surface.toArgb()
     var addressEditing by rememberSaveable(tab?.id) { mutableStateOf(false) }
     val pageFocusManager = LocalFocusManager.current
 
@@ -1358,8 +1360,8 @@ private fun BrowserScreen(controller: BrowserController) {
                     val host = refreshLayout.getChildAt(0) as? android.widget.FrameLayout
                         ?: return@AndroidView
                     refreshLayout.isEnabled = controller.swipeToRefreshEnabled && !isNewTab
-                    refreshLayout.setColorSchemeColors(MaterialTheme.colorScheme.primary.toArgb())
-                    refreshLayout.setProgressBackgroundColorSchemeColor(MaterialTheme.colorScheme.surface.toArgb())
+                    refreshLayout.setColorSchemeColors(refreshIndicatorColor)
+                    refreshLayout.setProgressBackgroundColorSchemeColor(refreshProgressBackgroundColor)
                     refreshLayout.isRefreshing = controller.pageRefreshActive
                     host.visibility = if (isBrowserScreen) android.view.View.VISIBLE else android.view.View.INVISIBLE
                     host.alpha = 1f
