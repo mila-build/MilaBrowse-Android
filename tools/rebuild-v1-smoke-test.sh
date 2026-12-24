@@ -967,7 +967,7 @@ height = int(sys.argv[3])
 for node in root.iter("node"):
     if needle not in node.attrib.get("text", ""):
         continue
-    bounds = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+    bounds = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
     if len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
         y = (bounds[1] + bounds[3]) // 2
         if 260 <= y < height - 200:
