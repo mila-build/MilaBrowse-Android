@@ -47,8 +47,12 @@ if 'tool-clear-cache-scope' in general:
 if 'helpText = "Clears the shared temporary WebView resource cache across all profiles.' not in general:
     raise SystemExit("Clear cache must expose its shared WebView resource-cache explanation.")
 tool_action = section("private fun ToolIconAction(", "private fun TabSelectionOrb(")
-if "helpText?.takeIf" not in tool_action or "color = MaterialTheme.colorScheme.onSurfaceVariant" not in tool_action:
-    raise SystemExit("Tool action explanations must remain inline with the same full-row action, without a separate help overlay.")
+if (
+    "if (!helpText.isNullOrBlank())" not in tool_action
+    or "Text(\n                                helpText," not in tool_action
+    or 'contentDescription = "$label guide"' not in tool_action
+):
+    raise SystemExit("Tool action explanations must remain available from their compact question-mark guide.")
 if (
     "SettingHelpIcon(title, subtitle)" not in source
     or 'contentDescription = "$title guide"' not in source
