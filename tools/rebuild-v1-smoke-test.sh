@@ -1390,6 +1390,187 @@ open_private_new_tab_url() {
 read_browser_prefs() {
   adb shell run-as com.milagro.browser cat shared_prefs/mila_browser_v1.xml 2>/dev/null | tr -d '\r'
 }
+
+assert_browser_pref() {
+  local key="$1" expected="$2" kind="$3:-boolean}" prefs
+  prefs="$(read_browser_prefs)"
+  PREFS_XML="$prefs" python3 - "$key" "$expected" "$kind" <<'PY'
+import os, sys, xml.etree.ElementTree as ET
+key, expected, kind = sys.argv[1:4]
+root = ET.fromstring(os.environ["PREFS_XML"])
+if kind == "boolean":
+    node = next((n for n in root.findall("./boolean") if n.attrib.get("name") == key), None)
+    actual = node.attrib.get("value", "").lower() if node is not None else None
+elif kind == "string":
+    node = next((n for n in root.findall("./string") if n.attrib.get("name") == key), None)
+    actual = node.text if node is not None else None
+else:
+    raise SystemExit(f"Unsupported preference type: {kind}")
+if actual != expected:
+    raise SystemExit(f"Preference {key} did not persist: expected {expected!r}, got {actual!r}")
+print(f"Preference {key} persisted as {actual}.")
+PY
+}
+
+wait_for_browser_pref() {
+  local key="$1" expected="$2" kind="$3:-boolean}" attempt
+  for attempt in $(seq 1 12); do
+    if assert_browser_pref "$key" "$expected" "$kind" >/dev/null 2>&1; then
+      assert_browser_pref "$key" "$expected" "$kind"
+      return 0
+    fi
+    sleep 0.25
+  done
+  assert_browser_pref "$key" "$expected" "$kind"
+}
+
+read_switch_details() {
+  local xml_path="$1" switch_name="$2"
+  python3 - "$xml_path" "$switch_name" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+matches = []
+for node in root.iter("node"):
+    if node.attrib.get("content-desc") != sys.argv[2]:
+        continue
+    if node.attrib.get("checkable") != "true" or node.attrib.get("enabled") != "true":
+        continue
+    bounds = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
+    if len(bounds) != 4 or bounds[2] <= bounds[0] or bounds[3] <= bounds[1]:
+        continue
+    checked = node.attrib.get("checked", "").lower()
+    if checked not in ("true", "false"):
+        state = node.attrib.get("stateDescription", "").lower()
+        checked = "true" if state == "on" else "false" if state == "off" else ""
+    if checked in ("true", "false"):
+        matches.append(((bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2, checked))
+if len(matches) != 1:
+    raise SystemExit(f"Expected one enabled switch {sys.argv[2]!r}, found {matches}")
+print(*matches[0])
+PY
+}
+
+toggle_setting_switch_round_trip() {
+  local xml_path="$1" switch_name="$2" pref_key="$3" label="$4"
+  local details x y before expected after attempt
+  details="$(read_switch_details "$xml_path" "$switch_name")"
+  read -r x y before <<< "$details"
+  expected=true
+  [[ "$before" == true ]] && expected=false
+  adb shell input tap "$x" "$y"
+  after=""
+  for attempt in $(seq 1 12); do
+    dump_ui "/data/local/tmp/mila-$label-toggled.xml" "$OUT/$label-toggled.xml"
+    details="$(read_switch_details "$OUT/$label-toggled.xml" "$switch_name" 2>/dev/null || true)"
+    read -r _ _ after <<< "$details" || true
+    [[ "$after" == "$expected" ]] && break
+    sleep 0.35
+  done
+  if [[ "$after" != "$expected" ]]; then
+    echo "$label did not toggle from $before to $expected."
+    cat "$OUT/$label-toggled.xml"
+    return 1
+  fi
+  wait_for_browser_pref "$pref_key" "$expected" boolean
+  capture_screen "$label-toggled" "$label toggled to $expected"
+  read -r x y _ <<< "$(read_switch_details "$OUT/$label-toggled.xml" "$switch_name")"
+  adb shell input tap "$x" "$y"
+  for attempt in $(seq 1 12); do
+    dump_ui "/data/local/tmp/mila-$label-restored.xml" "$OUT/$label-restored.xml"
+    details="$(read_switch_details "$OUT/$label-restored.xml" "$switch_name" 2>/dev/null || true)"
+    read -r _ _ after <<< "$details" || true
+    [[ "$after" == "$before" ]] && break
+    sleep 0.35
+  done
+  if [[ "$after" != "$before" ]]; then
+    echo "$label did not restore its original state $before."
+    cat "$OUT/$label-restored.xml"
+    return 1
+  fi
+  wait_for_browser_pref "$pref_key" "$before" boolean
+  echo "$label toggle and preference persistence round-trip passed."
+}
+
+read_external_app_mode_from_ui() {
+  python3 - "$1" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+values = []
+for node in root.iter("node"):
+    match = re.fullmatch(
+        r"Open links in apps, current value (.+)\. Change Open links in apps\.",
+        node.attrib.get("content-desc", "")
+    )
+    if match:
+        values.append(match.group(1))
+if len(values) != 1:
+    raise SystemExit(f"Expected one Open links in apps choice, found {values}")
+print(values[0])
+PY
+}
+
+set_external_app_mode() {
+  local xml_path="$1" target="$2" label="$3"
+  local current option_xml mode attempt
+  current="$(read_external_app_mode_from_ui "$xml_path")"
+  tap_clickable_ancestor "$xml_path" desc "Open links in apps, current value $current. Change Open links in apps."
+  option_xml="$OUT/$label-options.xml"
+  local all_options=false
+  for attempt in $(seq 1 12); do
+    dump_ui "/data/local/tmp/mila-$label-options.xml" "$option_xml"
+    if grep -Fq 'content-desc="Open links in apps option Allow supported apps"' "$option_xml" &&
+       grep -Fq 'content-desc="Open links in apps option Ask every time"' "$option_xml" &&
+       grep -Fq 'content-desc="Open links in apps option Block app links"' "$option_xml"; then
+      all_options=true
+      break
+    fi
+    sleep 0.3
+  done
+  if [[ "$all_options" != true ]]; then
+    echo "Open links in apps did not expose all three policies."
+    cat "$option_xml"
+    return 1
+  fi
+  if [[ "$target" == "Allow supported apps" && ! -s "$OUT/external-app-link-options.png" ]]; then
+    capture_screen "external-app-link-options" "Open links in apps policy options"
+  fi
+  tap_clickable_ancestor "$option_xml" desc "Open links in apps option $target"
+  mode=""
+  for attempt in $(seq 1 12); do
+    dump_ui "/data/local/tmp/mila-$label-selected.xml" "$option_xml"
+    mode="$(read_external_app_mode_from_ui "$option_xml" 2>/dev/null || true)"
+    [[ "$mode" == "$target" ]] && break
+    sleep 0.3
+  done
+  if [[ "$mode" != "$target" ]]; then
+    echo "Open links in apps did not select $target (current value: $mode)."
+    cat "$option_xml"
+    return 1
+  fi
+  wait_for_browser_pref externalAppLinkMode "$target" string
+}
+
+exercise_external_app_link_policy() {
+  local xml_path="$1" original target mode current_xml
+  original="$(read_external_app_mode_from_ui "$xml_path")"
+  for target in "Allow supported apps" "Ask every time" "Block app links"; do
+    current_xml="$OUT/external-app-link-current.xml"
+    if [[ "$target" == "Allow supported apps" ]]; then
+      cp "$xml_path" "$current_xml"
+    else
+      dump_ui "/data/local/tmp/mila-external-app-link-current.xml" "$current_xml"
+    fi
+    set_external_app_mode "$current_xml" "$target" "external-app-link-@$target// /-}"
+  done
+  current_xml="$OUT/external-app-link-current.xml"
+  dump_ui "/data/local/tmp/mila-external-app-link-current.xml" "$current_xml"
+  mode="$(read_external_app_mode_from_ui "$current_xml")"
+  if [[ "$mode" != "$original" ]]; then
+    set_external_app_mode "$current_xml" "$original" "external-app-link-restore"
+  fi
+  assert_browser_pref externalAppLinkMode "$original" string
+  echo "Open links in apps exercised every policy and restored $original."
+}
 wait_for_active_profile() {
   local expected="$1" label="$2" attempt prefs
   for attempt in $(seq 1 12); do
@@ -2929,6 +3110,8 @@ if [[ "$protection_expanded" != true ]]; then
   exit 1
 fi
 capture_screen "profile-tools-protection" "Profile Protection settings"
+toggle_setting_switch_round_trip "$OUT/profile-tools-protection-expanded.xml" "Ad blocker" "contentBlockerEnabled" "profile-ad-blocker"
+exercise_external_app_link_policy "$OUT/profile-tools-protection-expanded.xml"
 
 tap_node "$OUT/profile-tools-protection-expanded.xml" desc "Do Not Track category"
 dnt_expanded=false
@@ -2947,6 +3130,7 @@ if [[ "$dnt_expanded" != true ]]; then
   exit 1
 fi
 capture_screen "profile-tools-do-not-track" "Profile Do Not Track setting"
+toggle_setting_switch_round_trip "$OUT/profile-tools-do-not-track-expanded.xml" "Do Not Track" "doNotTrackEnabled" "profile-do-not-track"
 
 # Activity was the last category opened above. Reselect Scripts and verify the
 # selected state and its single profile-owned action row.
@@ -3114,8 +3298,8 @@ done
 # The shared-cache explanation lives in the question-mark popover, not
 # inline in the grid. Verify the visible help affordance here; its full text is
 # asserted after the popover is opened below.
-grep -Fq 'content-desc="Clear cache information"' "$OUT/settings-split-more.xml" || {
-  echo "General More Tools is missing the in-pill Clear cache information control."
+grep -Fq 'content-desc="Clear cache guide"' "$OUT/settings-split-more.xml" || {
+  echo "General More Tools is missing the Clear cache help affordance."
   exit 1
 }
 python3 - "$OUT/settings-split-more.xml" <<'PY'
@@ -3182,7 +3366,7 @@ dump_ui "/data/local/tmp/mila-general-clear-data-cancelled.xml" "$OUT/general-cl
 adb shell screencap -p /sdcard/mila-browser-tools-pill-grid.png
 adb pull /sdcard/mila-browser-tools-pill-grid.png "$OUT/browser-tools-pill-grid.png" >/dev/null
 assert_not_black_screen "$OUT/browser-tools-pill-grid.png" "Browser More Tools action pill grid"
-tap_node "$OUT/general-clear-data-cancelled.xml" desc "Clear cache information"
+tap_node "$OUT/general-clear-data-cancelled.xml" desc "Clear cache guide"
 wait_for_ui_text "shared temporary WebView resource cache across all profiles" "clear-cache-help"
 dump_ui "/data/local/tmp/mila-clear-cache-help.xml" "$OUT/clear-cache-help.xml"
 grep -Fq 'shared temporary WebView resource cache across all profiles' "$OUT/clear-cache-help.xml" || {
@@ -3198,7 +3382,7 @@ assert_not_black_screen "$OUT/clear-cache-help-popover.png" "Clear cache shared-
 tap_node "$OUT/settings-split-more.xml" text "More tools"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-clear-cache-help-dismissed.xml" "$OUT/clear-cache-help-dismissed.xml"
-grep -Fq 'content-desc="Clear cache information"' "$OUT/clear-cache-help-dismissed.xml" || {
+grep -Fq 'content-desc="Clear cache guide"' "$OUT/clear-cache-help-dismissed.xml" || {
   echo "Dismissing the Clear cache help popover did not restore the More Tools grid."
   cat "$OUT/clear-cache-help-dismissed.xml"
   exit 1
@@ -5276,6 +5460,78 @@ if [[ "$PROFILE_CREATED" == true ]]; then
   fi
   assert_download_scope_help "$OUT/downloads-personal-after-qa.xml" "downloads-personal-after-qa" "This profile: Personal"
   tap_node "$OUT/downloads-personal-after-qa.xml" desc "Back"
+  sleep 1
+
+  # QAProfile is disposable test data. Verify deletion removes its persisted
+  # profile record and tabs, then returns the browser to Personal.
+  switch_profile_from_toolbar "switch-qa-delete" "QAProfile"
+  profile_state="$(read_browser_prefs)"
+  qa_profile_id="$(PREFS_XML="$profile_state" python3 - <<'PY'
+import json, os, xml.etree.ElementTree as ET
+root = ET.fromstring(os.environ["PREFS_XML"])
+node = next((n for n in root.findall("./string") if n.attrib.get("name") == "profiles"), None)
+profiles = json.loads(node.text or "[]") if node is not None else []
+qa = next((p for p in profiles if p.get("name") == "QAProfile"), None)
+if not qa or not qa.get("id"):
+    raise SystemExit("QAProfile was not persisted before delete test.")
+print(qa["id"])
+PY
+)"
+  open_profile_menu "qa-profile-delete"
+  tap_clickable_ancestor "$OUT/qa-profile-delete-profile-menu.xml" desc "Delete profile"
+  wait_for_ui_text "Delete profile?" "qa-profile-delete-confirmation"
+  dump_ui "/data/local/tmp/mila-qa-profile-delete-confirmation.xml" "$OUT/qa-profile-delete-confirmation.xml"
+  grep -Fq 'text="QAProfile"' "$OUT/qa-profile-delete-confirmation.xml" || {
+    echo "The profile delete confirmation did not identify QAProfile."
+    cat "$OUT/qa-profile-delete-confirmation.xml"
+    exit 1
+  }
+  grep -Fq 'text="Delete"' "$OUT/qa-profile-delete-confirmation.xml" || {
+    echo "The profile delete confirmation did not expose its Delete action."
+    cat "$OUT/qa-profile-delete-confirmation.xml"
+    exit 1
+  }
+  capture_screen "qa-profile-delete-confirmation" "QAProfile delete confirmation"
+  tap_node "$OUT/qa-profile-delete-confirmation.xml" text "Delete"
+  wait_for_active_profile "Personal" "qa-profile-delete"
+  profile_state="$(read_browser_prefs)"
+  PREFS_XML="$profile_state" QA_PROFILE_ID="$qa_profile_id" python3 - <<'PY'
+import json, os, xml.etree.ElementTree as ET
+root = ET.fromstring(os.environ["PREFS_XML"])
+def read_string(name, default=""):
+    node = next((n for n in root.findall("./string") if n.attrib.get("name") == name), None)
+    return node.text if node is not None and node.text is not None else default
+profiles = json.loads(read_string("profiles", "[]"))
+tabs = json.loads(read_string("tabs", "[]"))
+qa_id = os.environ["QA_PROFILE_ID"]
+if any(p.get("id") == qa_id or p.get("name") == "QAProfile" for p in profiles):
+    raise SystemExit("QAProfile still exists in persisted profiles after deletion.")
+if any(t.get("profile") == qa_id for t in tabs):
+    raise SystemExit("QAProfile still owns persisted tabs after deletion.")
+personal = next((p for p in profiles if p.get("id") == "personal" or p.get("default") or p.get("isDefault")), None)
+active = read_string("activeProfileId")
+active_tab = read_string("activeTabId")
+if personal is None or active != personal.get("id"):
+    raise SystemExit(f"Delete did not restore Personal: active={active!r}, Personal={personal!r}")
+if active_tab:
+    tab = next((t for t in tabs if t.get("id") == active_tab), None)
+    if tab is None or tab.get("profile") != personal.get("id"):
+        raise SystemExit(f"Active tab is not owned by Personal after delete: {tab!r}")
+print("QAProfile profile record and tabs removed; Personal is active.")
+PY
+  dump_ui "/data/local/tmp/mila-qa-profile-deleted.xml" "$OUT/qa-profile-deleted.xml"
+  if grep -Fq 'text="QAProfile"' "$OUT/qa-profile-deleted.xml"; then
+    echo "Deleted QAProfile still appears in the Profiles sheet."
+    cat "$OUT/qa-profile-deleted.xml"
+    exit 1
+  fi
+  grep -Fq 'content-desc="Personal profile"' "$OUT/qa-profile-deleted.xml" || {
+    echo "Personal is missing after deleting QAProfile."
+    cat "$OUT/qa-profile-deleted.xml"
+    exit 1
+  }
+  capture_screen "qa-profile-deleted" "Profiles after deleting QAProfile"
+  press_system_back
   sleep 1
 fi
 
