@@ -4562,40 +4562,83 @@ private fun HistoryVisitRow(
     var menuExpanded by remember(item.id) { mutableStateOf(false) }
     val host = Uri.parse(item.url).host.orEmpty().removePrefix("www.")
     val title = item.title.trim().ifBlank { host.ifBlank { item.url } }
+    val rowShape = milaCorner(15.dp)
     Row(
-        modifier = Modifier.fillMaxWidth().clip(milaCorner(15.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
-            .border(0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), milaCorner(15.dp))
+        modifier = Modifier.fillMaxWidth()
+            .clip(rowShape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        profileAccent.copy(alpha = 0.15f),
+                        profileAccent.copy(alpha = 0.055f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+                    )
+                )
+            )
+            .border(0.8.dp, profileAccent.copy(alpha = 0.24f), rowShape)
             .clickable(role = Role.Button, onClick = onOpen)
-            .padding(start = 10.dp, end = 5.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 9.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        MilaIconOrb(Icons.Default.History, tint = profileAccent, size = 38.dp, iconSize = 19.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(host.ifBlank { item.url }, fontSize = 9.sp, lineHeight = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(formatHistoryVisitTime(item.visitedAt, LocalDate.now()), fontSize = 8.sp, lineHeight = 10.sp,
-                color = profileAccent.copy(alpha = 0.92f), fontWeight = FontWeight.Medium)
+        MilaIconOrb(Icons.Default.History, tint = profileAccent, size = 35.dp, iconSize = 17.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                host.ifBlank { item.url },
+                fontSize = 8.sp,
+                lineHeight = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Surface(color = profileAccent.copy(alpha = 0.11f), shape = milaCorner(7.dp)) {
+                Text(
+                    formatHistoryVisitTime(item.visitedAt, LocalDate.now()),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    fontSize = 7.sp,
+                    lineHeight = 9.sp,
+                    color = profileAccent,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
         }
         Box {
             IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Default.MoreVert, contentDescription = "History actions for $title",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(milaIconSize(18.dp)))
+                MilaIconOrb(
+                    Icons.Default.MoreVert,
+                    tint = profileAccent,
+                    size = 29.dp,
+                    iconSize = 15.dp,
+                    contentDescription = "History actions for $title"
+                )
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                 DropdownMenuItem(
                     text = { Text("Open page") },
-                    leadingIcon = { MilaIconOrb(Icons.Default.OpenInBrowser, size = 25.dp, iconSize = 13.dp) },
+                    leadingIcon = {
+                        MilaIconOrb(Icons.Default.OpenInBrowser, tint = profileAccent, size = 25.dp, iconSize = 13.dp)
+                    },
                     onClick = { menuExpanded = false; onOpen() }
                 )
                 DropdownMenuItem(
                     text = { Text("Remove from history") },
                     leadingIcon = {
-                        MilaIconOrb(Icons.Default.Delete, tint = MaterialTheme.colorScheme.error,
-                            size = 25.dp, iconSize = 13.dp)
+                        MilaIconOrb(
+                            Icons.Default.Delete,
+                            tint = MaterialTheme.colorScheme.error,
+                            size = 25.dp,
+                            iconSize = 13.dp
+                        )
                     },
                     onClick = { menuExpanded = false; onRemove() }
                 )
@@ -4620,7 +4663,7 @@ private fun HistoryScreen(controller: BrowserController) {
     val profileAccent = controller.activeProfile?.accent?.let(::Color)
         ?: MaterialTheme.colorScheme.primary
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
         ScreenHeader("History", "Recent pages saved in ${controller.activeProfile?.name ?: "this profile"}") {
             controller.navigateToScreen(MilaScreen.BROWSER)
         }
@@ -4633,19 +4676,39 @@ private fun HistoryScreen(controller: BrowserController) {
                 onClick = { searchExpanded = !searchExpanded; if (!searchExpanded) query = "" },
                 modifier = Modifier.size(42.dp)
             ) {
-                Icon(
+                MilaIconOrb(
                     if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
-                    contentDescription = if (searchExpanded) "Close history search" else "Search history",
-                    modifier = Modifier.size(milaIconSize(18.dp))
+                    tint = profileAccent,
+                    size = 30.dp,
+                    iconSize = 15.dp,
+                    contentDescription = if (searchExpanded) "Close history search" else "Search history"
                 )
             }
-            Text("${visibleHistory.size} ${if (visibleHistory.size == 1) "visit" else "visits"}",
-                modifier = Modifier.weight(1f), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Surface(
+                modifier = Modifier.weight(1f),
+                color = profileAccent.copy(alpha = 0.10f),
+                shape = milaCorner(10.dp),
+                border = androidx.compose.foundation.BorderStroke(0.7.dp, profileAccent.copy(alpha = 0.20f))
+            ) {
+                Text(
+                    "${visibleHistory.size} ${if (visibleHistory.size == 1) "visit" else "visits"}",
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = profileAccent,
+                    maxLines = 1
+                )
+            }
             if (history.isNotEmpty()) {
                 Box {
                     IconButton(onClick = { historyMenuExpanded = true }, modifier = Modifier.size(42.dp)) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "History options",
-                            modifier = Modifier.size(milaIconSize(18.dp)))
+                        MilaIconOrb(
+                            Icons.Default.MoreVert,
+                            tint = profileAccent,
+                            size = 30.dp,
+                            iconSize = 15.dp,
+                            contentDescription = "History options"
+                        )
                     }
                     DropdownMenu(expanded = historyMenuExpanded, onDismissRequest = { historyMenuExpanded = false }) {
                         DropdownMenuItem(
@@ -4691,14 +4754,25 @@ private fun HistoryScreen(controller: BrowserController) {
             else -> LazyColumn(
                 modifier = Modifier.weight(1f),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 groupedHistory.forEach { (section, entries) ->
                     item(key = "history-section-$section") {
-                        Text(section.uppercase(Locale.ROOT),
-                            modifier = Modifier.fillMaxWidth().padding(start = 3.dp, top = 9.dp, bottom = 1.dp),
-                            fontSize = 9.sp, letterSpacing = 0.85.sp, fontWeight = FontWeight.Bold,
-                            color = profileAccent)
+                        Surface(
+                            modifier = Modifier.padding(start = 2.dp, top = 8.dp, bottom = 2.dp),
+                            shape = milaCorner(9.dp),
+                            color = profileAccent.copy(alpha = 0.10f),
+                            border = androidx.compose.foundation.BorderStroke(0.7.dp, profileAccent.copy(alpha = 0.20f))
+                        ) {
+                            Text(
+                                section.uppercase(Locale.ROOT),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                fontSize = 8.sp,
+                                letterSpacing = 0.75.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = profileAccent
+                            )
+                        }
                     }
                     items(entries, key = { it.id }) { item ->
                         HistoryVisitRow(
@@ -5200,193 +5274,194 @@ private fun DownloadsScreen(controller: BrowserController) {
             }
         } else {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
             ) {
                 items(filtered, key = { "${it.profileId}:${it.source}:${it.id}" }) { item ->
-                    val statusColor = when (item.status) {
-                        "Failed", "Cancelled" -> MaterialTheme.colorScheme.error
-                        "Complete" -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    val displayName = downloadDisplayName(item.title)
+                    val extensionIndex = displayName.lastIndexOf('.')
+                    val hasExtension = extensionIndex > 0 && extensionIndex < displayName.lastIndex
+                    val fileTitle = if (hasExtension) displayName.substring(0, extensionIndex) else displayName
+                    val fileExtension = if (hasExtension) displayName.substring(extensionIndex + 1).lowercase(Locale.ROOT) else ""
+                    val fileIcon = when (fileExtension) {
+                        "pdf" -> Icons.Default.PictureAsPdf
+                        "png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp", "heic" -> Icons.Default.Image
+                        "mp3", "wav", "ogg", "m4a", "aac" -> Icons.Default.MusicNote
+                        "zip", "gz", "7z", "rar", "tar", "bz2" -> Icons.Default.Folder
+                        "html", "htm", "txt", "md", "csv", "json", "xml" -> Icons.Default.Article
+                        else -> Icons.Default.Download
                     }
-                    Column(Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(milaCorner(13.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.26f))
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                    val rowShape = milaCorner(15.dp)
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .clip(rowShape)
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        downloadProfileAccent.copy(alpha = 0.15f),
+                                        downloadProfileAccent.copy(alpha = 0.055f),
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+                                    )
+                                )
+                            )
+                            .border(0.8.dp, downloadProfileAccent.copy(alpha = 0.24f), rowShape)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.Download,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(milaIconSize(19.dp))
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                                ) {
-                                    Text(
-                                        item.title,
-                                        fontSize = 11.sp,
-                                        lineHeight = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        Uri.parse(item.url).host.orEmpty(),
-                                        fontSize = 8.sp,
-                                        lineHeight = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Surface(
-                                    color = statusColor.copy(alpha = 0.10f),
-                                    shape = RoundedCornerShape(7.dp)
-                                ) {
-                                    Text(
-                                        item.status.uppercase(Locale.ROOT),
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                        fontSize = 7.sp,
-                                        lineHeight = 8.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.3.sp,
-                                        color = statusColor,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-
-                            if (item.status in setOf("Downloading", "Queued", "Paused")) {
-                                item.progressPercent?.let { percent ->
-                                    LinearProgressIndicator(
-                                        progress = { percent.coerceIn(0, 100) / 100f },
-                                        modifier = Modifier.fillMaxWidth().height(3.dp)
-                                    )
-                                } ?: if (item.status == "Downloading") {
-                                    LinearProgressIndicator(
-                                        modifier = Modifier.fillMaxWidth().height(3.dp)
-                                    )
-                                } else Unit
-                            }
-
-                            val transferDetails = buildList {
-                                add(
-                                    if (item.totalBytes > 0L) {
-                                        "${item.progressPercent ?: 0}% · ${formatDownloadBytes(item.downloadedBytes)} / ${formatDownloadBytes(item.totalBytes)}"
-                                    } else {
-                                        formatDownloadBytes(item.downloadedBytes) + " downloaded"
-                                    }
-                                )
-                                if (item.speedBytesPerSecond > 0L) {
-                                    add("${formatDownloadBytes(item.speedBytesPerSecond)}/s")
-                                }
-                                if (item.etaMillis > 0L && item.status == "Downloading") {
-                                    add("${formatDownloadEta(item.etaMillis)} left")
-                                }
-                            }.joinToString("  ·  ")
-                            Text(
-                                item.errorMessage?.takeIf { item.status == "Failed" } ?: transferDetails,
-                                fontSize = 8.sp,
-                                lineHeight = 10.sp,
-                                color = if (item.status == "Failed") MaterialTheme.colorScheme.error
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                            MilaIconOrb(
+                                fileIcon,
+                                tint = downloadProfileAccent,
+                                size = 34.dp,
+                                iconSize = 17.dp,
+                                contentDescription = displayName
                             )
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                if (item.status == "Complete") {
-                                    IconButton(
-                                        onClick = { controller.openDownload(item) },
-                                        modifier = Modifier.size(48.dp)
+                                Text(
+                                    fileTitle,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (hasExtension) {
+                                    Surface(
+                                        color = downloadProfileAccent.copy(alpha = 0.13f),
+                                        shape = milaCorner(7.dp),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            0.6.dp,
+                                            downloadProfileAccent.copy(alpha = 0.22f)
+                                        )
                                     ) {
-                                        Icon(Icons.Default.OpenInBrowser, "Open file", modifier = Modifier.size(milaIconSize(17.dp)))
+                                        Text(
+                                            ".$fileExtension",
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                            fontSize = 8.sp,
+                                            lineHeight = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = downloadProfileAccent,
+                                            maxLines = 1
+                                        )
                                     }
-                                }
-                                if (controller.canPauseDownload(item)) {
-                                    IconButton(
-                                        onClick = { controller.pauseDownload(item) },
-                                        modifier = Modifier.size(48.dp)
-                                    ) {
-                                        Icon(Icons.Default.Pause, "Pause transfer", modifier = Modifier.size(milaIconSize(17.dp)))
-                                    }
-                                }
-                                if (controller.canResumeDownload(item)) {
-                                    IconButton(
-                                        onClick = { controller.resumeDownload(item) },
-                                        modifier = Modifier.size(48.dp)
-                                    ) {
-                                        Icon(Icons.Default.PlayArrow, "Resume transfer", modifier = Modifier.size(milaIconSize(18.dp)))
-                                    }
-                                }
-                                if (controller.canCancelDownload(item)) {
-                                    IconButton(
-                                        onClick = { controller.cancelDownload(item) },
-                                        modifier = Modifier.size(48.dp)
-                                    ) {
-                                        Icon(Icons.Default.Close, "Cancel transfer", modifier = Modifier.size(milaIconSize(17.dp)))
-                                    }
-                                }
-                                if (item.source == "fetch" && !controller.privateMode) {
-                                    Box {
-                                        IconButton(
-                                            onClick = { priorityMenuForId = item.id },
-                                            modifier = Modifier.size(48.dp)
-                                        ) {
-                                            Icon(Icons.Default.MoreVert, "Download priority", modifier = Modifier.size(milaIconSize(17.dp)))
-                                        }
-                                        DropdownMenu(
-                                            expanded = priorityMenuForId == item.id,
-                                            onDismissRequest = { priorityMenuForId = null }
-                                        ) {
-                                            listOf("High", "Normal", "Low").forEach { priority ->
-                                                DropdownMenuItem(
-                                                    text = { Text("$priority priority") },
-                                                    onClick = {
-                                                        controller.updateDownloadPriority(item, priority)
-                                                        priorityMenuForId = null
-                                                    }
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                if (item.status == "Failed" || item.status == "Cancelled") {
-                                    IconButton(
-                                        onClick = { controller.retryDownload(item) },
-                                        modifier = Modifier.size(48.dp)
-                                    ) {
-                                        Icon(Icons.Default.Refresh, "Retry transfer", modifier = Modifier.size(milaIconSize(17.dp)))
-                                    }
-                                }
-                                IconButton(
-                                    onClick = { deletingDownload = item },
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(Icons.Default.Delete, "Delete download", modifier = Modifier.size(milaIconSize(17.dp)))
                                 }
                             }
+                            if (item.status == "Complete") {
+                                IconButton(onClick = { controller.openDownload(item) }, modifier = Modifier.size(40.dp)) {
+                                    MilaIconOrb(
+                                        Icons.Default.OpenInBrowser,
+                                        tint = downloadProfileAccent,
+                                        size = 29.dp,
+                                        iconSize = 15.dp,
+                                        contentDescription = "Open file"
+                                    )
+                                }
+                            }
+                            if (controller.canPauseDownload(item)) {
+                                IconButton(onClick = { controller.pauseDownload(item) }, modifier = Modifier.size(40.dp)) {
+                                    MilaIconOrb(
+                                        Icons.Default.Pause,
+                                        tint = downloadProfileAccent,
+                                        size = 29.dp,
+                                        iconSize = 15.dp,
+                                        contentDescription = "Pause transfer"
+                                    )
+                                }
+                            }
+                            if (controller.canResumeDownload(item)) {
+                                IconButton(onClick = { controller.resumeDownload(item) }, modifier = Modifier.size(40.dp)) {
+                                    MilaIconOrb(
+                                        Icons.Default.PlayArrow,
+                                        tint = downloadProfileAccent,
+                                        size = 29.dp,
+                                        iconSize = 15.dp,
+                                        contentDescription = "Resume transfer"
+                                    )
+                                }
+                            }
+                            if (controller.canCancelDownload(item)) {
+                                IconButton(onClick = { controller.cancelDownload(item) }, modifier = Modifier.size(40.dp)) {
+                                    MilaIconOrb(
+                                        Icons.Default.Close,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        size = 29.dp,
+                                        iconSize = 15.dp,
+                                        contentDescription = "Cancel transfer"
+                                    )
+                                }
+                            }
+                            if (item.source == "fetch" && !controller.privateMode) {
+                                Box {
+                                    IconButton(onClick = { priorityMenuForId = item.id }, modifier = Modifier.size(40.dp)) {
+                                        MilaIconOrb(
+                                            Icons.Default.MoreVert,
+                                            tint = downloadProfileAccent,
+                                            size = 29.dp,
+                                            iconSize = 15.dp,
+                                            contentDescription = "Download priority"
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = priorityMenuForId == item.id,
+                                        onDismissRequest = { priorityMenuForId = null }
+                                    ) {
+                                        listOf("High", "Normal", "Low").forEach { priority ->
+                                            DropdownMenuItem(
+                                                text = { Text("$priority priority") },
+                                                onClick = {
+                                                    controller.updateDownloadPriority(item, priority)
+                                                    priorityMenuForId = null
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (item.status == "Failed" || item.status == "Cancelled") {
+                                IconButton(onClick = { controller.retryDownload(item) }, modifier = Modifier.size(40.dp)) {
+                                    MilaIconOrb(
+                                        Icons.Default.Refresh,
+                                        tint = downloadProfileAccent,
+                                        size = 29.dp,
+                                        iconSize = 15.dp,
+                                        contentDescription = "Retry transfer"
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { deletingDownload = item }, modifier = Modifier.size(40.dp)) {
+                                MilaIconOrb(
+                                    Icons.Default.Delete,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    size = 29.dp,
+                                    iconSize = 15.dp,
+                                    contentDescription = "Delete download"
+                                )
+                            }
                         }
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
-                            thickness = 0.6.dp
-                        )
+                        if (item.status in setOf("Downloading", "Queued", "Paused")) {
+                            item.progressPercent?.let { percent ->
+                                LinearProgressIndicator(
+                                    progress = { percent.coerceIn(0, 100) / 100f },
+                                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 4.dp).height(2.dp)
+                                )
+                            } ?: if (item.status == "Downloading") {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 4.dp).height(2.dp)
+                                )
+                            } else Unit
+                        }
                     }
-                }
+                }                }
             }
         }
     }

@@ -221,6 +221,15 @@ if 'contentDescription = "Remove $title"' in history:
     raise SystemExit("History must not show the old dedicated trash button.")
 if "historySectionTitle" not in history or "groupedHistory" not in history:
     raise SystemExit("History must render the visit list in date groups.")
+if "Brush.linearGradient(" not in history or "profileAccent.copy(alpha = 0.24f)" not in history:
+    raise SystemExit("History entries must use the current profile-accent gradient card treatment.")
+downloads = section("private fun DownloadsScreen(", "private fun formatDownloadEta(")
+if "Brush.linearGradient(" not in downloads or "downloadProfileAccent.copy(alpha = 0.24f)" not in downloads:
+    raise SystemExit("Downloads entries must use the current profile-accent gradient card treatment.")
+if "downloadDisplayName(item.title)" not in downloads or ''.$fileExtension' not in downloads:
+    raise SystemExit("Downloads must display the file title and its real extension in separate compact labels.")
+if "Uri.parse(item.url).host" in downloads or "transferDetails" in downloads or "item.status.uppercase(Locale.ROOT)" in downloads:
+    raise SystemExit("Downloads rows must not show URL hosts, transfer-detail paragraphs, or a text status badge.")
 tabs_manager = section("private fun ProfilesSheet(", "@Composable\nprivate fun SharedSheetContent(")
 if '"Select tabs"' not in tabs_manager or '"Select all"' not in tabs_manager:
     raise SystemExit("Profile Manager Select must open a working selection panel.")

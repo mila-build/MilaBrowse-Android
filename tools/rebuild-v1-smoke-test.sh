@@ -4863,6 +4863,11 @@ grep -q 'mila-download-test.txt' "$OUT/downloads-personal.xml" || {
   echo "The downloaded file is missing from the Personal Downloads screen."
   exit 1
 }
+grep -Fq 'text=".txt"' "$OUT/downloads-personal.xml" || {
+  echo "The Downloads row did not show the file extension as its own label."
+  cat "$OUT/downloads-personal.xml"
+  exit 1
+}
 assert_download_scope_help "$OUT/downloads-personal.xml" "downloads-personal" "This profile: Personal"
 if grep -Fq 'text="Search downloads"' "$OUT/downloads-personal.xml"; then
   echo "Downloads search is permanently visible before the magnifier is tapped."
