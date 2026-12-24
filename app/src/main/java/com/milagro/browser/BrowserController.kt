@@ -2573,7 +2573,7 @@ class BrowserController(
      * WebView construction is deliberately separate from navigation; the initial URL is delivered only once the view is attached.
      */
     fun onWebViewAttached(tabId: String, view: WebView) {
-        val loadCurrentTab = {
+        val loadCurrentTab = loadCurrentTab@{
             if (webViews[tabId] === view) {
                 if (restoredWebViewTabIds.remove(tabId)) {
                     // restoreState has already supplied the browser history and started
@@ -2598,7 +2598,7 @@ class BrowserController(
                                 errorMessage = null
                             )
                         }
-                        return@runWhenWebViewAttached
+                        return@loadCurrentTab
                     }
                     updateTab(tabId) {
                         it.copy(
