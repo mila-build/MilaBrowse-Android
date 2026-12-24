@@ -199,6 +199,12 @@ jobs:
           command -v claude || echo "Claude CLI unavailable; AI-assisted ECR repair will be reported as skipped." >> "$GITHUB_STEP_SUMMARY"
           bash -n tools/deep-qa-exploration.sh
 
+      - name: Validate deep-QA runner syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n tools/deep-qa-exploration.sh
+
       - name: Enable KVM
         continue-on-error: true
         shell: bash
