@@ -382,7 +382,12 @@ if ".toggleable(" not in source or "Checkbox(checked = checked, onCheckedChange 
 setting_switch = section("private fun SettingSwitch(", "@Composable\nprivate fun SettingChoice(")
 if ".toggleable(" not in setting_switch or "Switch(checked = checked, onCheckedChange = null, enabled = enabled)" not in setting_switch:
     raise SystemExit("Settings switches must expose one accessible full-row toggle, not duplicate nested switch controls.")
-if "if (checked)" not in setting_switch or "surfaceVariant.copy(alpha = 0.24f)" not in setting_switch:
+if (
+    "if (checked)" not in setting_switch
+    or "surfaceVariant.copy(alpha = 0.30f)" not in setting_switch
+    or "surfaceVariant.copy(alpha = 0.20f)" not in setting_switch
+    or "accent.copy(alpha = 0.18f)" not in setting_switch
+):
     raise SystemExit("Settings switches must accent enabled values while preserving neutral grey for disabled values.")
 if ".clickable(enabled = enabled, role = Role.Switch)" in setting_switch:
     raise SystemExit("Settings switches still expose duplicate nested click semantics.")
