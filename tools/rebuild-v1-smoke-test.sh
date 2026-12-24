@@ -1392,7 +1392,7 @@ read_browser_prefs() {
 }
 
 assert_browser_pref() {
-  local key="$1" expected="$2" kind="$3:-boolean}" prefs
+  local key="$1" expected="$2" kind="$3" prefs
   prefs="$(read_browser_prefs)"
   PREFS_XML="$prefs" python3 - "$key" "$expected" "$kind" <<'PY'
 import os, sys, xml.etree.ElementTree as ET
@@ -1413,7 +1413,7 @@ PY
 }
 
 wait_for_browser_pref() {
-  local key="$1" expected="$2" kind="$3:-boolean}" attempt
+  local key="$1" expected="$2" kind="$3" attempt
   for attempt in $(seq 1 12); do
     if assert_browser_pref "$key" "$expected" "$kind" >/dev/null 2>&1; then
       assert_browser_pref "$key" "$expected" "$kind"
