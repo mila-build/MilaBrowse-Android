@@ -150,6 +150,7 @@ jobs:
           - unit-model
           - unit-profile
           - unit-settings-and-routing
+          - unit-download-manager
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -247,6 +248,14 @@ jobs:
                 --tests com.milagro.browser.BrowserSettingsTest \
                 --tests com.milagro.browser.GoogleOAuthRoutingTest \
                 --tests com.milagro.browser.UserScriptMatchPatternTest
+              ;;
+            unit-download-manager)
+              bash tools/gradle-with-plugin-resolution-retry.sh quality-evidence/gradle-download-manager-lint.log :download-manager:lintDebug
+              test -s download-manager/build/reports/lint-results-debug.html
+              cp download-manager/build/reports/lint-results-debug.html quality-evidence/
+              bash tools/gradle-with-plugin-resolution-retry.sh quality-evidence/gradle-download-manager-unit.log :download-manager:testDebugUnitTest \
+                --tests com.milagro.browser.download.AdvancedDownloadManagerTest \
+                --tests com.milagro.browser.download.DownloadFileNameResolverTest
               ;;
             *)
               echo "Unknown quality check: $CHECK"

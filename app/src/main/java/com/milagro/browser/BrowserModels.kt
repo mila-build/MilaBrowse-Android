@@ -227,34 +227,14 @@ internal fun sitePermissionDecisionForProfile(
     it.profileId == profileId && it.origin == origin && it.permission == permission
 }?.allowed
 
-internal fun downloadFileNameFromDisposition(disposition: String?, fallbackName: String?): String? {
-    if (disposition.isNullOrBlank()) return fallbackName?.takeIf { it.isNotBlank() }
-    val encodedName = Regex(
-        """(?i)(?:^|;)\s*filename\*\s*=\s*UTF-8''([^;]+)"""
-    ).find(disposition)?.groupValues?.getOrNull(1)?.trim()
-    if (!encodedName.isNullOrBlank()) {
-        val decoded = runCatching {
-            java.net.URLDecoder.decode(encodedName.trim('"'), Charsets.UTF_8.name())
-        }.getOrNull()
-        if (!decoded.isNullOrBlank()) return decoded
-    }
-    val quotedName = Regex("""(?i)(?:^|;)\s*filename\s*=\s*"([^"]*)""")
-        .find(disposition)?.groupValues?.getOrNull(1)?.trim()
-    val bareName = Regex("""(?i)(?:^|;)\s*filename\s*=\s*([^;]+)""")
-        .find(disposition)?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\'')
-    return (quotedName ?: bareName)?.takeIf { it.isNotBlank() } ?: fallbackName
-}
+internal fun downloadFileNameFromDisposition(disposition: String?, fallbackName: String?): String? =
+    com.milagro.browser.download.downloadFileNameFromDisposition(disposition, fallbackName)
 
-internal fun safeDownloadFileName(rawName: String?): String {
-    val normalizedName = rawName.orEmpty().replace(92.toChar(), '/')
-    val leafName = normalizedName.substringAfterLast('/')
-    val safeName = leafName
-        .replace(Regex("[^A-Za-z0-9._ -]"), "_")
-        .trim()
-        .trim('.')
-        .take(180)
-    return safeName.ifBlank { "download" }
-}
+internal fun safeDownloadFileName(rawName: String?): String =
+    com.milagro.browser.download.safeDownloadFileName(rawName)
+
+internal fun resolveDownloadFileName(url: String?, disposition: String?, mimeType: String?): String =
+    com.milagro.browser.download.resolveDownloadFileName(url, disposition, mimeType)
 
 internal fun normalizeStoredScriptProfile(profileId: String, privateMode: Boolean, defaultProfileId: String): String =
     if (!privateMode && profileId == "global") defaultProfileId else profileId
@@ -495,24 +475,7 @@ data class MilaUserScript(
     val metadataHeader: String = ""
 )
 
-data class MilaDownload(
-    val id: Long,
-    val title: String,
-    val url: String,
-    val status: String,
-    val profileId: String = "personal",
-    val downloadedBytes: Long = 0L,
-    val totalBytes: Long = -1L,
-    val mimeType: String? = null,
-    val source: String = "system",
-    val filePath: String? = null,
-    val speedBytesPerSecond: Long = -1L,
-    val etaMillis: Long = -1L,
-    val errorMessage: String? = null
-) {
-    val progressPercent: Int?
-        get() = downloadProgressPercent(downloadedBytes, totalBytes)
-}
+typealias MilaDownload = com.milagro.browser.download.DownloadRecord
 
 /** Bulk-close candidates are always constrained to the selected profile/session. */
 internal fun tabIdsToCloseForBulkAction(
@@ -1335,9 +1298,5 @@ internal val profileIconKeys = listOf(
     "download"
 )
 
-/** Keep random profile-scoped storage suffixes out of the visible Downloads list. */
-internal fun downloadDisplayName(
-    storedFileName: String,
-    suppliedDisplayName: String? = null
-): String = suppliedDisplayName?.takeIf { it.isNotBlank() }
-    ?: storedFileName.substringAfter("__", storedFileName)
+internal fun downloadDisplayName(storedFileName: String, suppliedDisplayName: String? = null): String =
+    com.milagro.browser.download.downloadDisplayName(storedFileName, suppliedDisplayName)

@@ -4472,9 +4472,7 @@ class BrowserController(
     ) {
         if (privateMode || profiles.none { it.id == profileId } || !isHttpOrHttpsUrl(url)) return
         try {
-            val name = safeDownloadFileName(
-                downloadFileNameFromDisposition(disposition, Uri.parse(url).lastPathSegment)
-            )
+            val name = resolveDownloadFileName(url, disposition, mimeType)
             val storedFileName = UUID.randomUUID().toString() + "__" + name
             val downloadsRoot = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
                 ?: throw IllegalStateException("Download storage is unavailable")
@@ -4524,16 +4522,14 @@ class BrowserController(
             toastText = "Private downloads support HTTP and HTTPS links only"
             return
         }
-        val name = safeDownloadFileName(
-            downloadFileNameFromDisposition(disposition, Uri.parse(url).lastPathSegment)
-        )
+        val name = resolveDownloadFileName(url, disposition, mimeType)
         val directory = privateDownloadDirectory()
         if (!directory.exists() && !directory.mkdirs()) {
             toastText = "Private download storage is unavailable"
             return
         }
         val id = nextPrivateDownloadId--
-        val destination = File(directory, UUID.randomUUID().toString() + "-" + name)
+        val destination = File(directory, UUID.randomUUID().toString() + "__" + name)
         privateDownloadFiles[id] = destination
         downloads.add(0, MilaDownload(
             id = id,
@@ -4591,7 +4587,7 @@ class BrowserController(
         if (rowIndex >= 0) downloads[rowIndex] = downloads[rowIndex].copy(status = "Downloading")
         privateDownloadJobs[id] = ioScope.launch {
             try {
-                val resolvedMimeType = downloadPrivateFile(
+                val result = downloadPrivateFile(
                     id = id,
                     url = url,
                     userAgent = userAgent,
@@ -4600,17 +4596,20 @@ class BrowserController(
                 )
                 withContext(Dispatchers.Main) {
                     privateDownloadJobs.remove(id)
-                    privateDownloadMimeTypes[id] = resolvedMimeType
+                    privateDownloadMimeTypes[id] = result.mimeType
                     val index = downloads.indexOfFirst { it.id == id }
                     if (index >= 0) {
+                        privateDownloadFiles[id] = result.file
                         downloads[index] = downloads[index].copy(
+                            title = result.file.name.substringAfter("__", result.file.name),
                             status = "Complete",
-                            downloadedBytes = destination.length(),
-                            totalBytes = destination.length(),
-                            mimeType = resolvedMimeType
+                            downloadedBytes = result.file.length(),
+                            totalBytes = result.file.length(),
+                            mimeType = result.mimeType
                         )
                     } else {
                         privateDownloadFiles.remove(id)?.delete()
+                        result.file.delete()
                         partialDownloadFile(destination).delete()
                     }
                     privateDownloadUserAgents.remove(id)
@@ -4654,10 +4653,13 @@ class BrowserController(
     private fun partialDownloadFile(destination: File): File =
         File(destination.parentFile, destination.name + ".part")
 
+    private data class PrivateDownloadResult(val file: File, val mimeType: String)
+
     /**
      * Private downloads stay in the :private process and cache. Range requests
      * resume a paused partial file; redirects are followed manually so cookies
      * are obtained for the destination URL rather than forwarded across origins.
+     * The final response headers determine the saved filename and extension.
      */
     private suspend fun downloadPrivateFile(
         id: Long,
@@ -4666,7 +4668,7 @@ class BrowserController(
         fallbackMimeType: String?,
         destination: File,
         forceRestart: Boolean = false
-    ): String {
+    ): PrivateDownloadResult {
         var currentUrl = URL(url)
         val partial = partialDownloadFile(destination)
         if (forceRestart) partial.delete()
@@ -4715,7 +4717,7 @@ class BrowserController(
 
                 val rangeHeader = connection.getHeaderField("Content-Range")
                 val rangeStart = contentRangeStart(rangeHeader, offset)
-                if (responseCode == 206 && offset > 0L && rangeStart != offset) {
+                if (responseCode == 206 && rangeStart != offset) {
                     partial.delete()
                     throw IOException("Download server returned an invalid byte range")
                 }
@@ -4730,6 +4732,14 @@ class BrowserController(
                     ?.substringBefore(';')
                     ?.trim()
                     ?.takeIf { it.isNotBlank() }
+                val responseDisposition = connection.getHeaderField("Content-Disposition")
+                val resolvedName = resolveDownloadFileName(
+                    currentUrl.toExternalForm(),
+                    responseDisposition,
+                    responseMimeType ?: fallbackMimeType
+                )
+                val filePrefix = destination.name.substringBefore("__", destination.name)
+                val completedDestination = File(destination.parentFile, "${filePrefix}__${resolvedName}")
                 var bytesWritten = actualOffset
                 var lastUpdateAt = android.os.SystemClock.elapsedRealtime()
                 var lastUpdateBytes = bytesWritten
@@ -4761,18 +4771,26 @@ class BrowserController(
                         }
                     }
                 }
+                if (totalBytes >= 0L && bytesWritten != totalBytes) {
+                    throw IOException("Private download ended before all expected bytes arrived")
+                }
                 destination.parentFile?.mkdirs()
-                if (destination.exists() && !destination.delete()) {
+                if (completedDestination.exists() && completedDestination != destination) {
+                    throw IOException("A file with the resolved download name already exists")
+                }
+                if (completedDestination == destination && destination.exists() && !destination.delete()) {
                     throw IOException("Couldn't replace the existing download file")
                 }
-                if (!partial.renameTo(destination)) {
-                    partial.copyTo(destination, overwrite = true)
+                if (!partial.renameTo(completedDestination)) {
+                    partial.copyTo(completedDestination, overwrite = false)
                     partial.delete()
                 }
-                return responseMimeType
+                if (completedDestination != destination) destination.delete()
+                val resolvedMime = responseMimeType
                     ?: fallbackMimeType?.takeIf { it.isNotBlank() }
-                    ?: URLConnection.guessContentTypeFromName(destination.name)
+                    ?: URLConnection.guessContentTypeFromName(completedDestination.name)
                     ?: "*/*"
+                return PrivateDownloadResult(completedDestination, resolvedMime)
             } finally {
                 privateDownloadConnections.remove(id, connection)
                 connection.disconnect()

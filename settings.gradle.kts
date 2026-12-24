@@ -6,7 +6,7 @@ pluginManagement {
         eachPlugin {
             if (requested.version != null) {
                 when (requested.id.id) {
-                    "com.android.application" ->
+                    "com.android.application", "com.android.library" ->
                         useModule("com.android.tools.build:gradle:${requested.version}")
                     "org.jetbrains.kotlin.plugin.compose" ->
                         useModule("org.jetbrains.kotlin:compose-compiler-gradle-plugin:${requested.version}")
@@ -37,4 +37,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "MilaBrowse"
-include(":app")
+include(":app", ":download-manager")
