@@ -2373,11 +2373,14 @@ class BrowserController(
     fun reload() {
         val tab = activeTab ?: return
         if (pageRefreshActive) return
-        pageRefreshActive = true
         val view = webViews[tab.id]
         if (view != null) {
+            pageRefreshActive = true
             view.reload()
         } else {
+            // There is no live renderer to keep the swipe spinner attached to.
+            // Let the normal tab loading indicator represent WebView recreation.
+            pageRefreshActive = false
             updateTab(tab.id) {
                 it.copy(
                     loading = true,
