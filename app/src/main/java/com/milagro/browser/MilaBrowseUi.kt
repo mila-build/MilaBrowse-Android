@@ -2165,8 +2165,7 @@ private fun TabsCounterButton(count: Int, onClick: () -> Unit) {
     Surface(
         modifier = Modifier.size(width = 44.dp, height = 40.dp)
             .clip(milaCorner(11.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "Tabs, $count open" },
+            .milaButtonAction("Tabs, $count open", onClick = onClick),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.28f),
         shape = milaCorner(11.dp),
         border = androidx.compose.foundation.BorderStroke(
@@ -6267,81 +6266,60 @@ private fun CompactNavigationAction(
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun ToolIconAction(
     label: String,
     icon: ImageVector,
     helpText: String? = null,
     onClick: () -> Unit
 ) {
-    var helpExpanded by rememberSaveable { mutableStateOf(false) }
+    val accent = LocalMilaProfileAccent.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
+            .milaButtonAction(label, onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
         border = androidx.compose.foundation.BorderStroke(
-            0.7.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
+            0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
         )
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            MilaIconOrb(icon, size = 27.dp, iconSize = 15.dp)
-            Text(
-                label,
-                modifier = Modifier.weight(1f),
-                fontSize = 10.5.sp,
-                lineHeight = 12.5.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Medium
-            )
-            if (helpText != null) {
-                Box {
-                    IconButton(
-                        onClick = { helpExpanded = !helpExpanded },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.HelpOutline,
-                            contentDescription = "$label information",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = helpExpanded,
-                        onDismissRequest = { helpExpanded = false },
-                        modifier = Modifier.width(248.dp)
-                    ) {
-                        Column(
-                            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text(
-                                "Shared temporary WebView cache",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                helpText,
-                                fontSize = 10.sp,
-                                lineHeight = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+            MilaIconOrb(icon, tint = accent, size = 27.dp, iconSize = 15.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    label,
+                    fontSize = 10.5.sp,
+                    lineHeight = 12.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium
+                )
+                helpText?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        it,
+                        fontSize = 8.sp,
+                        lineHeight = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(milaIconSize(17.dp))
+            )
         }
     }
 }
@@ -7239,13 +7217,11 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
                         .weight(1f)
                         .heightIn(min = 42.dp)
                         .clip(CircleShape)
-                        .clickable(role = Role.Button, onClick = action.onClick)
-                        .semantics { contentDescription = action.label },
+                        .milaButtonAction(action.label, onClick = action.onClick),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
                     border = androidx.compose.foundation.BorderStroke(
-                        0.7.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
+                        0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
                     )
                 ) {
                     Row(
@@ -7427,39 +7403,50 @@ private fun ScreenHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (compact) 56.dp else 60.dp),
+            .height(if (compact) 60.dp else 64.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            MilaIconOrb(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                tint = accent,
-                size = 30.dp,
-                iconSize = 16.dp,
-                contentDescription = "Back"
-            )
-        }
-        Text(
-            title,
-            modifier = Modifier.weight(1f),
-            fontWeight = FontWeight.SemiBold,
-            fontSize = if (compact) 15.sp else 17.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onSurface
+        MilaIconActionButton(
+            "Back",
+            Icons.AutoMirrored.Filled.ArrowBack,
+            modifier = Modifier.size(48.dp),
+            tint = accent,
+            iconSize = 16.dp,
+            onClick = onBack
         )
-        if (subtitle.isNotBlank()) SettingHelpIcon(title, subtitle)
-        if (resolvedActionIcon != null && onAction != null) {
-            IconButton(onClick = onAction, modifier = Modifier.size(48.dp)) {
-                MilaIconOrb(
-                    resolvedActionIcon,
-                    tint = accent,
-                    size = 30.dp,
-                    iconSize = 16.dp,
-                    contentDescription = resolvedActionDescription
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Text(
+                title,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = if (compact) 15.sp else 17.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    subtitle,
+                    fontSize = 8.5.sp,
+                    lineHeight = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+        if (resolvedActionIcon != null && onAction != null) {
+            MilaIconActionButton(
+                resolvedActionDescription,
+                resolvedActionIcon,
+                modifier = Modifier.size(48.dp),
+                tint = accent,
+                iconSize = 16.dp,
+                onClick = onAction
+            )
         }
     }
 }
@@ -7506,91 +7493,6 @@ private fun SectionTitle(title: String) {
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )
-}
-
-@Composable
-private fun SettingHelpIcon(title: String, message: String?) {
-    val help = message?.trim()?.takeIf { it.isNotEmpty() } ?: return
-    var expanded by rememberSaveable(title) { mutableStateOf(false) }
-    Box {
-        IconButton(
-            onClick = { expanded = !expanded },
-            modifier = Modifier.size(48.dp)
-        ) {
-            Icon(
-                Icons.Default.HelpOutline,
-                contentDescription = "$title help",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(milaIconSize(17.dp))
-            )
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
-        ) {
-            Column(
-                Modifier.width(260.dp).padding(horizontal = 14.dp, vertical = 11.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                Text(
-                    title,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    help,
-                    fontSize = 10.sp,
-                    lineHeight = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                TextButton(
-                    onClick = { expanded = false },
-                    modifier = Modifier.align(Alignment.End),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                ) { Text("Done", fontSize = 10.sp) }
-            }
-        }
-    }
-}
-
-private fun defaultSettingHelp(title: String): String? = when (title) {
-    "Theme mode" -> "System follows Android's appearance. Light and Dark force Mila Browse controls and surfaces; website pages keep their own appearance."
-    "Interface density" -> "Apply Compact or Comfortable spacing across browser screens, sheets, settings and action tiles."
-    "Action labels" -> "Use a small caption under each icon, or hide visual captions while keeping full spoken accessibility names."
-    "Icon size" -> "Scale visible interface glyphs across browser controls, screens, cards and action rows. The 48dp touch targets remain accessible."
-    "Corner style" -> "Change the corner radius used by shared controls, pills, rows, cards and the browser toolbar."
-    "Dynamic palette" -> "Blend the selected Mila accent into browser surfaces. This changes the app UI, not website colors."
-    "Toolbar placement" -> "Place the address toolbar at the top, bottom or in a split floating layout."
-    "Address label" -> "Choose whether the compact toolbar shows the page title, domain or full subdomain host. Editing always reveals the full address."
-    "Toolbar size" -> "Choose a compact toolbar or a taller, more comfortable touch layout."
-    "Back button" -> "Show or hide the Back control in the address toolbar. Android system Back remains available."
-    "Home button" -> "Show or hide the Home control in the address toolbar."
-    "Tabs button" -> "Show or hide the tab and profile switcher shortcut in the address toolbar."
-    "Reload button" -> "Show or hide the page reload control in the address toolbar."
-    "Website icon" -> "Show or hide the current website's favicon or connection icon."
-    "Address suggestions" -> "Show local matches from open tabs, bookmarks and history while editing. Typed text is not sent to a search provider before you submit it."
-    "Tab card size" -> "Change the size of tab cards. The same size is used across profiles."
-    "Tab previews" -> "Show or hide the saved visual preview on tab cards."
-    "Confirm closing tabs" -> "Ask before closing a tab, helping prevent accidental loss of an open page."
-    "Swipe to refresh" -> "Refresh the current page when you pull down from the top. Normal page scrolling is preserved."
-    "App animations" -> "Enable or reduce non-essential transitions in Mila Browse. This does not control animations inside every website."
-    "Reduce page blur" -> "Reduce CSS blur and backdrop-filter effects where the page override can do so safely. Some site styling may change."
-    "Webpage text size" -> "Set the default text zoom for web pages. Individual sites may apply their own layout and font rules."
-    "Reader text size" -> "Set the default text size used by Reader Mode."
-    "Reader line spacing" -> "Set the vertical spacing between lines in Reader Mode."
-    "Reader theme" -> "Choose the default light or dark colors for Reader Mode."
-    "Accent strength" -> "Adjust how strongly the selected palette color appears in browser controls."
-    "Search engine" -> "Choose which provider receives searches you explicitly submit from the address bar."
-    "Page cache" -> "Use the cache behavior managed by Android WebView. Site cache headers and expiry rules still apply."
-    "Ad blocker" -> "Block matching ads and trackers using built-in network rules plus EasyList and EasyPrivacy subscriptions. Filter updates are available in Profiles > More tools > Protection."
-    "Open links in apps" -> "Choose whether supported app links are opened automatically, require your approval each time, or stay blocked. Ordinary HTTP and HTTPS links always remain in Mila Browse."
-    "Safe Browsing" -> "Enable the installed WebView provider's Safe Browsing checks where supported."
-    "Third-party cookies" -> "Allow or block third-party cookies across the browser's profiles. The choice applies to existing pages and newly opened tabs."
-    "JavaScript" -> "Allow websites to execute JavaScript. Turning it off can break sign-in, media and interactive pages."
-    "Pop-up windows" -> "Allow websites to request additional windows or tabs. The browser still manages where those windows open."
-    "Load images" -> "Allow ordinary page images to load. Turning this off affects all network images; it is not selective image or data compression mode."
-    else -> null
 }
 
 @Composable
@@ -7828,7 +7730,7 @@ private fun PageListRow(
             )
             .then(
                 onClick?.let { click ->
-                    Modifier.clickable(role = Role.Button, onClick = click)
+                    Modifier.milaButtonAction(title, onClick = click)
                 } ?: Modifier
             )
             .padding(horizontal = 9.dp, vertical = 5.dp),
