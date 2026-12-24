@@ -319,9 +319,9 @@ class BrowserSettingsTest {
                 [Adblock Plus 2.0]
                 ||ads.example.com^
                 @@||trusted.ads.example.com^
-                ||tracker.example.net^$xmlhttprequest,third-party
-                ||cdn.example.org/banner.js$script
-                ||api.example.net^/v1/ads.js$xmlhttprequest
+                ||tracker.example.net^${'$'}xmlhttprequest,third-party
+                ||cdn.example.org/banner.js${'$'}script
+                ||api.example.net^/v1/ads.js${'$'}xmlhttprequest
                 """.trimIndent()
             )
         )
