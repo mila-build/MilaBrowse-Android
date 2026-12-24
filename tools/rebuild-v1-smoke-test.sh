@@ -164,6 +164,36 @@ wait_for_ui_text() {
   return 1
 }
 
+# WebView can briefly omit newly reattached DOM controls from the first
+# UiAutomator snapshot after a tab switch or Activity resume. Wait for the exact
+# accessibility description instead of treating one stale snapshot as a product
+# failure. Each attempt takes a fresh hierarchy; the test still fails if the
+# control never returns.
+wait_for_ui_desc() {
+  local needle="$1"
+  local label="$2"
+  local max_attempts="${3:-30}"
+  local xml="${4:-$OUT/wait-$label.xml}"
+  local remote="/sdcard/mila-wait-$label.xml"
+  local attempt
+  for attempt in $(seq 1 "$max_attempts"); do
+    dump_ui "$remote" "$xml"
+    if grep -Eiq 'isn.t responding|is not responding' "$xml" && grep -Fq 'text="Wait"' "$xml"; then
+      echo "$label: transient Android launcher/system ANR dialog detected; waiting for system UI."
+      tap_node "$xml" text "Wait"
+      sleep 2
+      continue
+    fi
+    if grep -Fq "content-desc=\"$needle\"" "$xml"; then
+      echo "$label accessibility control found: $needle"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Timed out waiting for $label accessibility control: $needle"
+  return 1
+}
+
 wait_for_android_file_picker() {
   local label="$1" top=""
   local attempt
@@ -3796,13 +3826,12 @@ fi
 # The tab label includes the page title's document-identity suffix. Match
 # the unique state-token prefix, then retain the real bitmap and same-WebView checks.
 tap_node "$OUT/tabs-1.xml" desc-prefix "Preview of $live_tab_state"
-sleep 3
-dump_ui "/data/local/tmp/mila-tab-live-restored.xml" "$OUT/tab-live-restored.xml"
+wait_for_active_tab_url_contains "live=$live_tab_state" "tab-live-active-restored"
+wait_for_ui_desc "Resume JavaScript" "tab-live-restored" 30 "$OUT/tab-live-restored.xml"
 grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
   echo "Switching back to the original tab did not restore its address/document token."
   exit 1
 }
-wait_for_active_tab_url_contains "live=$live_tab_state" "tab-live-active-restored"
 tap_node "$OUT/tab-live-restored.xml" desc "Resume JavaScript"
 wait_for_ui_text "LIVE_INTERACTION_RESUMED_1" "tab-live-javascript-after-tab-switch"
 # The Activity may background hidden-page timers. Its return contract is that the
@@ -3811,7 +3840,11 @@ adb shell input keyevent 3
 sleep 2
 start_activity com.milagro.browser/.browser.BrowserActivity
 wait_for_active_tab_url_contains "live=$live_tab_state" "tab-live-after-app-resume"
-dump_ui "/data/local/tmp/mila-tab-live-after-resume.xml" "$OUT/tab-live-after-resume.xml"
+wait_for_ui_desc "Resume JavaScript" "tab-live-after-resume" 30 "$OUT/tab-live-after-resume.xml"
+grep -Fq "$live_tab_state" "$OUT/tab-live-after-resume.xml" || {
+  echo "Resuming the Activity did not restore the original tab document token."
+  exit 1
+}
 tap_node "$OUT/tab-live-after-resume.xml" desc "Resume JavaScript"
 wait_for_ui_text "LIVE_INTERACTION_RESUMED_2" "tab-live-javascript-after-app-resume"
 # WebView 91 on Android 12 can return a truncated accessibility snapshot after
