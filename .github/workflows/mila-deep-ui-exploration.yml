@@ -284,3 +284,103 @@ jobs:
           if-no-files-found: warn
           compression-level: 6
           retention-days: 30
+
+  publish-debug-apk:
+    name: Upload exact debug APK to Gofile
+    needs: build
+    if: needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download exact debug APK artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: MilaBrowse-deep-qa-debug-apk
+          path: gofile-input
+
+      - name: Verify and upload debug APK to Gofile
+        id: gofile
+        shell: bash
+        run: |
+          set -euo pipefail
+          INPUT_APK="gofile-input/MilaBrowse-debug.apk"
+          UPLOAD_DIR="$RUNNER_TEMP/gofile-upload"
+          APK="$UPLOAD_DIR/MilaBrowse-v0.52.0-debug.apk"
+          RESPONSE="$RUNNER_TEMP/gofile-response.json"
+          mkdir -p "$UPLOAD_DIR"
+          test -s "$INPUT_APK"
+          cp "$INPUT_APK" "$APK"
+          APK_SIZE="$(stat -c '%s' "$APK")"
+          APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          (( APK_SIZE > 1000000 && APK_SIZE < 1000000000 ))
+          printf 'APK SHA-256: %s\nAPK size: %s bytes\n' "$APK_SHA256" "$APK_SIZE"
+
+          curl --fail --silent --show-error --location \
+            --retry 3 --retry-all-errors --connect-timeout 20 --max-time 600 \
+            -F "file=@$APK;filename=MilaBrowse-v0.52.0-debug.apk;type=application/vnd.android.package-archive" \
+            "https://upload.gofile.io/uploadfile" \
+            --output "$RESPONSE"
+
+          python - "$RESPONSE" "$APK" "$APK_SIZE" "$APK_SHA256" "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" <<'PY'
+          import hashlib
+          import json
+          import os
+          import sys
+          from urllib.parse import urlparse
+
+          response_path, apk_path, expected_size, expected_sha, output_path, summary_path = sys.argv[1:]
+          with open(response_path, "r", encoding="utf-8") as handle:
+              body = json.load(handle)
+
+          if body.get("status") != "ok":
+              raise SystemExit(f"Gofile rejected the upload: {body.get('status', 'unknown status')}")
+
+          data = body.get("data") or {}
+          download_page = data.get("downloadPage", "")
+          parsed = urlparse(download_page)
+          if parsed.scheme != "https" or parsed.hostname != "gofile.io" or not parsed.path.startswith("/d/"):
+              raise SystemExit(f"Gofile returned an unexpected download page: {download_page!r}")
+
+          if data.get("name") != os.path.basename(apk_path):
+              raise SystemExit(f"Uploaded filename mismatch: {data.get('name')!r}")
+          if int(data.get("size", -1)) != int(expected_size):
+              raise SystemExit(f"Uploaded size mismatch: Gofile={data.get('size')!r}; local={expected_size}")
+
+          digest = hashlib.sha256()
+          with open(apk_path, "rb") as handle:
+              for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                  digest.update(chunk)
+          if digest.hexdigest() != expected_sha:
+              raise SystemExit("The local APK changed during the Gofile upload.")
+
+          with open(output_path, "a", encoding="utf-8") as output:
+              output.write(f"gofile_download_page={download_page}\n")
+              output.write(f"apk_sha256={expected_sha}\n")
+              output.write(f"apk_size={expected_size}\n")
+
+          with open("gofile-upload-info.txt", "w", encoding="utf-8") as info:
+              info.write(f"Download page: {download_page}\n")
+              info.write(f"File: {data['name']}\n")
+              info.write(f"Size: {expected_size} bytes\n")
+              info.write(f"SHA-256: {expected_sha}\n")
+              info.write("Upload mode: Gofile guest upload\n")
+
+          with open(summary_path, "a", encoding="utf-8") as summary:
+              summary.write("## Gofile debug APK upload\n\n")
+              summary.write(f"- Download page: {download_page}\n")
+              summary.write(f"- File: {data['name']}\n")
+              summary.write(f"- Size: {expected_size} bytes\n")
+              summary.write(f"- SHA-256: {expected_sha}\n")
+              summary.write("- Upload mode: Gofile guest upload (public download page)\n")
+
+          print(f"Gofile upload verified: {download_page}")
+          PY
+          rm -f "$RESPONSE"
+
+      - name: Preserve public Gofile link and checksum
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.52.0-Gofile-debug-link
+          path: gofile-upload-info.txt
+          if-no-files-found: error
+          retention-days: 30
