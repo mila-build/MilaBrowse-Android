@@ -6,6 +6,7 @@ on:
     branches: [main, rebuild/dec-2026-browser-foundation, release/v0.49.0]
     paths:
       - "app/**"
+      - "download-manager/**"
       - "settings.gradle.kts"
       - "build.gradle.kts"
       - "gradle.properties"

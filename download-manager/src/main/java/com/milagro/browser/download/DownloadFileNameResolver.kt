@@ -50,14 +50,14 @@ fun safeDownloadFileName(rawName: String?): String {
         leaf.forEach { character ->
             when {
                 character.isLetterOrDigit() -> append(character)
-                character.isWhitespace() -> append(' ')
-                character in "._ -()[]{}" -> append(character)
+                character == ' ' -> append(character)
+                character in "._-()[]{}" -> append(character)
                 character.code in 0x0300..0x036F -> append(character)
-                character.isISOControl() -> Unit
+                character.isISOControl() -> append('_')
                 else -> append('_')
             }
         }
-    }.replace(Regex("\\s+"), " ").trim().trim('.', ' ')
+    }.trim().trim('.', ' ')
     return limitFileName(sanitized.ifBlank { "download" }, 180)
 }
 

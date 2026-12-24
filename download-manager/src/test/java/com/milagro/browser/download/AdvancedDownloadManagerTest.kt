@@ -71,6 +71,10 @@ class DownloadFileNameResolverTest {
         assertFalse(safeDownloadFileName("../../secret.txt").contains('/'))
     }
     @Test
+    fun invalidControlCharactersAreReplacedWithoutCollapsingSeparators() {
+        assertEquals("name___bad.pdf", safeDownloadFileName("name\r\n_bad.pdf"))
+    }
+    @Test
     fun explicitUsefulExtensionIsNotOverwritten() {
         assertEquals("report.custom", resolveDownloadFileName(
             "https://example.test/report.custom", null, "application/pdf"))
