@@ -312,6 +312,154 @@ class BrowserSettingsTest {
     }
 
     @Test
+    fun adBlockNetworkRulesRespectHostExceptionsTypesAndThirdPartyScope() {
+        val rules = AdBlockRuleSet.fromFilterLists(
+            listOf(
+                """
+                [Adblock Plus 2.0]
+                ||ads.example.com^
+                @@||trusted.ads.example.com^
+                ||tracker.example.net^$xmlhttprequest,third-party
+                ||cdn.example.org/banner.js$script
+                ||api.example.net^/v1/ads.js$xmlhttprequest
+                """.trimIndent()
+            )
+        )
+
+        assertTrue(rules.ruleCount > 30)
+        assertTrue(
+            rules.shouldBlock(
+                "https://ads.example.com/creative.js",
+                "https://news.example.org/",
+                AdBlockResourceType.SCRIPT
+            )
+        )
+        assertTrue(
+            rules.shouldBlock(
+                "https://sub.ads.example.com/creative.js",
+                "https://news.example.org/",
+                AdBlockResourceType.SCRIPT
+            )
+        )
+        assertFalse(
+            rules.shouldBlock(
+                "https://trusted.ads.example.com/creative.js",
+                "https://news.example.org/",
+                AdBlockResourceType.SCRIPT
+            )
+        )
+        assertTrue(
+            rules.shouldBlock(
+                "https://tracker.example.net/collect",
+                "https://news.example.org/",
+                AdBlockResourceType.XMLHTTPREQUEST
+            )
+        )
+        assertFalse(
+            rules.shouldBlock(
+                "https://tracker.example.net/collect",
+                "https://shop.tracker.example.net/",
+                AdBlockResourceType.XMLHTTPREQUEST
+            )
+        )
+        assertFalse(
+            rules.shouldBlock(
+                "https://tracker.example.net/collect",
+                "https://news.example.org/",
+                AdBlockResourceType.IMAGE
+            )
+        )
+        assertTrue(
+            rules.shouldBlock(
+                "https://cdn.example.org/banner.js",
+                "https://news.example.org/",
+                AdBlockResourceType.SCRIPT
+            )
+        )
+        assertFalse(
+            rules.shouldBlock(
+                "https://cdn.example.org/banner.js",
+                "https://news.example.org/",
+                AdBlockResourceType.IMAGE
+            )
+        )
+        assertTrue(
+            rules.shouldBlock(
+                "https://api.example.net/v1/ads.js",
+                "https://news.example.org/",
+                AdBlockResourceType.XMLHTTPREQUEST
+            )
+        )
+    }
+
+    @Test
+    fun adBlockCosmeticRulesAreScopedAndHonorElementHidingExceptions() {
+        val rules = AdBlockRuleSet.fromFilterLists(
+            listOf(
+                """
+                [Adblock Plus 2.0]
+                ##.generic-ad
+                example.org##.ad-slot
+                example.org#@#.ad-slot
+                other.example##.other-ad
+                """.trimIndent()
+            )
+        )
+
+        val exampleCss = rules.cosmeticCssForPage("https://shop.example.org/article")
+        assertTrue(exampleCss.contains(".generic-ad"))
+        assertFalse(exampleCss.contains(".ad-slot"))
+        assertFalse(exampleCss.contains(".other-ad"))
+
+        val otherCss = rules.cosmeticCssForPage("https://news.other.example/article")
+        assertTrue(otherCss.contains(".generic-ad"))
+        assertTrue(otherCss.contains(".other-ad"))
+        assertFalse(otherCss.contains(".ad-slot"))
+    }
+
+    @Test
+    fun adBlockRequestTypeDetectionUsesWebRequestHeadersBeforeFileFallbacks() {
+        assertEquals(
+            AdBlockResourceType.IMAGE,
+            AdBlockResourceType.fromRequest(mapOf("Sec-Fetch-Dest" to "image"), "https://cdn.example/image.bin")
+        )
+        assertEquals(
+            AdBlockResourceType.XMLHTTPREQUEST,
+            AdBlockResourceType.fromRequest(
+                mapOf("Accept" to "application/json"),
+                "https://api.example/endpoint"
+            )
+        )
+        assertEquals(
+            AdBlockResourceType.SCRIPT,
+            AdBlockResourceType.fromRequest(emptyMap(), "https://cdn.example/app.js")
+        )
+    }
+
+    @Test
+    fun externalAppLinkModesAreNormalizedAndKeepWebSchemesInsideMila() {
+        assertEquals(
+            listOf("Allow supported apps", "Ask every time", "Block app links"),
+            externalAppLinkModeOptions
+        )
+        assertEquals("Ask every time", DEFAULT_EXTERNAL_APP_LINK_MODE)
+        assertEquals("Ask every time", normalizeExternalAppLinkMode("unknown"))
+        assertTrue(shouldAskBeforeOpeningExternalApp("Ask every time"))
+        assertFalse(shouldAskBeforeOpeningExternalApp("Allow supported apps"))
+        assertTrue(shouldBlockExternalAppLinks("Block app links"))
+        assertFalse(shouldBlockExternalAppLinks("Ask every time"))
+
+        assertTrue(isExternalAppLinkScheme("intent"))
+        assertTrue(isExternalAppLinkScheme("mailto"))
+        assertTrue(isExternalAppLinkScheme("tel"))
+        assertFalse(isExternalAppLinkScheme("https"))
+        assertFalse(isExternalAppLinkScheme("http"))
+        assertFalse(isExternalAppLinkScheme("javascript"))
+        assertFalse(isExternalAppLinkScheme("blob"))
+        assertFalse(isExternalAppLinkScheme("data"))
+    }
+
+    @Test
     fun paletteColorSelectionIsClampedAndMatchesTheDisplayedSwatch() {
         assertEquals(milaPalettes.first().color.toInt(), paletteColorAt(-1))
         assertEquals(milaPalettes[4].color.toInt(), paletteColorAt(4))

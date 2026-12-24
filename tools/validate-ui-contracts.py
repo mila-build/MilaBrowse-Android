@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / "app/src/main/java/com/milagro/browser/MilaBrowseUi.kt").read_text(encoding="utf-8")
 controller = (ROOT / "app/src/main/java/com/milagro/browser/BrowserController.kt").read_text(encoding="utf-8")
 models = (ROOT / "app/src/main/java/com/milagro/browser/BrowserModels.kt").read_text(encoding="utf-8")
+adblocker = (ROOT / "app/src/main/java/com/milagro/browser/AdBlocker.kt").read_text(encoding="utf-8")
 
 def section(start, end):
     left = source.index(start)
@@ -498,6 +499,45 @@ if '"Tab card size"' not in browsing or '"Reader theme"' not in browsing or '"Sw
     raise SystemExit("Browsing & websites must own tabs, refresh and Reader controls.")
 if any(label in performance for label in ('"Tab card size"', '"Reader theme"', '"App animations"')) or '"JavaScript", null' in performance:
     raise SystemExit("Performance contains controls belonging to another settings area.")
-if not all(label in performance for label in ('"Data Saver"', '"Page cache"', '"Block known trackers"')):
-    raise SystemExit("Performance is missing its data/cache/tracker controls.")
-print("Settings categories, New Tab ownership, complete search index, System-theme migration, Mila dialog controls, independent palettes and AMOLED surfaces passed source guards.")
+if not all(label in performance for label in ('"Data Saver"', '"Page cache"', '"Ad blocker"')):
+    raise SystemExit("Performance is missing its data/cache/ad-blocking controls.")
+if '"Block known trackers"' in source:
+    raise SystemExit("The old limited tracker-only setting label must be replaced by the shared Ad blocker label.")
+if (
+    '"Open links in apps"' not in browsing
+    or "externalAppLinkModeOptions" not in browsing
+    or "controller::updateExternalAppLinkMode" not in browsing
+):
+    raise SystemExit("Browsing & websites must expose the persisted app-link opening policy.")
+protection = section("private fun ProfileMoreToolsContent(", "private fun ProfileToolActionRow(")
+if (
+    '"Protection"' not in protection
+    or '"Ad blocker"' not in protection
+    or "controller.contentBlockerEnabled" not in protection
+    or "controller::updateContentBlocker" not in protection
+    or "controller.adBlockFilterCount" not in protection
+    or "controller.refreshAdBlockLists()" not in protection
+    or '"Open links in apps"' not in protection
+    or "controller::updateExternalAppLinkMode" not in protection
+):
+    raise SystemExit("Profiles > More tools > Protection must expose the shared Ad blocker switch, filter status/update and app-link policy.")
+if (
+    "https://easylist.to/easylist/easylist.txt" not in adblocker
+    or "https://easylist.to/easylist/easyprivacy.txt" not in adblocker
+    or "REFRESH_INTERVAL_MS = 4L * 24L * 60L * 60L * 1000L" not in adblocker
+    or "AdBlockRuleSet.fromFilterLists" not in adblocker
+    or "adBlockRuleSet.shouldBlock" not in controller
+    or "cosmeticCssForPage" not in adblocker
+    or "applyAdBlockCosmetics(view, current)" not in controller
+):
+    raise SystemExit("Ad blocker must use cached EasyList and EasyPrivacy subscriptions and enforce their compiled network rules.")
+if (
+    "shouldAskBeforeOpeningExternalApp(externalAppLinkMode)" not in controller
+    or "shouldBlockExternalAppLinks(externalAppLinkMode)" not in controller
+    or "Intent.CATEGORY_BROWSABLE" not in controller
+    or "pendingExternalAppLink" not in source
+    or "Open app" not in source
+    or "Stay in Mila" not in source
+):
+    raise SystemExit("External app links must obey allow/ask/block settings and show an explicit in-browser confirmation when required.")
+print("Settings categories, New Tab ownership, filter subscriptions, shared Protection controls and external app-link policy passed source guards.")

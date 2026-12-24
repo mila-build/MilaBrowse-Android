@@ -319,6 +319,29 @@ internal fun shouldMaterializeWebViewForTab(
     (url.isNotBlank() && !url.equals("about:blank", ignoreCase = true))
 
 internal const val DEFAULT_TRACKER_BLOCKING_ENABLED = true
+internal const val DEFAULT_EXTERNAL_APP_LINK_MODE = "Ask every time"
+internal val externalAppLinkModeOptions = listOf(
+    "Allow supported apps",
+    "Ask every time",
+    "Block app links"
+)
+
+internal fun normalizeExternalAppLinkMode(value: String?): String =
+    value?.takeIf { it in externalAppLinkModeOptions } ?: DEFAULT_EXTERNAL_APP_LINK_MODE
+
+internal fun shouldAskBeforeOpeningExternalApp(mode: String): Boolean =
+    normalizeExternalAppLinkMode(mode) == "Ask every time"
+
+internal fun shouldBlockExternalAppLinks(mode: String): Boolean =
+    normalizeExternalAppLinkMode(mode) == "Block app links"
+
+internal fun isExternalAppLinkScheme(schemeValue: String?): Boolean {
+    val scheme = schemeValue?.lowercase()?.trim().orEmpty()
+    return scheme.isNotBlank() && scheme !in setOf(
+        "http", "https", "about", "javascript", "data", "blob", "file", "content",
+        "android-app", "chrome", "chrome-extension", "devtools", "ws", "wss"
+    )
+}
 
 private val KNOWN_TRACKER_HOST_SUFFIXES = setOf(
     "google-analytics.com",

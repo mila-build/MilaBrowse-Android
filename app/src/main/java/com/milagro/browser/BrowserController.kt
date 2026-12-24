@@ -97,7 +97,11 @@ class BrowserController(
     private val privateScriptsJson: String? = null,
     private val openFilePicker: (Intent) -> Unit = {}
 ) {
-    private val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
+    @Suppress("DEPRECATION")
+    private val prefs = activity.getSharedPreferences(
+        "mila_browser_v1",
+        Context.MODE_PRIVATE or Context.MODE_MULTI_PROCESS
+    )
     // Regular profiles share Android DownloadManager. Private Mode never enqueues
     // into this system queue; it has an in-memory session queue and private cache.
     private val downloadManager: DownloadManager by lazy {
@@ -124,6 +128,8 @@ class BrowserController(
     private val pendingWebViewLoads = mutableMapOf<String, Pair<WebView, String>>()
     private val tabCreationGate = TabCreationGate()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val adBlockRepository = AdBlockFilterRepository(activity.applicationContext.filesDir)
+    @Volatile private var adBlockRuleSet = AdBlockRuleSet.builtInOnly()
     // Serialize tab-preview persistence per tab. A newer visual-state callback replaces
     // the older pending capture instead of leaving orphaned files behind.
     private val previewCaptureJobs = mutableMapOf<String, Job>()
@@ -228,7 +234,20 @@ class BrowserController(
     var thirdPartyCookiesEnabled by mutableStateOf(true)
     var popupsEnabled by mutableStateOf(true)
     var imagesEnabled by mutableStateOf(true)
+    // General Settings and Profiles > More tools share this single persisted switch.
     var contentBlockerEnabled by mutableStateOf(DEFAULT_TRACKER_BLOCKING_ENABLED)
+    var adBlockFilterCount by mutableIntStateOf(AdBlockRuleSet.builtInOnly().ruleCount)
+        private set
+    var adBlockListsUpdatedAt by mutableStateOf(0L)
+        private set
+    var adBlockListsRefreshing by mutableStateOf(false)
+        private set
+    var adBlockListsError by mutableStateOf("")
+        private set
+    var externalAppLinkMode by mutableStateOf(DEFAULT_EXTERNAL_APP_LINK_MODE)
+    var pendingExternalAppLink by mutableStateOf<String?>(null)
+        private set
+    private var pendingExternalAppLinkTabId: String? = null
     var reducedMotionEnabled by mutableStateOf(false)
     var reduceBlurEnabled by mutableStateOf(false)
     var readerTextScale by mutableIntStateOf(100)
@@ -400,6 +419,55 @@ class BrowserController(
             }
             activeTab?.let { activeTabIdsByProfile[it.profileId] = it.id }
         }
+        loadAdBlockRules()
+    }
+
+    private fun loadAdBlockRules() {
+        ioScope.launch {
+            val cached = adBlockRepository.loadCachedRules()
+            val updatedAt = adBlockRepository.updatedAt
+            withContext(Dispatchers.Main) {
+                adBlockRuleSet = cached
+                adBlockFilterCount = cached.ruleCount
+                adBlockListsUpdatedAt = updatedAt
+                webViews.values.forEach { view -> applyAdBlockCosmetics(view, view.url) }
+                if (!privateMode && contentBlockerEnabled && adBlockRepository.needsRefresh() &&
+                    !adBlockListsRefreshing
+                ) {
+                    refreshAdBlockLists(silent = true)
+                }
+            }
+        }
+    }
+
+    fun refreshAdBlockLists(silent: Boolean = false) {
+        if (privateMode) {
+            if (!silent) toastText = "Filter lists are updated from regular browsing"
+            return
+        }
+        if (adBlockListsRefreshing) return
+        adBlockListsRefreshing = true
+        adBlockListsError = ""
+        ioScope.launch {
+            val result = runCatching { adBlockRepository.refresh() }
+            withContext(Dispatchers.Main) {
+                adBlockListsRefreshing = false
+                result.onSuccess { updated ->
+                    adBlockRuleSet = updated.rules
+                    adBlockFilterCount = updated.rules.ruleCount
+                    adBlockListsUpdatedAt = updated.updatedAt
+                    adBlockListsError = ""
+                    webViews.values.forEach { view ->
+                        runCatching { view.clearCache(false) }
+                        applyAdBlockCosmetics(view, view.url)
+                    }
+                    if (!silent) toastText = "Ad filters updated. Reload the page to apply them."
+                }.onFailure { error ->
+                    adBlockListsError = error.message?.take(180) ?: "Couldn't update ad filters"
+                    if (!silent) toastText = "Ad filters couldn't update; saved filters remain active"
+                }
+            }
+        }
     }
 
     /**
@@ -482,6 +550,7 @@ class BrowserController(
     }
 
     fun onActivityResumed() {
+        reloadSharedProtectionPreferences()
         updateSystemThemeIfNeeded()
         activityResumed = true
         schedulePreviewRefreshLoop()
@@ -2044,6 +2113,86 @@ class BrowserController(
         toastText = "${profile.name} deleted"
     }
 
+    fun handleExternalAppLink(rawUrl: String, sourceTabId: String) {
+        when {
+            shouldBlockExternalAppLinks(externalAppLinkMode) -> {
+                toastText = "App link blocked by Mila Browse"
+            }
+            shouldAskBeforeOpeningExternalApp(externalAppLinkMode) -> {
+                pendingExternalAppLink = rawUrl
+                pendingExternalAppLinkTabId = sourceTabId
+            }
+            else -> launchExternalAppLink(rawUrl)
+        }
+    }
+
+    fun confirmPendingExternalAppLink() {
+        val url = pendingExternalAppLink ?: return
+        val sourceTabId = pendingExternalAppLinkTabId
+        pendingExternalAppLink = null
+        pendingExternalAppLinkTabId = null
+        if (sourceTabId == null || tabs.none { it.id == sourceTabId }) {
+            toastText = "This app link request has expired"
+            return
+        }
+        launchExternalAppLink(url)
+    }
+
+    fun dismissPendingExternalAppLink() {
+        pendingExternalAppLink = null
+        pendingExternalAppLinkTabId = null
+        toastText = "Stayed in Mila Browse"
+    }
+
+    private fun launchExternalAppLink(rawUrl: String) {
+        val parsed = runCatching {
+            if (Uri.parse(rawUrl).scheme.equals("intent", ignoreCase = true)) {
+                Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME)
+            } else {
+                Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl))
+            }
+        }.getOrNull()
+        if (parsed == null) {
+            toastText = "This app link couldn't be opened"
+            return
+        }
+        val fallbackUrl = parsed.getStringExtra("browser_fallback_url")
+            ?.takeIf(::isHttpOrHttpsUrl)
+        val destination = parsed.data
+        if (destination == null || destination.scheme.isNullOrBlank()) {
+            toastText = "This app link doesn't contain a valid destination"
+            return
+        }
+        val targetPackage = parsed.getPackage()?.takeIf {
+            it.matches(Regex("^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+$"))
+        }
+        // Rebuild a plain browsable VIEW intent. Keep only a validated package hint
+        // from intent://, never its explicit component, selector, flags or extras.
+        val safeIntent = Intent(Intent.ACTION_VIEW, destination).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            if (targetPackage != null) setPackage(targetPackage)
+            flags = 0
+        }
+        runCatching {
+            activity.startActivity(safeIntent)
+        }.onFailure {
+            if (fallbackUrl != null) {
+                navigate(fallbackUrl)
+            } else {
+                toastText = "No app can open this link"
+            }
+        }
+    }
+
+    fun updateExternalAppLinkMode(value: String) {
+        externalAppLinkMode = normalizeExternalAppLinkMode(value)
+        // This is an app-wide safety preference, not private browsing data.
+        prefs.edit().putString("externalAppLinkMode", externalAppLinkMode).apply()
+        if (pendingExternalAppLink != null && shouldBlockExternalAppLinks(externalAppLinkMode)) {
+            dismissPendingExternalAppLink()
+        }
+    }
+
     fun openIntentUrl(input: String) {
         val value = input.trim()
         if (value.isBlank()) return
@@ -2774,8 +2923,15 @@ class BrowserController(
 
         view.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                if (contentBlockerEnabled && !request.isForMainFrame && isBlockedTrackerHost(request.url.host)) {
-                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                if (contentBlockerEnabled && !request.isForMainFrame) {
+                    val requestUrl = request.url.toString()
+                    val pageUrl = request.requestHeaders.entries
+                        .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
+                        ?.value
+                    val resourceType = AdBlockResourceType.fromRequest(request.requestHeaders, requestUrl)
+                    if (adBlockRuleSet.shouldBlock(requestUrl, pageUrl, resourceType)) {
+                        return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                    }
                 }
                 return super.shouldInterceptRequest(view, request)
             }
@@ -2783,6 +2939,10 @@ class BrowserController(
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
+                if (isExternalAppLinkScheme(scheme)) {
+                    handleExternalAppLink(uri.toString(), tabId)
+                    return true
+                }
                 if (!request.isForMainFrame) return false
                 if (isHttpOrHttpsUrl(uri.toString())) {
                     // Ordinary HTTP(S) links always navigate in this WebView,
@@ -2791,16 +2951,6 @@ class BrowserController(
                     // moving to another tab or exiting. Only real new-window requests
                     // are promoted to tabs in WebChromeClient.onCreateWindow().
                     return false
-                }
-                if (scheme in setOf("mailto", "tel", "sms", "geo", "market")) {
-                    try { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                    catch (_: ActivityNotFoundException) { toastText = "No app can open this link" }
-                    return true
-                }
-                if (scheme == "intent") {
-                    try { activity.startActivity(Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)) }
-                    catch (_: Throwable) { toastText = "This link could not be opened" }
-                    return true
                 }
                 return true
             }
@@ -2836,6 +2986,7 @@ class BrowserController(
                 if (webViews[tabId] === view && activeTabId == tabId) pageRefreshActive = false
                 val current = url ?: view.url ?: return
                 applyReducedVisualEffects(view)
+                applyAdBlockCosmetics(view, current)
                 val title = view.title?.takeIf { it.isNotBlank() && it != current }
                     ?: fallbackPageTitle(current)
                 updateTab(tabId) {
@@ -5393,6 +5544,9 @@ class BrowserController(
         searchEngine = prefs.getString("searchEngine", "Google") ?: "Google"
         addressSuggestionsEnabled = prefs.getBoolean("addressSuggestionsEnabled", true)
         contentBlockerEnabled = prefs.getBoolean("contentBlockerEnabled", DEFAULT_TRACKER_BLOCKING_ENABLED)
+        externalAppLinkMode = normalizeExternalAppLinkMode(
+            prefs.getString("externalAppLinkMode", DEFAULT_EXTERNAL_APP_LINK_MODE)
+        )
         reducedMotionEnabled = prefs.getBoolean("reducedMotionEnabled", false)
         reduceBlurEnabled = prefs.getBoolean("reduceBlurEnabled", false)
         readerTextScale = prefs.getInt("readerTextScale", 100).coerceIn(80, 180)
@@ -5700,6 +5854,22 @@ class BrowserController(
     }
 
     /** Re-resolve System mode after Activity resume or a handled uiMode change. */
+    private fun reloadSharedProtectionPreferences() {
+        val storedBlocker = prefs.getBoolean("contentBlockerEnabled", DEFAULT_TRACKER_BLOCKING_ENABLED)
+        if (storedBlocker != contentBlockerEnabled) {
+            contentBlockerEnabled = storedBlocker
+            if (storedBlocker && !privateMode && adBlockRepository.needsRefresh()) {
+                refreshAdBlockLists(silent = true)
+            }
+        }
+        externalAppLinkMode = normalizeExternalAppLinkMode(
+            prefs.getString("externalAppLinkMode", DEFAULT_EXTERNAL_APP_LINK_MODE)
+        )
+        if (pendingExternalAppLink != null && shouldBlockExternalAppLinks(externalAppLinkMode)) {
+            dismissPendingExternalAppLink()
+        }
+    }
+
     fun updateSystemThemeIfNeeded() {
         if (themeMode == "System") applyResolvedThemeMode()
     }
@@ -6035,6 +6205,16 @@ class BrowserController(
     private fun isBlockedTrackerHost(hostValue: String?): Boolean =
         isKnownTrackerHost(hostValue)
 
+    private fun applyAdBlockCosmetics(view: WebView, pageUrl: String?) {
+        val css = if (contentBlockerEnabled) adBlockRuleSet.cosmeticCssForPage(pageUrl) else ""
+        val script = if (css.isBlank()) {
+            "document.getElementById('mila-adblock-cosmetics')?.remove();"
+        } else {
+            "(()=>{let s=document.getElementById('mila-adblock-cosmetics');if(!s){s=document.createElement('style');s.id='mila-adblock-cosmetics';(document.head||document.documentElement).appendChild(s);}s.textContent=${JSONObject.quote(css)};})();"
+        }
+        view.evaluateJavascript(script, null)
+    }
+
     private fun applyReducedVisualEffects(view: WebView) {
         val css = buildString {
             if (reducedMotionEnabled) {
@@ -6054,7 +6234,12 @@ class BrowserController(
 
     fun updateContentBlocker(value: Boolean) {
         contentBlockerEnabled = value
-        persistSetting("contentBlockerEnabled", value)
+        // This is a shared protection preference, so Private Mode writes the same key.
+        prefs.edit().putBoolean("contentBlockerEnabled", value).apply()
+        webViews.values.forEach { view -> applyAdBlockCosmetics(view, view.url) }
+        if (value && !privateMode && adBlockRepository.needsRefresh()) {
+            refreshAdBlockLists(silent = true)
+        }
     }
 
     fun updateReducedMotion(value: Boolean) {

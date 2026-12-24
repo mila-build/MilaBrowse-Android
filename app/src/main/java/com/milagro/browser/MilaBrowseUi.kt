@@ -1502,6 +1502,45 @@ private fun BrowserScreen(controller: BrowserController) {
             }
         }
     }
+
+    val pendingAppLink = controller.pendingExternalAppLink
+    if (pendingAppLink != null) {
+        val parsedLink = Uri.parse(pendingAppLink)
+        MilaCompactDialog(
+            onDismissRequest = controller::dismissPendingExternalAppLink,
+            title = { Text("Open in another app?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "This link wants to leave Mila Browse and open a supported app.",
+                        fontSize = 11.sp
+                    )
+                    Text(
+                        pendingAppLink,
+                        fontSize = 9.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "Link type: ${parsedLink.scheme ?: "external"}",
+                        fontSize = 9.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = controller::confirmPendingExternalAppLink) {
+                    Text("Open app")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = controller::dismissPendingExternalAppLink) {
+                    Text("Stay in Mila")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -3669,6 +3708,7 @@ private fun SettingsScreen(controller: BrowserController) {
                 "website behavior javascript pop up windows load images",
                 "tabs tab card size tab previews confirm closing tabs swipe to refresh",
                 "interaction feedback haptic vibration vibrate sound profile switch touch feedback",
+                "open links in apps external apps app links intent tel mailto stay in mila block apps ask before opening",
                 "webpage text size reader text size reader line spacing reader theme light dark"
             ),
             "Privacy & security" to listOf(
@@ -3680,7 +3720,7 @@ private fun SettingsScreen(controller: BrowserController) {
             "Performance" to listOf(
                 "data saver data saving image requests",
                 "page cache resource reuse",
-                "block known trackers tracker blocking network performance"
+                "ad blocker block ads advertisements easylist easyprivacy trackers tracking filter lists filter refresh network performance"
             ),
             "About" to listOf("mila browse version application information")
         )
@@ -3853,6 +3893,13 @@ private fun SettingsScreen(controller: BrowserController) {
                         onChange = controller::updateImagesEnabled,
                         helpText = "Allow ordinary page images to load. Turning this off blocks all network images, so it is not used as a Data Saver mode."
                     )
+                    SectionTitle("App links")
+                    SettingChoice(
+                        "Open links in apps",
+                        controller.externalAppLinkMode,
+                        externalAppLinkModeOptions,
+                        helpText = "Choose whether links such as mailto, tel, intent and supported app schemes can leave Mila Browse. HTTP and HTTPS links always stay in Mila Browse."
+                    ) { controller.updateExternalAppLinkMode(it) }
                     SectionTitle("Tabs & browsing")
                     SettingChoice("Tab card size", controller.tabPreviewSize, listOf("Compact", "Comfortable", "Spacious")) {
                         controller.updateTabPreviewSize(it)
@@ -3941,7 +3988,7 @@ private fun SettingsScreen(controller: BrowserController) {
             if ("Performance" in matchingCategories) {
                 SettingsCategoryAccordion(
                     title = "Performance",
-                    summary = "Data Saver, page cache and known-tracker blocking",
+                    summary = "Data Saver, page cache and ad blocking",
                     icon = Icons.Default.Speed,
                     expanded = expandedCategory == "Performance",
                     onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Performance") }
@@ -3963,11 +4010,11 @@ private fun SettingsScreen(controller: BrowserController) {
                         helpText = "Use Android WebView's managed cache to reuse permitted page resources and speed up repeat loads. Website cache headers and expiry rules still apply."
                     )
                     SettingSwitch(
-                        "Block known trackers",
+                        "Ad blocker",
                         null,
                         controller.contentBlockerEnabled,
                         onChange = controller::updateContentBlocker,
-                        helpText = "Blocks common third-party advertising and analytics requests before they download, reducing page traffic. Some sites may lose ads or embedded analytics."
+                        helpText = "Blocks matching ad and tracking requests and hides supported ad placeholders using built-in rules, EasyList and EasyPrivacy. Update lists in Profiles > More tools > Protection."
                     )
                 }
             }
@@ -6173,7 +6220,7 @@ private fun ProfileMoreToolsContent(
     controller: BrowserController,
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
-    val groups = listOf("Scripts", "Privacy", "Saved", "Activity")
+    val groups = listOf("Scripts", "Privacy", "Saved", "Activity", "Protection")
     var expandedGroup by rememberSaveable { mutableStateOf("") }
     var categoryHelp by rememberSaveable { mutableStateOf<String?>(null) }
     val profileAccent = LocalMilaProfileAccent.current
@@ -6182,6 +6229,7 @@ private fun ProfileMoreToolsContent(
         "Privacy" -> "Review saved site permissions for this profile and remove individual grants."
         "Saved" -> "Open this profile's bookmarks and offline reading list, or save the current page."
         "Activity" -> "View this profile's browsing history and downloads, or stop the current page."
+        "Protection" -> "Control ad blocking and choose when links are allowed to open other apps."
         else -> "Choose an important profile category to reveal its actions here."
     }
     val actions = when (expandedGroup) {
@@ -6200,13 +6248,15 @@ private fun ProfileMoreToolsContent(
             Triple("Downloads", Icons.Default.Download) { onNavigateToScreen(MilaScreen.DOWNLOADS) },
             Triple("Stop", Icons.Default.Pause) { controller.stopCurrentPageLoading() }
         )
+        "Protection" -> emptyList()
         else -> emptyList()
     }
     val icons = mapOf(
         "Scripts" to Icons.Default.Code,
         "Privacy" to Icons.Default.Security,
         "Saved" to Icons.Default.BookmarkBorder,
-        "Activity" to Icons.Default.History
+        "Activity" to Icons.Default.History,
+        "Protection" to Icons.Default.Security
     )
 
     Column(
@@ -6364,7 +6414,57 @@ private fun ProfileMoreToolsContent(
                             }
                         }
                     }
-                    if (actions.isNotEmpty()) {
+                    if (expandedGroup == "Protection") {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SettingSwitch(
+                                "Ad blocker",
+                                "Applies across regular and Private browsing.",
+                                controller.contentBlockerEnabled,
+                                onChange = controller::updateContentBlocker,
+                                helpText = "This is the same Ad blocker switch as General Settings. It blocks matching requests and hides supported ad placeholders across browser profiles."
+                            )
+                            Text(
+                                if (controller.adBlockListsRefreshing) "Updating filter lists…"
+                                else if (controller.adBlockListsUpdatedAt > 0L) {
+                                    "${controller.adBlockFilterCount} rules · updated " +
+                                        java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault())
+                                            .format(java.util.Date(controller.adBlockListsUpdatedAt))
+                                } else {
+                                    "${controller.adBlockFilterCount} built-in rules · filter lists not downloaded yet"
+                                },
+                                fontSize = 9.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (controller.adBlockListsError.isNotBlank()) {
+                                Text(
+                                    controller.adBlockListsError,
+                                    fontSize = 9.sp,
+                                    color = MaterialTheme.colorScheme.error,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (controller.privateMode) {
+                                Text(
+                                    "Filter lists are shared. Updates run from regular browsing.",
+                                    fontSize = 9.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                SettingActionHelpRow(
+                                    "Update ad filters",
+                                    Icons.Default.Refresh,
+                                    "Download the latest EasyList and EasyPrivacy network filters. The last saved lists remain active if an update fails."
+                                ) { controller.refreshAdBlockLists() }
+                            }
+                            SettingChoice(
+                                "Open links in apps",
+                                controller.externalAppLinkMode,
+                                externalAppLinkModeOptions,
+                                helpText = "Choose whether app links open automatically, ask first, or are blocked. HTTP and HTTPS links remain in Mila Browse."
+                            ) { controller.updateExternalAppLinkMode(it) }
+                        }
+                    } else if (actions.isNotEmpty()) {
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -6381,7 +6481,7 @@ private fun ProfileMoreToolsContent(
                                 )
                             }
                         }
-                    } else if (expandedGroup.isNotBlank()) {
+                    } else if (expandedGroup.isNotBlank() && expandedGroup != "Protection") {
                         Text(
                             "No action is available for this page yet.",
                             fontSize = 9.sp,
@@ -7859,7 +7959,8 @@ private fun defaultSettingHelp(title: String): String? = when (title) {
     "Accent strength" -> "Adjust how strongly the selected palette color appears in browser controls."
     "Search engine" -> "Choose which provider receives searches you explicitly submit from the address bar."
     "Page cache" -> "Use the cache behavior managed by Android WebView. Site cache headers and expiry rules still apply."
-    "Block known trackers" -> "Block requests to a small built-in list of known tracking hosts. Some sites may lose analytics or embedded content."
+    "Ad blocker" -> "Block matching ads and trackers using built-in network rules plus EasyList and EasyPrivacy subscriptions. Filter updates are available in Profiles > More tools > Protection.",
+    "Open links in apps" -> "Choose whether supported app links are opened automatically, require your approval each time, or stay blocked. Ordinary HTTP and HTTPS links always remain in Mila Browse."
     "Safe Browsing" -> "Enable the installed WebView provider's Safe Browsing checks where supported."
     "Third-party cookies" -> "Allow or block third-party cookies across the browser's profiles. The choice applies to existing pages and newly opened tabs."
     "JavaScript" -> "Allow websites to execute JavaScript. Turning it off can break sign-in, media and interactive pages."
