@@ -2316,8 +2316,8 @@ pause_block = source[pause_start:pause_end]
 pause_code = "\\n".join(line.split("//", 1)[0] for line in pause_block.splitlines())
 if ".onPause(" in pause_code or ".pauseTimers(" in pause_code:
     raise SystemExit("Activity backgrounding must not suspend retained tabs or the process-wide WebView timer scheduler.")
-if "setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)" not in source:
-    raise SystemExit("Every retained tab must keep its renderer bound while hidden.")
+if "setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)" not in source:
+    raise SystemExit("The selected renderer must stay bound while hidden renderers may be deprioritized under memory pressure.")
 host_start = source.index("fun bindWebViewHost(")
 host_end = source.index("fun refreshActiveWebViewAfterOverlay(", host_start)
 host_block = source[host_start:host_end]
