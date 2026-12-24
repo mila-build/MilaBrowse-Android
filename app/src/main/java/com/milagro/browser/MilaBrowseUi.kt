@@ -264,7 +264,7 @@ private val LocalMilaProfileOrbEnabled = compositionLocalOf { true }
 
 
 @Composable
-private fun MilaMilaAnimatedVisibility(
+private fun MilaAnimatedVisibility(
     visible: Boolean,
     enter: EnterTransition = fadeIn(tween(120)),
     exit: ExitTransition = fadeOut(tween(90)),
