@@ -321,14 +321,20 @@ internal fun shouldMaterializeWebViewForTab(
 internal const val DEFAULT_TRACKER_BLOCKING_ENABLED = true
 internal const val DEFAULT_DO_NOT_TRACK_ENABLED = true
 
-internal fun doNotTrackRequestHeaders(enabled: Boolean): Map<String, String> =
-    if (enabled) mapOf("DNT" to "1") else emptyMap()
+internal fun doNotTrackRequestHeaders(enabled: Boolean, rawUrl: String? = null): Map<String, String> =
+    if (enabled && (rawUrl.isNullOrBlank() || !isGoogleOAuthUrl(rawUrl))) {
+        mapOf("DNT" to "1")
+    } else {
+        emptyMap()
+    }
 
 internal fun isDefaultBrowserPackage(resolvedPackageName: String?, appPackageName: String): Boolean =
     appPackageName.isNotBlank() && resolvedPackageName == appPackageName
 
 internal const val DO_NOT_TRACK_DOCUMENT_START_SCRIPT = """
     (() => {
+        const host = (location.hostname || "").toLowerCase().replace(/\\.$/, "");
+        if (host === "accounts.google.com") return;
         const descriptor = { configurable: true, enumerable: true, get: () => "1" };
         try {
             if (window.Navigator) {
@@ -1132,6 +1138,24 @@ internal fun isGoogleOAuthUrl(rawUrl: String): Boolean {
     val scheme = uri.scheme?.lowercase() ?: return false
     val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
     return scheme in setOf("http", "https") && host == "accounts.google.com"
+}
+
+/** Keep Google account and identity endpoints from being broken by downloaded ad filters. */
+internal fun shouldBypassGoogleOAuthResourceBlocking(
+    rawRequestUrl: String,
+    rawDocumentUrl: String?
+): Boolean {
+    if (isGoogleOAuthUrl(rawRequestUrl) || isGoogleOAuthUrl(rawDocumentUrl.orEmpty())) return true
+    val uri = runCatching { java.net.URI(rawRequestUrl) }.getOrNull() ?: return false
+    val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
+    val path = uri.rawPath.orEmpty()
+    return when (host) {
+        "oauth2.googleapis.com" -> path.startsWith("/")
+        "www.googleapis.com" -> path.startsWith("/oauth2/")
+        "www.gstatic.com" -> path.startsWith("/identity/gsi/")
+        "apis.google.com" -> path.startsWith("/js/")
+        else -> false
+    }
 }
 
 /**
