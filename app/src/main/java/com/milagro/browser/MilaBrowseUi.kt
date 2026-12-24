@@ -2408,6 +2408,8 @@ private fun SearchField(
     }
 }
 
+@Composable
+private fun MilaHomeTabPreview() {
     Column(
         Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
