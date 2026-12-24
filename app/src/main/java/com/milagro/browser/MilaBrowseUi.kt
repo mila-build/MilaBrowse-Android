@@ -7598,34 +7598,56 @@ private fun SettingSwitch(
                 else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
                 rowShape
             )
-            .semantics(mergeDescendants = true) {
-                contentDescription = title
-                role = Role.Switch
-                stateDescription = if (checked) "On" else "Off"
-                if (!enabled) disabled()
-            }
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .padding(start = 9.dp, end = 6.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        MilaIconOrb(settingIconFor(title),
-            tint = if (checked) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-            size = 28.dp, iconSize = 16.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, fontSize = if (compact) 10.sp else 11.sp, lineHeight = 13.sp,
-                fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface)
-            subtitle?.takeIf { it.isNotBlank() }?.let {
-                Text(it, fontSize = 9.sp, lineHeight = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis)
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .semantics(mergeDescendants = true) {
+                    contentDescription = title
+                    role = Role.Switch
+                    stateDescription = if (checked) "On" else "Off"
+                    if (!enabled) disabled()
+                }
+                .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MilaIconOrb(
+                settingIconFor(title),
+                tint = if (checked) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                size = 28.dp,
+                iconSize = 16.dp
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    title,
+                    fontSize = if (compact) 10.sp else 11.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                subtitle?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        it,
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
+            Switch(checked = checked, onCheckedChange = null, enabled = enabled)
         }
         if (!helpText.isNullOrBlank()) {
             SettingHelpIcon(title, helpText, size = 34.dp)
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -7639,66 +7661,90 @@ private fun SettingChoice(
 ) {
     val compact = LocalMilaCompactUi.current
     var expanded by rememberSaveable(title) { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f))
-                .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f), CircleShape)
-                .milaButtonAction(
-                    "$title, current value $current. Change $title.",
-                    onClick = { expanded = true }
-                )
-                .padding(start = 11.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (title == "Search engine") SearchEngineMark(current, size = 19.dp)
-            else MilaIconOrb(settingIconFor(title), size = 27.dp, iconSize = 15.dp)
-            Text(title, modifier = Modifier.weight(1f), fontSize = if (compact) 11.sp else 12.sp,
-                lineHeight = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2,
-                overflow = TextOverflow.Ellipsis)
-            Surface(
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                shape = milaCorner(8.dp),
-                border = androidx.compose.foundation.BorderStroke(
-                    0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f))
+            .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f), CircleShape)
+            .padding(start = 11.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 40.dp)
+                    .clip(CircleShape)
+                    .milaButtonAction(
+                        "$title, current value $current. Change $title.",
+                        onClick = { expanded = true }
+                    )
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(current, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                    color = MaterialTheme.colorScheme.primary, fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
-            if (!helpText.isNullOrBlank()) {
-                SettingHelpIcon(title, helpText, size = 34.dp)
-            }
-            Icon(Icons.Default.ExpandMore, contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(milaIconSize(18.dp)))
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    modifier = Modifier.semantics(mergeDescendants = true) {
-                        contentDescription = "$title option $option"
-                    },
-                    text = { Text(option, fontSize = 11.sp) },
-                    leadingIcon = if (title == "Search engine") {
-                        { SearchEngineMark(option, size = 19.dp) }
-                    } else if (option == current) {
-                        { Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
-                    } else null,
-                    trailingIcon = if (title == "Search engine" && option == current) {
-                        { Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
-                    } else null,
-                    onClick = {
-                        expanded = false
-                        if (option != current) onSelect(option)
-                    }
+                if (title == "Search engine") SearchEngineMark(current, size = 19.dp)
+                else MilaIconOrb(settingIconFor(title), size = 27.dp, iconSize = 15.dp)
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    fontSize = if (compact) 11.sp else 12.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    shape = milaCorner(8.dp),
+                    border = androidx.compose.foundation.BorderStroke(
+                        0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                    )
+                ) {
+                    Text(
+                        current,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+                Icon(
+                    Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(milaIconSize(18.dp))
                 )
             }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            contentDescription = "$title option $option"
+                        },
+                        text = { Text(option, fontSize = 11.sp) },
+                        leadingIcon = if (title == "Search engine") {
+                            { SearchEngineMark(option, size = 19.dp) }
+                        } else if (option == current) {
+                            { Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                        } else null,
+                        trailingIcon = if (title == "Search engine" && option == current) {
+                            { Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                        } else null,
+                        onClick = {
+                            expanded = false
+                            if (option != current) onSelect(option)
+                        }
+                    )
+                }
+            }
+        }
+        if (!helpText.isNullOrBlank()) {
+            SettingHelpIcon(title, helpText, size = 34.dp)
         }
     }
 }
