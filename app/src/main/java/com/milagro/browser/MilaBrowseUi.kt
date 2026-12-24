@@ -649,7 +649,8 @@ private fun blendColor(base: Color, accent: Color, amount: Float): Color {
 fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val context = LocalContext.current
     val globalPaletteAccent = milaPalettes[controller.paletteIndex.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
-    val accent = Color(accentColorForStrength(globalPaletteAccent, controller.accentStrength))
+    val baseAccent = Color(globalPaletteAccent)
+    val accent = Color(accentColorForStrength(baseAccent.toArgb(), controller.accentStrength))
     val amoledTheme = controller.themeMode == "AMOLED"
     val dynamicLightBackground = if (controller.dynamicPalette) blendColor(MilaBackground, accent, 0.065f) else MilaBackground
     val dynamicLightSurface = if (controller.dynamicPalette) blendColor(MilaSurface, accent, 0.045f) else MilaSurface
