@@ -1754,10 +1754,6 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
     }
 }
 
-private fun newTabAddressLabel(url: String): String =
-    runCatching { Uri.parse(url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() } }
-        .getOrNull() ?: url
-
 @Composable
 private fun NewTabPageEntryRow(
     title: String,
@@ -2442,63 +2438,6 @@ private fun SearchField(
                     modifier = Modifier.size(24.dp)
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun MilaIconAction(
-    label: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier,
-    selected: Boolean = false,
-    containerColor: Color? = null,
-    iconSize: androidx.compose.ui.unit.Dp? = null,
-    onClick: () -> Unit
-) {
-    val compact = LocalMilaCompactUi.current
-    val showLabel = LocalMilaActionLabels.current
-    val tileSize = if (compact) 32.dp else 38.dp
-    Column(
-        modifier = modifier
-            .heightIn(min = if (showLabel) if (compact) 52.dp else 62.dp else 48.dp)
-            .clip(milaCorner(if (compact) 13.dp else 16.dp))
-            .background(
-                containerColor ?: if (selected) {
-                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f)
-                } else {
-                    Color.Transparent
-                }
-            )
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label }
-            .padding(horizontal = 5.dp, vertical = if (compact) 4.dp else 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Surface(
-            modifier = Modifier.size(tileSize),
-            color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-            shape = milaCorner(if (compact) 11.dp else 13.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                MilaIconOrb(
-                    icon,
-                    size = tileSize - 4.dp,
-                    iconSize = iconSize ?: if (compact) 18.dp else 21.dp
-                )
-            }
-        }
-        if (showLabel) {
-            Text(
-                label,
-                fontSize = if (compact) 9.sp else 10.sp,
-                lineHeight = if (compact) 10.sp else 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
