@@ -1626,8 +1626,6 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
 
 
 @Composable
-@Composable
-@Composable
 private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modifier) {
     val compact = controller.newTabDensity == "Compact"
     val sectionSpacing = if (compact) 10.dp else 14.dp
