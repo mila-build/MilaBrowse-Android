@@ -514,6 +514,8 @@ if (
     or "webProfileAssignmentMatches(owningStoreName, assignedStoreName)" not in controller
 ):
     raise SystemExit("WebViews must attach to the verified owning profile store and confirm the assigned WebView profile before navigation.")
+if "setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)" not in controller:
+    raise SystemExit("Only visible WebView tabs should remain renderer-bound; invisible tabs must be eligible for priority reduction.")
 if 'contentDescription = if (isSelected) "Deselect tab" else "Select tab"' not in tab_selection_orb:
     raise SystemExit("The tab selection orb must expose the correct selected/unselected accessibility action.")
 if ".toggleable(" not in tab_selection_orb or "role = Role.Checkbox" not in tab_selection_orb:
