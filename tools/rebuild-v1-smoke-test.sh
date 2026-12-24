@@ -2831,7 +2831,7 @@ PY
 
 # Verify that Protection and Do Not Track remain paired as the last row and
 # that both expanded panels expose the same live browser-wide settings.
-tap_node "$OUT/browser-tools-actions.xml" desc "Protection category"
+tap_node "$OUT/profile-tools-activity-expanded.xml" desc "Protection category"
 protection_expanded=false
 for attempt in $(seq 1 8); do
   sleep 0.35
