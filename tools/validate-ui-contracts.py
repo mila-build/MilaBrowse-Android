@@ -12,6 +12,7 @@ source = (ROOT / "app/src/main/java/com/milagro/browser/MilaBrowseUi.kt").read_t
 controller = (ROOT / "app/src/main/java/com/milagro/browser/BrowserController.kt").read_text(encoding="utf-8")
 models = (ROOT / "app/src/main/java/com/milagro/browser/BrowserModels.kt").read_text(encoding="utf-8")
 adblocker = (ROOT / "app/src/main/java/com/milagro/browser/AdBlocker.kt").read_text(encoding="utf-8")
+smoke_test = (ROOT / "tools/rebuild-v1-smoke-test.sh").read_text(encoding="utf-8")
 
 def section(start, end):
     left = source.index(start)
@@ -255,6 +256,16 @@ if (
     or "geometricLoadingShape(" in source
 ):
     raise SystemExit("Swipe-to-refresh must use the native single-colour AndroidX indicator, track WebView scroll state, and remove the old morph loader.")
+refresh_test = smoke_test.split("refresh_reverse_y=", 1)[1].split("# Verify the complete in-memory identity", 1)[0]
+if (
+    "input motionevent MOVE" not in refresh_test
+    or "input motionevent UP" not in refresh_test
+    or "assert_refresh_indicator_change" not in refresh_test
+    or "refresh_reverse_token" not in refresh_test
+    or "Refresh cancelled" in smoke_test
+    or "refresh-cancelled" in smoke_test
+):
+    raise SystemExit("The emulator test must prove reverse-drag tracking while held and refresh-on-release beyond the threshold, not the removed sticky-cancel behavior.")
 if "shouldDismissAddressEditorOnGesture(" not in source or "shouldDismissAddressEditorOnGesture(maximumMovePx" not in models:
     raise SystemExit("Omnibox editing must remain stable during a drag/swipe gesture.")
 if "cachedLongPressEditable" not in controller or "isEditableTarget = cachedLongPressEditable" not in controller:
