@@ -6224,6 +6224,7 @@ private fun ProfileMoreToolsContent(
     var expandedGroup by rememberSaveable { mutableStateOf("") }
     var categoryHelp by rememberSaveable { mutableStateOf<String?>(null) }
     val profileAccent = LocalMilaProfileAccent.current
+    val currentLocale = LocalConfiguration.current.locales[0]
     val categoryHelpText = when (expandedGroup) {
         "Scripts" -> "Import, write, edit and control user scripts for this browser profile."
         "Privacy" -> "Review saved site permissions for this profile and remove individual grants."
@@ -6427,7 +6428,7 @@ private fun ProfileMoreToolsContent(
                                 if (controller.adBlockListsRefreshing) "Updating filter lists…"
                                 else if (controller.adBlockListsUpdatedAt > 0L) {
                                     "${controller.adBlockFilterCount} rules · updated " +
-                                        java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault())
+                                        java.text.SimpleDateFormat("MMM d", currentLocale)
                                             .format(java.util.Date(controller.adBlockListsUpdatedAt))
                                 } else {
                                     "${controller.adBlockFilterCount} built-in rules · filter lists not downloaded yet"
