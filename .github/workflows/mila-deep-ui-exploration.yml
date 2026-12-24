@@ -251,9 +251,7 @@ jobs:
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
-            set -euo pipefail
-            cd .qa/mobile-agent-testers
-            bash scripts/android/run_agent.sh
+            cd .qa/mobile-agent-testers && bash scripts/android/run_agent.sh
 
       - name: Summarize persona conditions and map coverage
         if: always()
