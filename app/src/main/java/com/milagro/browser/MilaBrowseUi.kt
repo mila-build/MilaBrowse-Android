@@ -7200,7 +7200,7 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
                             lineHeight = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Medium
                         )
