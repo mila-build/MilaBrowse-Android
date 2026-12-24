@@ -2582,7 +2582,7 @@ class BrowserController(
                     val restoredItem = restoredHistory.currentItem
                     val restoredUrl = restoredItem?.url?.takeIf { it.isNotBlank() }
                     val previousRestoredUrl = if (restoredHistory.currentIndex > 0) {
-                        restoredHistory.getItemAt(restoredHistory.currentIndex - 1)?.url
+                        restoredHistory.getItemAtIndex(restoredHistory.currentIndex - 1)?.url
                     } else {
                         null
                     }
@@ -2671,7 +2671,7 @@ class BrowserController(
         }
         val history = view.copyBackForwardList()
         val previousUrl = if (history.currentIndex > 0) {
-            history.getItemAt(history.currentIndex - 1)?.url
+            history.getItemAtIndex(history.currentIndex - 1)?.url
                 ?.takeIf { isHttpOrHttpsUrl(it) && !isGoogleOAuthUrl(it) }
         } else {
             null
