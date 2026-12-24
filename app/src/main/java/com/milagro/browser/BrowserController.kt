@@ -47,7 +47,6 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import com.milagro.browser.browser.PrivateBrowserActivity
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -204,14 +203,6 @@ class BrowserController(
         private set
     var wifiOnlyDownloads by mutableStateOf(false)
         private set
-    var pullToRefreshProgress by mutableFloatStateOf(0f)
-        private set
-    var pullToRefreshReady by mutableStateOf(false)
-        private set
-    var pullToRefreshCancelled by mutableStateOf(false)
-        private set
-    var pullToRefreshTracking by mutableStateOf(false)
-        private set
     var pageRefreshActive by mutableStateOf(false)
         private set
     var toolbarGradientIndex by mutableStateOf(0)
@@ -250,6 +241,9 @@ class BrowserController(
     var pageTextSize by mutableStateOf(100)
     var toastText by mutableStateOf("")
         private set
+    var toastActionLabel by mutableStateOf("")
+        private set
+    private var toastAction: (() -> Unit)? = null
     private val pendingUndoActions = mutableListOf<PendingBrowserUndo>()
     var undoMessage by mutableStateOf("")
         private set
@@ -688,7 +682,40 @@ class BrowserController(
             }
         }
         persistTabs()
-        toastText = if (normalized == null) "Tab group removed" else "Tabs added to $normalized"
+        if (normalized != null) toastText = "Tabs added to $normalized"
+    }
+
+    fun deleteTabGroup(groupName: String) {
+        if (privateMode || groupName.isBlank()) return
+        val removed = tabs.mapIndexedNotNull { index, tab ->
+            if (tab.profileId == activeProfileId && tab.groupName == groupName) index to tab else null
+        }
+        if (removed.isEmpty()) return
+
+        tabs.indices.forEach { index ->
+            val tab = tabs[index]
+            if (tab.profileId == activeProfileId && tab.groupName == groupName) {
+                tabs[index] = tab.copy(groupName = null, groupIconKey = null)
+            }
+        }
+        persistTabs()
+        offerUndo("Tab group deleted", undo = {
+            removed.forEach { (index, original) ->
+                val currentIndex = tabs.indexOfFirst { it.id == original.id }
+                if (currentIndex >= 0) tabs[currentIndex] = original
+                else tabs.add(index.coerceIn(0, tabs.size), original)
+            }
+            persistTabs()
+        })
+    }
+
+    fun moveTabGroup(profileId: String, draggedGroup: String, targetGroup: String) {
+        if (privateMode || profileId != activeProfileId || draggedGroup == targetGroup) return
+        val reordered = reorderTabGroupWithinProfile(tabs.toList(), profileId, draggedGroup, targetGroup)
+        if (reordered == tabs.toList()) return
+        tabs.clear()
+        tabs.addAll(reordered)
+        persistTabs()
     }
 
     fun groupIconFor(profileId: String, groupName: String): String =
@@ -733,7 +760,6 @@ class BrowserController(
             }
             ?: groupedTabs.first()
         if (target.id != activeTabId) selectTab(target.id)
-        toastText = "Switched to $groupName"
     }
 
     fun closeTabs(tabIds: Collection<String>) {
@@ -858,6 +884,33 @@ class BrowserController(
         })
     }
 
+    fun removeHistoryEntries(ids: Collection<String>) {
+        if (privateMode) return
+        val wanted = ids.toSet()
+        if (wanted.isEmpty()) return
+        val removed = history.mapIndexedNotNull { index, item ->
+            if (item.profileId == activeProfileId && item.id in wanted) index to item else null
+        }
+        if (removed.isEmpty()) return
+
+        val ownerProfileId = activeProfileId
+        history.removeAll { it.profileId == ownerProfileId && it.id in wanted }
+        persistHistory()
+        offerUndo(
+            if (removed.size == 1) "History item removed" else "${removed.size} history items removed",
+            undo = {
+                if (profiles.any { it.id == ownerProfileId }) {
+                    removed.forEach { (index, item) ->
+                        if (history.none { it.id == item.id }) {
+                            history.add(index.coerceIn(0, history.size), item)
+                        }
+                    }
+                    persistHistory()
+                }
+            }
+        )
+    }
+
     fun clearCurrentProfileHistory() {
         if (privateMode) return
         val removed = history.mapIndexedNotNull { index, item ->
@@ -877,7 +930,6 @@ class BrowserController(
                 persistHistory()
             }
         })
-        toastText = "History cleared for ${activeProfile?.name ?: "this profile"}"
     }
 
     /** Normal downloads are profile-owned; Private entries remain session-local. */
@@ -988,19 +1040,6 @@ class BrowserController(
     fun navigateToScreen(target: MilaScreen) {
         sheet = MilaSheet.NONE
         screen = target
-        val destination = when (target) {
-            MilaScreen.TABS -> "tabs"
-            MilaScreen.SETTINGS -> "settings"
-            MilaScreen.SCRIPTS -> "user scripts"
-            MilaScreen.BOOKMARKS -> "bookmarks"
-            MilaScreen.HISTORY -> "history"
-            MilaScreen.DOWNLOADS -> "downloads"
-            MilaScreen.SITE_PERMISSIONS -> "site permissions"
-            MilaScreen.READER -> "Reader Mode"
-            MilaScreen.READING_LIST -> "reading list"
-            MilaScreen.BROWSER -> "browser"
-        }
-        toastText = "Opening $destination"
         if (target == MilaScreen.DOWNLOADS && !privateMode) refreshDownloadsFromSystem()
     }
 
@@ -1767,6 +1806,13 @@ class BrowserController(
             screen = MilaScreen.BROWSER
         }
         if (!privateMode) persistTabs()
+        notifyToast(
+            if (background) "Opened in background tab" else "Opened in new tab",
+            actionLabel = if (background) "Switch" else "Switch back"
+        ) {
+            val targetId = if (background) newId else openerTabId
+            if (tabs.any { it.id == targetId }) selectTab(targetId)
+        }
         return newId
     }
 
@@ -2317,8 +2363,17 @@ class BrowserController(
         }
     }
 
+    fun canActiveWebViewScrollUp(): Boolean {
+        val tab = activeTab ?: return true
+        if (tab.loading || pageRefreshActive) return true
+        val view = webViews[tab.id] ?: return true
+        return view.canScrollVertically(-1)
+    }
+
     fun reload() {
         val tab = activeTab ?: return
+        if (pageRefreshActive) return
+        pageRefreshActive = true
         val view = webViews[tab.id]
         if (view != null) {
             view.reload()
@@ -3244,21 +3299,15 @@ class BrowserController(
         var cachedLongPressLabel: String? = null
         var cachedLongPressEditable = false
         var longPressProbeRunnable: Runnable? = null
-        var refreshStartX = 0f
-        var refreshStartY = 0f
-        var lastRefreshAtElapsedMs = 0L
-        var trackingRefreshGesture = false
-        var refreshGestureArmed = false
-        var refreshGestureCancelled = false
-        var maximumRefreshDragPx = 0f
-        val refreshDensity = activity.resources.displayMetrics.density
-        val refreshThresholdPx = 68f * refreshDensity
-        val refreshReverseSlopPx = 4f * refreshDensity
+        var longPressStartX = 0f
+        var longPressStartY = 0f
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
                     lastLongPressX = event.x
                     lastLongPressY = event.y
+                    longPressStartX = event.x
+                    longPressStartY = event.y
                     longPressPointerDown = true
                     cachedLongPressLinkUrl = null
                     cachedLongPressImageUrl = null
@@ -3266,8 +3315,7 @@ class BrowserController(
                     cachedLongPressLabel = null
                     cachedLongPressEditable = false
                     longPressProbeRunnable?.let(view::removeCallbacks)
-                    refreshStartX = event.x
-                    refreshStartY = event.y
+
                     val probeX = event.x
                     val probeY = event.y
                     val longPressSlopPx = android.view.ViewConfiguration.get(view.context).scaledTouchSlop.toFloat()
@@ -3325,17 +3373,6 @@ class BrowserController(
                     val probeDelay = (android.view.ViewConfiguration.getLongPressTimeout().toLong() - 160L)
                         .coerceAtLeast(140L)
                     view.postDelayed(probeRunnable, probeDelay)
-                    val activeIsLoading = tabs.firstOrNull { it.id == tabId }?.loading == true
-                    trackingRefreshGesture = swipeToRefreshEnabled &&
-                        !pageRefreshActive && !activeIsLoading &&
-                        !view.canScrollVertically(-1)
-                    refreshGestureArmed = false
-                    refreshGestureCancelled = false
-                    maximumRefreshDragPx = 0f
-                    pullToRefreshTracking = trackingRefreshGesture
-                    pullToRefreshProgress = 0f
-                    pullToRefreshReady = false
-                    pullToRefreshCancelled = false
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     lastLongPressX = event.x
@@ -3343,110 +3380,22 @@ class BrowserController(
                     val longPressSlopPx = android.view.ViewConfiguration.get(view.context).scaledTouchSlop.toFloat()
                     if (
                         longPressPointerDown &&
-                        (kotlin.math.abs(event.x - refreshStartX) > longPressSlopPx ||
-                            kotlin.math.abs(event.y - refreshStartY) > longPressSlopPx)
+                        (kotlin.math.abs(event.x - longPressStartX) > longPressSlopPx ||
+                            kotlin.math.abs(event.y - longPressStartY) > longPressSlopPx)
                     ) {
                         longPressPointerDown = false
                         longPressProbeRunnable?.let(view::removeCallbacks)
                         longPressProbeRunnable = null
                     }
-                    if (trackingRefreshGesture) {
-                        val currentDragPx = (event.y - refreshStartY).coerceAtLeast(0f)
-                        maximumRefreshDragPx = maxOf(maximumRefreshDragPx, currentDragPx)
-                        val dragProgress = pullToRefreshDragProgress(
-                            deltaY = event.y - refreshStartY,
-                            deltaX = event.x - refreshStartX,
-                            thresholdPx = refreshThresholdPx,
-                            isAtTop = !view.canScrollVertically(-1)
-                        )
-                        if (dragProgress == null) {
-                            trackingRefreshGesture = false
-                            refreshGestureCancelled = true
-                            pullToRefreshCancelled = true
-                            pullToRefreshTracking = false
-                            pullToRefreshProgress = 0f
-                            pullToRefreshReady = false
-                        } else {
-                            if (shouldCancelPullToRefreshAfterReverse(
-                                    wasArmed = refreshGestureArmed,
-                                    maximumDragPx = maximumRefreshDragPx,
-                                    currentDragPx = currentDragPx,
-                                    reverseSlopPx = refreshReverseSlopPx
-                                )
-                            ) {
-                                // An upward reversal of 4dp or more cancels an
-                                // armed pull even when the finger remains above
-                                // the refresh threshold. Releasing cannot reload.
-                                refreshGestureCancelled = true
-                                pullToRefreshCancelled = true
-                            }
-                            if (!refreshGestureCancelled && dragProgress >= 1f) {
-                                refreshGestureArmed = true
-                            }
-                            pullToRefreshProgress = if (refreshGestureCancelled) 0f else dragProgress
-                            pullToRefreshReady = refreshGestureArmed && !refreshGestureCancelled
-                        }
-                    }
                 }
-                android.view.MotionEvent.ACTION_UP -> {
-                    longPressPointerDown = false
-                    longPressProbeRunnable?.let(view::removeCallbacks)
-                    longPressProbeRunnable = null
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    val activeIsLoading = tabs.firstOrNull { it.id == tabId }?.loading == true
-                    val shouldReload = trackingRefreshGesture &&
-                        refreshGestureArmed && !refreshGestureCancelled &&
-                        shouldCommitPullToRefresh(
-                            progress = pullToRefreshProgress,
-                            enabled = swipeToRefreshEnabled,
-                            isAtTop = !view.canScrollVertically(-1),
-                            isAlreadyRefreshing = pageRefreshActive || activeIsLoading,
-                            elapsedSinceLastRefreshMs = now - lastRefreshAtElapsedMs
-                        )
-                    trackingRefreshGesture = false
-                    refreshGestureArmed = false
-                    refreshGestureCancelled = false
-                    pullToRefreshTracking = false
-                    pullToRefreshProgress = 0f
-                    pullToRefreshReady = false
-                    if (shouldReload && webViews[tabId] === view && activeTabId == tabId) {
-                        performImportantHapticFeedback()
-                        lastRefreshAtElapsedMs = now
-                        pageRefreshActive = true
-                        view.post {
-                            if (webViews[tabId] === view && activeTabId == tabId) {
-                                view.reload()
-                            } else {
-                                pageRefreshActive = false
-                            }
-                        }
-                    }
-                }
+                android.view.MotionEvent.ACTION_UP,
                 android.view.MotionEvent.ACTION_CANCEL -> {
                     longPressPointerDown = false
                     longPressProbeRunnable?.let(view::removeCallbacks)
                     longPressProbeRunnable = null
-                    // Parent/Window gesture interception can end a valid pull
-                    // with ACTION_CANCEL instead of ACTION_UP. Preserve the
-                    // visible cancellation affordance rather than clearing it
-                    // before Compose can render the feedback.
-                    val showCancellation = shouldExposePullToRefreshCancelledOnCancel(
-                        isTracking = trackingRefreshGesture,
-                        wasArmed = refreshGestureArmed,
-                        wasAlreadyCancelled = refreshGestureCancelled,
-                        maximumDragPx = maximumRefreshDragPx,
-                        thresholdPx = refreshThresholdPx
-                    )
-                    trackingRefreshGesture = false
-                    refreshGestureArmed = false
-                    refreshGestureCancelled = false
-                    pullToRefreshCancelled = showCancellation
-                    pullToRefreshTracking = false
-                    pullToRefreshProgress = 0f
-                    pullToRefreshReady = false
                 }
             }
-            // Do not consume touch events: Chromium continues to own normal page scrolling.
+            // WebView keeps all page input; SwipeRefreshLayout exclusively handles pull-to-refresh.
             false
         }
         view.setOnLongClickListener {
@@ -3987,7 +3936,6 @@ class BrowserController(
         }
         sheet = MilaSheet.NONE
         screen = MilaScreen.BROWSER
-        toastText = "Opening saved page in Mila Browse"
     }
 
     fun openHistory(item: MilaHistoryItem) {
@@ -3998,7 +3946,6 @@ class BrowserController(
         if (activeTab?.url == item.url) {
             sheet = MilaSheet.NONE
             screen = MilaScreen.BROWSER
-            toastText = "Opening page from history"
         }
     }
 
@@ -5193,7 +5140,6 @@ class BrowserController(
                 val mimeType = privateDownloadMimeTypes[item.id]
                     ?: URLConnection.guessContentTypeFromName(file.name)
                     ?: "*/*"
-                toastText = "Opening downloaded file in another app"
                 activity.startActivity(
                     Intent(Intent.ACTION_VIEW)
                         .setDataAndType(fileUri, mimeType)
@@ -5221,7 +5167,6 @@ class BrowserController(
                 val mimeType = item.mimeType
                     ?: URLConnection.guessContentTypeFromName(file.name)
                     ?: "*/*"
-                toastText = "Opening downloaded file in another app"
                 activity.startActivity(
                     Intent(Intent.ACTION_VIEW)
                         .setDataAndType(contentUri, mimeType)
@@ -5246,7 +5191,6 @@ class BrowserController(
             val openIntent = Intent(Intent.ACTION_VIEW)
                 .setDataAndType(fileUri, mimeType)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            toastText = "Opening downloaded file in another app"
             activity.startActivity(openIntent)
         } catch (_: ActivityNotFoundException) {
             toastText = "No app can open this file"
@@ -5332,8 +5276,28 @@ class BrowserController(
         undoVersion++
     }
 
-    fun notifyToast(message: String) { toastText = message }
-    fun consumeToast() { toastText = "" }
+    fun notifyToast(
+        message: String,
+        actionLabel: String? = null,
+        action: (() -> Unit)? = null
+    ) {
+        toastActionLabel = actionLabel.orEmpty()
+        toastAction = action
+        toastText = message
+    }
+
+    fun consumeToast() {
+        toastText = ""
+        toastActionLabel = ""
+        toastAction = null
+    }
+
+    fun performToastAction() {
+        val action = toastAction
+        consumeToast()
+        runCatching { action?.invoke() }
+            .onFailure { toastText = "That action couldn't be completed" }
+    }
 
     private fun normalizeAddress(input: String): String =
         normalizeBrowserInput(input, searchEngine)

@@ -151,6 +151,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -233,6 +234,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -713,7 +715,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val dynamicDarkSurface = if (controller.dynamicPalette) {
         blendColor(darkSurfaceBase, accent, if (amoledTheme) 0.055f else 0.12f)
     } else darkSurfaceBase
-    val lightVariant = if (controller.dynamicPalette) blendColor(Color(0xFFF1F4F2), accent, 0.18f) else Color(0xFFF1F4F2)
+    val lightVariant = if (controller.dynamicPalette) blendColor(Color(0xFFF1F4F2), accent, 0.10f) else Color(0xFFF1F4F2)
     val darkVariant = if (controller.dynamicPalette) {
         blendColor(darkVariantBase, accent, if (amoledTheme) 0.075f else 0.22f)
     } else darkVariantBase
@@ -816,16 +818,18 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         }
     }
 
-    LaunchedEffect(controller.toastText) {
+    LaunchedEffect(controller.toastText, controller.toastActionLabel) {
         val message = controller.toastText
         if (message.isNotBlank()) {
             toastHostState.currentSnackbarData?.dismiss()
-            toastHostState.showSnackbar(
+            val result = toastHostState.showSnackbar(
                 message = compactToastMessage(message),
+                actionLabel = controller.toastActionLabel.takeIf { it.isNotBlank() },
                 withDismissAction = true,
                 duration = SnackbarDuration.Short
             )
-            controller.consumeToast()
+            if (result == SnackbarResult.ActionPerformed) controller.performToastAction()
+            else controller.consumeToast()
         }
     }
 
@@ -860,7 +864,15 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         }
     }
 
-    MaterialTheme(colorScheme = screenScheme) {
+    val milaCornerScale = milaCornerScaleForStyle(controller.cornerStyle)
+    val milaShapes = Shapes(
+        extraSmall = RoundedCornerShape((12f * milaCornerScale).dp),
+        small = RoundedCornerShape((16f * milaCornerScale).dp),
+        medium = RoundedCornerShape((20f * milaCornerScale).dp),
+        large = RoundedCornerShape((24f * milaCornerScale).dp),
+        extraLarge = RoundedCornerShape((28f * milaCornerScale).dp)
+    )
+    MaterialTheme(colorScheme = screenScheme, shapes = milaShapes) {
         CompositionLocalProvider(
             LocalMilaCompactUi provides (controller.interfaceDensity == "Compact"),
             LocalMilaAnimationsEnabled provides !controller.reducedMotionEnabled,
@@ -1099,19 +1111,6 @@ private fun compactToastMessage(message: String): String {
     return (if (wordBoundary >= 22) prefix.take(wordBoundary) else prefix).trimEnd() + "…"
 }
 
-private fun toastForegroundColor(accent: Color): Color {
-    fun linearSrgb(channel: Float): Double {
-        val value = channel.toDouble()
-        return if (value <= 0.04045) value / 12.92
-        else Math.pow((value + 0.055) / 1.055, 2.4)
-    }
-
-    val luminance = 0.2126 * linearSrgb(accent.red) +
-        0.7152 * linearSrgb(accent.green) +
-        0.0722 * linearSrgb(accent.blue)
-    return if (luminance > 0.179) Color.Black else Color.White
-}
-
 @Composable
 private fun MilaFeedbackHosts(
     toastHostState: SnackbarHostState,
@@ -1119,37 +1118,42 @@ private fun MilaFeedbackHosts(
     profileAccent: Color,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.BottomCenter
-    ) {
+    Box(modifier = modifier, contentAlignment = Alignment.BottomCenter) {
         SnackbarHost(
             hostState = toastHostState,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
-                .navigationBarsPadding().padding(bottom = 10.dp),
-            snackbar = { data ->
-                MilaFloatingFeedback(
-                    message = compactToastMessage(data.visuals.message),
-                    profileAccent = profileAccent,
-                    onDismiss = if (data.visuals.withDismissAction) {
-                        { data.dismiss() }
-                    } else null
-                )
-            }
-        )
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
-                .navigationBarsPadding().padding(bottom = 56.dp),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .widthIn(max = 356.dp)
+                .padding(horizontal = 12.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 82.dp),
             snackbar = { data ->
                 MilaFloatingFeedback(
                     message = compactToastMessage(data.visuals.message),
                     profileAccent = profileAccent,
                     actionLabel = data.visuals.actionLabel,
                     onAction = { data.performAction() },
-                    onDismiss = if (data.visuals.withDismissAction) {
-                        { data.dismiss() }
-                    } else null
+                    onDismiss = if (data.visuals.withDismissAction) ({ data.dismiss() }) else null
+                )
+            }
+        )
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .widthIn(max = 356.dp)
+                .padding(horizontal = 12.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 132.dp),
+            snackbar = { data ->
+                MilaFloatingFeedback(
+                    message = compactToastMessage(data.visuals.message),
+                    profileAccent = profileAccent,
+                    actionLabel = data.visuals.actionLabel,
+                    onAction = { data.performAction() },
+                    onDismiss = if (data.visuals.withDismissAction) ({ data.dismiss() }) else null
                 )
             }
         )
@@ -1164,36 +1168,29 @@ private fun MilaFloatingFeedback(
     onAction: (() -> Unit)? = null,
     onDismiss: (() -> Unit)? = null
 ) {
-    val foreground = toastForegroundColor(profileAccent)
     Surface(
         modifier = Modifier.widthIn(max = 356.dp),
-        shape = CircleShape,
-        color = profileAccent,
-        shadowElevation = 5.dp,
-        border = androidx.compose.foundation.BorderStroke(0.8.dp, foreground.copy(alpha = 0.22f))
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 7.dp,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, profileAccent.copy(alpha = 0.24f))
     ) {
         Row(
-            modifier = Modifier.heightIn(min = 36.dp).padding(
-                start = 12.dp,
-                end = 4.dp,
-                top = 3.dp,
-                bottom = 3.dp
+            modifier = Modifier.heightIn(min = 42.dp).padding(
+                start = 12.dp, end = 5.dp, top = 4.dp, bottom = 4.dp
             ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                Modifier.size(6.dp).clip(CircleShape)
-                    .background(foreground.copy(alpha = 0.9f))
-            )
+            Box(Modifier.size(7.dp).clip(CircleShape).background(profileAccent))
             Text(
                 compactToastMessage(message),
                 modifier = Modifier.weight(1f, fill = false),
-                color = foreground,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 12.sp,
-                lineHeight = 14.sp,
+                lineHeight = 15.sp,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (!actionLabel.isNullOrBlank() && onAction != null) {
@@ -1201,8 +1198,8 @@ private fun MilaFloatingFeedback(
                     actionLabel,
                     modifier = Modifier.clip(CircleShape)
                         .milaButtonAction(actionLabel, onClick = onAction)
-                        .padding(horizontal = 8.dp, vertical = 7.dp),
-                    color = foreground,
+                        .padding(horizontal = 9.dp, vertical = 7.dp),
+                    color = profileAccent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
@@ -1210,15 +1207,15 @@ private fun MilaFloatingFeedback(
             }
             if (onDismiss != null) {
                 Box(
-                    modifier = Modifier.size(28.dp).clip(CircleShape)
+                    modifier = Modifier.size(30.dp).clip(CircleShape)
                         .milaButtonAction("Dismiss notification", onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Default.Close,
                         contentDescription = "Dismiss",
-                        tint = foreground,
-                        modifier = Modifier.size(13.dp)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }
@@ -1228,73 +1225,6 @@ private fun MilaFloatingFeedback(
 
 private fun Modifier.milaAnimateContentSize(enabled: Boolean): Modifier =
     if (enabled) animateContentSize(animationSpec = tween(durationMillis = 120)) else this
-
-private fun geometricLoadingShape(center: Offset, radius: Float, sides: Int, innerRadius: Float? = null): Path {
-    val count = if (innerRadius == null) sides else sides * 2
-    return Path().apply {
-        for (index in 0 until count) {
-            val pointRadius = if (innerRadius != null && index % 2 == 1) innerRadius else radius
-            val angle = -Math.PI / 2.0 + index * 2.0 * Math.PI / count
-            val x = center.x + cos(angle).toFloat() * pointRadius
-            val y = center.y + sin(angle).toFloat() * pointRadius
-            if (index == 0) moveTo(x, y) else lineTo(x, y)
-        }
-        close()
-    }
-}
-
-@Composable
-private fun PlayStoreMorphLoader(
-    modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp = 27.dp,
-    accent: Color,
-    gradient: MilaGradientPalette,
-    animate: Boolean = true
-) {
-    // This is a finite, low-cost morph: it settles after loading starts and
-    // does not run an infinite transition clock.
-    val rotation by animateFloatAsState(
-        targetValue = if (animate) 360f else 0f,
-        animationSpec = tween(durationMillis = if (animate) 520 else 0),
-        label = "geometric-loader-rotation"
-    )
-    val morph by animateFloatAsState(
-        targetValue = if (animate) 8f else 0f,
-        animationSpec = tween(durationMillis = if (animate) 620 else 0),
-        label = "geometric-loader-morph"
-    )
-    val colors = listOf(accent, Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()),
-        Color(milaPalettes[2].color.toInt()), Color(milaPalettes[4].color.toInt()),
-        Color(milaPalettes[5].color.toInt()), Color(milaPalettes[8].color.toInt()),
-        Color(milaPalettes[10].color.toInt()))
-    Canvas(modifier.size(size).semantics { contentDescription = "Play Store-style geometric loading" }) {
-        val diameter = minOf(this.size.width, this.size.height)
-        val center = Offset(this.size.width / 2f, this.size.height / 2f)
-        val orbit = diameter * 0.29f
-        val extent = diameter * 0.105f
-        colors.forEachIndexed { index, color ->
-            val angle = Math.toRadians((rotation + index * (360f / colors.size)).toDouble())
-            val point = Offset(center.x + cos(angle).toFloat() * orbit, center.y + sin(angle).toFloat() * orbit)
-            when (floor((morph + index * 0.91f) % 8f).toInt()) {
-                0 -> drawCircle(color, radius = extent, center = point)
-                1 -> drawRect(color, topLeft = Offset(point.x - extent, point.y - extent),
-                    size = Size(extent * 2f, extent * 2f))
-                2 -> drawRoundRect(color, topLeft = Offset(point.x - extent, point.y - extent),
-                    size = Size(extent * 2f, extent * 2f), cornerRadius = CornerRadius(extent * 0.38f))
-                3 -> drawPath(geometricLoadingShape(point, extent, 5, extent * 0.44f), color)
-                4 -> drawPath(geometricLoadingShape(point, extent, 3), color)
-                5 -> drawPath(geometricLoadingShape(point, extent, 4), color)
-                6 -> drawPath(geometricLoadingShape(point, extent, 6), color)
-                else -> {
-                    drawRoundRect(color, topLeft = Offset(point.x - extent, point.y - extent * 0.24f),
-                        size = Size(extent * 2f, extent * 0.48f), cornerRadius = CornerRadius(extent * 0.24f))
-                    drawRoundRect(color, topLeft = Offset(point.x - extent * 0.24f, point.y - extent),
-                        size = Size(extent * 0.48f, extent * 2f), cornerRadius = CornerRadius(extent * 0.24f))
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun OmniboxLoadingIndicator(
@@ -1352,7 +1282,6 @@ private fun BrowserScreen(controller: BrowserController) {
     val toolbarOnBottom = controller.toolbarPosition == "Bottom"
     val splitToolbar = controller.toolbarPosition == "Split floating"
     var addressEditing by rememberSaveable(tab?.id) { mutableStateOf(false) }
-    var showRefreshCancelled by remember(tab?.id) { mutableStateOf(false) }
     val pageFocusManager = LocalFocusManager.current
 
     LaunchedEffect(controller.screen) {
@@ -1391,118 +1320,53 @@ private fun BrowserScreen(controller: BrowserController) {
                     }
                 }
         ) {
-            // Keep one stable host. The controller attaches only the selected
-            // WebView and retains inactive instances detached for later selection.
+            // SwipeRefreshLayout owns touch interception and release semantics around WebView.
+            // The callback consults the currently selected WebView, not its non-scrollable FrameLayout.
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
-                    android.widget.FrameLayout(context).apply {
-                        clipChildren = true
-                        clipToPadding = true
-                        setBackgroundColor(
-                            if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18)
-                            else android.graphics.Color.rgb(248, 250, 248)
+                    val density = context.resources.displayMetrics.density
+                    SwipeRefreshLayout(context).apply {
+                        val webHost = android.widget.FrameLayout(context).apply {
+                            clipChildren = true
+                            clipToPadding = true
+                            setBackgroundColor(
+                                if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18)
+                                else android.graphics.Color.rgb(248, 250, 248)
+                            )
+                        }
+                        addView(
+                            webHost,
+                            android.view.ViewGroup.LayoutParams(
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                            )
                         )
+                        setDistanceToTriggerSync((72f * density).toInt())
+                        setProgressViewOffset(false, (4f * density).toInt(), (60f * density).toInt())
+                        setOnChildScrollUpCallback { _, _ -> controller.canActiveWebViewScrollUp() }
+                        setOnRefreshListener {
+                            if (controller.swipeToRefreshEnabled && !controller.pageRefreshActive) {
+                                controller.reload()
+                            } else {
+                                isRefreshing = false
+                            }
+                        }
                     }
                 },
-                update = { host ->
+                update = { refreshLayout ->
+                    val host = refreshLayout.getChildAt(0) as? android.widget.FrameLayout
+                        ?: return@AndroidView
+                    refreshLayout.isEnabled = controller.swipeToRefreshEnabled && !isNewTab
+                    refreshLayout.setColorSchemeColors(MaterialTheme.colorScheme.primary.toArgb())
+                    refreshLayout.setProgressBackgroundColorSchemeColor(MaterialTheme.colorScheme.surface.toArgb())
+                    refreshLayout.isRefreshing = controller.pageRefreshActive
                     host.visibility = if (isBrowserScreen) android.view.View.VISIBLE else android.view.View.INVISIBLE
                     host.alpha = 1f
                     host.setBackgroundColor(controller.webSurfaceColor)
                     controller.bindWebViewHost(host, tab?.id.orEmpty(), openTabs)
                 }
             )
-
-            val refreshVisualProgress = controller.pullToRefreshProgress
-            LaunchedEffect(controller.pullToRefreshCancelled, tab?.id) {
-                if (controller.pullToRefreshCancelled) {
-                    showRefreshCancelled = true
-                    // Keep this brief status visible long enough for users
-                    // and device accessibility services to observe it.
-                    kotlinx.coroutines.delay(3_000)
-                    showRefreshCancelled = false
-                } else {
-                    showRefreshCancelled = false
-                }
-            }
-            val refreshCancelled = showRefreshCancelled || controller.pullToRefreshCancelled
-            if (!isNewTab && (
-                    refreshVisualProgress > 0.01f ||
-                    controller.pageRefreshActive ||
-                    refreshCancelled
-                )
-            ) {
-                Surface(
-                    modifier = Modifier.align(Alignment.TopCenter)
-                    .zIndex(12f)
-                    .padding(top = 10.dp)
-                    .semantics {
-                        contentDescription = when {
-                            controller.pageRefreshActive -> "Refreshing page"
-                            controller.pullToRefreshReady -> "Release to refresh"
-                            refreshCancelled -> "Refresh cancelled"
-                            refreshVisualProgress > 0.01f -> "Pull down to refresh"
-                            else -> "Release to cancel refresh"
-                        }
-                    },
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.99f),
-                    shape = CircleShape,
-                    shadowElevation = 7.dp,
-                    border = androidx.compose.foundation.BorderStroke(
-                        0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (refreshCancelled) {
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            } else {
-                                PlayStoreMorphLoader(
-                                    size = 29.dp,
-                                    accent = LocalMilaProfileAccent.current,
-                                    gradient = milaGradients[controller.activeToolbarGradientIndex],
-                                    animate = !controller.reducedMotionEnabled
-                                )
-                            }
-                            Text(
-                                when {
-                                    controller.pageRefreshActive -> "Refreshing"
-                                    controller.pullToRefreshReady -> "Release to refresh"
-                                    refreshCancelled -> "Refresh cancelled"
-                                    else -> "Pull to refresh"
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        if (!refreshCancelled) {
-                            if (controller.pageRefreshActive) {
-                                LinearProgressIndicator(
-                                    modifier = Modifier.width(96.dp).height(3.dp)
-                                )
-                            } else {
-                                LinearProgressIndicator(
-                                    progress = { refreshVisualProgress.coerceIn(0f, 1f) },
-                                    modifier = Modifier.width(96.dp).height(3.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
 
             if (isNewTab) {
                 // Keep New Tab composed while the editor owns focus. A swipe or
@@ -4598,7 +4462,10 @@ private fun HistoryVisitRow(
     item: MilaHistoryItem,
     profileAccent: Color,
     onOpen: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    selectionMode: Boolean,
+    isSelected: Boolean,
+    onToggleSelection: () -> Unit
 ) {
     var menuExpanded by remember(item.id) { mutableStateOf(false) }
     val host = Uri.parse(item.url).host.orEmpty().removePrefix("www.")
@@ -4610,84 +4477,275 @@ private fun HistoryVisitRow(
             .background(
                 Brush.linearGradient(
                     listOf(
-                        profileAccent.copy(alpha = 0.15f),
-                        profileAccent.copy(alpha = 0.055f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+                        profileAccent.copy(alpha = if (isSelected) 0.12f else 0.065f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
                     )
                 )
             )
-            .border(0.8.dp, profileAccent.copy(alpha = 0.24f), rowShape)
+            .border(
+                if (isSelected) 1.dp else 0.7.dp,
+                profileAccent.copy(alpha = if (isSelected) 0.40f else 0.16f),
+                rowShape
+            )
             .milaButtonAction(
-                "Open history entry: ${title} · ${host.ifBlank { item.url }}",
-                onClick = onOpen
+                if (selectionMode) "Select history entry: $title"
+                else "Open history entry: $title",
+                selected = if (selectionMode) isSelected else null,
+                onClick = { if (selectionMode) onToggleSelection() else onOpen() }
             )
             .padding(start = 9.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        MilaIconOrb(Icons.Default.History, tint = profileAccent, size = 35.dp, iconSize = 17.dp)
+        MilaIconOrb(
+            if (selectionMode && isSelected) Icons.Default.Check else Icons.Default.History,
+            tint = profileAccent,
+            size = 35.dp,
+            iconSize = 17.dp
+        )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                title,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                title, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Text(
-                host.ifBlank { item.url },
-                fontSize = 8.sp,
-                lineHeight = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                host.ifBlank { item.url }, fontSize = 8.sp, lineHeight = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            Surface(color = profileAccent.copy(alpha = 0.11f), shape = milaCorner(7.dp)) {
+            Surface(color = profileAccent.copy(alpha = 0.08f), shape = milaCorner(7.dp)) {
                 Text(
                     formatHistoryVisitTime(item.visitedAt, LocalDate.now()),
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    fontSize = 7.sp,
-                    lineHeight = 9.sp,
-                    color = profileAccent,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
+                    fontSize = 7.sp, lineHeight = 9.sp, color = profileAccent,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1
                 )
             }
         }
-        Box {
-            IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
-                MilaIconOrb(
-                    Icons.Default.MoreVert,
-                    tint = profileAccent,
-                    size = 29.dp,
-                    iconSize = 15.dp,
-                    contentDescription = "History actions for $title"
+        if (selectionMode) {
+            MilaIconOrb(
+                if (isSelected) Icons.Default.Check else Icons.Default.Add,
+                tint = if (isSelected) profileAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                size = 31.dp,
+                iconSize = 15.dp
+            )
+        } else {
+            Box {
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                    MilaIconOrb(
+                        Icons.Default.MoreVert, tint = profileAccent, size = 29.dp, iconSize = 15.dp,
+                        contentDescription = "History actions for $title"
+                    )
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Open page") },
+                        leadingIcon = { MilaIconOrb(Icons.Default.OpenInBrowser, tint = profileAccent, size = 25.dp, iconSize = 13.dp) },
+                        onClick = { menuExpanded = false; onOpen() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Remove from history") },
+                        leadingIcon = { MilaIconOrb(Icons.Default.Delete, tint = MaterialTheme.colorScheme.error, size = 25.dp, iconSize = 13.dp) },
+                        onClick = { menuExpanded = false; onRemove() }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryScreen(controller: BrowserController) {
+    val history = controller.historyForCurrentProfile()
+    var query by rememberSaveable { mutableStateOf("") }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    var historyMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    val selectedHistoryIds = remember { mutableStateListOf<String>() }
+    val visibleHistory = filterHistoryItems(history, query)
+    val today = LocalDate.now()
+    val groupedHistory = remember(visibleHistory, today) {
+        visibleHistory.sortedByDescending { it.visitedAt }
+            .groupBy { historySectionTitle(it.visitedAt, today) }.toList()
+    }
+    val profileAccent = LocalMilaProfileAccent.current
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+        ScreenHeader("History", "Recent pages saved in ${controller.activeProfile?.name ?: "this profile"}") {
+            controller.navigateToScreen(MilaScreen.BROWSER)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            MilaIconActionButton(
+                if (searchExpanded) "Close history search" else "Search history",
+                if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
+                modifier = Modifier.size(40.dp), iconSize = 16.dp
+            ) {
+                searchExpanded = !searchExpanded
+                if (!searchExpanded) query = ""
+            }
+            Surface(
+                modifier = Modifier.weight(1f),
+                color = profileAccent.copy(alpha = 0.075f),
+                shape = milaCorner(10.dp),
+                border = androidx.compose.foundation.BorderStroke(0.7.dp, profileAccent.copy(alpha = 0.16f))
+            ) {
+                Text(
+                    if (selectionMode) "${selectedHistoryIds.size} selected"
+                    else "${visibleHistory.size} ${if (visibleHistory.size == 1) "visit" else "visits"}",
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                    fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = profileAccent, maxLines = 1
                 )
             }
-            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                DropdownMenuItem(
-                    text = { Text("Open page") },
-                    leadingIcon = {
-                        MilaIconOrb(Icons.Default.OpenInBrowser, tint = profileAccent, size = 25.dp, iconSize = 13.dp)
-                    },
-                    onClick = { menuExpanded = false; onOpen() }
-                )
-                DropdownMenuItem(
-                    text = { Text("Remove from history") },
-                    leadingIcon = {
-                        MilaIconOrb(
-                            Icons.Default.Delete,
-                            tint = MaterialTheme.colorScheme.error,
-                            size = 25.dp,
-                            iconSize = 13.dp
+            if (history.isNotEmpty()) {
+                MilaIconActionButton(
+                    if (selectionMode) "Exit history selection" else "Select history entries",
+                    if (selectionMode) Icons.Default.Close else Icons.Default.Check,
+                    modifier = Modifier.size(40.dp), iconSize = 16.dp
+                ) {
+                    selectionMode = !selectionMode
+                    selectedHistoryIds.clear()
+                }
+                Box {
+                    IconButton(onClick = { historyMenuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                        MilaIconOrb(Icons.Default.MoreVert, tint = profileAccent, size = 30.dp, iconSize = 15.dp,
+                            contentDescription = "History options")
+                    }
+                    DropdownMenu(expanded = historyMenuExpanded, onDismissRequest = { historyMenuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Clear profile history") },
+                            leadingIcon = { MilaIconOrb(Icons.Default.Delete, tint = MaterialTheme.colorScheme.error, size = 25.dp, iconSize = 13.dp) },
+                            onClick = { historyMenuExpanded = false; confirmClear = true }
                         )
-                    },
-                    onClick = { menuExpanded = false; onRemove() }
-                )
+                    }
+                }
             }
         }
+        MilaAnimatedVisibility(visible = searchExpanded) {
+            OutlinedTextField(
+                colors = milaSearchFieldColors(),
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall,
+                leadingIcon = { MilaIconOrb(Icons.Default.Search, tint = profileAccent, size = 25.dp, iconSize = 14.dp) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear search", modifier = Modifier.size(milaIconSize(16.dp)))
+                    }
+                },
+                placeholder = { Text("Search title or address", fontSize = 11.sp) }
+            )
+        }
+        MilaAnimatedVisibility(visible = selectionMode) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 7.dp),
+                shape = milaCorner(13.dp),
+                color = profileAccent.copy(alpha = 0.055f),
+                border = androidx.compose.foundation.BorderStroke(0.7.dp, profileAccent.copy(alpha = 0.18f))
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        "${selectedHistoryIds.size} selected",
+                        modifier = Modifier.weight(1f), fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface
+                    )
+                    TextButton(
+                        onClick = {
+                            val ids = visibleHistory.map { it.id }
+                            if (ids.isNotEmpty() && ids.all { it in selectedHistoryIds }) {
+                                selectedHistoryIds.removeAll(ids.toSet())
+                            } else ids.forEach { if (it !in selectedHistoryIds) selectedHistoryIds.add(it) }
+                        },
+                        enabled = visibleHistory.isNotEmpty(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 3.dp)
+                    ) {
+                        Text(if (visibleHistory.isNotEmpty() && visibleHistory.all { it.id in selectedHistoryIds }) "Clear all" else "Select all", fontSize = 9.sp)
+                    }
+                    TabSelectionAction("Delete", Icons.Default.Delete, MaterialTheme.colorScheme.error,
+                        enabled = selectedHistoryIds.isNotEmpty()) {
+                        controller.removeHistoryEntries(selectedHistoryIds.toList())
+                        selectedHistoryIds.clear()
+                        selectionMode = false
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        when {
+            history.isEmpty() -> EmptyState(
+                "No history yet", "Pages you visit in this profile will appear here.", Icons.Default.History
+            ) { controller.navigateToScreen(MilaScreen.BROWSER) }
+            visibleHistory.isEmpty() -> EmptyState(
+                "No matching pages", "Try another page title or web address.", Icons.Default.Search
+            )
+            else -> LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                groupedHistory.forEach { (section, entries) ->
+                    item(key = "history-section-$section") {
+                        Surface(
+                            modifier = Modifier.padding(start = 2.dp, top = 8.dp, bottom = 2.dp),
+                            shape = milaCorner(9.dp),
+                            color = profileAccent.copy(alpha = 0.075f),
+                            border = androidx.compose.foundation.BorderStroke(0.7.dp, profileAccent.copy(alpha = 0.16f))
+                        ) {
+                            Text(
+                                section.uppercase(Locale.ROOT),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                fontSize = 8.sp, letterSpacing = 0.75.sp,
+                                fontWeight = FontWeight.Bold, color = profileAccent
+                            )
+                        }
+                    }
+                    items(entries, key = { it.id }) { item ->
+                        HistoryVisitRow(
+                            item = item,
+                            profileAccent = profileAccent,
+                            onOpen = { controller.openHistory(item) },
+                            onRemove = { controller.removeHistoryEntry(item.id) },
+                            selectionMode = selectionMode,
+                            isSelected = item.id in selectedHistoryIds,
+                            onToggleSelection = {
+                                if (item.id in selectedHistoryIds) selectedHistoryIds.remove(item.id)
+                                else selectedHistoryIds.add(item.id)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (confirmClear) {
+        MilaCompactDialog(
+            onDismissRequest = { confirmClear = false },
+            shape = milaCorner(22.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            title = { Text("Clear this profile's history?") },
+            text = { Text("Only this profile's browsing history is cleared.", fontSize = 12.sp) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    controller.clearCurrentProfileHistory()
+                    selectedHistoryIds.clear()
+                    selectionMode = false
+                    query = ""
+                }) { Text("Clear history") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } }
+        )
     }
 }
 
@@ -6439,13 +6497,13 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     var selectedGroup by rememberSaveable { mutableStateOf("All") }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var showRecentlyClosed by rememberSaveable { mutableStateOf(false) }
-    var keepSelectedConfirmation by rememberSaveable { mutableStateOf(false) }
+    var groupMenuName by rememberSaveable { mutableStateOf<String?>(null) }
     val selectedTabIds = remember { mutableStateListOf<String>() }
     val activeProfile = controller.activeProfile
     val profileAccent = LocalMilaProfileAccent.current
     val profileTabs = controller.tabsForCurrentProfile()
     val recentlyClosed = controller.recentlyClosedForCurrentProfile()
-    val groupNames = profileTabs.mapNotNull { it.groupName }.distinct().sorted()
+    val groupNames = profileTabs.mapNotNull { it.groupName }.distinct()
     val selectedTabItems = profileTabs.filter { it.id in selectedTabIds }
     val bookmarkableSelectedTabCount = selectedTabItems.count { tab ->
         tab.url != "about:blank" && controller.bookmarks.none {
@@ -6456,8 +6514,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         tab.url.startsWith("http://", ignoreCase = true) ||
             tab.url.startsWith("https://", ignoreCase = true)
     }
-    val canKeepSelectedTabs = selectedTabItems.isNotEmpty() &&
-        selectedTabItems.size < profileTabs.size
     val hasGroupedSelectedTabs = selectedTabItems.any { it.groupName != null }
     val orderedProfileTabs = orderPinnedTabsFirst(profileTabs, controller.activeProfileId)
     val visibleTabs = if (showRecentlyClosed) {
@@ -6466,6 +6522,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         filterBrowserTabs(orderedProfileTabs, tabSearchQuery, selectedGroup.takeIf { it != "All" })
     }
     val profileBounds = remember { mutableMapOf<String, Rect>() }
+    val groupBounds = remember { mutableMapOf<String, Rect>() }
     val tabBounds = remember { mutableMapOf<String, Rect>() }
     BackHandler(enabled = tabSearchExpanded && (fullScreen || controller.sheet != MilaSheet.NONE)) {
         tabSearchExpanded = false
@@ -6682,18 +6739,27 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         if (!showRecentlyClosed && groupNames.isNotEmpty()) {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                (listOf("All") + groupNames).forEach { group ->
-                    FilterChip(
-                        selected = selectedGroup == group,
-                        onClick = { selectedGroup = group },
-                        label = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                if (group != "All") {
+                FilterChip(
+                    selected = selectedGroup == "All",
+                    onClick = { selectedGroup = "All" },
+                    label = { Text("All", fontSize = 10.sp) }
+                )
+                groupNames.forEach { group ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FilterChip(
+                            modifier = Modifier.longPressReorderTarget(group, groupBounds) { from, to ->
+                                controller.moveTabGroup(controller.activeProfileId, from, to)
+                            },
+                            selected = selectedGroup == group,
+                            onClick = { selectedGroup = group },
+                            label = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
                                     ProfileIconMark(
                                         profileGlyph(controller.groupIconFor(controller.activeProfileId, group)),
                                         tint = profileAccent,
@@ -6701,11 +6767,43 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                         size = 16.dp,
                                         iconSize = 9.dp
                                     )
+                                    Text(group, fontSize = 10.sp)
                                 }
-                                Text(group, fontSize = 10.sp)
+                            }
+                        )
+                        Box {
+                            IconButton(onClick = { groupMenuName = group }, modifier = Modifier.size(28.dp)) {
+                                MilaIconOrb(
+                                    Icons.Default.MoreVert,
+                                    tint = profileAccent,
+                                    size = 24.dp,
+                                    iconSize = 12.dp,
+                                    contentDescription = "Options for $group tab group"
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = groupMenuName == group,
+                                onDismissRequest = { groupMenuName = null }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Delete group") },
+                                    leadingIcon = {
+                                        MilaIconOrb(
+                                            Icons.Default.Delete,
+                                            tint = MaterialTheme.colorScheme.error,
+                                            size = 25.dp,
+                                            iconSize = 13.dp
+                                        )
+                                    },
+                                    onClick = {
+                                        groupMenuName = null
+                                        controller.deleteTabGroup(group)
+                                        if (selectedGroup == group) selectedGroup = "All"
+                                    }
+                                )
                             }
                         }
-                    )
+                    }
                 }
             }
         }
@@ -6798,16 +6896,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 selectedTabIds.clear()
                                 selectionMode = false
                             }
-                            if (!controller.privateMode) {
-                                TabSelectionAction(
-                                    "Keep",
-                                    Icons.Default.Tab,
-                                    profileAccent,
-                                    enabled = canKeepSelectedTabs
-                                ) {
-                                    keepSelectedConfirmation = true
-                                }
-                            }
                         }
                     }
                 }
@@ -6893,47 +6981,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         }
     }
 
-    if (keepSelectedConfirmation) {
-        MilaCompactDialog(
-            onDismissRequest = { keepSelectedConfirmation = false },
-            shape = milaCorner(22.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = MaterialTheme.colorScheme.onSurface,
-            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            title = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    MilaIconOrb(Icons.Default.Tab, tint = profileAccent, size = 34.dp, iconSize = 18.dp)
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Keep selected tabs?", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text(
-                            "${selectedTabItems.size} selected · ${(profileTabs.size - selectedTabItems.size).coerceAtLeast(0)} will close",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        controller.closeOtherTabs(selectedTabIds.toList())
-                        selectedTabIds.clear()
-                        selectionMode = false
-                        keepSelectedConfirmation = false
-                    },
-                    shape = CircleShape
-                ) { Text("Keep selected") }
-            },
-            dismissButton = {
-                TextButton(onClick = { keepSelectedConfirmation = false }, shape = CircleShape) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
     if (groupDialogVisible) {
         MilaCompactDialog(
             onDismissRequest = { groupDialogVisible = false },

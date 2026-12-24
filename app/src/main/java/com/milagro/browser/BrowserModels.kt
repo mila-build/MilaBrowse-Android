@@ -1208,6 +1208,37 @@ internal fun reorderTabsWithinProfile(
     return result
 }
 
+/** Reorder complete tab groups while preserving the relative slots of other profiles. */
+internal fun reorderTabGroupWithinProfile(
+    items: List<BrowserTab>,
+    profileId: String,
+    draggedGroup: String,
+    targetGroup: String
+): List<BrowserTab> {
+    if (draggedGroup == targetGroup) return items
+    val profileItems = items.filter { it.profileId == profileId }
+    val groupOrder = profileItems.mapNotNull { it.groupName }.distinct()
+    val fromGroupIndex = groupOrder.indexOf(draggedGroup)
+    val targetGroupIndex = groupOrder.indexOf(targetGroup)
+    if (fromGroupIndex < 0 || targetGroupIndex < 0) return items
+
+    val moving = profileItems.filter { it.groupName == draggedGroup }
+    val remaining = profileItems.filterNot { it.groupName == draggedGroup }.toMutableList()
+    val targetFirst = remaining.indexOfFirst { it.groupName == targetGroup }
+    if (targetFirst < 0) return items
+    val insertionIndex = if (fromGroupIndex < targetGroupIndex) {
+        remaining.indexOfLast { it.groupName == targetGroup } + 1
+    } else {
+        targetFirst
+    }
+    remaining.addAll(insertionIndex.coerceIn(0, remaining.size), moving)
+
+    var profileIndex = 0
+    return items.map { item ->
+        if (item.profileId == profileId) remaining[profileIndex++] else item
+    }
+}
+
 internal fun isSupportedUserScriptFileName(fileName: String): Boolean {
     val name = fileName.trim().lowercase()
     // A userscript is JavaScript source, but users commonly save text source
@@ -1294,57 +1325,6 @@ internal fun filterBrowserTabs(
 internal fun normalizeTabGroupName(value: String?): String? =
     value?.trim()?.replace(Regex("\\s+"), " ")?.take(32)?.takeIf { it.isNotBlank() }
 
-
-// Pull-to-refresh is committed only on release. Small pointer jitter does
-// not cancel an armed gesture; a deliberate upward reversal by the configured
-// reverse slop cancels it, while a fresh downward movement can re-arm before up.
-internal fun pullToRefreshDragProgress(
-    deltaY: Float,
-    deltaX: Float,
-    thresholdPx: Float,
-    isAtTop: Boolean
-): Float? {
-    if (!isAtTop || thresholdPx <= 0f ||
-        kotlin.math.abs(deltaX) > thresholdPx * 0.75f
-    ) return null
-    return (deltaY.coerceAtLeast(0f) / thresholdPx).coerceIn(0f, 1f)
-}
-
-internal fun shouldCancelPullToRefreshAfterReverse(
-    wasArmed: Boolean,
-    maximumDragPx: Float,
-    currentDragPx: Float,
-    reverseSlopPx: Float
-): Boolean = wasArmed &&
-    maximumDragPx - currentDragPx >= reverseSlopPx.coerceAtLeast(0f)
-
-/** Preserve visible cancellation feedback when Android cancels an active touch stream. */
-internal fun shouldExposePullToRefreshCancelledOnCancel(
-    isTracking: Boolean,
-    wasArmed: Boolean,
-    wasAlreadyCancelled: Boolean,
-    maximumDragPx: Float,
-    thresholdPx: Float
-): Boolean = isTracking && (
-    wasArmed || wasAlreadyCancelled ||
-        (thresholdPx > 0f && maximumDragPx >= thresholdPx)
-)
-
-internal fun shouldRescheduleUserInitiatedDownloadJob(
-    stopReason: Int,
-    explicitUserStopReason: Int
-): Boolean = stopReason != explicitUserStopReason
-
-internal fun shouldCommitPullToRefresh(
-    progress: Float,
-    enabled: Boolean,
-    isAtTop: Boolean,
-    isAlreadyRefreshing: Boolean,
-    elapsedSinceLastRefreshMs: Long,
-    debounceMs: Long = 1_100L
-): Boolean =
-    enabled && isAtTop && !isAlreadyRefreshing &&
-        progress >= 1f && elapsedSinceLastRefreshMs >= debounceMs
 
 // Text and form-field long-press remains owned by WebView's native selector.
 // Android exposes image and anchor hit types, but no dedicated video hit type.

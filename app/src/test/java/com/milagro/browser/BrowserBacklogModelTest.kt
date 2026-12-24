@@ -479,113 +479,20 @@ class BrowserBacklogModelTest {
     }
 
     @Test
-    fun pullToRefreshRequiresDownwardReleaseAtTopAndCanBeCancelled() {
-        assertNull(pullToRefreshDragProgress(35f, 0f, 68f, isAtTop = false))
-        assertNull(pullToRefreshDragProgress(35f, 60f, 68f, isAtTop = true))
-        assertEquals(0f, pullToRefreshDragProgress(-4f, 0f, 68f, isAtTop = true)!!, 0.001f)
-        assertEquals(0.5f, pullToRefreshDragProgress(34f, 0f, 68f, isAtTop = true)!!, 0.001f)
-        assertEquals(1f, pullToRefreshDragProgress(96f, 0f, 68f, isAtTop = true)!!, 0.001f)
-        // Pulling back up cancels the pending refresh. Cancellation is sticky
-        // for the remainder of this touch sequence; a new gesture is required.
-        assertEquals(27f / 68f, pullToRefreshDragProgress(27f, 0f, 68f, isAtTop = true)!!, 0.001f)
-        assertEquals(0f, pullToRefreshDragProgress(-12f, 0f, 68f, isAtTop = true)!!, 0.001f)
-        assertEquals(0.75f, pullToRefreshDragProgress(51f, 0f, 68f, isAtTop = true)!!, 0.001f)
-        assertFalse(
-            shouldCancelPullToRefreshAfterReverse(
-                wasArmed = false,
-                maximumDragPx = 51f,
-                currentDragPx = 51f,
-                reverseSlopPx = 8f
-            )
-        )
-        assertFalse(
-            shouldCancelPullToRefreshAfterReverse(
-                wasArmed = true,
-                maximumDragPx = 96f,
-                currentDragPx = 96f,
-                reverseSlopPx = 8f
-            )
-        )
-        // Tiny finger jitter must not cancel an armed refresh.
-        assertFalse(
-            shouldCancelPullToRefreshAfterReverse(
-                wasArmed = true,
-                maximumDragPx = 96f,
-                currentDragPx = 95f,
-                reverseSlopPx = 8f
-            )
-        )
-        // Falling below the threshold is allowed; another downward pull can
-        // re-arm before ACTION_UP. A full reverse-slop movement cancels.
-        assertFalse(
-            shouldCancelPullToRefreshAfterReverse(
-                wasArmed = true,
-                maximumDragPx = 96f,
-                currentDragPx = 90f,
-                reverseSlopPx = 8f
-            )
-        )
-        // A deliberate upward reversal cancels even while the drag remains above threshold.
-        assertTrue(
-            shouldCancelPullToRefreshAfterReverse(
-                wasArmed = true,
-                maximumDragPx = 96f,
-                currentDragPx = 92f,
-                reverseSlopPx = 4f
-            )
-        )
-        assertTrue(
-            shouldCancelPullToRefreshAfterReverse(
-                wasArmed = true,
-                maximumDragPx = 96f,
-                currentDragPx = 88f,
-                reverseSlopPx = 8f
-            )
-        )
-        assertTrue(
-            shouldCancelPullToRefreshAfterReverse(
-                wasArmed = true,
-                maximumDragPx = 96f,
-                currentDragPx = 0f,
-                reverseSlopPx = 8f
-            )
+    fun tabGroupReorderMovesWholeGroupsWithoutChangingOtherProfiles() {
+        val tabs = listOf(
+            BrowserTab("a1", "personal", "personal", groupName = "Work"),
+            BrowserTab("b1", "work", "work", groupName = "Research"),
+            BrowserTab("a2", "personal", "personal"),
+            BrowserTab("a3", "personal", "personal", groupName = "Work"),
+            BrowserTab("a4", "personal", "personal", groupName = "Travel")
         )
 
-        // Android can terminate the pointer stream with ACTION_CANCEL after a
-        // ready gesture. Keep the cancellation affordance visible in that case.
-        assertFalse(shouldExposePullToRefreshCancelledOnCancel(
-            isTracking = false, wasArmed = true, wasAlreadyCancelled = true,
-            maximumDragPx = 96f, thresholdPx = 68f
-        ))
-        assertFalse(shouldExposePullToRefreshCancelledOnCancel(
-            isTracking = true, wasArmed = false, wasAlreadyCancelled = false,
-            maximumDragPx = 24f, thresholdPx = 68f
-        ))
-        assertTrue(shouldExposePullToRefreshCancelledOnCancel(
-            isTracking = true, wasArmed = true, wasAlreadyCancelled = false,
-            maximumDragPx = 96f, thresholdPx = 68f
-        ))
-        assertTrue(shouldExposePullToRefreshCancelledOnCancel(
-            isTracking = true, wasArmed = false, wasAlreadyCancelled = true,
-            maximumDragPx = 96f, thresholdPx = 68f
-        ))
-        assertTrue(shouldExposePullToRefreshCancelledOnCancel(
-            isTracking = true, wasArmed = false, wasAlreadyCancelled = false,
-            maximumDragPx = 80f, thresholdPx = 68f
-        ))
+        val moved = reorderTabGroupWithinProfile(tabs, "personal", "Work", "Travel")
 
-        assertFalse(shouldCommitPullToRefresh(1f, enabled = false, isAtTop = true,
-            isAlreadyRefreshing = false, elapsedSinceLastRefreshMs = 2_000L))
-        assertFalse(shouldCommitPullToRefresh(1f, enabled = true, isAtTop = false,
-            isAlreadyRefreshing = false, elapsedSinceLastRefreshMs = 2_000L))
-        assertFalse(shouldCommitPullToRefresh(0.6f, enabled = true, isAtTop = true,
-            isAlreadyRefreshing = false, elapsedSinceLastRefreshMs = 2_000L))
-        assertFalse(shouldCommitPullToRefresh(1f, enabled = true, isAtTop = true,
-            isAlreadyRefreshing = true, elapsedSinceLastRefreshMs = 2_000L))
-        assertFalse(shouldCommitPullToRefresh(1f, enabled = true, isAtTop = true,
-            isAlreadyRefreshing = false, elapsedSinceLastRefreshMs = 1_000L))
-        assertTrue(shouldCommitPullToRefresh(1f, enabled = true, isAtTop = true,
-            isAlreadyRefreshing = false, elapsedSinceLastRefreshMs = 1_100L))
+        assertEquals(listOf("a2", "b1", "a4", "a1", "a3"), moved.map { it.id })
+        assertEquals("Research", moved.first { it.id == "b1" }.groupName)
+        assertEquals(tabs, reorderTabGroupWithinProfile(tabs, "personal", "Work", "Missing"))
     }
 
     @Test
