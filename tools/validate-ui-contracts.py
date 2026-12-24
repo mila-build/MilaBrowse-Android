@@ -510,7 +510,10 @@ if '"Block known trackers"' in source:
 if (
     '"Open links in apps"' not in browsing
     or "externalAppLinkModeOptions" not in browsing
-    or "controller::updateExternalAppLinkMode" not in browsing
+    or not any(callback in browsing for callback in (
+        "controller::updateExternalAppLinkMode",
+        "controller.updateExternalAppLinkMode(it)"
+    ))
 ):
     raise SystemExit("Browsing & websites must expose the persisted app-link opening policy.")
 protection = section("private fun ProfileMoreToolsContent(", "private fun ProfileToolActionRow(")
