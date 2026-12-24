@@ -462,7 +462,7 @@ if 'contentDescription = if (isSelected) "Deselect tab" else "Select tab"' not i
     raise SystemExit("The tab selection orb must expose the correct selected/unselected accessibility action.")
 if ".toggleable(" not in tab_selection_orb or "role = Role.Checkbox" not in tab_selection_orb:
     raise SystemExit("The tab selection orb must retain accessible checkbox interaction semantics.")
-selection_header_control = profiles_sheet.split('selectionMode = !selectionMode', 1)[1].split('IconButton(\n                        onClick = {\n                            showRecentlyClosed', 1)[0]
+selection_header_control = profiles_sheet.split('selectionMode = !selectionMode', 1)[1].split('MilaIconActionButton(\\n                    if (showRecentlyClosed)', 1)[0]
 if "MilaIconOrb(" in selection_header_control or "Icons.Default.Check" not in selection_header_control or 'contentDescription = if (selectionMode) "Stop selecting tabs" else "Select multiple tabs"' not in selection_header_control:
     raise SystemExit("The Profiles selection-mode toolbar check must remain a plain glyph, not an orb.")
 if "val pageTitle = tab.title.trim().takeIf" not in tab_card or "val previewTitle = pageTitle ?: domain" not in tab_card:
