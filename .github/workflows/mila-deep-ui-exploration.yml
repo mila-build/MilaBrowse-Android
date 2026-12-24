@@ -256,7 +256,7 @@ jobs:
 
           root = sys.argv[1]
           replacements = 0
-          invalid = re.compile(r'[<>:"|?*\\x00-\\x1f]')
+          invalid = re.compile(r'[<>:"|?*\x00-\x1f]')
           for current, directories, files in os.walk(root, topdown=False):
               for name in directories + files:
                   safe = invalid.sub("_", name).rstrip(" .") or "_"
