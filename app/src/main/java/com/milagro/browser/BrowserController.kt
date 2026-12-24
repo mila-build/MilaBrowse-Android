@@ -138,19 +138,6 @@ class BrowserController(
     // the older pending capture instead of leaving orphaned files behind.
     private val previewCaptureJobs = mutableMapOf<String, Job>()
     private val previewCaptureVersions = mutableMapOf<String, Long>()
-    private val previewRefreshHandler = Handler(Looper.getMainLooper())
-    private val previewRefreshRunnable = object : Runnable {
-        override fun run() {
-            if (!activityResumed || privateMode || !showTabPreviews || !activityHasWindowFocus) return
-            // The tab grid and other modal sheets can cover the WebView. Keep the
-            // refresh cadence alive, but capture only while the browser surface is
-            // unobscured so previews never save a screenshot of Mila's own UI.
-            if (sheet == MilaSheet.NONE && screen == MilaScreen.BROWSER) {
-                refreshActiveTabPreview()
-            }
-            previewRefreshHandler.postDelayed(this, 15_000L)
-        }
-    }
     private var profileSheetOpenRequest = 0L
     private var activityResumed = true
     private var activityHasWindowFocus = false
@@ -562,19 +549,16 @@ class BrowserController(
         refreshDefaultBrowserStatus()
         updateSystemThemeIfNeeded()
         activityResumed = true
-        schedulePreviewRefreshLoop()
-        // WebView timers are process-wide. Resume them first, then resume every
-        // retained tab surface so background tabs do not stay visually stalled
-        // after an Activity/window transition.
-        webViews.values.firstOrNull()?.resumeTimers()
-        webViews.values.toList().forEach { view -> runCatching { view.onResume() } }
         val tabId = activeTabId
         val view = webViews[tabId] ?: return
+        // Only the foreground tab is attached to the browser host. Background
+        // renderers stay detached and paused until that tab is selected again.
+        view.resumeTimers()
+        view.onResume()
         view.post {
             if (!activityResumed || webViews[tabId] !== view || activeTabId != tabId) return@post
             // Resume the same renderer/document after returning from another app.
             // Never reload here: history, scroll position and form state stay intact.
-            view.onResume()
             view.requestLayout()
             view.invalidate()
             view.postInvalidateOnAnimation()
@@ -600,36 +584,18 @@ class BrowserController(
 
     fun onActivityPaused() {
         activityResumed = false
-        previewRefreshHandler.removeCallbacks(previewRefreshRunnable)
         profileSheetOpenRequest += 1L
-        // Retained browser tabs must remain live when the Activity moves behind
-        // another app. WebView.pauseTimers() is process-wide: calling it for the
-        // selected tab also freezes JavaScript timers in every hidden tab and
-        // every other named profile. Likewise, WebView.onPause() suspends page
-        // processing such as media/animation. Keep each retained renderer bound
-        // and running; Android may still apply its own background resource policy.
-        // Closing a tab or disposing the Activity remains the only app-owned path
-        // that destroys its WebView.
+        // Pause only the foreground renderer. pauseTimers() is process-wide and
+        // would freeze the active scheduler for every retained WebView.
+        webViews[activeTabId]?.let { runCatching { it.onPause() } }
         cancelPendingPreviewCaptures()
         logPreviewLifecycle("ACTIVITY_PAUSED_TABS_RETAINED count=${webViews.size}")
     }
 
     fun onActivityWindowFocusChanged(hasFocus: Boolean) {
         activityHasWindowFocus = hasFocus
-        if (!hasFocus) {
-            previewRefreshHandler.removeCallbacks(previewRefreshRunnable)
-            cancelPendingPreviewCaptures()
-        } else {
-            schedulePreviewRefreshLoop()
-        }
+        if (!hasFocus) cancelPendingPreviewCaptures()
         logPreviewLifecycle(if (hasFocus) "WINDOW_FOCUSED" else "WINDOW_FOCUS_LOST")
-    }
-
-    private fun schedulePreviewRefreshLoop() {
-        previewRefreshHandler.removeCallbacks(previewRefreshRunnable)
-        if (activityResumed && activityHasWindowFocus && !privateMode && showTabPreviews) {
-            previewRefreshHandler.postDelayed(previewRefreshRunnable, 15_000L)
-        }
     }
 
     private fun cancelPendingPreviewCaptures() {
@@ -2607,103 +2573,95 @@ class BrowserController(
         lastBoundSelectedWebViewTarget = selectedWebViewTarget
         lastBoundTabSignature = tabSignature
 
-        eligibleTabs.forEach { tab ->
-            val existing = webViews[tab.id]
-            if (!shouldMaterializeWebViewForTab(
-                    hasExistingView = existing != null,
-                    isPopup = tab.isPopup,
-                    url = tab.url
-                )
-            ) {
-                return@forEach
-            }
-            val isNewWebView = existing == null
-            val view = try {
-                existing ?: obtainWebView(tab.id)
-            } catch (error: Throwable) {
-                updateTab(tab.id) {
-                    it.copy(
-                        loading = false,
-                        progress = 0,
-                        errorMessage = error.message ?: "This tab's isolated storage could not be opened"
-                    )
-                }
-                return@forEach
-            }
-            if (view.parent !== host) {
-                (view.parent as? android.view.ViewGroup)?.removeView(view)
-                host.addView(
-                    view,
-                    android.widget.FrameLayout.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                )
-            }
-            val selected = tab.id == selectedTabId
-            view.visibility = View.VISIBLE
-            view.alpha = if (selected) 1f else 0f
-            view.isFocusable = selected
-            view.isFocusableInTouchMode = selected
-            view.isClickable = selected
-            view.importantForAccessibility = if (selected) {
-                // A live WebView is the active content surface. Explicitly mark it
-                // important so older System WebView providers do not let a parent
-                // overlay suppress the page's virtual accessibility descendants.
-                View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            } else {
-                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            }
-            if (selected) {
-                // Re-activate an existing renderer only while its Activity is resumed.
-                // The Activity lifecycle owns onPause/onResume; tab selection must not
-                // restart a renderer while the entire app is in the background.
-                if (!isNewWebView && activityResumed) {
-                    // Older System WebView providers can suspend the process-wide
-                    // JavaScript scheduler when the last selected tab was hidden.
-                    // Resume the scheduler with the selected live renderer so its
-                    // document can continue without reloading.
-                    view.resumeTimers()
-                    view.onResume()
-                }
-                view.bringToFront()
-                view.requestLayout()
-                view.invalidate()
-                view.postInvalidateOnAnimation()
-                if (!isNewWebView) {
-                    view.postVisualStateCallback(
-                        android.os.SystemClock.uptimeMillis(),
-                        object : WebView.VisualStateCallback() {
-                            override fun onComplete(requestId: Long) {
-                                if (webViews[tab.id] !== view || activeTabId != tab.id) return
-                                view.invalidate()
-                                // A WebView's virtual accessibility descendants can remain
-                                // suppressed after this view was hidden behind another tab.
-                                // Re-notify Android after Chromium has produced its first
-                                // reactivated frame so TalkBack and UIAutomator see the live DOM
-                                // again. This does not navigate or recreate the page.
-                                view.sendAccessibilityEvent(
-                                    android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-                                )
-                                scheduleRestoredWebViewAccessibilityRefresh(tab.id, view, "tab-selection")
-                                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-                                    Log.d(
-                                        "MilaBrowseWebView",
-                                        "TAB_REACTIVATED_VISUAL_STATE_READY tab=${tab.id} url=${view.url} attached=${view.isAttachedToWindow} shown=${view.isShown} size=${view.width}x${view.height}"
-                                    )
-                                }
-                            }
-                        }
-                    )
-                }
-            } else {
+        // Detach every inactive renderer from the host instead of keeping a
+        // stack of transparent WebViews composited underneath the selected page.
+        // Instances stay in webViews, so tab switches preserve the live document,
+        // scroll position, form state and history without reloading.
+        webViews.forEach { (tabId, view) ->
+            if (tabId != selectedTabId && view.parent === host) {
                 view.clearFocus()
+                runCatching { view.onPause() }
+                host.removeView(view)
+                view.alpha = 0f
+                view.visibility = View.GONE
+                view.isFocusable = false
+                view.isFocusableInTouchMode = false
+                view.isClickable = false
+                view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             }
-            // Only a newly constructed WebView needs its persisted URL delivered.
-            // Existing views may have a newer URL from history.replaceState(), fragments,
-            // client-side routing or redirects; reloading them here destroys live page state.
-            if (isNewWebView) onWebViewAttached(tab.id, view)
         }
+
+        val tab = selectedTab ?: return
+        val existing = webViews[tab.id]
+        if (!shouldMaterializeWebViewForTab(
+                hasExistingView = existing != null,
+                isPopup = tab.isPopup,
+                url = tab.url
+            )
+        ) return
+
+        val isNewWebView = existing == null
+        val view = try {
+            existing ?: obtainWebView(tab.id)
+        } catch (error: Throwable) {
+            updateTab(tab.id) {
+                it.copy(
+                    loading = false,
+                    progress = 0,
+                    errorMessage = error.message ?: "This tab's isolated storage could not be opened"
+                )
+            }
+            return
+        }
+        if (view.parent !== host) {
+            (view.parent as? android.view.ViewGroup)?.removeView(view)
+            host.addView(
+                view,
+                android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        view.visibility = View.VISIBLE
+        view.alpha = 1f
+        view.isFocusable = true
+        view.isFocusableInTouchMode = true
+        view.isClickable = true
+        view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        // A retained renderer is resumed only when it becomes the selected tab.
+        if (!isNewWebView && activityResumed) {
+            view.resumeTimers()
+            view.onResume()
+        }
+        view.bringToFront()
+        view.requestLayout()
+        view.invalidate()
+        view.postInvalidateOnAnimation()
+        if (!isNewWebView) {
+            view.postVisualStateCallback(
+                android.os.SystemClock.uptimeMillis(),
+                object : WebView.VisualStateCallback() {
+                    override fun onComplete(requestId: Long) {
+                        if (webViews[tab.id] !== view || activeTabId != tab.id) return
+                        view.invalidate()
+                        view.sendAccessibilityEvent(
+                            android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                        )
+                        scheduleRestoredWebViewAccessibilityRefresh(tab.id, view, "tab-selection")
+                        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                            Log.d(
+                                "MilaBrowseWebView",
+                                "TAB_REACTIVATED_VISUAL_STATE_READY tab=${tab.id} url=${view.url} attached=${view.isAttachedToWindow} shown=${view.isShown} size=${view.width}x${view.height}"
+                            )
+                        }
+                    }
+                }
+            )
+        }
+        // Only a newly constructed WebView needs its persisted URL delivered.
+        // Existing views keep their live page without a reload.
+        if (isNewWebView) onWebViewAttached(tab.id, view)
     }
 
     private fun scheduleRestoredWebViewAccessibilityRefresh(
@@ -5937,11 +5895,7 @@ class BrowserController(
     fun setPreviews(value: Boolean) {
         showTabPreviews = value
         persistSetting("showTabPreviews", value)
-        if (value) schedulePreviewRefreshLoop()
-        else {
-            previewRefreshHandler.removeCallbacks(previewRefreshRunnable)
-            cancelPendingPreviewCaptures()
-        }
+        if (!value) cancelPendingPreviewCaptures()
     }
     fun updateHomeQuickLinks(value: Boolean) {
         showHomeQuickLinks = value
