@@ -7959,7 +7959,7 @@ private fun defaultSettingHelp(title: String): String? = when (title) {
     "Accent strength" -> "Adjust how strongly the selected palette color appears in browser controls."
     "Search engine" -> "Choose which provider receives searches you explicitly submit from the address bar."
     "Page cache" -> "Use the cache behavior managed by Android WebView. Site cache headers and expiry rules still apply."
-    "Ad blocker" -> "Block matching ads and trackers using built-in network rules plus EasyList and EasyPrivacy subscriptions. Filter updates are available in Profiles > More tools > Protection.",
+    "Ad blocker" -> "Block matching ads and trackers using built-in network rules plus EasyList and EasyPrivacy subscriptions. Filter updates are available in Profiles > More tools > Protection."
     "Open links in apps" -> "Choose whether supported app links are opened automatically, require your approval each time, or stay blocked. Ordinary HTTP and HTTPS links always remain in Mila Browse."
     "Safe Browsing" -> "Enable the installed WebView provider's Safe Browsing checks where supported."
     "Third-party cookies" -> "Allow or block third-party cookies across the browser's profiles. The choice applies to existing pages and newly opened tabs."
