@@ -116,7 +116,7 @@ jobs:
       matrix:
         include:
           - persona: grace
-            device: "Pixel 7, Android 14, 200% font"
+            device: "Pixel 7 hardware, 200% text, high contrast"
             profile: pixel_7
             font_scale: "2.0"
             theme: light
@@ -126,7 +126,7 @@ jobs:
             locale: en-US
             geo: "41.8781,-87.6298"
           - persona: layla
-            device: "Pixel 6, Android 13, Arabic RTL"
+            device: "Pixel 6 hardware, Arabic RTL"
             profile: pixel_6
             font_scale: "1.15"
             theme: light
@@ -136,7 +136,7 @@ jobs:
             locale: ar-EG
             geo: "30.0444,31.2357"
           - persona: felipe
-            device: "Pixel 3a, Android 12, deuteranopia"
+            device: "Pixel 3a hardware, deuteranopia filter"
             profile: pixel_3a
             font_scale: "1.15"
             theme: light
@@ -146,7 +146,7 @@ jobs:
             locale: pt-BR
             geo: "-23.5505,-46.6333"
           - persona: kenji
-            device: "Pixel 4, Android 11, dark and flaky network"
+            device: "Pixel 4 hardware, dark theme, flaky network"
             profile: pixel_4
             font_scale: "1.0"
             theme: dark
@@ -156,7 +156,7 @@ jobs:
             locale: ja-JP
             geo: "35.6762,139.6503"
           - persona: lucia
-            device: "Pixel Tablet, Android 14, Spanish"
+            device: "Pixel Tablet hardware, Spanish"
             profile: pixel_tablet
             font_scale: "1.0"
             theme: light
@@ -212,7 +212,7 @@ jobs:
       - name: Resolve available AVD hardware profile
         id: profile
         env:
-          WANTED: "${ matrix.profile }}"
+          WANTED: "${{ matrix.profile }}"
         run: |
           set -euo pipefail
           AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
@@ -227,15 +227,15 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           APP_ID: "com.milagro.browser"
-          PERSONA: "${ matrix.persona }}"
-          DEVICE: "${ matrix.device }}"
-          FONT_SCALE: "${ matrix.font_scale }}"
-          THEME: "${ matrix.theme }}"
-          INCREASE_CONTRAST: "${ matrix.increase_contrast }}"
-          COLOR_FILTER: "${ matrix.color_filter }}"
-          NETWORK: "${ matrix.network }}"
-          LOCALE: "${ matrix.locale }}"
-          GEO: "${ matrix.geo }}"
+          PERSONA: "${{ matrix.persona }}"
+          DEVICE: "${{ matrix.device }}"
+          FONT_SCALE: "${{ matrix.font_scale }}"
+          THEME: "${{ matrix.theme }}"
+          INCREASE_CONTRAST: "${{ matrix.increase_contrast }}"
+          COLOR_FILTER: "${{ matrix.color_filter }}"
+          NETWORK: "${{ matrix.network }}"
+          LOCALE: "${{ matrix.locale }}"
+          GEO: "${{ matrix.geo }}"
           BLOCK_HOSTS: ""
           MAP: "robot"
           LOOP_LIMIT: "0"
@@ -245,7 +245,7 @@ jobs:
           api-level: 36
           target: google_apis
           arch: x86_64
-          profile: "${ steps.profile.outputs.profile }}"
+          profile: "${{ steps.profile.outputs.profile }}"
           ram-size: 4096M
           disable-animations: true
           emulator-boot-timeout: 600
@@ -260,10 +260,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          RESULT=".qa/mobile-agent-testers/results/${ matrix.persona }}"
-          echo "## Model-free persona map — ${ matrix.persona }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Device profile requested: ${ matrix.profile }} (API 36 emulator)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Conditions: locale=${ matrix.locale }}, fontScale=${ matrix.font_scale }}, theme=${ matrix.theme }}, highContrast=${ matrix.increase_contrast }}, colorFilter=${ matrix.color_filter || 'none' }}, network=${ matrix.network || 'normal' }}" >> "$GITHUB_STEP_SUMMARY"
+          RESULT=".qa/mobile-agent-testers/results/${{ matrix.persona }}"
+          echo "## Model-free persona map — ${{ matrix.persona }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Hardware profile requested: ${{ matrix.profile }} (API 36 system image)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Scope: the model-free mapper opens visible non-destructive controls; it does not scroll or activate delete/purchase/sign-out controls. It complements the deterministic E2E suite and fuzzing." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Conditions: locale=${{ matrix.locale }}, fontScale=${{ matrix.font_scale }}, theme=${{ matrix.theme }}, highContrast=${{ matrix.increase_contrast }}, colorFilter=${{ matrix.color_filter || 'none' }}, network=${{ matrix.network || 'normal' }}" >> "$GITHUB_STEP_SUMMARY"
           if [[ -s "$RESULT/findings.json" ]]; then
             python - "$RESULT/findings.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
           import json, sys
@@ -285,8 +286,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-persona-map-${ matrix.persona }}-API36
-          path: .qa/mobile-agent-testers/results/${ matrix.persona }}/
+          name: MilaBrowse-persona-map-${{ matrix.persona }}-API36
+          path: .qa/mobile-agent-testers/results/${{ matrix.persona }}/
           if-no-files-found: warn
           compression-level: 6
           retention-days: 30
