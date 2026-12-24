@@ -54,9 +54,15 @@ press_system_back() {
     echo "Could not read emulator display dimensions for the system Back gesture: $display_size"
     return 1
   fi
-  # Android 16+ no longer dispatches KEYCODE_BACK to apps targeting API 36+.
-  # Send the same left-edge gesture a user performs with Android gesture navigation.
-  adb shell input swipe 1 "$((height / 2))" "$((width / 4))" "$((height / 2))" 300
+  local sdk
+  sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+  if [[ "$sdk" =~ ^[0-9]+$ ]] && (( sdk < 36 )); then
+    # Before Android 16, KEYCODE_BACK is still delivered to app BackHandlers.
+    adb shell input keyevent 4
+  else
+    # Android 16+ requires a system edge-back gesture for apps targeting API 36+.
+    adb shell input swipe 1 "$((height / 2))" "$((width / 4))" "$((height / 2))" 300
+  fi
   sleep 1
 }
 
@@ -1282,6 +1288,39 @@ open_profile_menu() {
   cat "$toolbar_xml"
   return 1
 }
+assert_profile_category_selected() {
+  local xml_path="$1" category="$2"
+  python3 - "$xml_path" "$category" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+path, category = sys.argv[1:3]
+root = ET.parse(path).getroot()
+expected = f"{category} category"
+matches = []
+
+def visit(node, ancestors):
+    if node.attrib.get("content-desc") == expected:
+        parent = next(
+            (ancestor for ancestor in reversed(ancestors)
+             if ancestor.attrib.get("checkable") == "true"),
+            None,
+        )
+        if parent is not None:
+            matches.append(parent)
+    for child in list(node):
+        visit(child, ancestors + [node])
+
+visit(root, [])
+if len(matches) != 1 or matches[0].attrib.get("checked") != "true":
+    actual = [node.attrib for node in matches]
+    raise SystemExit(
+        f"{category} category is not uniquely selected (checked=true): {actual}"
+    )
+print(f"{category} category is selected.")
+PY
+}
+
 
 switch_profile_from_toolbar() {
   local label="$1" profile="$2"
@@ -1300,7 +1339,7 @@ open_profile_tool_action() {
   open_profile_menu "$label"
   profile_xml="$OUT/$label-profile-menu.xml"
   tap_node "$profile_xml" desc "More tools"
-  wait_for_ui_text "Guide for profile tools" "$label-profile-tools"
+  wait_for_ui_text "More tools" "$label-profile-tools"
   tools_xml="$OUT/$label-profile-tools.xml"
   dump_ui "/data/local/tmp/mila-$label-profile-tools.xml" "$tools_xml"
   tap_node "$tools_xml" desc "$category category"
@@ -2776,7 +2815,7 @@ category_count="$(grep -o 'content-desc="[^"]* category"' "$OUT/browser-tools-ac
 # The approved compact Profile More Tools layout contains the six category
 # pills and the active profile name, but no separate guide affordance. Keep the
 # visible header assertion aligned with that UI instead of requiring an
-# obsolete, non-existent Guide for profile tools action.
+# the old guide affordance is not part of the compact profile tools layout.
 grep -Fq 'text="More tools"' "$OUT/browser-tools-actions.xml" || {
   echo "Profile More Tools header is missing."
   exit 1
@@ -2792,14 +2831,14 @@ scripts_expanded=false
 for attempt in $(seq 1 8); do
   sleep 0.35
   dump_ui "/data/local/tmp/mila-profile-tools-scripts-expanded.xml" "$OUT/profile-tools-scripts-expanded.xml"
-  if grep -Fq 'content-desc="Scripts"' "$OUT/profile-tools-scripts-expanded.xml" &&
-     grep -Fq 'content-desc="Guide for Scripts"' "$OUT/profile-tools-scripts-expanded.xml"; then
+  if grep -Fq 'content-desc="Scripts"' "$OUT/profile-tools-scripts-expanded.xml"; then
+    assert_profile_category_selected "$OUT/profile-tools-scripts-expanded.xml" "Scripts"
     scripts_expanded=true
     break
   fi
 done
 if [[ "$scripts_expanded" != true ]]; then
-  echo "Scripts category did not reveal its profile-owned action and contextual guide."
+  echo "Scripts category did not reveal its selected state and profile-owned action."
   cat "$OUT/profile-tools-scripts-expanded.xml"
   exit 1
 fi
@@ -2909,43 +2948,27 @@ if [[ "$dnt_expanded" != true ]]; then
 fi
 capture_screen "profile-tools-do-not-track" "Profile Do Not Track setting"
 
-# Activity was the last category opened above. Reselect Scripts and refresh
-# its accessibility tree before using the category's guide button.
+# Activity was the last category opened above. Reselect Scripts and verify the
+# selected state and its single profile-owned action row.
 tap_node "$OUT/profile-tools-do-not-track-expanded.xml" desc "Scripts category"
-scripts_guide_ready=false
+scripts_action_ready=false
 for attempt in $(seq 1 8); do
   sleep 0.35
-  dump_ui "/data/local/tmp/mila-profile-tools-scripts-guide-source.xml" "$OUT/profile-tools-scripts-guide-source.xml"
-  if grep -Fq 'content-desc="Guide for Scripts"' "$OUT/profile-tools-scripts-guide-source.xml" &&
-     ! grep -Fq 'content-desc="Guide for Activity"' "$OUT/profile-tools-scripts-guide-source.xml"; then
-    scripts_guide_ready=true
+  dump_ui "/data/local/tmp/mila-profile-tools-scripts-expanded.xml" "$OUT/profile-tools-scripts-expanded.xml"
+  if grep -Fq 'content-desc="Scripts"' "$OUT/profile-tools-scripts-expanded.xml"; then
+    assert_profile_category_selected "$OUT/profile-tools-scripts-expanded.xml" "Scripts"
+    scripts_action_ready=true
     break
   fi
 done
-if [[ "$scripts_guide_ready" != true ]]; then
-  echo "Reselecting Scripts did not restore its own contextual guide."
-  cat "$OUT/profile-tools-scripts-guide-source.xml"
+if [[ "$scripts_action_ready" != true ]]; then
+  echo "Reselecting Scripts did not reveal its profile-owned action row."
+  cat "$OUT/profile-tools-scripts-expanded.xml"
   exit 1
 fi
-tap_node "$OUT/profile-tools-scripts-guide-source.xml" desc "Guide for Scripts"
-sleep 0.4
-dump_ui "/data/local/tmp/mila-profile-tools-guide.xml" "$OUT/profile-tools-guide.xml"
-grep -Fq "Import, write, edit and control user scripts for this browser profile." "$OUT/profile-tools-guide.xml" || {
-  echo "The Scripts guide did not explain its profile-specific scope."
-  cat "$OUT/profile-tools-guide.xml"
-  exit 1
-}
-tap_node "$OUT/profile-tools-guide.xml" desc "Close guide"
-sleep 0.4
-dump_ui "/data/local/tmp/mila-profile-tools-after-guide.xml" "$OUT/profile-tools-after-guide.xml"
-grep -Fq 'content-desc="Guide for Scripts"' "$OUT/profile-tools-after-guide.xml" || {
-  echo "Dismissing the Scripts guide did not restore its selected category."
-  cat "$OUT/profile-tools-after-guide.xml"
-  exit 1
-}
 
 # Switch through the profile-owned groups and verify their actions follow the active category.
-profile_tools_xml="$OUT/profile-tools-after-guide.xml"
+profile_tools_xml="$OUT/profile-tools-scripts-expanded.xml"
 for category in Privacy Saved Activity; do
   case "$category" in
     Privacy) expected_actions=("Permissions") ;;
@@ -2959,7 +2982,9 @@ for category in Privacy Saved Activity; do
   for attempt in $(seq 1 8); do
     sleep 0.35
     dump_ui "/data/local/tmp/mila-profile-tools-$category_slug-expanded.xml" "$category_xml"
-    if grep -Fq "content-desc=\"Guide for $category\"" "$category_xml"; then
+    first_action="${expected_actions[0]}"
+    if grep -Fq "content-desc=\"$first_action\"" "$category_xml"; then
+      assert_profile_category_selected "$category_xml" "$category"
       category_expanded=true
       break
     fi
@@ -2994,8 +3019,14 @@ tools_categories_collapsed=false
 for attempt in $(seq 1 8); do
   sleep 0.35
   dump_ui "/data/local/tmp/mila-profile-tools-all-collapsed.xml" "$OUT/browser-tools-actions.xml"
-  if grep -Fq 'content-desc="Guide for profile tools"' "$OUT/browser-tools-actions.xml" &&
-     ! grep -Fq 'text="Profile tools"' "$OUT/browser-tools-actions.xml"; then
+  if grep -Fq 'text="More tools"' "$OUT/browser-tools-actions.xml" &&
+     ! grep -Fq 'content-desc="Scripts"' "$OUT/browser-tools-actions.xml" &&
+     ! grep -Fq 'content-desc="Permissions"' "$OUT/browser-tools-actions.xml" &&
+     ! grep -Fq 'content-desc="Bookmarks"' "$OUT/browser-tools-actions.xml" &&
+     ! grep -Fq 'content-desc="Bookmark page"' "$OUT/browser-tools-actions.xml" &&
+     ! grep -Fq 'content-desc="History"' "$OUT/browser-tools-actions.xml" &&
+     ! grep -Fq 'content-desc="Downloads"' "$OUT/browser-tools-actions.xml" &&
+     ! grep -Fq 'content-desc="Stop"' "$OUT/browser-tools-actions.xml"; then
     tools_categories_collapsed=true
     break
   fi
@@ -4653,28 +4684,28 @@ tap_node "$scripts_menu_xml" desc "Back to browser"
 open_profile_menu "scripts-editor-profile"
 profile_scripts_menu_xml="$OUT/scripts-editor-profile-menu.xml"
 tap_node "$profile_scripts_menu_xml" desc "More tools"
-wait_for_ui_text "Guide for profile tools" "scripts-profile-tools"
+wait_for_ui_text "More tools" "scripts-profile-tools"
 dump_ui "/data/local/tmp/mila-scripts-profile-tools.xml" "$OUT/scripts-profile-tools.xml"
 tap_node "$OUT/scripts-profile-tools.xml" desc "Scripts category"
-wait_for_ui_text "Guide for Scripts" "scripts-profile-category"
-dump_ui "/data/local/tmp/mila-scripts-profile-category.xml" "$OUT/scripts-profile-category.xml"
+scripts_category_ready=false
+for attempt in $(seq 1 8); do
+  sleep 0.35
+  dump_ui "/data/local/tmp/mila-scripts-profile-category.xml" "$OUT/scripts-profile-category.xml"
+  if grep -Fq 'content-desc="Scripts"' "$OUT/scripts-profile-category.xml"; then
+    assert_profile_category_selected "$OUT/scripts-profile-category.xml" "Scripts"
+    scripts_category_ready=true
+    break
+  fi
+done
+if [[ "$scripts_category_ready" != true ]]; then
+  echo "The Scripts category did not expose its selected state and profile-owned action."
+  cat "$OUT/scripts-profile-category.xml"
+  exit 1
+fi
 if grep -Fq 'text="Profile tools"' "$OUT/scripts-profile-category.xml"; then
   echo "The redundant Profile tools label is still displayed above the profile name."
   exit 1
 fi
-python3 - "$OUT/scripts-profile-category.xml" <<'PY'
-import sys
-import xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-selected = [
-    node for node in root.iter("node")
-    if node.attrib.get("content-desc") == "Scripts category"
-    and node.attrib.get("selected") == "true"
-]
-if not selected:
-    raise SystemExit("The Scripts category does not expose its selected state after being tapped.")
-print("Profile Scripts category exposes its selected state.")
-PY
 grep -Fq 'content-desc="Scripts"' "$OUT/scripts-profile-category.xml" || {
   echo "Profile More tools did not expose its Scripts action."
   cat "$OUT/scripts-profile-category.xml"
@@ -5476,7 +5507,7 @@ wait_for_ui_text "MILA_HISTORY_DELETE_FIXTURE" "history-delete-fixture"
 sleep 2
 open_profile_menu "history-management"
 tap_node "$OUT/history-management-profile-menu.xml" desc "More tools"
-wait_for_ui_text "Guide for profile tools" "history-management-profile-tools"
+wait_for_ui_text "More tools" "history-management-profile-tools"
 dump_ui "/data/local/tmp/mila-history-management-more.xml" "$OUT/history-management-more.xml"
 tap_node "$OUT/history-management-more.xml" desc "Activity category"
 wait_for_ui_text "History" "history-management-activity"
