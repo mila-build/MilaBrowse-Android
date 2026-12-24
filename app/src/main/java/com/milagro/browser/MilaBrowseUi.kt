@@ -299,14 +299,20 @@ private fun MilaIconActionButton(
 }
 
 @Composable
-@Suppress("UNUSED_PARAMETER")
 private fun MilaAnimatedVisibility(
     visible: Boolean,
-    enter: EnterTransition = EnterTransition.None,
-    exit: ExitTransition = ExitTransition.None,
+    enter: EnterTransition = fadeIn(tween(90)),
+    exit: ExitTransition = fadeOut(tween(70)),
     content: @Composable () -> Unit
 ) {
-    if (visible) content()
+    val animationsEnabled = LocalMilaAnimationsEnabled.current
+    ComposeAnimatedVisibility(
+        visible = visible,
+        enter = if (animationsEnabled) enter else EnterTransition.None,
+        exit = if (animationsEnabled) exit else ExitTransition.None
+    ) {
+        content()
+    }
 }
 
 @Composable
@@ -1214,8 +1220,8 @@ private fun MilaFloatingFeedback(
     }
 }
 
-@Suppress("UNUSED_PARAMETER")
-private fun Modifier.milaAnimateContentSize(enabled: Boolean): Modifier = this
+private fun Modifier.milaAnimateContentSize(enabled: Boolean): Modifier =
+    if (enabled) animateContentSize(animationSpec = tween(durationMillis = 120)) else this
 
 private fun geometricLoadingShape(center: Offset, radius: Float, sides: Int, innerRadius: Float? = null): Path {
     val count = if (innerRadius == null) sides else sides * 2
@@ -1239,9 +1245,18 @@ private fun PlayStoreMorphLoader(
     gradient: MilaGradientPalette,
     animate: Boolean = true
 ) {
-    // A deterministic, stationary loader avoids a permanent animation clock.
-    val rotation = 0f
-    val morph = 0f
+    // This is a finite, low-cost morph: it settles after loading starts and
+    // does not run an infinite transition clock.
+    val rotation by animateFloatAsState(
+        targetValue = if (animate) 360f else 0f,
+        animationSpec = tween(durationMillis = if (animate) 520 else 0),
+        label = "geometric-loader-rotation"
+    )
+    val morph by animateFloatAsState(
+        targetValue = if (animate) 8f else 0f,
+        animationSpec = tween(durationMillis = if (animate) 620 else 0),
+        label = "geometric-loader-morph"
+    )
     val colors = listOf(accent, Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()),
         Color(milaPalettes[2].color.toInt()), Color(milaPalettes[4].color.toInt()),
         Color(milaPalettes[5].color.toInt()), Color(milaPalettes[8].color.toInt()),
