@@ -6507,17 +6507,21 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 if (!tabSearchExpanded) tabSearchQuery = ""
             }
             if (!controller.privateMode) {
-                MilaIconActionButton(
-                    if (selectionMode) "Stop selecting tabs" else "Select multiple tabs",
-                    Icons.Default.Check,
-                    modifier = Modifier.size(40.dp),
-                    tint = if (selectionMode) profileAccent else MaterialTheme.colorScheme.onSurface,
+                IconButton(
+                    onClick = {
+                        selectionMode = !selectionMode
+                        selectedTabIds.clear()
+                        showRecentlyClosed = false
+                    },
                     enabled = !showRecentlyClosed,
-                    iconSize = 16.dp
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    selectionMode = !selectionMode
-                    selectedTabIds.clear()
-                    showRecentlyClosed = false
+                    Icon(
+                        Icons.Default.Check,
+                        tint = if (selectionMode) profileAccent else MaterialTheme.colorScheme.onSurface,
+                        contentDescription = if (selectionMode) "Stop selecting tabs" else "Select multiple tabs",
+                        modifier = Modifier.size(milaIconSize(16.dp))
+                    )
                 }
                 MilaIconActionButton(
                     if (showRecentlyClosed) "Show open tabs" else "Show recently closed tabs",
