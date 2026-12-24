@@ -198,7 +198,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             set -euo pipefail
-            OUT="$GITHUB_WORKSPACE/deep-qa-evidence"
+            OUT="$RUNNER_TEMP/deep-qa-evidence"
             PIERRI="$GITHUB_WORKSPACE/.qa/mobile-agent-testers"
             ECR="$GITHUB_WORKSPACE/.qa/explore-compile-replay"
             mkdir -p "$OUT/pierridotite-map" "$OUT/kea2"
@@ -262,14 +262,24 @@ jobs:
               exit "$KEA2_EXIT"
             fi
 
+      - name: Copy exploration evidence from runner temp
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE="$RUNNER_TEMP/deep-qa-evidence"
+          DEST="$GITHUB_WORKSPACE/deep-qa-evidence"
+          if [[ -d "$SOURCE" ]]; then
+            mkdir -p "$DEST"
+            cp -a "$SOURCE/." "$DEST/"
+          fi
+
       - name: Upload maps, screenshots, traces, replay and fuzz reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: MilaBrowse-deep-UI-exploration-API36
-          path: |
-            deep-qa-evidence/
-            .qa/mobile-agent-testers/results/
+          path: deep-qa-evidence/
           if-no-files-found: warn
           compression-level: 6
           retention-days: 30
