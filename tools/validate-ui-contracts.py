@@ -361,6 +361,8 @@ recent_start = tabs_manager.rfind("if (showRecentlyClosed) {", 0, recent_label)
 recent_panel = tabs_manager[recent_start:selection_start]
 tab_grid = tabs_manager[selection_end:]
 selection_actions = section("private fun TabSelectionAction(", "private fun TabsManagerScreen(")
+if "widthIn(min = 70.dp, max = 88.dp)" not in selection_actions or "horizontalAlignment = Alignment.CenterHorizontally" not in selection_actions:
+    raise SystemExit("Selected-tab action controls must remain individual, compact, centered Orb-and-label pills.")
 if "MilaIconOrb(" not in search_panel or "value = tabSearchQuery" not in search_panel or "onValueChange = { tabSearchQuery = it }" not in search_panel:
     raise SystemExit("Profile Manager Search must keep its profile-colored search field and live filtering input.")
 if "Icon(Icons.Default.Check" not in selection_panel or "MilaIconOrb(Icons.Default.Check" in selection_panel or '"Select tabs"' not in selection_panel or '"Select all"' not in selection_panel:
