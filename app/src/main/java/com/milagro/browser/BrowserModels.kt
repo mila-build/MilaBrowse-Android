@@ -311,6 +311,9 @@ internal fun tabGridPreviewHeightDp(previewSize: String): Int =
  * Every opened page gets its own live WebView, even while another tab or profile is selected.
  * Only empty New Tabs avoid creating a renderer until they are navigated.
  */
+internal fun shouldAttachWebViewToHost(tabId: String, selectedTabId: String): Boolean =
+    tabId.isNotBlank() && tabId == selectedTabId
+
 internal fun shouldMaterializeWebViewForTab(
     hasExistingView: Boolean,
     isPopup: Boolean,
