@@ -6457,91 +6457,76 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         Row(
             modifier = Modifier.fillMaxWidth().height(44.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(1.dp)
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             if (fullScreen) {
                 MilaIconActionButton(
-                    "Back to browser", Icons.AutoMirrored.Filled.ArrowBack,
-                    modifier = Modifier.size(40.dp), tint = profileAccent
+                    "Back to browser",
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    modifier = Modifier.size(40.dp),
+                    tint = profileAccent
                 ) { controller.navigateToScreen(MilaScreen.BROWSER) }
             }
             Text(
                 if (controller.privateMode) "Private" else "Profiles",
                 modifier = Modifier.weight(1f),
                 fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+            MilaIconActionButton(
+                if (tabSearchExpanded) "Close tab search" else "Search tabs",
+                if (tabSearchExpanded) Icons.Default.Close else Icons.Default.Search,
+                modifier = Modifier.size(40.dp),
+                iconSize = 16.dp
+            ) {
+                tabSearchExpanded = !tabSearchExpanded
+                if (!tabSearchExpanded) tabSearchQuery = ""
+            }
+            if (!controller.privateMode) {
                 MilaIconActionButton(
-                    if (tabSearchExpanded) "Close tab search" else "Search tabs",
-                    if (tabSearchExpanded) Icons.Default.Close else Icons.Default.Search,
-                    modifier = Modifier.size(40.dp), iconSize = 16.dp
+                    if (selectionMode) "Stop selecting tabs" else "Select multiple tabs",
+                    Icons.Default.Check,
+                    modifier = Modifier.size(40.dp),
+                    tint = if (selectionMode) profileAccent else MaterialTheme.colorScheme.onSurface,
+                    enabled = !showRecentlyClosed,
+                    iconSize = 16.dp
                 ) {
-                    tabSearchExpanded = !tabSearchExpanded
-                    if (!tabSearchExpanded) tabSearchQuery = ""
-                }
-                if (!controller.privateMode) {
-                    MilaIconActionButton(
-                        if (selectionMode) "Stop selecting tabs" else "Select multiple tabs",
-                        Icons.Default.Check,
-                        modifier = Modifier.size(40.dp),
-                        tint = if (selectionMode) profileAccent else MaterialTheme.colorScheme.onSurface,
-                        enabled = !showRecentlyClosed,
-                        iconSize = 16.dp
-                    ) {
-                        selectionMode = !selectionMode
-                        selectedTabIds.clear()
-                        showRecentlyClosed = false
-                    }
-                    MilaIconActionButton(
-                        if (showRecentlyClosed) "Show open tabs" else "Show recently closed tabs",
-                        if (showRecentlyClosed) Icons.Default.Tab else Icons.Default.History,
-                        modifier = Modifier.size(40.dp), iconSize = 16.dp
-                    ) {
-                        showRecentlyClosed = !showRecentlyClosed
-                        selectedTabIds.clear()
-                        selectionMode = false
-                        selectedGroup = "All"
-                    }
-                    MilaIconActionButton(
-                        "Edit profile", Icons.Default.Edit,
-                        modifier = Modifier.size(40.dp),
-                        enabled = activeProfile != null,
-                        iconSize = 16.dp
-                    ) { activeProfile?.let(controller::openProfileEditor) }
-                    MilaIconActionButton(
-                        "Add profile", Icons.Default.Add,
-                        modifier = Modifier.size(40.dp), iconSize = 17.dp
-                    ) { controller.openProfileEditor() }
-                    MilaIconActionButton(
-                        "Delete profile", Icons.Default.Delete,
-                        modifier = Modifier.size(40.dp),
-                        enabled = activeProfile?.let {
-                            canDeleteProfile(it, controller.profiles.size)
-                        } == true,
-                        tint = MaterialTheme.colorScheme.error,
-                        iconSize = 16.dp
-                    ) {
-                        activeProfile?.let { deleteConfirmation = it }
-                    }
+                    selectionMode = !selectionMode
+                    selectedTabIds.clear()
+                    showRecentlyClosed = false
                 }
                 MilaIconActionButton(
-                    "More tools", Icons.Default.Tune,
-                    modifier = Modifier.size(40.dp), tint = profileAccent, iconSize = 17.dp
+                    if (showRecentlyClosed) "Show open tabs" else "Show recently closed tabs",
+                    if (showRecentlyClosed) Icons.Default.Tab else Icons.Default.History,
+                    modifier = Modifier.size(40.dp),
+                    iconSize = 16.dp
                 ) {
-                    if (fullScreen) controller.sheet = MilaSheet.TABS_TOOLS
-                    else controller.openProfileTools()
+                    showRecentlyClosed = !showRecentlyClosed
+                    selectedTabIds.clear()
+                    selectionMode = false
+                    selectedGroup = "All"
                 }
+            }
+            MilaIconActionButton(
+                "More tools",
+                Icons.Default.Tune,
+                modifier = Modifier.size(40.dp),
+                tint = profileAccent,
+                iconSize = 17.dp
+            ) {
+                if (fullScreen) controller.sheet = MilaSheet.TABS_TOOLS
+                else controller.openProfileTools()
             }
         }
 
-        
         Box(
             modifier = Modifier.fillMaxWidth().height(44.dp).padding(top = 3.dp, bottom = 6.dp)
         ) {
             if (!controller.privateMode) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(end = 42.dp)
+                    modifier = Modifier.fillMaxWidth().padding(end = 164.dp)
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -6594,19 +6579,55 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         }
                     }
                 }
-            }
-            TabPreviewActionButton(
-                description = "New tab",
-                icon = Icons.Default.Add,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.align(Alignment.CenterEnd)
-            ) {
-                controller.sheet = MilaSheet.NONE
-                controller.createTab(profileId = controller.activeProfileId)
+                Row(
+                    Modifier.align(Alignment.CenterEnd),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MilaIconActionButton(
+                        "Edit profile",
+                        Icons.Default.Edit,
+                        modifier = Modifier.size(40.dp),
+                        enabled = activeProfile != null,
+                        iconSize = 16.dp
+                    ) { activeProfile?.let(controller::openProfileEditor) }
+                    MilaIconActionButton(
+                        "Add profile",
+                        Icons.Default.Add,
+                        modifier = Modifier.size(40.dp),
+                        iconSize = 17.dp
+                    ) { controller.openProfileEditor() }
+                    MilaIconActionButton(
+                        "Delete profile",
+                        Icons.Default.Delete,
+                        modifier = Modifier.size(40.dp),
+                        enabled = activeProfile?.let { canDeleteProfile(it, controller.profiles.size) } == true,
+                        tint = MaterialTheme.colorScheme.error,
+                        iconSize = 16.dp
+                    ) { activeProfile?.let { deleteConfirmation = it } }
+                    TabPreviewActionButton(
+                        description = "New tab",
+                        icon = Icons.Default.Add,
+                        tint = MaterialTheme.colorScheme.primary
+                    ) {
+                        controller.sheet = MilaSheet.NONE
+                        controller.createTab(profileId = controller.activeProfileId)
+                    }
+                }
+            } else {
+                TabPreviewActionButton(
+                    description = "New tab",
+                    icon = Icons.Default.Add,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                ) {
+                    controller.sheet = MilaSheet.NONE
+                    controller.createTab(profileId = controller.activeProfileId)
+                }
             }
         }
 
-        MilaAnimatedVisibility(visible = tabSearchExpanded) {
+                MilaAnimatedVisibility(visible = tabSearchExpanded) {
             OutlinedTextField(
                 colors = milaSearchFieldColors(),
                 value = tabSearchQuery,
