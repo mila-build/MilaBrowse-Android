@@ -374,7 +374,7 @@ private fun MilaIconOrb(
     iconSize: androidx.compose.ui.unit.Dp = 15.dp,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
-    orbEnabled: Boolean = LocalMilaProfileOrbEnabled.current,
+    orbEnabled: Boolean = false,
     iconTint: Color? = null
 ) {
     if (!orbEnabled) {
