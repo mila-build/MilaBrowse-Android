@@ -255,8 +255,13 @@ history = section("private fun HistoryVisitRow(", "private fun ReadingListScreen
 if "Remove from history" not in history or "History actions for $title" not in history:
     raise SystemExit("History row actions must be available through the item menu.")
 screen_header = section("private fun ScreenHeader(", "private fun settingIconFor(")
-if "MilaIconOrb(" not in screen_header or "Icons.AutoMirrored.Filled.ArrowBack" not in screen_header:
-    raise SystemExit("Library screen headers must use the current Mila orb action icons.")
+action_button = section("private fun MilaIconActionButton(", "@Composable\nprivate fun MilaAnimatedVisibility(")
+if (
+    "MilaIconActionButton(" not in screen_header
+    or "Icons.AutoMirrored.Filled.ArrowBack" not in screen_header
+    or "MilaIconOrb(" not in action_button
+):
+    raise SystemExit("Library screen headers must delegate to the shared accessible Mila orb action button.")
 scripts = section("private fun ScriptsScreen(", "@Composable\nprivate fun BookmarksScreen(")
 bookmarks = section("private fun BookmarksScreen(", "@Composable\nprivate fun HistoryVisitRow(")
 reading = section("private fun ReadingListScreen(", "@Composable\nprivate fun ReaderModeScreen(")
