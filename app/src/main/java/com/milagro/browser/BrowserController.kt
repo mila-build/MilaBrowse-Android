@@ -3014,9 +3014,37 @@ class BrowserController(
                 if (!privateMode) recordHistory(current, title, tab.profileId)
                 applyScripts(view, current, tab.profileId)
 
-                // Tab previews are captured when the user opens the tab grid or
-                // leaves a tab, not for every page load. This keeps navigation free
-                // of PixelCopy and thumbnail compression work.
+                // Confirm that Chromium has committed this document to the native
+                // WebView surface. The callback is non-blocking; it also provides the
+                // render signal used by accessibility and the emulator acceptance suite.
+                val visualStateRequestId = android.os.SystemClock.uptimeMillis()
+                view.postVisualStateCallback(
+                    visualStateRequestId,
+                    object : WebView.VisualStateCallback() {
+                        override fun onComplete(requestId: Long) {
+                            if (webViews[tabId] !== view) return
+                            view.invalidate()
+                            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                                val provider = WebView.getCurrentWebViewPackage()
+                                Log.d(
+                                    "MilaBrowseWebView",
+                                    "VISUAL_STATE_READY api=${android.os.Build.VERSION.SDK_INT} provider=${provider?.packageName}/${provider?.versionName} profile=${tab.webProfileName} attached=${view.isAttachedToWindow} shown=${view.isShown} hardware=${view.isHardwareAccelerated} size=${view.width}x${view.height}"
+                                )
+                            }
+                            if (
+                                activeTabId == tabId &&
+                                screen == MilaScreen.BROWSER &&
+                                sheet == MilaSheet.NONE &&
+                                showTabPreviews &&
+                                !privateMode &&
+                                activityResumed
+                            ) {
+                                val latest = tabs.firstOrNull { it.id == tabId } ?: return
+                                capturePreview(view, latest)
+                            }
+                        }
+                    }
+                )
                 if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                     val provider = WebView.getCurrentWebViewPackage()
                     Log.d(
@@ -3643,7 +3671,8 @@ class BrowserController(
         if (
             privateMode || !activityResumed || !activityHasWindowFocus ||
             !activity.hasWindowFocus() || !showTabPreviews ||
-            view.width <= 0 || view.height <= 0
+            screen != MilaScreen.BROWSER || sheet != MilaSheet.NONE ||
+            activeTabId != tab.id || view.width <= 0 || view.height <= 0
         ) {
             if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                 Log.d(
@@ -6149,9 +6178,8 @@ class BrowserController(
 
     fun openProfiles() {
         screen = MilaScreen.BROWSER
-        // Never hold the Profiles sheet behind PixelCopy or preview-file IO.
-        // The previous thumbnail is displayed immediately; capture refreshes in the background.
-        refreshActiveTabPreview()
+        // The most recent page preview is captured after WebView's visual-state
+        // callback. Opening Profiles never waits for PixelCopy or file IO.
         sheet = MilaSheet.PROFILES
     }
 
