@@ -2556,7 +2556,7 @@ class BrowserController(
         // A tab URL only needs to invalidate the binding while no WebView exists.
         // Once a page has a live WebView, SPA/redirect URL changes must not rebind
         // every tab or disturb the renderer that already owns that document.
-        val selectedTab = eligibleTabs.firstOrNull { it.id == selectedTabId }
+        val selectedTab = eligibleTabs.firstOrNull { shouldAttachWebViewToHost(it.id, selectedTabId) }
         val selectedWebViewTarget = selectedTab
             ?.takeIf { webViews[it.id] == null }
             ?.url
