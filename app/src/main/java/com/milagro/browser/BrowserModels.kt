@@ -184,6 +184,26 @@ internal fun bookmarksForProfile(items: List<MilaBookmark>, profileId: String): 
 internal fun historyForProfile(items: List<MilaHistoryItem>, profileId: String): List<MilaHistoryItem> =
     items.filter { it.profileId == profileId }
 
+/** Small, profile-scoped content sets shown below the New Tab search field. */
+internal fun newTabSavedPages(
+    items: List<MilaBookmark>,
+    profileId: String,
+    limit: Int = 3
+): List<MilaBookmark> = items.asSequence()
+    .filter { it.profileId == profileId }
+    .take(limit.coerceAtLeast(0))
+    .toList()
+
+internal fun newTabRecentPages(
+    items: List<MilaHistoryItem>,
+    profileId: String,
+    limit: Int = 3
+): List<MilaHistoryItem> = items.asSequence()
+    .filter { it.profileId == profileId }
+    .sortedByDescending { it.visitedAt }
+    .take(limit.coerceAtLeast(0))
+    .toList()
+
 /** Search the already profile-scoped history snapshot by page title or URL. */
 internal fun filterHistoryItems(items: List<MilaHistoryItem>, query: String): List<MilaHistoryItem> {
     val normalized = query.trim()

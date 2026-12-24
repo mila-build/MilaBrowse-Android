@@ -276,6 +276,42 @@ class BrowserSettingsTest {
     }
 
     @Test
+    fun newTabSavedPagesAreProfileScopedNewestFirstAndLimited() {
+        val items = listOf(
+            MilaBookmark("one", "personal", "One", "https://one.example"),
+            MilaBookmark("work", "work", "Work", "https://work.example"),
+            MilaBookmark("two", "personal", "Two", "https://two.example"),
+            MilaBookmark("three", "personal", "Three", "https://three.example"),
+            MilaBookmark("four", "personal", "Four", "https://four.example")
+        )
+
+        assertEquals(
+            listOf("one", "two", "three"),
+            newTabSavedPages(items, "personal").map { it.id }
+        )
+        assertEquals(listOf("work"), newTabSavedPages(items, "work").map { it.id })
+        assertEquals(emptyList<String>(), newTabSavedPages(items, "personal", limit = 0).map { it.id })
+    }
+
+    @Test
+    fun newTabRecentPagesAreProfileScopedSortedNewestFirstAndLimited() {
+        val items = listOf(
+            MilaHistoryItem("old", "personal", "Old", "https://old.example", 10L),
+            MilaHistoryItem("work", "work", "Work", "https://work.example", 100L),
+            MilaHistoryItem("newest", "personal", "Newest", "https://newest.example", 30L),
+            MilaHistoryItem("middle", "personal", "Middle", "https://middle.example", 20L),
+            MilaHistoryItem("latest", "personal", "Latest", "https://latest.example", 40L)
+        )
+
+        assertEquals(
+            listOf("latest", "newest", "middle"),
+            newTabRecentPages(items, "personal").map { it.id }
+        )
+        assertEquals(listOf("work"), newTabRecentPages(items, "work").map { it.id })
+        assertEquals(emptyList<String>(), newTabRecentPages(items, "personal", limit = 0).map { it.id })
+    }
+
+    @Test
     fun paletteColorSelectionIsClampedAndMatchesTheDisplayedSwatch() {
         assertEquals(milaPalettes.first().color.toInt(), paletteColorAt(-1))
         assertEquals(milaPalettes[4].color.toInt(), paletteColorAt(4))

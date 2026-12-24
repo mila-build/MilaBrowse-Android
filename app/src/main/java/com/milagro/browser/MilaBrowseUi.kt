@@ -1626,12 +1626,23 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
 
 
 @Composable
+@Composable
 private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modifier) {
+    val compact = controller.newTabDensity == "Compact"
+    val sectionSpacing = if (compact) 11.dp else 16.dp
+    val savedPages = if (controller.showHomeSavedPages) {
+        newTabSavedPages(controller.bookmarksForCurrentProfile(), controller.activeProfileId)
+    } else emptyList()
+    val recentPages = if (controller.showHomeRecentPages) {
+        newTabRecentPages(controller.historyForCurrentProfile(), controller.activeProfileId)
+    } else emptyList()
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 18.dp)
+            .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
@@ -1657,20 +1668,20 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             }
         }
 
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(if (compact) 38.dp else 52.dp))
         Image(
             painter = painterResource(id = R.drawable.mila_logo),
             contentDescription = "Mila Browse",
-            modifier = Modifier.size(44.dp)
+            modifier = Modifier.size(if (compact) 44.dp else 50.dp)
         )
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(if (compact) 12.dp else 16.dp))
         Text(
             "Mila Browse",
-            fontSize = 22.sp,
+            fontSize = if (compact) 22.sp else 24.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground
         )
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(if (compact) 14.dp else 20.dp))
         SearchField(
             searchEngine = controller.searchEngine,
             resetKey = controller.activeTabId,
@@ -1678,7 +1689,138 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             placeholder = "Search with Mila Browse",
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(Modifier.weight(1f))
+
+        if (controller.showHomeQuickLinks) {
+            Spacer(Modifier.height(sectionSpacing))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (compact) 5.dp else 9.dp,
+                    Alignment.CenterHorizontally
+                ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MilaIconAction(
+                    label = "History",
+                    icon = Icons.Default.History,
+                    modifier = Modifier.width(if (compact) 62.dp else 72.dp)
+                ) { controller.navigateToScreen(MilaScreen.HISTORY) }
+                MilaIconAction(
+                    label = "Tabs",
+                    icon = Icons.Default.Tab,
+                    modifier = Modifier.width(if (compact) 62.dp else 72.dp)
+                ) { controller.openTabsManager() }
+                MilaIconAction(
+                    label = "Downloads",
+                    icon = Icons.Default.Download,
+                    modifier = Modifier.width(if (compact) 62.dp else 72.dp)
+                ) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
+            }
+        }
+
+        if (savedPages.isNotEmpty()) {
+            Spacer(Modifier.height(sectionSpacing))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
+            ) {
+                Text(
+                    "Saved pages",
+                    fontSize = if (compact) 10.sp else 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                savedPages.forEach { bookmark ->
+                    NewTabPageEntryRow(
+                        title = bookmark.title.ifBlank { newTabAddressLabel(bookmark.url) },
+                        url = bookmark.url,
+                        icon = Icons.Default.BookmarkBorder,
+                        compact = compact
+                    ) { controller.openBookmark(bookmark) }
+                }
+            }
+        }
+
+        if (recentPages.isNotEmpty()) {
+            Spacer(Modifier.height(sectionSpacing))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
+            ) {
+                Text(
+                    "Recently visited",
+                    fontSize = if (compact) 10.sp else 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                recentPages.forEach { item ->
+                    NewTabPageEntryRow(
+                        title = item.title.ifBlank { newTabAddressLabel(item.url) },
+                        url = item.url,
+                        icon = Icons.Default.History,
+                        compact = compact
+                    ) { controller.openHistory(item) }
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+private fun newTabAddressLabel(url: String): String =
+    runCatching { Uri.parse(url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() } }
+        .getOrNull() ?: url
+
+@Composable
+private fun NewTabPageEntryRow(
+    title: String,
+    url: String,
+    icon: ImageVector,
+    compact: Boolean,
+    onClick: () -> Unit
+) {
+    val accent = LocalMilaProfileAccent.current
+    val rowShape = milaCorner(if (compact) 12.dp else 15.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = if (compact) 43.dp else 52.dp)
+            .clip(rowShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+            .border(0.7.dp, accent.copy(alpha = 0.20f), rowShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (compact) 8.dp else 11.dp, vertical = if (compact) 5.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 9.dp)
+    ) {
+        MilaIconOrb(
+            icon,
+            tint = accent,
+            size = if (compact) 27.dp else 31.dp,
+            iconSize = if (compact) 14.dp else 16.dp
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Text(
+                title,
+                fontSize = if (compact) 10.sp else 11.sp,
+                lineHeight = if (compact) 12.sp else 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                newTabAddressLabel(url),
+                fontSize = if (compact) 8.sp else 9.sp,
+                lineHeight = if (compact) 10.sp else 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -3763,7 +3905,7 @@ private fun SettingsScreen(controller: BrowserController) {
                     SettingSwitch(
                         "Third-party cookies", null, controller.thirdPartyCookiesEnabled,
                         onChange = controller::updateThirdPartyCookiesEnabled,
-                        helpText = "Allow or block third-party cookies for this profile."
+                        helpText = "Allow or block third-party cookies across the browser's profiles. The choice applies to existing pages and newly opened tabs."
                     )
                     Text(
                         "Site permissions · ${controller.activeProfile?.name ?: "Personal"}",
@@ -7678,7 +7820,7 @@ private fun defaultSettingHelp(title: String): String? = when (title) {
     "Icon size" -> "Scale visible interface glyphs across browser controls, screens, cards and action rows. The 48dp touch targets remain accessible."
     "Corner style" -> "Change the corner radius used by shared controls, pills, rows, cards and the browser toolbar."
     "Dynamic palette" -> "Blend the selected Mila accent into browser surfaces. This changes the app UI, not website colors."
-    "Quick links" -> "Show or hide the New Tab shortcuts to Bookmarks, History, Tabs and Downloads. Private Mode keeps its Close private action available."
+    "Quick links" -> "Show or hide the New Tab shortcuts to History, Tabs and Downloads. Saved pages remain in their own section."
     "Saved pages" -> "Show or hide profile bookmarks on New Tab. The list only uses the current profile's saved pages."
     "Recently visited" -> "Show or hide the recent-pages list on New Tab. It only uses the current profile's browsing history."
     "New Tab density" -> "Choose tighter spacing and smaller saved-page cards, or a more comfortable layout with larger touch targets."
@@ -7706,7 +7848,7 @@ private fun defaultSettingHelp(title: String): String? = when (title) {
     "Page cache" -> "Use the cache behavior managed by Android WebView. Site cache headers and expiry rules still apply."
     "Block known trackers" -> "Block requests to a small built-in list of known tracking hosts. Some sites may lose analytics or embedded content."
     "Safe Browsing" -> "Enable the installed WebView provider's Safe Browsing checks where supported."
-    "Third-party cookies" -> "Allow or block third-party cookies for the active browser profile."
+    "Third-party cookies" -> "Allow or block third-party cookies across the browser's profiles. The choice applies to existing pages and newly opened tabs."
     "JavaScript" -> "Allow websites to execute JavaScript. Turning it off can break sign-in, media and interactive pages."
     "Pop-up windows" -> "Allow websites to request additional windows or tabs. The browser still manages where those windows open."
     "Load images" -> "Allow ordinary page images to load. Turning this off affects all network images; it is not selective image or data compression mode."
