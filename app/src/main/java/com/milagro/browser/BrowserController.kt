@@ -1951,9 +1951,18 @@ class BrowserController(
     }
 
     fun openProfileEditor(profile: BrowserProfile? = null) {
-        if (privateMode) return
-        if (profile == null && !profileIsolationAvailable) return
-        if (profile != null && !canEditProfile(profile, profileIsolationAvailable)) return
+        if (privateMode) {
+            toastText = "Profile management is unavailable in Private Mode."
+            return
+        }
+        if (profile == null && !profileIsolationAvailable) {
+            toastText = "Adding profiles needs Android System WebView with isolated-profile support. Update WebView and reopen Mila Browse."
+            return
+        }
+        if (profile != null && !canEditProfile(profile, profileIsolationAvailable)) {
+            toastText = "This profile cannot be edited by the installed WebView provider. Update Android System WebView and try again."
+            return
+        }
         profileEditorReturnsToProfiles = sheet == MilaSheet.PROFILES
         profileEditorId = profile?.id
         profileDraftName = profile?.name.orEmpty()
@@ -1974,7 +1983,10 @@ class BrowserController(
         val color = milaPalettes[profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
         val id = profileEditorId
         if (id == null) {
-            if (!profileIsolationAvailable) return
+            if (!profileIsolationAvailable) {
+                toastText = "Adding profiles needs Android System WebView with isolated-profile support."
+                return
+            }
             createProfile(
                 profileDraftName,
                 color,
@@ -1985,8 +1997,14 @@ class BrowserController(
                 profileDraftOmniboxLoadingStyle
             )
         } else {
-            val profile = profiles.firstOrNull { it.id == id } ?: return
-            if (!canEditProfile(profile, profileIsolationAvailable)) return
+            val profile = profiles.firstOrNull { it.id == id } ?: run {
+                toastText = "This profile no longer exists."
+                return
+            }
+            if (!canEditProfile(profile, profileIsolationAvailable)) {
+                toastText = "This profile cannot be edited by the installed WebView provider. Update Android System WebView and try again."
+                return
+            }
             updateProfile(
                 id,
                 profileDraftName,
