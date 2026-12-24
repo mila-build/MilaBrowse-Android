@@ -1123,6 +1123,18 @@ internal fun isHttpOrHttpsUrl(rawUrl: String): Boolean {
 }
 
 /**
+ * Google OAuth account pages must not be loaded in an embedded Android WebView.
+ * Route only the account host to a supported external browser; ordinary Google
+ * Search and other Google properties remain in the selected Mila tab.
+ */
+internal fun isGoogleOAuthUrl(rawUrl: String): Boolean {
+    val uri = runCatching { java.net.URI(rawUrl) }.getOrNull() ?: return false
+    val scheme = uri.scheme?.lowercase() ?: return false
+    val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
+    return scheme in setOf("http", "https") && host == "accounts.google.com"
+}
+
+/**
  * Validates the supported HTTP(S) userscript match-pattern grammar.
  * A pattern must identify a host; the broad all-sites pattern remains available
  * only when the user enters it explicitly.
