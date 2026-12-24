@@ -107,8 +107,15 @@ if '"Profile tools"' in profile:
     raise SystemExit("The redundant Profile tools label must not appear above the profile name.")
 if "Modifier.size(5.dp).background(profileAccent, CircleShape)" not in profile:
     raise SystemExit("The selected Profile More tools category must show its active-profile-accent dot.")
-if ".clickable(role = Role.Button) { expanded = true }" not in source or 'contentDescription = "$title, current value $current"' not in source:
-    raise SystemExit("Settings choice rows must be fully clickable and announce their current value.")
+setting_choice = section("private fun SettingChoice(", "@Composable\\nprivate fun SettingAction(")
+if (
+    ".milaButtonAction(" not in setting_choice
+    or '"$title, current value $current. Change $title."' not in setting_choice
+):
+    raise SystemExit("Settings choice rows must expose the current value and the full-row click as one accessible action.")
+action_modifier = section("private fun Modifier.milaButtonAction(", "@Composable\\nprivate fun MilaIconActionButton(")
+if "semantics(mergeDescendants = true)" not in action_modifier or "onClickLabel = label" not in action_modifier:
+    raise SystemExit("Shared UI actions must merge their visible content and explicit click label into one semantic target.")
 category_header = section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
 if "fontSize = 10.sp" not in category_header or "lineHeight = 12.sp" not in category_header:
     raise SystemExit("Settings category summaries must remain legible at the updated compact size.")
