@@ -1,5 +1,5 @@
 name: Mila deep UI exploration
-run-name: Mila deep UI exploration — Pierridotite robot + Kea2 fuzz
+run-name: Mila deep QA — persona maps, replay, auto-repair and Kea2 fuzz
 
 on:
   pull_request:
@@ -14,6 +14,7 @@ on:
       - "gradle/wrapper/**"
       - "tools/gradle-with-plugin-resolution-retry.sh"
       - "tools/deep-qa-exploration.sh"
+      - "tools/rebuild-v1-smoke-test.sh"
       - ".github/workflows/mila-deep-ui-exploration.yml"
   workflow_dispatch:
 
@@ -102,6 +103,193 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+
+  persona-maps:
+    name: Model-free accessibility and device persona maps (API 36)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        include:
+          - persona: grace
+            device: "Pixel 7, Android 14, 200% font"
+            profile: pixel_7
+            font_scale: "2.0"
+            theme: light
+            increase_contrast: "true"
+            color_filter: ""
+            network: ""
+            locale: en-US
+            geo: "41.8781,-87.6298"
+          - persona: layla
+            device: "Pixel 6, Android 13, Arabic RTL"
+            profile: pixel_6
+            font_scale: "1.15"
+            theme: light
+            increase_contrast: "false"
+            color_filter: ""
+            network: ""
+            locale: ar-EG
+            geo: "30.0444,31.2357"
+          - persona: felipe
+            device: "Pixel 3a, Android 12, deuteranopia"
+            profile: pixel_3a
+            font_scale: "1.15"
+            theme: light
+            increase_contrast: "false"
+            color_filter: deuteranopia
+            network: ""
+            locale: pt-BR
+            geo: "-23.5505,-46.6333"
+          - persona: kenji
+            device: "Pixel 4, Android 11, dark and flaky network"
+            profile: pixel_4
+            font_scale: "1.0"
+            theme: dark
+            increase_contrast: "false"
+            color_filter: ""
+            network: flaky
+            locale: ja-JP
+            geo: "35.6762,139.6503"
+          - persona: lucia
+            device: "Pixel Tablet, Android 14, Spanish"
+            profile: pixel_tablet
+            font_scale: "1.0"
+            theme: light
+            increase_contrast: "false"
+            color_filter: ""
+            network: ""
+            locale: es-ES
+            geo: "40.4168,-3.7038"
+    steps:
+      - name: Check out Mila Browse
+        uses: actions/checkout@v7
+
+      - name: Check out pinned Pierridotite model-free screen mapper
+        uses: actions/checkout@v7
+        with:
+          repository: pierridotite/mobile-agent-testers
+          ref: 3d2217c71a66dd5185dc586d763a5cf830e78c8a
+          path: .qa/mobile-agent-testers
+          persist-credentials: false
+
+      - name: Download the exact PR debug APK
+        uses: actions/download-artifact@v7
+        with:
+          name: MilaBrowse-deep-qa-debug-apk
+          path: deep-qa-apk
+
+      - name: Stage APK for the mapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s deep-qa-apk/MilaBrowse-debug.apk
+          cp deep-qa-apk/MilaBrowse-debug.apk .qa/mobile-agent-testers/app.apk
+          sha256sum .qa/mobile-agent-testers/app.apk
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install mapper screenshot dependency
+        run: python -m pip install --disable-pip-version-check pillow
+
+      - name: Enable KVM
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+
+      - name: Resolve available AVD hardware profile
+        id: profile
+        env:
+          WANTED: "${ matrix.profile }}"
+        run: |
+          set -euo pipefail
+          AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          if "$AVDMANAGER" list device -c 2>/dev/null | grep -Fxq "$WANTED"; then
+            echo "profile=$WANTED" >> "$GITHUB_OUTPUT"
+          else
+            echo "profile=pixel_6" >> "$GITHUB_OUTPUT"
+            echo "AVD profile $WANTED is unavailable; using Pixel 6 hardware with the requested accessibility/language/network settings." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Map Mila Browse with the real device persona (no model)
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APP_ID: "com.milagro.browser"
+          PERSONA: "${ matrix.persona }}"
+          DEVICE: "${ matrix.device }}"
+          FONT_SCALE: "${ matrix.font_scale }}"
+          THEME: "${ matrix.theme }}"
+          INCREASE_CONTRAST: "${ matrix.increase_contrast }}"
+          COLOR_FILTER: "${ matrix.color_filter }}"
+          NETWORK: "${ matrix.network }}"
+          LOCALE: "${ matrix.locale }}"
+          GEO: "${ matrix.geo }}"
+          BLOCK_HOSTS: ""
+          MAP: "robot"
+          LOOP_LIMIT: "0"
+          MAX_BUDGET_USD: "0"
+          FAIL_ON: "crashes,anrs"
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: "${ steps.profile.outputs.profile }}"
+          ram-size: 4096M
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -euo pipefail
+            cd .qa/mobile-agent-testers
+            bash scripts/android/run_agent.sh
+
+      - name: Summarize persona conditions and map coverage
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          RESULT=".qa/mobile-agent-testers/results/${ matrix.persona }}"
+          echo "## Model-free persona map — ${ matrix.persona }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Device profile requested: ${ matrix.profile }} (API 36 emulator)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Conditions: locale=${ matrix.locale }}, fontScale=${ matrix.font_scale }}, theme=${ matrix.theme }}, highContrast=${ matrix.increase_contrast }}, colorFilter=${ matrix.color_filter || 'none' }}, network=${ matrix.network || 'normal' }}" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -s "$RESULT/findings.json" ]]; then
+            python - "$RESULT/findings.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              data = json.load(handle)
+          print(f"- Screens found: {len(data.get('screens_found', []))}")
+          print(f"- Controls attempted: {data.get('taps', 0)}")
+          print(f"- App starts: {data.get('starts', 0)}")
+          print(f"- Forms blocked: {len(data.get('blocked', []))}")
+          print(f"- Budget exhausted: {not data.get('finished', False)}")
+          for issue in data.get("issues", []):
+              print(f"- Mapper finding: {issue}")
+          PY
+          else
+            echo "- No findings.json was created; inspect logs for mapper setup or app startup failure." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload persona screenshots, hierarchy and traces
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-persona-map-${ matrix.persona }}-API36
+          path: .qa/mobile-agent-testers/results/${ matrix.persona }}/
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 30
 
   explore:
     name: Explore screens, fuzz interactions and replay paths (API 36)
