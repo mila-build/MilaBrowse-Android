@@ -525,7 +525,10 @@ if (
     or "controller.adBlockFilterCount" not in protection
     or "controller.refreshAdBlockLists()" not in protection
     or '"Open links in apps"' not in protection
-    or "controller::updateExternalAppLinkMode" not in protection
+    or not any(callback in protection for callback in (
+        "controller::updateExternalAppLinkMode",
+        "controller.updateExternalAppLinkMode(it)"
+    ))
 ):
     raise SystemExit("Profiles > More tools > Protection must expose the shared Ad blocker switch, filter status/update and app-link policy.")
 if (
