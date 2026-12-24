@@ -263,21 +263,32 @@ private val LocalMilaProfileAccent = compositionLocalOf { Color(0xFF356FCA) }
 private val LocalMilaProfileOrbEnabled = compositionLocalOf { true }
 
 
+private fun Modifier.milaButtonAction(
+    label: String,
+    enabled: Boolean = true,
+    selected: Boolean? = null,
+    onClick: () -> Unit
+): Modifier = semantics(mergeDescendants = true) {
+    contentDescription = label
+    role = Role.Button
+    if (!enabled) disabled()
+    if (selected != null) this.selected = selected
+}.clickable(
+    enabled = enabled,
+    role = Role.Button,
+    onClickLabel = label,
+    onClick = onClick
+)
+
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun MilaAnimatedVisibility(
     visible: Boolean,
-    enter: EnterTransition = fadeIn(tween(120)),
-    exit: ExitTransition = fadeOut(tween(90)),
+    enter: EnterTransition = EnterTransition.None,
+    exit: ExitTransition = ExitTransition.None,
     content: @Composable () -> Unit
 ) {
-    val animationsEnabled = LocalMilaAnimationsEnabled.current
-    ComposeAnimatedVisibility(
-        visible = visible,
-        enter = if (animationsEnabled) enter else EnterTransition.None,
-        exit = if (animationsEnabled) exit else ExitTransition.None
-    ) {
-        content()
-    }
+    if (visible) content()
 }
 
 @Composable
@@ -451,12 +462,13 @@ private fun ProfileEditorPickerPill(
     val actionLabel = if (expanded) "Collapse $accessibilityLabel" else "Expand $accessibilityLabel"
     Surface(
         modifier = modifier.height(34.dp).clip(CircleShape)
-            .clickable(role = Role.Button, onClickLabel = actionLabel, onClick = onClick)
-            .semantics {
+            .semantics(mergeDescendants = true) {
                 contentDescription = actionLabel
+                role = Role.Button
                 this.selected = expanded
                 stateDescription = if (expanded) "Expanded" else "Collapsed"
-            },
+            }
+            .clickable(role = Role.Button, onClickLabel = actionLabel, onClick = onClick),
         shape = CircleShape,
         color = accent.copy(alpha = if (expanded) 0.22f else 0.13f),
         border = androidx.compose.foundation.BorderStroke(
@@ -638,13 +650,8 @@ private fun Modifier.longPressReorderTarget(
  * Pointer and accessibility activation invoke the same callback.
  */
 private fun Modifier.accessibleSwatch(label: String, onSelect: () -> Unit): Modifier =
-    clickable(
-        onClickLabel = "Select $label",
-        role = Role.Button,
-        onClick = onSelect
-    ).semantics {
-        contentDescription = label
-    }
+    milaButtonAction("Select $label", onClick = onSelect)
+
 
 private fun blendColor(base: Color, accent: Color, amount: Float): Color {
     val blend = amount.coerceIn(0f, 1f)
@@ -1189,8 +1196,8 @@ private fun MilaFloatingFeedback(
     }
 }
 
-private fun Modifier.milaAnimateContentSize(enabled: Boolean): Modifier =
-    if (enabled) animateContentSize(animationSpec = tween(durationMillis = 180)) else this
+@Suppress("UNUSED_PARAMETER")
+private fun Modifier.milaAnimateContentSize(enabled: Boolean): Modifier = this
 
 private fun geometricLoadingShape(center: Offset, radius: Float, sides: Int, innerRadius: Float? = null): Path {
     val count = if (innerRadius == null) sides else sides * 2
@@ -1214,16 +1221,9 @@ private fun PlayStoreMorphLoader(
     gradient: MilaGradientPalette,
     animate: Boolean = true
 ) {
-    val rotation by animateFloatAsState(
-        targetValue = if (animate) 360f else 0f,
-        animationSpec = tween(durationMillis = if (animate) 500 else 0),
-        label = "geometric-loader-rotation"
-    )
-    val morph by animateFloatAsState(
-        targetValue = if (animate) 8f else 0f,
-        animationSpec = tween(durationMillis = if (animate) 650 else 0),
-        label = "geometric-loader-morph"
-    )
+    // A deterministic, stationary loader avoids a permanent animation clock.
+    val rotation = 0f
+    val morph = 0f
     val colors = listOf(accent, Color(gradient.startColor.toInt()), Color(gradient.endColor.toInt()),
         Color(milaPalettes[2].color.toInt()), Color(milaPalettes[4].color.toInt()),
         Color(milaPalettes[5].color.toInt()), Color(milaPalettes[8].color.toInt()),
@@ -1374,11 +1374,7 @@ private fun BrowserScreen(controller: BrowserController) {
                 }
             )
 
-            val refreshVisualProgress by animateFloatAsState(
-                targetValue = controller.pullToRefreshProgress,
-                animationSpec = tween(durationMillis = 110),
-                label = "pull-to-refresh-progress"
-            )
+            val refreshVisualProgress = controller.pullToRefreshProgress
             LaunchedEffect(controller.pullToRefreshCancelled, tab?.id) {
                 if (controller.pullToRefreshCancelled) {
                     showRefreshCancelled = true
@@ -3013,8 +3009,7 @@ private fun TabPreviewActionButton(
         modifier
             .size(36.dp)
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
-            .semantics { contentDescription = description },
+            .milaButtonAction(description, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         MilaIconOrb(icon, tint = tint, size = 27.dp, iconSize = 14.dp)
@@ -6555,11 +6550,7 @@ private fun ProfileToolActionRow(
             .fillMaxWidth()
             .height(34.dp)
             .clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = label
-                if (!enabled) disabled()
-            },
+            .milaButtonAction(label, enabled = enabled, onClick = onClick),
         shape = CircleShape,
         color = accent.copy(alpha = if (enabled) 0.075f else 0.035f),
         border = androidx.compose.foundation.BorderStroke(
@@ -6606,8 +6597,7 @@ private fun CompactNavigationAction(
         modifier = modifier
             .heightIn(min = 42.dp)
             .clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
+            .milaButtonAction(label, enabled = enabled, onClick = onClick),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
         border = androidx.compose.foundation.BorderStroke(
@@ -6731,14 +6721,16 @@ private fun TabSelectionOrb(
         else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
     Box(
         modifier = Modifier.size(40.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = if (isSelected) "Deselect tab" else "Select tab"
+                role = Role.Checkbox
+                stateDescription = if (isSelected) "Selected" else "Not selected"
+            }
             .toggleable(
                 value = isSelected,
                 role = Role.Checkbox,
                 onValueChange = { onToggleSelection() }
-            )
-            .semantics {
-                contentDescription = if (isSelected) "Deselect tab" else "Select tab"
-            },
+            ),
         contentAlignment = Alignment.Center
     ) {
         MilaIconOrb(
@@ -6760,11 +6752,7 @@ private fun TabSelectionAction(
 ) {
     Surface(
         modifier = Modifier.height(34.dp).clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = label
-                if (!enabled) disabled()
-            },
+            .milaButtonAction(label, enabled = enabled, onClick = onClick),
         shape = CircleShape,
         color = tint.copy(alpha = if (enabled) 0.075f else 0.035f),
         border = androidx.compose.foundation.BorderStroke(0.7.dp, tint.copy(alpha = if (enabled) 0.28f else 0.12f))
