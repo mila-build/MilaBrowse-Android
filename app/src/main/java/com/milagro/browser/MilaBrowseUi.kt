@@ -296,12 +296,11 @@ private fun MilaIconActionButton(
         modifier = modifier.size(48.dp).milaButtonAction(label, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        MilaIconOrb(
-            icon,
-            tint = tint,
-            size = 30.dp,
-            iconSize = iconSize,
-            contentDescription = null
+        MaterialIcon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(milaIconSize(iconSize)),
+            tint = tint
         )
     }
 }
@@ -469,15 +468,11 @@ private fun Icon(
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current
 ) {
-    MilaIconOrb(
-        icon = imageVector,
-        tint = LocalMilaProfileAccent.current,
-        size = 26.dp,
-        iconSize = 14.dp,
-        modifier = modifier,
+    MaterialIcon(
+        imageVector = imageVector,
         contentDescription = contentDescription,
-        orbEnabled = LocalMilaProfileOrbEnabled.current,
-        iconTint = tint
+        modifier = modifier,
+        tint = tint
     )
 }
 
@@ -778,8 +773,12 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         // the shared Tools surface returns to Profiles, explicitly show that
         // same sheet again; otherwise the overlay stays invisibly dismissed.
         if (wasToolsSheet && controller.sheet == MilaSheet.PROFILES &&
-            !sheetState.isVisible && !suppressToolsSheetReturn
+            !suppressToolsSheetReturn
         ) {
+            // A swipe-dismiss callback can switch back to Profiles while the
+            // hide animation is still settling. Always retarget the same state
+            // to Expanded; guarding on isVisible races that in-flight animation
+            // and can leave the Profiles sheet half-dismissed or unresponsive.
             sheetState.show()
         }
     }
@@ -7182,18 +7181,26 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
                         0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
                     )
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        MilaIconOrb(action.icon, size = 26.dp, iconSize = 14.dp)
+                        MaterialIcon(
+                            imageVector = action.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                         Text(
                             action.label,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
                             fontSize = 9.sp,
+                            lineHeight = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Medium
                         )
