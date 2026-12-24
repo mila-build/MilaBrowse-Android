@@ -1694,16 +1694,6 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
 
 @Composable
 private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modifier) {
-    val compact = controller.newTabDensity == "Compact"
-    val sectionSpacing = if (compact) 10.dp else 14.dp
-    val savedPages = if (controller.showHomeSavedPages) {
-        newTabSavedPages(controller.bookmarksForCurrentProfile(), controller.activeProfileId)
-    } else emptyList()
-    val recentPages = if (controller.showHomeRecentPages) {
-        newTabRecentPages(controller.historyForCurrentProfile(), controller.activeProfileId)
-    } else emptyList()
-    val hasHomeSections = controller.showHomeQuickLinks || savedPages.isNotEmpty() || recentPages.isNotEmpty()
-
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -1721,10 +1711,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                 controller.openTabsManager()
             }
             Spacer(Modifier.width(4.dp))
-            IconButton(
-                onClick = controller::openBrowserMenu,
-                modifier = Modifier.size(48.dp)
-            ) {
+            IconButton(onClick = controller::openBrowserMenu, modifier = Modifier.size(48.dp)) {
                 Icon(
                     Icons.Default.MoreVert,
                     contentDescription = "More tools",
@@ -1762,86 +1749,6 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                     placeholder = "Search with Mila Browse",
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
-        }
-
-        if (hasHomeSections) {
-            Column(
-                modifier = Modifier.fillMaxWidth()
-                    .heightIn(max = 280.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(sectionSpacing)
-            ) {
-                if (controller.showHomeQuickLinks) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(
-                            if (compact) 5.dp else 9.dp,
-                            Alignment.CenterHorizontally
-                        ),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        MilaIconAction(
-                            label = "History",
-                            icon = Icons.Default.History,
-                            modifier = Modifier.width(if (compact) 62.dp else 72.dp)
-                        ) { controller.navigateToScreen(MilaScreen.HISTORY) }
-                        MilaIconAction(
-                            label = "Tabs",
-                            icon = Icons.Default.Tab,
-                            modifier = Modifier.width(if (compact) 62.dp else 72.dp)
-                        ) { controller.openTabsManager() }
-                        MilaIconAction(
-                            label = "Downloads",
-                            icon = Icons.Default.Download,
-                            modifier = Modifier.width(if (compact) 62.dp else 72.dp)
-                        ) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
-                    }
-                }
-
-                if (savedPages.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
-                    ) {
-                        Text(
-                            "Saved pages",
-                            fontSize = if (compact) 10.sp else 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        savedPages.forEach { bookmark ->
-                            NewTabPageEntryRow(
-                                title = bookmark.title.ifBlank { newTabAddressLabel(bookmark.url) },
-                                url = bookmark.url,
-                                icon = Icons.Default.BookmarkBorder,
-                                compact = compact
-                            ) { controller.openBookmark(bookmark) }
-                        }
-                    }
-                }
-
-                if (recentPages.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
-                    ) {
-                        Text(
-                            "Recently visited",
-                            fontSize = if (compact) 10.sp else 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        recentPages.forEach { item ->
-                            NewTabPageEntryRow(
-                                title = item.title.ifBlank { newTabAddressLabel(item.url) },
-                                url = item.url,
-                                icon = Icons.Default.History,
-                                compact = compact
-                            ) { controller.openHistory(item) }
-                        }
-                    }
-                }
             }
         }
     }
@@ -3686,8 +3593,7 @@ private fun SettingsScreen(controller: BrowserController) {
             ),
             "Search & home" to listOf(
                 "search engine google bing duckduckgo brave provider",
-                "address suggestions",
-                "quick links saved pages recently visited new tab density"
+                "address suggestions"
             ),
             "Browsing & websites" to listOf(
                 "website behavior javascript pop up windows load images",
@@ -3845,14 +3751,7 @@ private fun SettingsScreen(controller: BrowserController) {
                         onChange = controller::updateAddressSuggestionsEnabled,
                         helpText = "Show suggestions while editing the address or search field."
                     )
-                    SectionTitle("New Tab layout")
-                    SettingSwitch("Quick links", null, controller.showHomeQuickLinks, onChange = controller::updateHomeQuickLinks)
-                    SettingSwitch("Saved pages", null, controller.showHomeSavedPages, onChange = controller::updateHomeSavedPages)
-                    SettingSwitch("Recently visited", null, controller.showHomeRecentPages, onChange = controller::updateHomeRecentPages)
-                    SettingChoice("New Tab density", controller.newTabDensity, listOf("Compact", "Comfortable")) {
-                        controller.updateNewTabDensity(it)
-                    }
-                }
+remove dead New Tab settings                }
             }
 
             if ("Browsing & websites" in matchingCategories) {
@@ -6758,14 +6657,13 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     MilaIconActionButton(
                         "Delete profile", Icons.Default.Delete,
                         modifier = Modifier.size(40.dp),
-                        enabled = activeProfile != null,
+                        enabled = activeProfile?.let {
+                            canDeleteProfile(it, controller.profiles.size)
+                        } == true,
                         tint = MaterialTheme.colorScheme.error,
                         iconSize = 16.dp
                     ) {
-                        val profile = activeProfile
-                        if (profile == null) controller.toastText = "No active profile to delete."
-                        else if (canDeleteProfile(profile, controller.profiles.size)) deleteConfirmation = profile
-                        else controller.toastText = "Personal is the permanent browser profile and cannot be deleted."
+                        activeProfile?.let { deleteConfirmation = it }
                     }
                 }
                 MilaIconActionButton(
@@ -6779,6 +6677,9 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         }
 
         
+        Box(
+            modifier = Modifier.fillMaxWidth().height(44.dp).padding(top = 3.dp, bottom = 6.dp)
+        ) {
             if (!controller.privateMode) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(end = 42.dp)
@@ -7801,10 +7702,6 @@ private fun defaultSettingHelp(title: String): String? = when (title) {
     "Icon size" -> "Scale visible interface glyphs across browser controls, screens, cards and action rows. The 48dp touch targets remain accessible."
     "Corner style" -> "Change the corner radius used by shared controls, pills, rows, cards and the browser toolbar."
     "Dynamic palette" -> "Blend the selected Mila accent into browser surfaces. This changes the app UI, not website colors."
-    "Quick links" -> "Show or hide the New Tab shortcuts to History, Tabs and Downloads. Saved pages remain in their own section."
-    "Saved pages" -> "Show or hide profile bookmarks on New Tab. The list only uses the current profile's saved pages."
-    "Recently visited" -> "Show or hide the recent-pages list on New Tab. It only uses the current profile's browsing history."
-    "New Tab density" -> "Choose tighter spacing and smaller saved-page cards, or a more comfortable layout with larger touch targets."
     "Toolbar placement" -> "Place the address toolbar at the top, bottom or in a split floating layout."
     "Address label" -> "Choose whether the compact toolbar shows the page title, domain or full subdomain host. Editing always reveals the full address."
     "Toolbar size" -> "Choose a compact toolbar or a taller, more comfortable touch layout."
