@@ -4493,7 +4493,7 @@ expected = {
     ("boolean", "toolbarShowReload"): "false",
     ("boolean", "toolbarShowHome"): "true",
     ("boolean", "toolbarShowTabs"): "true",
-    ("boolean", "reducedMotionEnabled"): "false",
+    ("boolean", "reducedMotionEnabled"): "true",
     ("boolean", "reduceBlurEnabled"): "false",
     ("boolean", "pageCacheEnabled"): "true",
     ("boolean", "swipeToRefreshEnabled"): "true"
