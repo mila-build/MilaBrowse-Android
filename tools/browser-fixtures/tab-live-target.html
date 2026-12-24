@@ -59,6 +59,9 @@
       // siblings after navigation/refresh. This preserves the same-document
       // assertion while making the advancing timer observable on API 31/36.
       documentIdentity.setAttribute("aria-live", "off");
+      // Keep a literal, visible label on the button. Older System WebView providers
+      // can omit aria-label/content-description values from UiAutomator snapshots.
+      documentIdentity.textContent = "Resume JavaScript";
       documentIdentity.setAttribute("aria-label", "Resume JavaScript");
       let timerTicks = 0;
       let resumeInteractionChecks = 0;
@@ -68,13 +71,11 @@
           : "";
         const accessibleState = token + " " + liveDocumentMarker +
           " LIVE_TIMER_TICK_" + timerTicks + interactionMarker;
-        // Keep page identity and timer text in the same accessible heading/button
-        // for older System WebView providers that omit dynamically inserted siblings.
+        // Keep page identity and dynamic execution state in the accessible heading,
+        // while the button retains a stable text label on older WebView providers.
         state.textContent = accessibleState;
         state.setAttribute("aria-label", accessibleState);
-        documentIdentity.textContent = accessibleState;
-        // Stable button label lets the device test exercise the exact same DOM
-        // after switching back to this tab and after BrowserActivity resumes.
+        documentIdentity.textContent = "Resume JavaScript";
         documentIdentity.setAttribute("aria-label", "Resume JavaScript");
       };
       documentIdentity.addEventListener("click", () => {

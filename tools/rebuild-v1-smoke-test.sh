@@ -3139,8 +3139,25 @@ dump_ui "/data/local/tmp/mila-home-search-ready.xml" "$OUT/home-search-ready.xml
 # suggestions are visible. Dispatch the native editor action instead of
 # guessing/tapping a toolbar accessibility label.
 adb shell input keyevent 66
-wait_for_saved_url "search-target.html" "render-target"
-wait_for_ui_text "WEBSITE_CONTENT_RENDERED" "search-rendered"
+# Another earlier QA tab also uses this local URL. Check the exact active tab,
+# not merely any profile tab, before asserting page content has rendered.
+if ! wait_for_active_tab_url_contains "search-target.html" "render-target"; then
+  echo "The omnibox submission did not navigate the active tab to the local search fixture."
+  cat "$OUT/render-target-preferences.xml" || true
+  exit 1
+fi
+if ! wait_for_ui_text "WEBSITE_CONTENT_RENDERED" "search-rendered"; then
+  echo "The active search URL was stored but its expected DOM marker was not exposed."
+  dump_ui "/data/local/tmp/mila-search-render-diagnostic.xml" "$OUT/search-render-diagnostic.xml" || true
+  adb shell screencap -p /sdcard/mila-search-render-diagnostic.png >/dev/null 2>&1 || true
+  adb pull /sdcard/mila-search-render-diagnostic.png "$OUT/search-render-diagnostic.png" >/dev/null 2>&1 || true
+  timeout -k 2 8 adb logcat -d -s MilaBrowseWebView:D chromium:E Chromium:E > "$OUT/search-render-logcat.txt" 2>&1 || true
+  echo "WebView navigation callbacks:"
+  tail -n 100 "$OUT/search-render-logcat.txt" || true
+  echo "Local browser fixture server:"
+  tail -n 60 /tmp/mila-browser-fixtures.log || true
+  exit 1
+fi
 title_visible=false
 for attempt in 1 2 3 4 5 6 7 8; do
   dump_ui "/data/local/tmp/mila-title-toolbar.xml" "$OUT/title-toolbar.xml"
@@ -3779,7 +3796,7 @@ grep -Fq "$live_tab_state" "$OUT/tab-live-restored.xml" || {
   exit 1
 }
 wait_for_active_tab_url_contains "live=$live_tab_state" "tab-live-active-restored"
-tap_node "$OUT/tab-live-restored.xml" desc "Resume JavaScript"
+tap_node "$OUT/tab-live-restored.xml" text "Resume JavaScript"
 wait_for_ui_text "LIVE_INTERACTION_RESUMED_1" "tab-live-javascript-after-tab-switch"
 # The Activity may background hidden-page timers. Its return contract is that the
 # exact active document remains available and can execute JavaScript again.
@@ -3788,7 +3805,7 @@ sleep 2
 start_activity com.milagro.browser/.browser.BrowserActivity
 wait_for_active_tab_url_contains "live=$live_tab_state" "tab-live-after-app-resume"
 dump_ui "/data/local/tmp/mila-tab-live-after-resume.xml" "$OUT/tab-live-after-resume.xml"
-tap_node "$OUT/tab-live-after-resume.xml" desc "Resume JavaScript"
+tap_node "$OUT/tab-live-after-resume.xml" text "Resume JavaScript"
 wait_for_ui_text "LIVE_INTERACTION_RESUMED_2" "tab-live-javascript-after-app-resume"
 # WebView 91 on Android 12 can return a truncated accessibility snapshot after
 # changing tabs. Confirm that Chromium reactivated the same owning WebView and
