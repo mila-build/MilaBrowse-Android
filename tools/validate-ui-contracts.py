@@ -105,8 +105,8 @@ if "tint = profileAccent" not in profile or "horizontalArrangement = Arrangement
     raise SystemExit("Profile More tools categories must center their active-profile-accent icon and label inside each pill.")
 if '"Profile tools"' in profile:
     raise SystemExit("The redundant Profile tools label must not appear above the profile name.")
-if "Modifier.size(5.dp).background(categoryTint, CircleShape)" not in profile:
-    raise SystemExit("The selected Profile More tools category must show its profile-accent dot.")
+if "Modifier.size(5.dp).background(profileAccent, CircleShape)" not in profile:
+    raise SystemExit("The selected Profile More tools category must show its active-profile-accent dot.")
 if ".clickable(role = Role.Button) { expanded = true }" not in source or 'contentDescription = "$title, current value $current"' not in source:
     raise SystemExit("Settings choice rows must be fully clickable and announce their current value.")
 category_header = section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
