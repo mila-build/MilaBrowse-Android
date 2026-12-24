@@ -6224,18 +6224,8 @@ private fun ProfileMoreToolsContent(
 ) {
     val groups = listOf("Scripts", "Privacy", "Saved", "Activity", "Protection", "Do Not Track")
     var expandedGroup by rememberSaveable { mutableStateOf("") }
-    var categoryHelp by rememberSaveable { mutableStateOf<String?>(null) }
     val profileAccent = LocalMilaProfileAccent.current
     val currentLocale = LocalConfiguration.current.locales[0]
-    val categoryHelpText = when (expandedGroup) {
-        "Scripts" -> "Import, write, edit and control user scripts for this browser profile."
-        "Privacy" -> "Review saved site permissions for this profile and remove individual grants."
-        "Saved" -> "Open this profile's bookmarks and offline reading list, or save the current page."
-        "Activity" -> "View this profile's browsing history and downloads, or stop the current page."
-        "Protection" -> "Control ad blocking and choose when links are allowed to open other apps."
-        "Do Not Track" -> "Send the same Do Not Track preference from General Settings across regular and Private browsing."
-        else -> "Choose an important profile category to reveal its actions here."
-    }
     val actions = when (expandedGroup) {
         "Scripts" -> listOf(Triple("Scripts", Icons.Default.Code) { onNavigateToScreen(MilaScreen.SCRIPTS) })
         "Privacy" -> listOf(Triple("Permissions", Icons.Default.Security) { onNavigateToScreen(MilaScreen.SITE_PERMISSIONS) })
@@ -6252,8 +6242,6 @@ private fun ProfileMoreToolsContent(
             Triple("Downloads", Icons.Default.Download) { onNavigateToScreen(MilaScreen.DOWNLOADS) },
             Triple("Stop", Icons.Default.Pause) { controller.stopCurrentPageLoading() }
         )
-        "Protection" -> emptyList()
-        "Do Not Track" -> emptyList()
         else -> emptyList()
     }
     val icons = mapOf(
@@ -6265,39 +6253,17 @@ private fun ProfileMoreToolsContent(
         "Do Not Track" to Icons.Default.VisibilityOff
     )
 
-    Column(
-        Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                controller.activeProfile?.name ?: "Current profile",
-                modifier = Modifier.weight(1f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            IconButton(
-                onClick = { categoryHelp = if (categoryHelp == expandedGroup) null else expandedGroup },
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    Icons.Default.HelpOutline,
-                    contentDescription = "Guide for ${expandedGroup.ifBlank { "profile tools" }}",
-                    modifier = Modifier.size(milaIconSize(16.dp))
-                )
-            }
-        }
-
-        Column(
-            Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text(
+            controller.activeProfile?.name ?: "Current profile",
+            modifier = Modifier.padding(start = 2.dp),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             groups.chunked(2).forEach { categoryRow ->
                 Row(
                     Modifier.fillMaxWidth(),
@@ -6306,28 +6272,21 @@ private fun ProfileMoreToolsContent(
                 ) {
                     categoryRow.forEach { group ->
                         val selected = expandedGroup == group
-                        val categoryTint = profileAccent
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(36.dp)
                                 .clip(CircleShape)
-                                .clickable(
-                                    role = Role.Button,
-                                    onClickLabel = if (selected) "Collapse $group" else "Expand $group"
-                                ) {
-                                    expandedGroup = if (selected) "" else group
-                                    categoryHelp = null
-                                }
-                                .semantics {
-                                    contentDescription = "$group category"
-                                    this.selected = selected
-                                },
-                            color = categoryTint.copy(alpha = if (selected) 0.16f else 0.075f),
+                                .milaButtonAction(
+                                    "$group category",
+                                    selected = selected,
+                                    onClick = { expandedGroup = if (selected) "" else group }
+                                ),
+                            color = profileAccent.copy(alpha = if (selected) 0.16f else 0.075f),
                             shape = CircleShape,
                             border = androidx.compose.foundation.BorderStroke(
                                 if (selected) 1.dp else 0.7.dp,
-                                categoryTint.copy(alpha = if (selected) 0.58f else 0.26f)
+                                profileAccent.copy(alpha = if (selected) 0.58f else 0.26f)
                             )
                         ) {
                             Row(
@@ -6337,7 +6296,7 @@ private fun ProfileMoreToolsContent(
                             ) {
                                 MilaIconOrb(
                                     icons[group] ?: Icons.Default.Tune,
-                                    tint = categoryTint,
+                                    tint = profileAccent,
                                     size = 19.dp,
                                     iconSize = 11.dp
                                 )
@@ -6347,87 +6306,40 @@ private fun ProfileMoreToolsContent(
                                     fontSize = 9.sp,
                                     lineHeight = 10.sp,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (selected) categoryTint
+                                    color = if (selected) profileAccent
                                         else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 if (selected) {
                                     Spacer(Modifier.width(3.dp))
-                                    Box(
-                                        Modifier.size(5.dp).background(categoryTint, CircleShape)
-                                    )
+                                    Box(Modifier.size(5.dp).background(profileAccent, CircleShape))
                                 }
                             }
                         }
-                    }
-                    if (categoryRow.size < 2) {
-                        Spacer(Modifier.weight(1f))
                     }
                 }
             }
         }
 
-        MilaAnimatedVisibility(
-            visible = expandedGroup.isNotBlank() || categoryHelp == "",
-            enter = if (controller.reducedMotionEnabled) EnterTransition.None
-                else fadeIn(tween(130)) + slideInVertically(tween(130)) { it / 14 },
-            exit = if (controller.reducedMotionEnabled) ExitTransition.None
-                else fadeOut(tween(90)) + slideOutVertically(tween(90)) { it / 16 }
-        ) {
+        if (expandedGroup.isNotBlank()) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = milaCorner(15.dp),
                 color = profileAccent.copy(alpha = 0.055f),
-                border = androidx.compose.foundation.BorderStroke(
-                    0.7.dp, profileAccent.copy(alpha = 0.22f)
-                )
+                border = androidx.compose.foundation.BorderStroke(0.7.dp, profileAccent.copy(alpha = 0.22f))
             ) {
                 Column(
                     Modifier.fillMaxWidth().padding(7.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (categoryHelp == expandedGroup) {
-                        Surface(
-                            Modifier.fillMaxWidth(),
-                            color = profileAccent.copy(alpha = 0.085f),
-                            shape = milaCorner(12.dp)
-                        ) {
-                            Row(
-                                Modifier.padding(start = 9.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                MilaIconOrb(
-                                    Icons.Default.HelpOutline,
-                                    tint = profileAccent,
-                                    size = 23.dp,
-                                    iconSize = 13.dp
-                                )
-                                Text(
-                                    categoryHelpText,
-                                    Modifier.weight(1f),
-                                    fontSize = 9.sp,
-                                    lineHeight = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                IconButton(
-                                    onClick = { categoryHelp = null },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(Icons.Default.Close, "Close guide", modifier = Modifier.size(milaIconSize(14.dp)))
-                                }
-                            }
-                        }
-                    }
-                    if (expandedGroup == "Protection") {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    when (expandedGroup) {
+                        "Protection" -> {
                             SettingSwitch(
                                 "Ad blocker",
                                 "Applies across regular and Private browsing.",
                                 controller.contentBlockerEnabled,
-                                onChange = controller::updateContentBlocker,
-                                helpText = "This is the same Ad blocker switch as General Settings. It blocks matching requests and hides supported ad placeholders across browser profiles."
+                                onChange = controller::updateContentBlocker
                             )
                             Text(
                                 if (controller.adBlockListsRefreshing) "Updating filter lists…"
@@ -6466,44 +6378,33 @@ private fun ProfileMoreToolsContent(
                             SettingChoice(
                                 "Open links in apps",
                                 controller.externalAppLinkMode,
-                                externalAppLinkModeOptions,
-                                helpText = "Choose whether app links open automatically, ask first, or are blocked. HTTP and HTTPS links remain in Mila Browse."
+                                externalAppLinkModeOptions
                             ) { controller.updateExternalAppLinkMode(it) }
                         }
-                    } else if (expandedGroup == "Do Not Track") {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SettingSwitch(
-                                "Do Not Track",
-                                "Applies across regular and Private browsing.",
-                                controller.doNotTrackEnabled,
-                                onChange = controller::updateDoNotTrack,
-                                helpText = "This is the same Do Not Track switch as General Settings > Performance. It sends a privacy preference signal where supported; websites may ignore it."
-                            )
-                        }
-                    } else if (actions.isNotEmpty()) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            actions.forEach { action ->
-                                ProfileToolActionRow(
-                                    label = action.first,
-                                    icon = action.second,
-                                    enabled = action.first != "Stop" || controller.activeTab?.loading == true,
-                                    tint = profileAccent,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = action.third
-                                )
+                        "Do Not Track" -> SettingSwitch(
+                            "Do Not Track",
+                            "Applies across regular and Private browsing.",
+                            controller.doNotTrackEnabled,
+                            onChange = controller::updateDoNotTrack
+                        )
+                        else -> if (actions.isNotEmpty()) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                actions.forEach { action ->
+                                    ProfileToolActionRow(
+                                        label = action.first,
+                                        icon = action.second,
+                                        enabled = action.first != "Stop" || controller.activeTab?.loading == true,
+                                        tint = profileAccent,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = action.third
+                                    )
+                                }
                             }
                         }
-                    } else if (expandedGroup.isNotBlank() && expandedGroup != "Protection" && expandedGroup != "Do Not Track") {
-                        Text(
-                            "No action is available for this page yet.",
-                            fontSize = 9.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 4.dp)
-                        )
                     }
                 }
             }
@@ -8130,12 +8031,8 @@ private fun SettingAction(
             .heightIn(min = if (compact) 48.dp else 52.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
-            .border(
-                0.6.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
-                CircleShape
-            )
-            .clickable(role = Role.Button, onClick = onClick)
+            .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f), CircleShape)
+            .milaButtonAction(title, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -8150,23 +8047,13 @@ private fun SettingAction(
                 overflow = TextOverflow.Ellipsis
             )
             subtitle?.takeIf { it.isNotBlank() }?.let {
-                Text(
-                    it,
-                    fontSize = 8.sp,
-                    lineHeight = 10.sp,
+                Text(it, fontSize = 8.sp, lineHeight = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        MilaIconOrb(
-            Icons.AutoMirrored.Filled.ArrowForward,
-            tint = accent,
-            size = 25.dp,
-            iconSize = 13.dp,
-            contentDescription = "Open $title"
-        )
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null,
+            tint = accent, modifier = Modifier.size(milaIconSize(17.dp)))
     }
 }
 
@@ -8181,29 +8068,24 @@ private fun SettingActionHelpRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 52.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
-            .border(
-                0.6.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
-                CircleShape
-            )
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f), CircleShape)
+            .milaButtonAction(title, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         MilaIconOrb(icon, tint = accent, size = 27.dp, iconSize = 15.dp)
-        Text(title, Modifier.weight(1f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
-        SettingHelpIcon(title, helpText)
-        MilaIconOrb(
-            Icons.AutoMirrored.Filled.ArrowForward,
-            tint = accent,
-            size = 25.dp,
-            iconSize = 13.dp,
-            contentDescription = "Open $title"
-        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text(helpText, fontSize = 8.sp, lineHeight = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null,
+            tint = accent, modifier = Modifier.size(milaIconSize(17.dp)))
     }
 }
 
