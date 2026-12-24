@@ -43,6 +43,8 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.ViewCompat
 import androidx.core.content.FileProvider
+import androidx.browser.customtabs.CustomTabsClient
+import androidx.browser.customtabs.CustomTabsIntent
 import android.util.Log
 import androidx.activity.ComponentActivity
 import com.milagro.browser.browser.PrivateBrowserActivity
@@ -2598,6 +2600,49 @@ class BrowserController(
         runWhenWebViewAttached(view, loadCurrentTab)
     }
 
+    /**
+     * Google blocks OAuth sign-in inside embedded WebViews. Open only Google
+     * account pages in a browser Custom Tab so Google can use its supported
+     * authentication surface; normal Google pages remain in the Mila WebView.
+     */
+    private fun routeGoogleOAuthToExternalBrowser(rawUrl: String): Boolean {
+        if (!isGoogleOAuthUrl(rawUrl)) return false
+        val uri = Uri.parse(rawUrl)
+        val customTabsPackage = runCatching {
+            CustomTabsClient.getPackageName(activity, null)
+        }.getOrNull()?.takeIf { it != activity.packageName }
+
+        val opened = if (customTabsPackage != null) {
+            runCatching {
+                CustomTabsIntent.Builder()
+                    .setShowTitle(true)
+                    .build()
+                    .also { it.intent.setPackage(customTabsPackage) }
+                    .launchUrl(activity, uri)
+            }.isSuccess
+        } else {
+            false
+        } || runCatching {
+            val viewIntent = Intent(Intent.ACTION_VIEW, uri)
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+            val externalPackage = activity.packageManager
+                .queryIntentActivities(viewIntent, 0)
+                .asSequence()
+                .mapNotNull { it.activityInfo?.packageName }
+                .firstOrNull { it != activity.packageName }
+                ?: return@runCatching false
+            activity.startActivity(viewIntent.setPackage(externalPackage))
+            true
+        }.getOrDefault(false)
+
+        toastText = if (opened) {
+            "Google sign-in opened in your browser"
+        } else {
+            "Google sign-in needs Chrome or another supported browser"
+        }
+        return true
+    }
+
     private fun loadUrlWhenAttached(tabId: String, view: WebView, url: String) {
         val requested = pendingWebViewLoads[tabId]
         if (requested?.first === view && requested.second == url) return
@@ -2615,6 +2660,10 @@ class BrowserController(
             }
 
             pendingWebViewLoads.remove(tabId)
+            if (routeGoogleOAuthToExternalBrowser(url)) {
+                updateTab(tabId) { it.copy(loading = false, progress = 100, errorMessage = null) }
+                return@runWhenWebViewAttached
+            }
             try {
                 val requestHeaders = doNotTrackRequestHeaders(doNotTrackEnabled)
                 if (requestHeaders.isEmpty()) view.loadUrl(url) else view.loadUrl(url, requestHeaders)
@@ -3046,6 +3095,7 @@ class BrowserController(
                     return true
                 }
                 if (!request.isForMainFrame) return false
+                if (routeGoogleOAuthToExternalBrowser(uri.toString())) return true
                 if (isHttpOrHttpsUrl(uri.toString())) {
                     // Preserve normal WebView history while attaching the opt-out signal
                     // to direct user-clicked main-frame GET navigations.
