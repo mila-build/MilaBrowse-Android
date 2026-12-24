@@ -6087,7 +6087,7 @@ echo "Verified screenshot coverage for all ten navigable Mila Browse screens."
   fi
   echo "- Profile More Tools keeps six categories in three aligned rows; Protection and Do Not Track share the final row: passed"
   echo "- Protection exposes the shared Ad blocker and app-link policy; Do Not Track exposes its shared browser-wide privacy preference: passed"
-  echo "- Default browser action opens Android\x27s role chooser or legacy default-app settings: UI source and role contract verified"
+  echo "- Default browser action opens Android's role chooser or legacy default-app settings: UI source and role contract verified"
   echo "- General More Tools keeps Clear cache and profile-scoped Clear data side-by-side; profile libraries and Downloads remain under Profiles: passed"
   echo "- Private Mode retains its own session-only Downloads action; cache scope is disclosed as shared across profiles: passed"
   echo "- Reader Mode extracts cloned article text, strips page chrome/forms without mutating the original DOM, and exposes text/spacing/theme controls: passed"
