@@ -1627,22 +1627,23 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
 
 @Composable
 @Composable
+@Composable
 private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modifier) {
     val compact = controller.newTabDensity == "Compact"
-    val sectionSpacing = if (compact) 11.dp else 16.dp
+    val sectionSpacing = if (compact) 10.dp else 14.dp
     val savedPages = if (controller.showHomeSavedPages) {
         newTabSavedPages(controller.bookmarksForCurrentProfile(), controller.activeProfileId)
     } else emptyList()
     val recentPages = if (controller.showHomeRecentPages) {
         newTabRecentPages(controller.historyForCurrentProfile(), controller.activeProfileId)
     } else emptyList()
+    val hasHomeSections = controller.showHomeQuickLinks || savedPages.isNotEmpty() || recentPages.isNotEmpty()
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 18.dp)
-            .verticalScroll(rememberScrollState()),
+            .padding(horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
@@ -1668,102 +1669,116 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
             }
         }
 
-        Spacer(Modifier.height(if (compact) 38.dp else 52.dp))
-        Image(
-            painter = painterResource(id = R.drawable.mila_logo),
-            contentDescription = "Mila Browse",
-            modifier = Modifier.size(if (compact) 44.dp else 50.dp)
-        )
-        Spacer(Modifier.height(if (compact) 12.dp else 16.dp))
-        Text(
-            "Mila Browse",
-            fontSize = if (compact) 22.sp else 24.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        Spacer(Modifier.height(if (compact) 14.dp else 20.dp))
-        SearchField(
-            searchEngine = controller.searchEngine,
-            resetKey = controller.activeTabId,
-            onSubmit = { controller.navigate(it) },
-            placeholder = "Search with Mila Browse",
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        if (controller.showHomeQuickLinks) {
-            Spacer(Modifier.height(sectionSpacing))
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(
-                    if (compact) 5.dp else 9.dp,
-                    Alignment.CenterHorizontally
-                ),
-                verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                MilaIconAction(
-                    label = "History",
-                    icon = Icons.Default.History,
-                    modifier = Modifier.width(if (compact) 62.dp else 72.dp)
-                ) { controller.navigateToScreen(MilaScreen.HISTORY) }
-                MilaIconAction(
-                    label = "Tabs",
-                    icon = Icons.Default.Tab,
-                    modifier = Modifier.width(if (compact) 62.dp else 72.dp)
-                ) { controller.openTabsManager() }
-                MilaIconAction(
-                    label = "Downloads",
-                    icon = Icons.Default.Download,
-                    modifier = Modifier.width(if (compact) 62.dp else 72.dp)
-                ) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
+                Image(
+                    painter = painterResource(id = R.drawable.mila_logo),
+                    contentDescription = "Mila Browse",
+                    modifier = Modifier.size(44.dp)
+                )
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    "Mila Browse",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Spacer(Modifier.height(20.dp))
+                SearchField(
+                    searchEngine = controller.searchEngine,
+                    resetKey = controller.activeTabId,
+                    onSubmit = { controller.navigate(it) },
+                    placeholder = "Search with Mila Browse",
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
-        if (savedPages.isNotEmpty()) {
-            Spacer(Modifier.height(sectionSpacing))
+        if (hasHomeSections) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
+                modifier = Modifier.fillMaxWidth()
+                    .heightIn(max = 280.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(sectionSpacing)
             ) {
-                Text(
-                    "Saved pages",
-                    fontSize = if (compact) 10.sp else 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                savedPages.forEach { bookmark ->
-                    NewTabPageEntryRow(
-                        title = bookmark.title.ifBlank { newTabAddressLabel(bookmark.url) },
-                        url = bookmark.url,
-                        icon = Icons.Default.BookmarkBorder,
-                        compact = compact
-                    ) { controller.openBookmark(bookmark) }
+                if (controller.showHomeQuickLinks) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            if (compact) 5.dp else 9.dp,
+                            Alignment.CenterHorizontally
+                        ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MilaIconAction(
+                            label = "History",
+                            icon = Icons.Default.History,
+                            modifier = Modifier.width(if (compact) 62.dp else 72.dp)
+                        ) { controller.navigateToScreen(MilaScreen.HISTORY) }
+                        MilaIconAction(
+                            label = "Tabs",
+                            icon = Icons.Default.Tab,
+                            modifier = Modifier.width(if (compact) 62.dp else 72.dp)
+                        ) { controller.openTabsManager() }
+                        MilaIconAction(
+                            label = "Downloads",
+                            icon = Icons.Default.Download,
+                            modifier = Modifier.width(if (compact) 62.dp else 72.dp)
+                        ) { controller.navigateToScreen(MilaScreen.DOWNLOADS) }
+                    }
+                }
+
+                if (savedPages.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
+                    ) {
+                        Text(
+                            "Saved pages",
+                            fontSize = if (compact) 10.sp else 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        savedPages.forEach { bookmark ->
+                            NewTabPageEntryRow(
+                                title = bookmark.title.ifBlank { newTabAddressLabel(bookmark.url) },
+                                url = bookmark.url,
+                                icon = Icons.Default.BookmarkBorder,
+                                compact = compact
+                            ) { controller.openBookmark(bookmark) }
+                        }
+                    }
+                }
+
+                if (recentPages.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
+                    ) {
+                        Text(
+                            "Recently visited",
+                            fontSize = if (compact) 10.sp else 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        recentPages.forEach { item ->
+                            NewTabPageEntryRow(
+                                title = item.title.ifBlank { newTabAddressLabel(item.url) },
+                                url = item.url,
+                                icon = Icons.Default.History,
+                                compact = compact
+                            ) { controller.openHistory(item) }
+                        }
+                    }
                 }
             }
         }
-
-        if (recentPages.isNotEmpty()) {
-            Spacer(Modifier.height(sectionSpacing))
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
-            ) {
-                Text(
-                    "Recently visited",
-                    fontSize = if (compact) 10.sp else 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                recentPages.forEach { item ->
-                    NewTabPageEntryRow(
-                        title = item.title.ifBlank { newTabAddressLabel(item.url) },
-                        url = item.url,
-                        icon = Icons.Default.History,
-                        compact = compact
-                    ) { controller.openHistory(item) }
-                }
-            }
-        }
-        Spacer(Modifier.height(20.dp))
     }
 }
 
