@@ -2773,13 +2773,12 @@ category_count="$(grep -o 'content-desc="[^"]* category"' "$OUT/browser-tools-ac
   echo "Profile More Tools must expose exactly six profile-specific categories; found $category_count."
   exit 1
 }
-guide_count="$(grep -o 'content-desc="Guide for ' "$OUT/browser-tools-actions.xml" | wc -l | tr -d ' ')"
-[[ "$guide_count" == "1" ]] || {
-  echo "Profile More Tools should expose exactly one contextual guide button; found $guide_count."
-  exit 1
-}
-grep -Fq 'content-desc="Guide for profile tools"' "$OUT/browser-tools-actions.xml" || {
-  echo "The collapsed More Tools state does not expose its single guide affordance."
+# The approved compact Profile More Tools layout contains the six category
+# pills and the active profile name, but no separate guide affordance. Keep the
+# visible header assertion aligned with that UI instead of requiring an
+# obsolete, non-existent Guide for profile tools action.
+grep -Fq 'text="More tools"' "$OUT/browser-tools-actions.xml" || {
+  echo "Profile More Tools header is missing."
   exit 1
 }
 grep -Fq "text=\"$ACTIVE_PROFILE_NAME\"" "$OUT/browser-tools-actions.xml" || {
