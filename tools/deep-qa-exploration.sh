@@ -78,6 +78,9 @@ if [[ "$INSTALL_EXIT" -eq 0 ]]; then
   else
     echo "Skipped: set CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY in GitHub Actions secrets." > "$OUT/auto-repair.log"
   fi
+  if (( TRACE_COUNT > REPAIR_TRACE_COUNT )); then
+    echo "Repair cap: $((TRACE_COUNT - REPAIR_TRACE_COUNT)) additional traces were still replayed and reported, but not given an AI repair attempt." >> "$OUT/auto-repair.log"
+  fi
   rm -f "$OUT/auto-repair/repairs-private.json"
   find "$OUT/auto-repair" -type f -name 'agent-output.json' -delete 2>/dev/null || true
 
