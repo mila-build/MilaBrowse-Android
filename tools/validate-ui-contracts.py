@@ -72,8 +72,12 @@ if "HorizontalDivider(" in page_list_row or "milaCorner(15.dp)" not in page_list
 site_permissions = section("private fun SitePermissionsContent(", "private fun SitePermissionsScreen(")
 if "onClick =" in site_permissions:
     raise SystemExit("Site permission rows must remain informational; only their explicit Remove action is interactive.")
-if 'val groups = listOf("Scripts", "Privacy", "Saved", "Activity")' not in profile or 'groups.chunked(2)' not in profile:
-    raise SystemExit("Profile More tools must contain only the four balanced profile-specific categories.")
+if (
+    'val groups = listOf("Scripts", "Privacy", "Saved", "Activity", "Protection")' not in profile
+    or 'groups.chunked(2)' not in profile
+    or '"Protection" to Icons.Default.Security' not in profile
+):
+    raise SystemExit("Profile More tools must retain its four profile categories and add Protection as a fifth two-column category.")
 activity_actions = profile.split('"Activity" -> listOf(', 1)[1].split('else -> emptyList()', 1)[0]
 if 'Triple("Stop", Icons.Default.Pause) { controller.stopCurrentPageLoading() }' not in activity_actions:
     raise SystemExit("Profile Stop must live inside the Activity category.")
