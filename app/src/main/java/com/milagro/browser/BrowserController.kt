@@ -2526,6 +2526,7 @@ class BrowserController(
                                 view.sendAccessibilityEvent(
                                     android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                                 )
+                                scheduleRestoredWebViewAccessibilityRefresh(tab.id, view, "tab-selection")
                                 if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                                     Log.d(
                                         "MilaBrowseWebView",
@@ -2544,6 +2545,59 @@ class BrowserController(
             // client-side routing or redirects; reloading them here destroys live page state.
             if (isNewWebView) onWebViewAttached(tab.id, view)
         }
+    }
+
+    private fun scheduleRestoredWebViewAccessibilityRefresh(
+        tabId: String,
+        view: WebView,
+        source: String
+    ) {
+        view.postDelayed({
+            if (
+                webViews[tabId] !== view ||
+                activeTabId != tabId ||
+                screen != MilaScreen.BROWSER ||
+                !activityResumed ||
+                !view.isAttachedToWindow ||
+                view.visibility != View.VISIBLE ||
+                view.alpha <= 0f
+            ) return@postDelayed
+
+            // API 31's older WebView provider can keep a previously hidden virtual
+            // accessibility subtree suppressed after its renderer and URL return.
+            // Re-publish only the active view; this does not navigate or recreate it.
+            view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            view.post {
+                if (
+                    webViews[tabId] !== view ||
+                    activeTabId != tabId ||
+                    screen != MilaScreen.BROWSER ||
+                    !activityResumed ||
+                    !view.isAttachedToWindow ||
+                    view.visibility != View.VISIBLE ||
+                    view.alpha <= 0f
+                ) return@post
+
+                view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                view.isFocusable = true
+                view.isFocusableInTouchMode = true
+                view.requestFocus()
+                view.sendAccessibilityEvent(
+                    android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                )
+                view.rootView.sendAccessibilityEvent(
+                    android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                )
+                if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    Log.d(
+                        "MilaBrowseWebView",
+                        "ACCESSIBILITY_TREE_REPUBLISHED source=$source tab=$tabId url=${view.url} " +
+                            "attached=${view.isAttachedToWindow} shown=${view.isShown} " +
+                            "importance=${view.importantForAccessibility} size=${view.width}x${view.height}"
+                    )
+                }
+            }
+        }, 380L)
     }
 
     /**
@@ -2573,6 +2627,7 @@ class BrowserController(
                         view.sendAccessibilityEvent(
                             android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                         )
+                        scheduleRestoredWebViewAccessibilityRefresh(tabId, view, "overlay-return")
                         if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                             Log.d(
                                 "MilaBrowseWebView",

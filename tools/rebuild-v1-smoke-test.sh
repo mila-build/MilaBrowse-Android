@@ -4268,7 +4268,7 @@ capture_full_settings "settings-appearance" "Appearance"
 # Theme mode has four explicit choices. AMOLED is dark and the app/WebView
 # canvas is pure black, even though the standard Dark mode is also dark.
 # Tap the row's clickable semantics, not the icon's non-clickable child node.
-tap_node "$OUT/settings-appearance-flat.xml" desc "Theme mode, current value System"
+tap_node "$OUT/settings-appearance-flat.xml" desc "Theme mode options"
 wait_for_ui_text "AMOLED" "settings-theme-mode-options"
 dump_ui "/data/local/tmp/mila-settings-theme-mode-options.xml" "$OUT/settings-theme-mode-options.xml"
 for option in "Theme mode option System" "Theme mode option Light" "Theme mode option Dark" "Theme mode option AMOLED"; do
