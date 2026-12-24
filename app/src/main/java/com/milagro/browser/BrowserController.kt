@@ -2685,7 +2685,7 @@ class BrowserController(
                 return@runWhenWebViewAttached
             }
             try {
-                val requestHeaders = doNotTrackRequestHeaders(doNotTrackEnabled)
+                val requestHeaders = doNotTrackRequestHeaders(doNotTrackEnabled, url)
                 if (requestHeaders.isEmpty()) view.loadUrl(url) else view.loadUrl(url, requestHeaders)
             } catch (error: Throwable) {
                 updateTab(tabId) {
@@ -3099,8 +3099,9 @@ class BrowserController(
                     val pageUrl = request.requestHeaders.entries
                         .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
                         ?.value
+                    val isGoogleAuthResource = shouldBypassGoogleOAuthResourceBlocking(requestUrl, pageUrl)
                     val resourceType = AdBlockResourceType.fromRequest(request.requestHeaders, requestUrl)
-                    if (adBlockRuleSet.shouldBlock(requestUrl, pageUrl, resourceType)) {
+                    if (!isGoogleAuthResource && adBlockRuleSet.shouldBlock(requestUrl, pageUrl, resourceType)) {
                         return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                     }
                 }
@@ -3123,7 +3124,7 @@ class BrowserController(
                     // Preserve normal WebView history while attaching the opt-out signal
                     // to direct user-clicked main-frame GET navigations.
                     if (doNotTrackEnabled && request.hasGesture()) {
-                        view.loadUrl(uri.toString(), doNotTrackRequestHeaders(enabled = true))
+                        view.loadUrl(uri.toString(), doNotTrackRequestHeaders(enabled = true, rawUrl = uri.toString()))
                         return true
                     }
                     // Ordinary HTTP(S) links always navigate in this WebView.
@@ -3133,13 +3134,32 @@ class BrowserController(
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                val current = url ?: return
+                // shouldOverrideUrlLoading is not called for every POST navigation.
+                // Catch Google OAuth at the committed main-frame boundary as well,
+                // before an embedded WebView can accept or submit account credentials.
+                if (routeGoogleOAuthToExternalBrowser(current)) {
+                    view.stopLoading()
+                    view.loadUrl("about:blank")
+                    if (activeTabId == tabId) pageRefreshActive = false
+                    updateTab(tabId) {
+                        it.copy(
+                            url = "about:blank",
+                            title = "New tab",
+                            loading = false,
+                            progress = 100,
+                            canGoBack = false,
+                            canGoForward = false,
+                            errorMessage = null
+                        )
+                    }
+                    return
+                }
                 if (doNotTrackEnabled && doNotTrackScriptHandlers[tabId] == null) {
                     // Older WebView providers may not support document-start scripts.
-                    // This is a best-effort fallback; the HTTP request signal is still used
-                    // for browser-initiated top-level loads.
+                    // This is a best-effort fallback; the script skips Google account pages.
                     view.evaluateJavascript(DO_NOT_TRACK_DOCUMENT_START_SCRIPT, null)
                 }
-                val current = url ?: return
                 updateTab(tabId) {
                     it.copy(url = current, title = fallbackPageTitle(current), loading = true, progress = 5, errorMessage = null)
                 }
@@ -6313,7 +6333,14 @@ class BrowserController(
         isKnownTrackerHost(hostValue)
 
     private fun applyAdBlockCosmetics(view: WebView, pageUrl: String?) {
-        val css = if (contentBlockerEnabled) adBlockRuleSet.cosmeticCssForPage(pageUrl) else ""
+        // Third-party filter lists can contain cosmetic selectors that hide form
+        // controls or continue buttons. Never inject those selectors on Google
+        // account/authentication pages.
+        val css = if (contentBlockerEnabled && !isGoogleOAuthUrl(pageUrl.orEmpty())) {
+            adBlockRuleSet.cosmeticCssForPage(pageUrl)
+        } else {
+            ""
+        }
         val script = if (css.isBlank()) {
             "document.getElementById('mila-adblock-cosmetics')?.remove();"
         } else {
