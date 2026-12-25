@@ -330,9 +330,9 @@ action_button = section("private fun MilaIconActionButton(", "@Composable\npriva
 if (
     "MilaIconActionButton(" not in screen_header
     or "Icons.AutoMirrored.Filled.ArrowBack" not in screen_header
-    or "MilaIconOrb(" not in action_button
+    or "MaterialIcon(" not in action_button
 ):
-    raise SystemExit("Library screen headers must delegate to the shared accessible Mila orb action button.")
+    raise SystemExit("Library screen headers must delegate to the shared accessible neutral Mila action button.")
 scripts = section("private fun ScriptsScreen(", "@Composable\nprivate fun BookmarksScreen(")
 bookmarks = section("private fun BookmarksScreen(", "@Composable\nprivate fun HistoryVisitRow(")
 reading = section("private fun ReadingListScreen(", "@Composable\nprivate fun ReaderModeScreen(")
