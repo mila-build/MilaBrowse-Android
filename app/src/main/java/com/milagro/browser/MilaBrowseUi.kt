@@ -41,7 +41,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -498,8 +497,7 @@ private fun ProfileEditorPickerPill(
     accent: Color,
     expanded: Boolean,
     modifier: Modifier = Modifier,
-    leadingContent: @Composable () -> Unit,
-    onClick: () -> Unit
+    leadingContent: @Composable () -> Unit,    onClick: () -> Unit
 ) {
     val actionLabel = if (expanded) "Collapse $accessibilityLabel" else "Expand $accessibilityLabel"
     Surface(
@@ -998,8 +996,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     } else {
                         (anchorY + anchorGapPx).coerceAtMost(
                             (overlayHeightPx - popupHeightPx - safeInsetPx).coerceAtLeast(safeInsetPx)
-                        )
-                    }
+                        )                    }
                     val popupX = (anchorX - popupWidthPx / 2)
                         .coerceIn(safeInsetPx, (overlayWidthPx - popupWidthPx - safeInsetPx).coerceAtLeast(safeInsetPx))
 
@@ -1498,8 +1495,7 @@ private fun TabGroupSwitcher(controller: BrowserController) {
                         Text(
                             name,
                             fontSize = 11.sp,
-                            fontWeight = if (name == activeGroup) FontWeight.SemiBold else FontWeight.Medium
-                        )
+                            fontWeight = if (name == activeGroup) FontWeight.SemiBold else FontWeight.Medium                        )
                     },
                     leadingIcon = {
                         ProfileIconMark(profileGlyph(controller.groupIconFor(controller.activeProfileId, name)), tint = accent, orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true, size = 25.dp, iconSize = 13.dp)
@@ -1998,8 +1994,7 @@ private fun AddressToolbar(
                         IconButton(
                             onClick = { exitAddressEditing(); controller.reload() },
                             modifier = Modifier.size(34.dp)
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Reload",
+                        ) {                            Icon(Icons.Default.Refresh, contentDescription = "Reload",
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(milaIconSize(18.dp)))
                         }
                     }
@@ -2498,8 +2493,7 @@ private fun TabPreviewCard(
                             )
                         }
                         Surface(
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp),                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
                             shape = CircleShape,
                             shadowElevation = 1.dp,
                             border = androidx.compose.foundation.BorderStroke(
@@ -2998,8 +2992,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                 Box(
                                     modifier = Modifier.size(42.dp).clip(milaCorner(12.dp))
                                         .then(if (selected) Modifier.border(1.5.dp, profileAccent, milaCorner(12.dp)) else Modifier)
-                                        .background(if (selected) profileAccent.copy(alpha = 0.15f) else Color.Transparent)
-                                        .milaButtonAction(
+                                        .background(if (selected) profileAccent.copy(alpha = 0.15f) else Color.Transparent)                                        .milaButtonAction(
                                             "$key profile icon",
                                             selected = selected,
                                             onClick = { controller.profileDraftIconKey = key }
@@ -3498,8 +3491,7 @@ private fun SettingsScreen(controller: BrowserController) {
             if ("Search & home" in matchingCategories) {
                 SettingsCategoryAccordion(
                     title = "Search & home",
-                    summary = "Search provider and address suggestions",
-                    icon = Icons.Default.Search,
+                    summary = "Search provider and address suggestions",                    icon = Icons.Default.Search,
                     expanded = expandedCategory == "Search & home",
                     onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Search & home") }
                 ) {
@@ -3998,8 +3990,7 @@ private fun ScriptsScreen(controller: BrowserController) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = milaCorner(12.dp)
-                    ) {
-                        Text(
+                    ) {                        Text(
                             "Use a site match such as https://example.com/* or *://*.example.com/*. Imported scripts keep their source and metadata and start disabled. Scripts can read and change matching pages.",
                             modifier = Modifier.padding(12.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -5007,8 +4998,7 @@ private fun DownloadsScreen(controller: BrowserController) {
     var newestFirst by rememberSaveable(controller.activeProfileId, controller.privateMode) {
         mutableStateOf(true)
     }
-    var deletingDownload by remember { mutableStateOf<MilaDownload?>(null) }
-    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var deletingDownload by remember { mutableStateOf<MilaDownload?>(null) }    var sortMenuExpanded by remember { mutableStateOf(false) }
     var showClearCompletedConfirmation by remember { mutableStateOf(false) }
     var showQueueSettings by remember { mutableStateOf(false) }
     var priorityMenuForId by remember { mutableStateOf<Long?>(null) }
@@ -5507,8 +5497,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                                 modifier = Modifier.weight(1f),
                                 fontSize = 8.sp,
                                 lineHeight = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             speedSummary?.let {
@@ -6007,8 +5996,7 @@ private fun ProfileMoreToolsContent(
                                 Modifier.fillMaxSize().padding(horizontal = 5.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                MilaIconOrb(
+                            ) {                                MilaIconOrb(
                                     icons[group] ?: Icons.Default.Tune,
                                     tint = profileAccent,
                                     size = 19.dp,
@@ -6507,7 +6495,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 else controller.openProfileTools()
             }
         }
-
         Box(
             modifier = Modifier.fillMaxWidth().height(44.dp).padding(top = 3.dp, bottom = 6.dp)
         ) {
@@ -7007,8 +6994,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 selectedTabIds.clear()
                                 selectionMode = false
                             }
-                        ) { Text("Ungroup", fontSize = 11.sp) }
-                    }
+                        ) { Text("Ungroup", fontSize = 11.sp) }                    }
                     TextButton(
                         enabled = groupNameDraft.isNotBlank(),
                         onClick = {
@@ -7507,8 +7493,7 @@ private fun SettingHelpIcon(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 TextButton(
-                    onClick = { expanded = false },
-                    modifier = Modifier.align(Alignment.End),
+                    onClick = { expanded = false },                    modifier = Modifier.align(Alignment.End),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                 ) { Text("Done", fontSize = 10.sp) }
             }
@@ -7905,3 +7890,22 @@ private fun EmptyState(
     ) {
         MilaIconOrb(icon, size = 48.dp, iconSize = 22.dp)
         Text(
+            title,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            subtitle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 9.sp,
+            lineHeight = 12.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        if (action != null) {
+            TextButton(onClick = action, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Open", fontSize = 10.sp)
+            }
+        }
+    }
+}
