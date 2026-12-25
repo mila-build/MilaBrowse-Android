@@ -6701,7 +6701,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 title = { Text("Delete tab group?", fontWeight = FontWeight.SemiBold) },
                 text = {
                     Text(
-                        "\${groupToDelete} will be removed. Its tabs will stay open and return to All.",
+                        "${groupToDelete} will be removed. Its tabs will stay open and return to All.",
                         fontSize = 11.sp,
                         lineHeight = 16.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -6748,7 +6748,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        "\${visibleTabs.size} \${if (visibleTabs.size == 1) "tab" else "tabs"} available to restore",
+                        "${visibleTabs.size} ${if (visibleTabs.size == 1) "tab" else "tabs"} available to restore",
                         fontSize = 9.sp,
                         lineHeight = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -6807,7 +6807,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                "\${selectedTabIds.size} selected · \${visibleTabs.size} shown",
+                                "${selectedTabIds.size} selected · ${visibleTabs.size} shown",
                                 fontSize = 8.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
