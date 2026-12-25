@@ -1,6 +1,6 @@
 package com.milagro.browser
 
-import java.io.ByteArrayOutputStream
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -271,7 +271,25 @@ internal class AdBlockRuleSet private constructor(
         fun builtInOnly(): AdBlockRuleSet =
             fromFilterLists(emptyList())
 
-        fun fromFilterLists(filterLists: List<String>): AdBlockRuleSet {
+        fun fromFilterLists(filterLists: List<String>): AdBlockRuleSet =
+            fromFilterLineSources(filterLists.map { it.lineSequence() })
+
+        internal fun fromFilterListFiles(filterListFiles: List<File>): AdBlockRuleSet =
+            fromFilterLineSources(filterListFiles.map(::fileLines))
+
+        private fun fileLines(file: File): Sequence<String> = sequence {
+            val reader = file.bufferedReader(Charsets.UTF_8)
+            try {
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    yield(line)
+                }
+            } finally {
+                reader.close()
+            }
+        }
+
+        private fun fromFilterLineSources(filterLists: List<Sequence<String>>): AdBlockRuleSet {
             val blockedHosts = LinkedHashMap<String, MutableList<AdBlockNetworkRule>>()
             val allowedHosts = LinkedHashMap<String, MutableList<AdBlockNetworkRule>>()
             val blockedUrls = LinkedHashMap<String, MutableList<AdBlockNetworkRule>>()
@@ -279,8 +297,10 @@ internal class AdBlockRuleSet private constructor(
             val cosmeticRules = mutableListOf<AdBlockCosmeticRule>()
             var nextId = 0
             var parsedCount = 0
+            var parsedNetworkCount = 0
 
             fun add(rule: AdBlockNetworkRule, exception: Boolean) {
+                if (parsedNetworkCount >= MAX_COMPILED_NETWORK_RULES) return
                 val host = rule.hostSuffix
                 if (host != null && rule.urlPattern == null) {
                     val target = if (exception) allowedHosts else blockedHosts
@@ -292,6 +312,7 @@ internal class AdBlockRuleSet private constructor(
                     val target = if (exception) allowedUrls else blockedUrls
                     target.getOrPut(anchor) { mutableListOf() }.add(rule)
                 }
+                parsedNetworkCount++
                 parsedCount++
             }
 
@@ -308,11 +329,13 @@ internal class AdBlockRuleSet private constructor(
                     excludedDomains = emptySet()
                 )
                 blockedHosts.getOrPut(host) { mutableListOf() }.add(rule)
+                parsedNetworkCount++
                 parsedCount++
             }
 
-            filterLists.forEach { listText ->
-                listText.lineSequence().forEach { rawLine ->
+            filterLists.forEach { listLines ->
+                listLines.forEach { rawLine ->
+                    if (rawLine.length > MAX_FILTER_LINE_LENGTH) return@forEach
                     val line = rawLine.trim()
                     if (line.isEmpty() || line.startsWith("!") || line.startsWith("[")) return@forEach
                     val cosmeticExceptionAt = line.indexOf("#@#")
@@ -327,7 +350,11 @@ internal class AdBlockRuleSet private constructor(
                         val markerLength = if (exception) 3 else 2
                         val domainPart = line.substring(0, cosmeticAt).trim()
                         val selector = line.substring(cosmeticAt + markerLength).trim()
-                        if (isSafeCosmeticSelector(selector)) {
+                        val domainCount = if (domainPart.isEmpty()) 0 else domainPart.count { it == ',' } + 1
+                        if (cosmeticRules.size < MAX_COMPILED_COSMETIC_RULES &&
+                            domainCount <= MAX_FILTER_DOMAINS_PER_RULE &&
+                            isSafeCosmeticSelector(selector)
+                        ) {
                             val includes = linkedSetOf<String>()
                             val excludes = linkedSetOf<String>()
                             var valid = true
@@ -377,9 +404,15 @@ internal class AdBlockRuleSet private constructor(
                     val optionStart = body.indexOf('$')
                     val pattern = if (optionStart >= 0) body.substring(0, optionStart) else body
                     val optionValues = if (optionStart >= 0) {
-                        body.substring(optionStart + 1).split(',').map { it.trim().lowercase(Locale.ROOT) }
+                        val optionText = body.substring(optionStart + 1)
+                        if (optionText.length > MAX_FILTER_OPTIONS_LENGTH ||
+                            optionText.count { it == ',' } + 1 > MAX_FILTER_OPTIONS
+                        ) return@forEach
+                        optionText.split(',').map { it.trim().lowercase(Locale.ROOT) }
                     } else emptyList()
-                    if (pattern.isBlank() || pattern.startsWith("/") && pattern.length < 5) return@forEach
+                    if (pattern.length > MAX_FILTER_LINE_LENGTH ||
+                        pattern.isBlank() || pattern.startsWith("/") && pattern.length < 5
+                    ) return@forEach
 
                     val options = parseOptions(optionValues) ?: return@forEach
                     val hostSuffix = parseHostAnchor(pattern)
@@ -424,6 +457,12 @@ internal class AdBlockRuleSet private constructor(
         )
 
         private const val MAX_COSMETIC_SELECTORS = 350
+        private const val MAX_FILTER_LINE_LENGTH = 2_048
+        private const val MAX_FILTER_OPTIONS_LENGTH = 4_096
+        private const val MAX_FILTER_OPTIONS = 32
+        private const val MAX_FILTER_DOMAINS_PER_RULE = 64
+        private const val MAX_COMPILED_NETWORK_RULES = 150_000
+        private const val MAX_COMPILED_COSMETIC_RULES = 15_000
         private val HOSTS_LINE = Regex("""^(?:0\.0\.0\.0|127\.0\.0\.1|::1)\s+([A-Za-z0-9.-]+)(?:\s+.*)?$""")
         private val VALID_HOST = Regex("""^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$""")
         private val MULTI_LABEL_SUFFIXES = setOf(
@@ -448,10 +487,15 @@ internal class AdBlockRuleSet private constructor(
                 selector.none { Character.isISOControl(it) || it in charArrayOf('{', '}', ';') }
 
         private fun parseOptions(values: List<String>): ParsedOptions? {
-            val includedTypes = linkedSetOf<AdBlockResourceType>()
-            val excludedTypes = linkedSetOf<AdBlockResourceType>()
-            val includedDomains = linkedSetOf<String>()
-            val excludedDomains = linkedSetOf<String>()
+            if (values.isEmpty()) {
+                return ParsedOptions(emptySet(), emptySet(), null, emptySet(), emptySet())
+            }
+            if (values.size > MAX_FILTER_OPTIONS) return null
+
+            var includedTypes: MutableSet<AdBlockResourceType>? = null
+            var excludedTypes: MutableSet<AdBlockResourceType>? = null
+            var includedDomains: MutableSet<String>? = null
+            var excludedDomains: MutableSet<String>? = null
             var thirdPartyOnly: Boolean? = null
 
             for (value in values) {
@@ -460,27 +504,41 @@ internal class AdBlockRuleSet private constructor(
                     value == "third-party" -> thirdPartyOnly = true
                     value == "~third-party" -> thirdPartyOnly = false
                     value.startsWith("domain=") -> {
-                        value.removePrefix("domain=").split('|').forEach { rawDomain ->
+                        val domainText = value.removePrefix("domain=")
+                        if (domainText.isEmpty() ||
+                            domainText.count { it == '|' } + 1 > MAX_FILTER_DOMAINS_PER_RULE
+                        ) return null
+                        domainText.split('|').forEach { rawDomain ->
                             val excluded = rawDomain.startsWith("~")
                             val domain = rawDomain.removePrefix("~").lowercase(Locale.ROOT).trim('.')
                             if (!isValidFilterHost(domain)) return null
-                            if (excluded) excludedDomains.add(domain) else includedDomains.add(domain)
+                            if (excluded) {
+                                (excludedDomains ?: linkedSetOf<String>().also { excludedDomains = it }).add(domain)
+                            } else {
+                                (includedDomains ?: linkedSetOf<String>().also { includedDomains = it }).add(domain)
+                            }
                         }
                     }
                     value in resourceOptionNames -> {
                         val type = AdBlockResourceType.fromFilterOption(value) ?: return null
-                        includedTypes.add(type)
+                        (includedTypes ?: linkedSetOf<AdBlockResourceType>().also { includedTypes = it }).add(type)
                     }
                     value.startsWith("~") && value.removePrefix("~") in resourceOptionNames -> {
                         val type = AdBlockResourceType.fromFilterOption(value.removePrefix("~")) ?: return null
-                        excludedTypes.add(type)
+                        (excludedTypes ?: linkedSetOf<AdBlockResourceType>().also { excludedTypes = it }).add(type)
                     }
                     value in allowedOptionNames -> Unit
                     value == "badfilter" -> return null
                     else -> return null
                 }
             }
-            return ParsedOptions(includedTypes, excludedTypes, thirdPartyOnly, includedDomains, excludedDomains)
+            return ParsedOptions(
+                includedTypes ?: emptySet(),
+                excludedTypes ?: emptySet(),
+                thirdPartyOnly,
+                includedDomains ?: emptySet(),
+                excludedDomains ?: emptySet()
+            )
         }
 
         private fun parseHostAnchor(pattern: String): String? {
