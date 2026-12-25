@@ -235,7 +235,8 @@ jobs:
                 --tests com.milagro.browser.BrowserBacklogModelTest \
                 --tests com.milagro.browser.BrowserAddressTest \
                 --tests com.milagro.browser.TabCreationGateTest \
-                --tests com.milagro.browser.WebViewMaterializationTest
+                --tests com.milagro.browser.WebViewMaterializationTest \
+                --tests com.milagro.browser.AdBlockerMemoryTest
               ;;
             unit-profile)
               bash tools/gradle-with-plugin-resolution-retry.sh quality-evidence/gradle-unit-profile.log :app:testDebugUnitTest \
