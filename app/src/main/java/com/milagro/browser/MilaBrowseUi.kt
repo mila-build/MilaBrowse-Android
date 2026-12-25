@@ -2410,8 +2410,7 @@ private fun TabPreviewCard(
                     if (isCurrent || isSelected) 1.4.dp else 0.7.dp,
                     outline,
                     milaCorner(18.dp)
-                )
-                ,
+                ),
             shape = milaCorner(18.dp),
             colors = CardDefaults.cardColors(containerColor = container),
             elevation = CardDefaults.cardElevation(defaultElevation = if (isCurrent || isSelected) 1.dp else 0.dp)
@@ -2469,12 +2468,6 @@ private fun TabPreviewCard(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ProfileEditorSheet(            }
         }
     }
 }
@@ -7026,7 +7019,6 @@ private data class ContextMenuAction(
     val onClick: () -> Unit
 )
 
-@Composable
 @Composable
 private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
     actions.chunked(2).forEach { rowActions ->
