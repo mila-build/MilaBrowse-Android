@@ -124,7 +124,10 @@ for required_label in ("Group", "Save", "Share", "Close"):
         raise SystemExit("The selected-tabs toolbar must expose the supported Group, Save, Share and Close actions.")
 if 'Modifier.longPressReorderTarget(group, groupBounds)' not in profiles_sheet:
     raise SystemExit("Tab groups must support long-press drag-and-drop reordering.")
-if 'controller.deleteTabGroup(group)' not in profiles_sheet:
+if (
+    'controller.deleteTabGroup(group)' not in profiles_sheet
+    and 'controller.deleteTabGroup(groupToDelete)' not in profiles_sheet
+):
     raise SystemExit("Tab groups must expose a working delete action.")
 if 'TabSelectionAction("More", Icons.Default.MoreVert' in profiles_sheet or 'bulkMenuExpanded' in profiles_sheet:
     raise SystemExit("The selected-tabs overflow menu must be removed.")
