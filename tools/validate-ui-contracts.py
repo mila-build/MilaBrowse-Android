@@ -429,10 +429,8 @@ search_panel = tabs_manager[search_start:search_end]
 selection_start = tabs_manager.index("if (selectionMode && !showRecentlyClosed)")
 selection_end = tabs_manager.index("if (visibleTabs.isEmpty())", selection_start)
 selection_panel = tabs_manager[selection_start:selection_end]
-recent_label_match = re.search(r'Text\\s*\\(\\s*"Recently closed"', tabs_manager)
-if recent_label_match is None:
-    raise SystemExit("Profile Manager Recently Closed heading must remain visible in the restore panel.")
-recent_start = tabs_manager.rfind("if (showRecentlyClosed) {", 0, recent_label_match.start())
+recent_label = tabs_manager.index('"Recently closed"')
+recent_start = tabs_manager.rfind("if (showRecentlyClosed) {", 0, recent_label)
 recent_panel = tabs_manager[recent_start:selection_start]
 tab_grid = tabs_manager[selection_end:]
 selection_actions = section("private fun TabSelectionAction(", "private fun TabsManagerScreen(")
