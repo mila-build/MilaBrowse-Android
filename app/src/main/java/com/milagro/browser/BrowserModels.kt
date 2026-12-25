@@ -68,12 +68,7 @@ data class BrowserProfile(
     val groupIconKey: String = "folder",
     /** Omnibox progress treatment selected for this profile. */
     val omniboxLoadingStyle: String = "",
-    /** Open Google OAuth in the system browser only when this profile opts in. */
-    val openGoogleSignInExternally: Boolean = false
 )
-
-internal fun shouldOpenGoogleSignInExternally(profile: BrowserProfile?): Boolean =
-    profile?.openGoogleSignInExternally == true
 
 /**
  * Find legacy WebView stores that were assigned to more than one profile.
@@ -1134,31 +1129,14 @@ internal fun isHttpOrHttpsUrl(rawUrl: String): Boolean {
 }
 
 /**
- * Google OAuth account pages must not be loaded in an embedded Android WebView.
- * Route only the account host to a supported external browser; ordinary Google
- * Search and other Google properties remain in the selected Mila tab.
+ * Identify the Google account endpoint for browser privacy/filter exceptions.
+ * This is detection only: navigation remains in the selected Mila WebView profile.
  */
 internal fun isGoogleOAuthUrl(rawUrl: String): Boolean {
     val uri = runCatching { java.net.URI(rawUrl) }.getOrNull() ?: return false
     val scheme = uri.scheme?.lowercase() ?: return false
     val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
     return scheme in setOf("http", "https") && host == "accounts.google.com"
-}
-
-/**
- * When Google authentication is opened inside a site's iframe or popup, the
- * complete top-level site must be opened in the supported browser. Opening only
- * the Google iframe URL loses the page that initiated the sign-in flow.
- */
-internal fun googleOAuthExternalBrowserTarget(
-    rawAuthUrl: String,
-    topLevelDocumentUrl: String?
-): String? {
-    if (!isGoogleOAuthUrl(rawAuthUrl)) return null
-    val parentPage = topLevelDocumentUrl?.trim()?.takeIf {
-        it.isNotBlank() && isHttpOrHttpsUrl(it) && !isGoogleOAuthUrl(it)
-    }
-    return parentPage ?: rawAuthUrl
 }
 
 /** Keep Google account and identity endpoints from being broken by downloaded ad filters. */
