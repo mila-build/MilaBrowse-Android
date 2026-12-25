@@ -6349,8 +6349,6 @@ private fun TabSelectionOrb(
     tint: Color,
     onToggleSelection: () -> Unit
 ) {
-    val checkTint = if (isSelected) tint
-        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
     Box(
         modifier = Modifier.size(40.dp)
             .semantics(mergeDescendants = true) {
@@ -6365,12 +6363,25 @@ private fun TabSelectionOrb(
             ),
         contentAlignment = Alignment.Center
     ) {
-        MilaIconOrb(
-            Icons.Default.Check,
-            tint = checkTint,
-            size = 25.dp,
-            iconSize = 14.dp
-        )
+        if (isSelected) {
+            MilaIconOrb(
+                Icons.Default.Check,
+                tint = tint,
+                size = 25.dp,
+                iconSize = 14.dp
+            )
+        } else {
+            Box(
+                Modifier.size(23.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f))
+                    .border(
+                        1.1.dp,
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
+                        CircleShape
+                    )
+            )
+        }
     }
 }
 
