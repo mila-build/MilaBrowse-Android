@@ -3409,10 +3409,23 @@ grep -Fq 'content-desc="Clear cache guide"' "$OUT/clear-cache-help-dismissed.xml
 tap_node "$OUT/clear-cache-help-dismissed.xml" desc "Clear cache"
 wait_for_ui_text "Shared cache cleared" "clear-cache-floating-toast"
 dump_ui "/data/local/tmp/mila-clear-cache-floating-toast.xml" "$OUT/clear-cache-floating-toast.xml"
-grep -Fq 'content-desc="Dismiss"' "$OUT/clear-cache-floating-toast.xml" || {
-  echo "The compact profile-colored toast is missing its dismiss control."
-  exit 1
-}
+python3 - "$OUT/clear-cache-floating-toast.xml" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+root = ET.parse(sys.argv[1]).getroot()
+dismiss = next(
+    (node for node in root.iter("node")
+     if node.attrib.get("content-desc") == "Dismiss notification"),
+    None,
+)
+if dismiss is None or dismiss.attrib.get("text") != "Dismiss" or dismiss.attrib.get("clickable") != "true":
+    raise SystemExit(
+        "The compact profile-colored toast must expose a clickable Dismiss action "
+        "with its visible label and matching accessibility description."
+    )
+print("Compact toast exposes its clickable Dismiss notification action.")
+PY
 grep -Fq 'text="Shared cache cleared"' "$OUT/clear-cache-floating-toast.xml" || {
   echo "The cache toast must use the short, one-line feedback label."
   cat "$OUT/clear-cache-floating-toast.xml"
