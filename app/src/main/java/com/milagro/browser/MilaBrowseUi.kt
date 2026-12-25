@@ -305,13 +305,11 @@ private fun MilaIconActionButton(
         modifier = modifier.size(48.dp).milaButtonAction(label, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        MilaIconOrb(
-            icon = icon,
-            tint = LocalMilaProfileAccent.current,
-            size = 30.dp,
-            iconSize = iconSize,
-            orbEnabled = LocalMilaProfileOrbEnabled.current,
-            iconTint = tint
+        MaterialIcon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(milaIconSize(iconSize))
         )
     }
 }
@@ -380,7 +378,7 @@ private fun MilaIconHalo(
 @Composable
 private fun MilaIconOrb(
     icon: ImageVector,
-    tint: Color = LocalMilaProfileAccent.current,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     size: androidx.compose.ui.unit.Dp = 27.dp,
     iconSize: androidx.compose.ui.unit.Dp = 15.dp,
     modifier: Modifier = Modifier,
@@ -469,8 +467,8 @@ private fun ProfileIconMark(
 }
 
 /**
- * Route regular app action glyphs through the active profile's refractive orb.
- * Dedicated profile/group marks keep their own halo treatment in ProfileIconMark.
+ * Regular Material action glyphs stay crisp and neutral. The profile/group
+ * identity marks keep their dedicated Mila orb/halo treatment.
  */
 @Composable
 private fun Icon(
@@ -479,15 +477,11 @@ private fun Icon(
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current
 ) {
-    MilaIconOrb(
-        icon = imageVector,
-        tint = LocalMilaProfileAccent.current,
-        size = 26.dp,
-        iconSize = 14.dp,
-        modifier = modifier,
+    MaterialIcon(
+        imageVector = imageVector,
         contentDescription = contentDescription,
-        orbEnabled = LocalMilaProfileOrbEnabled.current,
-        iconTint = tint
+        tint = tint,
+        modifier = modifier
     )
 }
 
