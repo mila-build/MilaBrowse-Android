@@ -6296,7 +6296,7 @@ private fun ProfileManagerActionButton(
 ) {
     val shape = RoundedCornerShape(12.dp)
     Surface(
-        modifier = modifier.heightIn(min = 52.dp).clip(shape)
+        modifier = modifier.height(58.dp).clip(shape)
             .milaButtonAction(accessibilityLabel, enabled = enabled, onClick = onClick),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (enabled) 0.30f else 0.14f),
