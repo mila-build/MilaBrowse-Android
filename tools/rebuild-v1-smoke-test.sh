@@ -380,8 +380,12 @@ wait_for_google_signin_content() {
   local xml="$OUT/google-auth-page.xml"
   for attempt in $(seq 1 25); do
     dump_ui "/sdcard/mila-google-auth-content.xml" "$xml"
-    if grep -Eiq 'Email or phone|Choose an account|This browser or app may not be secure|Try again|Sign in' "$xml"; then
-      echo "Google sign-in page content became visible."
+    if grep -Eiq 'This browser or app may not be secure' "$xml"; then
+      echo "Google rejected embedded WebView sign-in; the account page rendered, but this is not a successful sign-in."
+      return 0
+    fi
+    if grep -Eiq 'Email or phone|Choose an account|Sign in' "$xml"; then
+      echo "Google account sign-in UI rendered inside Mila; no real account sign-in or OAuth success is claimed."
       return 0
     fi
     sleep 1
@@ -4987,7 +4991,7 @@ adb shell screencap -p /sdcard/mila-userscript-executed.png
 adb pull /sdcard/mila-userscript-executed.png "$OUT/userscript-executed.png" >/dev/null
 assert_not_black_screen "$OUT/userscript-executed.png" "User script execution"
 
-echo "[8/10] Keep Google Search and sign-in inside the selected Mila profile"
+echo "[8/10] Verify Google Search and account-page rendering inside the selected Mila WebView"
 adb shell am force-stop com.milagro.browser
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'https://www.google.com/search?q=MilaBrowseSmokeTest' >/dev/null
 assert_browser_activity "Google Search"
@@ -6453,7 +6457,7 @@ echo "Verified screenshot coverage for all ten navigable Mila Browse screens."
   else
     echo "- Search provider picker opened and selected the tested search providers: passed"
   fi
-  echo "- Google Search and account pages stayed inside Mila Browse with no handoff: passed"
+  echo "- Google Search and the Google account page stayed inside Mila's selected WebView without an app handoff; this is not an OAuth sign-in result: passed"
   echo "- User-gesture and delayed JavaScript popups opened, rendered and closed back to their opener: passed"
   if [[ "$PROFILE_CREATED" == true ]]; then
     echo "- Combined Profiles sheet switched profiles, kept profile-owned tabs and created a profile: passed"
@@ -6476,5 +6480,5 @@ echo "Verified screenshot coverage for all ten navigable Mila Browse screens."
   fi
   echo "- Fatal exception in Mila Browse logcat: none"
   echo
-  echo "Scope: emulator acceptance checks. Real-account Google/ChatGPT OAuth, long-duration performance, permission prompts and provider-specific download behavior still require supported-device verification."
+  echo "Scope: emulator acceptance checks. Google account-page rendering is checked, not real-account OAuth sign-in. Google does not support OAuth sign-in inside embedded WebViews; apps must use a supported external user-agent or Credential Manager for native app authentication. ChatGPT OAuth, long-duration performance, permission prompts and provider-specific download behavior were not verified here."
 } > "$OUT/EMULATOR_TEST_REPORT.md"
