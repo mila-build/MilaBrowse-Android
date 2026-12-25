@@ -2724,88 +2724,54 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolea
             if (compactGrid) {
                 Column(
                     Modifier.fillMaxSize().padding(7.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .clip(milaCorner(12.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.26f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            MilaIconOrb(Icons.Default.Add, size = 34.dp, iconSize = 19.dp)
-                            Text(
-                                "Open new tab",
-                                fontSize = 8.sp,
-                                lineHeight = 9.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Column(
-                        Modifier.fillMaxWidth().height(28.dp),
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            "New tab",
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1
-                        )
-                        Text(
-                            "Start page",
-                            fontSize = 8.sp,
-                            lineHeight = 9.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().height(48.dp),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TabPreviewActionButton(
-                            description = "Create new tab",
-                            icon = Icons.Default.Add,
-                            tint = MaterialTheme.colorScheme.primary,
-                            onClick = onClick
-                        )
-                    }
+                    MilaIconOrb(Icons.Default.Add, size = 32.dp, iconSize = 18.dp)
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        "New tab",
+                        fontSize = 10.5.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Text(
+                        "Open a fresh page",
+                        fontSize = 8.5.sp,
+                        lineHeight = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
                 }
             } else {
-                Row(
-                    Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Column(
+                    Modifier.fillMaxSize().padding(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    MilaIconOrb(Icons.Default.Add, size = 48.dp, iconSize = 24.dp)
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            "New tab",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            "Open a fresh page",
-                            fontSize = 9.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2
-                        )
-                    }
+                    MilaIconOrb(Icons.Default.Add, size = 42.dp, iconSize = 23.dp)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "New tab",
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Text(
+                        "Open a fresh page",
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
                 }
             }
         }
