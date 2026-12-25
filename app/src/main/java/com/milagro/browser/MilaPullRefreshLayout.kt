@@ -13,6 +13,7 @@ import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.mutableFloatStateOf
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -87,24 +89,26 @@ internal class MilaPullRefreshLayout(
             elevation = 8f * density
             setContent {
                 val isRefreshing = refreshingState.value
-                val progress = pullProgressState.floatValue
+                val pullProgress = pullProgressState.floatValue
+                val scaleFraction = if (isRefreshing) {
+                    1f
+                } else {
+                    LinearOutSlowInEasing.transform(pullProgress).coerceIn(0f, 1f)
+                }
                 val indicatorColor = Color(indicatorColorState.intValue)
                 val containerColor = Color(containerColorState.intValue)
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (isRefreshing) {
-                        ContainedLoadingIndicator(
-                            modifier = Modifier.size(48.dp),
-                            containerColor = containerColor,
-                            indicatorColor = indicatorColor
-                        )
-                    } else {
-                        ContainedLoadingIndicator(
-                            progress = { progress },
-                            modifier = Modifier.size(48.dp),
-                            containerColor = containerColor,
-                            indicatorColor = indicatorColor
-                        )
-                    }
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        scaleX = scaleFraction
+                        scaleY = scaleFraction
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    ContainedLoadingIndicator(
+                        modifier = Modifier.size(48.dp),
+                        containerColor = containerColor,
+                        indicatorColor = indicatorColor
+                    )
                 }
             }
         }
