@@ -641,11 +641,8 @@ internal class AdBlockFilterRepository(private val filesDir: File) {
         get() = timestampFile.takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull() ?: 0L
 
     fun loadCachedRules(): AdBlockRuleSet {
-        val lists = listOf(easyListFile, easyPrivacyFile)
-            .filter { it.isFile && it.length() in MINIMUM_LIST_BYTES..MAXIMUM_LIST_BYTES }
-            .mapNotNull { file -> runCatching { file.readText(Charsets.UTF_8) }.getOrNull() }
-            .filter(::isValidFilterList)
-        return AdBlockRuleSet.fromFilterLists(lists)
+        val files = listOf(easyListFile, easyPrivacyFile).filter(::isValidFilterList)
+        return AdBlockRuleSet.fromFilterListFiles(files)
     }
 
     fun needsRefresh(now: Long = System.currentTimeMillis()): Boolean =
@@ -654,58 +651,96 @@ internal class AdBlockFilterRepository(private val filesDir: File) {
 
     fun refresh(now: Long = System.currentTimeMillis()): AdBlockRefreshResult {
         directory.mkdirs()
-        val easyList = downloadFilterList(EASYLIST_URL)
-        val easyPrivacy = downloadFilterList(EASYPRIVACY_URL)
-        if (!isValidFilterList(easyList) || !isValidFilterList(easyPrivacy)) {
-            throw IOException("Downloaded filter lists did not pass validation")
-        }
+        val easyListDownload = File(directory, "easylist.txt.download")
+        val easyPrivacyDownload = File(directory, "easyprivacy.txt.download")
+        try {
+            downloadFilterList(EASYLIST_URL, easyListDownload)
+            downloadFilterList(EASYPRIVACY_URL, easyPrivacyDownload)
+            if (!isValidFilterList(easyListDownload) || !isValidFilterList(easyPrivacyDownload)) {
+                throw IOException("Downloaded filter lists did not pass validation")
+            }
 
-        val newRules = AdBlockRuleSet.fromFilterLists(listOf(easyList, easyPrivacy))
-        if (newRules.ruleCount < MINIMUM_COMPILED_RULES) {
-            throw IOException("The downloaded filter lists contained too few usable network rules")
-        }
+            val newRules = AdBlockRuleSet.fromFilterListFiles(listOf(easyListDownload, easyPrivacyDownload))
+            if (newRules.ruleCount < MINIMUM_COMPILED_RULES) {
+                throw IOException("The downloaded filter lists contained too few usable network rules")
+            }
 
-        replaceFile(easyListFile, easyList.toByteArray(Charsets.UTF_8))
-        replaceFile(easyPrivacyFile, easyPrivacy.toByteArray(Charsets.UTF_8))
-        replaceFile(timestampFile, now.toString().toByteArray(Charsets.UTF_8))
-        return AdBlockRefreshResult(newRules, now)
+            replaceFile(easyListFile, easyListDownload)
+            replaceFile(easyPrivacyFile, easyPrivacyDownload)
+            replaceFile(timestampFile, now.toString().toByteArray(Charsets.UTF_8))
+            return AdBlockRefreshResult(newRules, now)
+        } finally {
+            easyListDownload.delete()
+            easyPrivacyDownload.delete()
+        }
     }
 
-    private fun downloadFilterList(source: String): String {
+    private fun downloadFilterList(source: String, destination: File) {
         val connection = URL(source).openConnection() as HttpURLConnection
         connection.instanceFollowRedirects = true
         connection.connectTimeout = CONNECTION_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS
         connection.setRequestProperty("User-Agent", "MilaBrowse/0.52 (Android)")
         connection.setRequestProperty("Accept", "text/plain")
+        destination.parentFile?.mkdirs()
+        destination.delete()
         try {
             val response = connection.responseCode
             if (response !in 200..299 || !connection.url.protocol.equals("https", true)) {
                 throw IOException("Filter list server returned HTTP $response")
             }
-            val output = ByteArrayOutputStream()
-            connection.inputStream.use { input ->
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                var total = 0
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    total += read
-                    if (total > MAXIMUM_LIST_BYTES) throw IOException("Filter list exceeded the safe download limit")
-                    output.write(buffer, 0, read)
+            if (connection.contentLengthLong > MAXIMUM_LIST_BYTES) {
+                throw IOException("Filter list exceeded the safe download limit")
+            }
+            FileOutputStream(destination).use { output ->
+                BufferedInputStream(connection.inputStream).use { input ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > MAXIMUM_LIST_BYTES) {
+                            throw IOException("Filter list exceeded the safe download limit")
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                }
+                output.fd.sync()
+                if (total < MINIMUM_LIST_BYTES) {
+                    throw IOException("Filter list was too small to be valid")
                 }
             }
-            return output.toString(Charsets.UTF_8.name())
+        } catch (exception: Exception) {
+            destination.delete()
+            throw exception
         } finally {
             connection.disconnect()
         }
     }
 
-    private fun isValidFilterList(text: String): Boolean =
-        text.length >= MINIMUM_LIST_BYTES &&
-            (text.contains("[Adblock Plus", ignoreCase = true) ||
-                text.contains("! Title:", ignoreCase = true)) &&
-            text.lineSequence().take(20).any { it.startsWith("!") || it.startsWith("[") }
+    private fun isValidFilterList(file: File): Boolean {
+        if (!file.isFile || file.length() !in MINIMUM_LIST_BYTES..MAXIMUM_LIST_BYTES) return false
+        return runCatching {
+            var hasSignature = false
+            var hasHeaderLine = false
+            file.bufferedReader(Charsets.UTF_8).use { reader ->
+                var index = 0
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.contains("[Adblock Plus", ignoreCase = true) ||
+                        line.contains("! Title:", ignoreCase = true)
+                    ) hasSignature = true
+                    if (index < 20 && (line.startsWith("!") || line.startsWith("["))) {
+                        hasHeaderLine = true
+                    }
+                    index++
+                    if (hasSignature && hasHeaderLine) break
+                }
+            }
+            hasSignature && hasHeaderLine
+        }.getOrDefault(false)
+    }
 
     private fun replaceFile(target: File, bytes: ByteArray) {
         val temporary = File(directory, target.name + ".new")
@@ -713,14 +748,19 @@ internal class AdBlockFilterRepository(private val filesDir: File) {
             stream.write(bytes)
             stream.fd.sync()
         }
+        replaceFile(target, temporary)
+    }
+
+    private fun replaceFile(target: File, stagedFile: File) {
         val backup = File(directory, target.name + ".bak")
+        backup.delete()
         if (target.exists() && !target.renameTo(backup)) {
-            temporary.delete()
+            stagedFile.delete()
             throw IOException("Couldn't stage the previous filter list")
         }
-        if (!temporary.renameTo(target)) {
+        if (!stagedFile.renameTo(target)) {
             backup.takeIf { it.exists() }?.renameTo(target)
-            temporary.delete()
+            stagedFile.delete()
             throw IOException("Couldn't save the updated filter list")
         }
         backup.delete()
