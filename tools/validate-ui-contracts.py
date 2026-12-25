@@ -82,8 +82,8 @@ if 'padding(end = 164.dp)' in new_tab_header:
     raise SystemExit("The profile chip row must not reserve a fixed-width overlay for its action controls.")
 if 'ToolIconAction("Site information"' not in general:
     raise SystemExit("General More tools must retain current-page Site information.")
-if source.count("MilaFeedbackHosts(") != 2:
-    raise SystemExit("Mila notifications must use one app-level host above browser screens and modal sheets.")
+if source.count("MilaFeedbackHosts(") != 3:
+    raise SystemExit("Mila notifications must use one visible host in the active browser or modal-sheet window, never two at once.")
 if "onClick = {}" in source:
     raise SystemExit("The browser UI must not expose an inert click handler.")
 page_list_row = section("private fun PageListRow(", "private fun EmptyState(")
