@@ -1147,6 +1147,7 @@ private fun MilaFeedbackHosts(
                         message = compactToastMessage(data.visuals.message),
                         profileAccent = profileAccent,
                         actionLabel = data.visuals.actionLabel,
+                        dismissLabel = if (data.visuals.message.contains("opened in", ignoreCase = true)) "Stay" else "Dismiss",
                         onAction = { data.performAction() },
                         onDismiss = if (data.visuals.withDismissAction) ({ data.dismiss() }) else null
                     )
@@ -1161,6 +1162,7 @@ private fun MilaFloatingFeedback(
     message: String,
     profileAccent: Color,
     actionLabel: String? = null,
+    dismissLabel: String = "Dismiss",
     onAction: (() -> Unit)? = null,
     onDismiss: (() -> Unit)? = null
 ) {
@@ -1205,18 +1207,19 @@ private fun MilaFloatingFeedback(
                 )
             }
             if (onDismiss != null) {
-                Box(
-                    modifier = Modifier.size(30.dp).clip(CircleShape)
-                        .milaButtonAction("Dismiss notification", onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = "Dismiss",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
+                Text(
+                    dismissLabel,
+                    modifier = Modifier.clip(CircleShape)
+                        .milaButtonAction(
+                            if (dismissLabel == "Stay") "Stay on this tab" else "Dismiss notification",
+                            onClick = onDismiss
+                        )
+                        .padding(horizontal = 9.dp, vertical = 7.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
             }
         }
     }
