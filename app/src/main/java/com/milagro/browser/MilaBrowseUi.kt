@@ -1287,7 +1287,7 @@ private fun BrowserScreen(controller: BrowserController) {
     val toolbarOnBottom = controller.toolbarPosition == "Bottom"
     val splitToolbar = controller.toolbarPosition == "Split floating"
     val refreshIndicatorColor = MaterialTheme.colorScheme.primary.toArgb()
-    val refreshTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).toArgb()
+    val refreshTrackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.96f).toArgb()
     var addressEditing by rememberSaveable(tab?.id) { mutableStateOf(false) }
     val pageFocusManager = LocalFocusManager.current
 
@@ -6560,7 +6560,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         Surface(
                             modifier = Modifier.height(36.dp).widthIn(max = 148.dp).clip(CircleShape)
                                 .milaButtonAction(
-                                    "\${profile.name} profile", enabled = enabled, selected = selected,
+                                    "${profile.name} profile", enabled = enabled, selected = selected,
                                     onClick = { controller.switchProfile(profile.id) }
                                 )
                                 .longPressReorderTarget(profile.id, profileBounds, controller::moveProfile),
@@ -7744,12 +7744,12 @@ private fun SettingChoice(
                             horizontalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
                             if (title == "Search engine") SearchEngineMark(option, size = 20.dp)
-                            else MaterialIcon(
-                                imageVector = if (selected) Icons.Default.Check else Icons.Default.Circle,
-                                contentDescription = null,
-                                tint = if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                            else Box(
+                                Modifier.size(17.dp).border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                    CircleShape
+                                )
                             )
                             Text(option, modifier = Modifier.weight(1f), fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurface)
