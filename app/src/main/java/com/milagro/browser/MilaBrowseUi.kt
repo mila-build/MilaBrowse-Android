@@ -6469,6 +6469,18 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     } else {
         filterBrowserTabs(orderedProfileTabs, tabSearchQuery, selectedGroup.takeIf { it != "All" })
     }
+    LaunchedEffect(controller.activeProfileId) {
+        selectedTabIds.clear()
+        selectionMode = false
+        showRecentlyClosed = false
+        selectedGroup = "All"
+        tabSearchQuery = ""
+        tabSearchExpanded = false
+        groupMenuName = null
+        groupDialogVisible = false
+        groupNameDraft = ""
+        deleteConfirmation = null
+    }
     val profileBounds = remember { mutableMapOf<String, Rect>() }
     val groupBounds = remember { mutableMapOf<String, Rect>() }
     val tabBounds = remember { mutableMapOf<String, Rect>() }
