@@ -50,7 +50,7 @@ tool_action = section("private fun ToolIconAction(", "private fun TabSelectionOr
 if (
     "if (!helpText.isNullOrBlank())" not in tool_action
     or "MilaCompactDialog(" not in tool_action
-    or "Text(helpText," not in tool_action
+    or "Text(\n                                helpText," not in tool_action
     or 'contentDescription = "$label guide"' not in tool_action
 ):
     raise SystemExit("Tool action explanations must remain available from their Mila-styled compact question-mark dialog.")
