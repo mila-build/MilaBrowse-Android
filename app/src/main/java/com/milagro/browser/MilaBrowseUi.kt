@@ -7673,7 +7673,7 @@ private fun SettingChoice(
             MaterialIcon(Icons.Default.ExpandMore, contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         }
-        if (!helpText.isNullOrBlank()) SettingHelpIcon(title, helpText, size = 36.dp)
+        if (!helpText.isNullOrBlank()) SettingHelpIcon(title, helpText, size = 34.dp)
     }
     if (expanded) {
         MilaCompactDialog(
