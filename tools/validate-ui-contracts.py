@@ -258,7 +258,7 @@ if (
     "Row(" not in profile_manager_action
     or "horizontalArrangement = Arrangement.Center" not in profile_manager_action
     or "verticalAlignment = Alignment.CenterVertically" not in profile_manager_action
-    or "height(42.dp)" not in profile_manager_action
+    or "height(if (compact) 28.dp else 42.dp)" not in profile_manager_action
 ):
     raise SystemExit("Profile Edit/Add/Delete/New tab and editor actions must keep a compact centered icon/label row.")
 if (
