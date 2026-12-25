@@ -48,9 +48,9 @@ if 'helpText = "Clears the shared temporary WebView resource cache across all pr
     raise SystemExit("Clear cache must expose its shared WebView resource-cache explanation.")
 tool_action = section("private fun ToolIconAction(", "private fun TabSelectionOrb(")
 if (
-    "if (!helpText.isNullOrBlank())" not in tool_action
+    "if (hasHelp)" not in tool_action
     or "MilaCompactDialog(" not in tool_action
-    or "Text(\n                                helpText," not in tool_action
+    or "helpText.orEmpty()" not in tool_action
     or 'contentDescription = "$label guide"' not in tool_action
 ):
     raise SystemExit("Tool action explanations must remain available from their Mila-styled compact question-mark dialog.")

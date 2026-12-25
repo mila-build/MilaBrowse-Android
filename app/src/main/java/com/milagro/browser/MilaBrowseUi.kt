@@ -6237,7 +6237,7 @@ private fun ToolIconAction(
         )
     ) {
         BoxWithConstraints(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp)
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 8.dp)
         ) {
             val trailingReserve = if (hasHelp) 32.dp else 0.dp
             Row(
@@ -7362,7 +7362,7 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
                 ) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = 8.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
