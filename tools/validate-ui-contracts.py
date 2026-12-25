@@ -248,7 +248,7 @@ if (
     raise SystemExit("More tools tiles must center labels under icons and keep their independent top-aligned guide button.")
 if (
     add_tab_card.count("horizontalAlignment = Alignment.CenterHorizontally") != 2
-    or add_tab_card.count("TextAlign.Center") != 2
+    or add_tab_card.count("TextAlign.Center") != 4
 ):
     raise SystemExit("The compact and spacious New tab cards must center their icon and both labels.")
 tab_preview_actions = section("private fun TabPreviewActionButton(", "@Composable\nprivate fun AddTabCard(")
