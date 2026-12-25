@@ -690,7 +690,7 @@ private fun Modifier.longPressReorderTarget(
  * Pointer and accessibility activation invoke the same callback.
  */
 private fun Modifier.accessibleSwatch(label: String, onSelect: () -> Unit): Modifier =
-    milaButtonAction(label, onClick = onSelect)
+    milaButtonAction("Select $label", onClick = onSelect)
 
 
 private fun blendColor(base: Color, accent: Color, amount: Float): Color {
@@ -3785,9 +3785,9 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
                 ) {
                     paletteRow.forEach { (index, palette) ->
                         Box(
-                            modifier = Modifier.size(46.dp).accessibleSwatch("Palette ${palette.name}") {
+                            modifier = Modifier.size(46.dp).milaButtonAction("Palette ${palette.name}", onClick = {
                                 controller.setPalette(index)
-                            },
+                            }),
                             contentAlignment = Alignment.Center
                         ) {
                             Box(
