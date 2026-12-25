@@ -63,13 +63,13 @@ if 'ClearBrowsingDataDialog(controller)' not in general:
     raise SystemExit("General Clear data must reuse the profile-scoped selection and confirmation dialog.")
 new_tab_header = profiles_sheet.split('AnimatedVisibility(visible = tabSearchExpanded)', 1)[0]
 if (
-    "TabPreviewActionButton(" not in new_tab_header
-    or 'description = "New tab"' not in new_tab_header
+    "ProfileManagerActionButton(" not in new_tab_header
+    or '"New tab"' not in new_tab_header
     or 'controller.createTab(profileId = controller.activeProfileId)' not in new_tab_header
-    or 'Modifier.align(Alignment.CenterEnd)' not in new_tab_header
+    or "padding(end = 164.dp)" in new_tab_header
 ):
-    raise SystemExit("The Profiles sheet must keep its single-orb New tab action at the right of the profile/action row in both regular and Private modes.")
-if 'TabSelectionAction("Close", Icons.Default.Delete, MaterialTheme.colorScheme.error)' not in profiles_sheet:
+    raise SystemExit("Profiles must show full-width profile chips and labeled Edit/Add/Delete/New tab actions without a hard-coded squeeze reserve.")
+if not re.search(r'TabSelectionAction\(\s*"Close"\s*,\s*Icons\.Default\.Delete\s*,\s*MaterialTheme\.colorScheme\.error', profiles_sheet):
     raise SystemExit("The selected-tabs destructive action must use the trash/delete glyph.")
 if (
     '"Delete profile"' not in profiles_sheet
@@ -77,8 +77,8 @@ if (
     or 'canDeleteProfile(it, controller.profiles.size)' not in profiles_sheet
 ):
     raise SystemExit("The Profiles manager must retain a labeled Delete profile action, disabled for the permanent profile.")
-if 'Surface(\n                modifier = Modifier.align(Alignment.CenterEnd).size(34.dp)' in new_tab_header or 'MilaIconOrb(Icons.Default.Add, size = 25.dp' in new_tab_header:
-    raise SystemExit("The Profiles sheet New tab action must not wrap its icon orb in a second circular surface.")
+if 'padding(end = 164.dp)' in new_tab_header:
+    raise SystemExit("The profile chip row must not reserve a fixed-width overlay for its action controls.")
 if 'ToolIconAction("Site information"' not in general:
     raise SystemExit("General More tools must retain current-page Site information.")
 if source.count("MilaFeedbackHosts(") != 3:
@@ -167,8 +167,8 @@ if (
     ".clip(CircleShape)" not in icon_halo
     or ".border(" not in icon_halo
     or "Brush.radialGradient" not in icon_halo
-    or "tint.copy(alpha = 0.24f)" not in icon_halo
-    or "androidx.compose.foundation.BorderStroke(0.7.dp, tint.copy(alpha = 0.30f))" not in icon_halo
+    or "tint.copy(alpha = 0.12f)" not in icon_halo
+    or "androidx.compose.foundation.BorderStroke(0.7.dp, tint.copy(alpha = 0.20f))" not in icon_halo
     or "drawBehind" in icon_halo
     or "drawArc(" in icon_halo
 ):
@@ -275,7 +275,11 @@ if (
     or "fun shouldIntercept(" not in refresh_layout
     or "fun release(" not in refresh_layout
     or "displayedPullDistance" not in refresh_layout
-    or "postInvalidateOnAnimation()" not in refresh_layout
+    or "ContainedLoadingIndicator(" not in refresh_layout
+    or "refreshingState" not in refresh_layout
+    or "pullProgressState" not in refresh_layout
+    or "indicatorFollowFraction" not in refresh_layout
+    or "postInvalidateOnAnimation()" in refresh_layout
     or "reversingTheFingerBeforeReleaseReducesDistanceWithoutCancellingCapture" not in refresh_tests
     or "onlyReleaseAtOrAboveThresholdStartsRefresh" not in refresh_tests
 ):
@@ -381,8 +385,8 @@ recent_start = tabs_manager.rfind("if (showRecentlyClosed) {", 0, recent_label)
 recent_panel = tabs_manager[recent_start:selection_start]
 tab_grid = tabs_manager[selection_end:]
 selection_actions = section("private fun TabSelectionAction(", "private fun TabsManagerScreen(")
-if "widthIn(min = 70.dp, max = 88.dp)" not in selection_actions or "horizontalAlignment = Alignment.CenterHorizontally" not in selection_actions:
-    raise SystemExit("Selected-tab action controls must remain individual, compact, centered Orb-and-label pills.")
+if "modifier: Modifier = Modifier" not in selection_actions or "height(48.dp)" not in selection_actions or "horizontalAlignment = Alignment.CenterHorizontally" not in selection_actions or "Modifier.weight(1f)" not in selection_panel:
+    raise SystemExit("Selected-tab actions must be equal-width, contained controls with centered icons and labels.")
 if "MilaIconOrb(" not in search_panel or "value = tabSearchQuery" not in search_panel or "onValueChange = { tabSearchQuery = it }" not in search_panel:
     raise SystemExit("Profile Manager Search must keep its profile-colored search field and live filtering input.")
 if "Icon(Icons.Default.Check" not in selection_panel or "MilaIconOrb(Icons.Default.Check" in selection_panel or '"Select tabs"' not in selection_panel or '"Select all"' not in selection_panel:
@@ -409,8 +413,8 @@ for pattern, label in group_dialog_contracts:
         raise SystemExit("Selected-tab Group dialog is missing " + label + ".")
 if 'if (!controller.privateMode)' not in selection_panel:
     raise SystemExit("Private Mode must not offer profile-persistent Group, Save or Keep actions.")
-if "MilaIconOrb(" not in recent_panel or '"RESTORE"' not in recent_panel or "available to restore" not in recent_panel:
-    raise SystemExit("Recently Closed content must use the current profile-colored restore panel style.")
+if "MilaIconOrb(" not in recent_panel or '"RESTORE"' not in recent_panel or "available to restore" not in recent_panel or "Restore most recently closed tab" not in recent_panel or "milaButtonAction(" not in recent_panel:
+    raise SystemExit("Recently Closed must expose a working restore action, not a decorative label.")
 if "isRecentlyClosed = recentlyClosedItem" not in tab_grid or "controller.reopenRecentlyClosedTab(tab.id)" not in tab_grid:
     raise SystemExit("Recently Closed cards must keep their explicit restore behavior.")
 if "title," not in history or "host.ifBlank { item.url }" not in history:
@@ -567,26 +571,27 @@ toast_host = section(
 feedback = section("private fun MilaFloatingFeedback(", "private fun Modifier.milaAnimateContentSize(")
 if (
     "contentAlignment = Alignment.BottomCenter" not in toast_host
-    or "padding(bottom = 82.dp)" not in toast_host
-    or "padding(bottom = 132.dp)" not in toast_host
+    or "padding(bottom = 104.dp)" not in toast_host
     or "navigationBarsPadding()" not in toast_host
     or "controller.activeProfile?.accent?.let(::Color) ?: accent" not in source
-    or source.count("MilaFloatingFeedback(") != 3
-    or toast_host.count("profileAccent = profileAccent") != 2
-    or "toastHostState.showSnackbar(" not in source
+    or source.count("MilaFloatingFeedback(") != 2
+    or toast_host.count("profileAccent = profileAccent") != 1
+    or "feedbackHostState.showSnackbar(" not in source
+    or "shouldShowMilaFeedback(message" not in source
     or "actionLabel = controller.toastActionLabel.takeIf" not in source
     or "controller.performToastAction()" not in source
     or "compactToastMessage(message)" not in source
     or "compactToastMessage(data.visuals.message)" not in toast_host
+    or "contentAlignment = Alignment.Center" not in toast_host
     or "shape = RoundedCornerShape(18.dp)" not in feedback
     or "color = MaterialTheme.colorScheme.surface" not in feedback
-    or "profileAccent.copy(alpha = 0.24f)" not in feedback
+    or "outlineVariant.copy(alpha = 0.72f)" not in feedback
     or "color = profileAccent" not in feedback
     or "widthIn(max = 356.dp)" not in feedback
     or "color = scheme.inverseSurface" in feedback
     or "zIndex(50f)" not in source
 ):
-    raise SystemExit("Mila feedback must be centered above navigation, surface-toned, profile-accented and offer optional real actions.");
+    raise SystemExit("Mila feedback must be centered, neutral, important-only and retain real optional actions.")
 appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(controller: BrowserController) {")
 if "SettingsCategoryAccordion(" in appearance or "ScreenHeader(" in appearance:
     raise SystemExit("Appearance must expose its controls directly without a second nested Settings screen.")
