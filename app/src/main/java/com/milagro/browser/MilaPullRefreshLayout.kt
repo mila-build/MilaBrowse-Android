@@ -1,26 +1,44 @@
 package com.milagro.browser
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
+import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
 /**
- * A WebView refresh container with a gesture-following, horizontal progress pill.
+ * Gesture-owning WebView refresh container.
  *
- * The gesture remains captured after the pull threshold is crossed. Moving the
- * finger back upward reduces the pull distance; refresh is decided only on UP.
- * This avoids the early-cancel behaviour of a threshold-triggered nested-scroll
- * indicator and keeps the WebView's own vertical scrolling intact.
+ * The indicator uses Material 3 Expressive's contained seven-shape morph instead
+ * of a spinner or a hand-drawn bar. Before release it morphs with pull progress;
+ * after release it runs the native indeterminate shape sequence.
+ *
+ * Once a downward drag is captured it remains captured until ACTION_UP/CANCEL.
+ * Reversing the finger therefore moves the content and indicator back with the
+ * hand instead of cancelling refresh before the finger is released.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal class MilaPullRefreshLayout(
     context: Context,
     private val canChildScrollUp: () -> Boolean,
@@ -34,59 +52,97 @@ internal class MilaPullRefreshLayout(
     private val triggerDistance = 68f * density
     private val maximumPullDistance = 112f * density
     private val contentFollowFraction = 0.56f
+    private val indicatorFollowFraction = 0.64f
     private val gesture = MilaPullRefreshDragState(
         touchSlopPx = touchSlop,
         triggerDistancePx = triggerDistance,
         maximumDistancePx = maximumPullDistance
     )
 
-    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-    }
-    private val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-    }
-    private val trackRect = RectF()
-    private val progressRect = RectF()
+    private val pullProgressState = mutableFloatStateOf(0f)
+    private val refreshingState = mutableStateOf(false)
+    private val indicatorColorState = mutableIntStateOf(0xFF4285F4.toInt())
+    private val containerColorState = mutableIntStateOf(0xFFF1F3F4.toInt())
+    private val indicatorView: ComposeView
 
     private var refreshing = false
     private var displayedPullDistance = 0f
-    private var indicatorColor: Int = 0xFF4285F4.toInt()
-    private var trackColor: Int = 0x334285F4
     private var settleAnimator: ValueAnimator? = null
     private var activePointerId = MotionEvent.INVALID_POINTER_ID
+    private var multiTouchActive = false
 
     init {
         clipChildren = true
         clipToPadding = true
-        setWillNotDraw(false)
         addView(
             contentHost,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        )
+
+        indicatorView = ComposeView(context).apply {
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            contentDescription = "Material refresh progress"
+            elevation = 8f * density
+            setContent {
+                val isRefreshing = refreshingState.value
+                val progress = pullProgressState.floatValue
+                val indicatorColor = Color(indicatorColorState.intValue)
+                val containerColor = Color(containerColorState.intValue)
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    if (isRefreshing) {
+                        ContainedLoadingIndicator(
+                            modifier = Modifier.size(48.dp),
+                            containerColor = containerColor,
+                            indicatorColor = indicatorColor
+                        )
+                    } else {
+                        ContainedLoadingIndicator(
+                            progress = { progress },
+                            modifier = Modifier.size(48.dp),
+                            containerColor = containerColor,
+                            indicatorColor = indicatorColor
+                        )
+                    }
+                }
+            }
+        }
+        val indicatorSize = (56f * density).toInt()
+        addView(
+            indicatorView,
             LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.MATCH_PARENT
+                indicatorSize,
+                indicatorSize,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL
             )
         )
+        indicatorView.visibility = View.GONE
+        indicatorView.translationY = 6f * density
     }
 
     fun setIndicatorColors(indicator: Int, track: Int) {
-        if (indicatorColor == indicator && trackColor == track) return
-        indicatorColor = indicator
-        trackColor = track
-        invalidate()
+        if (indicatorColorState.intValue == indicator && containerColorState.intValue == track) return
+        indicatorColorState.intValue = indicator
+        containerColorState.intValue = track
     }
 
     /** Mirrors the WebView reload lifecycle, including reloads started by toolbar actions. */
     fun setRefreshing(value: Boolean) {
         if (refreshing == value) return
         refreshing = value
+        refreshingState.value = value
         if (value) {
             settleAnimator?.cancel()
             settleAnimator = null
             gesture.cancel()
+            activePointerId = MotionEvent.INVALID_POINTER_ID
+            multiTouchActive = false
             displayedPullDistance = 0f
+            pullProgressState.floatValue = 1f
             contentHost.translationY = 0f
-            invalidate()
+            indicatorView.visibility = View.VISIBLE
+            indicatorView.translationY = 6f * density
         } else {
             animatePullToRest()
         }
@@ -97,6 +153,7 @@ internal class MilaPullRefreshLayout(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                multiTouchActive = false
                 activePointerId = event.getPointerId(0)
                 gesture.begin(
                     downX = event.x,
@@ -107,9 +164,11 @@ internal class MilaPullRefreshLayout(
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (multiTouchActive) return false
                 val pointerIndex = event.findPointerIndex(activePointerId)
                 if (pointerIndex < 0) {
                     gesture.cancel()
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
                     return false
                 }
                 val shouldIntercept = gesture.shouldIntercept(
@@ -124,19 +183,27 @@ internal class MilaPullRefreshLayout(
                 return shouldIntercept
             }
 
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                multiTouchActive = true
+                if (gesture.isDragging) {
+                    cancelPull()
+                    return true
+                }
+                gesture.cancel()
+                activePointerId = MotionEvent.INVALID_POINTER_ID
+                return false
+            }
+
             MotionEvent.ACTION_POINTER_UP -> {
-                // WebView refresh is deliberately a single-finger gesture. A second
-                // finger changing the pointer origin cancels the pull rather than
-                // unexpectedly refreshing during pinch zoom.
                 if (event.getPointerId(event.actionIndex) == activePointerId) {
-                    gesture.cancel()
-                    activePointerId = MotionEvent.INVALID_POINTER_ID
+                    cancelPull()
                 }
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 gesture.cancel()
                 activePointerId = MotionEvent.INVALID_POINTER_ID
+                multiTouchActive = false
             }
         }
         return false
@@ -147,6 +214,7 @@ internal class MilaPullRefreshLayout(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
+                if (multiTouchActive) return true
                 val pointerIndex = event.findPointerIndex(activePointerId)
                 if (pointerIndex < 0) {
                     cancelPull()
@@ -157,28 +225,31 @@ internal class MilaPullRefreshLayout(
                 return true
             }
 
-            MotionEvent.ACTION_POINTER_UP -> {
-                if (event.getPointerId(event.actionIndex) == activePointerId) {
-                    cancelPull()
-                }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
+                multiTouchActive = true
+                cancelPull()
                 return true
             }
 
             MotionEvent.ACTION_UP -> {
                 val pointerIndex = event.findPointerIndex(activePointerId)
-                val shouldRefresh = if (pointerIndex >= 0) {
+                val shouldRefresh = if (!multiTouchActive && pointerIndex >= 0) {
                     gesture.release(event.getY(pointerIndex))
                 } else {
                     gesture.cancel()
                     false
                 }
                 activePointerId = MotionEvent.INVALID_POINTER_ID
+                multiTouchActive = false
                 if (shouldRefresh && isEnabled && !refreshing) {
                     settleAnimator?.cancel()
                     settleAnimator = null
                     refreshing = true
+                    refreshingState.value = true
+                    pullProgressState.floatValue = 1f
                     contentHost.translationY = 0f
-                    invalidate()
+                    indicatorView.visibility = View.VISIBLE
+                    indicatorView.translationY = 6f * density
                     onRefresh()
                 } else {
                     animatePullToRest()
@@ -187,6 +258,7 @@ internal class MilaPullRefreshLayout(
             }
 
             MotionEvent.ACTION_CANCEL -> {
+                multiTouchActive = false
                 cancelPull()
                 return true
             }
@@ -195,24 +267,27 @@ internal class MilaPullRefreshLayout(
     }
 
     /**
-     * WebView can request that ancestors not intercept a gesture. At the top of
-     * the page that request must not suppress a downward refresh pull; while the
-     * page can still scroll upward, normal WebView gesture ownership is retained.
+     * WebView can request that ancestors not intercept a gesture. At page top
+     * we keep observing one-finger vertical movement; pinch gestures are never
+     * taken over by the refresh container.
      */
     override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
-        if (disallowIntercept && gesture.canPull) return
+        if (disallowIntercept && gesture.canPull && !multiTouchActive) return
         super.requestDisallowInterceptTouchEvent(disallowIntercept)
     }
 
     private fun applyPullDistance(distance: Float) {
         displayedPullDistance = distance.coerceAtLeast(0f)
         contentHost.translationY = displayedPullDistance * contentFollowFraction
-        invalidate()
+        pullProgressState.floatValue = (displayedPullDistance / triggerDistance).coerceIn(0f, 1f)
+        indicatorView.translationY = 6f * density + displayedPullDistance * indicatorFollowFraction
+        indicatorView.visibility = if (displayedPullDistance > 0.5f) View.VISIBLE else View.GONE
     }
 
     private fun cancelPull() {
         gesture.cancel()
         activePointerId = MotionEvent.INVALID_POINTER_ID
+        multiTouchActive = true
         animatePullToRest()
     }
 
@@ -222,8 +297,10 @@ internal class MilaPullRefreshLayout(
         if (from <= 0.5f) {
             gesture.cancel()
             displayedPullDistance = 0f
+            pullProgressState.floatValue = 0f
             contentHost.translationY = 0f
-            invalidate()
+            indicatorView.translationY = 6f * density
+            if (!refreshing) indicatorView.visibility = View.GONE
             return
         }
         gesture.cancel()
@@ -233,53 +310,18 @@ internal class MilaPullRefreshLayout(
             addUpdateListener { animator ->
                 val value = animator.animatedValue as Float
                 displayedPullDistance = value
+                pullProgressState.floatValue = (value / triggerDistance).coerceIn(0f, 1f)
                 contentHost.translationY = value * contentFollowFraction
-                invalidate()
+                indicatorView.translationY = 6f * density + value * indicatorFollowFraction
             }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (!refreshing && displayedPullDistance <= 0.5f) {
+                        indicatorView.visibility = View.GONE
+                    }
+                }
+            })
             start()
-        }
-    }
-
-    override fun dispatchDraw(canvas: Canvas) {
-        super.dispatchDraw(canvas)
-        drawRefreshPill(canvas)
-    }
-
-    private fun drawRefreshPill(canvas: Canvas) {
-        val pull = displayedPullDistance
-        if (!refreshing && pull <= 0.5f) return
-
-        val pillWidth = 72f * density
-        val pillHeight = 4f * density
-        val left = ((width - pillWidth) / 2f).coerceAtLeast(0f)
-        val top = if (refreshing) {
-            7f * density
-        } else {
-            7f * density + pull * 0.72f
-        }
-        val radius = pillHeight / 2f
-
-        trackPaint.color = trackColor
-        trackRect.set(left, top, left + pillWidth, top + pillHeight)
-        canvas.drawRoundRect(trackRect, radius, radius, trackPaint)
-
-        progressPaint.color = indicatorColor
-        if (refreshing) {
-            val segmentWidth = pillWidth * 0.36f
-            val cycle = 1050L
-            val phase = (android.os.SystemClock.uptimeMillis() % cycle).toFloat() / cycle
-            val segmentLeft = left - segmentWidth + (pillWidth + segmentWidth) * phase
-            progressRect.set(segmentLeft, top, segmentLeft + segmentWidth, top + pillHeight)
-            val save = canvas.save()
-            canvas.clipRect(trackRect)
-            canvas.drawRoundRect(progressRect, radius, radius, progressPaint)
-            canvas.restoreToCount(save)
-            postInvalidateOnAnimation()
-        } else {
-            val fraction = (pull / triggerDistance).coerceIn(0f, 1f)
-            val fillWidth = pillWidth * fraction
-            progressRect.set(left, top, left + fillWidth, top + pillHeight)
-            canvas.drawRoundRect(progressRect, radius, radius, progressPaint)
         }
     }
 
@@ -292,8 +334,8 @@ internal class MilaPullRefreshLayout(
 }
 
 /**
- * Small, independently testable part of the pull gesture. In particular,
- * isDragging remains true after a pull reverses, until release/cancel.
+ * Testable pull state. Reversing finger direction only changes distance; it
+ * never drops capture. Only the original pointer's release may commit refresh.
  */
 internal class MilaPullRefreshDragState(
     private val touchSlopPx: Float,
