@@ -80,6 +80,7 @@ if (
     or "height(if (compact) 28.dp else 42.dp)" not in profile_action
     or "if (compact) 11.dp else 16.dp" not in profile_action
     or "if (compact) 8.sp else 9.sp" not in profile_action
+    or "padding(horizontal = if (compact) 1.dp else 4.dp)" not in profile_action
 ):
     raise SystemExit("Profile manager action buttons must support compact 28dp controls without shrinking editor actions.")
 if not re.search(r'TabSelectionAction\(\s*"Close"\s*,\s*Icons\.Default\.Delete\s*,\s*MaterialTheme\.colorScheme\.error', profiles_sheet):

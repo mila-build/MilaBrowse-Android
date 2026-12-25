@@ -6325,7 +6325,7 @@ private fun ProfileManagerActionButton(
         )
     ) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 4.dp),
+            Modifier.fillMaxSize().padding(horizontal = if (compact) 1.dp else 4.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
