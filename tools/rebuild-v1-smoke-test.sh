@@ -3986,10 +3986,16 @@ switch_profile_from_toolbar "live-tab-owner-personal" "Personal"
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/tab-live-target.html' >/dev/null
 wait_for_saved_url "tab-live-target.html" "tab-live-target"
 wait_for_ui_text "TAB_STATE_" "tab-live-target"
-wait_for_ui_text "LIVE_TIMER_TICK_" "tab-live-timer-started"
-# Parse the exact hierarchy that satisfied the wait. A second immediate dump
-# could return a different WebView accessibility subtree on Android 12.
-live_tab_state="$(grep -o 'TAB_STATE_[0-9][0-9]*' "$OUT/wait-tab-live-timer-started.xml" | head -n 1)"
+# Android 12 / WebView 91 can expose the initial heading text but fail to
+# refresh its changing aria-live/content-description value after JavaScript
+# mutates it. The fixture's "Resume JavaScript" button is created and labelled
+# by its page script before the timer starts, so use that stable live control
+# as the initialization assertion. The actual click is server-verified again
+# after tab switching and Activity resume below.
+wait_for_ui_control "Resume JavaScript" "tab-live-js-control-initial"
+# Parse the exact hierarchy that satisfied the initial document marker; a second
+# immediate dump could return a different WebView accessibility subtree on API 31.
+live_tab_state="$(grep -o 'TAB_STATE_[0-9][0-9]*' "$OUT/wait-tab-live-target.xml" | head -n 1)"
 if [[ -z "$live_tab_state" ]]; then
   echo "Tab live-state fixture did not expose its state token."
   exit 1
@@ -4554,8 +4560,10 @@ capture_full_settings "settings-appearance" "Appearance"
 
 # Theme mode has four explicit choices. AMOLED is dark and the app/WebView
 # canvas is pure black, even though the standard Dark mode is also dark.
-# Tap the row's clickable semantics, not the icon's non-clickable child node.
-tap_node "$OUT/settings-appearance-flat.xml" desc "Theme mode options"
+# SettingChoice exposes one merged accessibility label on a child of its clickable
+# row; tap the real row through that label rather than a removed legacy "options"
+# description or the non-clickable child label.
+tap_clickable_ancestor "$OUT/settings-appearance-flat.xml" desc "Theme mode, current value System. Change Theme mode."
 wait_for_ui_text "AMOLED" "settings-theme-mode-options"
 dump_ui "/data/local/tmp/mila-settings-theme-mode-options.xml" "$OUT/settings-theme-mode-options.xml"
 for option in "Theme mode option System" "Theme mode option Light" "Theme mode option Dark" "Theme mode option AMOLED"; do
