@@ -667,6 +667,21 @@ if (
     or "Google sign-in needs Chrome or another browser" not in oauth_route
 ):
     raise SystemExit("Google OAuth must preserve the originating WebView while handing authentication to an external browser.")
+profile_editor = section("private fun ProfileEditorSheet(", "@Composable\\nprivate fun SettingsCategoryAccordion(")
+if (
+    "Use external browser for Google sign-in" not in profile_editor
+    or "profileDraftOpenGoogleSignInExternally" not in profile_editor
+    or "role = Role.Switch" not in profile_editor
+    or "cookies are separate from this profile" not in profile_editor
+):
+    raise SystemExit("Google sign-in handoff must be an explicit, profile-scoped, accessible opt-in with a separate-cookie warning.")
+if (
+    "if (!shouldOpenGoogleSignInExternally(ownerProfile)) return false" not in oauth_route
+    or 'openGoogleSignInExternally = o.optBoolean("openGoogleSignInExternally", false)' not in controller
+    or '.put("openGoogleSignInExternally", p.openGoogleSignInExternally)' not in controller
+    or "val openGoogleSignInExternally: Boolean = false" not in models
+):
+    raise SystemExit("Google browser handoff must default off, persist independently per profile, and route only the owning profile when enabled.")
 if (
     "RoleManager.ROLE_BROWSER" not in controller
     or "createRequestRoleIntent" not in controller
