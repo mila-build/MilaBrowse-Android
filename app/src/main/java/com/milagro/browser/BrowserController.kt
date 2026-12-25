@@ -399,7 +399,8 @@ class BrowserController(
             } else {
                 // A WebView downgrade must never make Mila open a secondary profile
                 // through the Personal cookie jar. Preserve its saved tabs, but restore
-                // the app into Personal until isolated profiles become available again.                val personal = profiles.first { it.id == "personal" || it.isDefault }
+                // the app into Personal until isolated profiles become available again.
+                val personal = profiles.first { it.id == "personal" || it.isDefault }
                 activeProfileId = personal.id
                 val personalTab = tabs.firstOrNull { it.profileId == personal.id && !it.isPrivate }
                 if (personalTab != null) activeTabId = personalTab.id
@@ -798,7 +799,8 @@ class BrowserController(
     }
 
     fun closeOtherTabs(keepTabIds: Collection<String>) {
-        val profileId = activeProfileId        val keep = keepTabIds.toSet()
+        val profileId = activeProfileId
+        val keep = keepTabIds.toSet()
         val ids = tabIdsToCloseForBulkAction(tabs.toList(), profileId, privateMode, keep)
         closeTabs(ids)
         val surviving = tabs.firstOrNull { it.profileId == profileId && it.isPrivate == privateMode && it.id in keep }
@@ -1197,7 +1199,8 @@ class BrowserController(
                 val directory = File(activity.filesDir, "offline_reading/$profileFolder")
                 val output = File(directory, "$id.txt")
                 ioScope.launch {
-                    runCatching {                        if (!directory.exists() && !directory.mkdirs()) {
+                    runCatching {
+                        if (!directory.exists() && !directory.mkdirs()) {
                             throw IOException("Offline storage is unavailable")
                         }
                         output.writeText(content, Charsets.UTF_8)
@@ -1596,7 +1599,8 @@ class BrowserController(
         val eligibleIds = tabs.asSequence().filter {
             it.id != current.id && it.profileId == current.profileId && it.isPrivate == current.isPrivate
         }.map { it.id }.toSet()
-        val opener = current.openerTabId        if (opener != null && opener in eligibleIds) {
+        val opener = current.openerTabId
+        if (opener != null && opener in eligibleIds) {
             val historyIndex = tabVisitHistory.lastIndexOf(opener)
             if (historyIndex >= 0) tabVisitHistory.removeAt(historyIndex)
             return tabs.firstOrNull { it.id == opener }
@@ -1996,7 +2000,8 @@ class BrowserController(
         toolbarGradientIndex: Int = activeToolbarGradientIndex,
         omniboxLoadingStyle: String = activeOmniboxLoadingStyle,
         openGoogleSignInExternally: Boolean = false
-    ) {        if (privateMode) return
+    ) {
+        if (privateMode) return
         if (!profileIsolationAvailable || !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             profileIsolationAvailable = false
             toastText = "This Android System WebView does not support isolated profiles"
@@ -2402,7 +2407,8 @@ class BrowserController(
 
     fun reload() {
         val tab = activeTab ?: return
-        if (pageRefreshActive) return        val view = webViews[tab.id]
+        if (pageRefreshActive) return
+        val view = webViews[tab.id]
         if (view != null) {
             pageRefreshActive = true
             view.reload()
@@ -2627,18 +2633,18 @@ class BrowserController(
     }
 
     /**
-     * Google blocks OAuth sign-in inside embedded WebViews. When authentication
-     * starts in a site's iframe/popup, open the complete originating page in a
-     * supported browser so its page context and Google sign-in script survive.
+     * Google blocks OAuth in embedded WebViews. A profile may explicitly opt in
+     * to opening its sign-in page in the device browser; otherwise the navigation
+     * remains in that profile's own WebView and cookie store.
      */
     private fun routeGoogleOAuthToExternalBrowser(
         tabId: String,
         rawUrl: String,
         topLevelDocumentUrl: String? = null
     ): Boolean {
-        val profile = tabs.firstOrNull { it.id == tabId }
-            ?.let { tab -> profiles.firstOrNull { it.id == tab.profileId } }
-        if (!shouldOpenGoogleSignInExternally(profile)) return false
+        val ownerProfile = tabs.firstOrNull { it.id == tabId }
+            ?.let { ownerTab -> profiles.firstOrNull { it.id == ownerTab.profileId } }
+        if (!shouldOpenGoogleSignInExternally(ownerProfile)) return false
         val targetUrl = googleOAuthExternalBrowserTarget(rawUrl, topLevelDocumentUrl) ?: return false
         val uri = Uri.parse(targetUrl)
         val customTabsPackage = runCatching {
@@ -2669,12 +2675,10 @@ class BrowserController(
         }.getOrDefault(false)
 
         toastText = if (opened) {
-            "Opened this page in your browser for Google sign-in. Return to Mila after the sign-in flow."
+            "Opened this page in your browser for Google sign-in"
         } else {
-            "Google sign-in needs Chrome or another browser. Install or enable a browser and retry."
+            "Google sign-in needs Chrome or another supported browser"
         }
-        // Keep the WebView on the original page. Google rejects embedded OAuth,
-        // so a failed external launch must not navigate the tab into a blocked sign-in page.
         return true
     }
 
@@ -2805,6 +2809,7 @@ class BrowserController(
         lastBoundSelectedTabId = selectedTabId
         lastBoundSelectedWebViewTarget = selectedWebViewTarget
         lastBoundTabSignature = tabSignature
+
         // Keep each already-open WebView attached to the same host. Inactive
         // pages are INVISIBLE (not alpha-layered or detached), so Chromium keeps
         // the live document and renderer surface across tab changes.
@@ -3204,7 +3209,8 @@ class BrowserController(
                     // Preserve the original tab page/history. A direct OAuth URL
                     // with no known origin safely falls back to a blank tab.
                     returnToSafePageAfterGoogleOAuth(tabId, view, pageBeforeOAuth)
-                    return                }
+                    return
+                }
                 if (doNotTrackEnabled && doNotTrackScriptHandlers[tabId] == null) {
                     // Older WebView providers may not support document-start scripts.
                     // This is a best-effort fallback; the script skips Google account pages.
@@ -3603,7 +3609,8 @@ class BrowserController(
                 return@setOnLongClickListener true
             }
             val density = activity.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
-            val pageScale = view.scale.takeIf { it > 0f } ?: 1f            val cssScale = density * pageScale
+            val pageScale = view.scale.takeIf { it > 0f } ?: 1f
+            val cssScale = density * pageScale
             val cssX = (lastLongPressX / cssScale).coerceAtLeast(0f)
             val cssY = (lastLongPressY / cssScale).coerceAtLeast(0f)
             val nativeHitExtra = hit?.extra
@@ -4002,7 +4009,8 @@ class BrowserController(
         val cleanTitle = title.trim().take(120)
         val cleanUrl = url.trim()
         if (cleanTitle.isBlank() || !isHttpOrHttpsUrl(cleanUrl)) {
-            toastText = "Enter a title and a valid web address"            return
+            toastText = "Enter a title and a valid web address"
+            return
         }
         if (bookmarks.any { it.profileId == activeProfileId && it.id != id && it.url == cleanUrl }) {
             toastText = "This page is already bookmarked in this profile"
@@ -4401,7 +4409,8 @@ class BrowserController(
                 runCatching { request.grant(requested) }
                 return
             }
-        }        // Only one permission sheet can be visible. Resolve both callback types
+        }
+        // Only one permission sheet can be visible. Resolve both callback types
         // before replacing the current request so neither site is left hanging.
         cancelPendingSitePermission()
         pendingPermissionTabId = tabId
@@ -4800,7 +4809,8 @@ class BrowserController(
 
         val alreadyPrompted = prefs.getBoolean("downloadNotificationPrompted", false)
         if (alreadyPrompted) {
-            toastText = "Download notifications are disabled. Enable them in Android app settings."            return
+            toastText = "Download notifications are disabled. Enable them in Android app settings."
+            return
         }
         prefs.edit().putBoolean("downloadNotificationPrompted", true).apply()
         activity.requestPermissions(arrayOf(permission), DOWNLOAD_NOTIFICATION_REQUEST)
@@ -5199,7 +5209,8 @@ class BrowserController(
             item.source == "fetch" && item.status == "Paused"
         }
 
-    fun pauseDownload(item: MilaDownload) {        if (!privateMode && item.source == "fetch") {
+    fun pauseDownload(item: MilaDownload) {
+        if (!privateMode && item.source == "fetch") {
             profileDownloadEngine(item.profileId)?.pause(item.id.toInt())
             return
         }
@@ -5599,7 +5610,8 @@ class BrowserController(
             val array = JSONArray(prefs.getString("recentlyClosedTabs", "[]"))
             for (index in 0 until array.length().coerceAtMost(20)) {
                 val item = array.getJSONObject(index)
-                val profileId = item.optString("profile", activeProfileId)                if (profiles.none { it.id == profileId }) continue
+                val profileId = item.optString("profile", activeProfileId)
+                if (profiles.none { it.id == profileId }) continue
                 val url = item.optString("url")
                 if (!isHttpOrHttpsUrl(url)) continue
                 recentlyClosedTabs.add(
@@ -5999,7 +6011,8 @@ class BrowserController(
         } catch (_: Throwable) { }
     }
 
-    private fun persistSetting(key: String, value: Any) {        if (privateMode) return
+    private fun persistSetting(key: String, value: Any) {
+        if (privateMode) return
         val editor = prefs.edit()
         when (value) {
             is Boolean -> editor.putBoolean(key, value)
@@ -6398,7 +6411,8 @@ class BrowserController(
         // Reduced Motion controls Mila's native Compose transitions only. Applying
         // blanket animation/transition CSS to third-party documents changes their
         // behavior and can break sign-in dialogs, menus and page scripts.
-        val allowPageBlurOverride = reduceBlurEnabled && !isGoogleOAuthUrl(view.url.orEmpty())        val css = if (allowPageBlurOverride) {
+        val allowPageBlurOverride = reduceBlurEnabled && !isGoogleOAuthUrl(view.url.orEmpty())
+        val css = if (allowPageBlurOverride) {
             "*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}"
         } else {
             ""
