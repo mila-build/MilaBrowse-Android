@@ -43,8 +43,6 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.ViewCompat
 import androidx.core.content.FileProvider
-import androidx.browser.customtabs.CustomTabsClient
-import androidx.browser.customtabs.CustomTabsIntent
 import android.util.Log
 import androidx.activity.ComponentActivity
 import com.milagro.browser.browser.PrivateBrowserActivity
@@ -279,7 +277,6 @@ class BrowserController(
     var profileDraftGroupIconKey by mutableStateOf("folder")
     var profileDraftToolbarGradientIndex by mutableStateOf(0)
     var profileDraftOmniboxLoadingStyle by mutableStateOf(DEFAULT_PAGE_LOADING_STYLE)
-    var profileDraftOpenGoogleSignInExternally by mutableStateOf(false)
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var fileChooserTabId: String? = null
     private var fullscreenVideoView: View? = null
@@ -1998,8 +1995,7 @@ class BrowserController(
         iconOrbEnabled: Boolean = true,
         groupIconKey: String = "folder",
         toolbarGradientIndex: Int = activeToolbarGradientIndex,
-        omniboxLoadingStyle: String = activeOmniboxLoadingStyle,
-        openGoogleSignInExternally: Boolean = false
+        omniboxLoadingStyle: String = activeOmniboxLoadingStyle
     ) {
         if (privateMode) return
         if (!profileIsolationAvailable || !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
@@ -2019,8 +2015,7 @@ class BrowserController(
             iconKey = iconKey,
             iconOrbEnabled = iconOrbEnabled,
             groupIconKey = groupIconKey.takeIf { it in profileIconKeys } ?: "folder",
-            omniboxLoadingStyle = normalizePageLoadingStyle(omniboxLoadingStyle),
-            openGoogleSignInExternally = openGoogleSignInExternally
+            omniboxLoadingStyle = normalizePageLoadingStyle(omniboxLoadingStyle)
         ))
         persistProfiles()
         switchProfile(id)
@@ -2052,7 +2047,6 @@ class BrowserController(
             ?.takeIf { it in milaGradients.indices } ?: activeToolbarGradientIndex
         profileDraftOmniboxLoadingStyle = profile?.omniboxLoadingStyle
             ?.takeIf { it in pageLoadingStyleOptions } ?: activeOmniboxLoadingStyle
-        profileDraftOpenGoogleSignInExternally = profile?.openGoogleSignInExternally ?: false
         sheet = MilaSheet.PROFILE_EDITOR
     }
 
@@ -2071,8 +2065,7 @@ class BrowserController(
                 profileDraftIconOrbEnabled,
                 profileDraftGroupIconKey,
                 profileDraftToolbarGradientIndex,
-                profileDraftOmniboxLoadingStyle,
-                profileDraftOpenGoogleSignInExternally
+                profileDraftOmniboxLoadingStyle
             )
         } else {
             val profile = profiles.firstOrNull { it.id == id } ?: run {
@@ -2091,8 +2084,7 @@ class BrowserController(
                 profileDraftIconOrbEnabled,
                 profileDraftGroupIconKey,
                 profileDraftToolbarGradientIndex,
-                profileDraftOmniboxLoadingStyle,
-                profileDraftOpenGoogleSignInExternally
+                profileDraftOmniboxLoadingStyle
             )
         }
         profileEditorId = null
@@ -2115,8 +2107,7 @@ class BrowserController(
         iconOrbEnabled: Boolean? = null,
         groupIconKey: String? = null,
         toolbarGradientIndex: Int? = null,
-        omniboxLoadingStyle: String? = null,
-        openGoogleSignInExternally: Boolean? = null
+        omniboxLoadingStyle: String? = null
     ) {
         val index = profiles.indexOfFirst { it.id == id }
         if (index < 0) return
@@ -2129,9 +2120,7 @@ class BrowserController(
             toolbarGradientIndex = toolbarGradientIndex?.coerceIn(0, milaGradients.lastIndex)
                 ?: profiles[index].toolbarGradientIndex,
             omniboxLoadingStyle = omniboxLoadingStyle?.let(::normalizePageLoadingStyle)
-                ?: profiles[index].omniboxLoadingStyle,
-            openGoogleSignInExternally = openGoogleSignInExternally
-                ?: profiles[index].openGoogleSignInExternally
+                ?: profiles[index].omniboxLoadingStyle
         )
         persistProfiles()
     }
@@ -2599,19 +2588,6 @@ class BrowserController(
                     val restoredHistory = view.copyBackForwardList()
                     val restoredItem = restoredHistory.currentItem
                     val restoredUrl = restoredItem?.url?.takeIf { it.isNotBlank() }
-                    val previousRestoredUrl = if (restoredHistory.currentIndex > 0) {
-                        restoredHistory.getItemAtIndex(restoredHistory.currentIndex - 1)?.url
-                    } else {
-                        null
-                    }
-                    if (!restoredUrl.isNullOrBlank() &&
-                        routeGoogleOAuthToExternalBrowser(tabId, restoredUrl, previousRestoredUrl)
-                    ) {
-                        // Older builds could persist an account page inside WebView.
-                        // Keep the previous site page in this tab when it is available.
-                        returnToSafePageAfterGoogleOAuth(tabId, view, previousRestoredUrl)
-                        return@loadCurrentTab
-                    }
                     updateTab(tabId) {
                         it.copy(
                             url = restoredUrl ?: it.url,
@@ -2632,94 +2608,6 @@ class BrowserController(
         runWhenWebViewAttached(view, loadCurrentTab)
     }
 
-    /**
-     * Google blocks OAuth in embedded WebViews. A profile may explicitly opt in
-     * to opening its sign-in page in the device browser; otherwise the navigation
-     * remains in that profile's own WebView and cookie store.
-     */
-    private fun routeGoogleOAuthToExternalBrowser(
-        tabId: String,
-        rawUrl: String,
-        topLevelDocumentUrl: String? = null
-    ): Boolean {
-        val ownerProfile = tabs.firstOrNull { it.id == tabId }
-            ?.let { ownerTab -> profiles.firstOrNull { it.id == ownerTab.profileId } }
-        if (!shouldOpenGoogleSignInExternally(ownerProfile)) return false
-        val targetUrl = googleOAuthExternalBrowserTarget(rawUrl, topLevelDocumentUrl) ?: return false
-        val uri = Uri.parse(targetUrl)
-        val customTabsPackage = runCatching {
-            CustomTabsClient.getPackageName(activity, null)
-        }.getOrNull()?.takeIf { it != activity.packageName }
-
-        val opened = if (customTabsPackage != null) {
-            runCatching {
-                CustomTabsIntent.Builder()
-                    .setShowTitle(true)
-                    .build()
-                    .also { it.intent.setPackage(customTabsPackage) }
-                    .launchUrl(activity, uri)
-            }.isSuccess
-        } else {
-            false
-        } || runCatching {
-            val viewIntent = Intent(Intent.ACTION_VIEW, uri)
-                .addCategory(Intent.CATEGORY_BROWSABLE)
-            val externalPackage = activity.packageManager
-                .queryIntentActivities(viewIntent, 0)
-                .asSequence()
-                .mapNotNull { it.activityInfo?.packageName }
-                .firstOrNull { it != activity.packageName }
-                ?: return@runCatching false
-            activity.startActivity(viewIntent.setPackage(externalPackage))
-            true
-        }.getOrDefault(false)
-
-        toastText = if (opened) {
-            "Opened this page in your browser for Google sign-in"
-        } else {
-            "Google sign-in needs Chrome or another supported browser"
-        }
-        return true
-    }
-
-    private fun returnToSafePageAfterGoogleOAuth(
-        tabId: String,
-        view: WebView,
-        fallbackPageUrl: String?
-    ) {
-        view.stopLoading()
-        val safeFallback = fallbackPageUrl?.takeIf {
-            isHttpOrHttpsUrl(it) && !isGoogleOAuthUrl(it)
-        }
-        val history = view.copyBackForwardList()
-        val previousUrl = if (history.currentIndex > 0) {
-            history.getItemAtIndex(history.currentIndex - 1)?.url
-                ?.takeIf { isHttpOrHttpsUrl(it) && !isGoogleOAuthUrl(it) }
-        } else {
-            null
-        }
-        val returnUrl = safeFallback ?: previousUrl
-        when {
-            returnUrl != null && previousUrl == returnUrl && view.canGoBack() -> view.goBack()
-            returnUrl != null -> view.loadUrl(returnUrl)
-            else -> {
-                view.loadUrl("about:blank")
-                updateTab(tabId) {
-                    it.copy(
-                        url = "about:blank",
-                        title = "New tab",
-                        loading = false,
-                        progress = 100,
-                        canGoBack = false,
-                        canGoForward = false,
-                        errorMessage = null
-                    )
-                }
-            }
-        }
-        if (activeTabId == tabId) pageRefreshActive = false
-    }
-
     private fun loadUrlWhenAttached(tabId: String, view: WebView, url: String) {
         val requested = pendingWebViewLoads[tabId]
         if (requested?.first === view && requested.second == url) return
@@ -2737,10 +2625,6 @@ class BrowserController(
             }
 
             pendingWebViewLoads.remove(tabId)
-            if (routeGoogleOAuthToExternalBrowser(tabId, url)) {
-                updateTab(tabId) { it.copy(loading = false, progress = 100, errorMessage = null) }
-                return@runWhenWebViewAttached
-            }
             try {
                 val requestHeaders = doNotTrackRequestHeaders(doNotTrackEnabled, url)
                 if (requestHeaders.isEmpty()) view.loadUrl(url) else view.loadUrl(url, requestHeaders)
@@ -3173,12 +3057,6 @@ class BrowserController(
                     handleExternalAppLink(uri.toString(), tabId)
                     return true
                 }
-                // Google OAuth is also opened by some sites in an iframe or popup.
-                // Route the account host before the ordinary subframe early-return,
-                // otherwise Google can still reject that embedded authentication UI.
-                // view.url is the owning page for an OAuth iframe or popup. Opening
-                // that page externally lets its complete Google flow continue in context.
-                if (routeGoogleOAuthToExternalBrowser(tabId, uri.toString(), view.url)) return true
                 if (!request.isForMainFrame) return false
                 if (isHttpOrHttpsUrl(uri.toString())) {
                     // Preserve normal WebView history while attaching the opt-out signal
@@ -3195,22 +3073,6 @@ class BrowserController(
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 val current = url ?: return
-                // shouldOverrideUrlLoading is not called for every POST navigation.
-                // Catch Google OAuth at the committed main-frame boundary as well,
-                // before an embedded WebView can accept or submit account credentials.
-                val currentTab = tabs.firstOrNull { it.id == tabId }
-                val openerPageUrl = currentTab?.openerTabId?.let { openerId ->
-                    tabs.firstOrNull { it.id == openerId }?.url
-                }
-                val pageBeforeOAuth = currentTab?.url
-                    ?.takeIf { isHttpOrHttpsUrl(it) && !isGoogleOAuthUrl(it) }
-                    ?: openerPageUrl
-                if (routeGoogleOAuthToExternalBrowser(tabId, current, pageBeforeOAuth)) {
-                    // Preserve the original tab page/history. A direct OAuth URL
-                    // with no known origin safely falls back to a blank tab.
-                    returnToSafePageAfterGoogleOAuth(tabId, view, pageBeforeOAuth)
-                    return
-                }
                 if (doNotTrackEnabled && doNotTrackScriptHandlers[tabId] == null) {
                     // Older WebView providers may not support document-start scripts.
                     // This is a best-effort fallback; the script skips Google account pages.
@@ -5488,7 +5350,6 @@ class BrowserController(
                 .put("iconOrb", p.iconOrbEnabled)
                 .put("groupIcon", p.groupIconKey)
                 .put("omniboxLoadingStyle", p.omniboxLoadingStyle)
-                .put("openGoogleSignInExternally", p.openGoogleSignInExternally)
                 .put("desktopSite", p.desktopSite))
         }
         prefs.edit().putString("profiles", array.toString()).apply()
@@ -5845,7 +5706,6 @@ class BrowserController(
                         omniboxLoadingStyle = normalizePageLoadingStyle(
                             o.optString("omniboxLoadingStyle", prefs.getString("pageLoadingStyle", DEFAULT_PAGE_LOADING_STYLE))
                         ),
-                        openGoogleSignInExternally = o.optBoolean("openGoogleSignInExternally", false)
                     ))
                 }
             }
