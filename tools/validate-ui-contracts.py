@@ -287,7 +287,7 @@ if (
 if (
     "input swipe" not in smoke_test
     or "refresh_token_after" not in smoke_test
-    or "pull-to-refresh committed" not in smoke_test
+    or "Pull-to-refresh committed" not in smoke_test
 ):
     raise SystemExit("The emulator test must retain a positive downward pull-to-refresh document reload check.")
 if (
