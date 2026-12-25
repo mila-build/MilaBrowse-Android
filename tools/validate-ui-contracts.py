@@ -660,28 +660,19 @@ if (
     or 'prefs.edit().putBoolean("doNotTrackEnabled", value).apply()' not in controller
 ):
     raise SystemExit("Do Not Track must persist and use document-start/request signals, while leaving Google account authentication untouched.")
-oauth_route = controller_section("private fun routeGoogleOAuthToExternalBrowser(", "private fun returnToSafePageAfterGoogleOAuth(")
 if (
-    "return true" not in oauth_route
-    or "Return to Mila after the sign-in flow" not in oauth_route
-    or "Google sign-in needs Chrome or another browser" not in oauth_route
+    "routeGoogleOAuthToExternalBrowser" in controller
+    or "returnToSafePageAfterGoogleOAuth" in controller
+    or "openGoogleSignInExternally" in controller
+    or "openGoogleSignInExternally" in models
+    or "Use external browser for Google sign-in" in profile_editor
+    or "WebViewCompat.setProfile(view, namedProfile.name)" not in controller
+    or "WebViewCompat.getProfile(view).getCookieManager()" not in controller
+    or "profileCookieManager.setAcceptThirdPartyCookies(view, thirdPartyCookiesEnabled)" not in controller
+    or "profileId = opener.profileId" not in controller
+    or "webNameFor(opener.profileId)" not in controller
 ):
-    raise SystemExit("Google OAuth must preserve the originating WebView while handing authentication to an external browser.")
-profile_editor = section("private fun ProfileEditorSheet(", "@Composable\nprivate fun SettingsCategoryAccordion(")
-if (
-    "Use external browser for Google sign-in" not in profile_editor
-    or "profileDraftOpenGoogleSignInExternally" not in profile_editor
-    or "role = Role.Switch" not in profile_editor
-    or "cookies are separate from this profile" not in profile_editor
-):
-    raise SystemExit("Google sign-in handoff must be an explicit, profile-scoped, accessible opt-in with a separate-cookie warning.")
-if (
-    "if (!shouldOpenGoogleSignInExternally(ownerProfile)) return false" not in oauth_route
-    or 'openGoogleSignInExternally = o.optBoolean("openGoogleSignInExternally", false)' not in controller
-    or '.put("openGoogleSignInExternally", p.openGoogleSignInExternally)' not in controller
-    or "val openGoogleSignInExternally: Boolean = false" not in models
-):
-    raise SystemExit("Google browser handoff must default off, persist independently per profile, and route only the owning profile when enabled.")
+    raise SystemExit("Google navigation must remain in the selected Mila tab and use the owning WebView profile for cookies and popup windows.")
 if (
     "RoleManager.ROLE_BROWSER" not in controller
     or "createRequestRoleIntent" not in controller
