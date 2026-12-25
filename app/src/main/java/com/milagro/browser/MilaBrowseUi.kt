@@ -2410,7 +2410,8 @@ private fun TabPreviewCard(
                     if (isCurrent || isSelected) 1.4.dp else 0.7.dp,
                     outline,
                     milaCorner(18.dp)
-                ),
+                )
+                ,
             shape = milaCorner(18.dp),
             colors = CardDefaults.cardColors(containerColor = container),
             elevation = CardDefaults.cardElevation(defaultElevation = if (isCurrent || isSelected) 1.dp else 0.dp)
@@ -2418,54 +2419,393 @@ private fun TabPreviewCard(
             if (compactGrid) {
                 Column(
                     Modifier.fillMaxSize().padding(7.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    MilaIconOrb(Icons.Default.Add, size = 32.dp, iconSize = 18.dp)
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        "New tab",
-                        fontSize = 10.5.sp,
-                        lineHeight = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    Text(
-                        "Open a fresh page",
-                        fontSize = 8.5.sp,
-                        lineHeight = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .clip(milaCorner(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.64f))
+                            ,
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (blankTab) {
+                            MilaHomeTabPreview()
+                        } else if (bitmap != null) {
+                            Image(
+                                bitmap!!,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                alignment = Alignment.TopCenter
+                            )
+                        } else {
+                            MilaIconOrb(Icons.Default.Public, size = 36.dp, iconSize = 21.dp)
+                        }
+                        if (tab.loading) {
+                            LinearProgressIndicator(
+                                progress = { tab.progress.coerceIn(0, 100) / 100f },
+                                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp)
+                            )
+                        }
+                        if (isCurrent || !groupName.isNullOrBlank()) {
+                            Row(
+                                Modifier.align(Alignment.TopStart).padding(5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (isCurrent) Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.96f),
+                                    shape = CircleShape
+                                ) {
+                                    Text(
+                                        "CURRENT",
+                                        Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontSize = 7.sp,
+                                        lineHeight = 8.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (!groupName.isNullOrBlank()) {
+                                    TabGroupBadge(groupName, groupIconKey, groupAccent, groupOrbEnabled)
+                                }
+                            }
+                        }
+                        if (isPinned) {
+                            MilaIconOrb(
+                                Icons.Default.Bookmark,
+                                contentDescription = "Pinned tab",
+                                tint = MaterialTheme.colorScheme.primary,
+                                size = 20.dp,
+                                iconSize = 11.dp,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)
+                            )
+                        }
+                        Surface(
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
+                            shape = CircleShape,
+                            shadowElevation = 1.dp,
+                            border = androidx.compose.foundation.BorderStroke(
+                                0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                            )
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 1.dp, vertical = 1.dp),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (selectionMode) {
+                                    TabSelectionOrb(
+                                        isSelected = isSelected,
+                                        tint = tabActionTint,
+                                        onToggleSelection = onToggleSelection
+                                    )
+                                } else {
+                                    if (!isRecentlyClosed) {
+                                        TabPreviewActionButton(
+                                            description = if (isPinned) "Unpin tab" else "Pin tab",
+                                            icon = if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                            tint = tabActionTint,
+                                            onClick = onTogglePin
+                                        )
+                                    }
+                                    TabPreviewActionButton(
+                                        description = if (isRecentlyClosed) "Restore closed tab" else "Close tab",
+                                        icon = if (isRecentlyClosed) Icons.Default.History else Icons.Default.Close,
+                                        tint = tabActionTint,
+                                        onClick = onClose
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Box(
+                        Modifier.fillMaxWidth().height(30.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                            pageTitle?.let {
+                                Text(
+                                    it,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 9.sp,
+                                    lineHeight = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                domain,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 8.sp,
+                                lineHeight = 9.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             } else {
-                Column(
-                    Modifier.fillMaxSize().padding(10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    MilaIconOrb(Icons.Default.Add, size = 42.dp, iconSize = 23.dp)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "New tab",
-                        fontSize = 12.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    Text(
-                        "Open a fresh page",
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
+                    Box(
+                        Modifier
+                            .width(thumbnailWidth)
+                            .height(previewHeight)
+                            .clip(milaCorner(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.64f))
+                            ,
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (blankTab) {
+                            MilaHomeTabPreview()
+                        } else if (bitmap != null) {
+                            Image(
+                                bitmap!!,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                alignment = Alignment.TopCenter
+                            )
+                        } else {
+                            MilaIconOrb(Icons.Default.Public, size = 36.dp, iconSize = 21.dp)
+                        }
+                        if (tab.loading) LinearProgressIndicator(
+                            progress = { tab.progress.coerceIn(0, 100) / 100f },
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp)
+                        )
+                    }
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        pageTitle?.let {
+                            Text(
+                                it,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            domain,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 8.sp,
+                            lineHeight = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (isCurrent || !groupName.isNullOrBlank() || isPinned) {
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (isCurrent) Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = CircleShape
+                                ) {
+                                    Text(
+                                        "Current",
+                                        Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontSize = 7.sp,
+                                        lineHeight = 8.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (!groupName.isNullOrBlank()) {
+                                    TabGroupBadge(groupName, groupIconKey, groupAccent, groupOrbEnabled)
+                                }
+                                if (isPinned) MilaIconOrb(
+                                    Icons.Default.Bookmark,
+                                    contentDescription = "Pinned tab",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    size = 19.dp,
+                                    iconSize = 11.dp
+                                )
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (selectionMode) {
+                                TabSelectionOrb(
+                                    isSelected = isSelected,
+                                    tint = tabActionTint,
+                                    onToggleSelection = onToggleSelection
+                                )
+                            } else {
+                                if (!isRecentlyClosed) {
+                                    TabPreviewActionButton(
+                                        description = if (isPinned) "Unpin tab" else "Pin tab",
+                                        icon = if (isPinned) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                        tint = tabActionTint,
+                                        onClick = onTogglePin
+                                    )
+                                }
+                                TabPreviewActionButton(
+                                    description = if (isRecentlyClosed) "Restore closed tab" else "Close tab",
+                                    icon = if (isRecentlyClosed) Icons.Default.History else Icons.Default.Close,
+                                    tint = tabActionTint,
+                                    onClick = onClose
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabPreviewActionButton(
+    description: String,
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .milaButtonAction(description, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        MilaIconOrb(icon, tint = tint, size = 27.dp, iconSize = 14.dp)
+    }
+}
+@Composable
+private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolean = true) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Match the actual tab card mode and height for this grid cell. In
+        // particular, wide/tablet cells use the compact horizontal card height
+        // instead of leaving a tall New tab tile beside short tab previews.
+        val compactGrid = maxWidth < 260.dp
+        Card(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth()
+                .height(
+                    (if (compactGrid) tabGridCompactCardHeightDp(previewSize)
+                    else tabGridCardHeightDp(previewSize)).dp
+                )
+                .milaAnimateContentSize(animate)
+                .semantics { contentDescription = "New tab" },
+            shape = milaCorner(15.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = blendColor(
+                    MaterialTheme.colorScheme.surface,
+                    MaterialTheme.colorScheme.primary,
+                    0.05f
+                )
+            ),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            if (compactGrid) {
+                Column(
+                    Modifier.fillMaxSize().padding(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .clip(milaCorner(12.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.26f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            MilaIconOrb(Icons.Default.Add, size = 34.dp, iconSize = 19.dp)
+                            Text(
+                                "Open new tab",
+                                fontSize = 8.sp,
+                                lineHeight = 9.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().height(28.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            "New tab",
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                        Text(
+                            "Start page",
+                            fontSize = 8.sp,
+                            lineHeight = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TabPreviewActionButton(
+                            description = "Create new tab",
+                            icon = Icons.Default.Add,
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = onClick
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    MilaIconOrb(Icons.Default.Add, size = 48.dp, iconSize = 24.dp)
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            "New tab",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "Open a fresh page",
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2
+                        )
+                    }
                 }
             }
         }
