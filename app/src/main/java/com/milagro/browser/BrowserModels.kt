@@ -19,6 +19,35 @@ internal fun normalizePageLoadingStyle(value: String?): String {
     }
 }
 
+internal fun shouldShowMilaFeedback(message: String, hasAction: Boolean = false): Boolean {
+    if (hasAction) return true
+    val value = message.trim().lowercase()
+    if (value.isBlank()) return false
+    return listOf(
+        "opened in new tab",
+        "opened in background tab",
+        "profile created",
+        "profile updated",
+        " deleted",
+        "couldn't",
+        "could not",
+        "can't",
+        "cannot",
+        "failed",
+        "error",
+        "unavailable",
+        "unsupported",
+        "blocked",
+        "cleared",
+        "stopped",
+        "permission",
+        "renderer stopped",
+        "sign in again",
+        "update android system webview",
+        "no app can open"
+    ).any(value::contains)
+}
+
 internal fun shouldDismissAddressEditorOnGesture(maximumMovePx: Float, touchSlopPx: Float): Boolean =
     maximumMovePx.isFinite() && touchSlopPx.isFinite() &&
         maximumMovePx >= 0f && touchSlopPx >= 0f && maximumMovePx <= touchSlopPx
