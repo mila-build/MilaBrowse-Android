@@ -633,7 +633,10 @@ if (
     "https://easylist.to/easylist/easylist.txt" not in adblocker
     or "https://easylist.to/easylist/easyprivacy.txt" not in adblocker
     or "REFRESH_INTERVAL_MS = 4L * 24L * 60L * 60L * 1000L" not in adblocker
-    or "AdBlockRuleSet.fromFilterLists" not in adblocker
+    or "fun fromFilterLists(filterLists: List<String>)" not in adblocker
+    or "internal fun fromFilterListFiles(filterListFiles: List<File>)" not in adblocker
+    or "return AdBlockRuleSet.fromFilterListFiles(files)" not in adblocker
+    or "AdBlockRuleSet.fromFilterListFiles(listOf(easyListDownload, easyPrivacyDownload))" not in adblocker
     or "adBlockRuleSet.shouldBlock" not in controller
     or "cosmeticCssForPage" not in adblocker
     or "applyAdBlockCosmetics(view, current)" not in controller
