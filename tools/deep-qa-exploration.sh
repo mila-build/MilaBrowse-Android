@@ -95,7 +95,7 @@ if [[ "$INSTALL_EXIT" -eq 0 ]]; then
       export APP_ID
       ECR_REAL_ADB="$ADB_RETRY_DIR/adb"
       export ECR_REAL_ADB
-      PATH="$PIERRI/scripts/android/shim:$PATH" python3 scripts/android/crawl.py "$OUT/pierridotite-map" --app-id "$APP_ID" --persona anna --taps 180 --minutes 12 --depth 10
+      PATH="$PIERRI/scripts/android/shim:$PATH" python3 scripts/android/crawl.py "$OUT/pierridotite-map" --app-id "$APP_ID" --persona anna --taps 300 --minutes 25 --depth 14
     ) > "$OUT/pierridotite-crawler.log" 2>&1
     MAP_EXIT=$?
   else
@@ -114,7 +114,7 @@ if [[ "$INSTALL_EXIT" -eq 0 ]]; then
         export APP_ID
         ECR_REAL_ADB="$ADB_RETRY_DIR/adb"
         export ECR_REAL_ADB
-        PATH="$PIERRI/scripts/android/shim:$PATH" python3 scripts/android/crawl.py "$OUT/pierridotite-map-retry" --app-id "$APP_ID" --persona anna --taps 90 --minutes 6 --depth 10
+        PATH="$PIERRI/scripts/android/shim:$PATH" python3 scripts/android/crawl.py "$OUT/pierridotite-map-retry" --app-id "$APP_ID" --persona anna --taps 140 --minutes 10 --depth 12
       ) > "$OUT/pierridotite-crawler-retry.log" 2>&1
       MAP_RETRY_EXIT=$?
       if [[ "$MAP_RETRY_EXIT" -eq 0 && -s "$OUT/pierridotite-map-retry/findings.json" ]]; then

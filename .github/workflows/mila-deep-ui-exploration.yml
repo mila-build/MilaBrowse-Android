@@ -14,6 +14,8 @@ on:
       - "gradle/wrapper/**"
       - "tools/gradle-with-plugin-resolution-retry.sh"
       - "tools/deep-qa-exploration.sh"
+      - "tools/patch-pierridotite-crawler.py"
+      - "tools/test-pierridotite-crawler-patch.py"
       - "tools/rebuild-v1-smoke-test.sh"
       - ".github/workflows/mila-deep-ui-exploration.yml"
   workflow_dispatch:
@@ -177,6 +179,14 @@ jobs:
           path: .qa/mobile-agent-testers
           persist-credentials: false
 
+      - name: Apply and test the scroll-aware Pierridotite crawler patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/patch-pierridotite-crawler.py .qa/mobile-agent-testers/scripts/android/crawl.py
+          python3 -m py_compile tools/patch-pierridotite-crawler.py tools/test-pierridotite-crawler-patch.py .qa/mobile-agent-testers/scripts/android/crawl.py
+          python3 tools/test-pierridotite-crawler-patch.py .qa/mobile-agent-testers/scripts/android/crawl.py
+
       - name: Download the exact PR debug APK
         uses: actions/download-artifact@v7
         with:
@@ -241,6 +251,9 @@ jobs:
           LOOP_LIMIT: "0"
           MAX_BUDGET_USD: "0"
           FAIL_ON: "crash"
+          MILA_CRAWL_TAPS: "260"
+          MILA_CRAWL_MINUTES: "25"
+          MILA_CRAWL_DEPTH: "14"
         with:
           api-level: 36
           target: google_apis
@@ -261,7 +274,7 @@ jobs:
           RESULT=".qa/mobile-agent-testers/results/${{ matrix.persona }}"
           echo "## Model-free persona map — ${{ matrix.persona }}" >> "$GITHUB_STEP_SUMMARY"
           echo "- Hardware profile requested: ${{ matrix.profile }} (API 36 system image)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Scope: the model-free mapper opens visible non-destructive controls; it does not scroll or activate delete/purchase/sign-out controls. It complements the deterministic E2E suite and fuzzing." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Scope: the model-free mapper scrolls accessible panels and opens visible non-destructive controls; it skips delete/purchase/sign-out controls. It complements deterministic E2E and fuzzing." >> "$GITHUB_STEP_SUMMARY"
           echo "- Conditions: locale=${{ matrix.locale }}, fontScale=${{ matrix.font_scale }}, theme=${{ matrix.theme }}, highContrast=${{ matrix.increase_contrast }}, colorFilter=${{ matrix.color_filter || 'none' }}, network=${{ matrix.network || 'normal' }}" >> "$GITHUB_STEP_SUMMARY"
           if [[ -s "$RESULT/findings.json" ]]; then
             python - "$RESULT/findings.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
@@ -309,6 +322,15 @@ jobs:
           ref: 3d2217c71a66dd5185dc586d763a5cf830e78c8a
           path: .qa/mobile-agent-testers
           persist-credentials: false
+
+      - name: Apply and test the scroll-aware Pierridotite crawler patch
+        if: hashFiles('.qa/mobile-agent-testers/scripts/android/crawl.py') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/patch-pierridotite-crawler.py .qa/mobile-agent-testers/scripts/android/crawl.py
+          python3 -m py_compile tools/patch-pierridotite-crawler.py tools/test-pierridotite-crawler-patch.py .qa/mobile-agent-testers/scripts/android/crawl.py
+          python3 tools/test-pierridotite-crawler-patch.py .qa/mobile-agent-testers/scripts/android/crawl.py
 
       - name: Check out Explore-Compile-Replay (pinned)
         continue-on-error: true
