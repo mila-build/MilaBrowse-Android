@@ -157,13 +157,22 @@ if "Icons.Default.Settings" not in general or 'contentDescription = "Settings"' 
     raise SystemExit("General More tools must expose Settings as a header gear.")
 if 'item(key = "tool-settings")' in general or 'ToolIconAction("Settings"' in general:
     raise SystemExit("Settings must not be duplicated as a General More tools tile.")
+centered_icon_label = section(
+    "private fun MilaCenteredIconLabelContent(",
+    "@Composable\nprivate fun ProfileToolActionRow("
+)
 if (
-    "tint = if (enabled) accent" not in actions
-    or "horizontalAlignment = Alignment.CenterHorizontally" not in actions
-    or "textAlign = androidx.compose.ui.text.style.TextAlign.Center" not in actions
-    or "MilaIconOrb(" not in actions
+    "horizontalAlignment = Alignment.CenterHorizontally" not in centered_icon_label
+    or "textAlign = androidx.compose.ui.text.style.TextAlign.Center" not in centered_icon_label
+    or "MilaIconOrb(" not in centered_icon_label
+    or "maxLines = maxLabelLines" not in centered_icon_label
 ):
-    raise SystemExit("Profile More tools action pills must center their profile-accent Orb above a centered, contained label.")
+    raise SystemExit("Shared action tiles must center their icon and wrap/center labels inside the available width.")
+if (
+    "MilaCenteredIconLabelContent(" not in actions
+    or "heightIn(min = 60.dp)" not in actions
+):
+    raise SystemExit("Profile More tools action tiles must use the centered icon/label layout and a safe content height.")
 icon_halo = section("private fun MilaIconHalo(", "@Composable\nprivate fun MilaIconOrb(")
 icon_orb = section("private fun MilaIconOrb(", "@Composable\nprivate fun ProfileIconMark(")
 profile_mark = section("private fun ProfileIconMark(", "@Composable\nprivate fun ProfileEditorPickerPill(")
@@ -189,8 +198,8 @@ if "MilaIconHalo(" not in profile_mark:
     raise SystemExit("Profile and group icons must use the same simple circular halo when refractive orbs are off.")
 if "Brush.radialGradient" not in icon_orb or "Brush.sweepGradient" not in icon_orb:
     raise SystemExit("Mila refractive orbs must retain their distinct radial and glass-edge treatment.")
-if "MilaIconOrb(" not in profile or "MilaIconOrb(" not in actions:
-    raise SystemExit("Profile category and action icons must use the shared profile-colored circular treatment.")
+if "MilaIconOrb(" not in profile or "MilaCenteredIconLabelContent(" not in actions:
+    raise SystemExit("Profile category icons and action tiles must use the shared centered Mila icon treatment.")
 settings_categories = section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
 clear_options = section("private fun SettingCheckOption(", "@Composable\nprivate fun SettingsScreen(")
 home_profile = section("private fun ProfileSwitcherButton(", "@Composable\nprivate fun NewTabPage(")
@@ -203,10 +212,45 @@ if "MilaIconOrb(" not in settings_categories or "MilaIconOrb(" not in clear_opti
     raise SystemExit("Settings category and clear-data content icons must use the shared refraction well.")
 if "MilaIconOrb(" not in home_profile or "MilaIconOrb(" not in tab_action:
     raise SystemExit("Home profile and tab-card content icons must use the shared refraction well.")
-if "MilaIconOrb(" not in compact_navigation or "MilaIconOrb(" not in context_actions:
-    raise SystemExit("Navigation and context action content must use the shared refraction well.")
+if (
+    "MilaCenteredIconLabelContent(" not in compact_navigation
+    or "heightIn(min = 58.dp)" not in compact_navigation
+    or "MilaCenteredIconLabelContent(" not in context_actions
+    or "heightIn(min = 58.dp)" not in context_actions
+):
+    raise SystemExit("Navigation and context-menu action tiles must center icons above labels in consistent hit areas.")
 if "MilaIconOrb(" not in site_info or "MilaIconOrb(" not in site_permission:
     raise SystemExit("Site information and permission content must use the shared refraction well.")
+profile_manager_action = section(
+    "private fun ProfileManagerActionButton(",
+    "@Composable\nprivate fun TabSelectionOrb("
+)
+tool_action = section(
+    "private fun ToolIconAction(",
+    "@Composable\nprivate fun ProfileManagerActionButton("
+)
+add_tab_card = section(
+    "private fun AddTabCard(",
+    "@Composable\nprivate fun ProfileEditorSheet("
+)
+if (
+    "horizontalAlignment = Alignment.CenterHorizontally" not in profile_manager_action
+    or "textAlign = androidx.compose.ui.text.style.TextAlign.Center" not in profile_manager_action
+    or "heightIn(min = 52.dp)" not in profile_manager_action
+):
+    raise SystemExit("Profile Edit/Add/Delete/New tab buttons must center both icon and label within their full hit target.")
+if (
+    "MilaCenteredIconLabelContent(" not in tool_action
+    or "heightIn(min = 82.dp)" not in tool_action
+    or "Alignment.TopEnd" not in tool_action
+    or 'contentDescription = "$label guide"' not in tool_action
+):
+    raise SystemExit("More tools tiles must center labels under icons and keep their independent top-aligned guide button.")
+if (
+    add_tab_card.count("horizontalAlignment = Alignment.CenterHorizontally") != 2
+    or add_tab_card.count("TextAlign.Center") != 2
+):
+    raise SystemExit("The compact and spacious New tab cards must center their icon and both labels.")
 tab_preview_actions = section("private fun TabPreviewActionButton(", "@Composable\nprivate fun AddTabCard(")
 new_tab_cards = section("private fun AddTabCard(", "@Composable\nprivate fun ProfileEditorSheet(")
 context_sheet = section("private fun PageContextMenuSheet(", "@Composable\nprivate fun FindSheet(")
@@ -389,8 +433,13 @@ recent_start = tabs_manager.rfind("if (showRecentlyClosed) {", 0, recent_label)
 recent_panel = tabs_manager[recent_start:selection_start]
 tab_grid = tabs_manager[selection_end:]
 selection_actions = section("private fun TabSelectionAction(", "private fun TabsManagerScreen(")
-if "modifier: Modifier = Modifier" not in selection_actions or "height(48.dp)" not in selection_actions or "horizontalAlignment = Alignment.CenterHorizontally" not in selection_actions or "Modifier.weight(1f)" not in selection_panel:
-    raise SystemExit("Selected-tab actions must be equal-width, contained controls with centered icons and labels.")
+if (
+    "modifier: Modifier = Modifier" not in selection_actions
+    or "heightIn(min = 56.dp)" not in selection_actions
+    or "MilaCenteredIconLabelContent(" not in selection_actions
+    or "Modifier.weight(1f)" not in selection_panel
+):
+    raise SystemExit("Selected-tab actions must be equal-width controls with centered icons and labels that fit their hit areas.")
 if "MilaIconOrb(" not in search_panel or "value = tabSearchQuery" not in search_panel or "onValueChange = { tabSearchQuery = it }" not in search_panel:
     raise SystemExit("Profile Manager Search must keep its profile-colored search field and live filtering input.")
 if "Icon(Icons.Default.Check" not in selection_panel or "MilaIconOrb(Icons.Default.Check" in selection_panel or '"Select tabs"' not in selection_panel or '"Select all"' not in selection_panel:
@@ -398,8 +447,8 @@ if "Icon(Icons.Default.Check" not in selection_panel or "MilaIconOrb(Icons.Defau
 tab_selection_orb = section("private fun TabSelectionOrb(", "private fun TabSelectionAction(")
 if "MilaIconOrb(" not in tab_selection_orb:
     raise SystemExit("Individual selected tab checkmarks must remain inside Mila orbs.")
-if "MilaIconOrb(" not in selection_actions or "TabSelectionAction(" not in selection_panel:
-    raise SystemExit("Select action pills must keep the shared profile-colored refraction icon treatment.")
+if "MilaCenteredIconLabelContent(" not in selection_actions or "TabSelectionAction(" not in selection_panel:
+    raise SystemExit("Select action tiles must keep the shared profile-colored centered icon/label treatment.")
 if "enabled = bookmarkableSelectedTabCount > 0" not in profiles_sheet or "enabled = shareableSelectedTabCount > 0" not in profiles_sheet:
     raise SystemExit("Selected-tab Save and Share must be disabled when none of the selected tabs can be acted on.")
 group_dialog_start = profiles_sheet.index("if (groupDialogVisible)")
