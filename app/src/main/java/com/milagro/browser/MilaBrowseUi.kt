@@ -690,7 +690,7 @@ private fun Modifier.longPressReorderTarget(
  * Pointer and accessibility activation invoke the same callback.
  */
 private fun Modifier.accessibleSwatch(label: String, onSelect: () -> Unit): Modifier =
-    milaButtonAction("Select $label", onClick = onSelect)
+    milaButtonAction(label, onClick = onSelect)
 
 
 private fun blendColor(base: Color, accent: Color, amount: Float): Color {
@@ -3773,30 +3773,42 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
         )
 
         SectionTitle("Mila palette & accent")
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            milaPalettes.forEachIndexed { index, palette ->
-                Box(
-                    modifier = Modifier.size(46.dp).accessibleSwatch("Palette ${palette.name}") {
-                        controller.setPalette(index)
-                    },
-                    contentAlignment = Alignment.Center
+            milaPalettes.withIndex().toList().chunked(5).forEach { paletteRow ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        Modifier.size(25.dp).clip(CircleShape)
-                            .background(Color(palette.color.toInt()))
-                            .then(
+                    paletteRow.forEach { (index, palette) ->
+                        Box(
+                            modifier = Modifier.size(46.dp).accessibleSwatch("Palette ${palette.name}") {
+                                controller.setPalette(index)
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                Modifier.size(25.dp).clip(CircleShape)
+                                    .background(Color(palette.color.toInt()))
+                                    .then(
+                                        if (controller.activePaletteIndex == index) {
+                                            Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                        } else Modifier
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 if (controller.activePaletteIndex == index) {
-                                    Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                } else Modifier
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (controller.activePaletteIndex == index) {
-                            Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                                    MaterialIcon(
+                                        Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
