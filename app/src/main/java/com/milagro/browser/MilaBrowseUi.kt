@@ -6701,7 +6701,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 title = { Text("Delete tab group?", fontWeight = FontWeight.SemiBold) },
                 text = {
                     Text(
-                        "$groupToDelete will be removed. Its tabs will stay open and return to All.",
+                        "\${groupToDelete} will be removed. Its tabs will stay open and return to All.",
                         fontSize = 11.sp,
                         lineHeight = 16.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -6721,44 +6721,135 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 }
             )
         }
+
         if (showRecentlyClosed) {
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(milaCorner(15.dp))        if (selectionMode && !showRecentlyClosed) {
+                Modifier.fillMaxWidth()
+                    .padding(bottom = 7.dp)
+                    .clip(milaCorner(15.dp))
+                    .background(profileAccent.copy(alpha = 0.075f))
+                    .border(0.7.dp, profileAccent.copy(alpha = 0.24f), milaCorner(15.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                MilaIconOrb(
+                    Icons.Default.History,
+                    tint = profileAccent,
+                    size = 34.dp,
+                    iconSize = 18.dp
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "Recently closed",
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        "\${visibleTabs.size} \${if (visibleTabs.size == 1) "tab" else "tabs"} available to restore",
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    "RESTORE",
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(profileAccent.copy(alpha = 0.10f))
+                        .milaButtonAction(
+                            "Restore most recently closed tab",
+                            enabled = visibleTabs.isNotEmpty(),
+                            onClick = {
+                                visibleTabs.firstOrNull()?.let { controller.reopenRecentlyClosedTab(it.id) }
+                                showRecentlyClosed = false
+                            }
+                        )
+                        .padding(horizontal = 11.dp, vertical = 8.dp),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.45.sp,
+                    color = profileAccent,
+                    maxLines = 1
+                )
+            }
+        }
+
+        if (selectionMode && !showRecentlyClosed) {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp),
                 shape = milaCorner(15.dp),
                 color = profileAccent.copy(alpha = 0.055f),
                 border = androidx.compose.foundation.BorderStroke(0.7.dp, profileAccent.copy(alpha = 0.22f))
             ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = profileAccent, modifier = Modifier.size(milaIconSize(17.dp)))
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Check,
+                            contentDescription = null,
+                            tint = profileAccent,
+                            modifier = Modifier.size(milaIconSize(17.dp))
+                        )
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("Select tabs", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface)
-                            Text("${selectedTabIds.size} selected · ${visibleTabs.size} shown",
-                                fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "Select tabs",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                "\${selectedTabIds.size} selected · \${visibleTabs.size} shown",
+                                fontSize = 8.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         TextButton(
                             onClick = {
                                 val visibleIds = visibleTabs.map { it.id }
                                 if (visibleIds.isNotEmpty() && visibleIds.all { it in selectedTabIds }) {
                                     selectedTabIds.removeAll(visibleIds.toSet())
-                                } else visibleIds.forEach { if (it !in selectedTabIds) selectedTabIds.add(it) }
+                                } else {
+                                    visibleIds.forEach { if (it !in selectedTabIds) selectedTabIds.add(it) }
+                                }
                             },
                             enabled = visibleTabs.isNotEmpty(),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 3.dp)
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                horizontal = 8.dp,
+                                vertical = 3.dp
+                            )
                         ) {
-                            Text(if (visibleTabs.isNotEmpty() && visibleTabs.all { it.id in selectedTabIds }) "Clear all" else "Select all",
-                                fontSize = 9.sp)
+                            Text(
+                                if (visibleTabs.isNotEmpty() && visibleTabs.all { it.id in selectedTabIds }) {
+                                    "Clear all"
+                                } else {
+                                    "Select all"
+                                },
+                                fontSize = 9.sp
+                            )
                         }
-                        TextButton(onClick = { selectedTabIds.clear(); selectionMode = false },
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 3.dp)) {
+                        TextButton(
+                            onClick = {
+                                selectedTabIds.clear()
+                                selectionMode = false
+                            },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                horizontal = 7.dp,
+                                vertical = 3.dp
+                            )
+                        ) {
                             Text("Done", fontSize = 9.sp)
                         }
                     }
+
                     if (selectedTabIds.isNotEmpty()) {
                         Row(
                             Modifier.fillMaxWidth(),
@@ -6767,7 +6858,9 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         ) {
                             if (!controller.privateMode) {
                                 TabSelectionAction(
-                                    "Group", Icons.Default.Folder, profileAccent,
+                                    "Group",
+                                    Icons.Default.Folder,
+                                    profileAccent,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     groupNameDraft = selectedTabItems.mapNotNull { it.groupName }
@@ -6775,7 +6868,9 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                     groupDialogVisible = true
                                 }
                                 TabSelectionAction(
-                                    "Save", Icons.Default.BookmarkBorder, profileAccent,
+                                    "Save",
+                                    Icons.Default.BookmarkBorder,
+                                    profileAccent,
                                     enabled = bookmarkableSelectedTabCount > 0,
                                     modifier = Modifier.weight(1f)
                                 ) {
@@ -6784,7 +6879,9 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 }
                             }
                             TabSelectionAction(
-                                "Share", Icons.Default.Share, profileAccent,
+                                "Share",
+                                Icons.Default.Share,
+                                profileAccent,
                                 enabled = shareableSelectedTabCount > 0,
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -6792,7 +6889,9 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 selectedTabIds.clear()
                             }
                             TabSelectionAction(
-                                "Close", Icons.Default.Delete, MaterialTheme.colorScheme.error,
+                                "Close",
+                                Icons.Default.Delete,
+                                MaterialTheme.colorScheme.error,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 controller.closeTabs(selectedTabIds.toList())
@@ -6800,11 +6899,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 selectionMode = false
                             }
                         }
-                    }
-                }
-            }
-        }
-        if (visibleTabs.isEmpty()) {                        }
                     }
                 }
             }
