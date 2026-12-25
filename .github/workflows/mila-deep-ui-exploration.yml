@@ -17,6 +17,7 @@ on:
       - "tools/patch-pierridotite-crawler.py"
       - "tools/test-pierridotite-crawler-patch.py"
       - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/validate-ui-contracts.py"
       - ".github/workflows/mila-deep-ui-exploration.yml"
   workflow_dispatch:
 
