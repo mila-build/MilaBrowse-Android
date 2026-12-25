@@ -443,7 +443,12 @@ if (
     raise SystemExit("Selected-tab actions must be equal-width controls with centered icons and labels that fit their hit areas.")
 if "MilaIconOrb(" not in search_panel or "value = tabSearchQuery" not in search_panel or "onValueChange = { tabSearchQuery = it }" not in search_panel:
     raise SystemExit("Profile Manager Search must keep its profile-colored search field and live filtering input.")
-if "Icon(Icons.Default.Check" not in selection_panel or "MilaIconOrb(Icons.Default.Check" in selection_panel or '"Select tabs"' not in selection_panel or '"Select all"' not in selection_panel:
+if (
+    not re.search(r"\bIcon\s*\(\s*Icons\.Default\.Check", selection_panel)
+    or re.search(r"MilaIconOrb\s*\(\s*Icons\.Default\.Check", selection_panel)
+    or '"Select tabs"' not in selection_panel
+    or '"Select all"' not in selection_panel
+):
     raise SystemExit("Profile Manager's summary check must be a plain glyph while its selection controls remain functional.")
 tab_selection_orb = section("private fun TabSelectionOrb(", "private fun TabSelectionAction(")
 if "MilaIconOrb(" not in tab_selection_orb:
