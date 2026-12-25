@@ -237,7 +237,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -1298,7 +1297,7 @@ private fun BrowserScreen(controller: BrowserController) {
     val toolbarOnBottom = controller.toolbarPosition == "Bottom"
     val splitToolbar = controller.toolbarPosition == "Split floating"
     val refreshIndicatorColor = MaterialTheme.colorScheme.primary.toArgb()
-    val refreshProgressBackgroundColor = MaterialTheme.colorScheme.surface.toArgb()
+    val refreshTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).toArgb()
     var addressEditing by rememberSaveable(tab?.id) { mutableStateOf(false) }
     val pageFocusManager = LocalFocusManager.current
 
@@ -1338,14 +1337,22 @@ private fun BrowserScreen(controller: BrowserController) {
                     }
                 }
         ) {
-            // SwipeRefreshLayout owns touch interception and release semantics around WebView.
-            // The callback consults the currently selected WebView, not its non-scrollable FrameLayout.
+            // The refresh container keeps ownership of a downward pull once it starts.
+            // Reversing direction updates the pill until release; only the release point
+            // decides whether the page reloads.
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
-                    val density = context.resources.displayMetrics.density
-                    SwipeRefreshLayout(context).apply {
-                        val webHost = android.widget.FrameLayout(context).apply {
+                    MilaPullRefreshLayout(
+                        context = context,
+                        canChildScrollUp = controller::canActiveWebViewScrollUp,
+                        onRefresh = {
+                            if (controller.swipeToRefreshEnabled && !controller.pageRefreshActive) {
+                                controller.reload()
+                            }
+                        }
+                    ).apply {
+                        contentHost.apply {
                             clipChildren = true
                             clipToPadding = true
                             setBackgroundColor(
@@ -1353,32 +1360,13 @@ private fun BrowserScreen(controller: BrowserController) {
                                 else android.graphics.Color.rgb(248, 250, 248)
                             )
                         }
-                        addView(
-                            webHost,
-                            android.view.ViewGroup.LayoutParams(
-                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                                android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                        )
-                        setDistanceToTriggerSync((72f * density).toInt())
-                        setProgressViewOffset(false, (4f * density).toInt(), (60f * density).toInt())
-                        setOnChildScrollUpCallback { _, _ -> controller.canActiveWebViewScrollUp() }
-                        setOnRefreshListener {
-                            if (controller.swipeToRefreshEnabled && !controller.pageRefreshActive) {
-                                controller.reload()
-                            } else {
-                                isRefreshing = false
-                            }
-                        }
                     }
                 },
                 update = { refreshLayout ->
-                    val host = refreshLayout.getChildAt(0) as? android.widget.FrameLayout
-                        ?: return@AndroidView
+                    val host = refreshLayout.contentHost
                     refreshLayout.isEnabled = controller.swipeToRefreshEnabled && !isNewTab
-                    refreshLayout.setColorSchemeColors(refreshIndicatorColor)
-                    refreshLayout.setProgressBackgroundColorSchemeColor(refreshProgressBackgroundColor)
-                    refreshLayout.isRefreshing = controller.pageRefreshActive
+                    refreshLayout.setIndicatorColors(refreshIndicatorColor, refreshTrackColor)
+                    refreshLayout.setRefreshing(controller.pageRefreshActive)
                     host.visibility = if (isBrowserScreen) android.view.View.VISIBLE else android.view.View.INVISIBLE
                     host.alpha = 1f
                     host.setBackgroundColor(controller.webSurfaceColor)
