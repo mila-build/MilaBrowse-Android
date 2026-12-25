@@ -6572,7 +6572,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         ) {
                             Row(
                                 Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 ProfileIconMark(profileGlyph(profile.iconKey), tint = accent,
