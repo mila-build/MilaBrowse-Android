@@ -2514,15 +2514,15 @@ wait_for_ui_text "Select tabs" "tabs-selection-panel"
 # The summary/header check is intentionally a plain glyph; only each selected
 # tab's own check indicator is wrapped in a Mila orb.
 python3 - app/src/main/java/com/milagro/browser/MilaBrowseUi.kt <<'PY'
-import sys
+import re, sys
 from pathlib import Path
 source = Path(sys.argv[1]).read_text()
 header_start = source.index("if (selectionMode && !showRecentlyClosed) {")
 header_end = source.index("if (selectedTabIds.isNotEmpty()) {", header_start)
 selection_header = source[header_start:header_end]
-if "MilaIconOrb(Icons.Default.Check" in selection_header:
+if re.search(r"MilaIconOrb\\s*\\(\\s*Icons\\.Default\\.Check", selection_header):
     raise SystemExit("The selected-tabs header check must remain a plain glyph, not an orb.")
-if "Icon(Icons.Default.Check" not in selection_header:
+if not re.search(r"(?<![A-Za-z0-9_])Icon\\s*\\(\\s*Icons\\.Default\\.Check", selection_header):
     raise SystemExit("The selected-tabs header check glyph is missing.")
 tab_selection_start = source.index("private fun TabSelectionOrb")
 tab_selection_end = source.index("\n}", tab_selection_start)
