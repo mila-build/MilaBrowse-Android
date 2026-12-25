@@ -3199,56 +3199,6 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(milaCorner(15.dp))
-                .toggleable(
-                    value = controller.profileDraftOpenGoogleSignInExternally,
-                    role = Role.Switch,
-                    onValueChange = { controller.profileDraftOpenGoogleSignInExternally = it }
-                ),
-            shape = milaCorner(15.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f),
-            border = androidx.compose.foundation.BorderStroke(0.8.dp, profileAccent.copy(alpha = 0.25f))
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        "Use external browser for Google sign-in",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        "Off keeps sign-in in this profile's WebView. Google may block embedded OAuth. On opens the site in your device browser, whose cookies are separate from this profile.",
-                        fontSize = 8.sp,
-                        lineHeight = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = profileAccent.copy(alpha = if (controller.profileDraftOpenGoogleSignInExternally) 0.16f else 0.08f),
-                    border = androidx.compose.foundation.BorderStroke(
-                        0.7.dp,
-                        profileAccent.copy(alpha = if (controller.profileDraftOpenGoogleSignInExternally) 0.50f else 0.22f)
-                    )
-                ) {
-                    Text(
-                        if (controller.profileDraftOpenGoogleSignInExternally) "On" else "Off",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = profileAccent
-                    )
-                }
-            }
-        }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
