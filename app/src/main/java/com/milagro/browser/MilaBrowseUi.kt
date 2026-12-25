@@ -5960,8 +5960,8 @@ private fun ProfileMoreToolsContent(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(13.dp))
+                                .height(36.dp)
+                                .clip(CircleShape)
                                 .milaButtonAction(
                                     "$group category",
                                     selected = selected,
@@ -6103,15 +6103,15 @@ private fun MilaCenteredIconLabelContent(
     icon: ImageVector,
     tint: Color,
     modifier: Modifier = Modifier,
-    orbSize: androidx.compose.ui.unit.Dp = 26.dp,
-    iconSize: androidx.compose.ui.unit.Dp = 14.dp,
-    labelFontSize: Float = 10f,
-    labelLineHeight: Float = 12f,
-    maxLabelLines: Int = 2,
+    orbSize: androidx.compose.ui.unit.Dp = 24.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 13.dp,
+    labelFontSize: Float = 9.5f,
+    labelLineHeight: Float = 11f,
+    maxLabelLines: Int = 1,
     enabled: Boolean = true
 ) {
     Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 5.dp),
+        modifier = modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -6121,7 +6121,7 @@ private fun MilaCenteredIconLabelContent(
             size = orbSize,
             iconSize = iconSize
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             label,
             modifier = Modifier.fillMaxWidth(),
@@ -6148,7 +6148,7 @@ private fun ProfileToolActionRow(
 ) {
     val shape = RoundedCornerShape(13.dp)
     Surface(
-        modifier = modifier.fillMaxWidth().heightIn(min = 60.dp).clip(shape)
+        modifier = modifier.fillMaxWidth().height(50.dp).clip(shape)
             .milaButtonAction(label, enabled = enabled, onClick = onClick),
         shape = shape,
         color = tint.copy(alpha = if (enabled) 0.06f else 0.025f),
@@ -6161,11 +6161,11 @@ private fun ProfileToolActionRow(
             label = label,
             icon = icon,
             tint = tint,
-            orbSize = 23.dp,
-            iconSize = 13.dp,
-            labelFontSize = 9.5f,
-            labelLineHeight = 11.5f,
-            maxLabelLines = 2,
+            orbSize = 20.dp,
+            iconSize = 11.dp,
+            labelFontSize = 9f,
+            labelLineHeight = 11f,
+            maxLabelLines = 1,
             enabled = enabled
         )
     }
@@ -6179,28 +6179,40 @@ private fun CompactNavigationAction(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(14.dp)
     Surface(
-        modifier = modifier.heightIn(min = 58.dp).clip(shape)
+        modifier = modifier.heightIn(min = 42.dp).clip(CircleShape)
             .milaButtonAction(label, enabled = enabled, onClick = onClick),
-        shape = shape,
+        shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
         border = androidx.compose.foundation.BorderStroke(
-            0.8.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)
+            0.7.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
         )
     ) {
-        MilaCenteredIconLabelContent(
-            label = label,
-            icon = icon,
-            tint = MaterialTheme.colorScheme.primary,
-            orbSize = 23.dp,
-            iconSize = 13.dp,
-            labelFontSize = 9.5f,
-            labelLineHeight = 11.5f,
-            maxLabelLines = 1,
-            enabled = enabled
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MilaIconOrb(
+                icon,
+                tint = if (enabled) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
+                size = 21.dp,
+                iconSize = 13.dp
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                label,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Medium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
     }
 }
 
@@ -6213,44 +6225,49 @@ private fun ToolIconAction(
 ) {
     val accent = LocalMilaProfileAccent.current
     var helpExpanded by rememberSaveable(label) { mutableStateOf(false) }
-    val shape = RoundedCornerShape(15.dp)
+    val hasHelp = !helpText.isNullOrBlank()
     Surface(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 82.dp).clip(shape)
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CircleShape)
             .milaButtonAction(label, onClick = onClick),
-        shape = shape,
+        shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
         border = androidx.compose.foundation.BorderStroke(
-            0.8.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)
+            0.7.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
         )
     ) {
-        Box(Modifier.fillMaxSize()) {
-            MilaCenteredIconLabelContent(
-                label = label,
-                icon = icon,
-                tint = accent,
-                modifier = Modifier.fillMaxSize().padding(
-                    start = 5.dp,
-                    end = if (helpText.isNullOrBlank()) 5.dp else 27.dp,
-                    top = if (helpText.isNullOrBlank()) 5.dp else 9.dp,
-                    bottom = 5.dp
-                ),
-                orbSize = 29.dp,
-                iconSize = 16.dp,
-                labelFontSize = 10.5f,
-                labelLineHeight = 12.5f,
-                maxLabelLines = 2
-            )
-            if (!helpText.isNullOrBlank()) {
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+            val trailingReserve = if (hasHelp) 32.dp else 0.dp
+            Row(
+                modifier = Modifier.align(Alignment.Center).padding(end = trailingReserve),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MilaIconOrb(icon, tint = accent, size = 25.dp, iconSize = 14.dp)
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    label,
+                    modifier = Modifier.widthIn(max = maxWidth - 43.dp - trailingReserve),
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            if (hasHelp) {
                 Surface(
-                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(28.dp)
-                        .clip(CircleShape)
+                    modifier = Modifier.align(Alignment.CenterEnd).size(26.dp).clip(CircleShape)
                         .milaButtonAction("$label guide", onClick = { helpExpanded = true }),
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
                     border = androidx.compose.foundation.BorderStroke(
                         0.8.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.64f)
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f)
                     )
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -6262,25 +6279,25 @@ private fun ToolIconAction(
                         )
                     }
                 }
-                if (helpExpanded) {
-                    MilaCompactDialog(
-                        onDismissRequest = { helpExpanded = false },
-                        title = { Text(label, fontWeight = FontWeight.SemiBold) },
-                        text = {
-                            Text(
-                                helpText,
-                                fontSize = 11.sp,
-                                lineHeight = 16.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        confirmButton = {
-                            TextButton(onClick = { helpExpanded = false }) { Text("Done") }
-                        }
-                    )
-                }
             }
         }
+    }
+    if (hasHelp && helpExpanded) {
+        MilaCompactDialog(
+            onDismissRequest = { helpExpanded = false },
+            title = { Text(label, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Text(
+                    helpText.orEmpty(),
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { helpExpanded = false }) { Text("Done") }
+            }
+        )
     }
 }
 
@@ -6296,7 +6313,7 @@ private fun ProfileManagerActionButton(
 ) {
     val shape = RoundedCornerShape(12.dp)
     Surface(
-        modifier = modifier.height(58.dp).clip(shape)
+        modifier = modifier.height(42.dp).clip(shape)
             .milaButtonAction(accessibilityLabel, enabled = enabled, onClick = onClick),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (enabled) 0.30f else 0.14f),
@@ -6306,21 +6323,20 @@ private fun ProfileManagerActionButton(
             else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f)
         )
     ) {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             MaterialIcon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(16.dp)
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.width(4.dp))
             Text(
                 label,
-                modifier = Modifier.fillMaxWidth(),
                 color = if (enabled) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
                 fontSize = 9.sp,
@@ -6385,26 +6401,26 @@ private fun TabSelectionAction(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(13.dp)
+    val shape = RoundedCornerShape(12.dp)
     Surface(
-        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape)
+        modifier = modifier.fillMaxWidth().height(48.dp).clip(shape)
             .milaButtonAction(label, enabled = enabled, onClick = onClick),
         shape = shape,
         color = tint.copy(alpha = if (enabled) 0.065f else 0.025f),
         border = androidx.compose.foundation.BorderStroke(
             0.8.dp,
             if (enabled) tint.copy(alpha = 0.28f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
         )
     ) {
         MilaCenteredIconLabelContent(
             label = label,
             icon = icon,
             tint = tint,
-            orbSize = 22.dp,
-            iconSize = 12.dp,
-            labelFontSize = 10f,
-            labelLineHeight = 12f,
+            orbSize = 18.dp,
+            iconSize = 10.dp,
+            labelFontSize = 9.5f,
+            labelLineHeight = 11f,
             maxLabelLines = 1,
             enabled = enabled
         )
@@ -7334,27 +7350,40 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             rowActions.forEach { action ->
-                val shape = RoundedCornerShape(13.dp)
                 Surface(
-                    modifier = Modifier.weight(1f).heightIn(min = 58.dp).clip(shape)
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
                         .milaButtonAction(action.label, onClick = action.onClick),
-                    shape = shape,
+                    shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
                     border = androidx.compose.foundation.BorderStroke(
-                        0.8.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)
+                        0.7.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
                     )
                 ) {
-                    MilaCenteredIconLabelContent(
-                        label = action.label,
-                        icon = action.icon,
-                        tint = MaterialTheme.colorScheme.primary,
-                        orbSize = 23.dp,
-                        iconSize = 13.dp,
-                        labelFontSize = 9.5f,
-                        labelLineHeight = 11.5f,
-                        maxLabelLines = 2
-                    )
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MilaIconOrb(
+                            action.icon,
+                            tint = MaterialTheme.colorScheme.primary,
+                            size = 22.dp,
+                            iconSize = 12.dp
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            action.label,
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
             repeat(2 - rowActions.size) { Spacer(Modifier.weight(1f)) }

@@ -163,6 +163,8 @@ centered_icon_label = section(
 )
 if (
     "horizontalAlignment = Alignment.CenterHorizontally" not in centered_icon_label
+    or "padding(horizontal = 4.dp, vertical = 2.dp)" not in centered_icon_label
+    or "Spacer(Modifier.height(2.dp))" not in centered_icon_label
     or "textAlign = androidx.compose.ui.text.style.TextAlign.Center" not in centered_icon_label
     or "MilaIconOrb(" not in centered_icon_label
     or "maxLines = maxLabelLines" not in centered_icon_label
@@ -170,7 +172,7 @@ if (
     raise SystemExit("Shared action tiles must center their icon and wrap/center labels inside the available width.")
 if (
     "MilaCenteredIconLabelContent(" not in actions
-    or "heightIn(min = 60.dp)" not in actions
+    or "height(50.dp)" not in actions
 ):
     raise SystemExit("Profile More tools action tiles must use the centered icon/label layout and a safe content height.")
 icon_halo = section("private fun MilaIconHalo(", "@Composable\nprivate fun MilaIconOrb(")
@@ -198,8 +200,13 @@ if "MilaIconHalo(" not in profile_mark:
     raise SystemExit("Profile and group icons must use the same simple circular halo when refractive orbs are off.")
 if "Brush.radialGradient" not in icon_orb or "Brush.sweepGradient" not in icon_orb:
     raise SystemExit("Mila refractive orbs must retain their distinct radial and glass-edge treatment.")
-if "MilaIconOrb(" not in profile or "MilaCenteredIconLabelContent(" not in actions:
-    raise SystemExit("Profile category icons and action tiles must use the shared centered Mila icon treatment.")
+if (
+    "MilaIconOrb(" not in profile
+    or "MilaCenteredIconLabelContent(" not in actions
+    or ".height(36.dp)" not in profile
+    or ".clip(CircleShape)" not in profile
+):
+    raise SystemExit("Profile categories must remain compact round chips with centered profile icons and labels.")
 settings_categories = section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
 clear_options = section("private fun SettingCheckOption(", "@Composable\nprivate fun SettingsScreen(")
 home_profile = section("private fun ProfileSwitcherButton(", "@Composable\nprivate fun NewTabPage(")
@@ -213,12 +220,14 @@ if "MilaIconOrb(" not in settings_categories or "MilaIconOrb(" not in clear_opti
 if "MilaIconOrb(" not in home_profile or "MilaIconOrb(" not in tab_action:
     raise SystemExit("Home profile and tab-card content icons must use the shared refraction well.")
 if (
-    "MilaCenteredIconLabelContent(" not in compact_navigation
-    or "heightIn(min = 58.dp)" not in compact_navigation
-    or "MilaCenteredIconLabelContent(" not in context_actions
-    or "heightIn(min = 58.dp)" not in context_actions
+    "horizontalArrangement = Arrangement.Center" not in compact_navigation
+    or "verticalAlignment = Alignment.CenterVertically" not in compact_navigation
+    or "heightIn(min = 42.dp)" not in compact_navigation
+    or "horizontalArrangement = Arrangement.Center" not in context_actions
+    or "verticalAlignment = Alignment.CenterVertically" not in context_actions
+    or "heightIn(min = 48.dp)" not in context_actions
 ):
-    raise SystemExit("Navigation and context-menu action tiles must center icons above labels in consistent hit areas.")
+    raise SystemExit("Navigation and context-menu actions must keep compact horizontal icon/label groups centered in their hit areas.")
 if "MilaIconOrb(" not in site_info or "MilaIconOrb(" not in site_permission:
     raise SystemExit("Site information and permission content must use the shared refraction well.")
 profile_manager_action = section(
@@ -234,19 +243,22 @@ add_tab_card = section(
     "@Composable\nprivate fun ProfileEditorSheet("
 )
 if (
-    "horizontalAlignment = Alignment.CenterHorizontally" not in profile_manager_action
-    or "verticalArrangement = Arrangement.Center" not in profile_manager_action
-    or "textAlign = androidx.compose.ui.text.style.TextAlign.Center" not in profile_manager_action
-    or "height(58.dp)" not in profile_manager_action
+    "Row(" not in profile_manager_action
+    or "horizontalArrangement = Arrangement.Center" not in profile_manager_action
+    or "verticalAlignment = Alignment.CenterVertically" not in profile_manager_action
+    or "height(42.dp)" not in profile_manager_action
 ):
-    raise SystemExit("Profile Edit/Add/Delete/New tab buttons must center both icon and label within their full hit target.")
+    raise SystemExit("Profile Edit/Add/Delete/New tab and editor actions must keep a compact centered icon/label row.")
 if (
-    "MilaCenteredIconLabelContent(" not in tool_action
-    or "heightIn(min = 82.dp)" not in tool_action
-    or "Alignment.TopEnd" not in tool_action
+    "Row(" not in tool_action
+    or "horizontalArrangement = Arrangement.Center" not in tool_action
+    or "heightIn(min = 48.dp)" not in tool_action
+    or "TextAlign.Center" not in tool_action
+    or "Alignment.CenterEnd" not in tool_action
     or 'contentDescription = "$label guide"' not in tool_action
+    or "Icons.AutoMirrored.Filled.ArrowForward" in tool_action
 ):
-    raise SystemExit("More tools tiles must center labels under icons and keep their independent top-aligned guide button.")
+    raise SystemExit("More tools items must keep compact centered icon/label rows and a separate guide control without a trailing arrow.")
 if (
     add_tab_card.count("horizontalAlignment = Alignment.CenterHorizontally") != 2
     or add_tab_card.count("TextAlign.Center") != 4
@@ -436,7 +448,7 @@ tab_grid = tabs_manager[selection_end:]
 selection_actions = section("private fun TabSelectionAction(", "private fun TabsManagerScreen(")
 if (
     "modifier: Modifier = Modifier" not in selection_actions
-    or "heightIn(min = 56.dp)" not in selection_actions
+    or "height(48.dp)" not in selection_actions
     or "MilaCenteredIconLabelContent(" not in selection_actions
     or "Modifier.weight(1f)" not in selection_panel
 ):
