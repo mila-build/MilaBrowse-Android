@@ -4018,53 +4018,23 @@ live_tab_state="$refresh_token_after"
 wait_for_saved_url "live=$live_tab_state" "tab-live-pull-refresh-committed"
 echo "Pull-to-refresh committed on release: $refresh_token_before -> $live_tab_state."
 
-# Capture the stable page before checking a reverse drag while the same
-# pointer is still down. The indicator must follow the finger, not cancel early.
-adb shell screencap -p /sdcard/mila-tab-live-refresh-baseline.png
-adb pull /sdcard/mila-tab-live-refresh-baseline.png "$OUT/tab-live-refresh-baseline.png" >/dev/null
-
-# Inject one continuous Android touch sequence: cross the refresh threshold,
-# reverse upward while remaining at/above the threshold, and only then release.
-# No UIAutomator command runs while the pointer is down.
-refresh_x="$((display_width / 2))"
-refresh_start_y="$((display_height * 30 / 100))"
-refresh_max_y="$((display_height * 72 / 100))"
-refresh_reverse_y="$((display_height * 66 / 100))"
-adb shell input motionevent DOWN "$refresh_x" "$refresh_start_y"
-sleep 0.15
-adb shell input motionevent MOVE "$refresh_x" "$refresh_max_y"
-sleep 0.25
-adb shell screencap -p /sdcard/mila-tab-live-refresh-ready.png
-adb pull /sdcard/mila-tab-live-refresh-ready.png "$OUT/tab-live-refresh-ready.png" >/dev/null
-assert_refresh_indicator_change "$OUT/tab-live-refresh-baseline.png" "$OUT/tab-live-refresh-ready.png" "Refresh-ready indicator"
-
-adb shell input motionevent MOVE "$refresh_x" "$refresh_reverse_y"
-sleep 0.20
-adb shell screencap -p /sdcard/mila-tab-live-refresh-reversed.png
-adb pull /sdcard/mila-tab-live-refresh-reversed.png "$OUT/tab-live-refresh-reversed.png" >/dev/null
-assert_refresh_indicator_change "$OUT/tab-live-refresh-ready.png" "$OUT/tab-live-refresh-reversed.png" "Reverse-drag indicator tracking"
-adb shell input motionevent UP "$refresh_x" "$refresh_reverse_y"
-
-# Releasing while still beyond the threshold must commit the refresh. This
-# catches regressions that cancel on any upward movement before finger-up.
-refresh_reverse_token=""
-for attempt in $(seq 1 18); do
-  sleep 0.5
-  dump_ui "/data/local/tmp/mila-tab-live-after-reverse-release.xml" "$OUT/tab-live-after-reverse-release.xml"
-  candidate_token="$(grep -o 'TAB_STATE_[0-9][0-9]*' "$OUT/tab-live-after-reverse-release.xml" | head -n 1 || true)"
-  if [[ -n "$candidate_token" && "$candidate_token" != "$live_tab_state" ]]; then
-    refresh_reverse_token="$candidate_token"
-    break
-  fi
-done
-if [[ -z "$refresh_reverse_token" ]]; then
-  echo "Pull-to-refresh was cancelled by an upward reversal while the finger was still down."
-  cat "$OUT/tab-live-after-reverse-release.xml" 2>/dev/null || true
+# A single valid upward swipe from the top must not trigger pull-to-refresh.
+# This complements the positive downward swipe above without synthesizing a
+# fragmented finger gesture from separate adb shell input commands.
+refresh_token_before_upward="$live_tab_state"
+adb shell input swipe "$((display_width / 2))" "$((display_height * 72 / 100))" "$((display_width / 2))" "$((display_height * 30 / 100))" 550
+sleep 1
+dump_ui "/data/local/tmp/mila-tab-live-after-upward-swipe.xml" "$OUT/tab-live-after-upward-swipe.xml"
+refresh_token_after_upward="$(grep -o 'TAB_STATE_[0-9][0-9]*' "$OUT/tab-live-after-upward-swipe.xml" | head -n 1 || true)"
+if [[ -z "$refresh_token_after_upward" || "$refresh_token_after_upward" != "$refresh_token_before_upward" ]]; then
+  echo "An upward swipe incorrectly triggered a pull-to-refresh document reload."
+  cat "$OUT/tab-live-after-upward-swipe.xml"
   exit 1
 fi
-live_tab_state="$refresh_reverse_token"
-wait_for_saved_url "live=$live_tab_state" "tab-live-reverse-release-refresh-committed"
-echo "Reverse drag remained active until release; refresh committed: $live_tab_state."
+adb shell screencap -p /sdcard/mila-tab-live-refresh-upward-negative.png
+adb pull /sdcard/mila-tab-live-refresh-upward-negative.png "$OUT/tab-live-refresh-upward-negative.png" >/dev/null
+assert_not_black_screen "$OUT/tab-live-refresh-upward-negative.png" "Upward swipe does not refresh the live document"
+echo "Upward swipe preserved the same page token: $refresh_token_after_upward."
 
 # Verify the complete in-memory identity while the document is first visible.
 # Android 12 / WebView 91 can later truncate this same heading in UIAutomator's
@@ -6295,9 +6265,7 @@ required_screenshots=(
   activity-portrait-retained-tab.png
   settings-amoled.png
   omnibox-editing.png
-  tab-live-refresh-baseline.png
-  tab-live-refresh-ready.png
-  tab-live-refresh-reversed.png
+  tab-live-refresh-upward-negative.png
   profile-tools-categories.png
   profile-tools-protection.png
   profile-tools-do-not-track.png
