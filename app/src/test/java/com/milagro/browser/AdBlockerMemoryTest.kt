@@ -76,9 +76,9 @@ class AdBlockerMemoryTest {
         val builtInCount = AdBlockRuleSet.builtInOnly().ruleCount
 
         assertEquals(builtInCount + ruleCount, rules.ruleCount)
-        assertTrue(rules.shouldBlock("https://ad0.example.test/banner"))
-        assertTrue(rules.shouldBlock("https://ad11999.example.test/banner"))
-        assertFalse(rules.shouldBlock("https://content.example.test/article"))
+        assertTrue(rules.shouldBlock("https://ad0.example.test/banner", null))
+        assertTrue(rules.shouldBlock("https://ad11999.example.test/banner", null))
+        assertFalse(rules.shouldBlock("https://content.example.test/article", null))
     }
 
     @Test
@@ -98,9 +98,9 @@ class AdBlockerMemoryTest {
         val builtInCount = AdBlockRuleSet.builtInOnly().ruleCount
 
         assertEquals(builtInCount + 1, rules.ruleCount)
-        assertTrue(rules.shouldBlock("https://kept.example.test/banner"))
-        assertFalse(rules.shouldBlock("https://options.example.test/banner"))
-        assertFalse(rules.shouldBlock("https://domains.example.test/banner"))
+        assertTrue(rules.shouldBlock("https://kept.example.test/banner", null))
+        assertFalse(rules.shouldBlock("https://options.example.test/banner", null))
+        assertFalse(rules.shouldBlock("https://domains.example.test/banner", null))
     }
 
     @Test
@@ -121,8 +121,8 @@ class AdBlockerMemoryTest {
 
             val rules = repository.loadCachedRules()
 
-            assertTrue(rules.shouldBlock("https://cached-ad99.example.test/ad.js"))
-            assertFalse(rules.shouldBlock("https://not-listed.example.test/page"))
+            assertTrue(rules.shouldBlock("https://cached-ad99.example.test/ad.js", null))
+            assertFalse(rules.shouldBlock("https://not-listed.example.test/page", null))
         } finally {
             temp.deleteRecursively()
         }
