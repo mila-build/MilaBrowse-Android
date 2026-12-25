@@ -864,16 +864,16 @@ tap_node() {
   adb shell input tap "$x" "$y"
 }
 
-# ScreenHeader descriptions stay behind their compact question-mark icon.
-# Open that help surface instead of expecting explanatory copy in the collapsed UI.
+# ScreenHeader descriptions stay behind their compact question-mark guide icon.
+# Open the guide instead of expecting explanatory copy in the collapsed UI.
 assert_screen_header_help() {
   local screen_xml="$1" label="$2" title="$3" expected="$4"
-  local help_xml="$OUT/$label-header-help.xml"
-  tap_node "$screen_xml" desc "$title help"
+  local help_xml="$OUT/$label-header-guide.xml"
+  tap_node "$screen_xml" desc "$title guide"
   sleep 0.4
-  dump_ui "/data/local/tmp/mila-$label-header-help.xml" "$help_xml"
+  dump_ui "/data/local/tmp/mila-$label-header-guide.xml" "$help_xml"
   grep -Fq "$expected" "$help_xml" || {
-    echo "$title help did not contain the expected description: $expected"
+    echo "$title guide did not contain the expected description: $expected"
     cat "$help_xml"
     return 1
   }
