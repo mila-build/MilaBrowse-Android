@@ -95,7 +95,7 @@ if [[ "$INSTALL_EXIT" -eq 0 ]]; then
       export APP_ID
       ECR_REAL_ADB="$ADB_RETRY_DIR/adb"
       export ECR_REAL_ADB
-      PATH="$PIERRI/scripts/android/shim:$PATH" python3 scripts/android/crawl.py "$OUT/pierridotite-map" --app-id "$APP_ID" --persona anna --taps 300 --minutes 25 --depth 14
+      PATH="$PIERRI/scripts/android/shim:$PATH" python3 scripts/android/crawl.py "$OUT/pierridotite-map" --app-id "$APP_ID" --persona anna --taps 420 --minutes 30 --depth 14
     ) > "$OUT/pierridotite-crawler.log" 2>&1
     MAP_EXIT=$?
   else
