@@ -31,7 +31,7 @@ class GoogleOAuthRoutingTest {
     }
 
     @Test
-    fun googleOAuthAccountPagesAreRoutedOutOfEmbeddedWebView() {
+    fun googleAccountEndpointIsIdentifiedForPrivacyAndFilterExemptions() {
         assertTrue(isGoogleOAuthUrl("https://accounts.google.com/"))
         assertTrue(isGoogleOAuthUrl("https://accounts.google.com/o/oauth2/v2/auth?client_id=test"))
         assertTrue(isGoogleOAuthUrl("https://accounts.google.com/signin/v2/identifier"))
@@ -45,44 +45,6 @@ class GoogleOAuthRoutingTest {
         assertFalse(isGoogleOAuthUrl("https://accounts.google.com.attacker.example/"))
         assertFalse(isGoogleOAuthUrl("https://notaccounts.google.com/"))
         assertFalse(isGoogleOAuthUrl("mailto:accounts.google.com"))
-    }
-
-    @Test
-    fun iframeSignInOpensTheOriginatingWebsiteInTheSupportedBrowser() {
-        assertTrue(
-            googleOAuthExternalBrowserTarget(
-                "https://accounts.google.com/gsi/iframe/select",
-                "https://example.com/login"
-            ) == "https://example.com/login"
-        )
-        assertTrue(
-            googleOAuthExternalBrowserTarget(
-                "https://accounts.google.com/o/oauth2/v2/auth",
-                "https://shop.example.com/account"
-            ) == "https://shop.example.com/account"
-        )
-    }
-
-    @Test
-    fun directGoogleAccountNavigationOpensTheAccountUrl() {
-        assertTrue(
-            googleOAuthExternalBrowserTarget(
-                "https://accounts.google.com/signin",
-                "https://accounts.google.com/signin"
-            ) == "https://accounts.google.com/signin"
-        )
-        assertTrue(
-            googleOAuthExternalBrowserTarget(
-                "https://accounts.google.com/signin",
-                "about:blank"
-            ) == "https://accounts.google.com/signin"
-        )
-        assertFalse(
-            googleOAuthExternalBrowserTarget(
-                "https://www.google.com/search?q=mila",
-                "https://example.com/"
-            ) != null
-        )
     }
 
     @Test
