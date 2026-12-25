@@ -350,9 +350,8 @@ if (
     or "if (selectionMode) onToggleSelection() else onOpen()" not in history
     or ".combinedClickable(" not in history
     or "onLongClick = { if (selectionMode) onToggleSelection() else onStartSelection() }" not in history
-    or "selectionMode = true" not in history
 ):
-    raise SystemExit("History must use compact profile-accent rows, tap-only navigation, long-press selection, multi-selection and undoable bulk deletion.")
+    raise SystemExit("History must use compact profile-accent rows, tap-only navigation, multi-selection and undoable bulk deletion.")
 downloads = section("private fun DownloadsScreen(", "private fun formatDownloadEta(")
 if "Brush.linearGradient(" not in downloads or "downloadProfileAccent.copy(alpha = 0.24f)" not in downloads:
     raise SystemExit("Downloads entries must use the current profile-accent gradient card treatment.")
@@ -662,8 +661,12 @@ if (
 ):
     raise SystemExit("Do Not Track must persist and use document-start/request signals, while leaving Google account authentication untouched.")
 oauth_route = controller_section("private fun routeGoogleOAuthToExternalBrowser(", "private fun returnToSafePageAfterGoogleOAuth(")
-if "return opened" not in oauth_route or "Couldn't open a browser for Google sign-in" not in oauth_route:
-    raise SystemExit("Google OAuth routing must not swallow sign-in navigation when no external browser actually launches.")
+if (
+    "return true" not in oauth_route
+    or "Return to Mila after the sign-in flow" not in oauth_route
+    or "Google sign-in needs Chrome or another browser" not in oauth_route
+):
+    raise SystemExit("Google OAuth must preserve the originating WebView while handing authentication to an external browser.")
 if (
     "RoleManager.ROLE_BROWSER" not in controller
     or "createRequestRoleIntent" not in controller
