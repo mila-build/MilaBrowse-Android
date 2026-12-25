@@ -415,9 +415,18 @@ class BrowserController(
 
     private fun loadAdBlockRules() {
         ioScope.launch {
-            val cached = adBlockRepository.loadCachedRules()
+            var loadError = ""
+            val cached = try {
+                adBlockRepository.loadCachedRules()
+            } catch (exception: Exception) {
+                // A damaged cache must not keep the browser from opening. The built-in
+                // rules remain active while a later refresh repairs the saved lists.
+                loadError = "Saved filter lists couldn't be loaded; built-in protection remains active."
+                AdBlockRuleSet.builtInOnly()
+            }
             val updatedAt = adBlockRepository.updatedAt
             withContext(Dispatchers.Main) {
+                adBlockListsError = loadError
                 adBlockRuleSet = cached
                 adBlockFilterCount = cached.ruleCount
                 adBlockListsUpdatedAt = updatedAt
