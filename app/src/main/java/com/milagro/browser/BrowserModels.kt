@@ -67,8 +67,13 @@ data class BrowserProfile(
     val iconOrbEnabled: Boolean = true,
     val groupIconKey: String = "folder",
     /** Omnibox progress treatment selected for this profile. */
-    val omniboxLoadingStyle: String = ""
+    val omniboxLoadingStyle: String = "",
+    /** Open Google OAuth in the system browser only when this profile opts in. */
+    val openGoogleSignInExternally: Boolean = false
 )
+
+internal fun shouldOpenGoogleSignInExternally(profile: BrowserProfile?): Boolean =
+    profile?.openGoogleSignInExternally == true
 
 /**
  * Find legacy WebView stores that were assigned to more than one profile.
