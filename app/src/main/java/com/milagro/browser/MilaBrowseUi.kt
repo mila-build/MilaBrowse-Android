@@ -6239,6 +6239,7 @@ private fun ToolIconAction(
         BoxWithConstraints(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 8.dp)
         ) {
+            val availableWidth = maxWidth
             val trailingReserve = if (hasHelp) 32.dp else 0.dp
             Row(
                 modifier = Modifier.align(Alignment.Center).padding(end = trailingReserve),
@@ -6249,7 +6250,7 @@ private fun ToolIconAction(
                 Spacer(Modifier.width(7.dp))
                 Text(
                     label,
-                    modifier = Modifier.widthIn(max = this.maxWidth - 43.dp - trailingReserve),
+                    modifier = Modifier.widthIn(max = availableWidth - 43.dp - trailingReserve),
                     fontSize = 10.sp,
                     lineHeight = 12.sp,
                     maxLines = 2,
