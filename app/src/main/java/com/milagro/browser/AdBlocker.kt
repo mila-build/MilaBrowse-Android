@@ -298,6 +298,7 @@ internal class AdBlockRuleSet private constructor(
             var nextId = 0
             var parsedCount = 0
             var parsedNetworkCount = 0
+            var parsedUrlRuleCount = 0
 
             fun add(rule: AdBlockNetworkRule, exception: Boolean) {
                 if (parsedNetworkCount >= MAX_COMPILED_NETWORK_RULES) return
@@ -381,6 +382,7 @@ internal class AdBlockRuleSet private constructor(
                         return@forEach
                     }
                     if (line.contains("#?#") || line.startsWith("#")) return@forEach
+                    if (parsedNetworkCount >= MAX_COMPILED_NETWORK_RULES) return@forEach
 
                     val hostFileEntry = HOSTS_LINE.matchEntire(line)
                     if (hostFileEntry != null) {
@@ -418,9 +420,13 @@ internal class AdBlockRuleSet private constructor(
                     val hostSuffix = parseHostAnchor(pattern)
                     val urlPattern = when {
                         hostSuffix != null && isHostOnlyAnchor(pattern, hostSuffix) -> null
-                        else -> compileAbpPattern(pattern, "match-case" in optionValues) ?: return@forEach
+                        else -> {
+                            if (parsedUrlRuleCount >= MAX_COMPILED_URL_RULES) return@forEach
+                            compileAbpPattern(pattern, "match-case" in optionValues) ?: return@forEach
+                        }
                     }
                     if (hostSuffix == null && urlPattern == null) return@forEach
+                    if (urlPattern != null) parsedUrlRuleCount++
                     add(
                         AdBlockNetworkRule(
                             id = nextId++,
@@ -461,7 +467,8 @@ internal class AdBlockRuleSet private constructor(
         private const val MAX_FILTER_OPTIONS_LENGTH = 4_096
         private const val MAX_FILTER_OPTIONS = 32
         private const val MAX_FILTER_DOMAINS_PER_RULE = 64
-        private const val MAX_COMPILED_NETWORK_RULES = 150_000
+        private const val MAX_COMPILED_NETWORK_RULES = 120_000
+        private const val MAX_COMPILED_URL_RULES = 45_000
         private const val MAX_COMPILED_COSMETIC_RULES = 15_000
         private val HOSTS_LINE = Regex("""^(?:0\.0\.0\.0|127\.0\.0\.1|::1)\s+([A-Za-z0-9.-]+)(?:\s+.*)?$""")
         private val VALID_HOST = Regex("""^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$""")
@@ -647,7 +654,7 @@ internal class AdBlockFilterRepository(private val filesDir: File) {
 
     fun needsRefresh(now: Long = System.currentTimeMillis()): Boolean =
         updatedAt <= 0L || now - updatedAt >= REFRESH_INTERVAL_MS ||
-            !easyListFile.isFile || !easyPrivacyFile.isFile
+            !isValidFilterList(easyListFile) || !isValidFilterList(easyPrivacyFile)
 
     fun refresh(now: Long = System.currentTimeMillis()): AdBlockRefreshResult {
         directory.mkdirs()
