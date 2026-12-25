@@ -274,16 +274,22 @@ if (
     or "geometricLoadingShape(" in source
 ):
     raise SystemExit("Swipe-to-refresh must use the native single-colour AndroidX indicator, track WebView scroll state, and remove the old morph loader.")
-refresh_test = smoke_test.split("refresh_reverse_y=", 1)[1].split("# Verify the complete in-memory identity", 1)[0]
+refresh_test = smoke_test.split("# A single valid upward swipe", 1)[1].split("# Verify the complete in-memory identity", 1)[0]
 if (
-    "input motionevent MOVE" not in refresh_test
-    or "input motionevent UP" not in refresh_test
-    or "assert_refresh_indicator_change" not in refresh_test
-    or "refresh_reverse_token" not in refresh_test
-    or "Refresh cancelled" in smoke_test
-    or "refresh-cancelled" in smoke_test
+    "refresh_token_before_upward" not in refresh_test
+    or "input swipe" not in refresh_test
+    or "refresh_token_after_upward" not in refresh_test
+    or "tab-live-refresh-upward-negative.png" not in refresh_test
+    or "input motionevent" in smoke_test
+    or "refresh_reverse_token" in smoke_test
 ):
-    raise SystemExit("The emulator test must prove reverse-drag tracking while held and refresh-on-release beyond the threshold, not the removed sticky-cancel behavior.")
+    raise SystemExit("The emulator test must verify that a real upward swipe does not trigger pull-to-refresh and must not synthesize split touch events.")
+if (
+    "input swipe" not in smoke_test
+    or "refresh_token_after" not in smoke_test
+    or "pull-to-refresh committed" not in smoke_test
+):
+    raise SystemExit("The emulator test must retain a positive downward pull-to-refresh document reload check.")
 if (
     'tap_node "$OUT/tabs-group-delete-menu.xml" text "Delete group"' not in smoke_test
     or "group_member_tabs" not in smoke_test
