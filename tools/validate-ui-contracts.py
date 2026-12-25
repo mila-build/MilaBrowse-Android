@@ -261,19 +261,25 @@ if (
 address_toolbar = section("private fun AddressToolbar(", "private fun TabsCounterButton(")
 if "OmniboxLoadingIndicator(" not in address_toolbar or "controller.activeOmniboxLoadingStyle" not in address_toolbar:
     raise SystemExit("Page loading progress must render inside the configured omnibox.")
+refresh_layout = (ROOT / "app/src/main/java/com/milagro/browser/MilaPullRefreshLayout.kt").read_text(encoding="utf-8")
+refresh_tests = (ROOT / "app/src/test/java/com/milagro/browser/MilaPullRefreshDragStateTest.kt").read_text(encoding="utf-8")
 if (
-    "SwipeRefreshLayout(context)" not in source
-    or "setOnChildScrollUpCallback" not in source
-    or "controller.canActiveWebViewScrollUp()" not in source
-    or "setOnRefreshListener" not in source
-    or "val refreshIndicatorColor = MaterialTheme.colorScheme.primary.toArgb()" not in source
-    or "val refreshProgressBackgroundColor = MaterialTheme.colorScheme.surface.toArgb()" not in source
-    or "refreshLayout.setColorSchemeColors(refreshIndicatorColor)" not in source
-    or "refreshLayout.setProgressBackgroundColorSchemeColor(refreshProgressBackgroundColor)" not in source
+    "MilaPullRefreshLayout(" not in source
+    or "canChildScrollUp = controller::canActiveWebViewScrollUp" not in source
+    or "refreshLayout.setIndicatorColors(refreshIndicatorColor, refreshTrackColor)" not in source
+    or "refreshLayout.setRefreshing(controller.pageRefreshActive)" not in source
+    or "SwipeRefreshLayout(" in source
+    or "setColorSchemeColors(" in source
     or "PlayStoreMorphLoader(" in source
     or "geometricLoadingShape(" in source
+    or "fun shouldIntercept(" not in refresh_layout
+    or "fun release(" not in refresh_layout
+    or "displayedPullDistance" not in refresh_layout
+    or "postInvalidateOnAnimation()" not in refresh_layout
+    or "reversingTheFingerBeforeReleaseReducesDistanceWithoutCancellingCapture" not in refresh_tests
+    or "onlyReleaseAtOrAboveThresholdStartsRefresh" not in refresh_tests
 ):
-    raise SystemExit("Swipe-to-refresh must use the native single-colour AndroidX indicator, track WebView scroll state, and remove the old morph loader.")
+    raise SystemExit("Swipe-to-refresh must use the finger-following Mila pill, retain WebView scroll ownership through pull reversal, and refresh only on release.")
 refresh_test = smoke_test.split("# A single valid upward swipe", 1)[1].split("# Verify the complete in-memory identity", 1)[0]
 if (
     "refresh_token_before_upward" not in refresh_test
