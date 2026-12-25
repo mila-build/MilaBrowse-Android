@@ -41,6 +41,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -497,8 +498,10 @@ private fun ProfileEditorPickerPill(
     accent: Color,
     expanded: Boolean,
     modifier: Modifier = Modifier,
-    leadingContent: @Composable () -> Unit,    onClick: () -> Unit
-) {    val actionLabel = if (expanded) "Collapse $accessibilityLabel" else "Expand $accessibilityLabel"
+    leadingContent: @Composable () -> Unit,
+    onClick: () -> Unit
+) {
+    val actionLabel = if (expanded) "Collapse $accessibilityLabel" else "Expand $accessibilityLabel"
     Surface(
         modifier = modifier.height(34.dp).clip(CircleShape)
             .semantics(mergeDescendants = true) {
@@ -995,9 +998,11 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     } else {
                         (anchorY + anchorGapPx).coerceAtMost(
                             (overlayHeightPx - popupHeightPx - safeInsetPx).coerceAtLeast(safeInsetPx)
-                        )                    }
+                        )
+                    }
                     val popupX = (anchorX - popupWidthPx / 2)
                         .coerceIn(safeInsetPx, (overlayWidthPx - popupWidthPx - safeInsetPx).coerceAtLeast(safeInsetPx))
+
                     // Keep the menu in the Activity window. A focusable Compose Popup
                     // owns a separate window and can let an edge-back gesture reach the
                     // WebView instead of the browser's central BackHandler.
@@ -1493,10 +1498,12 @@ private fun TabGroupSwitcher(controller: BrowserController) {
                         Text(
                             name,
                             fontSize = 11.sp,
-                            fontWeight = if (name == activeGroup) FontWeight.SemiBold else FontWeight.Medium                        )
+                            fontWeight = if (name == activeGroup) FontWeight.SemiBold else FontWeight.Medium
+                        )
                     },
                     leadingIcon = {
-                        ProfileIconMark(profileGlyph(controller.groupIconFor(controller.activeProfileId, name)), tint = accent, orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true, size = 25.dp, iconSize = 13.dp)                    },
+                        ProfileIconMark(profileGlyph(controller.groupIconFor(controller.activeProfileId, name)), tint = accent, orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true, size = 25.dp, iconSize = 13.dp)
+                    },
                     trailingIcon = {
                         if (name == activeGroup) {
                             Icon(Icons.Default.Check, contentDescription = "Current group", tint = accent,
@@ -1991,10 +1998,12 @@ private fun AddressToolbar(
                         IconButton(
                             onClick = { exitAddressEditing(); controller.reload() },
                             modifier = Modifier.size(34.dp)
-                        ) {                            Icon(Icons.Default.Refresh, contentDescription = "Reload",
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Reload",
                                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(milaIconSize(18.dp)))
                         }
                     }
+
                     if (toolbarNavigationActionsVisible && controller.activeToolbarShowTabs) {
                         TabsCounterButton(controller.tabsForCurrentProfile().size) {
                             exitAddressEditing()
@@ -2489,12 +2498,14 @@ private fun TabPreviewCard(
                             )
                         }
                         Surface(
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp),                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
                             shape = CircleShape,
                             shadowElevation = 1.dp,
                             border = androidx.compose.foundation.BorderStroke(
                                 0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                            )                        ) {
+                            )
+                        ) {
                             Row(
                                 Modifier.padding(horizontal = 1.dp, vertical = 1.dp),
                                 horizontalArrangement = Arrangement.End,
@@ -2987,13 +2998,15 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                 Box(
                                     modifier = Modifier.size(42.dp).clip(milaCorner(12.dp))
                                         .then(if (selected) Modifier.border(1.5.dp, profileAccent, milaCorner(12.dp)) else Modifier)
-                                        .background(if (selected) profileAccent.copy(alpha = 0.15f) else Color.Transparent)                                        .milaButtonAction(
+                                        .background(if (selected) profileAccent.copy(alpha = 0.15f) else Color.Transparent)
+                                        .milaButtonAction(
                                             "$key profile icon",
                                             selected = selected,
                                             onClick = { controller.profileDraftIconKey = key }
                                         ),
                                     contentAlignment = Alignment.Center
-                                ) {                                    ProfileIconMark(
+                                ) {
+                                    ProfileIconMark(
                                         profileGlyph(key),
                                         tint = profileAccent,
                                         orbEnabled = controller.profileDraftIconOrbEnabled,
@@ -3197,10 +3210,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 ),
             shape = milaCorner(15.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f),
-            border = androidx.compose.foundation.BorderStroke(
-                0.8.dp,
-                profileAccent.copy(alpha = 0.25f)
-            )
+            border = androidx.compose.foundation.BorderStroke(0.8.dp, profileAccent.copy(alpha = 0.25f))
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
@@ -3223,9 +3233,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
                 Surface(
                     shape = CircleShape,
-                    color = profileAccent.copy(
-                        alpha = if (controller.profileDraftOpenGoogleSignInExternally) 0.16f else 0.08f
-                    ),
+                    color = profileAccent.copy(alpha = if (controller.profileDraftOpenGoogleSignInExternally) 0.16f else 0.08f),
                     border = androidx.compose.foundation.BorderStroke(
                         0.7.dp,
                         profileAccent.copy(alpha = if (controller.profileDraftOpenGoogleSignInExternally) 0.50f else 0.22f)
@@ -3540,14 +3548,16 @@ private fun SettingsScreen(controller: BrowserController) {
             if ("Search & home" in matchingCategories) {
                 SettingsCategoryAccordion(
                     title = "Search & home",
-                    summary = "Search provider and address suggestions",                    icon = Icons.Default.Search,
+                    summary = "Search provider and address suggestions",
+                    icon = Icons.Default.Search,
                     expanded = expandedCategory == "Search & home",
                     onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "Search & home") }
                 ) {
                     SectionTitle("Search")
                     SettingChoice(
                         "Search engine",
-                        controller.searchEngine,                        listOf("Google", "Bing", "DuckDuckGo", "Brave"),
+                        controller.searchEngine,
+                        listOf("Google", "Bing", "DuckDuckGo", "Brave"),
                         helpText = "Choose which search provider receives searches entered without a web address."
                     ) { controller.updateSearchEngine(it) }
                     SettingSwitch(
@@ -4038,7 +4048,8 @@ private fun ScriptsScreen(controller: BrowserController) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = milaCorner(12.dp)
-                    ) {                        Text(
+                    ) {
+                        Text(
                             "Use a site match such as https://example.com/* or *://*.example.com/*. Imported scripts keep their source and metadata and start disabled. Scripts can read and change matching pages.",
                             modifier = Modifier.padding(12.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -4046,7 +4057,8 @@ private fun ScriptsScreen(controller: BrowserController) {
                         )
                     }
                 }
-                Row(                    modifier = Modifier.fillMaxWidth(),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -4545,7 +4557,8 @@ private fun HistoryVisitRow(
             )
             .padding(start = 9.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)    ) {
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
         MilaIconOrb(
             if (selectionMode && isSelected) Icons.Default.Check else Icons.Default.History,
             tint = profileAccent,
@@ -5044,7 +5057,9 @@ private fun DownloadsScreen(controller: BrowserController) {
     var newestFirst by rememberSaveable(controller.activeProfileId, controller.privateMode) {
         mutableStateOf(true)
     }
-    var deletingDownload by remember { mutableStateOf<MilaDownload?>(null) }    var sortMenuExpanded by remember { mutableStateOf(false) }    var showClearCompletedConfirmation by remember { mutableStateOf(false) }
+    var deletingDownload by remember { mutableStateOf<MilaDownload?>(null) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var showClearCompletedConfirmation by remember { mutableStateOf(false) }
     var showQueueSettings by remember { mutableStateOf(false) }
     var priorityMenuForId by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(controller.screen, controller.privateMode) {
@@ -5542,8 +5557,10 @@ private fun DownloadsScreen(controller: BrowserController) {
                                 modifier = Modifier.weight(1f),
                                 fontSize = 8.sp,
                                 lineHeight = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis                            )
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             speedSummary?.let {
                                 Text(
                                     it,
@@ -6040,9 +6057,11 @@ private fun ProfileMoreToolsContent(
                                 Modifier.fillMaxSize().padding(horizontal = 5.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
-                            ) {                                MilaIconOrb(
+                            ) {
+                                MilaIconOrb(
                                     icons[group] ?: Icons.Default.Tune,
-                                    tint = profileAccent,                                    size = 19.dp,
+                                    tint = profileAccent,
+                                    size = 19.dp,
                                     iconSize = 11.dp
                                 )
                                 Spacer(Modifier.width(4.dp))
@@ -6538,10 +6557,12 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 else controller.openProfileTools()
             }
         }
+
         Box(
             modifier = Modifier.fillMaxWidth().height(44.dp).padding(top = 3.dp, bottom = 6.dp)
         ) {
-            if (!controller.privateMode) {                Row(
+            if (!controller.privateMode) {
+                Row(
                     modifier = Modifier.fillMaxWidth().padding(end = 164.dp)
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -7036,11 +7057,13 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 selectedTabIds.clear()
                                 selectionMode = false
                             }
-                        ) { Text("Ungroup", fontSize = 11.sp) }                    }
+                        ) { Text("Ungroup", fontSize = 11.sp) }
+                    }
                     TextButton(
                         enabled = groupNameDraft.isNotBlank(),
                         onClick = {
-                            controller.setTabGroup(selectedTabIds.toList(), groupNameDraft.trim())                            groupDialogVisible = false
+                            controller.setTabGroup(selectedTabIds.toList(), groupNameDraft.trim())
+                            groupDialogVisible = false
                             groupNameDraft = ""
                             selectedTabIds.clear()
                             selectionMode = false
@@ -7534,12 +7557,14 @@ private fun SettingHelpIcon(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 TextButton(
-                    onClick = { expanded = false },                    modifier = Modifier.align(Alignment.End),
+                    onClick = { expanded = false },
+                    modifier = Modifier.align(Alignment.End),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                 ) { Text("Done", fontSize = 10.sp) }
             }
         }
-    }}
+    }
+}
 
 private fun settingIconFor(title: String): ImageVector {
     val label = title.lowercase()
