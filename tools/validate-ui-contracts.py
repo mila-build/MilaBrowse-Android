@@ -67,9 +67,21 @@ if (
     "ProfileManagerActionButton(" not in new_tab_header
     or '"New tab"' not in new_tab_header
     or 'controller.createTab(profileId = controller.activeProfileId)' not in new_tab_header
-    or "padding(end = 164.dp)" in new_tab_header
+    or 'Modifier.fillMaxWidth().height(30.dp)' not in new_tab_header
+    or 'Modifier.weight(1f).fillMaxHeight()' not in new_tab_header
+    or 'compact = true' not in new_tab_header
+    or 'Modifier.width(34.dp)' not in new_tab_header
+    or 'Modifier.width(46.dp)' not in new_tab_header
 ):
-    raise SystemExit("Profiles must show full-width profile chips and labeled Edit/Add/Delete/New tab actions without a hard-coded squeeze reserve.")
+    raise SystemExit("Profiles must keep horizontally scrollable profile chips on the left and compact labeled Edit/Add/Delete/New tab actions on the right in one 30dp row.")
+profile_action = section("private fun ProfileManagerActionButton(", "private fun TabSelectionOrb(")
+if (
+    "compact: Boolean = false" not in profile_action
+    or "height(if (compact) 28.dp else 42.dp)" not in profile_action
+    or "if (compact) 11.dp else 16.dp" not in profile_action
+    or "if (compact) 8.sp else 9.sp" not in profile_action
+):
+    raise SystemExit("Profile manager action buttons must support compact 28dp controls without shrinking editor actions.")
 if not re.search(r'TabSelectionAction\(\s*"Close"\s*,\s*Icons\.Default\.Delete\s*,\s*MaterialTheme\.colorScheme\.error', profiles_sheet):
     raise SystemExit("The selected-tabs destructive action must use the trash/delete glyph.")
 if (

@@ -6309,11 +6309,12 @@ private fun ProfileManagerActionButton(
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.primary,
     enabled: Boolean = true,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(if (compact) 8.dp else 12.dp)
     Surface(
-        modifier = modifier.height(42.dp).clip(shape)
+        modifier = modifier.height(if (compact) 28.dp else 42.dp).clip(shape)
             .milaButtonAction(accessibilityLabel, enabled = enabled, onClick = onClick),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (enabled) 0.30f else 0.14f),
@@ -6332,15 +6333,15 @@ private fun ProfileManagerActionButton(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(if (compact) 11.dp else 16.dp)
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(if (compact) 2.dp else 4.dp))
             Text(
                 label,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
+                fontSize = if (compact) 8.sp else 9.sp,
+                lineHeight = if (compact) 9.sp else 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -6564,66 +6565,77 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (!controller.privateMode) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(40.dp).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.fillMaxWidth().height(30.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    controller.profiles.forEach { profile ->
-                        val selected = profile.id == controller.activeProfileId
-                        val accent = Color(profile.accent)
-                        val enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable)
-                        Surface(
-                            modifier = Modifier.height(36.dp).widthIn(max = 148.dp).clip(CircleShape)
-                                .milaButtonAction(
-                                    "${profile.name} profile", enabled = enabled, selected = selected,
-                                    onClick = { controller.switchProfile(profile.id) }
+                    Row(
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        controller.profiles.forEach { profile ->
+                            val selected = profile.id == controller.activeProfileId
+                            val accent = Color(profile.accent)
+                            val enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable)
+                            Surface(
+                                modifier = Modifier.height(28.dp).widthIn(max = 120.dp).clip(CircleShape)
+                                    .milaButtonAction(
+                                        "${profile.name} profile", enabled = enabled, selected = selected,
+                                        onClick = { controller.switchProfile(profile.id) }
+                                    )
+                                    .longPressReorderTarget(profile.id, profileBounds, controller::moveProfile),
+                                color = accent.copy(alpha = if (selected) 0.12f else 0.045f),
+                                shape = CircleShape,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    if (selected) 0.8.dp else 0.6.dp,
+                                    accent.copy(alpha = if (selected) 0.46f else 0.22f)
                                 )
-                                .longPressReorderTarget(profile.id, profileBounds, controller::moveProfile),
-                            color = accent.copy(alpha = if (selected) 0.12f else 0.045f),
-                            shape = CircleShape,
-                            border = androidx.compose.foundation.BorderStroke(
-                                if (selected) 1.dp else 0.7.dp,
-                                accent.copy(alpha = if (selected) 0.46f else 0.22f)
-                            )
-                        ) {
-                            Row(
-                                Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                ProfileIconMark(profileGlyph(profile.iconKey), tint = accent,
-                                    orbEnabled = profile.iconOrbEnabled, size = 21.dp, iconSize = 12.dp)
-                                Text(
-                                    profile.name, modifier = Modifier.widthIn(max = 96.dp),
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                                Row(
+                                    Modifier.fillMaxSize().padding(horizontal = 5.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    ProfileIconMark(profileGlyph(profile.iconKey), tint = accent,
+                                        orbEnabled = profile.iconOrbEnabled, size = 17.dp, iconSize = 10.dp)
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(
+                                        profile.name, modifier = Modifier.widthIn(max = 92.dp),
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        fontSize = 9.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    ProfileManagerActionButton(
-                        "Edit", "Edit profile", Icons.Default.Edit, Modifier.weight(1f),
-                        enabled = activeProfile != null
-                    ) { activeProfile?.let(controller::openProfileEditor) }
-                    ProfileManagerActionButton(
-                        "Add", "Add profile", Icons.Default.Add, Modifier.weight(1f),
-                        enabled = controller.profileIsolationAvailable
-                    ) { controller.openProfileEditor() }
-                    ProfileManagerActionButton(
-                        "Delete", "Delete profile", Icons.Default.Delete, Modifier.weight(1f),
-                        tint = MaterialTheme.colorScheme.error,
-                        enabled = activeProfile?.let { canDeleteProfile(it, controller.profiles.size) } == true
-                    ) { activeProfile?.let { deleteConfirmation = it } }
-                    ProfileManagerActionButton(
-                        "New tab", "New tab", Icons.Default.Add, Modifier.weight(1f)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        controller.sheet = MilaSheet.NONE
-                        controller.createTab(profileId = controller.activeProfileId)
+                        ProfileManagerActionButton(
+                            "Edit", "Edit profile", Icons.Default.Edit, Modifier.width(34.dp),
+                            compact = true, enabled = activeProfile != null
+                        ) { activeProfile?.let(controller::openProfileEditor) }
+                        ProfileManagerActionButton(
+                            "Add", "Add profile", Icons.Default.Add, Modifier.width(30.dp),
+                            compact = true, enabled = controller.profileIsolationAvailable
+                        ) { controller.openProfileEditor() }
+                        ProfileManagerActionButton(
+                            "Delete", "Delete profile", Icons.Default.Delete, Modifier.width(42.dp),
+                            compact = true, tint = MaterialTheme.colorScheme.error,
+                            enabled = activeProfile?.let { canDeleteProfile(it, controller.profiles.size) } == true
+                        ) { activeProfile?.let { deleteConfirmation = it } }
+                        ProfileManagerActionButton(
+                            "New tab", "New tab", Icons.Default.Add, Modifier.width(46.dp),
+                            compact = true
+                        ) {
+                            controller.sheet = MilaSheet.NONE
+                            controller.createTab(profileId = controller.activeProfileId)
+                        }
                     }
                 }
             } else {
