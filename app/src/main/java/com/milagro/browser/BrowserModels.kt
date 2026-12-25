@@ -45,7 +45,7 @@ internal fun shouldShowMilaFeedback(message: String, hasAction: Boolean = false)
         "sign in again",
         "update android system webview",
         "no app can open"
-    ).any(value::contains)
+    ).any { marker -> value.contains(marker) }
 }
 
 internal fun shouldDismissAddressEditorOnGesture(maximumMovePx: Float, touchSlopPx: Float): Boolean =
