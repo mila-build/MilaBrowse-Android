@@ -3208,35 +3208,24 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         }
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                Modifier.heightIn(min = 48.dp).milaButtonAction(
-                    "Cancel profile editing",
-                    onClick = { controller.cancelProfileEditor() }
-                ).padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(milaIconSize(18.dp)))
-                if (LocalMilaActionLabels.current) Text("Cancel", fontSize = 9.sp)
-            }
-            Spacer(Modifier.width(6.dp))
-            Row(
-                Modifier.heightIn(min = 48.dp).milaButtonAction(
-                    "Save profile",
-                    enabled = controller.profileDraftName.isNotBlank(),
-                    onClick = { controller.saveProfileDraft() }
-                ).padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(milaIconSize(19.dp)))
-                if (LocalMilaActionLabels.current) Text("Save", fontSize = 9.sp)
-            }
+            ProfileManagerActionButton(
+                "Cancel",
+                "Cancel profile editing",
+                Icons.Default.Close,
+                Modifier.weight(1f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            ) { controller.cancelProfileEditor() }
+            ProfileManagerActionButton(
+                "Save",
+                "Save profile",
+                Icons.Default.Check,
+                Modifier.weight(1f),
+                enabled = controller.profileDraftName.isNotBlank()
+            ) { controller.saveProfileDraft() }
         }
     }
     }
@@ -6003,7 +5992,7 @@ private fun ProfileMoreToolsContent(
                                     selected = selected,
                                     onClick = { expandedGroup = if (selected) "" else group }
                                 ),
-                            color = profileAccent.copy(alpha = if (selected) 0.16f else 0.075f),
+                            color = profileAccent.copy(alpha = if (selected) 0.13f else 0.055f),
                             shape = CircleShape,
                             border = androidx.compose.foundation.BorderStroke(
                                 if (selected) 1.dp else 0.7.dp,
@@ -6146,14 +6135,14 @@ private fun ProfileToolActionRow(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
-            .clip(CircleShape)
+            .height(50.dp)
+            .clip(RoundedCornerShape(13.dp))
             .milaButtonAction(label, enabled = enabled, onClick = onClick),
-        shape = CircleShape,
-        color = accent.copy(alpha = if (enabled) 0.075f else 0.035f),
+        shape = RoundedCornerShape(13.dp),
+        color = accent.copy(alpha = if (enabled) 0.06f else 0.025f),
         border = androidx.compose.foundation.BorderStroke(
-            if (enabled) 0.7.dp else 0.5.dp,
-            accent.copy(alpha = if (enabled) 0.26f else 0.12f)
+            if (enabled) 0.8.dp else 0.6.dp,
+            accent.copy(alpha = if (enabled) 0.24f else 0.10f)
         )
     ) {
         Column(
@@ -6165,14 +6154,14 @@ private fun ProfileToolActionRow(
                 icon,
                 tint = if (enabled) accent
                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
-                size = 18.dp,
-                iconSize = 10.dp
+                size = 20.dp,
+                iconSize = 11.dp
             )
             Text(
                 label,
                 modifier = Modifier.fillMaxWidth(),
-                fontSize = 8.sp,
-                lineHeight = 9.sp,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -6412,8 +6401,8 @@ private fun TabSelectionAction(
             Text(
                 label,
                 modifier = Modifier.fillMaxWidth(),
-                fontSize = 8.5.sp,
-                lineHeight = 10.sp,
+                fontSize = 9.5.sp,
+                lineHeight = 11.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -6684,77 +6673,51 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 }
                             }
                         )
-                        Box {
-                            IconButton(onClick = { groupMenuName = group }, modifier = Modifier.size(28.dp)) {
-                                MilaIconOrb(
-                                    Icons.Default.MoreVert,
-                                    tint = profileAccent,
-                                    size = 24.dp,
-                                    iconSize = 12.dp,
-                                    contentDescription = "Options for $group tab group"
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = groupMenuName == group,
-                                onDismissRequest = { groupMenuName = null }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Delete group") },
-                                    leadingIcon = {
-                                        MilaIconOrb(
-                                            Icons.Default.Delete,
-                                            tint = MaterialTheme.colorScheme.error,
-                                            size = 25.dp,
-                                            iconSize = 13.dp
-                                        )
-                                    },
-                                    onClick = {
-                                        groupMenuName = null
-                                        controller.deleteTabGroup(group)
-                                        if (selectedGroup == group) selectedGroup = "All"
-                                    }
-                                )
-                            }
+                        IconButton(
+                            onClick = { groupMenuName = group },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            MilaIconOrb(
+                                Icons.Default.MoreVert,
+                                tint = profileAccent,
+                                size = 25.dp,
+                                iconSize = 13.dp,
+                                contentDescription = "Options for $group tab group"
+                            )
                         }
                     }
                 }
             }
         }
+        groupMenuName?.let { groupToDelete ->
+            MilaCompactDialog(
+                onDismissRequest = { groupMenuName = null },
+                title = { Text("Delete tab group?", fontWeight = FontWeight.SemiBold) },
+                text = {
+                    Text(
+                        "$groupToDelete will be removed. Its tabs will stay open and return to All.",
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            groupMenuName = null
+                            controller.deleteTabGroup(groupToDelete)
+                            if (selectedGroup == groupToDelete) selectedGroup = "All"
+                        }
+                    ) { Text("Delete group") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { groupMenuName = null }) { Text("Cancel") }
+                }
+            )
+        }
         if (showRecentlyClosed) {
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(milaCorner(15.dp))
-                    .background(profileAccent.copy(alpha = 0.075f))
-                    .border(0.7.dp, profileAccent.copy(alpha = 0.24f), milaCorner(15.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                MilaIconOrb(Icons.Default.History, tint = profileAccent, size = 34.dp, iconSize = 18.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Recently closed", fontSize = 11.sp, lineHeight = 13.sp,
-                        fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                    Text("${visibleTabs.size} ${if (visibleTabs.size == 1) "tab" else "tabs"} available to restore",
-                        fontSize = 9.sp, lineHeight = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text(
-                    "RESTORE",
-                    modifier = Modifier.clip(CircleShape)
-                        .background(profileAccent.copy(alpha = 0.10f))
-                        .milaButtonAction(
-                            "Restore most recently closed tab",
-                            enabled = visibleTabs.isNotEmpty(),
-                            onClick = {
-                                visibleTabs.firstOrNull()?.let { controller.reopenRecentlyClosedTab(it.id) }
-                                showRecentlyClosed = false
-                            }
-                        )
-                        .padding(horizontal = 11.dp, vertical = 8.dp),
-                    fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.45.sp,
-                    color = profileAccent, maxLines = 1
-                )
-            }
-        }
-        if (selectionMode && !showRecentlyClosed) {
+                Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(milaCorner(15.dp))        if (selectionMode && !showRecentlyClosed) {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp),
                 shape = milaCorner(15.dp),
