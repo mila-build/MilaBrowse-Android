@@ -667,7 +667,7 @@ if (
     or "Google sign-in needs Chrome or another browser" not in oauth_route
 ):
     raise SystemExit("Google OAuth must preserve the originating WebView while handing authentication to an external browser.")
-profile_editor = section("private fun ProfileEditorSheet(", "@Composable\\nprivate fun SettingsCategoryAccordion(")
+profile_editor = section("private fun ProfileEditorSheet(", "@Composable\nprivate fun SettingsCategoryAccordion(")
 if (
     "Use external browser for Google sign-in" not in profile_editor
     or "profileDraftOpenGoogleSignInExternally" not in profile_editor
