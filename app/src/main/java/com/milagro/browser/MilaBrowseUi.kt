@@ -1076,23 +1076,16 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         .heightIn(max = 720.dp)
                 ) {
                     SharedSheetContent(controller, navigateFromToolsSheet)
-                    MilaFeedbackHosts(
-                        feedbackHostState = feedbackHostState,
-                        profileAccent = profileAccent,
-                        modifier = Modifier.matchParentSize().zIndex(50f)
-                    )
                 }
             }
             }
         }
 
-        if (controller.sheet == MilaSheet.NONE || controller.sheet == MilaSheet.PAGE_CONTEXT_MENU) {
-            MilaFeedbackHosts(
-                feedbackHostState = feedbackHostState,
-                profileAccent = profileAccent,
-                modifier = Modifier.fillMaxSize().zIndex(50f)
-            )
-        }
+        MilaFeedbackHosts(
+            feedbackHostState = feedbackHostState,
+            profileAccent = profileAccent,
+            modifier = Modifier.fillMaxSize().zIndex(50f)
+        )
         }
     }
 }
