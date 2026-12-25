@@ -15,6 +15,14 @@ def main() -> int:
     crawler_path = Path(sys.argv[1]).resolve()
     repo_root = crawler_path.parent.parent.parent
     sys.path.insert(0, str(repo_root / "scripts"))
+    patched_source = crawler_path.read_text(encoding="utf-8")
+    go_to_source = patched_source.split("    def go_to(", 1)[1].split("    def next_target(", 1)[0]
+    run_source = patched_source.split("    def run(", 1)[1].split("    # ---------- writing", 1)[0]
+    if "self.arrive(parent, step)" not in go_to_source or "force_new=True" in go_to_source:
+        raise SystemExit("Scroll replay must reuse an existing viewport node instead of creating duplicates.")
+    if "self.arrive(screen, scroll_step, force_new=True)" not in run_source:
+        raise SystemExit("Initial scroll discovery must create a new viewport node for changed content.")
+
     spec = importlib.util.spec_from_file_location("mila_patched_crawler", crawler_path)
     if spec is None or spec.loader is None:
         raise SystemExit("Could not import patched Pierridotite crawler.")

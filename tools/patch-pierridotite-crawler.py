@@ -222,7 +222,9 @@ class Phone:
                 if not bounds or not self.phone.scroll(bounds):
                     return False
                 self.look()
-                self.arrive(parent, step, force_new=True)
+                # Reuse the known viewport node during replay; only initial discovery
+                # forces a fresh node when a scroll changes the visible content.
+                self.arrive(parent, step)
             else:
                 control = self.find(step)
                 if control is None:
