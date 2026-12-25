@@ -70,8 +70,8 @@ if (
     or 'Modifier.fillMaxWidth().height(30.dp)' not in new_tab_header
     or 'Modifier.weight(1f).fillMaxHeight()' not in new_tab_header
     or 'compact = true' not in new_tab_header
-    or 'Modifier.width(34.dp)' not in new_tab_header
-    or 'Modifier.width(46.dp)' not in new_tab_header
+    or 'Modifier.width(38.dp)' not in new_tab_header
+    or 'Modifier.width(56.dp)' not in new_tab_header
 ):
     raise SystemExit("Profiles must keep horizontally scrollable profile chips on the left and compact labeled Edit/Add/Delete/New tab actions on the right in one 30dp row.")
 profile_action = section("private fun ProfileManagerActionButton(", "private fun TabSelectionOrb(")

@@ -6618,20 +6618,20 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ProfileManagerActionButton(
-                            "Edit", "Edit profile", Icons.Default.Edit, Modifier.width(34.dp),
+                            "Edit", "Edit profile", Icons.Default.Edit, Modifier.width(38.dp),
                             compact = true, enabled = activeProfile != null
                         ) { activeProfile?.let(controller::openProfileEditor) }
                         ProfileManagerActionButton(
-                            "Add", "Add profile", Icons.Default.Add, Modifier.width(30.dp),
+                            "Add", "Add profile", Icons.Default.Add, Modifier.width(38.dp),
                             compact = true, enabled = controller.profileIsolationAvailable
                         ) { controller.openProfileEditor() }
                         ProfileManagerActionButton(
-                            "Delete", "Delete profile", Icons.Default.Delete, Modifier.width(42.dp),
+                            "Delete", "Delete profile", Icons.Default.Delete, Modifier.width(48.dp),
                             compact = true, tint = MaterialTheme.colorScheme.error,
                             enabled = activeProfile?.let { canDeleteProfile(it, controller.profiles.size) } == true
                         ) { activeProfile?.let { deleteConfirmation = it } }
                         ProfileManagerActionButton(
-                            "New tab", "New tab", Icons.Default.Add, Modifier.width(46.dp),
+                            "New tab", "New tab", Icons.Default.Add, Modifier.width(56.dp),
                             compact = true
                         ) {
                             controller.sheet = MilaSheet.NONE
