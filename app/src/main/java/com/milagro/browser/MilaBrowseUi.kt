@@ -521,7 +521,7 @@ private fun Modifier.accessibleSwatch(label: String, onSelect: () -> Unit): Modi
     milaButtonAction("Select $label", onClick = onSelect)
 
 
-, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val context = LocalContext.current
@@ -1851,7 +1851,7 @@ private fun TabsCounterButton(count: Int, onClick: () -> Unit) {
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.28f),
         shape = milaCorner(MilaDimensions.dp11),
         border = androidx.compose.foundation.BorderStroke(
-            1.MilaDimensions.dp1, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
+            MilaDimensions.dp1, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
         )
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -2172,8 +2172,8 @@ private fun TabPreviewCard(
     }
     val cardSurface = MaterialTheme.colorScheme.surface
     val container = when {
-        isSelected -> blendColor(cardSurface, MaterialTheme.colorScheme.tertiary, 0.10f)
-        isCurrent -> blendColor(cardSurface, MaterialTheme.colorScheme.primary, 0.07f)
+        isSelected -> milaBlendColor(cardSurface, MaterialTheme.colorScheme.tertiary, 0.10f)
+        isCurrent -> milaBlendColor(cardSurface, MaterialTheme.colorScheme.primary, 0.07f)
         else -> cardSurface
     }
 
@@ -2491,7 +2491,7 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolea
                 .semantics { contentDescription = "New tab" },
             shape = milaCorner(MilaDimensions.dp15),
             colors = CardDefaults.cardColors(
-                containerColor = blendColor(
+                containerColor = milaBlendColor(
                     MaterialTheme.colorScheme.surface,
                     MaterialTheme.colorScheme.primary,
                     0.05f
@@ -6123,7 +6123,7 @@ private fun TabSelectionOrb(
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f))
                     .border(
-                        1.MilaDimensions.dp1,
+                        MilaDimensions.dp1,
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
                         CircleShape
                     )
@@ -6160,7 +6160,7 @@ private fun TabSelectionAction(
             orbSize = MilaDimensions.dp18,
             iconSize = MilaDimensions.dp10,
             labelFontSize = MilaTypeScale.tinyStrong,
-            labelLineHeight = 11f,
+            labelLineHeight = MilaTypeScale.label,
             maxLabelLines = 1,
             enabled = enabled
         )
@@ -7405,7 +7405,7 @@ private fun SectionTitle(title: String) {
             start = MilaDimensions.dp2
         ),
         fontSize = MilaTypeScale.tiny,
-        letterSpacing = 0.MilaTypeScale.tiny,
+        letterSpacing = MilaTypeScale.fractional09,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
         maxLines = 1,

@@ -10,6 +10,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / "app/src/main/java/com/milagro/browser/MilaBrowseUi.kt").read_text(encoding="utf-8")
 design_system = (ROOT / "app/src/main/java/com/milagro/browser/MilaDesignSystem.kt").read_text(encoding="utf-8")
+pull_refresh = (ROOT / "app/src/main/java/com/milagro/browser/MilaPullRefreshLayout.kt").read_text(encoding="utf-8")
 controller = (ROOT / "app/src/main/java/com/milagro/browser/BrowserController.kt").read_text(encoding="utf-8")
 models = (ROOT / "app/src/main/java/com/milagro/browser/BrowserModels.kt").read_text(encoding="utf-8")
 adblocker = (ROOT / "app/src/main/java/com/milagro/browser/AdBlocker.kt").read_text(encoding="utf-8")
@@ -241,6 +242,16 @@ if "RoundedCornerShape(" not in shape_block or "RoundedCornerShape(" in design_s
     raise SystemExit("All Material and component corner shapes must be defined only in MilaShapeTokens.")
 if re.search(r"Color\(0x[0-9A-Fa-f]+\)|Color\.Black|Color\.White", design_system.replace(palette_block, "")):
     raise SystemExit("Semantic ARGB and base colors must be declared only in MilaDesignColors.")
+dimension_names = set(re.findall(r"\bval (dp[A-Za-z0-9_]+) = [0-9.]+\.dp", design_system))
+used_dimension_names = set(re.findall(r"\bMilaDimensions\.(dp[A-Za-z0-9_]+)", source + pull_refresh))
+missing_dimensions = sorted(used_dimension_names - dimension_names)
+if missing_dimensions:
+    raise SystemExit("UI references dimension tokens that are not defined: " + ", ".join(missing_dimensions))
+type_names = set(re.findall(r"\bval ([A-Za-z][A-Za-z0-9_]*) = [0-9.]+\.sp", type_block))
+used_type_names = set(re.findall(r"\bMilaTypeScale\.([A-Za-z][A-Za-z0-9_]*)", source))
+missing_types = sorted(used_type_names - type_names)
+if missing_types:
+    raise SystemExit("UI references typography tokens that are not defined: " + ", ".join(missing_types))
 if (
     "MilaIconOrb(" not in profile
     or "MilaCenteredIconLabelContent(" not in actions
