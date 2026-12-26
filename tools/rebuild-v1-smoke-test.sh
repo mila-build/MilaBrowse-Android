@@ -2537,7 +2537,7 @@ if (
 ):
     raise SystemExit("The selected-tabs header check glyph is missing.")
 tab_selection_start = source.index("private fun TabSelectionOrb")
-tab_selection_end = source.index("\\n}", tab_selection_start)
+tab_selection_end = source.index("\n}", tab_selection_start)
 tab_selection = source[tab_selection_start:tab_selection_end]
 if "MilaIconOrb(" not in tab_selection:
     raise SystemExit("Selected tab checkmarks must remain inside Mila orbs.")
