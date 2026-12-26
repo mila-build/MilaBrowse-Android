@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -105,7 +104,7 @@ internal class MilaPullRefreshLayout(
                     contentAlignment = Alignment.Center
                 ) {
                     ContainedLoadingIndicator(
-                        modifier = Modifier.size(48.dp),
+                        modifier = Modifier.size(MilaDimensions.dp48),
                         containerColor = containerColor,
                         indicatorColor = indicatorColor
                     )
