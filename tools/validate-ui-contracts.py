@@ -86,7 +86,8 @@ if (
     or '"Show recently closed tabs"' not in new_tab_header
     or '"More tools"' not in new_tab_header
     or '"New tab"' not in new_tab_header
-    or 'Modifier.fillMaxWidth().height(MilaDimensions.dp34)' not in new_tab_header
+    or 'Modifier.fillMaxWidth().height(MilaLayoutTokens.Profile.selectorRowHeight)' not in new_tab_header
+    or "val selectorRowHeight = MilaDimensions.dp34" not in design_system
     or 'Modifier.weight(1f).fillMaxHeight()' not in new_tab_header
 ):
     raise SystemExit("Profiles must keep Edit/Add/Delete/Search/Select/History/More as bordered orb icon actions in the toolbar, with only New tab beside the horizontally scrolling profile chips.")
@@ -642,7 +643,7 @@ if ".toggleable(" not in source or "Checkbox(checked = checked, onCheckedChange 
 setting_switch = section("private fun SettingSwitch(", "@Composable\nprivate fun SettingChoice(")
 if ".toggleable(" not in setting_switch or "MilaSwitchControl(checked = checked, onCheckedChange = null, enabled = enabled)" not in setting_switch:
     raise SystemExit("Settings switches must expose one accessible full-row toggle through the shared switch engine, not duplicate nested switch controls.")
-if "SettingHelpIcon(title, helpText, size = MilaDimensions.dp34)" not in setting_switch:
+if "SettingHelpIcon(title, helpText, size = MilaLayoutTokens.Settings.helpActionSize)" not in setting_switch or "val helpActionSize = MilaDimensions.dp34" not in design_system:
     raise SystemExit("Settings switches must retain compact question-mark guides when help text is supplied.")
 if (
     "MilaSwitchControl(" not in source
