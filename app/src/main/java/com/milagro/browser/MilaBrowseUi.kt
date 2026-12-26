@@ -252,12 +252,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private val MilaBackground = Color(0xFFF8FAF8)
-private val MilaSurface = Color(0xFFFFFFFF)
-private val MilaText = Color(0xFF202124)
-private val MilaMuted = Color(0xFF687078)
-private val MilaStroke = Color(0xFFE4E9E7)
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private val MilaFastSheetMotionScheme = object : MotionScheme by MotionScheme.standard() {
     override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
@@ -267,29 +261,7 @@ private val MilaFastSheetMotionScheme = object : MotionScheme by MotionScheme.st
 private val LocalMilaCompactUi = compositionLocalOf { true }
 private val LocalMilaAnimationsEnabled = compositionLocalOf { false }
 private val LocalMilaActionLabels = compositionLocalOf { false }
-private val LocalMilaIconScale = compositionLocalOf { 0.88f }
-private val LocalMilaCornerScale = compositionLocalOf { 1f }
-private val LocalHistoryProfileAccent = compositionLocalOf { Color(0xFF356FCA) }
-private val LocalMilaProfileAccent = compositionLocalOf { Color(0xFF356FCA) }
-private val LocalMilaProfileOrbEnabled = compositionLocalOf { true }
 
-
-private fun Modifier.milaButtonAction(
-    label: String,
-    enabled: Boolean = true,
-    selected: Boolean? = null,
-    onClick: () -> Unit
-): Modifier = semantics(mergeDescendants = true) {
-    contentDescription = label
-    role = Role.Button
-    if (!enabled) disabled()
-    if (selected != null) this.selected = selected
-}.clickable(
-    enabled = enabled,
-    role = Role.Button,
-    onClickLabel = label,
-    onClick = onClick
-)
 
 @Composable
 private fun MilaIconActionButton(
@@ -305,37 +277,11 @@ private fun MilaIconActionButton(
         modifier = modifier.size(48.dp).milaButtonAction(label, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        MaterialIcon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(milaIconSize(iconSize))
-        )
-    }
-}
-
-@Composable
-private fun MilaOrbActionButton(
-    label: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp = 32.dp,
-    iconSize: androidx.compose.ui.unit.Dp = 15.dp,
-    enabled: Boolean = true,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = modifier.size(size).clip(CircleShape)
-            .milaButtonAction(label, enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
         MilaIconOrb(
             icon = icon,
-            tint = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
-            size = size,
-            iconSize = iconSize,
-            orbEnabled = true
+            tint = tint,
+            size = MilaOrbMetrics.standard,
+            iconSize = iconSize
         )
     }
 }
@@ -354,141 +300,6 @@ private fun MilaAnimatedVisibility(
         exit = if (animationsEnabled) exit else ExitTransition.None
     ) {
         content()
-    }
-}
-
-@Composable
-private fun milaIconSize(base: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
-    base * LocalMilaIconScale.current
-
-/**
- * Soft profile-accent halo for the non-orb state, finished with its quiet circular edge.
- * The border stays flat: no specular reflection, refraction, or broken light arcs.
- */
-@Composable
-private fun MilaIconHalo(
-    icon: ImageVector,
-    tint: Color,
-    size: androidx.compose.ui.unit.Dp = 27.dp,
-    iconSize: androidx.compose.ui.unit.Dp = 15.dp,
-    modifier: Modifier = Modifier,
-    contentDescription: String? = null,
-    iconTint: Color? = null
-) {
-    Box(
-        modifier = modifier.size(size).clip(CircleShape)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        tint.copy(alpha = 0.12f),
-                        tint.copy(alpha = 0.055f),
-                        tint.copy(alpha = 0.02f)
-                    )
-                )
-            )
-            .border(
-                androidx.compose.foundation.BorderStroke(0.7.dp, tint.copy(alpha = 0.20f)),
-                CircleShape
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        MaterialIcon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = iconTint ?: tint,
-            modifier = Modifier.size(milaIconSize(iconSize))
-        )
-    }
-}
-
-@Composable
-private fun MilaIconOrb(
-    icon: ImageVector,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    size: androidx.compose.ui.unit.Dp = 27.dp,
-    iconSize: androidx.compose.ui.unit.Dp = 15.dp,
-    modifier: Modifier = Modifier,
-    contentDescription: String? = null,
-    orbEnabled: Boolean = LocalMilaProfileOrbEnabled.current,
-    iconTint: Color? = null
-) {
-    if (!orbEnabled) {
-        MilaIconHalo(
-            icon = icon,
-            tint = tint,
-            size = size,
-            iconSize = iconSize,
-            modifier = modifier,
-            contentDescription = contentDescription,
-            iconTint = iconTint
-        )
-    } else {
-    Box(
-        modifier = modifier.size(size).clip(CircleShape)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        tint.copy(alpha = 0.14f),
-                        tint.copy(alpha = 0.06f),
-                        tint.copy(alpha = 0.02f)
-                    )
-                )
-            )
-            .border(
-                androidx.compose.foundation.BorderStroke(
-                    0.8.dp,
-                    Brush.sweepGradient(
-                        listOf(
-                            tint.copy(alpha = 0.28f),
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                            tint.copy(alpha = 0.10f),
-                            tint.copy(alpha = 0.28f)
-                        )
-                    )
-                ),
-                CircleShape
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            Modifier.align(Alignment.TopStart).padding(size * 0.16f).size(size * 0.19f)
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.30f), CircleShape)
-        )
-        MaterialIcon(imageVector = icon, contentDescription = contentDescription, tint = iconTint ?: tint,
-            modifier = Modifier.size(milaIconSize(iconSize)))
-    }
-    }
-}
-
-@Composable
-private fun ProfileIconMark(
-    icon: ImageVector,
-    tint: Color,
-    orbEnabled: Boolean,
-    size: androidx.compose.ui.unit.Dp = 27.dp,
-    iconSize: androidx.compose.ui.unit.Dp = 15.dp,
-    contentDescription: String? = null,
-    modifier: Modifier = Modifier
-) {
-    if (orbEnabled) {
-        MilaIconOrb(
-            icon = icon,
-            tint = tint,
-            size = size,
-            iconSize = iconSize,
-            contentDescription = contentDescription,
-            modifier = modifier,
-            orbEnabled = true
-        )
-    } else {
-        MilaIconHalo(
-            icon = icon,
-            tint = tint,
-            size = size,
-            iconSize = iconSize,
-            modifier = modifier,
-            contentDescription = contentDescription
-        )
     }
 }
 
@@ -523,7 +334,7 @@ private fun ProfileEditorPickerPill(
 ) {
     val actionLabel = if (expanded) "Collapse $accessibilityLabel" else "Expand $accessibilityLabel"
     Surface(
-        modifier = modifier.height(42.dp).clip(RoundedCornerShape(13.dp))
+        modifier = modifier.height(42.dp).clip(milaCorner(13.dp))
             .semantics(mergeDescendants = true) {
                 contentDescription = actionLabel
                 role = Role.Button
@@ -531,16 +342,16 @@ private fun ProfileEditorPickerPill(
                 stateDescription = if (expanded) "Expanded" else "Collapsed"
             }
             .clickable(role = Role.Button, onClickLabel = actionLabel, onClick = onClick),
-        shape = RoundedCornerShape(13.dp),
+        shape = milaCorner(13.dp),
         color = accent.copy(alpha = if (expanded) 0.14f else 0.065f),
         border = androidx.compose.foundation.BorderStroke(
             if (expanded) 1.dp else 0.8.dp, accent.copy(alpha = if (expanded) 0.46f else 0.24f)
         )
     ) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp4),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp5, Alignment.CenterHorizontally)
         ) {
             Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
                 leadingContent()
@@ -548,8 +359,8 @@ private fun ProfileEditorPickerPill(
             Text(
                 label,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
+                fontSize = MilaTypeScale.caption,
+                lineHeight = MilaTypeScale.bodySmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -573,9 +384,9 @@ private fun TabGroupBadge(
         border = androidx.compose.foundation.BorderStroke(0.6.dp, accent.copy(alpha = 0.25f))
     ) {
         Row(
-            Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            Modifier.padding(horizontal = MilaSpacing.dp6, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp3)
         ) {
             ProfileIconMark(
                 profileGlyph(groupIconKey?.takeIf { it in profileIconKeys } ?: "folder"),
@@ -587,18 +398,14 @@ private fun TabGroupBadge(
             Text(
                 groupName,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 7.sp,
-                lineHeight = 8.sp,
+                fontSize = MilaTypeScale.micro,
+                lineHeight = MilaTypeScale.microPlus,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
-
-@Composable
-private fun milaCorner(base: androidx.compose.ui.unit.Dp): RoundedCornerShape =
-    RoundedCornerShape(base * LocalMilaCornerScale.current)
 
 @Composable
 private fun MilaCompactDialog(
@@ -625,8 +432,8 @@ private fun MilaCompactDialog(
             tonalElevation = 2.dp
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.padding(horizontal = MilaSpacing.dp14, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp6)
             ) {
                 if (title != null) {
                     CompositionLocalProvider(LocalContentColor provides titleContentColor) {
@@ -646,7 +453,7 @@ private fun MilaCompactDialog(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp4, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     dismissButton?.invoke()
@@ -719,17 +526,7 @@ private fun Modifier.accessibleSwatch(label: String, onSelect: () -> Unit): Modi
     milaButtonAction("Select $label", onClick = onSelect)
 
 
-private fun blendColor(base: Color, accent: Color, amount: Float): Color {
-    val blend = amount.coerceIn(0f, 1f)
-    return Color(
-        red = base.red * (1f - blend) + accent.red * blend,
-        green = base.green * (1f - blend) + accent.green * blend,
-        blue = base.blue * (1f - blend) + accent.blue * blend,
-        alpha = base.alpha
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val context = LocalContext.current
@@ -737,53 +534,24 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val baseAccent = Color(globalPaletteAccent)
     val accent = Color(accentColorForStrength(baseAccent.toArgb(), controller.accentStrength))
     val amoledTheme = controller.themeMode == "AMOLED"
-    val dynamicLightBackground = if (controller.dynamicPalette) blendColor(MilaBackground, accent, 0.035f) else MilaBackground
-    val dynamicLightSurface = if (controller.dynamicPalette) blendColor(MilaSurface, accent, 0.025f) else MilaSurface
-    // AMOLED keeps the main canvas truly black. Dynamic palette remains active
-    // on elevated surfaces and controls without tinting the OLED black backdrop.
-    val darkBackgroundBase = if (amoledTheme) Color.Black else Color(0xFF111512)
-    val darkSurfaceBase = if (amoledTheme) Color(0xFF050505) else Color(0xFF1B211E)
-    val darkVariantBase = if (amoledTheme) Color(0xFF111111) else Color(0xFF252D29)
-    val dynamicDarkBackground = if (amoledTheme) Color.Black
-        else if (controller.dynamicPalette) blendColor(darkBackgroundBase, accent, 0.10f) else darkBackgroundBase
-    val dynamicDarkSurface = if (controller.dynamicPalette) {
-        blendColor(darkSurfaceBase, accent, if (amoledTheme) 0.035f else 0.065f)
-    } else darkSurfaceBase
-    val lightVariant = if (controller.dynamicPalette) blendColor(Color(0xFFF1F4F2), accent, 0.045f) else Color(0xFFF1F4F2)
-    val darkVariant = if (controller.dynamicPalette) {
-        blendColor(darkVariantBase, accent, if (amoledTheme) 0.045f else 0.12f)
-    } else darkVariantBase
-    val scheme = if (controller.darkMode) {
-        darkColorScheme(
-            primary = accent,
-            secondary = accent,
-            background = dynamicDarkBackground,
-            surface = dynamicDarkSurface,
-            surfaceVariant = darkVariant,
-            onPrimary = Color.White,
-            onSurface = Color(0xFFEAF0EC),
-            onBackground = Color(0xFFEAF0EC)
-        )
-    } else {
-        lightColorScheme(
-            primary = accent,
-            secondary = accent,
-            background = dynamicLightBackground,
-            surface = dynamicLightSurface,
-            surfaceVariant = lightVariant,
-            onPrimary = Color.White,
-            onSurface = MilaText,
-            onBackground = MilaText
-        )
-    }
+    val scheme = MilaThemeFactory.colorScheme(
+        accent = accent,
+        dark = controller.darkMode,
+        dynamicPalette = controller.dynamicPalette,
+        amoled = amoledTheme
+    )
     // Apply global strength only at render time, preserving each profile's saved color.
     val profileBaseAccent = controller.activeProfile?.accent?.let(::Color) ?: accent
     val profileAccent = if (controller.privateMode || controller.activeProfile == null) accent
         else Color(accentColorForStrength(profileBaseAccent.toArgb(), controller.accentStrength))
     val profileScheme = scheme.copy(
         primary = profileAccent,
+        onPrimary = MilaThemeFactory.contentOn(profileAccent),
         secondary = profileAccent,
-        tertiary = profileAccent
+        onSecondary = MilaThemeFactory.contentOn(profileAccent),
+        tertiary = profileAccent,
+        onTertiary = MilaThemeFactory.contentOn(profileAccent),
+        surfaceTint = profileAccent
     )
     val screenScheme = if (controller.screen == MilaScreen.SETTINGS) scheme else profileScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -906,13 +674,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     }
 
     val milaCornerScale = milaCornerScaleForStyle(controller.cornerStyle)
-    val milaShapes = Shapes(
-        extraSmall = RoundedCornerShape((12f * milaCornerScale).dp),
-        small = RoundedCornerShape((16f * milaCornerScale).dp),
-        medium = RoundedCornerShape((20f * milaCornerScale).dp),
-        large = RoundedCornerShape((24f * milaCornerScale).dp),
-        extraLarge = RoundedCornerShape((28f * milaCornerScale).dp)
-    )
+    val milaShapes = MilaShapeTokens.material(milaCornerScale)
     MaterialTheme(colorScheme = screenScheme, shapes = milaShapes) {
         CompositionLocalProvider(
             LocalMilaCompactUi provides (controller.interfaceDensity == "Compact"),
@@ -921,8 +683,6 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             LocalMilaIconScale provides milaIconScaleForMode(controller.iconSizeMode),
             LocalMilaCornerScale provides milaCornerScaleForStyle(controller.cornerStyle),
             LocalMilaProfileAccent provides profileAccent,
-            LocalMilaProfileOrbEnabled provides (controller.activeProfile?.iconOrbEnabled ?: true),
-            LocalHistoryProfileAccent provides profileAccent
         ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -1050,10 +810,10 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                                 .heightIn(max = maxPopupHeight)
                                 .onGloballyPositioned { measuredPopupHeight = it.size.height }
                                 .zIndex(1f),
-                            shape = RoundedCornerShape(18.dp),
+                            shape = milaCorner(18.dp),
                             color = MaterialTheme.colorScheme.surface,
                             shadowElevation = 14.dp,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MilaStroke)
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Box(Modifier.heightIn(max = maxPopupHeight).verticalScroll(rememberScrollState())) {
                                 PageContextMenuSheet(controller)
@@ -1089,7 +849,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 dragHandle = {
                     Box(
                         Modifier
-                            .padding(top = 10.dp, bottom = 8.dp)
+                            .padding(top = MilaSpacing.dp10, bottom = 8.dp)
                             .size(width = 38.dp, height = 4.dp)
                             .clip(CircleShape)
                             .background(scheme.onSurface.copy(alpha = 0.22f))
@@ -1165,8 +925,8 @@ private fun MilaFeedbackHosts(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 12.dp)
-                .padding(bottom = 104.dp),
+                .padding(horizontal = MilaSpacing.dp12)
+                .padding(bottom = MilaSpacing.dp104),
             snackbar = { data ->
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     MilaFloatingFeedback(
@@ -1194,7 +954,7 @@ private fun MilaFloatingFeedback(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().widthIn(max = 356.dp),
-        shape = RoundedCornerShape(18.dp),
+        shape = milaCorner(18.dp),
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 4.dp,
         border = androidx.compose.foundation.BorderStroke(
@@ -1207,15 +967,15 @@ private fun MilaFloatingFeedback(
                 start = 12.dp, end = 5.dp, top = 4.dp, bottom = 4.dp
             ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)
         ) {
             Box(Modifier.size(6.dp).clip(CircleShape).background(profileAccent.copy(alpha = 0.72f)))
             Text(
                 compactToastMessage(message),
                 modifier = Modifier.weight(1f, fill = false),
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
+                fontSize = MilaTypeScale.bodySmall,
+                lineHeight = MilaTypeScale.titleSmall,
                 fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -1225,9 +985,9 @@ private fun MilaFloatingFeedback(
                     actionLabel,
                     modifier = Modifier.clip(CircleShape)
                         .milaButtonAction(actionLabel, onClick = onAction)
-                        .padding(horizontal = 9.dp, vertical = 7.dp),
+                        .padding(horizontal = MilaSpacing.dp9, vertical = 7.dp),
                     color = profileAccent,
-                    fontSize = 11.sp,
+                    fontSize = MilaTypeScale.label,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )
@@ -1240,9 +1000,9 @@ private fun MilaFloatingFeedback(
                             if (dismissLabel == "Stay") "Stay on this tab" else "Dismiss notification",
                             onClick = onDismiss
                         )
-                        .padding(horizontal = 9.dp, vertical = 7.dp),
+                        .padding(horizontal = MilaSpacing.dp9, vertical = 7.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    fontSize = MilaTypeScale.label,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1
                 )
@@ -1400,18 +1160,18 @@ private fun BrowserScreen(controller: BrowserController) {
                 val visibleError = tab?.errorMessage
                 if (!visibleError.isNullOrBlank()) {
                     Surface(
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(14.dp),
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(MilaSpacing.dp14),
                         color = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = milaCorner(16.dp),
                         shadowElevation = 3.dp
                     ) {
                         Row(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(MilaSpacing.dp14),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp10)
                         ) {
                             MilaIconOrb(Icons.Default.Info, size = 27.dp, iconSize = 15.dp)
-                            Text(visibleError, Modifier.weight(1f), fontSize = 13.sp)
+                            Text(visibleError, Modifier.weight(1f), fontSize = MilaTypeScale.body)
                             TextButton(onClick = { controller.reload() }) { Text("Reload") }
                         }
                     }
@@ -1442,21 +1202,21 @@ private fun BrowserScreen(controller: BrowserController) {
             onDismissRequest = controller::dismissPendingExternalAppLink,
             title = { Text("Open in another app?") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp6)) {
                     Text(
                         "This link wants to leave Mila Browse and open a supported app.",
-                        fontSize = 11.sp
+                        fontSize = MilaTypeScale.label
                     )
                     Text(
                         pendingAppLink,
-                        fontSize = 9.sp,
+                        fontSize = MilaTypeScale.tiny,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         "Link type: ${parsedLink.scheme ?: "external"}",
-                        fontSize = 9.sp,
+                        fontSize = MilaTypeScale.tiny,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -1509,7 +1269,7 @@ private fun TabGroupSwitcher(controller: BrowserController) {
                     text = {
                         Text(
                             name,
-                            fontSize = 11.sp,
+                            fontSize = MilaTypeScale.label,
                             fontWeight = if (name == activeGroup) FontWeight.SemiBold else FontWeight.Medium
                         )
                     },
@@ -1544,7 +1304,7 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
     val profile = controller.activeProfile
     val profileIcon = if (privateMode) Icons.Default.VisibilityOff
         else profileGlyph(profile?.iconKey ?: "person")
-    val pillShape = RoundedCornerShape(50)
+    val pillShape = CircleShape
 
     Row(
         modifier = Modifier
@@ -1554,8 +1314,8 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
             .background(accent.copy(alpha = 0.08f))
             .border(1.dp, accent.copy(alpha = 0.20f), pillShape)
             .milaButtonAction("Switch profile: ${profileName}", onClick = controller::openProfiles)
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = MilaSpacing.dp8),
+        horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp4),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (privateMode) {
@@ -1580,8 +1340,8 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
             text = profileName,
             modifier = Modifier.widthIn(max = 82.dp),
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 12.sp,
-            lineHeight = 14.sp,
+            fontSize = MilaTypeScale.bodySmall,
+            lineHeight = MilaTypeScale.bodyLarge,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -1602,11 +1362,11 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = MilaSpacing.dp18),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = MilaSpacing.dp6),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ProfileSwitcherButton(controller)
@@ -1641,7 +1401,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                 Spacer(Modifier.height(20.dp))
                 Text(
                     "Mila Browse",
-                    fontSize = 22.sp,
+                    fontSize = MilaTypeScale.display,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -1714,7 +1474,7 @@ private fun AddressToolbar(
     val addressDisplayText = toolbarAddressDisplayText(tab, controller.addressDisplayMode)
     val context = LocalContext.current
     val addressTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
-    val addressHintColor = MilaMuted.toArgb()
+    val addressHintColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
     val addressInput = remember(tab.id) {
         EditText(context).apply {
             setSingleLine(true)
@@ -1815,7 +1575,7 @@ private fun AddressToolbar(
     val toolbarNavigationActionsVisible = shouldShowAddressToolbarNavigationActions(showNavigationActions, editingAddress)
 
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = MilaSpacing.dp16, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(if (splitFloating) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1838,9 +1598,9 @@ private fun AddressToolbar(
                 )
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(toolbarHeight).padding(start = 8.dp, end = 8.dp),
+                    modifier = Modifier.fillMaxWidth().height(toolbarHeight).padding(start = MilaSpacing.dp8, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp3)
                 ) {
                     if (toolbarNavigationActionsVisible && controller.activeToolbarShowHome) {
                         IconButton(onClick = { exitAddressEditing(); controller.goHome() }, modifier = Modifier.size(44.dp)) {
@@ -1875,7 +1635,7 @@ private fun AddressToolbar(
                                     modifier = Modifier.matchParentSize()
                                 )
                             }
-                            Row(Modifier.fillMaxSize().padding(start = 5.dp, end = 5.dp),
+                            Row(Modifier.fillMaxSize().padding(start = MilaSpacing.dp5, end = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                             Box {
                                 IconButton(
@@ -2045,15 +1805,15 @@ private fun AddressToolbar(
                 ) {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = 220.dp).milaAnimateContentSize(!controller.reducedMotionEnabled)
-                            .verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp)
+                            .verticalScroll(rememberScrollState()).padding(horizontal = MilaSpacing.dp6, vertical = 4.dp)
                     ) {
                         suggestions.forEach { suggestion ->
                             Row(
                                 Modifier.fillMaxWidth().clip(milaCorner(12.dp))
                                     .clickable { chooseSuggestion(suggestion) }
-                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                    .padding(horizontal = MilaSpacing.dp10, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp9)
                             ) {
                                 when (suggestion.source) {
                                     "Search" -> SearchEngineMark(controller.searchEngine)
@@ -2076,9 +1836,9 @@ private fun AddressToolbar(
                                         modifier = Modifier.size(milaIconSize(17.dp))
                                     )
                                 }
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    Text(suggestion.title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(suggestion.url, fontSize = 10.sp, color = MilaMuted,
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp1)) {
+                                    Text(suggestion.title, fontSize = MilaTypeScale.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(suggestion.url, fontSize = MilaTypeScale.caption, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
@@ -2106,7 +1866,7 @@ private fun TabsCounterButton(count: Int, onClick: () -> Unit) {
             Text(
                 count.toString(),
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 12.sp,
+                fontSize = MilaTypeScale.bodySmall,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -2129,7 +1889,7 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
         )
     )
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+        modifier = Modifier.fillMaxWidth().padding(horizontal = MilaSpacing.dp16, vertical = 5.dp)
             .milaAnimateContentSize(!controller.reducedMotionEnabled)
             .semantics { contentDescription = "Floating browser actions toolbar" },
         shape = milaCorner(20.dp),
@@ -2138,7 +1898,7 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
         border = androidx.compose.foundation.BorderStroke(1.dp, borderBrush)
     ) {
         Row(
-            Modifier.fillMaxWidth().height(height).background(fillBrush).padding(horizontal = 9.dp),
+            Modifier.fillMaxWidth().height(height).background(fillBrush).padding(horizontal = MilaSpacing.dp9),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -2202,13 +1962,17 @@ private fun SearchEngineMark(
 private fun milaSearchFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = MaterialTheme.colorScheme.onSurface,
     unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-    focusedContainerColor = Color(0xFFEAF3FF),
-    unfocusedContainerColor = Color(0xFFF1F7FF),
-    focusedBorderColor = Color(0xFF8CB8F4),
-    unfocusedBorderColor = Color(0xFFC6DBFA),
+    focusedContainerColor = milaBlendColor(
+        MaterialTheme.colorScheme.surfaceVariant, LocalMilaProfileAccent.current, 0.08f
+    ),
+    unfocusedContainerColor = milaBlendColor(
+        MaterialTheme.colorScheme.surfaceVariant, LocalMilaProfileAccent.current, 0.035f
+    ),
+    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.70f),
+    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
     cursorColor = MaterialTheme.colorScheme.primary,
     focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
-    unfocusedLeadingIconColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
+    unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
 )
 
 @Composable
@@ -2223,7 +1987,7 @@ private fun SearchField(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val searchTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
-    val searchHintColor = MilaMuted.toArgb()
+    val searchHintColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
     val searchInput = remember {
         EditText(context).apply {
             setSingleLine(true)
@@ -2251,17 +2015,17 @@ private fun SearchField(
         }
     }
     LaunchedEffect(resetKey) { searchInput.text.clear() }
-    val searchShape = RoundedCornerShape(28.dp)
+    val searchShape = milaCorner(28.dp)
     Box(
         modifier = modifier.height(56.dp)
             .clip(searchShape)
-            .background(Color(0xFFEAF3FF))
-            .border(1.dp, Color(0xFFC6DBFA), searchShape)
+            .background(milaBlendColor(MaterialTheme.colorScheme.surfaceVariant, LocalMilaProfileAccent.current, 0.06f))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, searchShape)
     ) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 4.dp),
+            modifier = Modifier.fillMaxSize().padding(start = MilaSpacing.dp16, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp10)
         ) {
             SearchEngineMark(searchEngine, size = 21.dp)
             AndroidView(
@@ -2294,13 +2058,13 @@ private fun SearchField(
 @Composable
 private fun MilaHomeTabPreview() {
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 5.dp),
+        Modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp8, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp5)
         ) {
             Image(
                 painter = painterResource(id = R.drawable.mila_logo),
@@ -2309,8 +2073,8 @@ private fun MilaHomeTabPreview() {
             )
             Text(
                 "Mila Browse",
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
+                fontSize = MilaTypeScale.tiny,
+                lineHeight = MilaTypeScale.label,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1
@@ -2326,9 +2090,9 @@ private fun MilaHomeTabPreview() {
             )
         ) {
             Row(
-                Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                Modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp8),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp5)
             ) {
                 Icon(
                     Icons.Default.Search,
@@ -2338,8 +2102,8 @@ private fun MilaHomeTabPreview() {
                 )
                 Text(
                     "Search with Mila Browse",
-                    fontSize = 7.sp,
-                    lineHeight = 8.sp,
+                    fontSize = MilaTypeScale.micro,
+                    lineHeight = MilaTypeScale.microPlus,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -2444,8 +2208,8 @@ private fun TabPreviewCard(
         ) {
             if (compactGrid) {
                 Column(
-                    Modifier.fillMaxSize().padding(7.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    Modifier.fillMaxSize().padding(MilaSpacing.dp7),
+                    verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp4)
                 ) {
                     Box(
                         Modifier
@@ -2477,8 +2241,8 @@ private fun TabPreviewCard(
                         }
                         if (isCurrent || !groupName.isNullOrBlank()) {
                             Row(
-                                Modifier.align(Alignment.TopStart).padding(5.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                Modifier.align(Alignment.TopStart).padding(MilaSpacing.dp5),
+                                horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp4),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (isCurrent) Surface(
@@ -2487,10 +2251,10 @@ private fun TabPreviewCard(
                                 ) {
                                     Text(
                                         "CURRENT",
-                                        Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                        Modifier.padding(horizontal = MilaSpacing.dp7, vertical = 3.dp),
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        fontSize = 7.sp,
-                                        lineHeight = 8.sp,
+                                        fontSize = MilaTypeScale.micro,
+                                        lineHeight = MilaTypeScale.microPlus,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -2506,11 +2270,11 @@ private fun TabPreviewCard(
                                 tint = MaterialTheme.colorScheme.primary,
                                 size = 20.dp,
                                 iconSize = 11.dp,
-                                modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)
+                                modifier = Modifier.align(Alignment.TopEnd).padding(MilaSpacing.dp5)
                             )
                         }
                         Surface(
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp),
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(MilaSpacing.dp3),
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
                             shape = CircleShape,
                             shadowElevation = 1.dp,
@@ -2519,7 +2283,7 @@ private fun TabPreviewCard(
                             )
                         ) {
                             Row(
-                                Modifier.padding(horizontal = 1.dp, vertical = 1.dp),
+                                Modifier.padding(horizontal = MilaSpacing.dp1, vertical = 1.dp),
                                 horizontalArrangement = Arrangement.End,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -2552,13 +2316,13 @@ private fun TabPreviewCard(
                         Modifier.fillMaxWidth().height(30.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp0)) {
                             pageTitle?.let {
                                 Text(
                                     it,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 9.sp,
-                                    lineHeight = 10.sp,
+                                    fontSize = MilaTypeScale.tiny,
+                                    lineHeight = MilaTypeScale.caption,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -2567,8 +2331,8 @@ private fun TabPreviewCard(
                             Text(
                                 domain,
                                 fontWeight = FontWeight.Medium,
-                                fontSize = 8.sp,
-                                lineHeight = 9.sp,
+                                fontSize = MilaTypeScale.microPlus,
+                                lineHeight = MilaTypeScale.tiny,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -2578,9 +2342,9 @@ private fun TabPreviewCard(
                 }
             } else {
                 Row(
-                    Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp),
+                    Modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp8, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp10)
                 ) {
                     Box(
                         Modifier
@@ -2617,8 +2381,8 @@ private fun TabPreviewCard(
                             Text(
                                 it,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 10.sp,
-                                lineHeight = 12.sp,
+                                fontSize = MilaTypeScale.caption,
+                                lineHeight = MilaTypeScale.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
@@ -2627,8 +2391,8 @@ private fun TabPreviewCard(
                         Text(
                             domain,
                             fontWeight = FontWeight.Medium,
-                            fontSize = 8.sp,
-                            lineHeight = 10.sp,
+                            fontSize = MilaTypeScale.microPlus,
+                            lineHeight = MilaTypeScale.caption,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -2636,7 +2400,7 @@ private fun TabPreviewCard(
                         if (isCurrent || !groupName.isNullOrBlank() || isPinned) {
                             Spacer(Modifier.height(6.dp))
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp5),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (isCurrent) Surface(
@@ -2645,10 +2409,10 @@ private fun TabPreviewCard(
                                 ) {
                                     Text(
                                         "Current",
-                                        Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                        Modifier.padding(horizontal = MilaSpacing.dp6, vertical = 3.dp),
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        fontSize = 7.sp,
-                                        lineHeight = 8.sp,
+                                        fontSize = MilaTypeScale.micro,
+                                        lineHeight = MilaTypeScale.microPlus,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -2749,7 +2513,7 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolea
         ) {
             if (compactGrid) {
                 Column(
-                    Modifier.fillMaxSize().padding(7.dp),
+                    Modifier.fillMaxSize().padding(MilaSpacing.dp7),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -2757,8 +2521,8 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolea
                     Spacer(Modifier.height(5.dp))
                     Text(
                         "New tab",
-                        fontSize = 10.5.sp,
-                        lineHeight = 12.sp,
+                        fontSize = MilaTypeScale.captionStrong,
+                        lineHeight = MilaTypeScale.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -2766,8 +2530,8 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolea
                     )
                     Text(
                         "Open a fresh page",
-                        fontSize = 8.5.sp,
-                        lineHeight = 10.sp,
+                        fontSize = MilaTypeScale.microStrong,
+                        lineHeight = MilaTypeScale.caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -2775,7 +2539,7 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolea
                 }
             } else {
                 Column(
-                    Modifier.fillMaxSize().padding(10.dp),
+                    Modifier.fillMaxSize().padding(MilaSpacing.dp10),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -2783,8 +2547,8 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolea
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "New tab",
-                        fontSize = 12.sp,
-                        lineHeight = 14.sp,
+                        fontSize = MilaTypeScale.bodySmall,
+                        lineHeight = MilaTypeScale.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -2792,8 +2556,8 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolea
                     )
                     Text(
                         "Open a fresh page",
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
+                        fontSize = MilaTypeScale.tiny,
+                        lineHeight = MilaTypeScale.label,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -2814,22 +2578,21 @@ private fun ProfileEditorSheet(controller: BrowserController) {
     )
     CompositionLocalProvider(
         LocalMilaProfileAccent provides profileAccent,
-        LocalMilaProfileOrbEnabled provides controller.profileDraftIconOrbEnabled
     ) {
     Column(
         Modifier
             .fillMaxWidth()
             .heightIn(max = 600.dp)
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = MilaSpacing.dp20)
+            .padding(bottom = MilaSpacing.dp12),
+        verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp10)
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp10)
         ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -2838,48 +2601,9 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             Text(
                 if (controller.profileEditorId == null) "Create profile" else "Edit profile",
                 modifier = Modifier.weight(1f),
-                fontSize = 17.sp,
+                fontSize = MilaTypeScale.titleLarge,
                 fontWeight = FontWeight.SemiBold
             )
-            Surface(
-                modifier = Modifier.height(34.dp).clip(CircleShape)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = "Profile icon orb"
-                        role = Role.Switch
-                        stateDescription = if (controller.profileDraftIconOrbEnabled) "On" else "Off"
-                    }
-                    .toggleable(
-                        value = controller.profileDraftIconOrbEnabled,
-                        role = Role.Switch,
-                        onValueChange = { controller.profileDraftIconOrbEnabled = it }
-                    ),
-                shape = CircleShape,
-                color = profileAccent.copy(alpha = 0.12f),
-                border = androidx.compose.foundation.BorderStroke(
-                    0.8.dp,
-                    profileAccent.copy(alpha = if (controller.profileDraftIconOrbEnabled) 0.62f else 0.34f)
-                )
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    MilaIconOrb(
-                        icon = profileGlyph(controller.profileDraftIconKey),
-                        tint = profileAccent,
-                        size = 19.dp,
-                        iconSize = 11.dp,
-                        orbEnabled = controller.profileDraftIconOrbEnabled
-                    )
-                    Text("Orbs", fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (controller.profileDraftIconOrbEnabled) "On" else "Off",
-                        fontSize = 8.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
         }
         BasicTextField(
             value = controller.profileDraftName,
@@ -2887,7 +2611,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyMedium.copy(
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 13.sp,
+                fontSize = MilaTypeScale.body,
                 fontWeight = FontWeight.Medium
             ),
             cursorBrush = SolidColor(profileAccent),
@@ -2898,7 +2622,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         .clip(milaCorner(13.dp))
                         .background(profileAccent.copy(alpha = 0.075f))
                         .border(1.dp, profileAccent.copy(alpha = 0.27f), milaCorner(13.dp))
-                        .padding(horizontal = 13.dp),
+                        .padding(horizontal = MilaSpacing.dp13),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -2906,7 +2630,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                             Text(
                                 "Name",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp
+                                fontSize = MilaTypeScale.bodySmall
                             )
                         }
                         innerTextField()
@@ -2916,9 +2640,9 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         )
         Column(
             Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp7)
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp),
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp7),
                 verticalAlignment = Alignment.CenterVertically) {
                 ProfileEditorPickerPill(
                     "Icon", "Profile icon", profileAccent, expandedProfilePicker == "icons",
@@ -2943,7 +2667,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     expandedProfilePicker = if (expandedProfilePicker == "colors") "" else "colors"
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp),
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp7),
                 verticalAlignment = Alignment.CenterVertically) {
                 ProfileEditorPickerPill(
                     "Group", "Group icon", profileAccent, expandedProfilePicker == "group-icons",
@@ -2981,10 +2705,10 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 border = androidx.compose.foundation.BorderStroke(0.8.dp, profileAccent.copy(alpha = 0.22f))
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = MilaSpacing.dp7, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp4)
                 ) {
-                    Text("Choose profile icon", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                    Text("Choose profile icon", fontSize = MilaTypeScale.caption, fontWeight = FontWeight.SemiBold,
                         color = profileAccent)
                     profileIconKeys.chunked(5).forEach { rowKeys ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
@@ -3024,10 +2748,10 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 border = androidx.compose.foundation.BorderStroke(0.8.dp, profileAccent.copy(alpha = 0.22f))
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = MilaSpacing.dp7, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp4)
                 ) {
-                    Text("Choose group icon", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = profileAccent)
+                    Text("Choose group icon", fontSize = MilaTypeScale.caption, fontWeight = FontWeight.SemiBold, color = profileAccent)
                     profileIconKeys.chunked(5).forEach { rowKeys ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically) {
@@ -3067,8 +2791,8 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 border = androidx.compose.foundation.BorderStroke(0.8.dp, profileAccent.copy(alpha = 0.22f))
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = MilaSpacing.dp8, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)
                 ) {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -3076,28 +2800,28 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     ) {
                         Text(
                             "Omnibox loading fill",
-                            fontSize = 9.sp,
+                            fontSize = MilaTypeScale.tiny,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
                             "Pill gradient · ${milaGradients[controller.profileDraftToolbarGradientIndex.coerceIn(0, milaGradients.lastIndex)].name}",
-                            fontSize = 8.sp,
+                            fontSize = MilaTypeScale.microPlus,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
                     }
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp8, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         pageLoadingStyleOptions.forEach { style ->
                             FilterChip(
                                 selected = controller.profileDraftOmniboxLoadingStyle == style,
                                 onClick = { controller.profileDraftOmniboxLoadingStyle = style },
-                                label = { Text(style, fontSize = 8.sp, maxLines = 1) },
+                                label = { Text(style, fontSize = MilaTypeScale.microPlus, maxLines = 1) },
                                 modifier = Modifier.height(27.dp)
                             )
                         }
@@ -3153,15 +2877,15 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 border = androidx.compose.foundation.BorderStroke(0.8.dp, profileAccent.copy(alpha = 0.22f))
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = MilaSpacing.dp7, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp4)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Choose profile color", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                        Text("Choose profile color", fontSize = MilaTypeScale.caption, fontWeight = FontWeight.SemiBold,
                             color = profileAccent)
                         Spacer(Modifier.weight(1f))
                         Text(milaPalettes[controller.profileDraftAccent.coerceIn(0, milaPalettes.lastIndex)].name,
-                            fontSize = 10.sp, fontWeight = FontWeight.Medium,
+                            fontSize = MilaTypeScale.caption, fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     milaPalettes.chunked(5).forEachIndexed { rowIndex, rowPalettes ->
@@ -3198,7 +2922,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         }
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp8),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ProfileManagerActionButton(
@@ -3255,15 +2979,15 @@ private fun SettingsCategoryAccordion(
                     selected = expanded,
                     onClick = onClick
                 )
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+                .padding(horizontal = MilaSpacing.dp12, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp10)
         ) {
             MilaIconOrb(icon, tint = accent, size = 32.dp, iconSize = 17.dp)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp2)) {
+                Text(title, fontSize = MilaTypeScale.bodySmall, lineHeight = MilaTypeScale.bodyLarge, fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface)
-                Text(summary, fontSize = 10.sp, lineHeight = 12.sp,
+                Text(summary, fontSize = MilaTypeScale.caption, lineHeight = MilaTypeScale.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
             }
@@ -3272,8 +2996,8 @@ private fun SettingsCategoryAccordion(
         }
         if (expanded) {
             Column(
-                Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                Modifier.fillMaxWidth().padding(start = MilaSpacing.dp10, end = 10.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp7)
             ) { content() }
         }
     }
@@ -3303,9 +3027,9 @@ private fun SettingCheckOption(
                 role = Role.Checkbox,
                 onValueChange = onChange
             )
-            .padding(start = 10.dp, end = 5.dp, top = 3.dp, bottom = 3.dp),
+            .padding(start = MilaSpacing.dp10, end = 5.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)
     ) {
         MilaIconOrb(
             icon,
@@ -3316,8 +3040,8 @@ private fun SettingCheckOption(
         Text(
             title,
             modifier = Modifier.weight(1f),
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
+            fontSize = MilaTypeScale.label,
+            lineHeight = MilaTypeScale.bodyLarge,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -3399,7 +3123,7 @@ private fun SettingsScreen(controller: BrowserController) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp18)) {
         ScreenHeader(
             title = "Settings",
             subtitle = "Five focused areas for browser settings, plus About.",
@@ -3414,7 +3138,7 @@ private fun SettingsScreen(controller: BrowserController) {
         }
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)
         ) {
             MilaAnimatedVisibility(visible = searchActive) {
                 OutlinedTextField(
@@ -3426,7 +3150,7 @@ private fun SettingsScreen(controller: BrowserController) {
                     singleLine = true,
                     shape = CircleShape,
                     textStyle = MaterialTheme.typography.bodySmall,
-                    placeholder = { Text("Search all settings", fontSize = 11.sp) },
+                    placeholder = { Text("Search all settings", fontSize = MilaTypeScale.label) },
                     leadingIcon = {
                         MilaIconOrb(Icons.Default.Search, size = 24.dp, iconSize = 13.dp)
                     },
@@ -3460,8 +3184,8 @@ private fun SettingsScreen(controller: BrowserController) {
                     Text(
                         if (matchingCategories.isEmpty()) "No matching settings"
                         else "${matchingCategories.size} matching settings areas",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        fontSize = 9.sp,
+                        modifier = Modifier.padding(horizontal = MilaSpacing.dp12, vertical = 6.dp),
+                        fontSize = MilaTypeScale.tiny,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
@@ -3614,7 +3338,7 @@ private fun SettingsScreen(controller: BrowserController) {
                     )
                     Text(
                         "Site permissions · ${controller.activeProfile?.name ?: "Personal"}",
-                        fontSize = 11.sp,
+                        fontSize = MilaTypeScale.label,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -3710,7 +3434,7 @@ private fun ClearBrowsingDataDialog(
         textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         title = { Text("Clear browsing data", fontWeight = FontWeight.SemiBold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp7)) {
                 SettingCheckOption("History", Icons.Default.History, clearHistory) { clearHistory = it }
                 SettingCheckOption(
                     "Cookies, cache & site data",
@@ -3750,7 +3474,7 @@ private fun ClearBrowsingDataDialog(
 private fun AppearanceSettingsContent(controller: BrowserController) {
     Column(
         Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+        verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp7)
     ) {
         SectionTitle("Theme")
         SettingChoice(
@@ -3769,8 +3493,8 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
 
         SectionTitle("Mila palette & accent")
         Column(
-            Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            Modifier.fillMaxWidth().padding(vertical = MilaSpacing.dp4),
+            verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp7)
         ) {
             milaPalettes.withIndex().toList().chunked(5).forEach { paletteRow ->
                 Row(
@@ -3811,7 +3535,7 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
         }
         Text(
             "App palette · ${milaPalettes[controller.activePaletteIndex.coerceIn(0, milaPalettes.lastIndex)].name}",
-            fontSize = 10.sp,
+            fontSize = MilaTypeScale.caption,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -3923,7 +3647,7 @@ private fun ScriptsScreen(controller: BrowserController) {
             }
         }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp14)) {
         ScreenHeader(if (controller.isScriptEditorOpen) "User script" else "User scripts", "") {
             if (controller.isScriptEditorOpen) {
                 controller.isScriptEditorOpen = false
@@ -3933,7 +3657,7 @@ private fun ScriptsScreen(controller: BrowserController) {
         if (controller.isScriptEditorOpen) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp12)
             ) {
                 OutlinedTextField(
                     value = controller.scriptDraftName,
@@ -3998,9 +3722,9 @@ private fun ScriptsScreen(controller: BrowserController) {
                     ) {
                         Text(
                             "Use a site match such as https://example.com/* or *://*.example.com/*. Imported scripts keep their source and metadata and start disabled. Scripts can read and change matching pages.",
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(MilaSpacing.dp12),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp
+                            fontSize = MilaTypeScale.bodySmall
                         )
                     }
                 }
@@ -4086,7 +3810,7 @@ private fun ScriptsScreen(controller: BrowserController) {
                 if (scopedScripts.isEmpty()) {
                     EmptyState("No user scripts", "Write or import a script", Icons.Default.Code) { controller.openScriptEditor(null) }
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp6), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
                         items(scopedScripts, key = { it.id }) { script ->
                             val scopeValid = isValidUserScriptMatchPattern(script.matchPattern)
                             PageListRow(
@@ -4172,14 +3896,14 @@ private fun BookmarksScreen(controller: BrowserController) {
             (query.isBlank() || bookmark.title.contains(query, true) || bookmark.url.contains(query, true))
     }
     val orderedVisible = if (sortMode == "A–Z") visible.sortedBy { it.title.lowercase() } else visible
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp14)) {
         ScreenHeader(
             "Bookmarks",
             "Profile-saved pages. Search and folder controls are kept out of the content until requested."
         ) { controller.navigateToScreen(MilaScreen.BROWSER) }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = MilaSpacing.dp5),
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp2),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { searchExpanded = !searchExpanded; if (!searchExpanded) query = "" },
@@ -4233,7 +3957,7 @@ private fun BookmarksScreen(controller: BrowserController) {
                 modifier = Modifier.fillMaxWidth().height(44.dp),
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall,
-                placeholder = { Text("Search bookmarks", fontSize = 11.sp) },
+                placeholder = { Text("Search bookmarks", fontSize = MilaTypeScale.label) },
                 leadingIcon = {
                     MilaIconOrb(Icons.Default.Search, tint = LocalMilaProfileAccent.current, size = 24.dp, iconSize = 13.dp)
                 }
@@ -4242,26 +3966,26 @@ private fun BookmarksScreen(controller: BrowserController) {
         if (bookmarks.isNotEmpty()) {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp6)
             ) {
                 (listOf("All") + folders).distinct().forEach { folder ->
                     FilterChip(
                         selected = selectedFolder == folder,
                         onClick = { selectedFolder = folder },
-                        label = { Text(folder, fontSize = 11.sp) }
+                        label = { Text(folder, fontSize = MilaTypeScale.label) }
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp6)) {
                 FilterChip(
                     selected = sortMode == "Recent",
                     onClick = { sortMode = "Recent" },
-                    label = { Text("Recent", fontSize = 11.sp) }
+                    label = { Text("Recent", fontSize = MilaTypeScale.label) }
                 )
                 FilterChip(
                     selected = sortMode == "A–Z",
                     onClick = { sortMode = "A–Z" },
-                    label = { Text("A–Z", fontSize = 11.sp) }
+                    label = { Text("A–Z", fontSize = MilaTypeScale.label) }
                 )
             }
         }
@@ -4270,7 +3994,7 @@ private fun BookmarksScreen(controller: BrowserController) {
         } else if (orderedVisible.isEmpty()) {
             EmptyState("No matching bookmarks", "Try another folder or search term", Icons.Default.Search)
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)) {
                 items(orderedVisible, key = { it.id }) { item ->
                     var menuExpanded by rememberSaveable(item.id) { mutableStateOf(false) }
                     PageListRow(
@@ -4351,42 +4075,42 @@ private fun BookmarksScreen(controller: BrowserController) {
             onDismissRequest = { pendingBookmarkImport = null },
             title = { Text("Preview bookmark import") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text("Import to", fontWeight = FontWeight.Medium, fontSize = 11.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp9)) {
+                    Text("Import to", fontWeight = FontWeight.Medium, fontSize = MilaTypeScale.label)
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp6)
                     ) {
                         importableProfiles.forEach { profile ->
                             FilterChip(
                                 selected = importTargetProfileId == profile.id,
                                 onClick = { importTargetProfileId = profile.id },
-                                label = { Text(profile.name, fontSize = 11.sp) }
+                                label = { Text(profile.name, fontSize = MilaTypeScale.label) }
                             )
                         }
                     }
                     Text(
                         "${uniqueImportCandidates.size} new · $duplicateImportCount duplicates",
-                        fontSize = 11.sp,
+                        fontSize = MilaTypeScale.label,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text("Preview", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    Text("Preview", fontSize = MilaTypeScale.label, fontWeight = FontWeight.Medium)
                     if (uniqueImportCandidates.isEmpty()) {
-                        Text("No new bookmarks to import.", color = MilaMuted, fontSize = 11.sp)
+                        Text("No new bookmarks to import.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = MilaTypeScale.label)
                     } else {
                         Column(
                             Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                            verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp7)
                         ) {
                             uniqueImportCandidates.take(6).forEach { item ->
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(item.title, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(item.url, fontSize = 10.sp, color = MilaMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(item.folder, fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Column(verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp2)) {
+                                    Text(item.title, fontSize = MilaTypeScale.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(item.url, fontSize = MilaTypeScale.caption, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(item.folder, fontSize = MilaTypeScale.caption, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             if (uniqueImportCandidates.size > 6) {
-                                Text("+${uniqueImportCandidates.size - 6} more", fontSize = 10.sp, color = MilaMuted)
+                                Text("+${uniqueImportCandidates.size - 6} more", fontSize = MilaTypeScale.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -4414,7 +4138,7 @@ private fun BookmarksScreen(controller: BrowserController) {
             onDismissRequest = { editingBookmark = null },
             title = { Text("Edit bookmark") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)) {
                     OutlinedTextField(
                         value = editTitle,
                         onValueChange = { editTitle = it.take(120) },
@@ -4502,9 +4226,9 @@ private fun HistoryVisitRow(
                 onLongClick = { if (selectionMode) onToggleSelection() else onStartSelection() },
                 onLongClickLabel = "Select history entry"
             )
-            .padding(start = 9.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
+            .padding(start = MilaSpacing.dp9, end = 5.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
+        horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp9)
     ) {
         MilaIconOrb(
             if (selectionMode && isSelected) Icons.Default.Check else Icons.Default.History,
@@ -4512,20 +4236,20 @@ private fun HistoryVisitRow(
             size = 35.dp,
             iconSize = 17.dp
         )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp2)) {
             Text(
-                title, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
+                title, fontSize = MilaTypeScale.label, lineHeight = MilaTypeScale.bodyLarge, fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Text(
-                host.ifBlank { item.url }, fontSize = 8.sp, lineHeight = 10.sp,
+                host.ifBlank { item.url }, fontSize = MilaTypeScale.microPlus, lineHeight = MilaTypeScale.caption,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Surface(color = profileAccent.copy(alpha = 0.08f), shape = milaCorner(7.dp)) {
                 Text(
                     formatHistoryVisitTime(item.visitedAt, LocalDate.now()),
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    fontSize = 7.sp, lineHeight = 9.sp, color = profileAccent,
+                    modifier = Modifier.padding(horizontal = MilaSpacing.dp6, vertical = 2.dp),
+                    fontSize = MilaTypeScale.micro, lineHeight = MilaTypeScale.tiny, color = profileAccent,
                     fontWeight = FontWeight.SemiBold, maxLines = 1
                 )
             }
@@ -4579,14 +4303,14 @@ private fun HistoryScreen(controller: BrowserController) {
     }
     val profileAccent = LocalMilaProfileAccent.current
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp14)) {
         ScreenHeader("History", "Recent pages saved in ${controller.activeProfile?.name ?: "this profile"}") {
             controller.navigateToScreen(MilaScreen.BROWSER)
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = MilaSpacing.dp8),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp4)
         ) {
             MilaIconActionButton(
                 if (searchExpanded) "Close history search" else "Search history",
@@ -4605,8 +4329,8 @@ private fun HistoryScreen(controller: BrowserController) {
                 Text(
                     if (selectionMode) "${selectedHistoryIds.size} selected"
                     else "${visibleHistory.size} ${if (visibleHistory.size == 1) "visit" else "visits"}",
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                    fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = profileAccent, maxLines = 1
+                    modifier = Modifier.padding(horizontal = MilaSpacing.dp9, vertical = 6.dp),
+                    fontSize = MilaTypeScale.tiny, fontWeight = FontWeight.SemiBold, color = profileAccent, maxLines = 1
                 )
             }
             if (history.isNotEmpty()) {
@@ -4647,24 +4371,24 @@ private fun HistoryScreen(controller: BrowserController) {
                         Icon(Icons.Default.Close, contentDescription = "Clear search", modifier = Modifier.size(milaIconSize(16.dp)))
                     }
                 },
-                placeholder = { Text("Search title or address", fontSize = 11.sp) }
+                placeholder = { Text("Search title or address", fontSize = MilaTypeScale.label) }
             )
         }
         MilaAnimatedVisibility(visible = selectionMode) {
             Surface(
-                modifier = Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 7.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = MilaSpacing.dp3, bottom = 7.dp),
                 shape = milaCorner(13.dp),
                 color = profileAccent.copy(alpha = 0.055f),
                 border = androidx.compose.foundation.BorderStroke(0.7.dp, profileAccent.copy(alpha = 0.18f))
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = MilaSpacing.dp8, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp5)
                 ) {
                     Text(
                         "${selectedHistoryIds.size} selected",
-                        modifier = Modifier.weight(1f), fontSize = 9.sp,
+                        modifier = Modifier.weight(1f), fontSize = MilaTypeScale.tiny,
                         fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface
                     )
                     TextButton(
@@ -4677,7 +4401,7 @@ private fun HistoryScreen(controller: BrowserController) {
                         enabled = visibleHistory.isNotEmpty(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 3.dp)
                     ) {
-                        Text(if (visibleHistory.isNotEmpty() && visibleHistory.all { it.id in selectedHistoryIds }) "Clear all" else "Select all", fontSize = 9.sp)
+                        Text(if (visibleHistory.isNotEmpty() && visibleHistory.all { it.id in selectedHistoryIds }) "Clear all" else "Select all", fontSize = MilaTypeScale.tiny)
                     }
                     TabSelectionAction("Delete", Icons.Default.Delete, MaterialTheme.colorScheme.error,
                         enabled = selectedHistoryIds.isNotEmpty()) {
@@ -4699,20 +4423,20 @@ private fun HistoryScreen(controller: BrowserController) {
             else -> LazyColumn(
                 modifier = Modifier.weight(1f),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp6)
             ) {
                 groupedHistory.forEach { (section, entries) ->
                     item(key = "history-section-$section") {
                         Surface(
-                            modifier = Modifier.padding(start = 2.dp, top = 8.dp, bottom = 2.dp),
+                            modifier = Modifier.padding(start = MilaSpacing.dp2, top = 8.dp, bottom = 2.dp),
                             shape = milaCorner(9.dp),
                             color = profileAccent.copy(alpha = 0.075f),
                             border = androidx.compose.foundation.BorderStroke(0.7.dp, profileAccent.copy(alpha = 0.16f))
                         ) {
                             Text(
                                 section.uppercase(Locale.ROOT),
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                fontSize = 8.sp, letterSpacing = 0.75.sp,
+                                modifier = Modifier.padding(horizontal = MilaSpacing.dp9, vertical = 4.dp),
+                                fontSize = MilaTypeScale.microPlus, letterSpacing = MilaTypeScale.fractional075,
                                 fontWeight = FontWeight.Bold, color = profileAccent
                             )
                         }
@@ -4747,7 +4471,7 @@ private fun HistoryScreen(controller: BrowserController) {
             titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             title = { Text("Clear this profile's history?") },
-            text = { Text("Only this profile's browsing history is cleared.", fontSize = 12.sp) },
+            text = { Text("Only this profile's browsing history is cleared.", fontSize = MilaTypeScale.bodySmall) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
@@ -4767,7 +4491,7 @@ private fun ReadingListScreen(controller: BrowserController) {
     val pages = controller.offlinePagesForCurrentProfile()
     var renamePageId by rememberSaveable { mutableStateOf<String?>(null) }
     var renameTitle by rememberSaveable { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp14)) {
         ScreenHeader(
             "Reading list",
             "Offline reading stores extracted article text only. Embedded images, video, scripts and interactive page features are not archived."
@@ -4775,7 +4499,7 @@ private fun ReadingListScreen(controller: BrowserController) {
         if (pages.isEmpty()) {
             EmptyState("No offline articles", "Use Save offline from the browser tools on a readable page", Icons.Default.Article)
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)) {
                 items(pages, key = { it.id }) { page ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
@@ -4844,9 +4568,9 @@ private fun ReaderModeScreen(controller: BrowserController) {
     val readerTheme = controller.readerTheme
     var showHelp by rememberSaveable(article?.url) { mutableStateOf(false) }
     val dark = readerTheme == "Dark"
-    val pageBackground = if (dark) Color(0xFF151719) else Color(0xFFF8F6F0)
-    val pageText = if (dark) Color(0xFFE8EAED) else Color(0xFF25282A)
-    Column(Modifier.fillMaxSize().background(pageBackground).padding(horizontal = 20.dp)) {
+    val pageBackground = if (dark) MilaDesignColors.readerDarkBackground else MilaDesignColors.readerLightBackground
+    val pageText = if (dark) MilaDesignColors.readerDarkText else MilaDesignColors.readerLightText
+    Column(Modifier.fillMaxSize().background(pageBackground).padding(horizontal = MilaSpacing.dp20)) {
         ScreenHeader("Reader mode", "") {
             controller.readerDocument = null
             controller.navigateToScreen(MilaScreen.BROWSER)
@@ -4856,7 +4580,7 @@ private fun ReaderModeScreen(controller: BrowserController) {
         } else {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp2),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
@@ -4866,9 +4590,9 @@ private fun ReaderModeScreen(controller: BrowserController) {
                         contentDescription = "Decrease reader text size"
                     }
                 ) {
-                    Text("A−", fontSize = 11.sp, color = pageText)
+                    Text("A−", fontSize = MilaTypeScale.label, color = pageText)
                 }
-                Text("$fontScale%", fontSize = 9.sp, color = pageText)
+                Text("$fontScale%", fontSize = MilaTypeScale.tiny, color = pageText)
                 IconButton(
                     onClick = { controller.updateReaderTextScale(fontScale + 10) },
                     enabled = fontScale < 180,
@@ -4876,7 +4600,7 @@ private fun ReaderModeScreen(controller: BrowserController) {
                         contentDescription = "Increase reader text size"
                     }
                 ) {
-                    Text("A+", fontSize = 11.sp, color = pageText)
+                    Text("A+", fontSize = MilaTypeScale.label, color = pageText)
                 }
                 FilterChip(
                     selected = false,
@@ -4890,7 +4614,7 @@ private fun ReaderModeScreen(controller: BrowserController) {
                             }
                         )
                     },
-                    label = { Text("$lineSpacing%", fontSize = 9.sp) },
+                    label = { Text("$lineSpacing%", fontSize = MilaTypeScale.tiny) },
                     leadingIcon = { MilaIconOrb(Icons.Default.Tune, size = 22.dp, iconSize = 12.dp) }
                 )
                 IconButton(
@@ -4914,17 +4638,17 @@ private fun ReaderModeScreen(controller: BrowserController) {
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = pageText,
-                modifier = Modifier.padding(bottom = 14.dp)
+                modifier = Modifier.padding(bottom = MilaSpacing.dp14)
             )
             Text(
                 article.text,
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 18.sp * (fontScale / 100f),
-                    lineHeight = (18.sp * (fontScale / 100f)) * (lineSpacing / 100f)
+                    fontSize = MilaTypeScale.headline * (fontScale / 100f),
+                    lineHeight = (MilaTypeScale.headline * (fontScale / 100f)) * (lineSpacing / 100f)
                 ),
                 color = pageText,
                 modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(bottom = 30.dp)
+                    .padding(bottom = MilaSpacing.dp30)
             )
         }
     }
@@ -4932,7 +4656,7 @@ private fun ReaderModeScreen(controller: BrowserController) {
         MilaCompactDialog(
             onDismissRequest = { showHelp = false },
             title = { Text("Reader controls") },
-            text = { Text("A− / A+  Text size\nLine  Spacing\nLight / Dark  Reading theme", fontSize = 12.sp, lineHeight = 18.sp) },
+            text = { Text("A− / A+  Text size\nLine  Spacing\nLight / Dark  Reading theme", fontSize = MilaTypeScale.bodySmall, lineHeight = MilaTypeScale.headline) },
             confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
         )
     }
@@ -5039,10 +4763,9 @@ private fun DownloadsScreen(controller: BrowserController) {
 
     CompositionLocalProvider(
         LocalMilaProfileAccent provides downloadProfileAccent,
-        LocalMilaProfileOrbEnabled provides (selectedProfile?.iconOrbEnabled ?: true)
     ) {
         MaterialTheme(colorScheme = downloadColorScheme) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+            Column(Modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp14)) {
         ScreenHeader(
             title = "Downloads",
             subtitle = profileLabel,
@@ -5055,8 +4778,8 @@ private fun DownloadsScreen(controller: BrowserController) {
         if (!controller.privateMode) {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                    .padding(top = 1.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    .padding(top = MilaSpacing.dp1, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp7),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 controller.profiles.forEach { profile ->
@@ -5082,9 +4805,9 @@ private fun DownloadsScreen(controller: BrowserController) {
                         )
                     ) {
                         Row(
-                            Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                            Modifier.padding(horizontal = MilaSpacing.dp8, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp4)
                         ) {
                             ProfileIconMark(
                                 profileGlyph(profile.iconKey),
@@ -5098,10 +4821,10 @@ private fun DownloadsScreen(controller: BrowserController) {
                                 modifier = Modifier.widthIn(max = 82.dp),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                fontSize = 10.sp,
+                                fontSize = MilaTypeScale.caption,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                             )
-                            Text(count.toString(), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(count.toString(), fontSize = MilaTypeScale.tiny, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -5109,14 +4832,14 @@ private fun DownloadsScreen(controller: BrowserController) {
         }
         if (!controller.privateMode && !notificationsEnabled) {
             Surface(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = MilaSpacing.dp7),
                 shape = milaCorner(12.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = MilaSpacing.dp9, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)
                 ) {
                     MilaIconOrb(
                         Icons.Default.NotificationsOff,
@@ -5127,7 +4850,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                     Text(
                         "Download notifications are off",
                         modifier = Modifier.weight(1f),
-                        fontSize = 10.sp,
+                        fontSize = MilaTypeScale.caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -5147,15 +4870,15 @@ private fun DownloadsScreen(controller: BrowserController) {
         }
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(top = 2.dp, bottom = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(top = MilaSpacing.dp2, bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp6),
             verticalAlignment = Alignment.CenterVertically
         ) {
             listOf("All", "Active", "Paused", "Complete", "Failed").forEach { filter ->
                 FilterChip(
                     selected = statusFilter == filter,
                     onClick = { statusFilter = filter },
-                    label = { Text(filter, fontSize = 10.sp) },
+                    label = { Text(filter, fontSize = MilaTypeScale.caption) },
                     modifier = Modifier.height(48.dp)
                 )
             }
@@ -5226,7 +4949,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                 onValueChange = { downloadsSearchQuery = it },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 singleLine = true,
-                placeholder = { Text("Search downloads", fontSize = 10.sp) },
+                placeholder = { Text("Search downloads", fontSize = MilaTypeScale.caption) },
                 leadingIcon = {
                     MilaIconOrb(Icons.Default.Search, size = 24.dp, iconSize = 13.dp)
                 },
@@ -5267,7 +4990,7 @@ private fun DownloadsScreen(controller: BrowserController) {
             }
         } else {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp7),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
             ) {
                 items(filtered, key = { "${it.profileId}:${it.source}:${it.id}" }) { item ->
@@ -5317,13 +5040,13 @@ private fun DownloadsScreen(controller: BrowserController) {
                                 )
                             )
                             .border(0.8.dp, downloadProfileAccent.copy(alpha = 0.24f), rowShape)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                            .padding(horizontal = MilaSpacing.dp8, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp2)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp6)
                         ) {
                             MilaIconOrb(
                                 fileIcon,
@@ -5335,13 +5058,13 @@ private fun DownloadsScreen(controller: BrowserController) {
                             Row(
                                 modifier = Modifier.weight(1f),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp5)
                             ) {
                                 Text(
                                     fileTitle,
                                     modifier = Modifier.weight(1f, fill = false),
-                                    fontSize = 11.sp,
-                                    lineHeight = 14.sp,
+                                    fontSize = MilaTypeScale.label,
+                                    lineHeight = MilaTypeScale.bodyLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
@@ -5358,9 +5081,9 @@ private fun DownloadsScreen(controller: BrowserController) {
                                     ) {
                                         Text(
                                             ".$fileExtension",
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                            fontSize = 8.sp,
-                                            lineHeight = 10.sp,
+                                            modifier = Modifier.padding(horizontal = MilaSpacing.dp6, vertical = 3.dp),
+                                            fontSize = MilaTypeScale.microPlus,
+                                            lineHeight = MilaTypeScale.caption,
                                             fontWeight = FontWeight.Bold,
                                             color = downloadProfileAccent,
                                             maxLines = 1
@@ -5464,22 +5187,22 @@ private fun DownloadsScreen(controller: BrowserController) {
                             item.progressPercent?.let { percent ->
                                 LinearProgressIndicator(
                                     progress = { percent.coerceIn(0, 100) / 100f },
-                                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 4.dp).height(2.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(start = MilaSpacing.dp40, end = 4.dp).height(2.dp),
                                     color = downloadProfileAccent,
                                     trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
                                 )
                             } ?: if (item.status == "Downloading") {
                                 LinearProgressIndicator(
-                                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 4.dp).height(2.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(start = MilaSpacing.dp40, end = 4.dp).height(2.dp),
                                     color = downloadProfileAccent,
                                     trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
                                 )
                             } else Unit
                         }
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 4.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = MilaSpacing.dp40, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp7)
                         ) {
                             Surface(
                                 color = statusFill,
@@ -5491,9 +5214,9 @@ private fun DownloadsScreen(controller: BrowserController) {
                             ) {
                                 Text(
                                     item.status,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                    fontSize = 7.sp,
-                                    lineHeight = 9.sp,
+                                    modifier = Modifier.padding(horizontal = MilaSpacing.dp6, vertical = 3.dp),
+                                    fontSize = MilaTypeScale.micro,
+                                    lineHeight = MilaTypeScale.tiny,
                                     fontWeight = FontWeight.SemiBold,
                                     color = statusAccent,
                                     maxLines = 1
@@ -5502,8 +5225,8 @@ private fun DownloadsScreen(controller: BrowserController) {
                             Text(
                                 bytesSummary,
                                 modifier = Modifier.weight(1f),
-                                fontSize = 8.sp,
-                                lineHeight = 10.sp,
+                                fontSize = MilaTypeScale.microPlus,
+                                lineHeight = MilaTypeScale.caption,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -5511,8 +5234,8 @@ private fun DownloadsScreen(controller: BrowserController) {
                             speedSummary?.let {
                                 Text(
                                     it,
-                                    fontSize = 8.sp,
-                                    lineHeight = 10.sp,
+                                    fontSize = MilaTypeScale.microPlus,
+                                    lineHeight = MilaTypeScale.caption,
                                     fontWeight = FontWeight.Medium,
                                     color = downloadProfileAccent,
                                     maxLines = 1
@@ -5521,8 +5244,8 @@ private fun DownloadsScreen(controller: BrowserController) {
                             etaSummary?.let {
                                 Text(
                                     it,
-                                    fontSize = 8.sp,
-                                    lineHeight = 10.sp,
+                                    fontSize = MilaTypeScale.microPlus,
+                                    lineHeight = MilaTypeScale.caption,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1
                                 )
@@ -5538,7 +5261,7 @@ private fun DownloadsScreen(controller: BrowserController) {
             onDismissRequest = { showClearCompletedConfirmation = false },
             title = { Text("Clear completed downloads?") },
             text = {
-                Text("${downloads.count { it.status == "Complete" }} completed downloads will be removed.", fontSize = 12.sp)
+                Text("${downloads.count { it.status == "Complete" }} completed downloads will be removed.", fontSize = MilaTypeScale.bodySmall)
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -5561,7 +5284,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                     onValueChange = { manualDownloadUrl = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("https://example.com/file.zip", fontSize = 11.sp) },
+                    placeholder = { Text("https://example.com/file.zip", fontSize = MilaTypeScale.label) },
                     leadingIcon = {
                     MilaIconOrb(Icons.Default.Link, tint = downloadProfileAccent, size = 24.dp, iconSize = 13.dp)
                 }
@@ -5581,7 +5304,7 @@ private fun DownloadsScreen(controller: BrowserController) {
         MilaCompactDialog(
             onDismissRequest = { deletingDownload = null },
             title = { Text("Delete download?") },
-            text = { Text("Delete this download and its saved file?", fontSize = 12.sp) },
+            text = { Text("Delete this download and its saved file?", fontSize = MilaTypeScale.bodySmall) },
             confirmButton = {
                 TextButton(onClick = {
                     deletingDownload = null
@@ -5598,32 +5321,32 @@ private fun DownloadsScreen(controller: BrowserController) {
             onDismissRequest = { showQueueSettings = false },
             title = { Text("Download manager") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Concurrent transfers", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Column(verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)) {
+                    Text("Concurrent transfers", fontSize = MilaTypeScale.bodySmall, fontWeight = FontWeight.Medium)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp6),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         listOf(1, 2, 4, 5, 8).forEach { limit ->
                             FilterChip(
                                 selected = controller.downloadConcurrency == limit,
                                 onClick = { controller.updateDownloadConcurrency(limit) },
-                                label = { Text(limit.toString(), fontSize = 11.sp) }
+                                label = { Text(limit.toString(), fontSize = MilaTypeScale.label) }
                             )
                         }
                     }
                     Text(
                         "Per-file acceleration · up to 16 parts when supported",
-                        fontSize = 10.sp,
+                        fontSize = MilaTypeScale.caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("Wi-Fi only", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp1)) {
+                            Text("Wi-Fi only", fontSize = MilaTypeScale.bodySmall, fontWeight = FontWeight.Medium)
                         }
                         Switch(
                             checked = controller.wifiOnlyDownloads,
@@ -5676,7 +5399,7 @@ private fun SitePermissionsContent(controller: BrowserController) {
             Icons.Default.Security
         )
     } else {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)) {
             permissions.forEach { item ->
                 PageListRow(
                     item.origin,
@@ -5692,7 +5415,7 @@ private fun SitePermissionsContent(controller: BrowserController) {
 @Composable
 private fun SitePermissionsScreen(controller: BrowserController) {
     val profileName = controller.activeProfile?.name ?: "Personal"
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = MilaSpacing.dp14)) {
         ScreenHeader(
             "Site permissions",
             "Saved for $profileName. Remove a row to clear Mila's saved decision; Location is cleared by origin in WebView. Camera and microphone are Android app-level permissions and must be revoked in system Settings."
@@ -5717,7 +5440,7 @@ private fun BrowserMenuSheet(
     var showClearData by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().heightIn(max = 520.dp)
-            .padding(horizontal = 14.dp).padding(bottom = 18.dp)
+            .padding(horizontal = MilaSpacing.dp14).padding(bottom = MilaSpacing.dp18)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -5734,7 +5457,7 @@ private fun BrowserMenuSheet(
                 )
             }
             Text("More tools", modifier = Modifier.weight(1f),
-                fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                fontWeight = FontWeight.SemiBold, fontSize = MilaTypeScale.title)
             if (!openedFromProfiles) {
                 IconButton(
                     onClick = { onNavigateToScreen(MilaScreen.SETTINGS) },
@@ -5752,8 +5475,8 @@ private fun BrowserMenuSheet(
         if (!openedFromProfiles) {
             SectionTitle("Navigation")
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Modifier.fillMaxWidth().padding(vertical = MilaSpacing.dp6),
+                horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp6),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // The toolbar visibility setting only controls the standalone
@@ -5784,8 +5507,8 @@ private fun BrowserMenuSheet(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier.fillMaxWidth().heightIn(max = 430.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp8),
+                verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp7),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 6.dp)
             ) {
                 item(key = "tools-profile-heading", span = { GridItemSpan(maxLineSpan) }) {
@@ -5900,14 +5623,14 @@ private fun BrowserMenuSheet(
             onDismissRequest = { showTranslationPicker = false },
             title = { Text("Translate page") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Language", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Column(verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp5)) {
+                    Text("Language", fontSize = MilaTypeScale.label, fontWeight = FontWeight.Medium)
                     listOf(
                         "English" to "en", "Spanish" to "es", "French" to "fr",
                         "German" to "de", "Portuguese" to "pt", "Hindi" to "hi",
                         "Japanese" to "ja", "Chinese" to "zh"
                     ).chunked(2).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp6)) {
                             row.forEach { (label, code) ->
                                 FilterChip(
                                     selected = false,
@@ -5916,7 +5639,7 @@ private fun BrowserMenuSheet(
                                         controller.sheet = MilaSheet.NONE
                                         controller.openTranslation(code)
                                     },
-                                    label = { Text(label, fontSize = 11.sp) }
+                                    label = { Text(label, fontSize = MilaTypeScale.label) }
                                 )
                             }
                         }
@@ -5964,21 +5687,21 @@ private fun ProfileMoreToolsContent(
         "Do Not Track" to Icons.Default.VisibilityOff
     )
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp7)) {
         Text(
             controller.activeProfile?.name ?: "Current profile",
-            modifier = Modifier.padding(start = 2.dp),
-            fontSize = 13.sp,
+            modifier = Modifier.padding(start = MilaSpacing.dp2),
+            fontSize = MilaTypeScale.body,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp4)) {
             groups.chunked(2).forEach { categoryRow ->
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp5),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     categoryRow.forEach { group ->
@@ -6001,7 +5724,7 @@ private fun ProfileMoreToolsContent(
                             )
                         ) {
                             Row(
-                                Modifier.fillMaxSize().padding(horizontal = 5.dp),
+                                Modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp5),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -6014,8 +5737,8 @@ private fun ProfileMoreToolsContent(
                                 Spacer(Modifier.width(5.dp))
                                 Text(
                                     group,
-                                    fontSize = 9.5.sp,
-                                    lineHeight = 11.5.sp,
+                                    fontSize = MilaTypeScale.tinyStrong,
+                                    lineHeight = MilaTypeScale.labelStrong,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = if (selected) profileAccent
                                         else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -6041,8 +5764,8 @@ private fun ProfileMoreToolsContent(
                 border = androidx.compose.foundation.BorderStroke(0.7.dp, profileAccent.copy(alpha = 0.22f))
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(7.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Modifier.fillMaxWidth().padding(MilaSpacing.dp7),
+                    verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp6)
                 ) {
                     when (expandedGroup) {
                         "Protection" -> {
@@ -6061,13 +5784,13 @@ private fun ProfileMoreToolsContent(
                                 } else {
                                     "${controller.adBlockFilterCount} built-in rules · filter lists not downloaded yet"
                                 },
-                                fontSize = 9.sp,
+                                fontSize = MilaTypeScale.tiny,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (controller.adBlockListsError.isNotBlank()) {
                                 Text(
                                     controller.adBlockListsError,
-                                    fontSize = 9.sp,
+                                    fontSize = MilaTypeScale.tiny,
                                     color = MaterialTheme.colorScheme.error,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
@@ -6076,7 +5799,7 @@ private fun ProfileMoreToolsContent(
                             if (controller.privateMode) {
                                 Text(
                                     "Filter lists are shared. Updates run from regular browsing.",
-                                    fontSize = 9.sp,
+                                    fontSize = MilaTypeScale.tiny,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             } else {
@@ -6101,7 +5824,7 @@ private fun ProfileMoreToolsContent(
                         else -> if (actions.isNotEmpty()) {
                             Row(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp5),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 actions.forEach { action ->
@@ -6137,7 +5860,7 @@ private fun MilaCenteredIconLabelContent(
     enabled: Boolean = true
 ) {
     Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp),
+        modifier = modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp4, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -6172,7 +5895,7 @@ private fun ProfileToolActionRow(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(13.dp)
+    val shape = milaCorner(13.dp)
     Surface(
         modifier = modifier.fillMaxWidth().height(50.dp).clip(shape)
             .milaButtonAction(label, enabled = enabled, onClick = onClick),
@@ -6216,7 +5939,7 @@ private fun CompactNavigationAction(
         )
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+            Modifier.fillMaxWidth().padding(horizontal = MilaSpacing.dp8, vertical = 5.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -6230,8 +5953,8 @@ private fun CompactNavigationAction(
             Spacer(Modifier.width(5.dp))
             Text(
                 label,
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
+                fontSize = MilaTypeScale.tiny,
+                lineHeight = MilaTypeScale.label,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -6263,7 +5986,7 @@ private fun ToolIconAction(
         )
     ) {
         BoxWithConstraints(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 8.dp)
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = MilaSpacing.dp8)
         ) {
             val availableWidth = maxWidth
             val trailingReserve = if (hasHelp) 32.dp else 0.dp
@@ -6277,8 +6000,8 @@ private fun ToolIconAction(
                 Text(
                     label,
                     modifier = Modifier.widthIn(max = availableWidth - 43.dp - trailingReserve),
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
+                    fontSize = MilaTypeScale.caption,
+                    lineHeight = MilaTypeScale.bodySmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -6316,8 +6039,8 @@ private fun ToolIconAction(
             text = {
                 Text(
                     helpText.orEmpty(),
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
+                    fontSize = MilaTypeScale.label,
+                    lineHeight = MilaTypeScale.title,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
@@ -6367,8 +6090,8 @@ private fun ProfileManagerActionButton(
                 label,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
-                fontSize = if (compact) 8.sp else 9.sp,
-                lineHeight = if (compact) 9.sp else 11.sp,
+                fontSize = if (compact) MilaTypeScale.microPlus else MilaTypeScale.tiny,
+                lineHeight = if (compact) MilaTypeScale.tiny else MilaTypeScale.label,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -6429,7 +6152,7 @@ private fun TabSelectionAction(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = milaCorner(12.dp)
     Surface(
         modifier = modifier.fillMaxWidth().height(48.dp).clip(shape)
             .milaButtonAction(label, enabled = enabled, onClick = onClick),
@@ -6514,14 +6237,14 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         tabSearchQuery = ""
     }
     Column(
-        if (fullScreen) Modifier.fillMaxSize().padding(horizontal = 18.dp).padding(top = 6.dp)
+        if (fullScreen) Modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp18).padding(top = MilaSpacing.dp6)
         else Modifier.fillMaxWidth().heightIn(max = 420.dp)
-            .padding(horizontal = 14.dp).padding(bottom = 16.dp)
+            .padding(horizontal = MilaSpacing.dp14).padding(bottom = MilaSpacing.dp16)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(36.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp2)
         ) {
             if (fullScreen) {
                 MilaOrbActionButton(
@@ -6534,7 +6257,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
             Text(
                 if (controller.privateMode) "Private" else "Profiles",
                 modifier = Modifier.weight(1f),
-                fontSize = 16.sp,
+                fontSize = MilaTypeScale.title,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -6606,17 +6329,17 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
             }
         }
 
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp6)) {
             if (!controller.privateMode) {
                 Row(
                     modifier = Modifier.fillMaxWidth().height(34.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp4),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
                         modifier = Modifier.weight(1f).fillMaxHeight()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp4),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         controller.profiles.forEach { profile ->
@@ -6638,7 +6361,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 )
                             ) {
                                 Row(
-                                    Modifier.fillMaxSize().padding(horizontal = 5.dp),
+                                    Modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp5),
                                     horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -6648,7 +6371,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                     Text(
                                         profile.name, modifier = Modifier.widthIn(max = 92.dp),
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        fontSize = 9.sp,
+                                        fontSize = MilaTypeScale.tiny,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -6686,9 +6409,9 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 colors = milaSearchFieldColors(),
                 value = tabSearchQuery,
                 onValueChange = { tabSearchQuery = it },
-                modifier = Modifier.fillMaxWidth().height(44.dp).padding(bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().height(44.dp).padding(bottom = MilaSpacing.dp4),
                 singleLine = true,
-                placeholder = { Text(if (showRecentlyClosed) "Search closed tabs" else "Search tabs", fontSize = 11.sp) },
+                placeholder = { Text(if (showRecentlyClosed) "Search closed tabs" else "Search tabs", fontSize = MilaTypeScale.label) },
                 leadingIcon = {
                     MilaIconOrb(Icons.Default.Search, tint = profileAccent, size = 25.dp, iconSize = 14.dp)
                 },
@@ -6709,14 +6432,14 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         }
         if (!showRecentlyClosed && groupNames.isNotEmpty()) {
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = MilaSpacing.dp5),
+                horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp5),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FilterChip(
                     selected = selectedGroup == "All",
                     onClick = { selectedGroup = "All" },
-                    label = { Text("All", fontSize = 10.sp) }
+                    label = { Text("All", fontSize = MilaTypeScale.caption) }
                 )
                 groupNames.forEach { group ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -6729,7 +6452,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             label = {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp4)
                                 ) {
                                     ProfileIconMark(
                                         profileGlyph(controller.groupIconFor(controller.activeProfileId, group)),
@@ -6738,7 +6461,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                         size = 16.dp,
                                         iconSize = 9.dp
                                     )
-                                    Text(group, fontSize = 10.sp)
+                                    Text(group, fontSize = MilaTypeScale.caption)
                                 }
                             }
                         )
@@ -6765,8 +6488,8 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 text = {
                     Text(
                         "${groupToDelete} will be removed. Its tabs will stay open and return to All.",
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp,
+                        fontSize = MilaTypeScale.label,
+                        lineHeight = MilaTypeScale.title,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
@@ -6788,13 +6511,13 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         if (showRecentlyClosed) {
             Row(
                 Modifier.fillMaxWidth()
-                    .padding(bottom = 7.dp)
+                    .padding(bottom = MilaSpacing.dp7)
                     .clip(milaCorner(15.dp))
                     .background(profileAccent.copy(alpha = 0.075f))
                     .border(0.7.dp, profileAccent.copy(alpha = 0.24f), milaCorner(15.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = MilaSpacing.dp10, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp9)
             ) {
                 MilaIconOrb(
                     Icons.Default.History,
@@ -6802,18 +6525,18 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     size = 34.dp,
                     iconSize = 18.dp
                 )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp2)) {
                     Text(
                         "Recently closed",
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
+                        fontSize = MilaTypeScale.label,
+                        lineHeight = MilaTypeScale.body,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         "${visibleTabs.size} ${if (visibleTabs.size == 1) "tab" else "tabs"} available to restore",
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
+                        fontSize = MilaTypeScale.tiny,
+                        lineHeight = MilaTypeScale.label,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -6830,10 +6553,10 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 showRecentlyClosed = false
                             }
                         )
-                        .padding(horizontal = 11.dp, vertical = 8.dp),
-                    fontSize = 9.sp,
+                        .padding(horizontal = MilaSpacing.dp11, vertical = 8.dp),
+                    fontSize = MilaTypeScale.tiny,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.45.sp,
+                    letterSpacing = MilaTypeScale.fractional045,
                     color = profileAccent,
                     maxLines = 1
                 )
@@ -6842,19 +6565,19 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
 
         if (selectionMode && !showRecentlyClosed) {
             Surface(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = MilaSpacing.dp7),
                 shape = milaCorner(15.dp),
                 color = profileAccent.copy(alpha = 0.055f),
                 border = androidx.compose.foundation.BorderStroke(0.7.dp, profileAccent.copy(alpha = 0.22f))
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = MilaSpacing.dp9, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp6)
                 ) {
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp7)
                     ) {
                         Icon(
                             Icons.Default.Check,
@@ -6862,16 +6585,16 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             tint = profileAccent,
                             modifier = Modifier.size(milaIconSize(17.dp))
                         )
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp1)) {
                             Text(
                                 "Select tabs",
-                                fontSize = 10.sp,
+                                fontSize = MilaTypeScale.caption,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 "${selectedTabIds.size} selected · ${visibleTabs.size} shown",
-                                fontSize = 8.sp,
+                                fontSize = MilaTypeScale.microPlus,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -6896,7 +6619,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 } else {
                                     "Select all"
                                 },
-                                fontSize = 9.sp
+                                fontSize = MilaTypeScale.tiny
                             )
                         }
                         TextButton(
@@ -6909,14 +6632,14 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 vertical = 3.dp
                             )
                         ) {
-                            Text("Done", fontSize = 9.sp)
+                            Text("Done", fontSize = MilaTypeScale.tiny)
                         }
                     }
 
                     if (selectedTabIds.isNotEmpty()) {
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp5),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (!controller.privateMode) {
@@ -6998,8 +6721,8 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 columns = GridCells.Fixed(2),
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp10),
+                verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp10)
             ) {
                 tabSections.forEach { (_, sectionTabs) ->
                     gridItems(sectionTabs, key = { it.id }) { tab ->
@@ -7053,7 +6776,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
             title = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp7)
                 ) {
                     MilaIconOrb(
                         Icons.Default.Folder,
@@ -7065,7 +6788,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         "Group selected tabs",
                         modifier = Modifier.weight(1f),
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
+                        fontSize = MilaTypeScale.bodyLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -7075,8 +6798,8 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     ) {
                         Text(
                             "${selectedTabItems.size} selected",
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            fontSize = 9.sp,
+                            modifier = Modifier.padding(horizontal = MilaSpacing.dp8, vertical = 4.dp),
+                            fontSize = MilaTypeScale.tiny,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
@@ -7084,19 +6807,19 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 }
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp7)) {
                     if (groupNames.isNotEmpty()) {
-                        Text("Use an existing group", fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                        Text("Use an existing group", fontSize = MilaTypeScale.caption, fontWeight = FontWeight.Medium)
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp6),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             groupNames.forEach { group ->
                                 FilterChip(
                                     selected = groupNameDraft.trim().equals(group, ignoreCase = true),
                                     onClick = { groupNameDraft = group },
-                                    label = { Text(group, fontSize = 10.sp, maxLines = 1) }
+                                    label = { Text(group, fontSize = MilaTypeScale.caption, maxLines = 1) }
                                 )
                             }
                         }
@@ -7111,13 +6834,13 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.56f),
                                 milaCorner(12.dp)
                             )
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = MilaSpacing.dp12),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp9)
                         ) {
                             MaterialIcon(
                                 imageVector = Icons.Default.Folder,
@@ -7132,7 +6855,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                     .semantics { contentDescription = "Group name" },
                                 singleLine = true,
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = 13.sp,
+                                    fontSize = MilaTypeScale.body,
                                     color = MaterialTheme.colorScheme.onSurface
                                 ),
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -7141,7 +6864,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                         if (groupNameDraft.isBlank()) {
                                             Text(
                                                 "Group name",
-                                                fontSize = 13.sp,
+                                                fontSize = MilaTypeScale.body,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
@@ -7156,7 +6879,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
             confirmButton = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp2)
                 ) {
                     if (hasGroupedSelectedTabs) {
                         TextButton(
@@ -7167,7 +6890,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 selectedTabIds.clear()
                                 selectionMode = false
                             }
-                        ) { Text("Ungroup", fontSize = 11.sp) }
+                        ) { Text("Ungroup", fontSize = MilaTypeScale.label) }
                     }
                     TextButton(
                         enabled = groupNameDraft.isNotBlank(),
@@ -7178,12 +6901,12 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             selectedTabIds.clear()
                             selectionMode = false
                         }
-                    ) { Text("Save group", fontSize = 11.sp) }
+                    ) { Text("Save group", fontSize = MilaTypeScale.label) }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { groupDialogVisible = false }) {
-                    Text("Cancel", fontSize = 11.sp)
+                    Text("Cancel", fontSize = MilaTypeScale.label)
                 }
             }
         )
@@ -7252,18 +6975,18 @@ private fun PageContextMenuSheet(controller: BrowserController) {
         if (context.hasImage) add("Image")
     }
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        Modifier.fillMaxWidth().padding(horizontal = MilaSpacing.dp16).padding(bottom = MilaSpacing.dp18),
+        verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp10)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Open item", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+            Text("Open item", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = MilaTypeScale.headline)
             IconButton(onClick = controller::dismissPageContextMenu) {
                 Icon(Icons.Default.Close, contentDescription = "Close context menu")
             }
         }
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp6),
             verticalAlignment = Alignment.CenterVertically
         ) {
             groups.forEach { group ->
@@ -7278,7 +7001,7 @@ private fun PageContextMenuSheet(controller: BrowserController) {
                     leadingIcon = {
                         MilaIconOrb(icon, tint = MaterialTheme.colorScheme.primary, size = 22.dp, iconSize = 12.dp)
                     },
-                    label = { Text(group, fontSize = 12.sp) }
+                    label = { Text(group, fontSize = MilaTypeScale.bodySmall) }
                 )
             }
         }
@@ -7294,19 +7017,19 @@ private fun PageContextMenuSheet(controller: BrowserController) {
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = milaCorner(12.dp)
             ) {
-                Column(Modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
+                Column(Modifier.padding(horizontal = MilaSpacing.dp11, vertical = 8.dp)) {
                     Text(
                         context.linkLabel?.takeIf { it.isNotBlank() }
                             ?: Uri.parse(previewTarget).host.orEmpty().ifBlank { "Selected page item" },
-                        fontSize = 11.sp,
+                        fontSize = MilaTypeScale.label,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         previewTarget,
-                        fontSize = 10.sp,
-                        color = MilaMuted,
+                        fontSize = MilaTypeScale.caption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -7370,10 +7093,10 @@ private fun PageContextMenuSheet(controller: BrowserController) {
                     )
                 )
             }
-            else -> Text("Choose Link, Video or Image", color = MilaMuted, fontSize = 12.sp)
+            else -> Text("Choose Link, Video or Image", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = MilaTypeScale.bodySmall)
         }
         if (linkTarget.isNullOrBlank()) {
-            Text("This item is no longer available.", color = MilaMuted, fontSize = 11.sp)
+            Text("This item is no longer available.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = MilaTypeScale.label)
         }
     }
 }
@@ -7389,7 +7112,7 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
     actions.chunked(2).forEach { rowActions ->
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp7),
             verticalAlignment = Alignment.CenterVertically
         ) {
             rowActions.forEach { action ->
@@ -7405,7 +7128,7 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
                 ) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = MilaSpacing.dp8),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -7418,8 +7141,8 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
                         Spacer(Modifier.width(6.dp))
                         Text(
                             action.label,
-                            fontSize = 9.sp,
-                            lineHeight = 11.sp,
+                            fontSize = MilaTypeScale.tiny,
+                            lineHeight = MilaTypeScale.label,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -7438,36 +7161,36 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
 private fun SiteInfoSheet(controller: BrowserController) {
     val url = controller.activeTab?.url.orEmpty()
     val secure = url.startsWith("https://")
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Site information", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+    Column(Modifier.fillMaxWidth().padding(horizontal = MilaSpacing.dp20).padding(bottom = MilaSpacing.dp28), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp12)) {
+        Text("Site information", fontSize = MilaTypeScale.display, fontWeight = FontWeight.SemiBold)
         Row(verticalAlignment = Alignment.CenterVertically) {
             MilaIconOrb(
                 if (secure) Icons.Default.Lock else Icons.Default.Web,
-                tint = if (secure) Color(0xFF18864B) else Color(0xFFB36B24),
+                tint = if (secure) MilaDesignColors.success else MilaDesignColors.warning,
                 size = 32.dp,
                 iconSize = 17.dp
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(Uri.parse(url).host ?: "New tab", fontWeight = FontWeight.SemiBold)
-                Text(if (secure) "Connection uses HTTPS" else "Connection isn't using HTTPS", fontSize = 12.sp, color = MilaMuted)
+                Text(if (secure) "Connection uses HTTPS" else "Connection isn't using HTTPS", fontSize = MilaTypeScale.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        HorizontalDivider(color = MilaStroke)
-        Text("Address", fontSize = 12.sp, color = MilaMuted)
-        Text(url, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Text("Address", fontSize = MilaTypeScale.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(url, fontSize = MilaTypeScale.body, maxLines = 3, overflow = TextOverflow.Ellipsis)
         if (secure) {
             val certificate = controller.activeTlsCertificate
             if (certificate != null) {
-                HorizontalDivider(color = MilaStroke)
-                Text("Certificate", fontSize = 12.sp, color = MilaMuted)
-                Text("Issued to · ${certificate.issuedTo?.dName.orEmpty()}", fontSize = 12.sp)
-                Text("Issued by · ${certificate.issuedBy?.dName.orEmpty()}", fontSize = 12.sp)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("Certificate", fontSize = MilaTypeScale.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Issued to · ${certificate.issuedTo?.dName.orEmpty()}", fontSize = MilaTypeScale.bodySmall)
+                Text("Issued by · ${certificate.issuedBy?.dName.orEmpty()}", fontSize = MilaTypeScale.bodySmall)
                 certificate.validNotAfterDate?.let {
-                    Text("Valid until · ${java.text.DateFormat.getDateInstance().format(it)}", fontSize = 12.sp)
+                    Text("Valid until · ${java.text.DateFormat.getDateInstance().format(it)}", fontSize = MilaTypeScale.bodySmall)
                 }
             } else {
-                Text("TLS certificate details are unavailable from this WebView provider.", fontSize = 11.sp, color = MilaMuted)
+                Text("TLS certificate details are unavailable from this WebView provider.", fontSize = MilaTypeScale.label, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         SettingAction("Clear this site's data", "Cookies and local storage for this origin", Icons.Default.Delete) { controller.clearCurrentSiteData() }
@@ -7477,28 +7200,28 @@ private fun SiteInfoSheet(controller: BrowserController) {
 @Composable
 private fun SitePermissionSheet(controller: BrowserController) {
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 26.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp)
+        Modifier.fillMaxWidth().padding(horizontal = MilaSpacing.dp20).padding(bottom = MilaSpacing.dp26),
+        verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp13)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             MilaIconOrb(Icons.Default.Security, size = 32.dp, iconSize = 17.dp)
             Spacer(Modifier.width(10.dp))
-            Text("Site permission", fontWeight = FontWeight.SemiBold, fontSize = 21.sp)
+            Text("Site permission", fontWeight = FontWeight.SemiBold, fontSize = MilaTypeScale.displaySmall)
         }
         Text(
             controller.pendingPermissionOrigin,
-            fontSize = 13.sp,
+            fontSize = MilaTypeScale.body,
             color = MaterialTheme.colorScheme.primary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             "This site is requesting access to your " + controller.pendingPermissionDescription.lowercase() + ".",
-            fontSize = 14.sp
+            fontSize = MilaTypeScale.bodyLarge
         )
         Text(
             "Android will show its own permission request. Mila Browse only passes access to this requesting site after you approve it.",
-            fontSize = 12.sp,
+            fontSize = MilaTypeScale.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Button(onClick = { controller.approveSitePermission() }, modifier = Modifier.fillMaxWidth()) {
@@ -7514,9 +7237,9 @@ private fun SitePermissionSheet(controller: BrowserController) {
 
 @Composable
 private fun CloseTabSheet(controller: BrowserController) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Close tab?", fontWeight = FontWeight.SemiBold, fontSize = 21.sp)
-        Text("This closes the selected tab.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxWidth().padding(horizontal = MilaSpacing.dp20).padding(bottom = MilaSpacing.dp26), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp12)) {
+        Text("Close tab?", fontWeight = FontWeight.SemiBold, fontSize = MilaTypeScale.displaySmall)
+        Text("This closes the selected tab.", fontSize = MilaTypeScale.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(onClick = { controller.confirmCloseTab() }, modifier = Modifier.fillMaxWidth()) { Text("Close tab") }
         TextButton(onClick = { controller.cancelCloseTab() }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Cancel") }
     }
@@ -7525,8 +7248,8 @@ private fun CloseTabSheet(controller: BrowserController) {
 @Composable
 private fun FindSheet(controller: BrowserController) {
     var query by rememberSaveable { mutableStateOf(controller.findText) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Find in page", fontWeight = FontWeight.SemiBold, fontSize = 21.sp)
+    Column(Modifier.fillMaxWidth().padding(horizontal = MilaSpacing.dp20).padding(bottom = MilaSpacing.dp26), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp12)) {
+        Text("Find in page", fontWeight = FontWeight.SemiBold, fontSize = MilaTypeScale.displaySmall)
         OutlinedTextField(
             colors = milaSearchFieldColors(),
             value = query,
@@ -7541,14 +7264,14 @@ private fun FindSheet(controller: BrowserController) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)
         ) {
             Text(
                 if (controller.findMatchCount == 0) "0 matches"
                 else "${controller.findActiveMatchIndex} of ${controller.findMatchCount}",
                 modifier = Modifier.weight(1f),
-                fontSize = 12.sp,
-                color = MilaMuted
+                fontSize = MilaTypeScale.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             IconButton(onClick = controller::findPrevious, enabled = controller.findMatchCount > 0) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous match")
@@ -7592,7 +7315,7 @@ private fun ScreenHeader(
             .fillMaxWidth()
             .height(if (compact) 60.dp else 64.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp4)
     ) {
         MilaIconActionButton(
             "Back",
@@ -7606,7 +7329,7 @@ private fun ScreenHeader(
             title,
             modifier = Modifier.weight(1f),
             fontWeight = FontWeight.SemiBold,
-            fontSize = if (compact) 15.sp else 17.sp,
+            fontSize = if (compact) MilaTypeScale.titleSmall else MilaTypeScale.titleLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface
@@ -7650,9 +7373,9 @@ private fun SettingHelpIcon(
     if (expanded) {
         MilaCompactDialog(
             onDismissRequest = { expanded = false },
-            title = { Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) },
+            title = { Text(title, fontWeight = FontWeight.SemiBold, fontSize = MilaTypeScale.bodyLarge) },
             text = {
-                Text(help, fontSize = 11.sp, lineHeight = 16.sp,
+                Text(help, fontSize = MilaTypeScale.label, lineHeight = MilaTypeScale.title,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             },
             confirmButton = { TextButton(onClick = { expanded = false }) { Text("Done") } }
@@ -7695,8 +7418,8 @@ private fun SectionTitle(title: String) {
             bottom = if (compact) 4.dp else 6.dp,
             start = 2.dp
         ),
-        fontSize = 9.sp,
-        letterSpacing = 0.9.sp,
+        fontSize = MilaTypeScale.tiny,
+        letterSpacing = 0.MilaTypeScale.tiny,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
         maxLines = 1,
@@ -7740,9 +7463,9 @@ private fun SettingSwitch(
                 else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
                 rowShape
             )
-            .padding(start = 9.dp, end = 6.dp, top = 3.dp, bottom = 3.dp),
+            .padding(start = MilaSpacing.dp9, end = 6.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp4)
     ) {
         Row(
             modifier = Modifier
@@ -7756,7 +7479,7 @@ private fun SettingSwitch(
                 }
                 .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)
         ) {
             MilaIconOrb(
                 settingIconFor(title),
@@ -7764,11 +7487,11 @@ private fun SettingSwitch(
                 size = 28.dp,
                 iconSize = 16.dp
             )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp1)) {
                 Text(
                     title,
-                    fontSize = if (compact) 10.sp else 11.sp,
-                    lineHeight = 13.sp,
+                    fontSize = if (compact) MilaTypeScale.caption else MilaTypeScale.label,
+                    lineHeight = MilaTypeScale.body,
                     fontWeight = FontWeight.Medium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -7777,8 +7500,8 @@ private fun SettingSwitch(
                 subtitle?.takeIf { it.isNotBlank() }?.let {
                     Text(
                         it,
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
+                        fontSize = MilaTypeScale.tiny,
+                        lineHeight = MilaTypeScale.label,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -7805,37 +7528,37 @@ private fun SettingChoice(
     var expanded by rememberSaveable(title) { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(milaCorner(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.20f))
             .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f),
-                RoundedCornerShape(14.dp))
-            .padding(start = 10.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+                milaCorner(14.dp))
+            .padding(start = MilaSpacing.dp10, end = 5.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp5)
     ) {
         Row(
             modifier = Modifier.weight(1f).heightIn(min = 42.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(milaCorner(10.dp))
                 .milaButtonAction("$title, current value $current. Change $title.",
                     onClick = { expanded = true })
-                .padding(horizontal = 5.dp),
+                .padding(horizontal = MilaSpacing.dp5),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)
         ) {
             if (title == "Search engine") SearchEngineMark(current, size = 19.dp)
             else MilaIconOrb(settingIconFor(title), size = 27.dp, iconSize = 15.dp)
             Text(title, modifier = Modifier.weight(1f),
-                fontSize = if (compact) 11.sp else 12.sp, lineHeight = 14.sp,
+                fontSize = if (compact) MilaTypeScale.label else MilaTypeScale.bodySmall, lineHeight = MilaTypeScale.bodyLarge,
                 fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Surface(
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-                shape = RoundedCornerShape(8.dp),
+                shape = milaCorner(8.dp),
                 border = androidx.compose.foundation.BorderStroke(
                     0.7.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
                 )
             ) {
-                Text(current, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    color = MaterialTheme.colorScheme.onSurface, fontSize = 9.sp,
+                Text(current, modifier = Modifier.padding(horizontal = MilaSpacing.dp8, vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.onSurface, fontSize = MilaTypeScale.tiny,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             MaterialIcon(Icons.Default.ExpandMore, contentDescription = null,
@@ -7846,27 +7569,27 @@ private fun SettingChoice(
     if (expanded) {
         MilaCompactDialog(
             onDismissRequest = { expanded = false },
-            title = { Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) },
+            title = { Text(title, fontWeight = FontWeight.SemiBold, fontSize = MilaTypeScale.titleSmall) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp5)) {
                     options.forEach { option ->
                         val selected = option == current
                         Row(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(milaCorner(12.dp))
                                 .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.09f)
                                     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.20f))
                                 .border(0.8.dp,
                                     if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
                                     else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.56f),
-                                    RoundedCornerShape(12.dp))
+                                    milaCorner(12.dp))
                                 .milaButtonAction("$title option $option", selected = selected, onClick = {
                                     expanded = false
                                     if (option != current) onSelect(option)
                                 })
-                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                                .padding(horizontal = MilaSpacing.dp11, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp9)
                         ) {
                             if (title == "Search engine") SearchEngineMark(option, size = 20.dp)
                             else Box(
@@ -7876,7 +7599,7 @@ private fun SettingChoice(
                                     CircleShape
                                 )
                             )
-                            Text(option, modifier = Modifier.weight(1f), fontSize = 12.sp,
+                            Text(option, modifier = Modifier.weight(1f), fontSize = MilaTypeScale.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface)
                             if (selected) MaterialIcon(Icons.Default.Check, contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
@@ -7906,21 +7629,21 @@ private fun SettingAction(
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
             .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f), CircleShape)
             .milaButtonAction(title, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = MilaSpacing.dp10, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)
     ) {
         MilaIconOrb(icon, tint = accent, size = 29.dp, iconSize = 16.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp1)) {
             Text(
                 title,
-                fontSize = if (compact) 11.sp else 12.sp,
+                fontSize = if (compact) MilaTypeScale.label else MilaTypeScale.bodySmall,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             subtitle?.takeIf { it.isNotBlank() }?.let {
-                Text(it, fontSize = 8.sp, lineHeight = 10.sp,
+                Text(it, fontSize = MilaTypeScale.microPlus, lineHeight = MilaTypeScale.caption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -7946,14 +7669,14 @@ private fun SettingActionHelpRow(
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
             .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f), CircleShape)
             .milaButtonAction(title, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = MilaSpacing.dp10, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)
     ) {
         MilaIconOrb(icon, tint = accent, size = 27.dp, iconSize = 15.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-            Text(helpText, fontSize = 8.sp, lineHeight = 10.sp,
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp2)) {
+            Text(title, fontSize = MilaTypeScale.label, fontWeight = FontWeight.Medium)
+            Text(helpText, fontSize = MilaTypeScale.microPlus, lineHeight = MilaTypeScale.caption,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -7990,9 +7713,9 @@ private fun PageListRow(
                     Modifier.milaButtonAction(title, onClick = click)
                 } ?: Modifier
             )
-            .padding(horizontal = 9.dp, vertical = 5.dp),
+            .padding(horizontal = MilaSpacing.dp9, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(MilaSpacing.dp8)
     ) {
         MilaIconOrb(
             icon,
@@ -8000,10 +7723,10 @@ private fun PageListRow(
             size = 34.dp,
             iconSize = 17.dp
         )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp2)) {
             Text(
                 title,
-                fontSize = if (compact) 10.sp else 11.sp,
+                fontSize = if (compact) MilaTypeScale.caption else MilaTypeScale.label,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -8011,8 +7734,8 @@ private fun PageListRow(
             )
             Text(
                 url,
-                fontSize = 8.sp,
-                lineHeight = 10.sp,
+                fontSize = MilaTypeScale.microPlus,
+                lineHeight = MilaTypeScale.caption,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -8041,27 +7764,27 @@ private fun EmptyState(
     action: (() -> Unit)? = null
 ) {
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 30.dp, horizontal = 20.dp),
+        Modifier.fillMaxWidth().padding(vertical = MilaSpacing.dp30, horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(MilaSpacing.dp6)
     ) {
         MilaIconOrb(icon, size = 48.dp, iconSize = 22.dp)
         Text(
             title,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 12.sp,
+            fontSize = MilaTypeScale.bodySmall,
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
             subtitle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 9.sp,
-            lineHeight = 12.sp,
+            fontSize = MilaTypeScale.tiny,
+            lineHeight = MilaTypeScale.bodySmall,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         if (action != null) {
             TextButton(onClick = action, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("Open", fontSize = 10.sp)
+                Text("Open", fontSize = MilaTypeScale.caption)
             }
         }
     }
