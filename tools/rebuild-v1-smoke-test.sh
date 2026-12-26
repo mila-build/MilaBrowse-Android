@@ -2863,7 +2863,7 @@ hierarchy = ET.parse(sys.argv[1]).getroot()
 root_node = next(iter(hierarchy.findall("node")), None)
 
 def bounds(node):
-    values = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+    values = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
     return values if len(values) == 4 else None
 
 def center(box):
