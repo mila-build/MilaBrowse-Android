@@ -400,24 +400,22 @@ refresh_tests = (ROOT / "app/src/test/java/com/milagro/browser/MilaPullRefreshDr
 if (
     "MilaPullRefreshLayout(" not in source
     or "canChildScrollUp = controller::canActiveWebViewScrollUp" not in source
+    or "isPageAlreadyRefreshing = { controller.pageRefreshActive }" not in source
     or "refreshLayout.setIndicatorColors(refreshIndicatorColor, refreshTrackColor)" not in source
-    or "refreshLayout.setRefreshing(controller.pageRefreshActive)" not in source
-    or "SwipeRefreshLayout(" in source
-    or "setColorSchemeColors(" in source
-    or "PlayStoreMorphLoader(" in source
-    or "geometricLoadingShape(" in source
-    or "fun shouldIntercept(" not in refresh_layout
-    or "fun release(" not in refresh_layout
-    or "displayedPullDistance" not in refresh_layout
-    or "ContainedLoadingIndicator(" not in refresh_layout
-    or "refreshingState" not in refresh_layout
-    or "pullProgressState" not in refresh_layout
-    or "indicatorFollowFraction" not in refresh_layout
-    or "postInvalidateOnAnimation()" in refresh_layout
-    or "reversingTheFingerBeforeReleaseReducesDistanceWithoutCancellingCapture" not in refresh_tests
-    or "onlyReleaseAtOrAboveThresholdStartsRefresh" not in refresh_tests
+    or "refreshLayout.syncRefreshing(controller.pageRefreshActive)" not in source
+    or "SwipeRefreshLayout" not in refresh_layout
+    or "setOnChildScrollUpCallback(" not in refresh_layout
+    or "setDistanceToTriggerSync(" not in refresh_layout
+    or "setColorSchemeColors(" not in refresh_layout
+    or "setProgressBackgroundColorSchemeColor(" not in refresh_layout
+    or "shouldStartMilaPullRefresh(" not in refresh_layout
+    or "contentHost.translationY" in refresh_layout
+    or "onInterceptTouchEvent(" in refresh_layout
+    or "MotionEvent" in refresh_layout
+    or "shouldStartMilaPullRefresh(enabled = true, refreshing = false)" not in refresh_tests
+    or "anExistingPageReloadCannotBeStartedAgain" not in refresh_tests
 ):
-    raise SystemExit("Swipe-to-refresh must use the finger-following Mila pill, retain WebView scroll ownership through pull reversal, and refresh only on release.")
+    raise SystemExit("Swipe-to-refresh must use AndroidX nested scrolling, keep the WebView viewport stationary, and block duplicate reloads.")
 refresh_test = smoke_test.split("# A single valid upward swipe", 1)[1].split("# Verify the complete in-memory identity", 1)[0]
 if (
     "refresh_token_before_upward" not in refresh_test
@@ -561,9 +559,12 @@ if (
     or "val verticalPadding = MilaDimensions.dp10" not in design_system
     or "val contentGap = MilaDimensions.dp8" not in design_system
     or "HorizontalDivider(" not in dialog_component
-    or "Icons.Default.Close" not in dialog_component
+    or "Icons.Default.Check" not in dialog_component
+    or 'contentDescription = "Done"' not in dialog_component
+    or "Icons.Default.Close" in dialog_component
+    or "MilaThemeFactory.profileOverlay(" not in dialog_component
 ):
-    raise SystemExit("All compact popups must inherit the shared dialog shape, header close action and separated footer.")
+    raise SystemExit("All compact popups must inherit the active profile overlay palette, shared dialog shape, Done action and separated footer.")
 if 'if (!controller.privateMode)' not in selection_panel:
     raise SystemExit("Private Mode must not offer profile-persistent Group, Save or Keep actions.")
 if "MilaIconOrb(" not in recent_panel or '"RESTORE"' not in recent_panel or "available to restore" not in recent_panel or "Restore most recently closed tab" not in recent_panel or "milaButtonAction(" not in recent_panel:
@@ -760,7 +761,13 @@ if (
     or "color = scheme.inverseSurface" in feedback
     or "zIndex(50f)" not in source
 ):
-    raise SystemExit("Mila feedback must be centered, neutral, important-only and retain real optional actions.")
+    raise SystemExit("Mila feedback must be centered, profile-colored, important-only and retain real optional actions.")
+if "MilaThemeFactory.profileOverlay(" not in toast_host or 'else "Done"' not in toast_host:
+    raise SystemExit("Floating feedback must use the active profile overlay palette and a Done action.")
+if source.count("MilaDropdownMenu(") < 8 or "private fun MilaDropdownMenu(" not in source:
+    raise SystemExit("Every app dropdown popup must use the shared active-profile themed menu wrapper.")
+if "fastSpatialSpec()" not in source or "slowEffectsSpec()" not in source or "activeMotionScheme = if (controller.reducedMotionEnabled)" not in source:
+    raise SystemExit("Modal, menu and dialog transitions must use the shared responsive Material motion scheme.")
 appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(controller: BrowserController) {")
 if "SettingsCategoryAccordion(" in appearance or "ScreenHeader(" in appearance:
     raise SystemExit("Appearance must expose its controls directly without a second nested Settings screen.")
