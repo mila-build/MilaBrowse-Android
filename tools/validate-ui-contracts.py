@@ -9,6 +9,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / "app/src/main/java/com/milagro/browser/MilaBrowseUi.kt").read_text(encoding="utf-8")
+design_system = (ROOT / "app/src/main/java/com/milagro/browser/MilaDesignSystem.kt").read_text(encoding="utf-8")
 controller = (ROOT / "app/src/main/java/com/milagro/browser/BrowserController.kt").read_text(encoding="utf-8")
 models = (ROOT / "app/src/main/java/com/milagro/browser/BrowserModels.kt").read_text(encoding="utf-8")
 adblocker = (ROOT / "app/src/main/java/com/milagro/browser/AdBlocker.kt").read_text(encoding="utf-8")
@@ -164,11 +165,11 @@ if (
     or '"$title, current value $current. Change $title."' not in setting_choice
 ):
     raise SystemExit("Settings choice rows must expose the current value and the full-row click as one accessible action.")
-action_modifier = section("private fun Modifier.milaButtonAction(", "@Composable\nprivate fun MilaIconActionButton(")
+action_modifier = design_system[design_system.index("internal fun Modifier.milaButtonAction("):design_system.index("@Composable internal fun milaIconSize(")]
 if "semantics(mergeDescendants = true)" not in action_modifier or "onClickLabel = label" not in action_modifier:
     raise SystemExit("Shared UI actions must merge their visible content and explicit click label into one semantic target.")
 category_header = section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
-if "fontSize = 10.sp" not in category_header or "lineHeight = 12.sp" not in category_header:
+if "fontSize = MilaTypeScale.caption" not in category_header or "lineHeight = MilaTypeScale.bodySmall" not in category_header:
     raise SystemExit("Settings category summaries must remain legible at the updated compact size.")
 if "Icons.Default.Settings" not in general or 'contentDescription = "Settings"' not in general:
     raise SystemExit("General More tools must expose Settings as a header gear.")
@@ -180,8 +181,8 @@ centered_icon_label = section(
 )
 if (
     "horizontalAlignment = Alignment.CenterHorizontally" not in centered_icon_label
-    or "padding(horizontal = 4.dp, vertical = 2.dp)" not in centered_icon_label
-    or "Spacer(Modifier.height(2.dp))" not in centered_icon_label
+    or "padding(horizontal = MilaSpacing.dp4, vertical = MilaSpacing.dp2)" not in centered_icon_label
+    or "Spacer(Modifier.height(MilaSpacing.dp2))" not in centered_icon_label
     or "textAlign = androidx.compose.ui.text.style.TextAlign.Center" not in centered_icon_label
     or "MilaIconOrb(" not in centered_icon_label
     or "maxLines = maxLabelLines" not in centered_icon_label
@@ -192,31 +193,29 @@ if (
     or "height(50.dp)" not in actions
 ):
     raise SystemExit("Profile More tools action tiles must use the centered icon/label layout and a safe content height.")
-icon_halo = section("private fun MilaIconHalo(", "@Composable\nprivate fun MilaIconOrb(")
-icon_orb = section("private fun MilaIconOrb(", "@Composable\nprivate fun ProfileIconMark(")
-profile_mark = section("private fun ProfileIconMark(", "@Composable\nprivate fun ProfileEditorPickerPill(")
+orb_renderer = design_system[design_system.index("internal fun MilaIconOrb("):design_system.index("/** Profile identity is always rendered")]
+profile_mark = design_system[design_system.index("internal fun ProfileIconMark("):design_system.index("@Composable\ninternal fun MilaOrbActionButton(")]
 if (
-    ".clip(CircleShape)" not in icon_halo
-    or ".border(" not in icon_halo
-    or "Brush.radialGradient" not in icon_halo
-    or "tint.copy(alpha = 0.12f)" not in icon_halo
-    or "androidx.compose.foundation.BorderStroke(0.7.dp, tint.copy(alpha = 0.20f))" not in icon_halo
-    or "drawBehind" in icon_halo
-    or "drawArc(" in icon_halo
+    "MilaIconHalo" in source or "orbEnabled" in source
+    or "Brush.radialGradient" not in orb_renderer
+    or "Brush.sweepGradient" not in orb_renderer
+    or ".border(" not in orb_renderer
+    or "MilaIconOrb(" not in profile_mark
+    or "orbEnabled" in profile_mark
 ):
-    raise SystemExit("Orb-off icons must use the restored soft tint-gradient circle with a quiet circular edge, without refractive arcs.")
+    raise SystemExit("Every profile, group and action glyph must use one bordered Mila orb renderer, with no profile-specific halo mode.")
 if (
-    "MilaIconHalo(" not in icon_orb
-    or "tint = tint" not in icon_orb
-    or "iconTint = iconTint" not in icon_orb
-    or "iconTint: Color? = null" not in icon_halo
-    or "tint = iconTint ?: tint" not in icon_halo
+    "MilaThemeFactory.colorScheme(" not in source
+    or "MilaShapeTokens.material(" not in source
+    or "MilaTypeScale." not in source
+    or "MilaSpacing." not in source
+    or "Color(0x" in source
+    or re.search(r"(?<![A-Za-z0-9_])\d+(?:\.\d+)?\.sp\b", source)
+    or "RoundedCornerShape(" in source
 ):
-    raise SystemExit("Orbs Off must keep the circular halo in the active profile accent while retaining the glyph tint.")
-if "MilaIconHalo(" not in profile_mark:
-    raise SystemExit("Profile and group icons must use the same simple circular halo when refractive orbs are off.")
-if "Brush.radialGradient" not in icon_orb or "Brush.sweepGradient" not in icon_orb:
-    raise SystemExit("Mila refractive orbs must retain their distinct radial and glass-edge treatment.")
+    raise SystemExit("Screens must use the centralized Mila theme, color roles, shape, typography and spacing tokens.")
+if "Color(0xFFEAF3FF)" in source or "Color(0xFFC6DBFA)" in source:
+    raise SystemExit("Search fields must not bypass the active theme with a fixed blue palette.")
 if (
     "MilaIconOrb(" not in profile
     or "MilaCenteredIconLabelContent(" not in actions
@@ -300,17 +299,17 @@ if "profileDraftOmniboxLoadingStyle" not in profile_editor or "pageLoadingStyleO
     raise SystemExit("Omnibox loading fill choices must live inside the profile-owned Pill gradient panel.")
 loading_fill_panel = profile_editor.split('AnimatedVisibility(visible = expandedProfilePicker == "pill-gradient")', 1)[1].split('AnimatedVisibility(visible = expandedProfilePicker == "colors")', 1)[0]
 if (
-    "Arrangement.spacedBy(8.dp)" not in loading_fill_panel
-    or "Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)" not in loading_fill_panel
+    "Arrangement.spacedBy(MilaSpacing.dp8)" not in loading_fill_panel
+    or "Arrangement.spacedBy(MilaSpacing.dp8, Alignment.CenterHorizontally)" not in loading_fill_panel
     or "pageLoadingStyleOptions.forEach { style ->" not in loading_fill_panel
 ):
     raise SystemExit("Pill gradient, Mila accent and Minimal controls must have clear horizontal and vertical spacing.")
 if "profileDraftGroupIconKey" not in profile_editor or "Choose group icon" not in profile_editor:
     raise SystemExit("Profile editor must expose an icon-only group icon picker.")
-if "Profile icon orb" not in profile_editor or "stateDescription" not in profile_editor or "profileDraftIconOrbEnabled" not in profile_editor:
-    raise SystemExit("Profile editor's third control must toggle and announce the per-profile icon orb setting.")
-if "ProfileIconMark(" not in source or "orbEnabled = profile.iconOrbEnabled" not in source:
-    raise SystemExit("Profile selector surfaces must honor each profile's saved orb/halo style.")
+if "Profile icon orb" in profile_editor or "profileDraftIconOrbEnabled" in profile_editor or "orbEnabled" in profile_editor:
+    raise SystemExit("Profile editing must not create a second icon style or per-profile halo/orb toggle.")
+if "ProfileIconMark(" not in source or "orbEnabled" in source:
+    raise SystemExit("Profile selectors and group badges must use the single shared orb renderer.")
 if "TabGroupSwitcher(" not in source or "controller.switchToTabGroup(name)" not in source:
     raise SystemExit("The browser must expose a working quick switcher for the current profile's groups.")
 appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(")
@@ -397,9 +396,9 @@ if "TabGroupBadge(" not in source or "TabGroupSectionHeader(" in source or '"Ung
 if "groupIconFor(controller.activeProfileId" not in source:
     raise SystemExit("Group cards, filters and the omnibox must use each group's saved icon.")
 if "ProfileIconMark(" not in profile_editor:
-    raise SystemExit("Profile icon picker must honor the selected orb or soft-halo presentation.")
+    raise SystemExit("Profile icon picker must render with the shared Mila profile orb.")
 if "ProfileIconMark(" not in source[source.index("private fun DownloadsScreen("):source.index("private fun formatDownloadEta(")]:
-    raise SystemExit("Downloads profile chips must honor each profile's stored orb or halo style.")
+    raise SystemExit("Downloads profile chips must use the shared Mila profile orb.")
 history = section("private fun HistoryVisitRow(", "private fun ReadingListScreen(")
 if "Remove from history" not in history or "History actions for $title" not in history:
     raise SystemExit("History row actions must be available through the item menu.")
@@ -408,7 +407,7 @@ action_button = section("private fun MilaIconActionButton(", "@Composable\npriva
 if (
     "MilaIconActionButton(" not in screen_header
     or "Icons.AutoMirrored.Filled.ArrowBack" not in screen_header
-    or "MaterialIcon(" not in action_button
+    or "MilaIconOrb(" not in action_button
 ):
     raise SystemExit("Library screen headers must delegate to the shared accessible neutral Mila action button.")
 scripts = section("private fun ScriptsScreen(", "@Composable\nprivate fun BookmarksScreen(")
@@ -642,7 +641,7 @@ if "Icons.Default.Check" not in selection_header_control or "MilaIconOrb(" not i
     raise SystemExit("The Profiles selection-mode toolbar check must remain an accessible bordered Mila orb action.")
 if "val pageTitle = tab.title.trim().takeIf" not in tab_card or "val previewTitle = pageTitle ?: domain" not in tab_card:
     raise SystemExit("Tab previews must resolve the real page title independently from the website domain.")
-if "Preview of $previewTitle ($domain)" not in tab_card or "fontSize = 9.sp" not in tab_card:
+if "Preview of $previewTitle ($domain)" not in tab_card or "fontSize = MilaTypeScale.tiny" not in tab_card:
     raise SystemExit("Tab previews must expose the real title in semantics and visible card content.")
 if "pageTitle?.let" not in tab_card:
     raise SystemExit("Tab previews must display the page title alongside the domain.")
@@ -660,7 +659,7 @@ toast_host = section(
 feedback = section("private fun MilaFloatingFeedback(", "private fun Modifier.milaAnimateContentSize(")
 if (
     "contentAlignment = Alignment.BottomCenter" not in toast_host
-    or "padding(bottom = 104.dp)" not in toast_host
+    or "padding(bottom = MilaSpacing.dp104)" not in toast_host
     or "navigationBarsPadding()" not in toast_host
     or "controller.activeProfile?.accent?.let(::Color) ?: accent" not in source
     or source.count("MilaFloatingFeedback(") != 2
@@ -672,7 +671,7 @@ if (
     or "compactToastMessage(message)" not in source
     or "compactToastMessage(data.visuals.message)" not in toast_host
     or "contentAlignment = Alignment.Center" not in toast_host
-    or "shape = RoundedCornerShape(18.dp)" not in feedback
+    or "shape = milaCorner(18.dp)" not in feedback
     or "color = MaterialTheme.colorScheme.surface" not in feedback
     or "outlineVariant.copy(alpha = 0.72f)" not in feedback
     or "color = profileAccent" not in feedback
