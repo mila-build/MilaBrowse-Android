@@ -216,6 +216,16 @@ internal object MilaThemeFactory {
     fun contentOn(accent: Color) =
         if (accent.luminance() >= 0.56f) MilaDesignColors.lightOnSurface else MilaDesignColors.lightSurface
 
+    fun withAccent(scheme: ColorScheme, accent: Color): ColorScheme = scheme.copy(
+        primary = accent,
+        onPrimary = contentOn(accent),
+        secondary = accent,
+        onSecondary = contentOn(accent),
+        tertiary = accent,
+        onTertiary = contentOn(accent),
+        surfaceTint = accent
+    )
+
     fun colorScheme(accent: Color, dark: Boolean, dynamicPalette: Boolean, amoled: Boolean): ColorScheme {
         val backgroundBase = when {
             !dark -> MilaDesignColors.lightBackground

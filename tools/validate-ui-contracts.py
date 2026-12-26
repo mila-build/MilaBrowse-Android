@@ -543,6 +543,8 @@ if "val baseAccent = Color(globalPaletteAccent)" not in source:
     raise SystemExit("App surfaces are not using the general Mila palette.")
 if "screenScheme = if (controller.screen == MilaScreen.SETTINGS) scheme else profileScheme" not in source:
     raise SystemExit("Profile-owned screens must use their profile accent while Settings retains general Mila colors.")
+if "MilaThemeFactory.withAccent(scheme, profileAccent)" not in source or "MilaThemeFactory.withAccent(" not in source[source.index("private fun DownloadsScreen("):]:
+    raise SystemExit("Scoped profile accent themes must use the same shared Material 3 accent-role helper.")
 if "matchingSettingsCategories(filter, searchableSettingsGroups)" not in source:
     raise SystemExit("Settings search must use exact multi-word setting matches to prefer the true owning category.")
 if "expandedCategory = matchingCategories.singleOrNull()" not in source:

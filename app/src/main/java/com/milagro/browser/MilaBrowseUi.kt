@@ -539,15 +539,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val profileBaseAccent = controller.activeProfile?.accent?.let(::Color) ?: accent
     val profileAccent = if (controller.privateMode || controller.activeProfile == null) accent
         else Color(accentColorForStrength(profileBaseAccent.toArgb(), controller.accentStrength))
-    val profileScheme = scheme.copy(
-        primary = profileAccent,
-        onPrimary = MilaThemeFactory.contentOn(profileAccent),
-        secondary = profileAccent,
-        onSecondary = MilaThemeFactory.contentOn(profileAccent),
-        tertiary = profileAccent,
-        onTertiary = MilaThemeFactory.contentOn(profileAccent),
-        surfaceTint = profileAccent
-    )
+    val profileScheme = MilaThemeFactory.withAccent(scheme, profileAccent)
     val screenScheme = if (controller.screen == MilaScreen.SETTINGS) scheme else profileScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val feedbackHostState = remember { SnackbarHostState() }
@@ -4704,10 +4696,9 @@ private fun DownloadsScreen(controller: BrowserController) {
     val downloadProfileAccent = selectedProfile?.accent?.let {
         Color(accentColorForStrength(it, controller.accentStrength))
     } ?: LocalMilaProfileAccent.current
-    val downloadColorScheme = MaterialTheme.colorScheme.copy(
-        primary = downloadProfileAccent,
-        secondary = downloadProfileAccent,
-        tertiary = downloadProfileAccent
+    val downloadColorScheme = MilaThemeFactory.withAccent(
+        MaterialTheme.colorScheme,
+        downloadProfileAccent
     )
     var showAddDownload by rememberSaveable { mutableStateOf(false) }
     var manualDownloadUrl by rememberSaveable { mutableStateOf("") }
