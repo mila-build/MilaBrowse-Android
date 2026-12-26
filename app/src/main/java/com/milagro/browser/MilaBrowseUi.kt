@@ -2847,7 +2847,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                         MaterialIcon(
                                             imageVector = Icons.Default.Check,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = MilaDesignColors.lightSurface,
                                             modifier = Modifier.size(11.dp)
                                         )
                                     }
@@ -2896,7 +2896,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (controller.profileDraftAccent == index) {
-                                            Icon(Icons.Default.Check, null, tint = Color.White,
+                                            Icon(Icons.Default.Check, null, tint = MilaDesignColors.lightSurface,
                                                 modifier = Modifier.size(13.dp))
                                         }
                                     }
@@ -3512,7 +3512,7 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
                                     MaterialIcon(
                                         Icons.Default.Check,
                                         contentDescription = null,
-                                        tint = Color.White,
+                                        tint = MilaDesignColors.lightSurface,
                                         modifier = Modifier.size(13.dp)
                                     )
                                 }

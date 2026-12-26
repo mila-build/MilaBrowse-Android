@@ -29,6 +29,8 @@ if "resolveMilaSurfaceColor(" not in design_system or "Color(0xFF111512)" not in
     raise SystemExit("Compose and WebView surfaces must resolve light/dark colors from one shared palette.")
 if 'name="mila_default_accent">#FF356FCA' not in colors_xml or "@color/mila_default_accent" not in styles_xml:
     raise SystemExit("The native Android theme accent must use Mila's canonical default accent resource.")
+if "#FF" in styles_xml or "@color/mila_splash_light" not in styles_xml or "@color/mila_splash_dark" not in styles_xml:
+    raise SystemExit("Native light/dark window fallback colors must resolve through named Mila color resources.")
 general = section("private fun BrowserMenuSheet(", "private fun ProfileMoreToolsContent(")
 profile = section("private fun ProfileMoreToolsContent(", "private fun ProfileToolActionRow(")
 actions = section("private fun ProfileToolActionRow(", "private fun CompactNavigationAction(")
