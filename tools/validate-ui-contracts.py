@@ -176,7 +176,7 @@ if (
     or '"$title, current value $current. Change $title."' not in setting_choice
 ):
     raise SystemExit("Settings choice rows must expose the current value and the full-row click as one accessible action.")
-action_modifier = design_system[design_system.index("internal fun Modifier.milaButtonAction("):design_system.index("@Composable internal fun milaIconSize(")]
+action_modifier = design_system[design_system.index("internal fun Modifier.milaButtonAction("):design_system.index("@Composable\ninternal fun milaIconSize(")]
 if "semantics(mergeDescendants = true)" not in action_modifier or "onClickLabel = label" not in action_modifier:
     raise SystemExit("Shared UI actions must merge their visible content and explicit click label into one semantic target.")
 category_header = section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
