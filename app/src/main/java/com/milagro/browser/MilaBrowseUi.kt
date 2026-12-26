@@ -162,6 +162,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -413,7 +414,10 @@ private fun MilaCompactDialog(
     shape: androidx.compose.ui.graphics.Shape = milaCorner(MilaLayoutTokens.Dialog.cornerRadius),
     containerColor: Color = MaterialTheme.colorScheme.surface,
     titleContentColor: Color = MaterialTheme.colorScheme.onSurface,
-    textContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
+    textContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    headerIcon: ImageVector? = null,
+    headerIconTint: Color = MaterialTheme.colorScheme.primary,
+    headerSupportingText: String? = null
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
         MilaDialogSurface(
@@ -423,16 +427,72 @@ private fun MilaCompactDialog(
             contentColor = titleContentColor
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = MilaLayoutTokens.Dialog.horizontalPadding, vertical = MilaLayoutTokens.Dialog.verticalPadding),
+                modifier = Modifier.padding(
+                    horizontal = MilaLayoutTokens.Dialog.horizontalPadding,
+                    vertical = MilaLayoutTokens.Dialog.verticalPadding
+                ),
                 verticalArrangement = Arrangement.spacedBy(MilaLayoutTokens.Dialog.contentGap)
             ) {
                 if (title != null) {
-                    CompositionLocalProvider(LocalContentColor provides titleContentColor) {
-                        Box(Modifier.fillMaxWidth()) { title() }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MilaLayoutTokens.Dialog.headerGap)
+                    ) {
+                        if (headerIcon != null) {
+                            MilaIconOrb(
+                                icon = headerIcon,
+                                tint = headerIconTint,
+                                size = MilaLayoutTokens.Dialog.headerIconSize,
+                                iconSize = MilaLayoutTokens.Dialog.headerIconGlyphSize
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(MilaDimensions.dp2)
+                        ) {
+                            CompositionLocalProvider(
+                                LocalContentColor provides titleContentColor,
+                                LocalTextStyle provides MaterialTheme.typography.titleMedium.copy(
+                                    color = titleContentColor,
+                                    fontSize = MilaTypeScale.bodyLarge,
+                                    lineHeight = MilaTypeScale.titleLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            ) {
+                                Box(Modifier.fillMaxWidth()) { title() }
+                            }
+                            if (!headerSupportingText.isNullOrBlank()) {
+                                Text(
+                                    headerSupportingText,
+                                    fontSize = MilaTypeScale.captionStrong,
+                                    lineHeight = MilaTypeScale.label,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = onDismissRequest,
+                            modifier = Modifier.size(MilaLayoutTokens.Dialog.dismissActionSize)
+                        ) {
+                            MaterialIcon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close dialog",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(MilaDimensions.dp17)
+                            )
+                        }
                     }
                 }
                 if (text != null) {
-                    CompositionLocalProvider(LocalContentColor provides textContentColor) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides textContentColor,
+                        LocalTextStyle provides MaterialTheme.typography.bodyMedium.copy(
+                            color = textContentColor,
+                            fontSize = MilaTypeScale.bodySmall,
+                            lineHeight = MilaTypeScale.titleSmall
+                        )
+                    ) {
                         Box(
                             Modifier.fillMaxWidth()
                                 .heightIn(max = MilaLayoutTokens.Dialog.maxContentHeight)
@@ -442,9 +502,15 @@ private fun MilaCompactDialog(
                         }
                     }
                 }
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)
+                )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(MilaLayoutTokens.Dialog.buttonGap, Alignment.End),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = MilaLayoutTokens.Dialog.dismissActionSize),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        MilaLayoutTokens.Dialog.buttonGap,
+                        Alignment.End
+                    ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     dismissButton?.invoke()
@@ -3006,36 +3072,44 @@ private fun SettingCheckOption(
     onChange: (Boolean) -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val optionShape = milaCorner(MilaLayoutTokens.Dialog.optionCornerRadius)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = MilaDimensions.dp48)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f))
+            .heightIn(min = MilaLayoutTokens.Dialog.optionHeight)
+            .clip(optionShape)
+            .background(
+                if (checked) accent.copy(alpha = 0.085f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f)
+            )
             .border(
-                MilaDimensions.dp0_6,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
-                CircleShape
+                MilaDimensions.dp0_8,
+                if (checked) accent.copy(alpha = 0.38f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.46f),
+                optionShape
             )
             .toggleable(
                 value = checked,
                 role = Role.Checkbox,
                 onValueChange = onChange
             )
-            .padding(start = MilaDimensions.dp10, end = MilaDimensions.dp5, top = MilaDimensions.dp3, bottom = MilaDimensions.dp3),
+            .padding(
+                horizontal = MilaLayoutTokens.Dialog.optionHorizontalPadding,
+                vertical = MilaLayoutTokens.Dialog.optionVerticalPadding
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MilaDimensions.dp8)
+        horizontalArrangement = Arrangement.spacedBy(MilaLayoutTokens.Dialog.optionContentGap)
     ) {
         MilaIconOrb(
             icon,
             tint = if (checked) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-            size = MilaDimensions.dp28,
-            iconSize = MilaDimensions.dp16
+            size = MilaLayoutTokens.Dialog.optionIconSize,
+            iconSize = MilaLayoutTokens.Dialog.optionIconGlyphSize
         )
         Text(
             title,
             modifier = Modifier.weight(1f),
-            fontSize = MilaTypeScale.label,
+            fontSize = MilaTypeScale.bodySmall,
             lineHeight = MilaTypeScale.bodyLarge,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface
@@ -3423,13 +3497,12 @@ private fun ClearBrowsingDataDialog(
 
     MilaCompactDialog(
         onDismissRequest = onDismiss,
-        shape = milaCorner(MilaDimensions.dp22),
-        containerColor = MaterialTheme.colorScheme.surface,
-        titleContentColor = MaterialTheme.colorScheme.onSurface,
-        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        title = { Text("Clear browsing data", fontWeight = FontWeight.SemiBold) },
+        headerIcon = Icons.Default.Delete,
+        headerIconTint = MaterialTheme.colorScheme.error,
+        headerSupportingText = "Choose what to remove from ${controller.activeProfile?.name ?: "this profile"}.",
+        title = { Text("Clear browsing data") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(MilaDimensions.dp7)) {
+            Column(verticalArrangement = Arrangement.spacedBy(MilaLayoutTokens.Dialog.optionContentGap)) {
                 SettingCheckOption("History", Icons.Default.History, clearHistory) { clearHistory = it }
                 SettingCheckOption(
                     "Cookies, cache & site data",
@@ -4461,10 +4534,8 @@ private fun HistoryScreen(controller: BrowserController) {
     if (confirmClear) {
         MilaCompactDialog(
             onDismissRequest = { confirmClear = false },
-            shape = milaCorner(MilaDimensions.dp22),
-            containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = MaterialTheme.colorScheme.onSurface,
-            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            headerIcon = Icons.Default.History,
+            headerIconTint = MaterialTheme.colorScheme.error,
             title = { Text("Clear this profile's history?") },
             text = { Text("Only this profile's browsing history is cleared.", fontSize = MilaTypeScale.bodySmall) },
             confirmButton = {
@@ -5253,6 +5324,8 @@ private fun DownloadsScreen(controller: BrowserController) {
     if (showClearCompletedConfirmation) {
         MilaCompactDialog(
             onDismissRequest = { showClearCompletedConfirmation = false },
+            headerIcon = Icons.Default.Delete,
+            headerIconTint = MaterialTheme.colorScheme.error,
             title = { Text("Clear completed downloads?") },
             text = {
                 Text("${downloads.count { it.status == "Complete" }} completed downloads will be removed.", fontSize = MilaTypeScale.bodySmall)
@@ -5297,6 +5370,8 @@ private fun DownloadsScreen(controller: BrowserController) {
     deletingDownload?.let { item ->
         MilaCompactDialog(
             onDismissRequest = { deletingDownload = null },
+            headerIcon = Icons.Default.Delete,
+            headerIconTint = MaterialTheme.colorScheme.error,
             title = { Text("Delete download?") },
             text = { Text("Delete this download and its saved file?", fontSize = MilaTypeScale.bodySmall) },
             confirmButton = {
@@ -6464,6 +6539,8 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         groupMenuName?.let { groupToDelete ->
             MilaCompactDialog(
                 onDismissRequest = { groupMenuName = null },
+                headerIcon = Icons.Default.Delete,
+                headerIconTint = MaterialTheme.colorScheme.error,
                 title = { Text("Delete tab group?", fontWeight = FontWeight.SemiBold) },
                 text = {
                     Text(
@@ -6894,6 +6971,8 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     deleteConfirmation?.let { profile ->
         MilaCompactDialog(
             onDismissRequest = { deleteConfirmation = null },
+            headerIcon = Icons.Default.Delete,
+            headerIconTint = MaterialTheme.colorScheme.error,
             title = { Text("Delete profile?") },
             text = { Text(profile.name) },
             confirmButton = {

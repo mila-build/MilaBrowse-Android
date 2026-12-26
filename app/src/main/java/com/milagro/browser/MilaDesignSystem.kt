@@ -183,13 +183,25 @@ internal object MilaLayoutTokens {
     object Dialog {
         val maxWidth = MilaDimensions.dp360
         val maxContentHeight = MilaDimensions.dp420
-        val horizontalPadding = MilaDimensions.dp14
-        val verticalPadding = MilaDimensions.dp10
-        val contentGap = MilaDimensions.dp6
-        val cornerRadius = MilaDimensions.dp20
-        val buttonGap = MilaDimensions.dp4
+        val horizontalPadding = MilaDimensions.dp18
+        val verticalPadding = MilaDimensions.dp16
+        val contentGap = MilaDimensions.dp12
+        val headerGap = MilaDimensions.dp10
+        val footerGap = MilaDimensions.dp10
+        val cornerRadius = MilaDimensions.dp24
+        val buttonGap = MilaDimensions.dp8
+        val dismissActionSize = MilaDimensions.dp32
+        val headerIconSize = MilaDimensions.dp38
+        val headerIconGlyphSize = MilaDimensions.dp18
+        val optionHeight = MilaDimensions.dp50
+        val optionCornerRadius = MilaDimensions.dp14
+        val optionHorizontalPadding = MilaDimensions.dp10
+        val optionVerticalPadding = MilaDimensions.dp6
+        val optionContentGap = MilaDimensions.dp10
+        val optionIconSize = MilaDimensions.dp30
+        val optionIconGlyphSize = MilaDimensions.dp15
         val borderWidth = MilaDimensions.dp0_9
-        val elevation = MilaDimensions.dp2
+        val elevation = MilaDimensions.dp4
     }
     object Omnibox {
         val searchHeight = MilaDimensions.dp56
