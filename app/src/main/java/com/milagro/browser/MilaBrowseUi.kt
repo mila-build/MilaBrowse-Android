@@ -3520,7 +3520,6 @@ private fun ClearBrowsingDataDialog(
         confirmButton = {
             TextButton(
                 enabled = clearHistory || clearSiteData || clearDownloads || clearOfflinePages,
-                shape = CircleShape,
                 onClick = {
                     onDismiss()
                     controller.clearCurrentProfileBrowsingData(
@@ -3533,7 +3532,7 @@ private fun ClearBrowsingDataDialog(
             ) { Text("Clear selected") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shape = CircleShape) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
 }
@@ -6829,7 +6828,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     if (groupDialogVisible) {
         MilaCompactDialog(
             onDismissRequest = { groupDialogVisible = false },
-            shape = milaCorner(MilaDimensions.dp20),
             title = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
