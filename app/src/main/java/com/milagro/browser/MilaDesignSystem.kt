@@ -184,9 +184,9 @@ internal object MilaLayoutTokens {
         val maxWidth = MilaDimensions.dp360
         val maxContentHeight = MilaDimensions.dp420
         val horizontalPadding = MilaDimensions.dp18
-        val verticalPadding = MilaDimensions.dp16
-        val contentGap = MilaDimensions.dp12
-        val headerGap = MilaDimensions.dp10
+        val verticalPadding = MilaDimensions.dp10
+        val contentGap = MilaDimensions.dp8
+        val headerGap = MilaDimensions.dp8
         val footerGap = MilaDimensions.dp10
         val cornerRadius = MilaDimensions.dp24
         val buttonGap = MilaDimensions.dp8

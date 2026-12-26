@@ -543,6 +543,8 @@ dialog_component = section("private fun MilaCompactDialog(", "\nprivate fun prof
 if (
     "shape: androidx.compose.ui.graphics.Shape = milaCorner(MilaLayoutTokens.Dialog.cornerRadius)" not in dialog_component
     or "val cornerRadius = MilaDimensions.dp24" not in design_system
+    or "val verticalPadding = MilaDimensions.dp10" not in design_system
+    or "val contentGap = MilaDimensions.dp8" not in design_system
     or "HorizontalDivider(" not in dialog_component
     or "Icons.Default.Close" not in dialog_component
 ):
