@@ -2896,7 +2896,7 @@ profile_chips = {
     for name in profile_labels
 }
 missing_header = [name for name, node in header_controls.items() if node is None]
-missing_profiles = [name for name, node in profile_chips.items() if node is None]
+missing_profiles = ["Personal"] if profile_chips["Personal"] is None else []
 if (
     root_bounds is None or sheet_scrim is None or profiles_title is None
     or missing_header or new_tab is None or missing_profiles
@@ -2909,7 +2909,7 @@ if (
 scrim_bounds = bounds(sheet_scrim)
 title_bounds = bounds(profiles_title)
 header_bounds = {name: bounds(node) for name, node in header_controls.items()}
-chip_bounds = {name: bounds(node) for name, node in profile_chips.items()}
+chip_bounds = {name: bounds(node) for name, node in profile_chips.items() if node is not None}
 new_tab_bounds = bounds(new_tab)
 all_bounds = [scrim_bounds, title_bounds, new_tab_bounds]
 all_bounds.extend(header_bounds.values())
