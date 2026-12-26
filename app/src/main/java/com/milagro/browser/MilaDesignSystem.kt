@@ -1,0 +1,332 @@
+package com.milagro.browser
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.Icon as MaterialIcon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** The only semantic color palette used by Mila surfaces, text and controls. */
+internal object MilaDesignColors {
+    val defaultAccent = Color(0xFF356FCA)
+    val lightBackground = Color(0xFFF8FAF8)
+    val lightSurface = Color(0xFFFFFFFF)
+    val lightSurfaceVariant = Color(0xFFF1F4F2)
+    val lightOnSurface = Color(0xFF202124)
+    val lightOnSurfaceVariant = Color(0xFF687078)
+    val lightOutline = Color(0xFFB8C1BC)
+    val lightOutlineVariant = Color(0xFFE4E9E7)
+    val darkBackground = Color(0xFF111512)
+    val darkSurface = Color(0xFF1B211E)
+    val darkSurfaceVariant = Color(0xFF252D29)
+    val darkOnSurface = Color(0xFFEAF0EC)
+    val darkOnSurfaceVariant = Color(0xFFADB8B1)
+    val darkOutline = Color(0xFF6B7770)
+    val darkOutlineVariant = Color(0xFF414A44)
+    val amoledBackground = Color.Black
+    val amoledSurface = Color(0xFF050505)
+    val amoledSurfaceVariant = Color(0xFF111111)
+    val readerLightBackground = Color(0xFFF8F6F0)
+    val readerLightText = Color(0xFF25282A)
+    val readerDarkBackground = Color(0xFF151719)
+    val readerDarkText = Color(0xFFE8EAED)
+    val success = Color(0xFF18864B)
+    val warning = Color(0xFFB36B24)
+    val errorLight = Color(0xFFB3261E)
+    val errorDark = Color(0xFFFFB4AB)
+}
+
+internal object MilaOrbMetrics {
+    val toolbar = 30.dp
+    val compact = 22.dp
+    val standard = 27.dp
+    val large = 36.dp
+    val borderWidth = 0.8.dp
+}
+
+/** Named spacing values preserve one repeatable compact rhythm. */
+internal object MilaSpacing {
+    val dp1 = 1.dp
+    val dp2 = 2.dp
+    val dp3 = 3.dp
+    val dp4 = 4.dp
+    val dp5 = 5.dp
+    val dp6 = 6.dp
+    val dp7 = 7.dp
+    val dp8 = 8.dp
+    val dp9 = 9.dp
+    val dp10 = 10.dp
+    val dp11 = 11.dp
+    val dp12 = 12.dp
+    val dp14 = 14.dp
+    val dp16 = 16.dp
+    val dp18 = 18.dp
+    val dp20 = 20.dp
+    val dp22 = 22.dp
+    val dp24 = 24.dp
+    val dp28 = 28.dp
+    val dp32 = 32.dp
+}
+
+/** Named typography scale shared by all app screens and controls. */
+internal object MilaTypeScale {
+    val fractional045 = 0.45.sp
+    val fractional075 = 0.75.sp
+    val fractional09 = 0.9.sp
+    val micro = 7.sp
+    val microPlus = 8.sp
+    val microStrong = 8.5.sp
+    val tiny = 9.sp
+    val tinyStrong = 9.5.sp
+    val caption = 10.sp
+    val captionStrong = 10.5.sp
+    val label = 11.sp
+    val labelStrong = 11.5.sp
+    val bodySmall = 12.sp
+    val body = 13.sp
+    val bodyLarge = 14.sp
+    val titleSmall = 15.sp
+    val title = 16.sp
+    val titleLarge = 17.sp
+    val headline = 18.sp
+    val displaySmall = 21.sp
+    val display = 22.sp
+}
+
+internal object MilaShapeTokens {
+    fun corner(radius: Dp, scale: Float) = RoundedCornerShape(radius * scale)
+    fun material(scale: Float) = Shapes(
+        extraSmall = RoundedCornerShape(12.dp * scale),
+        small = RoundedCornerShape(16.dp * scale),
+        medium = RoundedCornerShape(20.dp * scale),
+        large = RoundedCornerShape(24.dp * scale),
+        extraLarge = RoundedCornerShape(28.dp * scale)
+    )
+}
+
+internal object MilaThemeFactory {
+    fun contentOn(accent: Color) =
+        if (accent.luminance() >= 0.56f) MilaDesignColors.lightOnSurface else Color.White
+
+    fun colorScheme(accent: Color, dark: Boolean, dynamicPalette: Boolean, amoled: Boolean): ColorScheme {
+        val backgroundBase = when {
+            !dark -> MilaDesignColors.lightBackground
+            amoled -> MilaDesignColors.amoledBackground
+            else -> MilaDesignColors.darkBackground
+        }
+        val surfaceBase = when {
+            !dark -> MilaDesignColors.lightSurface
+            amoled -> MilaDesignColors.amoledSurface
+            else -> MilaDesignColors.darkSurface
+        }
+        val variantBase = when {
+            !dark -> MilaDesignColors.lightSurfaceVariant
+            amoled -> MilaDesignColors.amoledSurfaceVariant
+            else -> MilaDesignColors.darkSurfaceVariant
+        }
+        val background = when {
+            dynamicPalette && dark && !amoled -> milaBlendColor(backgroundBase, accent, 0.10f)
+            dynamicPalette && !dark -> milaBlendColor(backgroundBase, accent, 0.035f)
+            else -> backgroundBase
+        }
+        val surface = if (dynamicPalette) milaBlendColor(
+            surfaceBase, accent, if (amoled) 0.035f else if (dark) 0.065f else 0.025f
+        ) else surfaceBase
+        val variant = if (dynamicPalette) milaBlendColor(
+            variantBase, accent, if (amoled) 0.045f else if (dark) 0.12f else 0.045f
+        ) else variantBase
+        val onSurface = if (dark) MilaDesignColors.darkOnSurface else MilaDesignColors.lightOnSurface
+        val onVariant = if (dark) MilaDesignColors.darkOnSurfaceVariant else MilaDesignColors.lightOnSurfaceVariant
+        val outline = if (dark) MilaDesignColors.darkOutline else MilaDesignColors.lightOutline
+        val outlineVariant = if (dark) MilaDesignColors.darkOutlineVariant else MilaDesignColors.lightOutlineVariant
+        val onAccent = contentOn(accent)
+        val inverseSurface = if (dark) MilaDesignColors.lightSurface else MilaDesignColors.darkSurface
+        val error = if (dark) MilaDesignColors.errorDark else MilaDesignColors.errorLight
+        return if (dark) darkColorScheme(
+            primary = accent, onPrimary = onAccent,
+            secondary = accent, onSecondary = onAccent,
+            tertiary = accent, onTertiary = onAccent,
+            background = background, onBackground = onSurface,
+            surface = surface, onSurface = onSurface,
+            surfaceVariant = variant, onSurfaceVariant = onVariant,
+            outline = outline, outlineVariant = outlineVariant,
+            error = error, onError = Color(0xFF601410),
+            inverseSurface = inverseSurface, inverseOnSurface = MilaDesignColors.lightOnSurface,
+            inversePrimary = accent, surfaceTint = accent
+        ) else lightColorScheme(
+            primary = accent, onPrimary = onAccent,
+            secondary = accent, onSecondary = onAccent,
+            tertiary = accent, onTertiary = onAccent,
+            background = background, onBackground = onSurface,
+            surface = surface, onSurface = onSurface,
+            surfaceVariant = variant, onSurfaceVariant = onVariant,
+            outline = outline, outlineVariant = outlineVariant,
+            error = error, onError = Color.White,
+            inverseSurface = inverseSurface, inverseOnSurface = MilaDesignColors.lightOnSurface,
+            inversePrimary = accent, surfaceTint = accent
+        )
+    }
+}
+
+internal fun milaBlendColor(base: Color, accent: Color, amount: Float): Color {
+    val blend = amount.coerceIn(0f, 1f)
+    return Color(
+        red = base.red * (1f - blend) + accent.red * blend,
+        green = base.green * (1f - blend) + accent.green * blend,
+        blue = base.blue * (1f - blend) + accent.blue * blend,
+        alpha = base.alpha
+    )
+}
+
+internal val LocalMilaIconScale = compositionLocalOf { 0.88f }
+internal val LocalMilaCornerScale = compositionLocalOf { 1f }
+internal val LocalMilaProfileAccent = compositionLocalOf { MilaDesignColors.defaultAccent }
+
+internal fun Modifier.milaButtonAction(
+    label: String,
+    enabled: Boolean = true,
+    selected: Boolean? = null,
+    onClick: () -> Unit
+): Modifier = semantics(mergeDescendants = true) {
+    contentDescription = label
+    role = Role.Button
+    if (!enabled) disabled()
+    if (selected != null) this.selected = selected
+}.clickable(
+    enabled = enabled,
+    role = Role.Button,
+    onClickLabel = label,
+    onClick = onClick
+)
+
+@Composable
+internal fun milaIconSize(base: Dp): Dp = base * LocalMilaIconScale.current
+
+@Composable
+internal fun milaCorner(base: Dp): RoundedCornerShape =
+    MilaShapeTokens.corner(base, LocalMilaCornerScale.current)
+
+/** All profile, group and action icons share this single bordered orb renderer. */
+@Composable
+internal fun MilaIconOrb(
+    icon: ImageVector = Icons.Default.Person,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    size: Dp = MilaOrbMetrics.standard,
+    iconSize: Dp = 15.dp,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+    iconTint: Color? = null
+) {
+    Box(
+        modifier = modifier.size(size).clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    listOf(
+                        tint.copy(alpha = 0.14f),
+                        tint.copy(alpha = 0.06f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.02f)
+                    )
+                )
+            )
+            .border(
+                BorderStroke(
+                    MilaOrbMetrics.borderWidth,
+                    Brush.sweepGradient(
+                        listOf(
+                            tint.copy(alpha = 0.30f),
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                            tint.copy(alpha = 0.12f),
+                            tint.copy(alpha = 0.30f)
+                        )
+                    )
+                ),
+                CircleShape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.align(Alignment.TopStart).padding(size * 0.16f).size(size * 0.19f)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.30f), CircleShape)
+        )
+        MaterialIcon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = iconTint ?: tint,
+            modifier = Modifier.size(milaIconSize(iconSize))
+        )
+    }
+}
+
+/** Legacy profile flags remain readable, but visual identity always uses the shared orb. */
+@Suppress("UNUSED_PARAMETER")
+@Composable
+internal fun ProfileIconMark(
+    icon: ImageVector,
+    tint: Color,
+    orbEnabled: Boolean = true,
+    size: Dp = MilaOrbMetrics.standard,
+    iconSize: Dp = 15.dp,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier
+) {
+    MilaIconOrb(
+        icon = icon,
+        tint = tint,
+        size = size,
+        iconSize = iconSize,
+        contentDescription = contentDescription,
+        modifier = modifier
+    )
+}
+
+@Composable
+internal fun MilaOrbActionButton(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    size: Dp = MilaOrbMetrics.toolbar,
+    iconSize: Dp = 15.dp,
+    enabled: Boolean = true,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier.size(size).clip(CircleShape)
+            .milaButtonAction(label, enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        MilaIconOrb(
+            icon = icon,
+            tint = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
+            size = size,
+            iconSize = iconSize
+        )
+    }
+}
