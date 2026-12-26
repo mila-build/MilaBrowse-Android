@@ -10,6 +10,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / "app/src/main/java/com/milagro/browser/MilaBrowseUi.kt").read_text(encoding="utf-8")
 design_system = (ROOT / "app/src/main/java/com/milagro/browser/MilaDesignSystem.kt").read_text(encoding="utf-8")
+component_engine = (ROOT / "app/src/main/java/com/milagro/browser/MilaComponentEngine.kt").read_text(encoding="utf-8")
 pull_refresh = (ROOT / "app/src/main/java/com/milagro/browser/MilaPullRefreshLayout.kt").read_text(encoding="utf-8")
 controller = (ROOT / "app/src/main/java/com/milagro/browser/BrowserController.kt").read_text(encoding="utf-8")
 models = (ROOT / "app/src/main/java/com/milagro/browser/BrowserModels.kt").read_text(encoding="utf-8")
@@ -205,17 +206,18 @@ if (
     or "height(MilaDimensions.dp50)" not in actions
 ):
     raise SystemExit("Profile More tools action tiles must use the centered icon/label layout and a safe content height.")
-orb_renderer = design_system[design_system.index("internal fun MilaIconOrb("):design_system.index("/** Profile identity is always rendered")]
+orb_renderer = design_system[design_system.index("internal fun MilaIconOrb("):design_system.index("/** Profile identity keeps its saved")]
 profile_mark = design_system[design_system.index("internal fun ProfileIconMark("):design_system.index("@Composable\ninternal fun MilaOrbActionButton(")]
 if (
-    "MilaIconHalo" in source or "orbEnabled" in source
+    "enum class MilaOrbStyle" not in design_system
+    or "style = if (orbEnabled) MilaOrbStyle.ORB else MilaOrbStyle.HALO" not in profile_mark
     or "Brush.radialGradient" not in orb_renderer
     or "Brush.sweepGradient" not in orb_renderer
     or ".border(" not in orb_renderer
-    or "MilaIconOrb(" not in profile_mark
-    or "orbEnabled" in profile_mark
+    or "MilaProfileOrbPreference(" not in source
+    or "MilaProfileChip(" not in source
 ):
-    raise SystemExit("Every profile, group and action glyph must use one bordered Mila orb renderer, with no profile-specific halo mode.")
+    raise SystemExit("Profile and action icons must share one orb engine while preserving per-profile ORB/HALO selection and profile-chip layout.")
 if (
     "MilaThemeFactory.colorScheme(" not in source
     or "MilaShapeTokens.material(" not in source
@@ -343,10 +345,12 @@ if (
     raise SystemExit("Pill gradient, Mila accent and Minimal controls must have clear horizontal and vertical spacing.")
 if "profileDraftGroupIconKey" not in profile_editor or "Choose group icon" not in profile_editor:
     raise SystemExit("Profile editor must expose an icon-only group icon picker.")
-if "Profile icon orb" in profile_editor or "profileDraftIconOrbEnabled" in profile_editor or "orbEnabled" in profile_editor:
-    raise SystemExit("Profile editing must not create a second icon style or per-profile halo/orb toggle.")
-if "ProfileIconMark(" not in source or "orbEnabled" in source:
-    raise SystemExit("Profile selectors and group badges must use the single shared orb renderer.")
+if "MilaProfileOrbPreference(" not in profile_editor or "profileDraftIconOrbEnabled" not in profile_editor:
+    raise SystemExit("Profile editing must retain its per-profile ORB/HALO preference.")
+if "MilaProfileChip(" not in profiles_sheet or "orbEnabled = profile.iconOrbEnabled" not in profiles_sheet:
+    raise SystemExit("The profile selector must be a reusable chip and honor each profile's saved orb appearance.")
+if "orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true" not in source:
+    raise SystemExit("Active profile group and tab icons must honor the active profile's saved orb appearance.")
 if "TabGroupSwitcher(" not in source or "controller.switchToTabGroup(name)" not in source:
     raise SystemExit("The browser must expose a working quick switcher for the current profile's groups.")
 appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(")
@@ -640,6 +644,19 @@ if ".toggleable(" not in setting_switch or "Switch(checked = checked, onCheckedC
     raise SystemExit("Settings switches must expose one accessible full-row toggle, not duplicate nested switch controls.")
 if "SettingHelpIcon(title, helpText, size = MilaDimensions.dp34)" not in setting_switch:
     raise SystemExit("Settings switches must retain compact question-mark guides when help text is supplied.")
+if (
+    "MilaSwitchControl(" not in source
+    or re.search(r"(?<!Mila)\\bSwitch\\s*\\(", source)
+    or "SwitchDefaults.colors(" not in component_engine
+):
+    raise SystemExit("Every switch control must use the single themed Mila switch engine.")
+if (
+    "MilaDialogSurface(" not in source
+    or "MilaInputSurface(" not in source
+    or "MilaLayoutTokens.Profile." not in source
+    or "MilaLayoutTokens.Settings." not in source
+):
+    raise SystemExit("Profile, Settings, dialog and omnibox layouts must use named layout presets over shared component engines.")
 if (
     "if (checked)" not in setting_switch
     or "surfaceVariant.copy(alpha = 0.30f)" not in setting_switch
