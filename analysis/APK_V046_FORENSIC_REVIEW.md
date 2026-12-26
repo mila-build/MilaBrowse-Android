@@ -15,28 +15,19 @@ Date: 2026-12-13
 
 ## Confirmed package-level findings
 
-### Keyboard / viewport
-
-- No `visualViewport`, `innerHeight`, `setTimeout` or `setInterval` keyboard shim exists in the decompiled Mila application package.
-- No app-owned two-to-five-minute delayed keyboard callback exists.
-- The only two `postDelayed` calls in the app package are bounded private-session safety timeouts: 15 seconds for private startup and 8 seconds for private exit cleanup.
-- The old Compose root applied `WindowInsets.safeDrawing` and an additional `imePadding()` modifier around the browser host. AndroidX defines `safeDrawing` as including the IME. The WebView also received the platform inset stream unchanged.
-- The old release therefore had a split inset boundary: the native Compose parent resized the WebView container, but the WebView was not told that those inset dimensions had already been handled. This is the ownership gap fixed in v0.47.0 source: one root resize is retained for old WebView providers, and the common WebView factory zeros the already-handled IME/system-bar/cutout inset dimensions before dispatching them to Chromium.
-- This strategy is cross-version: previous API 29/API 35 test devices used WebView M74/M124, both predating M139's IME visual-viewport handling. Removing the native root resize outright would regress those old providers.
-
 ### JavaScript / user scripts
 
 - The sole application call to `WebView.evaluateJavascript()` is the user-script runner.
 - It requires the user's script to be enabled, match the active profile and page pattern, and (in private browsing) be explicitly allowed in private mode.
 - Google account authentication hosts are excluded from that user-script execution path.
-- This means the release does not secretly inject a page keyboard handler. A user-enabled custom script can still alter a page by design; imported scripts are initially disabled and require explicit editing/enabling.
+- A user-enabled custom script can alter a page by design; imported scripts are initially disabled and require explicit editing/enabling.
 
 ### Engine, navigation and renderer lifetime
 
 - The app engine in this APK is Android System WebView/Chromium, not GeckoView or a custom browser engine.
 - `BrowserController` owns tabs, profiles, WebView instances, navigation callbacks, persistence, permissions, downloads, history and script routing.
 - Each tab keeps its own WebView instance in a shared map and the Compose UI binds those instances into one persistent host. Selecting a tab should rebind visibility/focus rather than call `loadUrl()`.
-- `onPageFinished()` updates URL/title/loading/history/script state and uses `postVisualStateCallback()` before taking page previews; that is distinct from the IME lifecycle.
+- `onPageFinished()` updates URL/title/loading/history/script state and uses `postVisualStateCallback()` before taking page previews.
 - `onRenderProcessGone()` removes the dead WebView and marks the tab for reload instead of leaving the dead renderer attached.
 
 ### Profiles / storage isolation
@@ -64,7 +55,7 @@ The code has shared runtime paths, but it is not yet a cleanly modular architect
 5. history/bookmarks/download/user-script services,
 6. a common design-token/component layer and shared overlay host.
 
-That modularization should follow the v0.47 regression tests, one service at a time. A wholesale rewrite while fixing a live keyboard bug would risk regressing the already-connected page, profile, popup and navigation paths.
+That modularization should follow the v0.47 regression tests, one service at a time. A wholesale rewrite would risk regressing the already-connected page, profile, popup and navigation paths.
 
 ## Evidence
 

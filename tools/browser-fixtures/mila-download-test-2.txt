@@ -1,0 +1,2 @@
+Mila Browse second concurrent queue acceptance fixture.
+This file verifies multiple entries in one profile download queue.

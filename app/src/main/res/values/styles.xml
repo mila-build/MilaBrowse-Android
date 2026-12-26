@@ -3,20 +3,20 @@
     <style name="Theme.MilaBrowse" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#FFFFFFFF</item>
-        <item name="android:navigationBarColor">#FFFFFFFF</item>
-        <item name="android:windowBackground">#FFFFFFFF</item>
-        <item name="android:colorAccent">#4285F4</item>
+        <item name="android:statusBarColor">@color/mila_splash_light</item>
+        <item name="android:navigationBarColor">@color/mila_splash_light</item>
+        <item name="android:windowBackground">@color/mila_splash_light</item>
+        <item name="android:colorAccent">@color/mila_default_accent</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
 
     <style name="Theme.MilaBrowse.Dark" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:statusBarColor">#FF000000</item>
-        <item name="android:navigationBarColor">#FF000000</item>
-        <item name="android:windowBackground">#FF000000</item>
-        <item name="android:colorAccent">#8AB4F8</item>
+        <item name="android:statusBarColor">@color/mila_splash_dark</item>
+        <item name="android:navigationBarColor">@color/mila_splash_dark</item>
+        <item name="android:windowBackground">@color/mila_splash_dark</item>
+        <item name="android:colorAccent">@color/mila_default_accent</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
 

@@ -4,30 +4,106 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Tab state check</title>
+  <style>
+    :root { color-scheme: light; font-family: Arial, sans-serif; }
+    body { margin: 0; background: #f1f5fb; color: #152238; }
+    main { padding: 16px; }
+    .preview-banner {
+      min-height: 150px; padding: 18px; border-radius: 18px;
+      color: white; background: linear-gradient(120deg,#215bd8,#7b4be7 58%,#dc4c93);
+      box-shadow: 0 4px 16px #17243b33;
+    }
+    h1 { margin: 0 0 12px; font-size: 22px; overflow-wrap: anywhere; }
+    .preview-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-top: 14px; }
+    .tile { min-height: 74px; padding: 12px; border-radius: 13px; background: white; }
+    .tile:nth-child(2) { border-top: 7px solid #16a36a; }
+    .tile:nth-child(3) { border-top: 7px solid #ed842a; }
+    .tile:nth-child(4) { border-top: 7px solid #8b5cf6; }
+    .tile:nth-child(5) { border-top: 7px solid #0b9bad; }
+    p { line-height: 1.45; }
+  </style>
 </head>
 <body>
   <main>
-    <h1 id="state">TAB_STATE_PENDING</h1>
-    <p>This page increments its background activity marker without navigating.</p>
-    <p id="background-state">TAB_BACKGROUND_TICK_0</p>
+    <header class="preview-banner">
+      <!-- Keep both one-time identity markers in the same accessible text node.
+           Android System WebView 91 can omit sibling DOM nodes from UiAutomator
+           snapshots after a Compose overlay closes, even when the document survives. -->
+      <h1 id="state">TAB_STATE_PENDING TAB_DOCUMENT_LIVE</h1>
+      <p>This document keeps a unique in-memory token so the browser can detect an unintended reload.</p>
+      <p id="document-state">LIVE_DOCUMENT_READY</p>
+    </header>
+    <section class="preview-grid">
+      <article class="tile">Viewport preview</article>
+      <article class="tile">Page content</article>
+      <article class="tile">Live document</article>
+      <article class="tile">Navigation state</article>
+      <button id="document-identity" class="tile" type="button"
+              aria-label="TAB_DOCUMENT_LIVE_PENDING">TAB_DOCUMENT_LIVE_PENDING</button>
+    </section>
   </main>
   <script>
     (function () {
       const token = "TAB_STATE_" + Date.now();
       const state = document.getElementById("state");
-      const background = document.getElementById("background-state");
-      let ticks = 0;
-      state.textContent = token;
-      document.title = token;
+      const documentState = document.getElementById("document-state");
+      const documentIdentity = document.getElementById("document-identity");
+      const liveDocumentMarker = "TAB_DOCUMENT_LIVE_" + token;
+      state.textContent = token + " " + liveDocumentMarker;
+      state.setAttribute("aria-label", token + " " + liveDocumentMarker);
+      state.setAttribute("role", "heading");
+      documentState.textContent = "LIVE_DOCUMENT_READY";
+      // Keep the document identity and its changing timer in the existing
+      // accessible button. Several older WebView providers reliably expose this
+      // focusable node to UiAutomator but omit dynamically appended paragraph
+      // siblings after navigation/refresh. This preserves the same-document
+      // assertion while making the advancing timer observable on API 31/36.
+      documentIdentity.setAttribute("aria-live", "off");
+      // Keep a literal, visible label on the button. Older System WebView providers
+      // can omit aria-label/content-description values from UiAutomator snapshots.
+      documentIdentity.textContent = "Resume JavaScript";
+      documentIdentity.setAttribute("aria-label", "Resume JavaScript");
+      let timerTicks = 0;
+      let resumeInteractionChecks = 0;
+      const updateAccessibleTimer = () => {
+        const interactionMarker = resumeInteractionChecks > 0
+          ? " LIVE_INTERACTION_RESUMED_" + resumeInteractionChecks
+          : "";
+        const accessibleState = token + " " + liveDocumentMarker +
+          " LIVE_TIMER_TICK_" + timerTicks + interactionMarker;
+        // Keep page identity and dynamic execution state in the accessible heading,
+        // while the button retains a stable text label on older WebView providers.
+        state.textContent = accessibleState;
+        state.setAttribute("aria-label", accessibleState);
+        documentIdentity.textContent = "Resume JavaScript";
+        documentIdentity.setAttribute("aria-label", "Resume JavaScript");
+      };
+      documentIdentity.addEventListener("click", () => {
+        resumeInteractionChecks += 1;
+        updateAccessibleTimer();
+        // Verify that the same retained document still executes JavaScript after
+        // tab selection and Activity resume, even on providers that do not expose
+        // updated DOM text through accessibility snapshots.
+        const interactionUrl = "/live-interaction?token=" + encodeURIComponent(token) +
+          "&count=" + resumeInteractionChecks;
+        fetch(interactionUrl, { cache: "no-store", keepalive: true }).catch(() => {});
+      });
+      updateAccessibleTimer();
+      // Fifteen-second ticks exercise active documents without requiring Android
+      // to keep hidden/background WebView timers at a fixed cadence.
+      window.setInterval(() => {
+        timerTicks += 1;
+        updateAccessibleTimer();
+      }, 15000);
+      // Keep the page title stable for tab labels/previews. A dedicated native
+      // button node exposes the one-time identity through WebView accessibility
+      // on both API 31 and API 36, including providers that omit heading text.
+      document.title = token + " " + liveDocumentMarker;
       // Exercise an SPA-style address change without a document reload. Tab restoration
       // must preserve this exact document and its running timer when the toolbar is rebound.
       window.setTimeout(() => {
         history.replaceState({ milaLive: token }, "", location.pathname + "?live=" + encodeURIComponent(token));
       }, 700);
-      window.setInterval(() => {
-        ticks += 1;
-        background.textContent = "TAB_BACKGROUND_TICK_" + ticks;
-      }, 1000);
     })();
   </script>
 </body>

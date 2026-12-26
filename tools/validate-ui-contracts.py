@@ -1,0 +1,865 @@
+#!/usr/bin/env python3
+"""Static UI/source contracts for Mila Browse.
+
+Run once in the static-validation job. Emulator jobs are reserved for real
+interaction, accessibility, persistence, navigation, and screenshot checks.
+"""
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[1]
+source = (ROOT / "app/src/main/java/com/milagro/browser/MilaBrowseUi.kt").read_text(encoding="utf-8")
+design_system = (ROOT / "app/src/main/java/com/milagro/browser/MilaDesignSystem.kt").read_text(encoding="utf-8")
+component_engine = (ROOT / "app/src/main/java/com/milagro/browser/MilaComponentEngine.kt").read_text(encoding="utf-8")
+pull_refresh = (ROOT / "app/src/main/java/com/milagro/browser/MilaPullRefreshLayout.kt").read_text(encoding="utf-8")
+controller = (ROOT / "app/src/main/java/com/milagro/browser/BrowserController.kt").read_text(encoding="utf-8")
+models = (ROOT / "app/src/main/java/com/milagro/browser/BrowserModels.kt").read_text(encoding="utf-8")
+adblocker = (ROOT / "app/src/main/java/com/milagro/browser/AdBlocker.kt").read_text(encoding="utf-8")
+smoke_test = (ROOT / "tools/rebuild-v1-smoke-test.sh").read_text(encoding="utf-8")
+colors_xml = (ROOT / "app/src/main/res/values/colors.xml").read_text(encoding="utf-8")
+styles_xml = (ROOT / "app/src/main/res/values/styles.xml").read_text(encoding="utf-8")
+advanced_download_manager = (ROOT / "download-manager/src/main/java/com/milagro/browser/download/AdvancedDownloadManager.kt").read_text(encoding="utf-8")
+
+def section(start, end):
+    left = source.index(start)
+    right = source.index(end, left)
+    return source[left:right]
+def controller_section(start, end):
+    left = controller.index(start)
+    right = controller.index(end, left)
+    return controller[left:right]
+surface_resolver = design_system[design_system.index("internal fun resolveMilaSurfaceColor("):design_system.index("internal val LocalMilaIconScale")]
+web_download = controller_section("private fun startDownload(", "private fun startPrivateDownload(")
+if (
+    "android.app.DownloadManager" in controller
+    or "getSystemService(Context.DOWNLOAD_SERVICE)" in controller
+    or "DownloadManager.Query()" in controller
+    or "view.setDownloadListener(DownloadListener" not in controller
+    or "startDownload(tabId, url, userAgent, disposition, mimeType)" not in controller
+    or "profileDownloadEngine(profileId)" not in web_download
+    or "engine.enqueue(url, destination, userAgent, cookies, mimeType, wifiOnlyDownloads)" not in web_download
+    or "MilaParallelHttpDownloader" not in advanced_download_manager
+    or ".setHttpDownloader(MilaParallelHttpDownloader())" not in advanced_download_manager
+    or ".setDownloadConcurrentLimit(" not in advanced_download_manager
+):
+    raise SystemExit("Browser downloads must use Mila's profile-isolated parallel Advanced Download Manager, never Android DownloadManager.")
+if "MilaThemeFactory.colorScheme(" not in surface_resolver or ".background.toArgb()" not in surface_resolver:
+    raise SystemExit("Compose and WebView surfaces must use the same dynamic theme factory and resolved background.")
+if 'name="mila_default_accent">#FF356FCA' not in colors_xml or "@color/mila_default_accent" not in styles_xml:
+    raise SystemExit("The native Android theme accent must use Mila's canonical default accent resource.")
+if "#FF" in styles_xml or "@color/mila_splash_light" not in styles_xml or "@color/mila_splash_dark" not in styles_xml:
+    raise SystemExit("Native light/dark window fallback colors must resolve through named Mila color resources.")
+general = section("private fun BrowserMenuSheet(", "private fun ProfileMoreToolsContent(")
+profile = section("private fun ProfileMoreToolsContent(", "private fun ProfileToolActionRow(")
+actions = section("private fun ProfileToolActionRow(", "private fun CompactNavigationAction(")
+profiles_sheet = section("private fun ProfilesSheet(", "private fun SharedSheetContent(")
+tabs_manager = profiles_sheet
+if 'item(key = "tool-scripts")' in general or 'ToolIconAction("User scripts"' in general:
+    raise SystemExit("General browser More tools still contains User scripts.")
+for duplicate_key in (
+    'item(key = "tool-site-permissions")',
+    'item(key = "tool-bookmark-page")',
+    'item(key = "tool-bookmarks")',
+    'item(key = "tool-reading-list")',
+    'item(key = "tool-downloads")'
+):
+    if duplicate_key in general:
+        raise SystemExit("General More tools duplicates a profile-owned library or activity action: " + duplicate_key)
+if 'item(key = "tool-private-downloads")' not in general:
+    raise SystemExit("Private Mode must retain its session-only Downloads destination.")
+if 'item(key = "tool-clear-cache")' not in general or 'item(key = "tool-clear-data")' not in general or 'item(key = "tool-stop-loading")' not in general:
+    raise SystemExit("General More tools must keep adjacent Clear cache and Clear data actions, plus conditional current-page Stop.")
+if 'tool-clear-cache-scope' in general:
+    raise SystemExit("The Clear cache scope warning must not remain as a separate full-width note.")
+if 'helpText = "Clears the shared temporary WebView resource cache across all profiles.' not in general:
+    raise SystemExit("Clear cache must expose its shared WebView resource-cache explanation.")
+tool_action = section("private fun ToolIconAction(", "private fun TabSelectionOrb(")
+if (
+    "if (hasHelp)" not in tool_action
+    or "MilaCompactDialog(" not in tool_action
+    or "helpText.orEmpty()" not in tool_action
+    or 'contentDescription = "$label guide"' not in tool_action
+):
+    raise SystemExit("Tool action explanations must remain available from their Mila-styled compact question-mark dialog.")
+if (
+    "SettingHelpIcon(title, subtitle)" not in source
+    or 'contentDescription = "$title guide"' not in source
+    or "Icons.Default.HelpOutline" not in tool_action
+):
+    raise SystemExit("Screen headers and guided tool actions must retain their accessible question-mark help controls.")
+if 'ClearBrowsingDataDialog(controller)' not in general:
+    raise SystemExit("General Clear data must reuse the profile-scoped selection and confirmation dialog.")
+new_tab_header = profiles_sheet.split('MilaAnimatedVisibility(visible = tabSearchExpanded)', 1)[0]
+if (
+    "MilaOrbActionButton(" not in new_tab_header
+    or new_tab_header.count('MilaOrbActionButton(') < 8
+    or '"Edit profile"' not in new_tab_header
+    or '"Add profile"' not in new_tab_header
+    or '"Delete profile"' not in new_tab_header
+    or '"Search tabs"' not in new_tab_header
+    or '"Select multiple tabs"' not in new_tab_header
+    or '"Show recently closed tabs"' not in new_tab_header
+    or '"More tools"' not in new_tab_header
+    or '"New tab"' not in new_tab_header
+    or 'Modifier.fillMaxWidth().height(MilaLayoutTokens.Profile.selectorRowHeight)' not in new_tab_header
+    or "val selectorRowHeight = MilaDimensions.dp34" not in design_system
+    or 'Modifier.weight(1f).fillMaxHeight()' not in new_tab_header
+):
+    raise SystemExit("Profiles must keep Edit/Add/Delete/Search/Select/History/More as bordered orb icon actions in the toolbar, with only New tab beside the horizontally scrolling profile chips.")
+profile_action = section("private fun ProfileManagerActionButton(", "private fun TabSelectionOrb(")
+if (
+    "compact: Boolean = false" not in profile_action
+    or "MilaControlMetrics.compactActionHeight" not in profile_action
+    or "MilaControlMetrics.actionHeight" not in profile_action
+    or "MilaControlMetrics.compactActionIconSize" not in profile_action
+    or "MilaControlMetrics.actionIconSize" not in profile_action
+    or "MilaControlMetrics.compactActionHorizontalPadding" not in profile_action
+    or "if (compact) MilaTypeScale.microPlus else MilaTypeScale.tiny" not in profile_action
+):
+    raise SystemExit("Profile editor action buttons must resolve their dimensions, typography and rhythm from shared Mila control metrics.")
+if not re.search(r'TabSelectionAction\(\s*"Close"\s*,\s*Icons\.Default\.Delete\s*,\s*MaterialTheme\.colorScheme\.error', profiles_sheet):
+    raise SystemExit("The selected-tabs destructive action must use the trash/delete glyph.")
+if (
+    '"Delete profile"' not in profiles_sheet
+    or 'Icons.Default.Delete' not in profiles_sheet
+    or 'canDeleteProfile(it, controller.profiles.size)' not in profiles_sheet
+):
+    raise SystemExit("The Profiles manager must retain a labeled Delete profile action, disabled for the permanent profile.")
+if 'padding(end = MilaDimensions.dp164)' in new_tab_header:
+    raise SystemExit("The profile chip row must not reserve a fixed-width overlay for its action controls.")
+if 'ToolIconAction("Site information"' not in general:
+    raise SystemExit("General More tools must retain current-page Site information.")
+if source.count("MilaFeedbackHosts(") != 3:
+    raise SystemExit("Mila notifications must use one visible host in the active browser or modal-sheet window, never two at once.")
+if "onClick = {}" in source:
+    raise SystemExit("The browser UI must not expose an inert click handler.")
+page_list_row = section("private fun PageListRow(", "private fun EmptyState(")
+if "onClick: (() -> Unit)? = null" not in page_list_row or "onClick?.let" not in page_list_row:
+    raise SystemExit("Page list rows must only expose a tap target when an action is provided.")
+if "HorizontalDivider(" in page_list_row or "milaCorner(MilaDimensions.dp15)" not in page_list_row:
+    raise SystemExit("Legacy divider-only page rows must use the current compact Mila card treatment.")
+site_permissions = section("private fun SitePermissionsContent(", "private fun SitePermissionsScreen(")
+if "onClick =" in site_permissions:
+    raise SystemExit("Site permission rows must remain informational; only their explicit Remove action is interactive.")
+if (
+    'val groups = listOf("Scripts", "Privacy", "Saved", "Activity", "Protection", "Do Not Track")' not in profile
+    or 'groups.chunked(2)' not in profile
+    or '"Protection" to Icons.Default.Security' not in profile
+    or '"Do Not Track" to Icons.Default.VisibilityOff' not in profile
+):
+    raise SystemExit("Profile More tools must fit six categories in three two-column rows, pairing Protection with Do Not Track.")
+activity_actions = profile.split('"Activity" -> listOf(', 1)[1].split('else -> emptyList()', 1)[0]
+if 'Triple("Stop", Icons.Default.Pause) { controller.stopCurrentPageLoading() }' not in activity_actions:
+    raise SystemExit("Profile Stop must live inside the Activity category.")
+if 'ProfileToolActionRow(\n                label = "Stop"' in profile:
+    raise SystemExit("Profile Stop must not remain as a separate action above the categories.")
+if 'enabled = action.first != "Stop" || controller.activeTab?.loading == true' not in profile:
+    raise SystemExit("The Activity Stop action must be disabled unless the active page is loading.")
+if '"Sites"' in profile or 'controller.clearWebViewResourceCache()' in profile:
+    raise SystemExit("Profile More tools must not reintroduce the removed Sites category or browser-wide cache action.")
+if any(
+    unused_action in profiles_sheet
+    for unused_action in (
+        'TabSelectionAction("Keep"',
+        'keepSelectedConfirmation',
+        'Text("Keep selected tabs?",'
+    )
+):
+    raise SystemExit("The unused Keep/close-other-tabs action and its confirmation must stay removed.")
+for required_label in ("Group", "Save", "Share", "Close"):
+    if not re.search(r'TabSelectionAction\(\s*"' + required_label + r'"', profiles_sheet):
+        raise SystemExit("The selected-tabs toolbar must expose the supported Group, Save, Share and Close actions.")
+if 'Modifier.longPressReorderTarget(group, groupBounds)' not in profiles_sheet:
+    raise SystemExit("Tab groups must support long-press drag-and-drop reordering.")
+if (
+    'controller.deleteTabGroup(group)' not in profiles_sheet
+    and 'controller.deleteTabGroup(groupToDelete)' not in profiles_sheet
+):
+    raise SystemExit("Tab groups must expose a working delete action.")
+if 'TabSelectionAction("More", Icons.Default.MoreVert' in profiles_sheet or 'bulkMenuExpanded' in profiles_sheet:
+    raise SystemExit("The selected-tabs overflow menu must be removed.")
+if 'Close all tabs in this profile?' in profiles_sheet or 'bulkCloseAction' in profiles_sheet:
+    raise SystemExit("The duplicate Close all operation must be removed from the selected-tabs menu.")
+if "tint = profileAccent" not in profile or "horizontalArrangement = Arrangement.Center" not in profile:
+    raise SystemExit("Profile More tools categories must center their active-profile-accent icon and label inside each pill.")
+if '"Profile tools"' in profile:
+    raise SystemExit("The redundant Profile tools label must not appear above the profile name.")
+if "Modifier.size(MilaDimensions.dp5).background(profileAccent, CircleShape)" not in profile:
+    raise SystemExit("The selected Profile More tools category must show its active-profile-accent dot.")
+setting_choice = section("private fun SettingChoice(", "@Composable\nprivate fun SettingAction(")
+if "SettingHelpIcon(title, helpText, size = MilaDimensions.dp34)" not in setting_choice:
+    raise SystemExit("Settings choice rows must retain compact question-mark guides when help text is supplied.")
+if (
+    ".milaButtonAction(" not in setting_choice
+    or '"$title, current value $current. Change $title."' not in setting_choice
+):
+    raise SystemExit("Settings choice rows must expose the current value and the full-row click as one accessible action.")
+action_modifier = design_system[design_system.index("internal fun Modifier.milaButtonAction("):design_system.index("@Composable\ninternal fun milaIconSize(")]
+if "semantics(mergeDescendants = true)" not in action_modifier or "onClickLabel = label" not in action_modifier:
+    raise SystemExit("Shared UI actions must merge their visible content and explicit click label into one semantic target.")
+category_header = section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
+if "fontSize = MilaTypeScale.caption" not in category_header or "lineHeight = MilaTypeScale.bodySmall" not in category_header:
+    raise SystemExit("Settings category summaries must remain legible at the updated compact size.")
+if "Icons.Default.Settings" not in general or 'contentDescription = "Settings"' not in general:
+    raise SystemExit("General More tools must expose Settings as a header gear.")
+if 'item(key = "tool-settings")' in general or 'ToolIconAction("Settings"' in general:
+    raise SystemExit("Settings must not be duplicated as a General More tools tile.")
+centered_icon_label = section(
+    "private fun MilaCenteredIconLabelContent(",
+    "@Composable\nprivate fun ProfileToolActionRow("
+)
+if (
+    "horizontalAlignment = Alignment.CenterHorizontally" not in centered_icon_label
+    or "padding(horizontal = MilaDimensions.dp4, vertical = MilaDimensions.dp2)" not in centered_icon_label
+    or "Spacer(Modifier.height(MilaDimensions.dp2))" not in centered_icon_label
+    or "textAlign = androidx.compose.ui.text.style.TextAlign.Center" not in centered_icon_label
+    or "MilaIconOrb(" not in centered_icon_label
+    or "maxLines = maxLabelLines" not in centered_icon_label
+):
+    raise SystemExit("Shared action tiles must center their icon and wrap/center labels inside the available width.")
+if (
+    "MilaCenteredIconLabelContent(" not in actions
+    or "height(MilaDimensions.dp50)" not in actions
+):
+    raise SystemExit("Profile More tools action tiles must use the centered icon/label layout and a safe content height.")
+orb_renderer = design_system[design_system.index("internal fun MilaIconOrb("):design_system.index("/** Profile identity retains its saved")]
+profile_mark = design_system[design_system.index("internal fun ProfileIconMark("):design_system.index("@Composable\ninternal fun MilaOrbActionButton(")]
+if (
+    "enum class MilaOrbStyle" not in design_system
+    or "style = if (orbEnabled) MilaOrbStyle.ORB else MilaOrbStyle.HALO" not in profile_mark
+    or "Brush.radialGradient" not in orb_renderer
+    or "Brush.sweepGradient" not in orb_renderer
+    or ".border(" not in orb_renderer
+    or "MilaProfileOrbPreference(" not in source
+    or "MilaProfileChip(" not in source
+):
+    raise SystemExit("Profile and action icons must share one orb engine while preserving per-profile ORB/HALO selection and profile-chip layout.")
+if (
+    "MilaThemeFactory.colorScheme(" not in source
+    or "MilaShapeTokens.material(" not in source
+    or "MilaTypeScale." not in source
+    or "MilaDimensions." not in source
+    or "Color(0x" in source
+    or re.search(r"(?<![A-Za-z0-9_])\d+(?:\.\d+)?\.sp\b", source)
+    or "RoundedCornerShape(" in source
+    or re.search(r"(?<![A-Za-z0-9_])\d+(?:\.\d+)?\.dp\b", source)
+):
+    raise SystemExit("Screens must use the centralized Mila theme, color roles, shape, typography and spacing tokens.")
+if "Color(0xFFEAF3FF)" in source or "Color(0xFFC6DBFA)" in source:
+    raise SystemExit("Search fields must not bypass the active theme with a fixed blue palette.")
+dimension_block = design_system[design_system.index("internal object MilaDimensions {"):design_system.index("/** Named typography scale")]
+type_block = design_system[design_system.index("internal object MilaTypeScale {"):design_system.index("internal object MilaShapeTokens")]
+shape_block = design_system[design_system.index("internal object MilaShapeTokens {"):design_system.index("internal object MilaThemeFactory")]
+palette_block = design_system[design_system.index("internal object MilaDesignColors {"):design_system.index("internal object MilaOrbMetrics")]
+design_without_dimensions = design_system.replace(dimension_block, "")
+if re.search(r"(?<![A-Za-z0-9_])\d+(?:\.\d+)?\.dp\b", design_without_dimensions):
+    raise SystemExit("Every shared component size, orb size and corner radius must alias MilaDimensions tokens.")
+if re.search(r"(?<![A-Za-z0-9_])\d+(?:\.\d+)?\.sp\b", design_system.replace(type_block, "")):
+    raise SystemExit("All typography sizes must be declared only in MilaTypeScale.")
+if "RoundedCornerShape(" not in shape_block or "RoundedCornerShape(" in design_system.replace(shape_block, ""):
+    raise SystemExit("All Material and component corner shapes must be defined only in MilaShapeTokens.")
+if re.search(r"Color\(0x[0-9A-Fa-f]+\)|Color\.Black|Color\.White", design_system.replace(palette_block, "")):
+    raise SystemExit("Semantic ARGB and base colors must be declared only in MilaDesignColors.")
+dimension_names = set(re.findall(r"\bval (dp[A-Za-z0-9_]+) = [0-9.]+\.dp", design_system))
+used_dimension_names = set(re.findall(r"\bMilaDimensions\.(dp[A-Za-z0-9_]+)", source + pull_refresh))
+missing_dimensions = sorted(used_dimension_names - dimension_names)
+if missing_dimensions:
+    raise SystemExit("UI references dimension tokens that are not defined: " + ", ".join(missing_dimensions))
+type_names = set(re.findall(r"\bval ([A-Za-z][A-Za-z0-9_]*) = [0-9.]+\.sp", type_block))
+used_type_names = set(re.findall(r"\bMilaTypeScale\.([A-Za-z][A-Za-z0-9_]*)", source))
+missing_types = sorted(used_type_names - type_names)
+if missing_types:
+    raise SystemExit("UI references typography tokens that are not defined: " + ", ".join(missing_types))
+if (
+    "MilaIconOrb(" not in profile
+    or "MilaCenteredIconLabelContent(" not in actions
+    or ".height(MilaDimensions.dp36)" not in profile
+    or ".clip(CircleShape)" not in profile
+):
+    raise SystemExit("Profile categories must remain compact round chips with centered profile icons and labels.")
+settings_categories = section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
+clear_options = section("private fun SettingCheckOption(", "@Composable\nprivate fun SettingsScreen(")
+home_profile = section("private fun ProfileSwitcherButton(", "@Composable\nprivate fun NewTabPage(")
+tab_action = section("private fun TabPreviewActionButton(", "@Composable\nprivate fun AddTabCard(")
+compact_navigation = section("private fun CompactNavigationAction(", "@Composable\nprivate fun ToolIconAction(")
+context_actions = section("private fun ContextMenuActionRow(", "@Composable\nprivate fun SiteInfoSheet(")
+site_info = section("private fun SiteInfoSheet(", "@Composable\nprivate fun SitePermissionSheet(")
+site_permission = section("private fun SitePermissionSheet(", "@Composable\nprivate fun CloseTabSheet(")
+if "MilaIconOrb(" not in settings_categories or "MilaIconOrb(" not in clear_options:
+    raise SystemExit("Settings category and clear-data content icons must use the shared refraction well.")
+if "MilaIconOrb(" not in home_profile or "MilaIconOrb(" not in tab_action:
+    raise SystemExit("Home profile and tab-card content icons must use the shared refraction well.")
+if (
+    "horizontalArrangement = Arrangement.Center" not in compact_navigation
+    or "verticalAlignment = Alignment.CenterVertically" not in compact_navigation
+    or "heightIn(min = MilaDimensions.dp42)" not in compact_navigation
+    or "horizontalArrangement = Arrangement.Center" not in context_actions
+    or "verticalAlignment = Alignment.CenterVertically" not in context_actions
+    or "heightIn(min = MilaDimensions.dp48)" not in context_actions
+):
+    raise SystemExit("Navigation and context-menu actions must keep compact horizontal icon/label groups centered in their hit areas.")
+if "MilaIconOrb(" not in site_info or "MilaIconOrb(" not in site_permission:
+    raise SystemExit("Site information and permission content must use the shared refraction well.")
+profile_manager_action = section(
+    "private fun ProfileManagerActionButton(",
+    "@Composable\nprivate fun TabSelectionOrb("
+)
+tool_action = section(
+    "private fun ToolIconAction(",
+    "@Composable\nprivate fun ProfileManagerActionButton("
+)
+add_tab_card = section(
+    "private fun AddTabCard(",
+    "@Composable\nprivate fun ProfileEditorSheet("
+)
+if (
+    "Row(" not in profile_manager_action
+    or "horizontalArrangement = Arrangement.Center" not in profile_manager_action
+    or "verticalAlignment = Alignment.CenterVertically" not in profile_manager_action
+    or "MilaControlMetrics.compactActionHeight" not in profile_manager_action
+    or "MilaControlMetrics.actionHeight" not in profile_manager_action
+):
+    raise SystemExit("Profile Edit/Add/Delete/New tab and editor actions must keep a compact centered icon/label row.")
+if (
+    "Row(" not in tool_action
+    or "horizontalArrangement = Arrangement.Center" not in tool_action
+    or "heightIn(min = MilaDimensions.dp48)" not in tool_action
+    or "TextAlign.Center" not in tool_action
+    or "Alignment.CenterEnd" not in tool_action
+    or 'contentDescription = "$label guide"' not in tool_action
+    or "Icons.AutoMirrored.Filled.ArrowForward" in tool_action
+):
+    raise SystemExit("More tools items must keep compact centered icon/label rows and a separate guide control without a trailing arrow.")
+if (
+    add_tab_card.count("horizontalAlignment = Alignment.CenterHorizontally") != 2
+    or add_tab_card.count("TextAlign.Center") != 4
+):
+    raise SystemExit("The compact and spacious New tab cards must center their icon and both labels.")
+tab_preview_actions = section("private fun TabPreviewActionButton(", "@Composable\nprivate fun AddTabCard(")
+new_tab_cards = section("private fun AddTabCard(", "@Composable\nprivate fun ProfileEditorSheet(")
+context_sheet = section("private fun PageContextMenuSheet(", "@Composable\nprivate fun FindSheet(")
+empty_state = source[source.index("private fun EmptyState("):]
+if "MilaIconOrb(" not in new_tab_cards:
+    raise SystemExit("New Tab cards must use the shared refraction icon.")
+if "MilaIconOrb(" not in tab_preview_actions or "MilaIconOrb(" not in empty_state:
+    raise SystemExit("Tab preview actions and empty states must use the shared refraction icon.")
+if "MilaIconOrb(" not in context_sheet:
+    raise SystemExit("Context menu category and action icons must use the shared refraction icon.")
+profile_editor = source[source.index("private fun ProfileEditorSheet("):source.index("private fun SettingsCategoryAccordion(")]
+if profile_editor.count("ProfileEditorPickerPill(") != 4 or 'expandedProfilePicker == "pill-gradient"' not in profile_editor:
+    raise SystemExit("Profile editor must expose four compact, expandable pills including Pill gradient.")
+if "expandedProfilePicker == \"icons\"" not in profile_editor or "expandedProfilePicker == \"colors\"" not in profile_editor or "expandedProfilePicker == \"group-icons\"" not in profile_editor:
+    raise SystemExit("Profile icon, profile color and group icon must remain independently expandable.")
+if "profileDraftOmniboxLoadingStyle" not in profile_editor or "pageLoadingStyleOptions" not in profile_editor:
+    raise SystemExit("Omnibox loading fill choices must live inside the profile-owned Pill gradient panel.")
+loading_fill_panel = profile_editor.split('AnimatedVisibility(visible = expandedProfilePicker == "pill-gradient")', 1)[1].split('AnimatedVisibility(visible = expandedProfilePicker == "colors")', 1)[0]
+if (
+    "Arrangement.spacedBy(MilaDimensions.dp8)" not in loading_fill_panel
+    or "Arrangement.spacedBy(MilaDimensions.dp8, Alignment.CenterHorizontally)" not in loading_fill_panel
+    or "pageLoadingStyleOptions.forEach { style ->" not in loading_fill_panel
+):
+    raise SystemExit("Pill gradient, Mila accent and Minimal controls must have clear horizontal and vertical spacing.")
+if "profileDraftGroupIconKey" not in profile_editor or "Choose group icon" not in profile_editor:
+    raise SystemExit("Profile editor must expose an icon-only group icon picker.")
+if "MilaProfileOrbPreference(" not in profile_editor or "profileDraftIconOrbEnabled" not in profile_editor:
+    raise SystemExit("Profile editing must retain its per-profile ORB/HALO preference.")
+if "MilaProfileChip(" not in profiles_sheet or "orbEnabled = profile.iconOrbEnabled" not in profiles_sheet:
+    raise SystemExit("The profile selector must be a reusable chip and honor each profile's saved orb appearance.")
+if "orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true" not in source:
+    raise SystemExit("Active profile group and tab icons must honor the active profile's saved orb appearance.")
+if "TabGroupSwitcher(" not in source or "controller.switchToTabGroup(name)" not in source:
+    raise SystemExit("The browser must expose a working quick switcher for the current profile's groups.")
+appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(")
+if "pageLoadingStyleOptions" in appearance or "controller.updatePageLoadingStyle(it)" in appearance:
+    raise SystemExit("Omnibox loading style must be profile-owned, not an Appearance-wide setting.")
+if '"Dynamic palette"' not in appearance or "controller::updateDynamicPalette" not in appearance:
+    raise SystemExit("Appearance must retain the separate app-wide Dynamic palette control.")
+if "profileDraftOmniboxLoadingStyle" not in profile_editor or "pageLoadingStyleOptions" not in profile_editor:
+    raise SystemExit("Profile creation/editing must persist the selected omnibox loading fill.")
+if "controller.showTabGroupInOmnibox" not in appearance or "controller::updateShowTabGroupInOmnibox" not in appearance:
+    raise SystemExit("Appearance must provide a working toggle for the omnibox group icon.")
+new_tab = section("private fun NewTabPage(", "private fun AddressToolbar(")
+if "TabGroupSwitcher(" in new_tab:
+    raise SystemExit("The group icon must not appear on Home or New Tab.")
+if (
+    "SearchField(" not in new_tab
+    or "ProfileSwitcherButton(controller)" not in new_tab
+    or "TabsCounterButton(" not in new_tab
+    or "NewTabPageEntryRow" in source
+    or "Recently visited" in new_tab
+    or 'label = "History"' in new_tab
+    or 'label = "Tabs"' in new_tab
+    or 'label = "Downloads"' in new_tab
+):
+    raise SystemExit("Home must remain a clean profile/tabs header and centered search surface without shortcuts or visited-page content.")
+address_toolbar = section("private fun AddressToolbar(", "private fun TabsCounterButton(")
+if "OmniboxLoadingIndicator(" not in address_toolbar or "controller.activeOmniboxLoadingStyle" not in address_toolbar:
+    raise SystemExit("Page loading progress must render inside the configured omnibox.")
+refresh_layout = (ROOT / "app/src/main/java/com/milagro/browser/MilaPullRefreshLayout.kt").read_text(encoding="utf-8")
+refresh_tests = (ROOT / "app/src/test/java/com/milagro/browser/MilaPullRefreshDragStateTest.kt").read_text(encoding="utf-8")
+if (
+    "MilaPullRefreshLayout(" not in source
+    or "canChildScrollUp = controller::canActiveWebViewScrollUp" not in source
+    or "refreshLayout.setIndicatorColors(refreshIndicatorColor, refreshTrackColor)" not in source
+    or "refreshLayout.setRefreshing(controller.pageRefreshActive)" not in source
+    or "SwipeRefreshLayout(" in source
+    or "setColorSchemeColors(" in source
+    or "PlayStoreMorphLoader(" in source
+    or "geometricLoadingShape(" in source
+    or "fun shouldIntercept(" not in refresh_layout
+    or "fun release(" not in refresh_layout
+    or "displayedPullDistance" not in refresh_layout
+    or "ContainedLoadingIndicator(" not in refresh_layout
+    or "refreshingState" not in refresh_layout
+    or "pullProgressState" not in refresh_layout
+    or "indicatorFollowFraction" not in refresh_layout
+    or "postInvalidateOnAnimation()" in refresh_layout
+    or "reversingTheFingerBeforeReleaseReducesDistanceWithoutCancellingCapture" not in refresh_tests
+    or "onlyReleaseAtOrAboveThresholdStartsRefresh" not in refresh_tests
+):
+    raise SystemExit("Swipe-to-refresh must use the finger-following Mila pill, retain WebView scroll ownership through pull reversal, and refresh only on release.")
+refresh_test = smoke_test.split("# A single valid upward swipe", 1)[1].split("# Verify the complete in-memory identity", 1)[0]
+if (
+    "refresh_token_before_upward" not in refresh_test
+    or "input swipe" not in refresh_test
+    or "refresh_token_after_upward" not in refresh_test
+    or "tab-live-refresh-upward-negative.png" not in refresh_test
+    or "input motionevent" in smoke_test
+    or "refresh_reverse_token" in smoke_test
+):
+    raise SystemExit("The emulator test must verify that a real upward swipe does not trigger pull-to-refresh and must not synthesize split touch events.")
+if (
+    "input swipe" not in smoke_test
+    or "refresh_token_after" not in smoke_test
+    or "Pull-to-refresh committed" not in smoke_test
+):
+    raise SystemExit("The emulator test must retain a positive downward pull-to-refresh document reload check.")
+if (
+    'tap_node "$OUT/tabs-group-delete-menu.xml" text "Delete group"' not in smoke_test
+    or "group_member_tabs" not in smoke_test
+    or "tabs-group-deleted.png" not in smoke_test
+    or 'content-desc="Keep"' in smoke_test
+    or "tabs-keep-confirmation" in smoke_test
+):
+    raise SystemExit("The emulator test must verify group deletion preserves its tabs and must not require the removed Keep action.")
+if "shouldDismissAddressEditorOnGesture(" not in source or "shouldDismissAddressEditorOnGesture(maximumMovePx" not in models:
+    raise SystemExit("Omnibox editing must remain stable during a drag/swipe gesture.")
+if "cachedLongPressEditable" not in controller or "isEditableTarget = cachedLongPressEditable" not in controller:
+    raise SystemExit("Custom page long-press must reject editable DOM targets.")
+if "shouldUseCustomWebContextMenuForTarget(" not in controller:
+    raise SystemExit("Custom page long-press must use positive link/image/video target detection.")
+if "TabGroupBadge(" not in source or "TabGroupSectionHeader(" in source or '"Ungrouped"' in source:
+    raise SystemExit("Grouped tabs must keep their icon badges without duplicate count/line headers or an ungrouped heading.")
+if "groupIconFor(controller.activeProfileId" not in source:
+    raise SystemExit("Group cards, filters and the omnibox must use each group's saved icon.")
+if "ProfileIconMark(" not in profile_editor:
+    raise SystemExit("Profile icon picker must render with the shared Mila profile orb.")
+if "ProfileIconMark(" not in source[source.index("private fun DownloadsScreen("):source.index("private fun formatDownloadEta(")]:
+    raise SystemExit("Downloads profile chips must use the shared Mila profile orb.")
+history = section("private fun HistoryVisitRow(", "private fun ReadingListScreen(")
+if "Remove from history" not in history or "History actions for $title" not in history:
+    raise SystemExit("History row actions must be available through the item menu.")
+screen_header = section("private fun ScreenHeader(", "private fun settingIconFor(")
+action_button = section("private fun MilaIconActionButton(", "@Composable\nprivate fun MilaAnimatedVisibility(")
+if (
+    "MilaIconActionButton(" not in screen_header
+    or "Icons.AutoMirrored.Filled.ArrowBack" not in screen_header
+    or "MilaIconOrb(" not in action_button
+):
+    raise SystemExit("Library screen headers must delegate to the shared accessible neutral Mila action button.")
+scripts = section("private fun ScriptsScreen(", "@Composable\nprivate fun BookmarksScreen(")
+bookmarks = section("private fun BookmarksScreen(", "@Composable\nprivate fun HistoryVisitRow(")
+reading = section("private fun ReadingListScreen(", "@Composable\nprivate fun ReaderModeScreen(")
+downloads_toolbar = section("private fun DownloadsScreen(", "private fun formatDownloadEta(")
+if "MilaIconOrb(" not in scripts or "MilaIconOrb(" not in bookmarks or "MilaIconOrb(" not in reading:
+    raise SystemExit("Legacy Scripts, Bookmarks and Reading List actions must use the shared Mila orb style.")
+if "MilaIconOrb(" not in downloads_toolbar or "bytesSummary" not in downloads_toolbar:
+    raise SystemExit("Downloads toolbar and manager rows must use the current Mila action and telemetry treatment.")
+if 'contentDescription = "Remove $title"' in history:
+    raise SystemExit("History must not show the old dedicated trash button.")
+if "historySectionTitle" not in history or "groupedHistory" not in history:
+    raise SystemExit("History must render the visit list in date groups.")
+if (
+    "Brush.linearGradient(" not in history
+    or "profileAccent.copy(alpha = if (isSelected) 0.40f else 0.16f)" not in history
+    or "selectionMode" not in history
+    or "selectedHistoryIds" not in history
+    or "controller.removeHistoryEntries(selectedHistoryIds.toList())" not in history
+    or "if (selectionMode) onToggleSelection() else onOpen()" not in history
+    or ".combinedClickable(" not in history
+    or "onLongClick = { if (selectionMode) onToggleSelection() else onStartSelection() }" not in history
+):
+    raise SystemExit("History must use compact profile-accent rows, tap-only navigation, multi-selection and undoable bulk deletion.")
+downloads = section("private fun DownloadsScreen(", "private fun formatDownloadEta(")
+if "Brush.linearGradient(" not in downloads or "downloadProfileAccent.copy(alpha = 0.24f)" not in downloads:
+    raise SystemExit("Downloads entries must use the current profile-accent gradient card treatment.")
+if "downloadDisplayName(item.title)" not in downloads or "fileExtension" not in downloads:
+    raise SystemExit("Downloads must display the file title and its real extension in separate compact labels.")
+if "Uri.parse(item.url).host" in downloads or "transferDetails" in downloads or "item.status.uppercase(Locale.ROOT)" in downloads:
+    raise SystemExit("Downloads rows must not show URL hosts, transfer-detail paragraphs, or a text status badge.")
+if "bytesSummary" not in downloads or "speedSummary" not in downloads or "etaSummary" not in downloads:
+    raise SystemExit("Downloads must keep byte totals, transfer speed and ETA when available.")
+if "formatDownloadBytes(item.downloadedBytes)" not in downloads or "formatDownloadBytes(item.totalBytes)" not in downloads:
+    raise SystemExit("Downloads must show transferred and total byte amounts.")
+if "formatDownloadEta(it)" not in downloads:
+    raise SystemExit("Downloads must show ETA when the transfer manager supplies it.")
+tabs_manager = section("private fun ProfilesSheet(", "@Composable\nprivate fun SharedSheetContent(")
+if '"Select tabs"' not in tabs_manager or '"Select all"' not in tabs_manager:
+    raise SystemExit("Profile Manager Select must open a working selection panel.")
+if '"Recently closed"' not in tabs_manager or "available to restore" not in tabs_manager:
+    raise SystemExit("Profile Manager Recently Closed must have its own restore content.")
+search_start = tabs_manager.index("AnimatedVisibility(visible = tabSearchExpanded)")
+search_end = tabs_manager.index("if (!showRecentlyClosed && groupNames.isNotEmpty())", search_start)
+search_panel = tabs_manager[search_start:search_end]
+selection_start = tabs_manager.index("if (selectionMode && !showRecentlyClosed)")
+selection_end = tabs_manager.index("if (visibleTabs.isEmpty())", selection_start)
+selection_panel = tabs_manager[selection_start:selection_end]
+recent_label = tabs_manager.index('"Recently closed"')
+recent_start = tabs_manager.rfind("if (showRecentlyClosed) {", 0, recent_label)
+recent_panel = tabs_manager[recent_start:selection_start]
+tab_grid = tabs_manager[selection_end:]
+selection_actions = section("private fun TabSelectionAction(", "private fun TabsManagerScreen(")
+if (
+    "modifier: Modifier = Modifier" not in selection_actions
+    or "height(MilaDimensions.dp48)" not in selection_actions
+    or "MilaCenteredIconLabelContent(" not in selection_actions
+    or "Modifier.weight(1f)" not in selection_panel
+):
+    raise SystemExit("Selected-tab actions must be equal-width controls with centered icons and labels that fit their hit areas.")
+if "MilaIconOrb(" not in search_panel or "value = tabSearchQuery" not in search_panel or "onValueChange = { tabSearchQuery = it }" not in search_panel:
+    raise SystemExit("Profile Manager Search must keep its profile-colored search field and live filtering input.")
+if (
+    not re.search(r"\bIcon\s*\(\s*Icons\.Default\.Check", selection_panel)
+    or re.search(r"MilaIconOrb\s*\(\s*Icons\.Default\.Check", selection_panel)
+    or '"Select tabs"' not in selection_panel
+    or '"Select all"' not in selection_panel
+):
+    raise SystemExit("Profile Manager's summary check must be a plain glyph while its selection controls remain functional.")
+tab_selection_orb = section("private fun TabSelectionOrb(", "private fun TabSelectionAction(")
+if "MilaIconOrb(" not in tab_selection_orb:
+    raise SystemExit("Individual selected tab checkmarks must remain inside Mila orbs.")
+if "MilaCenteredIconLabelContent(" not in selection_actions or "TabSelectionAction(" not in selection_panel:
+    raise SystemExit("Select action tiles must keep the shared profile-colored centered icon/label treatment.")
+if "enabled = bookmarkableSelectedTabCount > 0" not in profiles_sheet or "enabled = shareableSelectedTabCount > 0" not in profiles_sheet:
+    raise SystemExit("Selected-tab Save and Share must be disabled when none of the selected tabs can be acted on.")
+group_dialog_start = profiles_sheet.index("if (groupDialogVisible)")
+group_dialog_end = profiles_sheet.index("deleteConfirmation?.let", group_dialog_start)
+group_dialog = profiles_sheet[group_dialog_start:group_dialog_end]
+group_dialog_contracts = (
+    (r'Text\s*\(\s*"Group selected tabs"', "Group selected tabs heading"),
+    (r'"Use an existing group"', "existing-group selector"),
+    (r'enabled\s*=\s*groupNameDraft\.isNotBlank\(\)', "disabled empty-name validation"),
+    (r'Text\s*\(\s*"Ungroup"', "Ungroup action"),
+)
+for pattern, label in group_dialog_contracts:
+    if not re.search(pattern, group_dialog):
+        raise SystemExit("Selected-tab Group dialog is missing " + label + ".")
+dialog_component = section("private fun MilaCompactDialog(", "\nprivate fun profileGlyph(")
+if (
+    "shape: androidx.compose.ui.graphics.Shape = milaCorner(MilaLayoutTokens.Dialog.cornerRadius)" not in dialog_component
+    or "val cornerRadius = MilaDimensions.dp24" not in design_system
+    or "val verticalPadding = MilaDimensions.dp10" not in design_system
+    or "val contentGap = MilaDimensions.dp8" not in design_system
+    or "HorizontalDivider(" not in dialog_component
+    or "Icons.Default.Close" not in dialog_component
+):
+    raise SystemExit("All compact popups must inherit the shared dialog shape, header close action and separated footer.")
+if 'if (!controller.privateMode)' not in selection_panel:
+    raise SystemExit("Private Mode must not offer profile-persistent Group, Save or Keep actions.")
+if "MilaIconOrb(" not in recent_panel or '"RESTORE"' not in recent_panel or "available to restore" not in recent_panel or "Restore most recently closed tab" not in recent_panel or "milaButtonAction(" not in recent_panel:
+    raise SystemExit("Recently Closed must expose a working restore action, not a decorative label.")
+if "isRecentlyClosed = recentlyClosedItem" not in tab_grid or "controller.reopenRecentlyClosedTab(tab.id)" not in tab_grid:
+    raise SystemExit("Recently Closed cards must keep their explicit restore behavior.")
+if "title," not in history or "host.ifBlank { item.url }" not in history:
+    raise SystemExit("History rows must show both the page title and its host.")
+if "tint = profileAccent" not in source:
+    raise SystemExit("Profile editor lost its accent-colored profile glyphs.")
+if "tint = Color(profile.accent)" not in source:
+    raise SystemExit("Downloads lost its per-profile icon tint.")
+if "tint = accent," not in source:
+    raise SystemExit("Profiles list lost its per-profile icon tint.")
+home_profile_switcher = source[source.index("private fun ProfileSwitcherButton("):source.index("private fun NewTabPage(")]
+if (
+    "if (privateMode)" not in home_profile_switcher
+    or "ProfileIconMark(" not in home_profile_switcher
+    or "tint = accent," not in home_profile_switcher
+    or "tint = MaterialTheme.colorScheme.primary" not in home_profile_switcher
+):
+    raise SystemExit("Home profile switcher must tint its saved profile glyph with the profile accent and retain the Private-mode app accent.")
+palette_getter = controller_section("val activePaletteIndex: Int", "val activeToolbarDensity:")
+palette_setter = controller_section("fun setPalette(value: Int)", "fun updateSearchEngine(value: String)")
+if "paletteIndex.coerceIn(0, milaPalettes.lastIndex)" not in palette_getter or "activeProfile" in palette_getter:
+    raise SystemExit("Settings palette selection must remain app-wide and independent of the selected profile.")
+if "updateProfile(" in palette_setter:
+    raise SystemExit("Changing general Mila colors must not overwrite the active profile's saved accent.")
+if "val baseAccent = Color(globalPaletteAccent)" not in source:
+    raise SystemExit("App surfaces are not using the general Mila palette.")
+if "screenScheme = if (controller.screen == MilaScreen.SETTINGS) scheme else profileScheme" not in source:
+    raise SystemExit("Profile-owned screens must use their profile accent while Settings retains general Mila colors.")
+if "MilaThemeFactory.withAccent(scheme, profileAccent)" not in source or "MilaThemeFactory.withAccent(" not in source[source.index("private fun DownloadsScreen("):]:
+    raise SystemExit("Scoped profile accent themes must use the same shared Material 3 accent-role helper.")
+if "matchingSettingsCategories(filter, searchableSettingsGroups)" not in source:
+    raise SystemExit("Settings search must use exact multi-word setting matches to prefer the true owning category.")
+if "expandedCategory = matchingCategories.singleOrNull()" not in source:
+    raise SystemExit("Settings search must clear stale expanded categories for multi-match and no-match queries.")
+if "exactPhraseMatches.ifEmpty" not in models or "matchingSettingsCategories(" not in models:
+    raise SystemExit("The Settings search resolver is missing exact setting-name prioritization.")
+settings_root = section("private fun SettingsScreen(", "private fun AppearanceSettingsContent(")
+expected_order = ['title = "Appearance"', 'title = "Search & home"', 'title = "Browsing & websites"', 'title = "Privacy & security"', 'title = "Performance"', 'title = "About"']
+positions = [settings_root.find(label) for label in expected_order]
+if any(position < 0 for position in positions) or positions != sorted(positions):
+    raise SystemExit("Settings categories must be ordered Appearance, Search, Browsing, Privacy, Performance, About.")
+search_index = settings_root[settings_root.index("val searchableSettingsGroups = remember {"):settings_root.index("val matchingCategories")]
+required_search_labels = ("website icon", "downloaded files", "offline reading list", "reader theme light dark")
+if any(label not in search_index.lower() for label in required_search_labels):
+    raise SystemExit("Settings search index is missing one or more visible control labels.")
+appearance_search_index = section('"Appearance" to listOf(', '"Search & home" to listOf(')
+search_home_index = section('"Search & home" to listOf(', '"Browsing & websites" to listOf(')
+removed_home_search_labels = ("quick links", "saved pages", "recently visited", "new tab density")
+if any(label in search_home_index.lower() for label in removed_home_search_labels):
+    raise SystemExit("Search & home must not index removed Home shortcuts or saved/recent-page sections.")
+if any(label in appearance_search_index.lower() for label in removed_home_search_labels):
+    raise SystemExit("Appearance search index still owns removed Home content controls.")
+if "initialMilaThemeMode(" not in models or "prefs.contains(\"darkMode\")" not in controller:
+    raise SystemExit("Fresh installs must use System while legacy dark-mode preferences remain compatible.")
+restore = controller_section("fun restoreToolbarDefaults()", "/** Toolbar/New Tab overflow")
+restore_defaults = (
+    'updateThemeMode("System")',
+    "updateDynamicPalette(false)",
+    "paletteIndex = 0",
+    'updateAccentStrength("Strong")',
+    "setPreviews(true)",
+    "updateHomeQuickLinks(true)",
+    "updateHomeSavedPages(true)",
+    "updateHomeRecentPages(true)",
+    'updateNewTabDensity("Compact")',
+    'updateInterfaceDensity("Compact")',
+    'updateActionLabelMode(DEFAULT_ACTION_LABEL_MODE)',
+    'updateIconSizeMode("Small")',
+    'updateCornerStyle("Rounded")',
+    "updateReducedMotion(true)",
+    "updateReduceBlur(false)",
+    'updateTabPreviewSize("Compact")',
+    'updateToolbarDensity("Compact")',
+    'updateToolbarPosition("Top")',
+    'updateAddressDisplayMode("Page title")',
+    "setToolbarGradient(0)",
+    "updateToolbarShowBack(false)",
+    "updateToolbarShowPageIcon(false)",
+    "updateToolbarShowReload(false)",
+    "updateToolbarShowHome(true)",
+    "updateToolbarShowTabs(true)",
+    "updatePageCacheEnabled(true)",
+    "updateSwipeToRefreshEnabled(true)"
+)
+if any(value not in restore for value in restore_defaults):
+    raise SystemExit("Restore appearance defaults is missing one or more app, New Tab, toolbar, motion or browser-layout defaults.")
+if "setPalette(" in restore or "updateProfile(" in restore:
+    raise SystemExit("Restoring global appearance must not overwrite any profile accent.")
+if 'persistSetting("toolbarShowBack", toolbarShowBack)' not in restore or 'persistSetting("toolbarShowHome", toolbarShowHome)' not in restore:
+    raise SystemExit("Toolbar reset must persist matching global fallbacks for older profiles.")
+if "SettingCheckOption(" not in source or 'SettingCheckOption("History"' not in source:
+    raise SystemExit("Clear browsing data must use the Mila-styled checkable option rows.")
+if "searchFocusRequester.requestFocus()" not in source or "searchKeyboardController?.show()" not in source:
+    raise SystemExit("Settings search must focus its field and open the keyboard when activated.")
+if ".toggleable(" not in source or "Checkbox(checked = checked, onCheckedChange = null)" not in source:
+    raise SystemExit("Clear-data option rows must expose one accessible toggle control each.")
+setting_switch = section("private fun SettingSwitch(", "@Composable\nprivate fun SettingChoice(")
+if ".toggleable(" not in setting_switch or "MilaSwitchControl(checked = checked, onCheckedChange = null, enabled = enabled)" not in setting_switch:
+    raise SystemExit("Settings switches must expose one accessible full-row toggle through the shared switch engine, not duplicate nested switch controls.")
+if "SettingHelpIcon(title, helpText, size = MilaLayoutTokens.Settings.helpActionSize)" not in setting_switch or "val helpActionSize = MilaDimensions.dp34" not in design_system:
+    raise SystemExit("Settings switches must retain compact question-mark guides when help text is supplied.")
+if (
+    "MilaSwitchControl(" not in source
+    or re.search(r"(?<!Mila)\bSwitch\s*\(", source)
+    or "SwitchDefaults.colors(" not in component_engine
+):
+    raise SystemExit("Every switch control must use the single themed Mila switch engine.")
+if (
+    "MilaDialogSurface(" not in source
+    or "MilaInputSurface(" not in source
+    or "MilaLayoutTokens.Profile." not in source
+    or "MilaLayoutTokens.Settings." not in source
+):
+    raise SystemExit("Profile, Settings, dialog and omnibox layouts must use named layout presets over shared component engines.")
+if (
+    "if (checked)" not in setting_switch
+    or "surfaceVariant.copy(alpha = 0.30f)" not in setting_switch
+    or "surfaceVariant.copy(alpha = 0.20f)" not in setting_switch
+    or "accent.copy(alpha = 0.18f)" not in setting_switch
+):
+    raise SystemExit("Settings switches must accent enabled values while preserving neutral grey for disabled values.")
+if ".clickable(enabled = enabled, role = Role.Switch)" in setting_switch:
+    raise SystemExit("Settings switches still expose duplicate nested click semantics.")
+tab_card = section("private fun TabPreviewCard(", "@Composable\nprivate fun TabPreviewActionButton(")
+tab_selection_orb = section("private fun TabSelectionOrb(", "@Composable\nprivate fun TabSelectionAction(")
+if "TabSelectionOrb(" not in tab_card or "Checkbox(" in tab_card:
+    raise SystemExit("Both tab preview layouts must use the orb-backed selection control.")
+if "MilaIconOrb(" not in tab_selection_orb or "Icons.Default.Check" not in tab_selection_orb:
+    raise SystemExit("Selected tab checkmarks must render inside the shared Mila icon orb.")
+controller_web_profiles = controller_section("private fun loadProfiles()", "private fun loadTabs()")
+if "normalizeProfileWebStoreNames(restored)" not in controller_web_profiles or 'iconOrbEnabled = o.optBoolean("iconOrb", true)' not in controller_web_profiles:
+    raise SystemExit("Restored profiles must repair blank/duplicate WebView stores and restore the icon-orb preference.")
+controller_tabs = controller_section("private fun loadTabs()", "private fun loadCollections()")
+if 'BrowserTab(o.getString("id"), profile, webNameFor(profile)' not in controller_tabs:
+    raise SystemExit("Restored tabs must use their owning profile's WebView store, not a stale tab-level name.")
+if (
+    "ProfileStore.getInstance().getOrCreateProfile(owningStoreName)" not in controller
+    or "WebViewCompat.setProfile(view, namedProfile.name)" not in controller
+    or "WebViewCompat.getProfile(view).name" not in controller
+    or "webProfileAssignmentMatches(owningStoreName, assignedStoreName)" not in controller
+):
+    raise SystemExit("WebViews must attach to the verified owning profile store and confirm the assigned WebView profile before navigation.")
+if "setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)" not in controller:
+    raise SystemExit("Only visible WebView tabs should remain renderer-bound; invisible tabs must be eligible for priority reduction.")
+if 'contentDescription = if (isSelected) "Deselect tab" else "Select tab"' not in tab_selection_orb:
+    raise SystemExit("The tab selection orb must expose the correct selected/unselected accessibility action.")
+if ".toggleable(" not in tab_selection_orb or "role = Role.Checkbox" not in tab_selection_orb:
+    raise SystemExit("The tab selection orb must retain accessible checkbox interaction semantics.")
+selection_header_control = profiles_sheet.split('Icons.Default.Check', 1)[0].rsplit('MilaOrbActionButton(', 1)[-1] + 'Icons.Default.Check'
+orb_action = design_system[design_system.index("internal fun MilaOrbActionButton("):]
+if "Icons.Default.Check" not in selection_header_control or "MilaIconOrb(" not in orb_action or ".clip(CircleShape)" not in orb_action or ".milaButtonAction(" not in orb_action:
+    raise SystemExit("The Profiles selection-mode toolbar check must remain an accessible bordered Mila orb action.")
+if "val pageTitle = tab.title.trim().takeIf" not in tab_card or "val previewTitle = pageTitle ?: domain" not in tab_card:
+    raise SystemExit("Tab previews must resolve the real page title independently from the website domain.")
+if "Preview of $previewTitle ($domain)" not in tab_card or "fontSize = MilaTypeScale.tiny" not in tab_card:
+    raise SystemExit("Tab previews must expose the real title in semantics and visible card content.")
+if "pageTitle?.let" not in tab_card:
+    raise SystemExit("Tab previews must display the page title alongside the domain.")
+if (
+    "val tabActionTint = MaterialTheme.colorScheme.primary" not in tab_card
+    or tab_card.count("tint = tabActionTint") != 6
+    or tab_card.count("TabSelectionOrb(") != 2
+    or tab_card.count("TabPreviewActionButton(") != 4
+):
+    raise SystemExit("Both tab-card layouts must tint their selection orb, bookmark and close/restore actions with the active profile color.")
+toast_host = section(
+    "@Composable\nprivate fun MilaFeedbackHosts(",
+    "@Composable\nprivate fun MilaFloatingFeedback("
+)
+feedback = section("private fun MilaFloatingFeedback(", "private fun Modifier.milaAnimateContentSize(")
+if (
+    "contentAlignment = Alignment.BottomCenter" not in toast_host
+    or "padding(bottom = MilaDimensions.dp104)" not in toast_host
+    or "navigationBarsPadding()" not in toast_host
+    or "controller.activeProfile?.accent?.let(::Color) ?: accent" not in source
+    or source.count("MilaFloatingFeedback(") != 2
+    or toast_host.count("profileAccent = profileAccent") != 1
+    or "feedbackHostState.showSnackbar(" not in source
+    or "shouldShowMilaFeedback(message" not in source
+    or "actionLabel = controller.toastActionLabel.takeIf" not in source
+    or "controller.performToastAction()" not in source
+    or "compactToastMessage(message)" not in source
+    or "compactToastMessage(data.visuals.message)" not in toast_host
+    or "contentAlignment = Alignment.Center" not in toast_host
+    or "shape = milaCorner(MilaDimensions.dp18)" not in feedback
+    or "color = MaterialTheme.colorScheme.surface" not in feedback
+    or "outlineVariant.copy(alpha = 0.72f)" not in feedback
+    or "color = profileAccent" not in feedback
+    or "widthIn(max = MilaDimensions.dp356)" not in feedback
+    or "color = scheme.inverseSurface" in feedback
+    or "zIndex(50f)" not in source
+):
+    raise SystemExit("Mila feedback must be centered, neutral, important-only and retain real optional actions.")
+appearance = section("private fun AppearanceSettingsContent(", "private fun ScriptsScreen(controller: BrowserController) {")
+if "SettingsCategoryAccordion(" in appearance or "ScreenHeader(" in appearance:
+    raise SystemExit("Appearance must expose its controls directly without a second nested Settings screen.")
+if '"Theme mode"' not in appearance or "milaThemeModeOptions" not in appearance:
+    raise SystemExit("Appearance is missing the direct System/Light/Dark/AMOLED theme selector.")
+if '"Mila palette & accent"' not in appearance:
+    raise SystemExit("Mila palette and accent controls must be inside the flat Appearance section.")
+if 'val amoledTheme = controller.themeMode == "AMOLED"' not in source or "val amoledBackground = Color.Black" not in design_system:
+    raise SystemExit("AMOLED app surfaces must use the centralized true-black palette token while dynamic palette remains independently available.")
+if "LaunchedEffect(controller.darkMode, controller.themeMode, screenScheme.background)" not in source or "resolveMilaSurfaceColor(" not in source or "dynamicPalette = controller.dynamicPalette" not in source:
+    raise SystemExit("AMOLED and dynamic palette changes must update WebView surfaces from the shared theme factory.")
+browsing = section('title = "Browsing & websites"', 'title = "Performance"')
+performance = section('title = "Performance"', 'title = "About"')
+if '"Tab card size"' not in browsing or '"Reader theme"' not in browsing or '"Swipe to refresh"' not in browsing:
+    raise SystemExit("Browsing & websites must own tabs, refresh and Reader controls.")
+if any(label in performance for label in ('"Tab card size"', '"Reader theme"', '"App animations"')) or '"JavaScript", null' in performance:
+    raise SystemExit("Performance contains controls belonging to another settings area.")
+if not all(label in performance for label in ('"Data Saver"', '"Page cache"', '"Ad blocker"')):
+    raise SystemExit("Performance is missing its data/cache/ad-blocking controls.")
+if '"Block known trackers"' in source:
+    raise SystemExit("The old limited tracker-only setting label must be replaced by the shared Ad blocker label.")
+if (
+    '"Open links in apps"' not in browsing
+    or '"Default browser"' not in browsing
+    or "controller.requestDefaultBrowser()" not in browsing
+    or "externalAppLinkModeOptions" not in browsing
+    or not any(callback in browsing for callback in (
+        "controller::updateExternalAppLinkMode",
+        "controller.updateExternalAppLinkMode(it)"
+    ))
+):
+    raise SystemExit("Browsing & websites must expose the persisted app-link opening policy.")
+protection = section("private fun ProfileMoreToolsContent(", "private fun ProfileToolActionRow(")
+if (
+    '"Protection"' not in protection
+    or '"Do Not Track"' not in protection
+    or 'controller.doNotTrackEnabled' not in protection
+    or 'controller::updateDoNotTrack' not in protection
+    or '"Ad blocker"' not in protection
+    or "controller.contentBlockerEnabled" not in protection
+    or "controller::updateContentBlocker" not in protection
+    or "controller.adBlockFilterCount" not in protection
+    or "controller.refreshAdBlockLists()" not in protection
+    or '"Open links in apps"' not in protection
+    or not any(callback in protection for callback in (
+        "controller::updateExternalAppLinkMode",
+        "controller.updateExternalAppLinkMode(it)"
+    ))
+):
+    raise SystemExit("Profiles > More tools > Protection must expose the shared Ad blocker switch, filter status/update and app-link policy.")
+if (
+    "https://easylist.to/easylist/easylist.txt" not in adblocker
+    or "https://easylist.to/easylist/easyprivacy.txt" not in adblocker
+    or "REFRESH_INTERVAL_MS = 4L * 24L * 60L * 60L * 1000L" not in adblocker
+    or "fun fromFilterLists(filterLists: List<String>)" not in adblocker
+    or "internal fun fromFilterListFiles(filterListFiles: List<File>)" not in adblocker
+    or "return AdBlockRuleSet.fromFilterListFiles(files)" not in adblocker
+    or "AdBlockRuleSet.fromFilterListFiles(listOf(easyListDownload, easyPrivacyDownload))" not in adblocker
+    or "adBlockRuleSet.shouldBlock" not in controller
+    or "cosmeticCssForPage" not in adblocker
+    or "applyAdBlockCosmetics(view, current)" not in controller
+):
+    raise SystemExit("Ad blocker must use cached EasyList and EasyPrivacy subscriptions and enforce their compiled network rules.")
+if (
+    'DO_NOT_TRACK_DOCUMENT_START_SCRIPT' not in controller
+    or 'WebViewFeature.DOCUMENT_START_SCRIPT' not in controller
+    or 'doNotTrackRequestHeaders(doNotTrackEnabled, url)' not in controller
+    or 'rawUrl = uri.toString()' not in controller
+    or 'isGoogleOAuthUrl(rawUrl)' not in models
+    or 'host === "accounts.google.com"' not in models
+    or 'prefs.edit().putBoolean("doNotTrackEnabled", value).apply()' not in controller
+):
+    raise SystemExit("Do Not Track must persist and use document-start/request signals, while leaving Google account authentication untouched.")
+if (
+    "routeGoogleOAuthToExternalBrowser" in controller
+    or "returnToSafePageAfterGoogleOAuth" in controller
+    or "openGoogleSignInExternally" in controller
+    or "openGoogleSignInExternally" in models
+    or "Use external browser for Google sign-in" in profile_editor
+    or "WebViewCompat.setProfile(view, namedProfile.name)" not in controller
+    or "WebViewCompat.getProfile(view).getCookieManager()" not in controller
+    or "profileCookieManager.setAcceptThirdPartyCookies(view, thirdPartyCookiesEnabled)" not in controller
+    or "profileId = opener.profileId" not in controller
+    or "webNameFor(opener.profileId)" not in controller
+):
+    raise SystemExit("Google navigation must remain in the selected Mila tab and use the owning WebView profile for cookies and popup windows.")
+if (
+    "RoleManager.ROLE_BROWSER" not in controller
+    or "createRequestRoleIntent" not in controller
+    or "Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS" not in controller
+):
+    raise SystemExit("Default browser must use Android's browser role request and a legacy default-app settings fallback.")
+if (
+    "shouldAskBeforeOpeningExternalApp(externalAppLinkMode)" not in controller
+    or "shouldBlockExternalAppLinks(externalAppLinkMode)" not in controller
+    or "Intent.CATEGORY_BROWSABLE" not in controller
+    or "pendingExternalAppLink" not in source
+    or "Open app" not in source
+    or "Stay in Mila" not in source
+):
+    raise SystemExit("External app links must obey allow/ask/block settings and show an explicit in-browser confirmation when required.")
+print("Settings categories, New Tab ownership, ad filtering, shared Protection/Do Not Track controls, default browser role and external app-link policy passed source guards.")

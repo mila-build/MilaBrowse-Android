@@ -2,4 +2,5 @@
 <resources>
     <color name="mila_splash_light">#FFFFFFFF</color>
     <color name="mila_splash_dark">#FF000000</color>
+    <color name="mila_default_accent">#FF356FCA</color>
 </resources>

@@ -1,17 +1,39 @@
-name: Mila Browse clean source rebuild and emulator tests
+name: Mila Browse v0.52.0 build, quality and emulator acceptance
+run-name: Mila Browse 0.52.0 — parallel API 31/36/37 acceptance
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, rebuild/dec-2026-browser-foundation, release/v0.49.0]
     paths:
       - "app/**"
+      - "download-manager/**"
       - "settings.gradle.kts"
       - "build.gradle.kts"
       - "gradle.properties"
+      - "gradlew"
+      - "gradle/wrapper/**"
       - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/validate-ui-contracts.py"
+      - "tools/gradle-with-plugin-resolution-retry.sh"
+      - "tools/requirements-smoke.txt"
       - "tools/browser-fixtures/**"
       - ".github/workflows/rebuild-v1.yml"
-      - ".github/workflows/release-generated-key.yml"
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "download-manager/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle.properties"
+      - "gradlew"
+      - "gradle/wrapper/**"
+      - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/validate-ui-contracts.py"
+      - "tools/gradle-with-plugin-resolution-retry.sh"
+      - "tools/requirements-smoke.txt"
+      - "tools/browser-fixtures/**"
+      - ".github/workflows/rebuild-v1.yml"
   workflow_dispatch:
 
 permissions:
@@ -19,25 +41,34 @@ permissions:
   actions: read
 
 concurrency:
-  group: mila-v048-clean-build-${{ github.ref }}
+  # Keep only the newest validation run for this PR branch. Including the
+  # commit SHA here creates a separate queue group for every push and allows
+  # stale emulator matrices to occupy all available runners.
+  group: mila-v052-parallel-validation-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  GRADLE_VERSION: "9.6.0"
+  ANDROID_BUILD_TOOLS: "36.0.0"
+  ANDROID_PLATFORM: "android-37.1"
 
 jobs:
   build:
-    name: Gradle compile, lint and unit tests
+    name: Build and verify debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 35
     steps:
-      - name: Check out source project
+      - name: Check out source
         uses: actions/checkout@v7
 
-      - name: Set up JDK 17
+      - name: Set up JDK 17 and Gradle dependency cache
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
 
-      - name: Install Android API 37.1 and Build Tools
+      - name: Install Android SDK platform and build tools
         shell: bash
         run: |
           set -euo pipefail
@@ -45,107 +76,252 @@ jobs:
           SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
-          test -s "$ANDROID_HOME/platforms/android-37.1/android.jar"
-          test -x "$ANDROID_HOME/build-tools/36.0.0/aapt"
+          "$SDKMANAGER" --install "platforms;$ANDROID_PLATFORM" "build-tools;$ANDROID_BUILD_TOOLS" "platform-tools"
+          test -s "$ANDROID_HOME/platforms/$ANDROID_PLATFORM/android.jar"
+          test -x "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt"
 
-      - name: Download and verify Gradle 9.6.0
+      - name: Cache verified Gradle distribution
+        id: gradle-dist-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/gradle-${{ env.GRADLE_VERSION }}
+          key: verified-gradle-${{ runner.os }}-${{ env.GRADLE_VERSION }}-bbaeb2fef8710818
+
+      - name: Download and verify pinned Gradle distribution on cache miss
+        if: steps.gradle-dist-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip -o "$RUNNER_TEMP/gradle-9.6.0-bin.zip"
-          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip.sha256 -o "$RUNNER_TEMP/gradle-9.6.0.sha256"
-          expected="$(tr -d '[:space:]' < "$RUNNER_TEMP/gradle-9.6.0.sha256")"
-          if [[ ! "$expected" =~ ^[a-fA-F0-9]{64}$ ]]; then
-            echo "Unexpected Gradle checksum format."
-            cat "$RUNNER_TEMP/gradle-9.6.0.sha256"
-            exit 1
-          fi
-          echo "$expected  $RUNNER_TEMP/gradle-9.6.0-bin.zip" | sha256sum --check -
-          unzip -q "$RUNNER_TEMP/gradle-9.6.0-bin.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-9.6.0/bin" >> "$GITHUB_PATH"
+          GRADLE_DIST_SHA256="bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01"
+          curl --fail --location --retry 3 "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" -o "$RUNNER_TEMP/gradle-bin.zip"
+          printf '%s  %s\n' "$GRADLE_DIST_SHA256" "$RUNNER_TEMP/gradle-bin.zip" | sha256sum --check -
+          unzip -q "$RUNNER_TEMP/gradle-bin.zip" -d "$RUNNER_TEMP"
 
-      - name: Compile, lint and run unit tests
-        timeout-minutes: 20
+      - name: Add verified Gradle to PATH
+        shell: bash
+        run: echo "$RUNNER_TEMP/gradle-$GRADLE_VERSION/bin" >> "$GITHUB_PATH"
+
+      - name: Assemble debug APK
         shell: bash
         run: |
           set -euo pipefail
-          if grep -RInE --include='*.kt' --include='*.java' 'LocalSoftwareKeyboardController|WindowInsetsCompat[.]Type[.]ime|setOnApplyWindowInsetsListener|InputMethodManager|showSoftInput|hideSoftInput|imePadding|imeNestedScroll|safeDrawing|setSoftInputMode|SOFT_INPUT_ADJUST_RESIZE|blur[[:space:]]*[(]' app/src/main/java; then
-            echo "App-owned keyboard controllers, input-method calls, or custom inset handlers remain."
-            exit 1
-          fi
-          ime_inset_count="$(grep -RhoF --include='*.kt' 'windowInsetsPadding(WindowInsets.ime)' app/src/main/java | wc -l | tr -d ' ')"
-          if [[ "$ime_inset_count" != "1" ]]; then
-            echo "Expected exactly one Android-provided IME inset at the browser root, found ${ime_inset_count}."
-            exit 1
-          fi
-          grep -q 'android:windowSoftInputMode="adjustResize"' app/src/main/AndroidManifest.xml
-          mkdir -p rebuild-output
-          gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest 2>&1 | tee rebuild-output/gradle-build.log
+          mkdir -p build-evidence
+          bash tools/gradle-with-plugin-resolution-retry.sh build-evidence/gradle-debug.log :app:assembleDebug
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          unzip -t "$APK" > rebuild-output/APK_ZIP_TEST.txt
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > rebuild-output/APK_BADGING.txt
-          grep -q "package: name='com.milagro.browser' versionCode='50' versionName='0.48.0'" rebuild-output/APK_BADGING.txt
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > rebuild-output/APK_SIGNATURE.txt
-          sha256sum "$APK" > rebuild-output/APK_SHA256.txt
-          RELEASE_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
-          test -s "$RELEASE_APK"
-          RELEASE_SIZE_BYTES="$(stat -c '%s' "$RELEASE_APK")"
-          if (( RELEASE_SIZE_BYTES > 15000000 )); then
-            echo "Release APK exceeds the 15,000,000-byte limit: $RELEASE_SIZE_BYTES bytes"
-            exit 1
-          fi
-          unzip -t "$RELEASE_APK" > rebuild-output/release-apk-zip-test.txt
-          sha256sum "$RELEASE_APK" > rebuild-output/release-apk-sha256.txt
+          unzip -t "$APK" > build-evidence/debug-apk-zip-test.txt
+          "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt" dump badging "$APK" > build-evidence/debug-apk-badging.txt
+          grep -q "package: name='com.milagro.browser' versionCode='54' versionName='0.52.0'" build-evidence/debug-apk-badging.txt
+          "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" > build-evidence/debug-apk-signature.txt
+          sha256sum "$APK" > build-evidence/debug-apk-sha256.txt
+          printf '%s bytes\n' "$(stat -c '%s' "$APK")" > build-evidence/debug-apk-size.txt
           {
-            echo "# Mila Browse v0.48.0 build result"
+            echo "# Mila Browse 0.52.0 debug APK"
             echo
-            echo "- Gradle assembleDebug: passed"
-            echo "- Android Lint: passed"
-            echo "- Unit test task: passed"
             echo "- Package: com.milagro.browser"
-            echo "- Version: 0.48.0 (versionCode 50)"
-            echo "- Debug APK bytes: $(stat -c '%s' "$APK")"
-            echo "- Unsigned release APK bytes: $RELEASE_SIZE_BYTES"
-            echo "- Release APK size limit: 15,000,000 bytes"
-            cat rebuild-output/APK_SHA256.txt
-            cat rebuild-output/release-apk-sha256.txt
-          } > rebuild-output/BUILD_REPORT.md
+            echo "- Version: 0.52.0 (versionCode 54)"
+            echo "- ZIP integrity: passed"
+            echo "- APK signature verification: passed"
+            cat build-evidence/debug-apk-size.txt
+            cat build-evidence/debug-apk-sha256.txt
+          } > build-evidence/DEBUG_APK_REPORT.md
 
-      - name: Upload debug APK and Gradle evidence
+      - name: Upload debug APK for real emulator tests
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.52.0-debug-build
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            build-evidence/**
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 30
+
+  quality:
+    name: Parallel check — ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        check:
+          - release-build
+          - lint-debug
+          - lint-release
+          - unit-model
+          - unit-profile
+          - unit-settings-and-routing
+          - unit-download-manager
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17 and Gradle dependency cache
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Install Android SDK platform and build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ANDROID_HOME:?Android SDK missing}"
+          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;$ANDROID_PLATFORM" "build-tools;$ANDROID_BUILD_TOOLS" "platform-tools"
+          test -s "$ANDROID_HOME/platforms/$ANDROID_PLATFORM/android.jar"
+
+      - name: Cache verified Gradle distribution
+        id: gradle-dist-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/gradle-${{ env.GRADLE_VERSION }}
+          key: verified-gradle-${{ runner.os }}-${{ env.GRADLE_VERSION }}-bbaeb2fef8710818
+
+      - name: Download and verify pinned Gradle distribution on cache miss
+        if: steps.gradle-dist-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          GRADLE_DIST_SHA256="bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01"
+          curl --fail --location --retry 3 "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" -o "$RUNNER_TEMP/gradle-bin.zip"
+          printf '%s  %s\n' "$GRADLE_DIST_SHA256" "$RUNNER_TEMP/gradle-bin.zip" | sha256sum --check -
+          unzip -q "$RUNNER_TEMP/gradle-bin.zip" -d "$RUNNER_TEMP"
+
+      - name: Add verified Gradle to PATH
+        shell: bash
+        run: echo "$RUNNER_TEMP/gradle-$GRADLE_VERSION/bin" >> "$GITHUB_PATH"
+
+      - name: Run independent Gradle check
+        shell: bash
+        env:
+          CHECK: ${{ matrix.check }}
+        run: |
+          set -euo pipefail
+          mkdir -p quality-evidence
+          case "$CHECK" in
+            release-build)
+              bash tools/gradle-with-plugin-resolution-retry.sh quality-evidence/gradle-release.log :app:assembleRelease
+              APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+              test -s "$APK"
+              unzip -t "$APK" > quality-evidence/release-apk-zip-test.txt
+              "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt" dump badging "$APK" > quality-evidence/release-apk-badging.txt
+              grep -q "package: name='com.milagro.browser' versionCode='54' versionName='0.52.0'" quality-evidence/release-apk-badging.txt
+              size="$(stat -c '%s' "$APK")"
+              if (( size >= 15000000 )); then
+                echo "Release APK exceeds 15,000,000 bytes: $size"
+                exit 1
+              fi
+              printf '%s bytes\n' "$size" > quality-evidence/release-apk-size.txt
+              sha256sum "$APK" > quality-evidence/release-apk-sha256.txt
+              cp "$APK" quality-evidence/app-release-unsigned.apk
+              ;;
+            lint-debug)
+              bash tools/gradle-with-plugin-resolution-retry.sh quality-evidence/gradle-lint-debug.log :app:lintDebug
+              test -s app/build/reports/lint-results-debug.html
+              cp app/build/reports/lint-results-debug.html quality-evidence/
+              ;;
+            lint-release)
+              bash tools/gradle-with-plugin-resolution-retry.sh quality-evidence/gradle-lint-release.log :app:lintRelease
+              test -s app/build/reports/lint-results-release.html
+              cp app/build/reports/lint-results-release.html quality-evidence/
+              ;;
+            unit-model)
+              bash tools/gradle-with-plugin-resolution-retry.sh quality-evidence/gradle-unit-model.log :app:testDebugUnitTest \
+                --tests com.milagro.browser.BrowserBacklogModelTest \
+                --tests com.milagro.browser.BrowserAddressTest \
+                --tests com.milagro.browser.TabCreationGateTest \
+                --tests com.milagro.browser.WebViewMaterializationTest \
+                --tests com.milagro.browser.AdBlockerMemoryTest
+              ;;
+            unit-profile)
+              bash tools/gradle-with-plugin-resolution-retry.sh quality-evidence/gradle-unit-profile.log :app:testDebugUnitTest \
+                --tests com.milagro.browser.ProfileDataIsolationTest \
+                --tests com.milagro.browser.ProfileDownloadEngineTest \
+                --tests com.milagro.browser.ProfileIsolationAvailabilityTest \
+                --tests com.milagro.browser.ProfilePaletteTest \
+                --tests com.milagro.browser.ProfileScopedDataTest
+              ;;
+            unit-settings-and-routing)
+              bash tools/gradle-with-plugin-resolution-retry.sh quality-evidence/gradle-unit-settings.log :app:testDebugUnitTest \
+                --tests com.milagro.browser.BrowserSettingsTest \
+                --tests com.milagro.browser.GoogleOAuthRoutingTest \
+                --tests com.milagro.browser.UserScriptMatchPatternTest
+              ;;
+            unit-download-manager)
+              bash tools/gradle-with-plugin-resolution-retry.sh quality-evidence/gradle-download-manager-lint.log :download-manager:lintDebug
+              test -s download-manager/build/reports/lint-results-debug.html
+              cp download-manager/build/reports/lint-results-debug.html quality-evidence/
+              bash tools/gradle-with-plugin-resolution-retry.sh quality-evidence/gradle-download-manager-unit.log :download-manager:testDebugUnitTest \
+                --tests com.milagro.browser.download.AdvancedDownloadManagerTest \
+                --tests com.milagro.browser.download.DownloadFileNameResolverTest
+              ;;
+            *)
+              echo "Unknown quality check: $CHECK"
+              exit 2
+              ;;
+          esac
+          printf '%s: passed\n' "$CHECK" > quality-evidence/CHECK_RESULT.txt
+
+      - name: Upload check logs and reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.48.0-debug-build
+          name: MilaBrowse-v0.52.0-quality-${{ matrix.check }}
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/release/app-release-unsigned.apk
-            app/build/reports/lint-results-debug.html
+            quality-evidence/**
             app/build/test-results/testDebugUnitTest/**
-            rebuild-output/**
           if-no-files-found: warn
           compression-level: 6
           retention-days: 30
 
+  static-validation:
+    name: Static source, shell and fixture validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Validate UI source contracts, shell scripts and fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n tools/rebuild-v1-smoke-test.sh
+          bash -n tools/gradle-with-plugin-resolution-retry.sh
+          python -m py_compile tools/validate-ui-contracts.py
+          python tools/validate-ui-contracts.py
+          python -m compileall -q tools/browser-fixtures
+          echo "UI source contracts, shell syntax and Python fixture compilation passed."
+
   emulator:
-    name: Android ${{ matrix.api }} UI and browser smoke tests
+    name: Android API ${{ matrix.api }} UI and browser acceptance
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 10
       matrix:
-        api: [29, 32, 35, 36]
+        # API 31 checks the safe fallback; API 36 and 37 exercise WebView isolated profiles.
+        api: [31, 36, 37]
     steps:
       - name: Check out smoke-test source
         uses: actions/checkout@v7
 
-      - name: Download debug APK
+      - name: Download clean debug APK
         uses: actions/download-artifact@v7
         with:
-          name: MilaBrowse-v0.48.0-debug-build
+          name: MilaBrowse-v0.52.0-debug-build
           path: emulator-input
 
       - name: Enable KVM access
@@ -158,26 +334,249 @@ jobs:
             sudo udevadm trigger --name-match=kvm
           fi
 
-      - name: Run Mila Browse UI and browser acceptance checks
+      - name: Set up Python for screenshot assertions
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned screenshot analysis dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check -r tools/requirements-smoke.txt
+          python3 -c "import numpy; from PIL import Image; print('NumPy', numpy.__version__, 'Pillow available')"
+
+      - name: Validate emulator acceptance runner
+        shell: bash
+        run: bash -n tools/rebuild-v1-smoke-test.sh
+
+      - name: Run full Mila Browse emulator and browser acceptance
         id: smoke
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
+          # Android 17's SDK package is extension-qualified as 37.0; keep
+          # the matrix key and displayed test level at API 37.
+          api-level: ${{ matrix.api == 37 && '37.0' || matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 4096 -cores 4
+          emulator-options: -no-window -gpu ${{ matrix.api == 37 && 'swiftshader' || 'auto' }} -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 4096 -cores 4
           disable-linux-hw-accel: false
           disable-animations: true
           emulator-boot-timeout: 600
           script: bash tools/rebuild-v1-smoke-test.sh "$GITHUB_WORKSPACE/emulator-input/app/build/outputs/apk/debug/app-debug.apk"
 
-      - name: Upload API ${{ matrix.api }} screenshots and logs
-        if: always()
+      - name: Upload API ${{ matrix.api }} screenshots and acceptance evidence
+        # Keep one non-duplicated screenshot set, captured on API 37.
+        if: always() && matrix.api == 37
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.48.0-API${{ matrix.api }}-emulator-evidence
+          name: MilaBrowse-v0.52.0-API${{ matrix.api }}-emulator-evidence
           path: rebuild-evidence/
           if-no-files-found: warn
           compression-level: 6
           retention-days: 30
+
+  validation-summary:
+    name: Overall v0.52.0 validation result
+    if: always()
+    needs: [build, quality, static-validation, emulator]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every validation group to pass
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          QUALITY_RESULT: ${{ needs.quality.result }}
+          STATIC_RESULT: ${{ needs.static-validation.result }}
+          EMULATOR_RESULT: ${{ needs.emulator.result }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'Build: %s\nQuality checks: %s\nStatic validation: %s\nEmulator matrix: %s\n' \
+            "$BUILD_RESULT" "$QUALITY_RESULT" "$STATIC_RESULT" "$EMULATOR_RESULT"
+          [[ "$BUILD_RESULT" == success ]]
+          [[ "$QUALITY_RESULT" == success ]]
+          [[ "$STATIC_RESULT" == success ]]
+          [[ "$EMULATOR_RESULT" == success ]]
+
+  release:
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    permissions:
+      contents: write
+      actions: read
+    name: Sign and publish validated Mila Browse APK
+    needs: [build, quality, static-validation, emulator, validation-summary]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out validated source
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install pinned Android SDK and signing tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ANDROID_HOME:?Android SDK missing}"
+          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0" "platform-tools" --sdk_root="$ANDROID_HOME" >/dev/null
+          test -x "$ANDROID_HOME/build-tools/36.0.0/zipalign"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/aapt"
+
+      - name: Download the validated unsigned release APK
+        uses: actions/download-artifact@v7
+        with:
+          name: MilaBrowse-v0.52.0-quality-release-build
+          path: release-input
+
+      - name: Restore persistent signing identity
+        env:
+          MILA_SIGNING_RECOVERY_B64: ${{ secrets.MILA_RELEASE_SIGNING_RECOVERY_B64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY_DIR="$RUNNER_TEMP/mila-signing"
+          RECOVERY_ZIP="$KEY_DIR/MilaBrowse-v0.43.0-private-signing-recovery.zip"
+          KEYSTORE="$KEY_DIR/MilaBrowse-v0.43.0-signing-key.p12"
+          PASSWORD_FILE="$KEY_DIR/KEYSTORE_PASSWORD.txt"
+          ALIAS_FILE="$KEY_DIR/KEY_ALIAS.txt"
+          CERTIFICATE="$KEY_DIR/certificate.pem"
+          mkdir -p "$KEY_DIR" release-output
+          if [[ -z "${MILA_SIGNING_RECOVERY_B64:-}" ]]; then
+            echo "::error::MILA_RELEASE_SIGNING_RECOVERY_B64 is missing. Refusing to create a different signing identity."
+            exit 1
+          fi
+          printf '%s' "$MILA_SIGNING_RECOVERY_B64" | base64 --decode > "$RECOVERY_ZIP"
+          unset MILA_SIGNING_RECOVERY_B64
+          unzip -q "$RECOVERY_ZIP" -d "$KEY_DIR"
+          rm -f "$RECOVERY_ZIP"
+          test -s "$KEYSTORE" && test -s "$PASSWORD_FILE" && test -s "$ALIAS_FILE"
+          KEY_PASSWORD="$(cat "$PASSWORD_FILE")"
+          KEY_ALIAS="$(cat "$ALIAS_FILE")"
+          test -n "$KEY_PASSWORD" && test "$KEY_ALIAS" = "mila-release-v0430"
+          echo "::add-mask::$KEY_PASSWORD"
+          echo "::add-mask::$KEY_ALIAS"
+          keytool -list -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$KEY_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          keytool -exportcert -rfc -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$KEY_PASSWORD" -alias "$KEY_ALIAS" -file "$CERTIFICATE"
+          CERT_SHA256="$(openssl x509 -in "$CERTIFICATE" -noout -fingerprint -sha256 | sed 's/.*=//;s/://g' | tr '[:lower:]' '[:upper:]')"
+          EXPECTED_CERT_SHA256="51B43512C9D1A62CEF3957525152746AC4DBECA79792340070B2E00FB424B948"
+          if [[ "$CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
+            echo "::error::Recovered certificate does not match the established Mila Browse signing identity. Refusing to sign."
+            exit 1
+          fi
+          {
+            echo "MILA_RELEASE_KEYSTORE_FILE=$KEYSTORE"
+            echo "MILA_RELEASE_KEYSTORE_PASSWORD=$KEY_PASSWORD"
+            echo "MILA_RELEASE_KEY_ALIAS=$KEY_ALIAS"
+            echo "MILA_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
+            echo "MILA_RELEASE_CERT_SHA256=$CERT_SHA256"
+          } >> "$GITHUB_ENV"
+
+      - name: Sign and verify the validated APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          UNSIGNED_APK="release-input/quality-evidence/app-release-unsigned.apk"
+          SIGNED_APK="release-output/MilaBrowse-v0.52.0-release-signed.apk"
+          test -s "$UNSIGNED_APK"
+          UNSIGNED_SIZE="$(stat -c '%s' "$UNSIGNED_APK")"
+          if (( UNSIGNED_SIZE >= 15000000 )); then
+            echo "Unsigned release APK exceeds the 15,000,000-byte limit: $UNSIGNED_SIZE"
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$UNSIGNED_APK" > release-output/UNSIGNED_APK_ALIGNMENT.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+            --ks "$MILA_RELEASE_KEYSTORE_FILE" \
+            --ks-key-alias "$MILA_RELEASE_KEY_ALIAS" \
+            --ks-pass env:MILA_RELEASE_KEYSTORE_PASSWORD \
+            --key-pass env:MILA_RELEASE_KEY_PASSWORD \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --out "$SIGNED_APK" "$UNSIGNED_APK"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$SIGNED_APK" > release-output/APK_ALIGNMENT.txt
+          SIGNED_SIZE="$(stat -c '%s' "$SIGNED_APK")"
+          if (( SIGNED_SIZE >= 15000000 )); then
+            echo "Signed release APK exceeds the 15,000,000-byte limit: $SIGNED_SIZE"
+            exit 1
+          fi
+          unzip -t "$SIGNED_APK" > release-output/APK_ZIP_TEST.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$SIGNED_APK" > release-output/APK_BADGING.txt
+          grep -q "package: name='com.milagro.browser' versionCode='54' versionName='0.52.0'" release-output/APK_BADGING.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$SIGNED_APK" > release-output/APK_SIGNATURE.txt
+          APK_CERT_SHA256="$(awk '/Signer #1 certificate SHA-256 digest:/ {print toupper($NF); exit}' release-output/APK_SIGNATURE.txt)"
+          if [[ -z "$MILA_RELEASE_CERT_SHA256" || "$APK_CERT_SHA256" != "$MILA_RELEASE_CERT_SHA256" ]]; then
+            echo "Signed APK certificate does not match the established signing identity."
+            exit 1
+          fi
+          printf '%s bytes\n' "$UNSIGNED_SIZE" > release-output/UNSIGNED_APK_SIZE_BYTES.txt
+          printf '%s bytes\n' "$SIGNED_SIZE" > release-output/APK_SIZE_BYTES.txt
+          sha256sum "$SIGNED_APK" > release-output/SHA256SUMS.txt
+          {
+            echo "# Mila Browse v0.52.0 signed release"
+            echo
+            echo "- Package: com.milagro.browser"
+            echo "- Version: 0.52.0 (versionCode 54)"
+            echo "- Source commit: $GITHUB_SHA"
+            echo "- Debug and release builds: passed"
+            echo "- Android lint and unit tests: passed"
+            echo "- Android emulator acceptance: API 31, API 36 and API 37 passed"
+            echo "- Full-page Settings screenshots and screen evidence: API 37 artifact"
+            echo "- APK ZIP integrity, alignment and signature verification: passed"
+            echo "- Signing certificate SHA-256: $MILA_RELEASE_CERT_SHA256"
+            echo "- Install note: This release reuses the established v0.43.0 signing identity. Back up and uninstall an older installation signed with a different certificate before installing this APK."
+            echo "- APK size: $SIGNED_SIZE bytes (limit: strictly below 15,000,000 bytes)"
+            echo
+            cat release-output/SHA256SUMS.txt
+          } > release-output/RELEASE_REPORT.md
+
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${MILA_RELEASE_KEYSTORE_FILE:-}" && -f "$MILA_RELEASE_KEYSTORE_FILE" ]]; then
+            rm -f "$MILA_RELEASE_KEYSTORE_FILE"
+          fi
+          rm -rf "$RUNNER_TEMP/mila-signing"
+          {
+            echo "MILA_RELEASE_KEYSTORE_FILE="
+            echo "MILA_RELEASE_KEYSTORE_PASSWORD="
+            echo "MILA_RELEASE_KEY_ALIAS="
+            echo "MILA_RELEASE_KEY_PASSWORD="
+            echo "MILA_RELEASE_CERT_SHA256="
+          } >> "$GITHUB_ENV"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v0.52.0"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists; refusing to overwrite it."
+            exit 1
+          fi
+          gh release create "$TAG" \
+            release-output/MilaBrowse-v0.52.0-release-signed.apk#MilaBrowse-v0.52.0-release-signed.apk \
+            release-output/SHA256SUMS.txt \
+            release-output/RELEASE_REPORT.md \
+            release-output/APK_SIZE_BYTES.txt \
+            release-output/UNSIGNED_APK_SIZE_BYTES.txt \
+            --title "Mila Browse v0.52.0" \
+            --notes-file release-output/RELEASE_REPORT.md
+
+      - name: Upload release verification evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.52.0-signed-release-evidence
+          path: release-output/
+          if-no-files-found: error
+          retention-days: 90

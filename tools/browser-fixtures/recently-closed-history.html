@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recently Closed History Fixture</title></head>
+<body>
+  <main>
+    <article>
+      <h1>RECENT_CLOSED_BASE_MARKER</h1>
+      <p>This first page creates an actual WebView navigation history entry for the recently closed tab restore test. The browser must preserve this page in the back-forward list when the second page is opened and the tab is closed. Reopening the tab should restore the previous page entry when the WebView provider supports saved navigation state.</p>
+      <p>Open the follow-up page, close the active tab from the tab grid, and reopen it from Recently Closed. The Back action should return to this page rather than closing the browser or leaving the user at a freshly loaded copy of the most recent address.</p>
+      <section aria-label="Native editing targets">
+        <p><label for="native-single">Single-line editable field</label><br>
+          <input id="native-single" type="text" value="MILA_SINGLE_LINE_SELECTION_TEXT"></p>
+        <p><label for="native-multi">Multiline editable field</label><br>
+          <textarea id="native-multi" rows="3" cols="32">MILA_MULTILINE_SELECTION_TEXT</textarea></p>
+        <p><label>Editable page content</label><br>
+          <div id="native-editable" contenteditable="true">MILA_CONTENTEDITABLE_SELECTION_TEXT</div>
+        </p>
+        <p><img src="/long-press-image.svg" alt="MILA_IMAGE_LONG_PRESS" width="280" height="150"></p>
+      </section>
+      <p><a href="/history-delete-fixture.html">Open follow-up page</a></p>
+    </article>
+  </main>
+</body>
+</html>
