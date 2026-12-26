@@ -5854,7 +5854,7 @@ private fun MilaCenteredIconLabelContent(
     enabled: Boolean = true
 ) {
     Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp4, vertical = 2.dp),
+        modifier = modifier.fillMaxSize().padding(horizontal = MilaSpacing.dp4, vertical = MilaSpacing.dp2),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
