@@ -506,7 +506,7 @@ group_dialog_contracts = (
     (r'"Use an existing group"', "existing-group selector"),
     (r'enabled\s*=\s*groupNameDraft\.isNotBlank\(\)', "disabled empty-name validation"),
     (r'Text\s*\(\s*"Ungroup"', "Ungroup action"),
-    (r'shape\s*=\s*milaCorner\(20\.dp\)', "compact dialog shape"),
+    (r'shape\s*=\s*milaCorner\(MilaDimensions\.dp20\)', "compact dialog shape"),
 )
 for pattern, label in group_dialog_contracts:
     if not re.search(pattern, group_dialog):
