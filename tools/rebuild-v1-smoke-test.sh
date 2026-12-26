@@ -1006,7 +1006,7 @@ ensure_setting_text_reachable() {
   # only partially visible in the initial UiAutomator hierarchy. The optional
   # contains mode handles profile-qualified labels such as "Site permissions · Personal".
   local xml="$1" label="$2" remote="$3" match_mode="${4:-exact}"
-  local attempt center y
+  local attempt center y=""
   for attempt in $(seq 1 8); do
     if [[ "$match_mode" == "contains" ]]; then
       center="$(python3 - "$xml" "$label" "$display_height" <<'PY'
@@ -1047,7 +1047,7 @@ reset_settings_scroll_to_top() {
   # Return an expanded category to its first control before taking the full
   # screenshot. The category remains expanded; only its scroll position moves.
   local xml="$1" anchor="$2" remote="$3"
-  local attempt center y
+  local attempt center y=""
   for attempt in $(seq 1 10); do
     center="$(find_center "$xml" text "$anchor" 2>/dev/null || true)"
     if [[ -n "$center" ]]; then
@@ -4822,9 +4822,13 @@ profiles_node=root.find("./string[@name='profiles']")
 before_root=ET.parse(sys.argv[2]).getroot()
 before_node=before_root.find("./string[@name='profiles']")
 def accents(node):
-    if node is None or not node.text:
-        return {}
-    return {entry["id"]: entry.get("accent") for entry in json.loads(node.text)}
+    entries = {} if node is None or not node.text else {
+        entry["id"]: entry.get("accent") for entry in json.loads(node.text)
+    }
+    # BrowserController synthesizes this Personal fallback before its first
+    # profile write; preserve the same identity in both preference snapshots.
+    entries.setdefault("personal", -12417548)  # 0xFF4285F4
+    return entries
 if accents(profiles_node) != accents(before_node):
     raise SystemExit("Restore appearance defaults changed a profile's saved accent.")
 print("Appearance and browser layout reset restored palette, New Tab, tab previews, toolbar, motion and browser settings without changing profile accents.")

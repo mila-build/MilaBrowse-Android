@@ -66,7 +66,7 @@ internal fun MilaProfileChip(
         )
     ) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = MilaDimensions.dp5),
+            Modifier.fillMaxSize().padding(horizontal = MilaLayoutTokens.Profile.chipHorizontalPadding),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -74,13 +74,13 @@ internal fun MilaProfileChip(
                 icon,
                 tint = accent,
                 orbEnabled = orbEnabled,
-                size = MilaDimensions.dp17,
-                iconSize = MilaDimensions.dp10
+                size = MilaLayoutTokens.Profile.chipOrbSize,
+                iconSize = MilaLayoutTokens.Profile.chipGlyphSize
             )
-            Spacer(Modifier.width(MilaDimensions.dp3))
+            Spacer(Modifier.width(MilaLayoutTokens.Profile.chipGap))
             Text(
                 name,
-                modifier = Modifier.widthIn(max = MilaDimensions.dp92),
+                modifier = Modifier.widthIn(max = MilaLayoutTokens.Profile.chipLabelMaxWidth),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontSize = MilaTypeScale.tiny,
@@ -130,7 +130,7 @@ internal fun MilaProfileOrbPreference(
 ) {
     Surface(
         modifier = modifier
-            .height(MilaDimensions.dp34)
+            .height(MilaLayoutTokens.Profile.orbPreferenceHeight)
             .clip(CircleShape)
             .semantics(mergeDescendants = true) {
                 contentDescription = "Profile icon orb"
@@ -150,15 +150,15 @@ internal fun MilaProfileOrbPreference(
         )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = MilaDimensions.dp8),
+            modifier = Modifier.padding(horizontal = MilaLayoutTokens.Profile.orbPreferenceHorizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MilaDimensions.dp5)
+            horizontalArrangement = Arrangement.spacedBy(MilaLayoutTokens.Profile.orbPreferenceGap)
         ) {
             MilaIconOrb(
                 icon = icon,
                 tint = tint,
-                size = MilaDimensions.dp19,
-                iconSize = MilaDimensions.dp11,
+                size = MilaLayoutTokens.Profile.orbPreferenceOrbSize,
+                iconSize = MilaLayoutTokens.Profile.orbPreferenceGlyphSize,
                 style = if (checked) MilaOrbStyle.ORB else MilaOrbStyle.HALO
             )
             Text("Orbs", fontSize = MilaTypeScale.tiny, fontWeight = FontWeight.SemiBold)
@@ -186,10 +186,10 @@ internal fun MilaDialogSurface(
         color = containerColor,
         contentColor = contentColor,
         border = BorderStroke(
-            MilaDimensions.dp0_9,
+            MilaLayoutTokens.Dialog.borderWidth,
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.74f)
         ),
-        tonalElevation = MilaDimensions.dp2
+        tonalElevation = MilaLayoutTokens.Dialog.elevation
     ) {
         content()
     }

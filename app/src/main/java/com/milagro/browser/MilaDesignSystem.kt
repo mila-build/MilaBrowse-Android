@@ -107,16 +107,78 @@ internal object MilaLayoutTokens {
     object Profile {
         val sheetInset = MilaDimensions.dp14
         val sheetMaxHeight = MilaDimensions.dp420
+        val sheetBottomInset = MilaDimensions.dp16
+        val fullScreenInset = MilaDimensions.dp18
+        val fullScreenTopInset = MilaDimensions.dp6
+        val toolbarHeight = MilaDimensions.dp36
+        val headerActionSize = MilaDimensions.dp30
+        val headerActionGap = MilaDimensions.dp2
+        val selectorRowHeight = MilaDimensions.dp34
+        val selectorGap = MilaDimensions.dp4
         val editorInset = MilaDimensions.dp20
         val editorMaxHeight = MilaDimensions.dp600
-        val toolbarHeight = MilaDimensions.dp36
+        val editorBottomInset = MilaDimensions.dp12
+        val editorSectionGap = MilaDimensions.dp10
+        val editorRowGap = MilaDimensions.dp7
+        val editorFieldHeight = MilaDimensions.dp44
+        val pickerPillHeight = MilaDimensions.dp42
+        val pickerPillCornerRadius = MilaDimensions.dp13
+        val pickerPillHorizontalPadding = MilaDimensions.dp4
+        val pickerPillContentGap = MilaDimensions.dp5
+        val pickerPillIconSlot = MilaDimensions.dp18
+        val orbPreferenceHeight = MilaDimensions.dp34
+        val orbPreferenceGap = MilaDimensions.dp5
+        val orbPreferenceHorizontalPadding = MilaDimensions.dp8
+        val orbPreferenceOrbSize = MilaDimensions.dp19
+        val orbPreferenceGlyphSize = MilaDimensions.dp11
         val chipHeight = MilaDimensions.dp28
         val chipMaxWidth = MilaDimensions.dp120
+        val chipHorizontalPadding = MilaDimensions.dp5
+        val chipOrbSize = MilaDimensions.dp17
+        val chipGlyphSize = MilaDimensions.dp10
+        val chipGap = MilaDimensions.dp3
+        val chipLabelMaxWidth = MilaDimensions.dp92
     }
     object Settings {
         val screenInset = MilaDimensions.dp18
         val sectionGap = MilaDimensions.dp8
         val controlMinHeight = MilaDimensions.dp48
+        val controlComfortableMinHeight = MilaDimensions.dp52
+        val controlCornerRadius = MilaDimensions.dp15
+        val controlStartInset = MilaDimensions.dp9
+        val controlEndInset = MilaDimensions.dp6
+        val controlVerticalInset = MilaDimensions.dp3
+        val controlGap = MilaDimensions.dp4
+        val controlIconGap = MilaDimensions.dp8
+        val controlIconSize = MilaDimensions.dp28
+        val controlIconGlyphSize = MilaDimensions.dp16
+        val controlTextGap = MilaDimensions.dp1
+        val helpActionSize = MilaDimensions.dp34
+        val choiceMinHeight = MilaDimensions.dp50
+        val choiceCornerRadius = MilaDimensions.dp14
+        val choiceStartInset = MilaDimensions.dp10
+        val choiceEndInset = MilaDimensions.dp5
+        val choiceVerticalInset = MilaDimensions.dp4
+        val choiceGap = MilaDimensions.dp5
+        val choiceActionMinHeight = MilaDimensions.dp42
+        val choiceActionCornerRadius = MilaDimensions.dp10
+        val choiceActionHorizontalPadding = MilaDimensions.dp5
+        val choiceContentGap = MilaDimensions.dp8
+        val categoryCornerRadius = MilaDimensions.dp18
+        val categoryMinHeight = MilaDimensions.dp56
+        val categoryHeaderHorizontalPadding = MilaDimensions.dp12
+        val categoryHeaderVerticalPadding = MilaDimensions.dp7
+        val categoryHeaderGap = MilaDimensions.dp10
+        val categoryIconSize = MilaDimensions.dp32
+        val categoryIconGlyphSize = MilaDimensions.dp17
+        val categoryContentHorizontalInset = MilaDimensions.dp10
+        val categoryContentBottomInset = MilaDimensions.dp10
+        val categoryContentGap = MilaDimensions.dp7
+        val sectionTitleTopCompact = MilaDimensions.dp11
+        val sectionTitleTop = MilaDimensions.dp15
+        val sectionTitleBottomCompact = MilaDimensions.dp4
+        val sectionTitleBottom = MilaDimensions.dp6
+        val sectionTitleStart = MilaDimensions.dp2
     }
     object Dialog {
         val maxWidth = MilaDimensions.dp360
@@ -124,6 +186,10 @@ internal object MilaLayoutTokens {
         val horizontalPadding = MilaDimensions.dp14
         val verticalPadding = MilaDimensions.dp10
         val contentGap = MilaDimensions.dp6
+        val cornerRadius = MilaDimensions.dp20
+        val buttonGap = MilaDimensions.dp4
+        val borderWidth = MilaDimensions.dp0_9
+        val elevation = MilaDimensions.dp2
     }
     object Omnibox {
         val searchHeight = MilaDimensions.dp56
