@@ -25,8 +25,9 @@ def controller_section(start, end):
     left = controller.index(start)
     right = controller.index(end, left)
     return controller[left:right]
-if "resolveMilaSurfaceColor(" not in design_system or "Color(0xFF111512)" not in design_system or "Color(0xFFF8FAF8)" not in design_system:
-    raise SystemExit("Compose and WebView surfaces must resolve light/dark colors from one shared palette.")
+surface_resolver = design_system[design_system.index("internal fun resolveMilaSurfaceColor("):design_system.index("internal val LocalMilaIconScale")]
+if "MilaThemeFactory.colorScheme(" not in surface_resolver or ".background.toArgb()" not in surface_resolver:
+    raise SystemExit("Compose and WebView surfaces must use the same dynamic theme factory and resolved background.")
 if 'name="mila_default_accent">#FF356FCA' not in colors_xml or "@color/mila_default_accent" not in styles_xml:
     raise SystemExit("The native Android theme accent must use Mila's canonical default accent resource.")
 if "#FF" in styles_xml or "@color/mila_splash_light" not in styles_xml or "@color/mila_splash_dark" not in styles_xml:

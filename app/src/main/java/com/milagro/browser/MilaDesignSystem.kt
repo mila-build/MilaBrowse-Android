@@ -62,6 +62,7 @@ internal object MilaDesignColors {
     val warning = Color(0xFFB36B24)
     val errorLight = Color(0xFFB3261E)
     val errorDark = Color(0xFFFFB4AB)
+    val onErrorDark = Color(0xFF601410)
 }
 
 internal object MilaOrbMetrics {
@@ -154,7 +155,7 @@ internal object MilaShapeTokens {
 
 internal object MilaThemeFactory {
     fun contentOn(accent: Color) =
-        if (accent.luminance() >= 0.56f) MilaDesignColors.lightOnSurface else Color.White
+        if (accent.luminance() >= 0.56f) MilaDesignColors.lightOnSurface else MilaDesignColors.lightSurface
 
     fun colorScheme(accent: Color, dark: Boolean, dynamicPalette: Boolean, amoled: Boolean): ColorScheme {
         val backgroundBase = when {
@@ -198,7 +199,7 @@ internal object MilaThemeFactory {
             surface = surface, onSurface = onSurface,
             surfaceVariant = variant, onSurfaceVariant = onVariant,
             outline = outline, outlineVariant = outlineVariant,
-            error = error, onError = Color(0xFF601410),
+            error = error, onError = MilaDesignColors.onErrorDark,
             inverseSurface = inverseSurface, inverseOnSurface = MilaDesignColors.lightOnSurface,
             inversePrimary = accent, surfaceTint = accent
         ) else lightColorScheme(
@@ -209,7 +210,7 @@ internal object MilaThemeFactory {
             surface = surface, onSurface = onSurface,
             surfaceVariant = variant, onSurfaceVariant = onVariant,
             outline = outline, outlineVariant = outlineVariant,
-            error = error, onError = Color.White,
+            error = error, onError = MilaDesignColors.lightSurface,
             inverseSurface = inverseSurface, inverseOnSurface = MilaDesignColors.lightOnSurface,
             inversePrimary = accent, surfaceTint = accent
         )
@@ -226,13 +227,18 @@ internal fun milaBlendColor(base: Color, accent: Color, amount: Float): Color {
     )
 }
 
-/** WebView's backing surface uses the same canonical light, dark and AMOLED palette as Compose. */
-internal fun resolveMilaSurfaceColor(themeMode: String, systemIsDark: Boolean): Int = when (themeMode) {
-    "AMOLED" -> MilaDesignColors.amoledBackground.toArgb()
-    "Dark" -> MilaDesignColors.darkBackground.toArgb()
-    "Light" -> MilaDesignColors.lightBackground.toArgb()
-    else -> if (systemIsDark) MilaDesignColors.darkBackground.toArgb() else MilaDesignColors.lightBackground.toArgb()
-}
+/** WebView backing pixels use the exact same theme factory as Compose surfaces. */
+internal fun resolveMilaSurfaceColor(
+    themeMode: String,
+    systemIsDark: Boolean,
+    dynamicPalette: Boolean = false,
+    accent: Color = MilaDesignColors.defaultAccent
+): Int = MilaThemeFactory.colorScheme(
+    accent = accent,
+    dark = systemIsDark,
+    dynamicPalette = dynamicPalette,
+    amoled = themeMode == "AMOLED"
+).background.toArgb()
 
 internal val LocalMilaIconScale = compositionLocalOf { 0.88f }
 internal val LocalMilaCornerScale = compositionLocalOf { 1f }

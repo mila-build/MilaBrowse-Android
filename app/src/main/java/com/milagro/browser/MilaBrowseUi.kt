@@ -656,7 +656,12 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         // Compose surfaces, native system bars and WebView backing pixels share
         // the same canonical color roles. Re-run for AMOLED as well as Light/Dark.
         controller.setWebSurfaceColor(
-            resolveMilaSurfaceColor(controller.themeMode, systemIsDark = controller.darkMode)
+            resolveMilaSurfaceColor(
+                themeMode = controller.themeMode,
+                systemIsDark = controller.darkMode,
+                dynamicPalette = controller.dynamicPalette,
+                accent = accent
+            )
         )
         activity.window.statusBarColor = screenScheme.background.toArgb()
         activity.window.navigationBarColor = screenScheme.background.toArgb()
