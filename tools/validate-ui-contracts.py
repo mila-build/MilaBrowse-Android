@@ -715,10 +715,10 @@ if '"Theme mode"' not in appearance or "milaThemeModeOptions" not in appearance:
     raise SystemExit("Appearance is missing the direct System/Light/Dark/AMOLED theme selector.")
 if '"Mila palette & accent"' not in appearance:
     raise SystemExit("Mila palette and accent controls must be inside the flat Appearance section.")
-if 'val amoledTheme = controller.themeMode == "AMOLED"' not in source or "Color.Black" not in source:
-    raise SystemExit("AMOLED app surfaces must use a true black base while dynamic palette remains independently available.")
-if "LaunchedEffect(controller.darkMode, controller.themeMode)" not in source or "resolveMilaSurfaceColor(controller.themeMode" not in source:
-    raise SystemExit("AMOLED mode must update WebView surfaces even when switching from Dark.")
+if 'val amoledTheme = controller.themeMode == "AMOLED"' not in source or "val amoledBackground = Color.Black" not in design_system:
+    raise SystemExit("AMOLED app surfaces must use the centralized true-black palette token while dynamic palette remains independently available.")
+if "LaunchedEffect(controller.darkMode, controller.themeMode, screenScheme.background)" not in source or "resolveMilaSurfaceColor(" not in source or "dynamicPalette = controller.dynamicPalette" not in source:
+    raise SystemExit("AMOLED and dynamic palette changes must update WebView surfaces from the shared theme factory.")
 browsing = section('title = "Browsing & websites"', 'title = "Performance"')
 performance = section('title = "Performance"', 'title = "About"')
 if '"Tab card size"' not in browsing or '"Reader theme"' not in browsing or '"Swipe to refresh"' not in browsing:
