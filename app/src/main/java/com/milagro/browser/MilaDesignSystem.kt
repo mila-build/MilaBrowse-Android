@@ -233,12 +233,19 @@ internal fun resolveMilaSurfaceColor(
     systemIsDark: Boolean,
     dynamicPalette: Boolean = false,
     accent: Color = MilaDesignColors.defaultAccent
-): Int = MilaThemeFactory.colorScheme(
-    accent = accent,
-    dark = systemIsDark,
-    dynamicPalette = dynamicPalette,
-    amoled = themeMode == "AMOLED"
-).background.toArgb()
+): Int {
+    val dark = when (themeMode) {
+        "Light" -> false
+        "Dark", "AMOLED" -> true
+        else -> systemIsDark
+    }
+    return MilaThemeFactory.colorScheme(
+        accent = accent,
+        dark = dark,
+        dynamicPalette = dynamicPalette,
+        amoled = themeMode == "AMOLED"
+    ).background.toArgb()
+}
 
 internal val LocalMilaIconScale = compositionLocalOf { 0.88f }
 internal val LocalMilaCornerScale = compositionLocalOf { 1f }
