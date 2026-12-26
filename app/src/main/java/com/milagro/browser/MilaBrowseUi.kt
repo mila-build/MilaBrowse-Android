@@ -284,6 +284,8 @@ private val MilaNoMotionScheme = object : MotionScheme by MotionScheme.standard(
 private val LocalMilaCompactUi = compositionLocalOf { true }
 private val LocalMilaAnimationsEnabled = compositionLocalOf { false }
 private val LocalMilaActionLabels = compositionLocalOf { false }
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private val LocalMilaMotionScheme = compositionLocalOf<MotionScheme> { MotionScheme.standard() }
 
 
 @Composable
@@ -430,6 +432,7 @@ private fun TabGroupBadge(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MilaCompactDialog(
     onDismissRequest: () -> Unit,
@@ -454,7 +457,10 @@ private fun MilaCompactDialog(
     val resolvedTextColor = textContentColor ?: dialogScheme.onSurfaceVariant
     val resolvedHeaderIconTint = headerIconTint ?: dialogScheme.primary
 
-    MaterialTheme(colorScheme = dialogScheme) {
+    MaterialTheme(
+        colorScheme = dialogScheme,
+        motionScheme = LocalMilaMotionScheme.current
+    ) {
     Dialog(onDismissRequest = onDismissRequest) {
         MilaDialogSurface(
             modifier = Modifier.fillMaxWidth(),
@@ -558,6 +564,7 @@ private fun MilaCompactDialog(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MilaDropdownMenu(
     expanded: Boolean,
@@ -568,7 +575,10 @@ private fun MilaDropdownMenu(
         MaterialTheme.colorScheme,
         LocalMilaProfileAccent.current
     )
-    MaterialTheme(colorScheme = menuScheme) {
+    MaterialTheme(
+        colorScheme = menuScheme,
+        motionScheme = LocalMilaMotionScheme.current
+    ) {
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
@@ -805,6 +815,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             LocalMilaIconScale provides milaIconScaleForMode(controller.iconSizeMode),
             LocalMilaCornerScale provides milaCornerScaleForStyle(controller.cornerStyle),
             LocalMilaProfileAccent provides profileAccent,
+            LocalMilaMotionScheme provides activeMotionScheme,
         ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -938,7 +949,10 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                             border = androidx.compose.foundation.BorderStroke(MilaDimensions.dp1, overlayScheme.outlineVariant)
                         ) {
                             Box(Modifier.heightIn(max = maxPopupHeight).verticalScroll(rememberScrollState())) {
-                                MaterialTheme(colorScheme = overlayScheme) {
+                                MaterialTheme(
+                                    colorScheme = overlayScheme,
+                                    motionScheme = activeMotionScheme
+                                ) {
                                     PageContextMenuSheet(controller)
                                 }
                             }
@@ -1039,6 +1053,7 @@ private fun compactToastMessage(message: String): String {
     return (if (wordBoundary >= 22) prefix.take(wordBoundary) else prefix).trimEnd() + "…"
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MilaFeedbackHosts(
     feedbackHostState: SnackbarHostState,
@@ -1049,7 +1064,10 @@ private fun MilaFeedbackHosts(
         MaterialTheme.colorScheme,
         profileAccent
     )
-    MaterialTheme(colorScheme = feedbackScheme) {
+    MaterialTheme(
+        colorScheme = feedbackScheme,
+        motionScheme = LocalMilaMotionScheme.current
+    ) {
     Box(modifier = modifier, contentAlignment = Alignment.BottomCenter) {
         SnackbarHost(
             hostState = feedbackHostState,
@@ -1131,7 +1149,7 @@ private fun MilaFloatingFeedback(
                     dismissLabel,
                     modifier = Modifier.clip(CircleShape)
                         .milaButtonAction(
-                            if (dismissLabel == "Stay") "Stay on this tab" else "Dismiss notification",
+                            if (dismissLabel == "Stay") "Stay on this tab" else "Done",
                             onClick = onDismiss
                         )
                         .padding(horizontal = MilaDimensions.dp9, vertical = MilaDimensions.dp7),
