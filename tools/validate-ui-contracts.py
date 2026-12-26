@@ -62,18 +62,22 @@ if (
     raise SystemExit("Screen headers and guided tool actions must retain their accessible question-mark help controls.")
 if 'ClearBrowsingDataDialog(controller)' not in general:
     raise SystemExit("General Clear data must reuse the profile-scoped selection and confirmation dialog.")
-new_tab_header = profiles_sheet.split('AnimatedVisibility(visible = tabSearchExpanded)', 1)[0]
+new_tab_header = profiles_sheet.split('MilaAnimatedVisibility(visible = tabSearchExpanded)', 1)[0]
 if (
-    "ProfileManagerActionButton(" not in new_tab_header
+    "MilaOrbActionButton(" not in new_tab_header
+    or new_tab_header.count('MilaOrbActionButton(') < 8
+    or '"Edit profile"' not in new_tab_header
+    or '"Add profile"' not in new_tab_header
+    or '"Delete profile"' not in new_tab_header
+    or '"Search tabs"' not in new_tab_header
+    or '"Select multiple tabs"' not in new_tab_header
+    or '"Show recently closed tabs"' not in new_tab_header
+    or '"More tools"' not in new_tab_header
     or '"New tab"' not in new_tab_header
-    or 'controller.createTab(profileId = controller.activeProfileId)' not in new_tab_header
-    or 'Modifier.fillMaxWidth().height(30.dp)' not in new_tab_header
+    or 'Modifier.fillMaxWidth().height(34.dp)' not in new_tab_header
     or 'Modifier.weight(1f).fillMaxHeight()' not in new_tab_header
-    or 'compact = true' not in new_tab_header
-    or 'Modifier.width(38.dp)' not in new_tab_header
-    or 'Modifier.width(56.dp)' not in new_tab_header
 ):
-    raise SystemExit("Profiles must keep horizontally scrollable profile chips on the left and compact labeled Edit/Add/Delete/New tab actions on the right in one 30dp row.")
+    raise SystemExit("Profiles must keep Edit/Add/Delete/Search/Select/History/More as bordered orb icon actions in the toolbar, with only New tab beside the horizontally scrolling profile chips.")
 profile_action = section("private fun ProfileManagerActionButton(", "private fun TabSelectionOrb(")
 if (
     "compact: Boolean = false" not in profile_action
@@ -632,9 +636,9 @@ if 'contentDescription = if (isSelected) "Deselect tab" else "Select tab"' not i
     raise SystemExit("The tab selection orb must expose the correct selected/unselected accessibility action.")
 if ".toggleable(" not in tab_selection_orb or "role = Role.Checkbox" not in tab_selection_orb:
     raise SystemExit("The tab selection orb must retain accessible checkbox interaction semantics.")
-selection_header_control = profiles_sheet.split('selectionMode = !selectionMode', 1)[1].split('MilaIconActionButton(', 1)[0]
-if "MilaIconOrb(" in selection_header_control or "Icons.Default.Check" not in selection_header_control or 'contentDescription = if (selectionMode) "Stop selecting tabs" else "Select multiple tabs"' not in selection_header_control:
-    raise SystemExit("The Profiles selection-mode toolbar check must remain a plain glyph, not an orb.")
+selection_header_control = profiles_sheet.split('"Select multiple tabs"', 1)[0].split('MilaOrbActionButton(', 1)[-1]
+if "Icons.Default.Check" not in selection_header_control or "MilaIconOrb(" not in source[source.index("private fun MilaOrbActionButton("):source.index("@Composable\\nprivate fun MilaAnimatedVisibility(")]:
+    raise SystemExit("The Profiles selection-mode toolbar check must remain an accessible bordered Mila orb action.")
 if "val pageTitle = tab.title.trim().takeIf" not in tab_card or "val previewTitle = pageTitle ?: domain" not in tab_card:
     raise SystemExit("Tab previews must resolve the real page title independently from the website domain.")
 if "Preview of $previewTitle ($domain)" not in tab_card or "fontSize = 9.sp" not in tab_card:
