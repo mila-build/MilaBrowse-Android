@@ -206,7 +206,7 @@ if (
     or "height(MilaDimensions.dp50)" not in actions
 ):
     raise SystemExit("Profile More tools action tiles must use the centered icon/label layout and a safe content height.")
-orb_renderer = design_system[design_system.index("internal fun MilaIconOrb("):design_system.index("/** Profile identity keeps its saved")]
+orb_renderer = design_system[design_system.index("internal fun MilaIconOrb("):design_system.index("/** Profile identity retains its saved")]
 profile_mark = design_system[design_system.index("internal fun ProfileIconMark("):design_system.index("@Composable\ninternal fun MilaOrbActionButton(")]
 if (
     "enum class MilaOrbStyle" not in design_system
