@@ -640,8 +640,8 @@ if "searchFocusRequester.requestFocus()" not in source or "searchKeyboardControl
 if ".toggleable(" not in source or "Checkbox(checked = checked, onCheckedChange = null)" not in source:
     raise SystemExit("Clear-data option rows must expose one accessible toggle control each.")
 setting_switch = section("private fun SettingSwitch(", "@Composable\nprivate fun SettingChoice(")
-if ".toggleable(" not in setting_switch or "Switch(checked = checked, onCheckedChange = null, enabled = enabled)" not in setting_switch:
-    raise SystemExit("Settings switches must expose one accessible full-row toggle, not duplicate nested switch controls.")
+if ".toggleable(" not in setting_switch or "MilaSwitchControl(checked = checked, onCheckedChange = null, enabled = enabled)" not in setting_switch:
+    raise SystemExit("Settings switches must expose one accessible full-row toggle through the shared switch engine, not duplicate nested switch controls.")
 if "SettingHelpIcon(title, helpText, size = MilaDimensions.dp34)" not in setting_switch:
     raise SystemExit("Settings switches must retain compact question-mark guides when help text is supplied.")
 if (
