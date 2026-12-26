@@ -29,10 +29,13 @@ internal class MilaPullRefreshLayout(
     init {
         addView(
             contentHost,
-            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
         )
 
-        setSize(DEFAULT)
+        setSize(SwipeRefreshLayout.DEFAULT)
         setDistanceToTriggerSync((68f * density).roundToInt())
         setProgressViewOffset(
             false,
