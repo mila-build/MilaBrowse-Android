@@ -647,7 +647,7 @@ if 'contentDescription = if (isSelected) "Deselect tab" else "Select tab"' not i
 if ".toggleable(" not in tab_selection_orb or "role = Role.Checkbox" not in tab_selection_orb:
     raise SystemExit("The tab selection orb must retain accessible checkbox interaction semantics.")
 selection_header_control = profiles_sheet.split('Icons.Default.Check', 1)[0].rsplit('MilaOrbActionButton(', 1)[-1] + 'Icons.Default.Check'
-orb_action = section("private fun MilaOrbActionButton(", "@Composable" + chr(10) + "private fun MilaAnimatedVisibility(")
+orb_action = design_system[design_system.index("internal fun MilaOrbActionButton("):]
 if "Icons.Default.Check" not in selection_header_control or "MilaIconOrb(" not in orb_action or ".clip(CircleShape)" not in orb_action or ".milaButtonAction(" not in orb_action:
     raise SystemExit("The Profiles selection-mode toolbar check must remain an accessible bordered Mila orb action.")
 if "val pageTitle = tab.title.trim().takeIf" not in tab_card or "val previewTitle = pageTitle ?: domain" not in tab_card:
