@@ -73,7 +73,6 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -153,7 +152,6 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -179,8 +177,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -374,7 +370,6 @@ private fun TabGroupBadge(
     groupName: String,
     groupIconKey: String?,
     accent: Color,
-    orbEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -391,7 +386,6 @@ private fun TabGroupBadge(
             ProfileIconMark(
                 profileGlyph(groupIconKey?.takeIf { it in profileIconKeys } ?: "folder"),
                 tint = accent,
-                orbEnabled = orbEnabled,
                 size = 14.dp,
                 iconSize = 8.dp
             )
@@ -1255,7 +1249,6 @@ private fun TabGroupSwitcher(controller: BrowserController) {
             ProfileIconMark(
                 profileGlyph(controller.groupIconFor(controller.activeProfileId, activeGroup.orEmpty())),
                 tint = accent,
-                orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true,
                 size = 22.dp,
                 iconSize = 12.dp
             )
@@ -1274,7 +1267,7 @@ private fun TabGroupSwitcher(controller: BrowserController) {
                         )
                     },
                     leadingIcon = {
-                        ProfileIconMark(profileGlyph(controller.groupIconFor(controller.activeProfileId, name)), tint = accent, orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true, size = 25.dp, iconSize = 13.dp)
+                        ProfileIconMark(profileGlyph(controller.groupIconFor(controller.activeProfileId, name)), tint = accent, size = 25.dp, iconSize = 13.dp)
                     },
                     trailingIcon = {
                         if (name == activeGroup) {
@@ -1330,7 +1323,6 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
             ProfileIconMark(
                 profileIcon,
                 tint = accent,
-                orbEnabled = profile?.iconOrbEnabled ?: true,
                 size = 21.dp,
                 iconSize = 12.dp,
                 contentDescription = "Profiles"
@@ -2125,7 +2117,6 @@ private fun TabPreviewCard(
     groupName: String? = null,
     groupIconKey: String? = null,
     groupAccent: Color = MaterialTheme.colorScheme.primary,
-    groupOrbEnabled: Boolean = true,
     selectionMode: Boolean = false,
     isRecentlyClosed: Boolean = false,
     isSelected: Boolean = false,
@@ -2259,7 +2250,7 @@ private fun TabPreviewCard(
                                     )
                                 }
                                 if (!groupName.isNullOrBlank()) {
-                                    TabGroupBadge(groupName, groupIconKey, groupAccent, groupOrbEnabled)
+                                    TabGroupBadge(groupName, groupIconKey, groupAccent)
                                 }
                             }
                         }
@@ -2417,7 +2408,7 @@ private fun TabPreviewCard(
                                     )
                                 }
                                 if (!groupName.isNullOrBlank()) {
-                                    TabGroupBadge(groupName, groupIconKey, groupAccent, groupOrbEnabled)
+                                    TabGroupBadge(groupName, groupIconKey, groupAccent)
                                 }
                                 if (isPinned) MilaIconOrb(
                                     Icons.Default.Bookmark,
@@ -2648,8 +2639,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     "Icon", "Profile icon", profileAccent, expandedProfilePicker == "icons",
                     Modifier.weight(1f),
                     leadingContent = {
-                        ProfileIconMark(profileGlyph(controller.profileDraftIconKey), tint = profileAccent,
-                            orbEnabled = controller.profileDraftIconOrbEnabled, size = 17.dp, iconSize = 10.dp)
+                        ProfileIconMark(profileGlyph(controller.profileDraftIconKey), tint = profileAccent, size = 17.dp, iconSize = 10.dp)
                     }
                 ) {
                     if (expandedProfilePicker != "icons") focusManager.clearFocus()
@@ -2673,8 +2663,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     "Group", "Group icon", profileAccent, expandedProfilePicker == "group-icons",
                     Modifier.weight(1f),
                     leadingContent = {
-                        ProfileIconMark(profileGlyph(controller.profileDraftGroupIconKey), tint = profileAccent,
-                            orbEnabled = controller.profileDraftIconOrbEnabled, size = 17.dp, iconSize = 10.dp)
+                        ProfileIconMark(profileGlyph(controller.profileDraftGroupIconKey), tint = profileAccent, size = 17.dp, iconSize = 10.dp)
                     }
                 ) {
                     if (expandedProfilePicker != "group-icons") focusManager.clearFocus()
@@ -2729,7 +2718,6 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                     ProfileIconMark(
                                         profileGlyph(key),
                                         tint = profileAccent,
-                                        orbEnabled = controller.profileDraftIconOrbEnabled,
                                         size = 25.dp,
                                         iconSize = 15.dp
                                     )
@@ -2771,7 +2759,6 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                     ProfileIconMark(
                                         profileGlyph(key),
                                         tint = profileAccent,
-                                        orbEnabled = controller.profileDraftIconOrbEnabled,
                                         size = 25.dp,
                                         iconSize = 15.dp
                                     )
@@ -4812,7 +4799,6 @@ private fun DownloadsScreen(controller: BrowserController) {
                             ProfileIconMark(
                                 profileGlyph(profile.iconKey),
                                 tint = Color(profile.accent),
-                                orbEnabled = profile.iconOrbEnabled,
                                 size = 21.dp,
                                 iconSize = 12.dp
                             )
@@ -6062,7 +6048,7 @@ private fun ProfileManagerActionButton(
     compact: Boolean = false,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(if (compact) 8.dp else 12.dp)
+    val shape = milaCorner(if (compact) 8.dp else 12.dp)
     Surface(
         modifier = modifier.height(if (compact) 28.dp else 42.dp).clip(shape)
             .milaButtonAction(accessibilityLabel, enabled = enabled, onClick = onClick),
@@ -6365,8 +6351,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                     horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    ProfileIconMark(profileGlyph(profile.iconKey), tint = accent,
-                                        orbEnabled = profile.iconOrbEnabled, size = 17.dp, iconSize = 10.dp)
+                                    ProfileIconMark(profileGlyph(profile.iconKey), tint = accent, size = 17.dp, iconSize = 10.dp)
                                     Spacer(Modifier.width(3.dp))
                                     Text(
                                         profile.name, modifier = Modifier.widthIn(max = 92.dp),
@@ -6457,7 +6442,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                     ProfileIconMark(
                                         profileGlyph(controller.groupIconFor(controller.activeProfileId, group)),
                                         tint = profileAccent,
-                                        orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true,
                                         size = 16.dp,
                                         iconSize = 9.dp
                                     )
@@ -6750,7 +6734,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             groupIconKey = if (recentlyClosedItem || tab.groupName.isNullOrBlank()) null
                                 else tab.groupIconKey ?: controller.groupIconFor(controller.activeProfileId, tab.groupName),
                             groupAccent = profileAccent,
-                            groupOrbEnabled = controller.activeProfile?.iconOrbEnabled ?: true,
                             selectionMode = selectionMode,
                             isRecentlyClosed = recentlyClosedItem,
                             isSelected = tab.id in selectedTabIds,

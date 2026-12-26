@@ -73,6 +73,12 @@ internal object MilaOrbMetrics {
 
 /** Named spacing values preserve one repeatable compact rhythm. */
 internal object MilaSpacing {
+    val dp104 = 104.dp
+    val dp40 = 40.dp
+    val dp30 = 30.dp
+    val dp26 = 26.dp
+    val dp13 = 13.dp
+    val dp0 = 0.dp
     val dp1 = 1.dp
     val dp2 = 2.dp
     val dp3 = 3.dp
@@ -284,13 +290,11 @@ internal fun MilaIconOrb(
     }
 }
 
-/** Legacy profile flags remain readable, but visual identity always uses the shared orb. */
-@Suppress("UNUSED_PARAMETER")
+/** Profile identity is always rendered with the shared orb component. */
 @Composable
 internal fun ProfileIconMark(
     icon: ImageVector,
     tint: Color,
-    orbEnabled: Boolean = true,
     size: Dp = MilaOrbMetrics.standard,
     iconSize: Dp = 15.dp,
     contentDescription: String? = null,
