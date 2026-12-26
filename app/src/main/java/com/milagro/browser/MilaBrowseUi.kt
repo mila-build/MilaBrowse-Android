@@ -170,7 +170,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
@@ -371,6 +370,7 @@ private fun TabGroupBadge(
     groupName: String,
     groupIconKey: String?,
     accent: Color,
+    orbEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -387,6 +387,7 @@ private fun TabGroupBadge(
             ProfileIconMark(
                 profileGlyph(groupIconKey?.takeIf { it in profileIconKeys } ?: "folder"),
                 tint = accent,
+                orbEnabled = orbEnabled,
                 size = MilaDimensions.dp14,
                 iconSize = MilaDimensions.dp8
             )
@@ -415,16 +416,11 @@ private fun MilaCompactDialog(
     textContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().widthIn(max = MilaDimensions.dp360),
+        MilaDialogSurface(
+            modifier = Modifier.fillMaxWidth(),
             shape = shape,
-            color = containerColor,
-            contentColor = titleContentColor,
-            border = androidx.compose.foundation.BorderStroke(
-                MilaDimensions.dp0_9,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.74f)
-            ),
-            tonalElevation = MilaDimensions.dp2
+            containerColor = containerColor,
+            contentColor = titleContentColor
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = MilaDimensions.dp14, vertical = MilaDimensions.dp10),
@@ -1249,6 +1245,7 @@ private fun TabGroupSwitcher(controller: BrowserController) {
             ProfileIconMark(
                 profileGlyph(controller.groupIconFor(controller.activeProfileId, activeGroup.orEmpty())),
                 tint = accent,
+                orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true,
                 size = MilaDimensions.dp22,
                 iconSize = MilaDimensions.dp12
             )
@@ -1267,7 +1264,13 @@ private fun TabGroupSwitcher(controller: BrowserController) {
                         )
                     },
                     leadingIcon = {
-                        ProfileIconMark(profileGlyph(controller.groupIconFor(controller.activeProfileId, name)), tint = accent, size = MilaDimensions.dp25, iconSize = MilaDimensions.dp13)
+                        ProfileIconMark(
+                            profileGlyph(controller.groupIconFor(controller.activeProfileId, name)),
+                            tint = accent,
+                            orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true,
+                            size = MilaDimensions.dp25,
+                            iconSize = MilaDimensions.dp13
+                        )
                     },
                     trailingIcon = {
                         if (name == activeGroup) {
@@ -1323,6 +1326,7 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
             ProfileIconMark(
                 profileIcon,
                 tint = accent,
+                orbEnabled = profile?.iconOrbEnabled ?: true,
                 size = MilaDimensions.dp21,
                 iconSize = MilaDimensions.dp12,
                 contentDescription = "Profiles"
@@ -1607,15 +1611,13 @@ private fun AddressToolbar(
                         }
                     }
 
-                    Surface(
-                        modifier = Modifier.weight(1f).height(MilaDimensions.dp44)
-                            .clip(milaCorner(MilaDimensions.dp18))
+                    MilaInputSurface(
+                        style = MilaInputSurfaceStyle.OMNIBOX,
+                        modifier = Modifier.weight(1f)
                             // The native EditText owns address-edit taps. Keep the
                             // parent non-clickable so the nested provider IconButton
                             // receives its taps instead of the address field stealing them.
-                            .semantics { contentDescription = "Address bar" },
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
-                        shape = milaCorner(MilaDimensions.dp18)
+                            .semantics { contentDescription = "Address bar" }
                     ) {
                         Box(Modifier.fillMaxWidth().height(MilaDimensions.dp44)) {
                             if (tab.loading && !editingAddress) {
@@ -2007,12 +2009,9 @@ private fun SearchField(
         }
     }
     LaunchedEffect(resetKey) { searchInput.text.clear() }
-    val searchShape = milaCorner(MilaDimensions.dp28)
-    Box(
-        modifier = modifier.height(MilaDimensions.dp56)
-            .clip(searchShape)
-            .background(milaBlendColor(MaterialTheme.colorScheme.surfaceVariant, LocalMilaProfileAccent.current, 0.06f))
-            .border(MilaDimensions.dp1, MaterialTheme.colorScheme.outlineVariant, searchShape)
+    MilaInputSurface(
+        style = MilaInputSurfaceStyle.HOME_SEARCH,
+        modifier = modifier
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(start = MilaDimensions.dp16, end = MilaDimensions.dp4),
@@ -2117,6 +2116,7 @@ private fun TabPreviewCard(
     groupName: String? = null,
     groupIconKey: String? = null,
     groupAccent: Color = MaterialTheme.colorScheme.primary,
+    groupOrbEnabled: Boolean = true,
     selectionMode: Boolean = false,
     isRecentlyClosed: Boolean = false,
     isSelected: Boolean = false,
@@ -2250,7 +2250,7 @@ private fun TabPreviewCard(
                                     )
                                 }
                                 if (!groupName.isNullOrBlank()) {
-                                    TabGroupBadge(groupName, groupIconKey, groupAccent)
+                                    TabGroupBadge(groupName, groupIconKey, groupAccent, groupOrbEnabled)
                                 }
                             }
                         }
@@ -2408,7 +2408,7 @@ private fun TabPreviewCard(
                                     )
                                 }
                                 if (!groupName.isNullOrBlank()) {
-                                    TabGroupBadge(groupName, groupIconKey, groupAccent)
+                                    TabGroupBadge(groupName, groupIconKey, groupAccent, groupOrbEnabled)
                                 }
                                 if (isPinned) MilaIconOrb(
                                     Icons.Default.Bookmark,
@@ -2573,8 +2573,8 @@ private fun ProfileEditorSheet(controller: BrowserController) {
     Column(
         Modifier
             .fillMaxWidth()
-            .heightIn(max = MilaDimensions.dp600)
-            .padding(horizontal = MilaDimensions.dp20)
+            .heightIn(max = MilaLayoutTokens.Profile.editorMaxHeight)
+            .padding(horizontal = MilaLayoutTokens.Profile.editorInset)
             .padding(bottom = MilaDimensions.dp12),
         verticalArrangement = Arrangement.spacedBy(MilaDimensions.dp10)
     ) {
@@ -2594,6 +2594,12 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 modifier = Modifier.weight(1f),
                 fontSize = MilaTypeScale.titleLarge,
                 fontWeight = FontWeight.SemiBold
+            )
+            MilaProfileOrbPreference(
+                icon = profileGlyph(controller.profileDraftIconKey),
+                tint = profileAccent,
+                checked = controller.profileDraftIconOrbEnabled,
+                onCheckedChange = { controller.profileDraftIconOrbEnabled = it }
             )
         }
         BasicTextField(
@@ -2639,7 +2645,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     "Icon", "Profile icon", profileAccent, expandedProfilePicker == "icons",
                     Modifier.weight(1f),
                     leadingContent = {
-                        ProfileIconMark(profileGlyph(controller.profileDraftIconKey), tint = profileAccent, size = MilaDimensions.dp17, iconSize = MilaDimensions.dp10)
+                        ProfileIconMark(profileGlyph(controller.profileDraftIconKey), tint = profileAccent, orbEnabled = controller.profileDraftIconOrbEnabled, size = MilaDimensions.dp17, iconSize = MilaDimensions.dp10)
                     }
                 ) {
                     if (expandedProfilePicker != "icons") focusManager.clearFocus()
@@ -2663,7 +2669,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     "Group", "Group icon", profileAccent, expandedProfilePicker == "group-icons",
                     Modifier.weight(1f),
                     leadingContent = {
-                        ProfileIconMark(profileGlyph(controller.profileDraftGroupIconKey), tint = profileAccent, size = MilaDimensions.dp17, iconSize = MilaDimensions.dp10)
+                        ProfileIconMark(profileGlyph(controller.profileDraftGroupIconKey), tint = profileAccent, orbEnabled = controller.profileDraftIconOrbEnabled, size = MilaDimensions.dp17, iconSize = MilaDimensions.dp10)
                     }
                 ) {
                     if (expandedProfilePicker != "group-icons") focusManager.clearFocus()
@@ -2718,6 +2724,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                     ProfileIconMark(
                                         profileGlyph(key),
                                         tint = profileAccent,
+                                        orbEnabled = controller.profileDraftIconOrbEnabled,
                                         size = MilaDimensions.dp25,
                                         iconSize = MilaDimensions.dp15
                                     )
@@ -2759,6 +2766,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                     ProfileIconMark(
                                         profileGlyph(key),
                                         tint = profileAccent,
+                                        orbEnabled = controller.profileDraftIconOrbEnabled,
                                         size = MilaDimensions.dp25,
                                         iconSize = MilaDimensions.dp15
                                     )
@@ -3110,7 +3118,7 @@ private fun SettingsScreen(controller: BrowserController) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = MilaDimensions.dp18)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = MilaLayoutTokens.Settings.screenInset)) {
         ScreenHeader(
             title = "Settings",
             subtitle = "Five focused areas for browser settings, plus About.",
@@ -3125,7 +3133,7 @@ private fun SettingsScreen(controller: BrowserController) {
         }
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(MilaDimensions.dp8)
+            verticalArrangement = Arrangement.spacedBy(MilaLayoutTokens.Settings.sectionGap)
         ) {
             MilaAnimatedVisibility(visible = searchActive) {
                 OutlinedTextField(
@@ -3807,7 +3815,7 @@ private fun ScriptsScreen(controller: BrowserController) {
                                 onClick = { controller.openScriptEditor(script) },
                                 onDelete = { controller.deleteUserScript(script.id) },
                                 trailingContent = {
-                                    Switch(
+                                    MilaSwitchControl(
                                         checked = script.enabled && scopeValid,
                                         enabled = scopeValid,
                                         onCheckedChange = { controller.updateUserScript(script.copy(enabled = it)) }
@@ -4798,6 +4806,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                             ProfileIconMark(
                                 profileGlyph(profile.iconKey),
                                 tint = Color(profile.accent),
+                                orbEnabled = profile.iconOrbEnabled,
                                 size = MilaDimensions.dp21,
                                 iconSize = MilaDimensions.dp12
                             )
@@ -5333,7 +5342,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaDimensions.dp1)) {
                             Text("Wi-Fi only", fontSize = MilaTypeScale.bodySmall, fontWeight = FontWeight.Medium)
                         }
-                        Switch(
+                        MilaSwitchControl(
                             checked = controller.wifiOnlyDownloads,
                             onCheckedChange = controller::updateWifiOnlyDownloads
                         )
@@ -6227,8 +6236,8 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     }
     Column(
         if (fullScreen) Modifier.fillMaxSize().padding(horizontal = MilaDimensions.dp18).padding(top = MilaDimensions.dp6)
-        else Modifier.fillMaxWidth().heightIn(max = MilaDimensions.dp420)
-            .padding(horizontal = MilaDimensions.dp14).padding(bottom = MilaDimensions.dp16)
+        else Modifier.fillMaxWidth().heightIn(max = MilaLayoutTokens.Profile.sheetMaxHeight)
+            .padding(horizontal = MilaLayoutTokens.Profile.sheetInset).padding(bottom = MilaDimensions.dp16)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(MilaDimensions.dp36),
@@ -6335,36 +6344,19 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             val selected = profile.id == controller.activeProfileId
                             val accent = Color(profile.accent)
                             val enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable)
-                            Surface(
-                                modifier = Modifier.height(MilaDimensions.dp28).widthIn(max = MilaDimensions.dp120).clip(CircleShape)
-                                    .milaButtonAction(
-                                        "${profile.name} profile", enabled = enabled, selected = selected,
-                                        onClick = { controller.switchProfile(profile.id) }
-                                    )
-                                    .longPressReorderTarget(profile.id, profileBounds, controller::moveProfile),
-                                color = accent.copy(alpha = if (selected) 0.12f else 0.045f),
-                                shape = CircleShape,
-                                border = androidx.compose.foundation.BorderStroke(
-                                    if (selected) MilaDimensions.dp0_8 else MilaDimensions.dp0_6,
-                                    accent.copy(alpha = if (selected) 0.46f else 0.22f)
+                            MilaProfileChip(
+                                name = profile.name,
+                                icon = profileGlyph(profile.iconKey),
+                                accent = accent,
+                                selected = selected,
+                                orbEnabled = profile.iconOrbEnabled,
+                                enabled = enabled,
+                                modifier = Modifier.longPressReorderTarget(
+                                    profile.id,
+                                    profileBounds,
+                                    controller::moveProfile
                                 )
-                            ) {
-                                Row(
-                                    Modifier.fillMaxSize().padding(horizontal = MilaDimensions.dp5),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    ProfileIconMark(profileGlyph(profile.iconKey), tint = accent, size = MilaDimensions.dp17, iconSize = MilaDimensions.dp10)
-                                    Spacer(Modifier.width(MilaDimensions.dp3))
-                                    Text(
-                                        profile.name, modifier = Modifier.widthIn(max = MilaDimensions.dp92),
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        fontSize = MilaTypeScale.tiny,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
+                            ) { controller.switchProfile(profile.id) }
                         }
                     }
                     MilaOrbActionButton(
@@ -6445,6 +6437,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                     ProfileIconMark(
                                         profileGlyph(controller.groupIconFor(controller.activeProfileId, group)),
                                         tint = profileAccent,
+                                        orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true,
                                         size = MilaDimensions.dp16,
                                         iconSize = MilaDimensions.dp9
                                     )
@@ -6737,6 +6730,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             groupIconKey = if (recentlyClosedItem || tab.groupName.isNullOrBlank()) null
                                 else tab.groupIconKey ?: controller.groupIconFor(controller.activeProfileId, tab.groupName),
                             groupAccent = profileAccent,
+                            groupOrbEnabled = controller.activeProfile?.iconOrbEnabled ?: true,
                             selectionMode = selectionMode,
                             isRecentlyClosed = recentlyClosedItem,
                             isSelected = tab.id in selectedTabIds,
@@ -7494,7 +7488,7 @@ private fun SettingSwitch(
                     )
                 }
             }
-            Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+            MilaSwitchControl(checked = checked, onCheckedChange = null, enabled = enabled)
         }
         if (!helpText.isNullOrBlank()) {
             SettingHelpIcon(title, helpText, size = MilaDimensions.dp34)
