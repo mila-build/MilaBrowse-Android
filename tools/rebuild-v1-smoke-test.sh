@@ -2517,10 +2517,11 @@ tap_node "$OUT/tabs-search-collapsed.xml" desc "Select multiple tabs"
 wait_for_ui_text "Select tabs" "tabs-selection-panel"
 # The summary/header check is intentionally a plain glyph; only each selected
 # tab's own check indicator is wrapped in a Mila orb.
-python3 - app/src/main/java/com/milagro/browser/MilaBrowseUi.kt <<'PY'
+python3 - app/src/main/java/com/milagro/browser/MilaBrowseUi.kt app/src/main/java/com/milagro/browser/MilaComponentEngine.kt <<'PY'
 import sys
 from pathlib import Path
 source = Path(sys.argv[1]).read_text()
+component_engine = Path(sys.argv[2]).read_text()
 header_start = source.index("if (selectionMode && !showRecentlyClosed) {")
 header_end = source.index("if (selectedTabIds.isNotEmpty()) {", header_start)
 selection_header = source[header_start:header_end]
@@ -2536,17 +2537,25 @@ if (
 ):
     raise SystemExit("The selected-tabs header check glyph is missing.")
 tab_selection_start = source.index("private fun TabSelectionOrb")
-tab_selection_end = source.index("\n}", tab_selection_start)
+tab_selection_end = source.index("\\n}", tab_selection_start)
 tab_selection = source[tab_selection_start:tab_selection_end]
 if "MilaIconOrb(" not in tab_selection:
     raise SystemExit("Selected tab checkmarks must remain inside Mila orbs.")
 profile_editor_start = source.index("private fun ProfileEditorSheet")
 profile_editor_end = source.index("@Composable", profile_editor_start + 1)
 profile_editor = source[profile_editor_start:profile_editor_end]
-if profile_editor.count("ProfileEditorPickerPill(") != 4 or "Profile icon orb" not in profile_editor:
-    raise SystemExit("Create Profile must fit four compact profile pills alongside the icon-orb switch.")
-if "profileDraftIconOrbEnabled" not in profile_editor or ".toggleable(" not in profile_editor or "ProfileIconMark(" not in profile_editor:
-    raise SystemExit("Create Profile must expose the per-profile orb/halo switch and preview.")
+if profile_editor.count("ProfileEditorPickerPill(") != 4 or "MilaProfileOrbPreference(" not in profile_editor:
+    raise SystemExit("Create Profile must keep four compact selector pills and its reusable icon-orb preference.")
+if (
+    "profileDraftIconOrbEnabled" not in profile_editor
+    or "ProfileIconMark(" not in profile_editor
+    or "internal fun MilaProfileOrbPreference(" not in component_engine
+    or 'contentDescription = "Profile icon orb"' not in component_engine
+    or ".toggleable(" not in component_engine
+    or "MilaOrbStyle.ORB" not in component_engine
+    or "MilaOrbStyle.HALO" not in component_engine
+):
+    raise SystemExit("Create Profile must bind and preview its per-profile ORB/HALO preference through the shared component engine.")
 PY
 python3 - app/src/main/java/com/milagro/browser/BrowserController.kt <<'PY'
 import sys
