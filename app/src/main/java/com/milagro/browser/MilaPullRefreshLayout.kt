@@ -16,6 +16,7 @@ import kotlin.math.roundToInt
 internal class MilaPullRefreshLayout(
     context: Context,
     private val canChildScrollUp: () -> Boolean,
+    private val isPageAlreadyRefreshing: () -> Boolean,
     private val onRefresh: () -> Unit
 ) : SwipeRefreshLayout(context) {
 
@@ -42,7 +43,11 @@ internal class MilaPullRefreshLayout(
             runCatching { canChildScrollUp() }.getOrDefault(true)
         }
         setOnRefreshListener {
-            if (shouldStartMilaPullRefresh(isEnabled, isRefreshing)) {
+            if (shouldStartMilaPullRefresh(
+                    enabled = isEnabled,
+                    refreshing = runCatching { isPageAlreadyRefreshing() }.getOrDefault(true)
+                )
+            ) {
                 onRefresh()
             } else {
                 isRefreshing = false
