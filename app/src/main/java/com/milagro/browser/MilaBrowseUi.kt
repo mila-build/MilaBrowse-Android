@@ -271,6 +271,7 @@ private val MilaFastSheetMotionScheme = object : MotionScheme by MotionScheme.st
         tween(durationMillis = 195, easing = FastOutSlowInEasing)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private val MilaNoMotionScheme = object : MotionScheme by MotionScheme.standard() {
     override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = tween(durationMillis = 1)
     override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = tween(durationMillis = 1)
@@ -513,7 +514,7 @@ private fun MilaCompactDialog(
                             MaterialIcon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Done",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(MilaDimensions.dp17)
                             )
                         }
@@ -558,7 +559,7 @@ private fun MilaCompactDialog(
 }
 
 @Composable
-private fun MilaMilaDropdownMenu(
+private fun MilaDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
@@ -1243,9 +1244,8 @@ private fun BrowserScreen(controller: BrowserController) {
                     }
                 }
         ) {
-            // The refresh container keeps ownership of a downward pull once it starts.
-            // Reversing direction updates the pill until release; only the release point
-            // decides whether the page reloads.
+            // AndroidX SwipeRefreshLayout owns nested-scroll arbitration. It only
+            // refreshes at the top and never translates the WebView viewport.
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
@@ -7120,7 +7120,7 @@ private fun PageContextMenuSheet(controller: BrowserController) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Open item", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = MilaTypeScale.headline)
             IconButton(onClick = controller::dismissPageContextMenu) {
-                Icon(Icons.Default.Close, contentDescription = "Close context menu")
+                Icon(Icons.Default.Check, contentDescription = "Done")
             }
         }
         Row(
