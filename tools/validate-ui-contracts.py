@@ -636,7 +636,7 @@ if 'contentDescription = if (isSelected) "Deselect tab" else "Select tab"' not i
     raise SystemExit("The tab selection orb must expose the correct selected/unselected accessibility action.")
 if ".toggleable(" not in tab_selection_orb or "role = Role.Checkbox" not in tab_selection_orb:
     raise SystemExit("The tab selection orb must retain accessible checkbox interaction semantics.")
-selection_header_control = profiles_sheet.split('"Select multiple tabs"', 1)[0].split('MilaOrbActionButton(', 1)[-1]
+selection_header_control = profiles_sheet.split('Icons.Default.Check', 1)[0].rsplit('MilaOrbActionButton(', 1)[-1] + 'Icons.Default.Check'
 orb_action = section("private fun MilaOrbActionButton(", "@Composable" + chr(10) + "private fun MilaAnimatedVisibility(")
 if "Icons.Default.Check" not in selection_header_control or "MilaIconOrb(" not in orb_action or ".clip(CircleShape)" not in orb_action or ".milaButtonAction(" not in orb_action:
     raise SystemExit("The Profiles selection-mode toolbar check must remain an accessible bordered Mila orb action.")
