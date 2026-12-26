@@ -1,6 +1,5 @@
 package com.milagro.browser
 
-import android.app.DownloadManager
 import android.app.role.RoleManager
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -104,11 +103,6 @@ class BrowserController(
         "mila_browser_v1",
         Context.MODE_PRIVATE or Context.MODE_MULTI_PROCESS
     )
-    // Regular profiles share Android DownloadManager. Private Mode never enqueues
-    // into this system queue; it has an in-memory session queue and private cache.
-    private val downloadManager: DownloadManager by lazy {
-        activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-    }
     private val webViews = LinkedHashMap<String, WebView>()
     private val pausedWebViewIds = mutableSetOf<String>()
     private val receivedPageFavicons = mutableMapOf<String, Bitmap>()
@@ -140,11 +134,9 @@ class BrowserController(
     private val previewCaptureVersions = mutableMapOf<String, Long>()
     private var activityResumed = true
     private var activityHasWindowFocus = false
-    // Private downloads never enter Android DownloadManager or the normal profile queue.
-    // They exist only in this :private process and in its app-private cache directory.
-    // Each regular profile has an independent persistent Fetch namespace.
+    // Private downloads stay in this :private process and cache. Every regular
+    // profile has its own persistent Mila Advanced Download Manager queue.
     private val profileDownloadEngines = mutableMapOf<String, ProfileDownloadEngine>()
-    private val downloadProfileIds = mutableMapOf<Long, String>()
     private val privateDownloadFiles = mutableMapOf<Long, File>()
     private val privateDownloadMimeTypes = mutableMapOf<Long, String>()
     private val privateDownloadJobs = mutableMapOf<Long, Job>()
@@ -972,10 +964,7 @@ class BrowserController(
     }
 
     fun refreshDownloadProgress() {
-        if (!privateMode) {
-            refreshDownloadsFromSystem()
-            profileDownloadEngines.values.forEach { it.refresh() }
-        }
+        if (!privateMode) profileDownloadEngines.values.forEach { it.refresh() }
     }
 
     fun sitePermissionsForCurrentProfile(): List<MilaSitePermission> =
@@ -1065,7 +1054,9 @@ class BrowserController(
     fun navigateToScreen(target: MilaScreen) {
         sheet = MilaSheet.NONE
         screen = target
-        if (target == MilaScreen.DOWNLOADS && !privateMode) refreshDownloadsFromSystem()
+        if (target == MilaScreen.DOWNLOADS && !privateMode) {
+            refreshDownloadsForProfile(activeProfileId)
+        }
     }
 
     fun openTabsManager() {
@@ -2151,9 +2142,6 @@ class BrowserController(
         persistOfflinePages()
         scripts.removeAll { it.profileId == id }
         sitePermissions.removeAll { it.profileId == id }
-        val ownedDownloadIds = downloadProfileIds.filterValues { it == id }.keys.toLongArray()
-        if (ownedDownloadIds.isNotEmpty()) runCatching { downloadManager.remove(*ownedDownloadIds) }
-        ownedDownloadIds.forEach(downloadProfileIds::remove)
         val profileFolderName = "profile-" + id.replace(Regex("[^A-Za-z0-9_-]"), "_")
         activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             ?.let { File(it, profileFolderName).deleteRecursively() }
@@ -2165,7 +2153,6 @@ class BrowserController(
         persistRecentlyClosedTabs()
         persistScripts()
         persistSitePermissions()
-        persistDownloadProfileIds()
         if (profileIsolationAvailable && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             try {
                 ProfileStore.getInstance().deleteProfile(profile.webProfileName)
@@ -4512,8 +4499,7 @@ class BrowserController(
             persistHistory()
         }
         if (clearDownloads) {
-            // DownloadManager.remove deletes the downloaded file as well as the
-            // queue entry. Scope the snapshot before removing records individually.
+            // Remove the selected profile's queue entries and their saved files.
             downloadsForCurrentProfile().toList().forEach(::removeDownload)
         }
         if (clearOfflinePages) {
@@ -5208,24 +5194,7 @@ class BrowserController(
             }
             return
         }
-        try {
-            val manager = downloadManager
-            val fileUri = manager.getUriForDownloadedFile(item.id)
-            if (fileUri == null) {
-                refreshDownloadsFromSystem()
-                toastText = "Download isn't complete yet"
-                return
-            }
-            val mimeType = manager.getMimeTypeForDownloadedFile(item.id) ?: "*/*"
-            val openIntent = Intent(Intent.ACTION_VIEW)
-                .setDataAndType(fileUri, mimeType)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            activity.startActivity(openIntent)
-        } catch (_: ActivityNotFoundException) {
-            toastText = "No app can open this file"
-        } catch (_: Throwable) {
-            toastText = "This downloaded file couldn't be opened"
-        }
+        toastText = "This item is not in Mila's advanced download queue"
     }
 
     fun removeDownload(item: MilaDownload) {
@@ -5252,15 +5221,7 @@ class BrowserController(
             profileDownloadEngine(item.profileId)?.delete(item.id.toInt())
             return
         }
-        try {
-            downloadManager.remove(item.id)
-            downloadProfileIds.remove(item.id)
-            persistDownloadProfileIds()
-            refreshDownloadsFromSystem()
-            toastText = "Download removed"
-        } catch (_: Throwable) {
-            toastText = "This download couldn't be removed"
-        }
+        toastText = "This item is not in Mila's advanced download queue"
     }
 
     private fun recordHistory(url: String, title: String, profileId: String) {
@@ -5508,57 +5469,6 @@ class BrowserController(
         prefs.edit().putString("history", array.toString()).apply()
     }
 
-    /** Read the regular-profile DownloadManager queue. Private Mode never queries it. */
-    private fun refreshDownloadsFromSystem() {
-        if (privateMode) return
-        try {
-            val existingFetchRows = downloads.filter { it.source == "fetch" }
-            val defaultProfileId = profiles.firstOrNull { it.id == "personal" || it.isDefault }?.id ?: "personal"
-            val rows = mutableListOf<Pair<Long, MilaDownload>>()
-            downloadManager.query(DownloadManager.Query())?.use { cursor ->
-                val idColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
-                val titleColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)
-                val urlColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_URI)
-                val statusColumn = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
-                val modifiedColumn = cursor.getColumnIndex(DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP)
-                val downloadedColumn = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                val totalColumn = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-                while (cursor.moveToNext()) {
-                    val status = when (cursor.getInt(statusColumn)) {
-                        DownloadManager.STATUS_PENDING -> "Queued"
-                        DownloadManager.STATUS_RUNNING -> "Downloading"
-                        DownloadManager.STATUS_PAUSED -> "Paused"
-                        DownloadManager.STATUS_SUCCESSFUL -> "Complete"
-                        DownloadManager.STATUS_FAILED -> "Failed"
-                        else -> "Unknown"
-                    }
-                    val id = cursor.getLong(idColumn)
-                    val profileId = downloadProfileIds[id] ?: defaultProfileId
-                    val downloadedBytes = if (downloadedColumn >= 0) cursor.getLong(downloadedColumn) else 0L
-                    val totalBytes = if (totalColumn >= 0) cursor.getLong(totalColumn) else -1L
-                    val item = MilaDownload(
-                        id = id,
-                        title = cursor.getString(titleColumn).orEmpty(),
-                        url = cursor.getString(urlColumn).orEmpty(),
-                        status = status,
-                        profileId = profileId,
-                        downloadedBytes = downloadedBytes,
-                        totalBytes = totalBytes,
-                        mimeType = runCatching { downloadManager.getMimeTypeForDownloadedFile(id) }.getOrNull(),
-                        source = "system"
-                    )
-                    val modifiedAt = if (modifiedColumn >= 0) cursor.getLong(modifiedColumn) else 0L
-                    rows.add(modifiedAt to item)
-                }
-            }
-            downloads.clear()
-            downloads.addAll(rows.sortedByDescending { it.first }.map { it.second })
-            downloads.addAll(existingFetchRows)
-        } catch (_: Throwable) {
-            // Keep the last successful snapshot if the system service is temporarily unavailable.
-        }
-    }
-
     private fun persistScripts() {
         if (privateMode) return
         val array = JSONArray()
@@ -5767,7 +5677,6 @@ class BrowserController(
     }
 
     private fun loadCollections() {
-        loadDownloadProfileIds()
         try {
             val b = JSONArray(prefs.getString("bookmarks", "[]"))
             for (i in 0 until b.length()) {
@@ -5799,31 +5708,8 @@ class BrowserController(
     }
 
     private fun loadDownloads() {
-        refreshDownloadsFromSystem()
+        // Restore every regular profile's persistent Mila Advanced Download Manager queue.
         profiles.forEach { profileDownloadEngine(it.id) }
-    }
-
-    private fun loadDownloadProfileIds() {
-        downloadProfileIds.clear()
-        try {
-            val stored = JSONObject(prefs.getString("downloadProfileIds", "{}"))
-            val keys = stored.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                val id = key.toLongOrNull() ?: continue
-                val profileId = stored.optString(key).takeIf { it.isNotBlank() } ?: continue
-                downloadProfileIds[id] = profileId
-            }
-        } catch (_: Throwable) {
-            downloadProfileIds.clear()
-        }
-    }
-
-    private fun persistDownloadProfileIds() {
-        if (privateMode) return
-        val stored = JSONObject()
-        downloadProfileIds.forEach { (id, profileId) -> stored.put(id.toString(), profileId) }
-        prefs.edit().putString("downloadProfileIds", stored.toString()).apply()
     }
 
     private fun privateScriptsPayload(): String {
