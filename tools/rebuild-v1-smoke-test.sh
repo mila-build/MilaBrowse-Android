@@ -2858,45 +2858,109 @@ grep -Fq 'content-desc="Add profile"' "$OUT/browser-tools-sheet-profile-menu.xml
 grep -Fq 'content-desc="Delete profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
 grep -Fq 'content-desc="More tools"' "$OUT/browser-tools-sheet-profile-menu.xml"
 python3 - "$OUT/browser-tools-sheet-profile-menu.xml" <<'PY'
-import sys, re, xml.etree.ElementTree as ET
-hierarchy=ET.parse(sys.argv[1]).getroot()
-root_node=next(iter(hierarchy.findall("node")),None)
-root_bounds=list(map(int,re.findall(r"-?\d+",root_node.attrib.get("bounds","") if root_node is not None else "")))
-sheet_scrim=next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")=="Close sheet"),None)
-profiles=next((n for n in hierarchy.iter("node") if n.attrib.get("text")=="Profiles"),None)
-header_control_names=("Search tabs","Select multiple tabs","Show recently closed tabs","More tools")
-profile_action_names=("Edit profile","Add profile","Delete profile","New tab")
-header_controls={name:next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")==name),None) for name in header_control_names}
-profile_actions={name:next((n for n in hierarchy.iter("node") if n.attrib.get("content-desc")==name),None) for name in profile_action_names}
-missing_header=[name for name,node in header_controls.items() if node is None]
-missing_actions=[name for name,node in profile_actions.items() if node is None]
-if len(root_bounds)!=4 or sheet_scrim is None or profiles is None or missing_header or missing_actions:
-    raise SystemExit(f"Compact Profiles sheet, scrim, title, header controls or second-row profile actions were not found: header={missing_header}, actions={missing_actions}")
-scrim_bounds=list(map(int,re.findall(r"-?\d+",sheet_scrim.attrib.get("bounds",""))))
-profiles_bounds=list(map(int,re.findall(r"-?\d+",profiles.attrib.get("bounds",""))))
-header_bounds={name:list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds","")))) for name,node in header_controls.items()}
-action_bounds={name:list(map(int,re.findall(r"-?\d+",node.attrib.get("bounds","")))) for name,node in profile_actions.items()}
-all_control_bounds=list(header_bounds.values())+list(action_bounds.values())
-if len(scrim_bounds)!=4 or len(profiles_bounds)!=4 or any(len(bounds)!=4 for bounds in all_control_bounds):
-    raise SystemExit("Profiles header or profile-action row bounds were missing or malformed.")
-root_height=root_bounds[3]-root_bounds[1]
-sheet_top=scrim_bounds[3]
-sheet_height=root_bounds[3]-sheet_top
-if scrim_bounds[1]!=root_bounds[1] or sheet_top <= root_bounds[1]+root_height*0.20:
-    raise SystemExit(f"Profiles must open as a modal bottom sheet, not a full-screen surface: scrim={scrim_bounds}, root={root_bounds}")
-if sheet_height<=0 or sheet_height>=root_height*0.80:
-    raise SystemExit(f"Profiles bottom sheet is not compact: top={sheet_top}, root={root_bounds}")
-header_centers=[(profiles_bounds[1]+profiles_bounds[3])//2]
-header_centers.extend((bounds[1]+bounds[3])//2 for bounds in header_bounds.values())
-if max(header_centers)-min(header_centers)>54:
-    raise SystemExit(f"Profiles title and Search/Select/History/Tools controls are not aligned on the first header row: centers={header_centers}")
-action_centers=[(bounds[1]+bounds[3])//2 for bounds in action_bounds.values()]
-if max(action_centers)-min(action_centers)>54:
-    raise SystemExit(f"Profiles Edit/Add/Delete/New Tab actions are not aligned on their second row: centers={action_centers}")
-if min(action_centers)<=max(header_centers)+54:
-    raise SystemExit(f"Profiles action controls must remain on the distinct row below the title/header: header={header_centers}, actions={action_centers}")
-print(f"Compact two-row Profiles sheet verified: root={root_bounds}, sheet_top={sheet_top}, sheet_height={sheet_height}px, header_centers={header_centers}, action_centers={action_centers}.")
+import re, sys, xml.etree.ElementTree as ET
+hierarchy = ET.parse(sys.argv[1]).getroot()
+root_node = next(iter(hierarchy.findall("node")), None)
 
+def bounds(node):
+    values = list(map(int, re.findall(r"-?\\d+", node.attrib.get("bounds", ""))))
+    return values if len(values) == 4 else None
+
+def center(box):
+    return ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
+
+root_bounds = bounds(root_node) if root_node is not None else None
+sheet_scrim = next((n for n in hierarchy.iter("node")
+                    if n.attrib.get("content-desc") == "Close sheet"), None)
+profiles_title = next((n for n in hierarchy.iter("node")
+                       if n.attrib.get("text") == "Profiles"), None)
+
+# The header row contains every icon-only toolbar action, including profile
+# Edit/Add/Delete. Only New tab belongs beside the profile chips underneath.
+header_names = (
+    "Edit profile", "Add profile", "Delete profile",
+    "Search tabs", "Select multiple tabs",
+    "Show recently closed tabs", "More tools"
+)
+header_controls = {
+    name: next((n for n in hierarchy.iter("node")
+                if n.attrib.get("content-desc") == name), None)
+    for name in header_names
+}
+new_tab = next((n for n in hierarchy.iter("node")
+                if n.attrib.get("content-desc") == "New tab"), None)
+profile_labels = ("Personal", "QAProfile")
+profile_chips = {
+    name: next((n for n in hierarchy.iter("node")
+                if n.attrib.get("text") == name), None)
+    for name in profile_labels
+}
+missing_header = [name for name, node in header_controls.items() if node is None]
+missing_profiles = [name for name, node in profile_chips.items() if node is None]
+if (
+    root_bounds is None or sheet_scrim is None or profiles_title is None
+    or missing_header or new_tab is None or missing_profiles
+):
+    raise SystemExit(
+        f"Profiles sheet is missing required title/header/profile controls: "
+        f"header={missing_header}, profiles={missing_profiles}, new_tab={new_tab is not None}"
+    )
+
+scrim_bounds = bounds(sheet_scrim)
+title_bounds = bounds(profiles_title)
+header_bounds = {name: bounds(node) for name, node in header_controls.items()}
+chip_bounds = {name: bounds(node) for name, node in profile_chips.items()}
+new_tab_bounds = bounds(new_tab)
+all_bounds = [scrim_bounds, title_bounds, new_tab_bounds]
+all_bounds.extend(header_bounds.values())
+all_bounds.extend(chip_bounds.values())
+if any(box is None for box in all_bounds):
+    raise SystemExit("Profiles sheet contains a missing or malformed control bound.")
+
+root_height = root_bounds[3] - root_bounds[1]
+sheet_top = scrim_bounds[3]
+sheet_height = root_bounds[3] - sheet_top
+if scrim_bounds[1] != root_bounds[1] or sheet_top <= root_bounds[1] + root_height * 0.20:
+    raise SystemExit(
+        f"Profiles must open as a modal bottom sheet, not a full-screen surface: "
+        f"scrim={scrim_bounds}, root={root_bounds}"
+    )
+if sheet_height <= 0 or sheet_height >= root_height * 0.80:
+    raise SystemExit(f"Profiles bottom sheet is not compact: top={sheet_top}, root={root_bounds}")
+
+header_centers = [center(title_bounds)[1]]
+header_centers.extend(center(box)[1] for box in header_bounds.values())
+if max(header_centers) - min(header_centers) > 54:
+    raise SystemExit(
+        f"Profiles title and all icon-only toolbar actions must share the first row: "
+        f"centers={header_centers}"
+    )
+
+profile_row_centers = [center(box) for box in chip_bounds.values()]
+new_tab_center = center(new_tab_bounds)
+profile_row_centers.append(new_tab_center)
+profile_row_y = [point[1] for point in profile_row_centers]
+if max(profile_row_y) - min(profile_row_y) > 54:
+    raise SystemExit(
+        f"New Tab must align horizontally with the profile chips on their own row: "
+        f"centers={profile_row_centers}"
+    )
+if min(profile_row_y) <= max(header_centers) + 54:
+    raise SystemExit(
+        f"Profile chips and New Tab must be on the distinct row below the icon toolbar: "
+        f"header={header_centers}, profile_row={profile_row_centers}"
+    )
+if new_tab_center[0] <= max(point[0] for point in profile_row_centers if point != new_tab_center):
+    raise SystemExit(
+        f"New Tab must appear at the right of the profile chips: "
+        f"centers={profile_row_centers}"
+    )
+print(
+    f"Compact Profiles layout verified: title/actions share row one; "
+    f"profile chips/New Tab share row two; root={root_bounds}, "
+    f"sheet_top={sheet_top}, sheet_height={sheet_height}px, "
+    f"header_centers={header_centers}, profile_row_centers={profile_row_centers}."
+)
 PY
 adb shell screencap -p /sdcard/mila-browser-tools-sheet.png
 adb pull /sdcard/mila-browser-tools-sheet.png "$OUT/browser-tools-sheet.png" >/dev/null
