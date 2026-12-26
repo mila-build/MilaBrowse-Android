@@ -4627,7 +4627,10 @@ for attempt in $(seq 1 12); do
   center="$(find_center "$OUT/settings-appearance-flat.xml" text "Theme mode" 2>/dev/null || true)"
   if [[ -n "$center" ]]; then
     read -r _ center_y <<< "$center"
-    if [[ "$center_y" =~ ^[0-9]+$ ]] && (( center_y >= 120 && center_y < display_height * 2 / 3 )); then
+    # The Settings header is sticky. Keep the Theme row fully below it
+    # before tapping; on API 37 its partially clipped center can still be
+    # reported as visible but the touch is intercepted by the header.
+    if [[ "$center_y" =~ ^[0-9]+$ ]] && (( center_y >= 280 && center_y < display_height * 2 / 3 )); then
       appearance_at_top=true
       break
     fi
@@ -4685,14 +4688,30 @@ PY
 dump_ui "/data/local/tmp/mila-settings-amoled.xml" "$OUT/settings-amoled.xml"
 adb shell screencap -p /sdcard/mila-settings-amoled.png
 adb pull /sdcard/mila-settings-amoled.png "$OUT/settings-amoled.png" >/dev/null
-assert_not_black_screen "$OUT/settings-amoled.png" "AMOLED Appearance screen"
+# AMOLED is intentionally mostly black, so the generic non-black
+# screen threshold is not suitable. Verify a true-black outer canvas and
+# enough visible UI pixels/colors to prove the Settings screen is rendered.
 python3 - "$OUT/settings-amoled.png" <<'PY'
 from PIL import Image
+import numpy as np
 import sys
-image=Image.open(sys.argv[1]).convert("RGB")
-pixel=image.getpixel((4, image.height // 2))
-if max(pixel) > 8:
-    raise SystemExit(f"AMOLED outer canvas is not black: {pixel!r}")
+
+image = Image.open(sys.argv[1]).convert("RGB")
+pixels = np.asarray(image, dtype=np.uint8)
+outer = image.getpixel((4, image.height // 2))
+if max(outer) > 8:
+    raise SystemExit(f"AMOLED outer canvas is not true black: {outer!r}")
+non_black = np.max(pixels, axis=2) > 18
+ratio = float(non_black.mean())
+colors = len(np.unique(pixels.reshape(-1, 3), axis=0))
+if ratio < 0.035 or colors < 40:
+    raise SystemExit(
+        f"AMOLED screen appears blank: visible ratio={ratio:.3%}, color count={colors}."
+    )
+print(
+    f"AMOLED controls remain visible over the true-black canvas: "
+    f"visible ratio={ratio:.3%}, color count={colors}."
+)
 PY
 
 # The app palette must never replace any profile's own saved accent.
