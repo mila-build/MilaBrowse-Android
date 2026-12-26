@@ -233,6 +233,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
@@ -5845,10 +5846,10 @@ private fun MilaCenteredIconLabelContent(
     icon: ImageVector,
     tint: Color,
     modifier: Modifier = Modifier,
-    orbSize: androidx.compose.ui.unit.Dp = 24.dp,
-    iconSize: androidx.compose.ui.unit.Dp = 13.dp,
-    labelFontSize: Float = 9.5f,
-    labelLineHeight: Float = 11f,
+    orbSize: androidx.compose.ui.unit.Dp = MilaOrbMetrics.medium,
+    iconSize: androidx.compose.ui.unit.Dp = MilaOrbMetrics.smallGlyph,
+    labelFontSize: androidx.compose.ui.unit.TextUnit = MilaTypeScale.tinyStrong,
+    labelLineHeight: androidx.compose.ui.unit.TextUnit = MilaTypeScale.label,
     maxLabelLines: Int = 1,
     enabled: Boolean = true
 ) {
@@ -5863,12 +5864,12 @@ private fun MilaCenteredIconLabelContent(
             size = orbSize,
             iconSize = iconSize
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(MilaSpacing.dp2))
         Text(
             label,
             modifier = Modifier.fillMaxWidth(),
-            fontSize = labelFontSize.sp,
-            lineHeight = labelLineHeight.sp,
+            fontSize = labelFontSize,
+            lineHeight = labelLineHeight,
             maxLines = maxLabelLines,
             overflow = TextOverflow.Ellipsis,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -5905,8 +5906,8 @@ private fun ProfileToolActionRow(
             tint = tint,
             orbSize = 20.dp,
             iconSize = 11.dp,
-            labelFontSize = 9f,
-            labelLineHeight = 11f,
+            labelFontSize = MilaTypeScale.tiny,
+            labelLineHeight = MilaTypeScale.label,
             maxLabelLines = 1,
             enabled = enabled
         )
@@ -6167,7 +6168,7 @@ private fun TabSelectionAction(
             tint = tint,
             orbSize = 18.dp,
             iconSize = 10.dp,
-            labelFontSize = 9.5f,
+            labelFontSize = MilaTypeScale.tinyStrong,
             labelLineHeight = 11f,
             maxLabelLines = 1,
             enabled = enabled

@@ -66,10 +66,21 @@ internal object MilaDesignColors {
 }
 
 internal object MilaOrbMetrics {
-    val toolbar = 30.dp
+    val micro = 14.dp
+    val tiny = 16.dp
+    val small = 18.dp
+    val medium = 24.dp
     val compact = 22.dp
     val standard = 27.dp
+    val toolbar = 30.dp
+    val panel = 34.dp
     val large = 36.dp
+    val tinyGlyph = 8.dp
+    val microGlyph = 9.dp
+    val smallGlyph = 13.dp
+    val compactGlyph = 11.dp
+    val standardGlyph = 15.dp
+    val largeGlyph = 18.dp
     val borderWidth = 0.8.dp
 }
 
