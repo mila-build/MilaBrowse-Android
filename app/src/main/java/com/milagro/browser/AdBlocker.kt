@@ -324,6 +324,7 @@ internal class AdBlockRuleSet private constructor(
             var parsedCount = 0
             var parsedNetworkCount = 0
             var parsedUrlRuleCount = 0
+            var parsedCosmeticCount = 0
 
             fun add(rule: AdBlockNetworkRule, exception: Boolean) {
                 if (parsedNetworkCount >= MAX_COMPILED_NETWORK_RULES) return
@@ -377,7 +378,7 @@ internal class AdBlockRuleSet private constructor(
                         val domainPart = line.substring(0, cosmeticAt).trim()
                         val selector = line.substring(cosmeticAt + markerLength).trim()
                         val domainCount = if (domainPart.isEmpty()) 0 else domainPart.count { it == ',' } + 1
-                        if (cosmeticRules.size < MAX_COMPILED_COSMETIC_RULES &&
+                        if (parsedCosmeticCount < MAX_COMPILED_COSMETIC_RULES &&
                             domainCount <= MAX_FILTER_DOMAINS_PER_RULE &&
                             isSafeCosmeticSelector(selector)
                         ) {
@@ -407,6 +408,7 @@ internal class AdBlockRuleSet private constructor(
                                     }
                                 }
                                 parsedCount++
+                                parsedCosmeticCount++
                             }
                         }
                         return@forEach
