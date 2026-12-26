@@ -28,6 +28,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
@@ -252,7 +253,31 @@ import java.time.format.DateTimeFormatter
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private val MilaFastSheetMotionScheme = object : MotionScheme by MotionScheme.standard() {
     override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
-        tween(durationMillis = 125)
+        tween(durationMillis = 180, easing = FastOutSlowInEasing)
+
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> =
+        tween(durationMillis = 135, easing = FastOutSlowInEasing)
+
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> =
+        tween(durationMillis = 240, easing = FastOutSlowInEasing)
+
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> =
+        tween(durationMillis = 145, easing = FastOutSlowInEasing)
+
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> =
+        tween(durationMillis = 105, easing = FastOutSlowInEasing)
+
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> =
+        tween(durationMillis = 195, easing = FastOutSlowInEasing)
+}
+
+private val MilaNoMotionScheme = object : MotionScheme by MotionScheme.standard() {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = tween(durationMillis = 1)
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = tween(durationMillis = 1)
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = tween(durationMillis = 1)
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = tween(durationMillis = 1)
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = tween(durationMillis = 1)
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = tween(durationMillis = 1)
 }
 
 private val LocalMilaCompactUi = compositionLocalOf { true }
@@ -412,19 +437,29 @@ private fun MilaCompactDialog(
     confirmButton: @Composable () -> Unit,
     dismissButton: (@Composable () -> Unit)? = null,
     shape: androidx.compose.ui.graphics.Shape = milaCorner(MilaLayoutTokens.Dialog.cornerRadius),
-    containerColor: Color = MaterialTheme.colorScheme.surface,
-    titleContentColor: Color = MaterialTheme.colorScheme.onSurface,
-    textContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    containerColor: Color? = null,
+    titleContentColor: Color? = null,
+    textContentColor: Color? = null,
     headerIcon: ImageVector? = null,
-    headerIconTint: Color = MaterialTheme.colorScheme.primary,
+    headerIconTint: Color? = null,
     headerSupportingText: String? = null
 ) {
+    val dialogScheme = MilaThemeFactory.profileOverlay(
+        MaterialTheme.colorScheme,
+        LocalMilaProfileAccent.current
+    )
+    val resolvedContainerColor = containerColor ?: dialogScheme.surface
+    val resolvedTitleColor = titleContentColor ?: dialogScheme.onSurface
+    val resolvedTextColor = textContentColor ?: dialogScheme.onSurfaceVariant
+    val resolvedHeaderIconTint = headerIconTint ?: dialogScheme.primary
+
+    MaterialTheme(colorScheme = dialogScheme) {
     Dialog(onDismissRequest = onDismissRequest) {
         MilaDialogSurface(
             modifier = Modifier.fillMaxWidth(),
             shape = shape,
-            containerColor = containerColor,
-            contentColor = titleContentColor
+            containerColor = resolvedContainerColor,
+            contentColor = resolvedTitleColor
         ) {
             Column(
                 modifier = Modifier.padding(
@@ -442,7 +477,7 @@ private fun MilaCompactDialog(
                         if (headerIcon != null) {
                             MilaIconOrb(
                                 icon = headerIcon,
-                                tint = headerIconTint,
+                                tint = resolvedHeaderIconTint,
                                 size = MilaLayoutTokens.Dialog.headerIconSize,
                                 iconSize = MilaLayoutTokens.Dialog.headerIconGlyphSize
                             )
@@ -452,9 +487,9 @@ private fun MilaCompactDialog(
                             verticalArrangement = Arrangement.spacedBy(MilaDimensions.dp2)
                         ) {
                             CompositionLocalProvider(
-                                LocalContentColor provides titleContentColor,
+                                LocalContentColor provides resolvedTitleColor,
                                 LocalTextStyle provides MaterialTheme.typography.titleMedium.copy(
-                                    color = titleContentColor,
+                                    color = resolvedTitleColor,
                                     fontSize = MilaTypeScale.bodyLarge,
                                     lineHeight = MilaTypeScale.titleLarge,
                                     fontWeight = FontWeight.SemiBold
@@ -476,8 +511,8 @@ private fun MilaCompactDialog(
                             modifier = Modifier.size(MilaLayoutTokens.Dialog.dismissActionSize)
                         ) {
                             MaterialIcon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close dialog",
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Done",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(MilaDimensions.dp17)
                             )
@@ -486,9 +521,9 @@ private fun MilaCompactDialog(
                 }
                 if (text != null) {
                     CompositionLocalProvider(
-                        LocalContentColor provides textContentColor,
+                        LocalContentColor provides resolvedTextColor,
                         LocalTextStyle provides MaterialTheme.typography.bodyMedium.copy(
-                            color = textContentColor,
+                            color = resolvedTextColor,
                             fontSize = MilaTypeScale.bodySmall,
                             lineHeight = MilaTypeScale.titleSmall
                         )
@@ -518,6 +553,26 @@ private fun MilaCompactDialog(
                 }
             }
         }
+    }
+    }
+}
+
+@Composable
+private fun MilaMilaDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    val menuScheme = MilaThemeFactory.profileOverlay(
+        MaterialTheme.colorScheme,
+        LocalMilaProfileAccent.current
+    )
+    MaterialTheme(colorScheme = menuScheme) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismissRequest,
+            content = content
+        )
     }
 }
 
@@ -603,6 +658,12 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         else Color(accentColorForStrength(profileBaseAccent.toArgb(), controller.accentStrength))
     val profileScheme = MilaThemeFactory.withAccent(scheme, profileAccent)
     val screenScheme = if (controller.screen == MilaScreen.SETTINGS) scheme else profileScheme
+    val overlayScheme = MilaThemeFactory.profileOverlay(screenScheme, profileAccent)
+    val activeMotionScheme = if (controller.reducedMotionEnabled) {
+        MilaNoMotionScheme
+    } else {
+        MilaFastSheetMotionScheme
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val feedbackHostState = remember { SnackbarHostState() }
     val sheetScope = rememberCoroutineScope()
@@ -731,7 +792,11 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
 
     val milaCornerScale = milaCornerScaleForStyle(controller.cornerStyle)
     val milaShapes = MilaShapeTokens.material(milaCornerScale)
-    MaterialTheme(colorScheme = screenScheme, shapes = milaShapes) {
+    MaterialTheme(
+        colorScheme = screenScheme,
+        shapes = milaShapes,
+        motionScheme = activeMotionScheme
+    ) {
         CompositionLocalProvider(
             LocalMilaCompactUi provides (controller.interfaceDensity == "Compact"),
             LocalMilaAnimationsEnabled provides !controller.reducedMotionEnabled,
@@ -867,12 +932,14 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                                 .onGloballyPositioned { measuredPopupHeight = it.size.height }
                                 .zIndex(1f),
                             shape = milaCorner(MilaDimensions.dp18),
-                            color = MaterialTheme.colorScheme.surface,
+                            color = overlayScheme.surface,
                             shadowElevation = MilaDimensions.dp14,
-                            border = androidx.compose.foundation.BorderStroke(MilaDimensions.dp1, MaterialTheme.colorScheme.outlineVariant)
+                            border = androidx.compose.foundation.BorderStroke(MilaDimensions.dp1, overlayScheme.outlineVariant)
                         ) {
                             Box(Modifier.heightIn(max = maxPopupHeight).verticalScroll(rememberScrollState())) {
-                                PageContextMenuSheet(controller)
+                                MaterialTheme(colorScheme = overlayScheme) {
+                                    PageContextMenuSheet(controller)
+                                }
                             }
                         }
                     }
@@ -882,7 +949,10 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         }
 
         if (controller.sheet != MilaSheet.NONE && controller.sheet != MilaSheet.PAGE_CONTEXT_MENU) {
-            MaterialTheme(motionScheme = MilaFastSheetMotionScheme) {
+            MaterialTheme(
+                colorScheme = overlayScheme,
+                motionScheme = activeMotionScheme
+            ) {
             ModalBottomSheet(
                 onDismissRequest = {
                     if (suppressToolsSheetReturn) {
@@ -900,15 +970,15 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     }
                 },
                 sheetState = sheetState,
-                containerColor = scheme.surface,
-                contentColor = scheme.onSurface,
+                containerColor = overlayScheme.surface,
+                contentColor = overlayScheme.onSurface,
                 dragHandle = {
                     Box(
                         Modifier
                             .padding(top = MilaDimensions.dp10, bottom = MilaDimensions.dp8)
                             .size(width = MilaDimensions.dp38, height = MilaDimensions.dp4)
                             .clip(CircleShape)
-                            .background(scheme.onSurface.copy(alpha = 0.22f))
+                            .background(overlayScheme.onSurface.copy(alpha = 0.22f))
                     )
                 }
             ) {
@@ -974,6 +1044,11 @@ private fun MilaFeedbackHosts(
     profileAccent: Color,
     modifier: Modifier = Modifier
 ) {
+    val feedbackScheme = MilaThemeFactory.profileOverlay(
+        MaterialTheme.colorScheme,
+        profileAccent
+    )
+    MaterialTheme(colorScheme = feedbackScheme) {
     Box(modifier = modifier, contentAlignment = Alignment.BottomCenter) {
         SnackbarHost(
             hostState = feedbackHostState,
@@ -989,13 +1064,14 @@ private fun MilaFeedbackHosts(
                         message = compactToastMessage(data.visuals.message),
                         profileAccent = profileAccent,
                         actionLabel = data.visuals.actionLabel,
-                        dismissLabel = if (data.visuals.message.contains("opened in", ignoreCase = true)) "Stay" else "Dismiss",
+                        dismissLabel = if (data.visuals.message.contains("opened in", ignoreCase = true)) "Stay" else "Done",
                         onAction = { data.performAction() },
                         onDismiss = if (data.visuals.withDismissAction) ({ data.dismiss() }) else null
                     )
                 }
             }
         )
+    }
     }
 }
 
@@ -1004,7 +1080,7 @@ private fun MilaFloatingFeedback(
     message: String,
     profileAccent: Color,
     actionLabel: String? = null,
-    dismissLabel: String = "Dismiss",
+    dismissLabel: String = "Done",
     onAction: (() -> Unit)? = null,
     onDismiss: (() -> Unit)? = null
 ) {
@@ -1041,6 +1117,7 @@ private fun MilaFloatingFeedback(
                     actionLabel,
                     modifier = Modifier.clip(CircleShape)
                         .milaButtonAction(actionLabel, onClick = onAction)
+                        .background(profileAccent.copy(alpha = 0.09f), CircleShape)
                         .padding(horizontal = MilaDimensions.dp9, vertical = MilaDimensions.dp7),
                     color = profileAccent,
                     fontSize = MilaTypeScale.label,
@@ -1057,9 +1134,9 @@ private fun MilaFloatingFeedback(
                             onClick = onDismiss
                         )
                         .padding(horizontal = MilaDimensions.dp9, vertical = MilaDimensions.dp7),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = profileAccent,
                     fontSize = MilaTypeScale.label,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )
             }
@@ -1175,8 +1252,13 @@ private fun BrowserScreen(controller: BrowserController) {
                     MilaPullRefreshLayout(
                         context = context,
                         canChildScrollUp = controller::canActiveWebViewScrollUp,
+                        isPageAlreadyRefreshing = { controller.pageRefreshActive },
                         onRefresh = {
-                            if (controller.swipeToRefreshEnabled && !controller.pageRefreshActive) {
+                            if (shouldStartMilaPullRefresh(
+                                    enabled = controller.swipeToRefreshEnabled,
+                                    refreshing = controller.pageRefreshActive
+                                )
+                            ) {
                                 controller.reload()
                             }
                         }
@@ -1195,7 +1277,7 @@ private fun BrowserScreen(controller: BrowserController) {
                     val host = refreshLayout.contentHost
                     refreshLayout.isEnabled = controller.swipeToRefreshEnabled && !isNewTab
                     refreshLayout.setIndicatorColors(refreshIndicatorColor, refreshTrackColor)
-                    refreshLayout.setRefreshing(controller.pageRefreshActive)
+                    refreshLayout.syncRefreshing(controller.pageRefreshActive)
                     host.visibility = if (isBrowserScreen) android.view.View.VISIBLE else android.view.View.INVISIBLE
                     host.alpha = 1f
                     host.setBackgroundColor(controller.webSurfaceColor)
@@ -1316,7 +1398,7 @@ private fun TabGroupSwitcher(controller: BrowserController) {
                 iconSize = MilaDimensions.dp12
             )
         }
-        DropdownMenu(
+        MilaDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
@@ -1711,7 +1793,7 @@ private fun AddressToolbar(
                                         contentDescription = null
                                     )
                                 }
-                                DropdownMenu(
+                                MilaDropdownMenu(
                                     expanded = searchEngineMenuExpanded,
                                     onDismissRequest = { searchEngineMenuExpanded = false }
                                 ) {
@@ -4081,7 +4163,7 @@ private fun BookmarksScreen(controller: BrowserController) {
                                         contentDescription = "Bookmark actions"
                                     )
                                 }
-                                DropdownMenu(
+                                MilaDropdownMenu(
                                     expanded = menuExpanded,
                                     onDismissRequest = { menuExpanded = false }
                                 ) {
@@ -4336,7 +4418,7 @@ private fun HistoryVisitRow(
                         contentDescription = "History actions for $title"
                     )
                 }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                MilaDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(
                         text = { Text("Open page") },
                         leadingIcon = { MilaIconOrb(Icons.Default.OpenInBrowser, tint = profileAccent, size = MilaDimensions.dp25, iconSize = MilaDimensions.dp13) },
@@ -4414,7 +4496,7 @@ private fun HistoryScreen(controller: BrowserController) {
                         MilaIconOrb(Icons.Default.MoreVert, tint = profileAccent, size = MilaDimensions.dp30, iconSize = MilaDimensions.dp15,
                             contentDescription = "History options")
                     }
-                    DropdownMenu(expanded = historyMenuExpanded, onDismissRequest = { historyMenuExpanded = false }) {
+                    MilaDropdownMenu(expanded = historyMenuExpanded, onDismissRequest = { historyMenuExpanded = false }) {
                         DropdownMenuItem(
                             text = { Text("Clear profile history") },
                             leadingIcon = { MilaIconOrb(Icons.Default.Delete, tint = MaterialTheme.colorScheme.error, size = MilaDimensions.dp25, iconSize = MilaDimensions.dp13) },
@@ -4980,7 +5062,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                         contentDescription = "Sort downloads"
                     )
                 }
-                DropdownMenu(
+                MilaDropdownMenu(
                     expanded = sortMenuExpanded,
                     onDismissRequest = { sortMenuExpanded = false }
                 ) {
@@ -5210,7 +5292,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                                             contentDescription = "Download priority"
                                         )
                                     }
-                                    DropdownMenu(
+                                    MilaDropdownMenu(
                                         expanded = priorityMenuForId == item.id,
                                         onDismissRequest = { priorityMenuForId = null }
                                     ) {
