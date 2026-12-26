@@ -646,7 +646,7 @@ if "SettingHelpIcon(title, helpText, size = MilaDimensions.dp34)" not in setting
     raise SystemExit("Settings switches must retain compact question-mark guides when help text is supplied.")
 if (
     "MilaSwitchControl(" not in source
-    or re.search(r"(?<!Mila)\\bSwitch\\s*\\(", source)
+    or re.search(r"(?<!Mila)\bSwitch\s*\(", source)
     or "SwitchDefaults.colors(" not in component_engine
 ):
     raise SystemExit("Every switch control must use the single themed Mila switch engine.")
