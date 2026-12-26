@@ -1,0 +1,86 @@
+name: Temporary anonymous APK publication
+
+on:
+  push:
+    branches:
+      - temp/anonymous-apk-upload
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  publish:
+    name: Publish the verified debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download the existing verified build artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/17916098134/zip" \
+            --output debug-build-artifact.zip
+          unzip -p debug-build-artifact.zip app/build/outputs/apk/debug/app-debug.apk \
+            > MilaBrowse-v0.52.0-debug.apk
+          test -s MilaBrowse-v0.52.0-debug.apk
+          actual="$(sha256sum MilaBrowse-v0.52.0-debug.apk | awk '{print $1}')"
+          expected="336d9bc1feb3443a1bb4e9418c33874b3d228cdb6b4793f6b2a3ed2062c541b1"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "APK checksum mismatch: $actual" >&2
+            exit 1
+          fi
+          echo "Verified original artifact APK: $actual"
+
+      - name: Upload APK anonymously to Gofile
+        id: upload
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail-with-body --location --silent --show-error --retry 2 \
+            -F "file=@MilaBrowse-v0.52.0-debug.apk;type=application/vnd.android.package-archive" \
+            "https://upload.gofile.io/uploadfile" \
+            --output gofile-response.json
+          python3 - <<'PY'
+          import json, os, sys
+          with open("gofile-response.json", encoding="utf-8") as stream:
+              payload = json.load(stream)
+          if payload.get("status") != "ok":
+              print("Gofile upload failed: " + str(payload.get("status")), file=sys.stderr)
+              sys.exit(1)
+          data = payload.get("data") or {}
+          url = data.get("downloadPage")
+          if not url or not url.startswith("https://"):
+              print("Gofile did not return a public HTTPS download page.", file=sys.stderr)
+              sys.exit(1)
+          if int(data.get("size", -1)) != 21695633:
+              print("Uploaded size did not match the verified APK.", file=sys.stderr)
+              sys.exit(1)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("share_url=" + url + "\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("## Mila Browse 0.52.0 — anonymous download\n\n")
+              summary.write(f"[Download the APK]({url})\n\n")
+              summary.write("SHA-256: `336d9bc1feb3443a1bb4e9418c33874b3d228cdb6b4793f6b2a3ed2062c541b1`\n")
+          print("Anonymous upload accepted: " + url)
+          PY
+
+      - name: Verify the public share page
+        env:
+          SHARE_URL: ${{ steps.upload.outputs.share_url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl --location --silent --show-error --output /dev/null \
+            --write-out '%{http_code}' "$SHARE_URL")"
+          if [[ "$status" != "200" ]]; then
+            echo "Public share page check returned HTTP $status." >&2
+            exit 1
+          fi
+          echo "Public share page returned HTTP 200."
