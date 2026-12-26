@@ -102,6 +102,37 @@ internal object MilaControlMetrics {
 
 
 /** Named spacing values preserve one repeatable compact rhythm. */
+/** Distinct screen families share one layout vocabulary without being forced into one layout. */
+internal object MilaLayoutTokens {
+    object Profile {
+        val sheetInset = MilaDimensions.dp14
+        val sheetMaxHeight = MilaDimensions.dp420
+        val editorInset = MilaDimensions.dp20
+        val editorMaxHeight = MilaDimensions.dp600
+        val toolbarHeight = MilaDimensions.dp36
+        val chipHeight = MilaDimensions.dp28
+        val chipMaxWidth = MilaDimensions.dp120
+    }
+    object Settings {
+        val screenInset = MilaDimensions.dp18
+        val sectionGap = MilaDimensions.dp8
+        val controlMinHeight = MilaDimensions.dp48
+    }
+    object Dialog {
+        val maxWidth = MilaDimensions.dp360
+        val maxContentHeight = MilaDimensions.dp420
+        val horizontalPadding = MilaDimensions.dp14
+        val verticalPadding = MilaDimensions.dp10
+        val contentGap = MilaDimensions.dp6
+    }
+    object Omnibox {
+        val searchHeight = MilaDimensions.dp56
+        val addressHeight = MilaDimensions.dp44
+        val searchCorner = MilaDimensions.dp28
+        val addressCorner = MilaDimensions.dp18
+    }
+}
+
 internal object MilaDimensions {
     val dp0 = 0.dp
     val dp0_6 = 0.6.dp
@@ -349,6 +380,12 @@ internal fun milaCorner(base: Dp): RoundedCornerShape =
     MilaShapeTokens.corner(base, LocalMilaCornerScale.current)
 
 /** All profile, group and action icons share this single bordered orb renderer. */
+internal enum class MilaOrbStyle {
+    ORB,
+    HALO
+}
+
+/** One icon engine; profiles select a visual treatment, not a different implementation. */
 @Composable
 internal fun MilaIconOrb(
     icon: ImageVector = Icons.Default.Person,
@@ -357,39 +394,54 @@ internal fun MilaIconOrb(
     iconSize: Dp = MilaDimensions.dp15,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
-    iconTint: Color? = null
+    iconTint: Color? = null,
+    style: MilaOrbStyle = MilaOrbStyle.ORB
 ) {
-    Box(
-        modifier = modifier.size(size).clip(CircleShape)
-            .background(
-                Brush.radialGradient(
-                    listOf(
-                        tint.copy(alpha = 0.14f),
-                        tint.copy(alpha = 0.06f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.02f)
-                    )
+    val isOrb = style == MilaOrbStyle.ORB
+    val fill = if (isOrb) {
+        Brush.radialGradient(
+            listOf(
+                tint.copy(alpha = 0.14f),
+                tint.copy(alpha = 0.06f),
+                MaterialTheme.colorScheme.surface.copy(alpha = 0.02f)
+            )
+        )
+    } else {
+        Brush.radialGradient(
+            listOf(
+                tint.copy(alpha = 0.12f),
+                tint.copy(alpha = 0.055f),
+                tint.copy(alpha = 0.02f)
+            )
+        )
+    }
+    val border = if (isOrb) {
+        BorderStroke(
+            MilaOrbMetrics.borderWidth,
+            Brush.sweepGradient(
+                listOf(
+                    tint.copy(alpha = 0.30f),
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                    tint.copy(alpha = 0.12f),
+                    tint.copy(alpha = 0.30f)
                 )
             )
-            .border(
-                BorderStroke(
-                    MilaOrbMetrics.borderWidth,
-                    Brush.sweepGradient(
-                        listOf(
-                            tint.copy(alpha = 0.30f),
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                            tint.copy(alpha = 0.12f),
-                            tint.copy(alpha = 0.30f)
-                        )
-                    )
-                ),
-                CircleShape
-            ),
+        )
+    } else {
+        BorderStroke(MilaDimensions.dp0_7, tint.copy(alpha = 0.20f))
+    }
+    Box(
+        modifier = modifier.size(size).clip(CircleShape)
+            .background(fill)
+            .border(border, CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            Modifier.align(Alignment.TopStart).padding(size * 0.16f).size(size * 0.19f)
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.30f), CircleShape)
-        )
+        if (isOrb) {
+            Box(
+                Modifier.align(Alignment.TopStart).padding(size * 0.16f).size(size * 0.19f)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.30f), CircleShape)
+            )
+        }
         MaterialIcon(
             imageVector = icon,
             contentDescription = contentDescription,
@@ -399,11 +451,12 @@ internal fun MilaIconOrb(
     }
 }
 
-/** Profile identity is always rendered with the shared orb component. */
+/** Profile identity retains its saved ORB/HALO preference through the shared icon engine. */
 @Composable
 internal fun ProfileIconMark(
     icon: ImageVector,
     tint: Color,
+    orbEnabled: Boolean = true,
     size: Dp = MilaOrbMetrics.standard,
     iconSize: Dp = MilaDimensions.dp15,
     contentDescription: String? = null,
@@ -415,7 +468,8 @@ internal fun ProfileIconMark(
         size = size,
         iconSize = iconSize,
         contentDescription = contentDescription,
-        modifier = modifier
+        modifier = modifier,
+        style = if (orbEnabled) MilaOrbStyle.ORB else MilaOrbStyle.HALO
     )
 }
 
