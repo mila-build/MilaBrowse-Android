@@ -404,7 +404,7 @@ if (
     or "refreshLayout.setIndicatorColors(refreshIndicatorColor, refreshTrackColor)" not in source
     or "refreshLayout.syncRefreshing(controller.pageRefreshActive)" not in source
     or "SwipeRefreshLayout" not in refresh_layout
-    or "setOnChildScrollUpCallback(" not in refresh_layout
+    or "setOnChildScrollUpCallback {" not in refresh_layout
     or "setDistanceToTriggerSync(" not in refresh_layout
     or "setColorSchemeColors(" not in refresh_layout
     or "setProgressBackgroundColorSchemeColor(" not in refresh_layout
