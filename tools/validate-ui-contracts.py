@@ -186,6 +186,19 @@ if '"Profile tools"' in profile:
     raise SystemExit("The redundant Profile tools label must not appear above the profile name.")
 if "Modifier.size(MilaDimensions.dp5).background(profileAccent, CircleShape)" not in profile:
     raise SystemExit("The selected Profile More tools category must show its active-profile-accent dot.")
+setting_switch = section("private fun SettingSwitch(", "@Composable\nprivate fun SettingChoice(")
+if (
+    ".toggleable(" not in setting_switch
+    or "interactionSource = null" not in setting_switch
+    or "indication = null" not in setting_switch
+):
+    raise SystemExit("Settings switches must remain tappable without drawing the wide default ripple highlight.")
+profile_orb = component_engine[
+    component_engine.index("internal fun MilaProfileOrbPreference("):
+    component_engine.index("/**", component_engine.index("internal fun MilaProfileOrbPreference("))
+]
+if "interactionSource = null" not in profile_orb or "indication = null" not in profile_orb:
+    raise SystemExit("Profile ORB toggles must suppress the full-control default ripple.")
 setting_choice = section("private fun SettingChoice(", "@Composable\nprivate fun SettingAction(")
 if "SettingHelpIcon(title, helpText, size = MilaDimensions.dp34)" not in setting_choice:
     raise SystemExit("Settings choice rows must retain compact question-mark guides when help text is supplied.")

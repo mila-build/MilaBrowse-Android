@@ -140,6 +140,8 @@ internal fun MilaProfileOrbPreference(
             .toggleable(
                 value = checked,
                 role = Role.Switch,
+                interactionSource = null,
+                indication = null,
                 onValueChange = onCheckedChange
             ),
         shape = CircleShape,

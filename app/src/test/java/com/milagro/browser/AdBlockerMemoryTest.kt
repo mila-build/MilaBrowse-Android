@@ -128,6 +128,38 @@ class AdBlockerMemoryTest {
         }
     }
 
+    @Test
+    fun cosmeticRulesUseDomainIndexAndPreserveExceptionsAndExclusions() {
+        val list = buildString {
+            appendLine("##.global-banner")
+            appendLine("example.com##.site-banner")
+            appendLine("news.example.com##.news-banner")
+            appendLine("example.com#@#.site-banner")
+            appendLine("example.com,~private.example.com##.publisher-banner")
+            repeat(500) { index ->
+                append("unrelated").append(index).appendLine(".test##.unrelated-banner")
+            }
+        }
+        val rules = AdBlockRuleSet.fromFilterLists(listOf(list))
+
+        val newsCss = rules.cosmeticCssForPage("https://news.example.com/article")
+        assertTrue(newsCss.contains(".global-banner"))
+        assertTrue(newsCss.contains(".news-banner"))
+        assertTrue(newsCss.contains(".publisher-banner"))
+        assertFalse(newsCss.contains(".site-banner"))
+        assertFalse(newsCss.contains(".unrelated-banner"))
+        assertEquals(newsCss, rules.cosmeticCssForPage("https://news.example.com/another-article"))
+
+        val privateCss = rules.cosmeticCssForPage("https://private.example.com/account")
+        assertTrue(privateCss.contains(".global-banner"))
+        assertFalse(privateCss.contains(".publisher-banner"))
+        assertFalse(privateCss.contains(".news-banner"))
+
+        val unrelatedCss = rules.cosmeticCssForPage("https://unrelated-site.test/page")
+        assertTrue(unrelatedCss.contains(".global-banner"))
+        assertFalse(unrelatedCss.contains(".publisher-banner"))
+    }
+
     private fun createTempDirectory(prefix: String): File =
         File(System.getProperty("java.io.tmpdir"), prefix + "-" + System.nanoTime()).apply {
             check(mkdirs()) { "Could not create temporary test directory: $absolutePath" }

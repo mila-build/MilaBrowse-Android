@@ -8,6 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 private fun adBlockHostMatches(host: String, suffix: String): Boolean =
     host == suffix || host.endsWith(".$suffix")
@@ -145,9 +146,11 @@ internal class AdBlockRuleSet private constructor(
     private val allowedHostRules: Map<String, List<AdBlockNetworkRule>>,
     private val blockedUrlRules: Map<String, List<AdBlockNetworkRule>>,
     private val allowedUrlRules: Map<String, List<AdBlockNetworkRule>>,
-    private val cosmeticRules: List<AdBlockCosmeticRule>,
+    private val universalCosmeticRules: List<AdBlockCosmeticRule>,
+    private val cosmeticRulesByDomain: Map<String, List<AdBlockCosmeticRule>>,
     val ruleCount: Int
 ) {
+    private val cosmeticCssCache = ConcurrentHashMap<String, String>()
     fun shouldBlock(
         rawUrl: String,
         documentUrl: String?,
@@ -175,19 +178,40 @@ internal class AdBlockRuleSet private constructor(
         val host = rawUrl?.let { runCatching { URI(it).host }.getOrNull() }
             ?.lowercase(Locale.ROOT)?.trimEnd('.')?.removePrefix("www.")
             ?.takeIf { it.isNotBlank() } ?: return ""
-        val applicable = cosmeticRules.filter { it.appliesTo(host) }
-        if (applicable.isEmpty()) return ""
-        val exceptions = applicable.asSequence()
-            .filter { it.exception }
-            .map { it.selector }
-            .toSet()
-        val selectors = applicable.asSequence()
-            .filterNot { it.exception || it.selector in exceptions }
-            .map { it.selector }
-            .distinct()
-            .take(MAX_COSMETIC_SELECTORS)
-            .toList()
-        return if (selectors.isEmpty()) "" else selectors.joinToString(",\n") + "{display:none!important;}"
+        cosmeticCssCache[host]?.let { return it }
+
+        // Only inspect rules attached to this host or one of its parent domains.
+        // Domain-excluded rules are checked again below before they can be applied.
+        val candidates = LinkedHashSet<AdBlockCosmeticRule>()
+        candidates.addAll(universalCosmeticRules)
+        var suffixStart = 0
+        while (suffixStart < host.length) {
+            cosmeticRulesByDomain[host.substring(suffixStart)]?.let(candidates::addAll)
+            val nextDot = host.indexOf('.', suffixStart)
+            if (nextDot < 0) break
+            suffixStart = nextDot + 1
+        }
+
+        val applicable = candidates.filter { it.appliesTo(host) }
+        val css = if (applicable.isEmpty()) {
+            ""
+        } else {
+            val exceptions = applicable.asSequence()
+                .filter { it.exception }
+                .map { it.selector }
+                .toSet()
+            val selectors = applicable.asSequence()
+                .filterNot { it.exception || it.selector in exceptions }
+                .map { it.selector }
+                .distinct()
+                .take(MAX_COSMETIC_SELECTORS)
+                .toList()
+            if (selectors.isEmpty()) "" else selectors.joinToString(",\n") + "{display:none!important;}"
+        }
+        if (cosmeticCssCache.size < MAX_COSMETIC_CSS_CACHE_ENTRIES) {
+            cosmeticCssCache.putIfAbsent(host, css)
+        }
+        return css
     }
 
     private fun matchesHostRules(
@@ -294,7 +318,8 @@ internal class AdBlockRuleSet private constructor(
             val allowedHosts = LinkedHashMap<String, MutableList<AdBlockNetworkRule>>()
             val blockedUrls = LinkedHashMap<String, MutableList<AdBlockNetworkRule>>()
             val allowedUrls = LinkedHashMap<String, MutableList<AdBlockNetworkRule>>()
-            val cosmeticRules = mutableListOf<AdBlockCosmeticRule>()
+            val universalCosmeticRules = mutableListOf<AdBlockCosmeticRule>()
+            val cosmeticRulesByDomain = LinkedHashMap<String, MutableList<AdBlockCosmeticRule>>()
             var nextId = 0
             var parsedCount = 0
             var parsedNetworkCount = 0
@@ -373,9 +398,14 @@ internal class AdBlockRuleSet private constructor(
                                 }
                             }
                             if (valid) {
-                                cosmeticRules.add(
-                                    AdBlockCosmeticRule(includes, excludes, selector, exception)
-                                )
+                                val rule = AdBlockCosmeticRule(includes, excludes, selector, exception)
+                                if (includes.isEmpty()) {
+                                    universalCosmeticRules.add(rule)
+                                } else {
+                                    includes.forEach { domain ->
+                                        cosmeticRulesByDomain.getOrPut(domain) { mutableListOf() }.add(rule)
+                                    }
+                                }
                                 parsedCount++
                             }
                         }
@@ -449,7 +479,8 @@ internal class AdBlockRuleSet private constructor(
                 allowedHostRules = allowedHosts.mapValues { it.value.toList() },
                 blockedUrlRules = blockedUrls.mapValues { it.value.toList() },
                 allowedUrlRules = allowedUrls.mapValues { it.value.toList() },
-                cosmeticRules = cosmeticRules.toList(),
+                universalCosmeticRules = universalCosmeticRules.toList(),
+                cosmeticRulesByDomain = cosmeticRulesByDomain.mapValues { it.value.toList() },
                 ruleCount = parsedCount
             )
         }
@@ -463,6 +494,7 @@ internal class AdBlockRuleSet private constructor(
         )
 
         private const val MAX_COSMETIC_SELECTORS = 350
+        private const val MAX_COSMETIC_CSS_CACHE_ENTRIES = 256
         private const val MAX_FILTER_LINE_LENGTH = 2_048
         private const val MAX_FILTER_OPTIONS_LENGTH = 4_096
         private const val MAX_FILTER_OPTIONS = 32

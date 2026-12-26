@@ -12,6 +12,7 @@ import android.text.InputType
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.util.LruCache
 import android.widget.EditText
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
@@ -2270,6 +2271,26 @@ private fun MilaHomeTabPreview() {
     }
 }
 
+private object MilaTabPreviewBitmapCache {
+    private val maxSizeBytes = (Runtime.getRuntime().maxMemory() / 24L)
+        .coerceIn(4L * 1024L * 1024L, 12L * 1024L * 1024L)
+        .toInt()
+    private val cache = object : LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(maxSizeBytes) {
+        override fun sizeOf(
+            key: String,
+            value: androidx.compose.ui.graphics.ImageBitmap
+        ): Int = (value.width.toLong() * value.height.toLong() * 4L)
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+    }
+
+    fun get(path: String): androidx.compose.ui.graphics.ImageBitmap? = cache.get(path)
+
+    fun put(path: String, bitmap: androidx.compose.ui.graphics.ImageBitmap) {
+        cache.put(path, bitmap)
+    }
+}
+
 @Composable
 private fun TabPreviewCard(
     tab: BrowserTab,
@@ -2292,21 +2313,32 @@ private fun TabPreviewCard(
     animate: Boolean = true
 ) {
     val blankTab = tab.url == "about:blank"
-    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, tab.thumbnailPath, tab.url, showPreview) {
-        val previewPath = tab.thumbnailPath
+    val previewPath = tab.thumbnailPath
+    val cachedPreview = remember(previewPath, blankTab, showPreview) {
+        if (showPreview && !blankTab && !previewPath.isNullOrBlank()) {
+            MilaTabPreviewBitmapCache.get(previewPath)
+        } else null
+    }
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        cachedPreview, previewPath, tab.url, showPreview
+    ) {
         value = if (showPreview && !blankTab && !previewPath.isNullOrBlank()) {
-            withContext(Dispatchers.IO) {
+            cachedPreview ?: withContext(Dispatchers.IO) {
                 runCatching {
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeFile(previewPath, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                        return@runCatching null
+                    }
                     var sampleSize = 1
                     while (bounds.outWidth / sampleSize > 720 || bounds.outHeight / sampleSize > 1100) {
                         sampleSize *= 2
                     }
-                    BitmapFactory.decodeFile(
+                    val decoded = BitmapFactory.decodeFile(
                         previewPath,
                         BitmapFactory.Options().apply { inSampleSize = sampleSize }
-                    )?.asImageBitmap()
+                    ) ?: return@runCatching null
+                    decoded.asImageBitmap().also { MilaTabPreviewBitmapCache.put(previewPath, it) }
                 }.getOrNull()
             }
         } else null
@@ -7634,7 +7666,14 @@ private fun SettingSwitch(
                     stateDescription = if (checked) "On" else "Off"
                     if (!enabled) disabled()
                 }
-                .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    interactionSource = null,
+                    indication = null,
+                    onValueChange = onChange
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MilaLayoutTokens.Settings.controlIconGap)
         ) {

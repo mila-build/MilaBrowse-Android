@@ -3583,66 +3583,33 @@ class BrowserController(
     }
 
     /**
-     * Refresh the active tab's saved preview when Profiles opens. This captures
-     * the existing live WebView after Chromium publishes its next visual frame.
-     * It does not navigate, reload or recreate the page.
+     * Queue a fresh snapshot of the visible page before the Profiles/tab grid opens.
+     * PixelCopy and JPEG persistence are asynchronous; the live page is never reloaded,
+     * recreated or switched away from to obtain this thumbnail.
      */
     fun refreshActiveTabPreview(onComplete: (() -> Unit)? = null) {
         fun complete() { runCatching { onComplete?.invoke() } }
-        if (privateMode || !showTabPreviews || !activityResumed) {
+        if (privateMode || !showTabPreviews || !activityResumed || screen != MilaScreen.BROWSER ||
+            sheet != MilaSheet.NONE
+        ) {
             complete()
             return
         }
-        val tabId = activeTabId
-        val tab = tabs.firstOrNull { it.id == tabId }
-        if (tab == null || tab.url == "about:blank") {
+        val tab = activeTab ?: run {
             complete()
             return
         }
-        val view = webViews[tabId]
-        if (view == null) {
+        if (tab.url == "about:blank") {
             complete()
             return
         }
-        view.post {
-            if (
-                privateMode || !showTabPreviews || !activityResumed ||
-                webViews[tabId] !== view || activeTabId != tabId ||
-                !view.isAttachedToWindow || view.width <= 0 || view.height <= 0
-            ) {
-                complete()
-                return@post
-            }
-            view.invalidate()
-            view.postVisualStateCallback(
-                android.os.SystemClock.uptimeMillis(),
-                object : WebView.VisualStateCallback() {
-                    override fun onComplete(requestId: Long) {
-                        if (
-                            privateMode || !showTabPreviews || !activityResumed ||
-                            webViews[tabId] !== view || activeTabId != tabId
-                        ) {
-                            complete()
-                            return
-                        }
-                        val latest = tabs.firstOrNull { it.id == tabId }
-                        if (latest == null) {
-                            complete()
-                            return
-                        }
-                        // Let the renderer's post-visual-state frame reach the window
-                        // compositor before asking PixelCopy for the WebView viewport.
-                        view.postDelayed({
-                            if (webViews[tabId] !== view || activeTabId != tabId) {
-                                complete()
-                                return@postDelayed
-                            }
-                            capturePreview(view, latest, onComplete)
-                        }, 64L)
-                    }
-                }
-            )
+        val view = webViews[tab.id]
+        if (view == null || !view.isAttachedToWindow || view.width <= 0 || view.height <= 0) {
+            complete()
+            return
         }
+        view.invalidate()
+        capturePreview(view, tab, onComplete)
     }
 
     private fun capturePreview(
@@ -6069,8 +6036,9 @@ class BrowserController(
 
     fun openProfiles() {
         screen = MilaScreen.BROWSER
-        // The most recent page preview is captured after WebView's visual-state
-        // callback. Opening Profiles never waits for PixelCopy or file IO.
+        // Request the active page snapshot while the WebView still owns the window.
+        // PixelCopy and persistence continue asynchronously as the tab grid appears.
+        refreshActiveTabPreview()
         sheet = MilaSheet.PROFILES
     }
 
