@@ -339,6 +339,21 @@ internal object MilaThemeFactory {
         surfaceTint = accent
     )
 
+    /**
+     * Overlay palette for sheets, dialogs, menus and feedback. It keeps the
+     * current light/dark/AMOLED surface roles while carrying the active
+     * profile's accent through elevated surfaces and outlines.
+     */
+    fun profileOverlay(scheme: ColorScheme, accent: Color): ColorScheme =
+        withAccent(scheme, accent).copy(
+            surface = milaBlendColor(scheme.surface, accent, 0.045f),
+            surfaceVariant = milaBlendColor(scheme.surfaceVariant, accent, 0.085f),
+            outlineVariant = milaBlendColor(scheme.outlineVariant, accent, 0.20f),
+            primaryContainer = milaBlendColor(scheme.primaryContainer, accent, 0.18f),
+            secondaryContainer = milaBlendColor(scheme.secondaryContainer, accent, 0.12f),
+            surfaceTint = accent
+        )
+
     fun colorScheme(accent: Color, dark: Boolean, dynamicPalette: Boolean, amoled: Boolean): ColorScheme {
         val backgroundBase = when {
             !dark -> MilaDesignColors.lightBackground
