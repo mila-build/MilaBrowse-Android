@@ -84,7 +84,7 @@ if (
     or '"Show recently closed tabs"' not in new_tab_header
     or '"More tools"' not in new_tab_header
     or '"New tab"' not in new_tab_header
-    or 'Modifier.fillMaxWidth().height(34.dp)' not in new_tab_header
+    or 'Modifier.fillMaxWidth().height(MilaDimensions.dp34)' not in new_tab_header
     or 'Modifier.weight(1f).fillMaxHeight()' not in new_tab_header
 ):
     raise SystemExit("Profiles must keep Edit/Add/Delete/Search/Select/History/More as bordered orb icon actions in the toolbar, with only New tab beside the horizontally scrolling profile chips.")
@@ -107,7 +107,7 @@ if (
     or 'canDeleteProfile(it, controller.profiles.size)' not in profiles_sheet
 ):
     raise SystemExit("The Profiles manager must retain a labeled Delete profile action, disabled for the permanent profile.")
-if 'padding(end = 164.dp)' in new_tab_header:
+if 'padding(end = MilaDimensions.dp164)' in new_tab_header:
     raise SystemExit("The profile chip row must not reserve a fixed-width overlay for its action controls.")
 if 'ToolIconAction("Site information"' not in general:
     raise SystemExit("General More tools must retain current-page Site information.")
@@ -118,7 +118,7 @@ if "onClick = {}" in source:
 page_list_row = section("private fun PageListRow(", "private fun EmptyState(")
 if "onClick: (() -> Unit)? = null" not in page_list_row or "onClick?.let" not in page_list_row:
     raise SystemExit("Page list rows must only expose a tap target when an action is provided.")
-if "HorizontalDivider(" in page_list_row or "milaCorner(15.dp)" not in page_list_row:
+if "HorizontalDivider(" in page_list_row or "milaCorner(MilaDimensions.dp15)" not in page_list_row:
     raise SystemExit("Legacy divider-only page rows must use the current compact Mila card treatment.")
 site_permissions = section("private fun SitePermissionsContent(", "private fun SitePermissionsScreen(")
 if "onClick =" in site_permissions:
@@ -166,10 +166,10 @@ if "tint = profileAccent" not in profile or "horizontalArrangement = Arrangement
     raise SystemExit("Profile More tools categories must center their active-profile-accent icon and label inside each pill.")
 if '"Profile tools"' in profile:
     raise SystemExit("The redundant Profile tools label must not appear above the profile name.")
-if "Modifier.size(5.dp).background(profileAccent, CircleShape)" not in profile:
+if "Modifier.size(MilaDimensions.dp5).background(profileAccent, CircleShape)" not in profile:
     raise SystemExit("The selected Profile More tools category must show its active-profile-accent dot.")
 setting_choice = section("private fun SettingChoice(", "@Composable\nprivate fun SettingAction(")
-if "SettingHelpIcon(title, helpText, size = 34.dp)" not in setting_choice:
+if "SettingHelpIcon(title, helpText, size = MilaDimensions.dp34)" not in setting_choice:
     raise SystemExit("Settings choice rows must retain compact question-mark guides when help text is supplied.")
 if (
     ".milaButtonAction(" not in setting_choice
@@ -192,8 +192,8 @@ centered_icon_label = section(
 )
 if (
     "horizontalAlignment = Alignment.CenterHorizontally" not in centered_icon_label
-    or "padding(horizontal = MilaSpacing.dp4, vertical = MilaSpacing.dp2)" not in centered_icon_label
-    or "Spacer(Modifier.height(MilaSpacing.dp2))" not in centered_icon_label
+    or "padding(horizontal = MilaDimensions.dp4, vertical = MilaDimensions.dp2)" not in centered_icon_label
+    or "Spacer(Modifier.height(MilaDimensions.dp2))" not in centered_icon_label
     or "textAlign = androidx.compose.ui.text.style.TextAlign.Center" not in centered_icon_label
     or "MilaIconOrb(" not in centered_icon_label
     or "maxLines = maxLabelLines" not in centered_icon_label
@@ -201,7 +201,7 @@ if (
     raise SystemExit("Shared action tiles must center their icon and wrap/center labels inside the available width.")
 if (
     "MilaCenteredIconLabelContent(" not in actions
-    or "height(50.dp)" not in actions
+    or "height(MilaDimensions.dp50)" not in actions
 ):
     raise SystemExit("Profile More tools action tiles must use the centered icon/label layout and a safe content height.")
 orb_renderer = design_system[design_system.index("internal fun MilaIconOrb("):design_system.index("/** Profile identity is always rendered")]
@@ -219,10 +219,11 @@ if (
     "MilaThemeFactory.colorScheme(" not in source
     or "MilaShapeTokens.material(" not in source
     or "MilaTypeScale." not in source
-    or "MilaSpacing." not in source
+    or "MilaDimensions." not in source
     or "Color(0x" in source
     or re.search(r"(?<![A-Za-z0-9_])\d+(?:\.\d+)?\.sp\b", source)
     or "RoundedCornerShape(" in source
+    or re.search(r"(?<![A-Za-z0-9_])\d+(?:\.\d+)?\.dp\b", source)
 ):
     raise SystemExit("Screens must use the centralized Mila theme, color roles, shape, typography and spacing tokens.")
 if "Color(0xFFEAF3FF)" in source or "Color(0xFFC6DBFA)" in source:
@@ -230,7 +231,7 @@ if "Color(0xFFEAF3FF)" in source or "Color(0xFFC6DBFA)" in source:
 if (
     "MilaIconOrb(" not in profile
     or "MilaCenteredIconLabelContent(" not in actions
-    or ".height(36.dp)" not in profile
+    or ".height(MilaDimensions.dp36)" not in profile
     or ".clip(CircleShape)" not in profile
 ):
     raise SystemExit("Profile categories must remain compact round chips with centered profile icons and labels.")
@@ -249,10 +250,10 @@ if "MilaIconOrb(" not in home_profile or "MilaIconOrb(" not in tab_action:
 if (
     "horizontalArrangement = Arrangement.Center" not in compact_navigation
     or "verticalAlignment = Alignment.CenterVertically" not in compact_navigation
-    or "heightIn(min = 42.dp)" not in compact_navigation
+    or "heightIn(min = MilaDimensions.dp42)" not in compact_navigation
     or "horizontalArrangement = Arrangement.Center" not in context_actions
     or "verticalAlignment = Alignment.CenterVertically" not in context_actions
-    or "heightIn(min = 48.dp)" not in context_actions
+    or "heightIn(min = MilaDimensions.dp48)" not in context_actions
 ):
     raise SystemExit("Navigation and context-menu actions must keep compact horizontal icon/label groups centered in their hit areas.")
 if "MilaIconOrb(" not in site_info or "MilaIconOrb(" not in site_permission:
@@ -279,7 +280,7 @@ if (
 if (
     "Row(" not in tool_action
     or "horizontalArrangement = Arrangement.Center" not in tool_action
-    or "heightIn(min = 48.dp)" not in tool_action
+    or "heightIn(min = MilaDimensions.dp48)" not in tool_action
     or "TextAlign.Center" not in tool_action
     or "Alignment.CenterEnd" not in tool_action
     or 'contentDescription = "$label guide"' not in tool_action
@@ -310,8 +311,8 @@ if "profileDraftOmniboxLoadingStyle" not in profile_editor or "pageLoadingStyleO
     raise SystemExit("Omnibox loading fill choices must live inside the profile-owned Pill gradient panel.")
 loading_fill_panel = profile_editor.split('AnimatedVisibility(visible = expandedProfilePicker == "pill-gradient")', 1)[1].split('AnimatedVisibility(visible = expandedProfilePicker == "colors")', 1)[0]
 if (
-    "Arrangement.spacedBy(MilaSpacing.dp8)" not in loading_fill_panel
-    or "Arrangement.spacedBy(MilaSpacing.dp8, Alignment.CenterHorizontally)" not in loading_fill_panel
+    "Arrangement.spacedBy(MilaDimensions.dp8)" not in loading_fill_panel
+    or "Arrangement.spacedBy(MilaDimensions.dp8, Alignment.CenterHorizontally)" not in loading_fill_panel
     or "pageLoadingStyleOptions.forEach { style ->" not in loading_fill_panel
 ):
     raise SystemExit("Pill gradient, Mila accent and Minimal controls must have clear horizontal and vertical spacing.")
@@ -475,7 +476,7 @@ tab_grid = tabs_manager[selection_end:]
 selection_actions = section("private fun TabSelectionAction(", "private fun TabsManagerScreen(")
 if (
     "modifier: Modifier = Modifier" not in selection_actions
-    or "height(48.dp)" not in selection_actions
+    or "height(MilaDimensions.dp48)" not in selection_actions
     or "MilaCenteredIconLabelContent(" not in selection_actions
     or "Modifier.weight(1f)" not in selection_panel
 ):
@@ -610,7 +611,7 @@ if ".toggleable(" not in source or "Checkbox(checked = checked, onCheckedChange 
 setting_switch = section("private fun SettingSwitch(", "@Composable\nprivate fun SettingChoice(")
 if ".toggleable(" not in setting_switch or "Switch(checked = checked, onCheckedChange = null, enabled = enabled)" not in setting_switch:
     raise SystemExit("Settings switches must expose one accessible full-row toggle, not duplicate nested switch controls.")
-if "SettingHelpIcon(title, helpText, size = 34.dp)" not in setting_switch:
+if "SettingHelpIcon(title, helpText, size = MilaDimensions.dp34)" not in setting_switch:
     raise SystemExit("Settings switches must retain compact question-mark guides when help text is supplied.")
 if (
     "if (checked)" not in setting_switch
@@ -670,7 +671,7 @@ toast_host = section(
 feedback = section("private fun MilaFloatingFeedback(", "private fun Modifier.milaAnimateContentSize(")
 if (
     "contentAlignment = Alignment.BottomCenter" not in toast_host
-    or "padding(bottom = MilaSpacing.dp104)" not in toast_host
+    or "padding(bottom = MilaDimensions.dp104)" not in toast_host
     or "navigationBarsPadding()" not in toast_host
     or "controller.activeProfile?.accent?.let(::Color) ?: accent" not in source
     or source.count("MilaFloatingFeedback(") != 2
@@ -682,11 +683,11 @@ if (
     or "compactToastMessage(message)" not in source
     or "compactToastMessage(data.visuals.message)" not in toast_host
     or "contentAlignment = Alignment.Center" not in toast_host
-    or "shape = milaCorner(18.dp)" not in feedback
+    or "shape = milaCorner(MilaDimensions.dp18)" not in feedback
     or "color = MaterialTheme.colorScheme.surface" not in feedback
     or "outlineVariant.copy(alpha = 0.72f)" not in feedback
     or "color = profileAccent" not in feedback
-    or "widthIn(max = 356.dp)" not in feedback
+    or "widthIn(max = MilaDimensions.dp356)" not in feedback
     or "color = scheme.inverseSurface" in feedback
     or "zIndex(50f)" not in source
 ):
