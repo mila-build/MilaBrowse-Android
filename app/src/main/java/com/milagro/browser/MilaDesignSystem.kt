@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
@@ -223,6 +224,14 @@ internal fun milaBlendColor(base: Color, accent: Color, amount: Float): Color {
         blue = base.blue * (1f - blend) + accent.blue * blend,
         alpha = base.alpha
     )
+}
+
+/** WebView's backing surface uses the same canonical light, dark and AMOLED palette as Compose. */
+internal fun resolveMilaSurfaceColor(themeMode: String, systemIsDark: Boolean): Int = when (themeMode) {
+    "AMOLED" -> MilaDesignColors.amoledBackground.toArgb()
+    "Dark" -> MilaDesignColors.darkBackground.toArgb()
+    "Light" -> MilaDesignColors.lightBackground.toArgb()
+    else -> if (systemIsDark) MilaDesignColors.darkBackground.toArgb() else MilaDesignColors.lightBackground.toArgb()
 }
 
 internal val LocalMilaIconScale = compositionLocalOf { 0.88f }

@@ -964,14 +964,6 @@ internal fun resolveMilaDarkMode(themeMode: String, systemIsDark: Boolean): Bool
     else -> systemIsDark
 }
 
-/** WebView's own backing surface follows the selected theme, including true black AMOLED. */
-internal fun resolveMilaSurfaceColor(themeMode: String, systemIsDark: Boolean): Int = when (themeMode) {
-    "AMOLED" -> 0xFF000000.toInt()
-    "Dark" -> 0xFF111512.toInt()
-    "Light" -> 0xFFF8FAF8.toInt()
-    else -> if (systemIsDark) 0xFF111512.toInt() else 0xFFF8FAF8.toInt()
-}
-
 private fun normalizeSettingsSearchText(value: String): String =
     value.lowercase()
         .replace(Regex("[^\\p{L}\\p{N}]+"), " ")

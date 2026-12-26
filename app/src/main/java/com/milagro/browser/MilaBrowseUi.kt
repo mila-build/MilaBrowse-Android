@@ -652,12 +652,14 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         }
     }
 
-    LaunchedEffect(controller.darkMode, controller.themeMode) {
-        // Re-run when Dark changes to AMOLED even though both resolve to dark;
-        // their WebView backing surfaces are intentionally different.
+    LaunchedEffect(controller.darkMode, controller.themeMode, screenScheme.background) {
+        // Compose surfaces, native system bars and WebView backing pixels share
+        // the same canonical color roles. Re-run for AMOLED as well as Light/Dark.
         controller.setWebSurfaceColor(
             resolveMilaSurfaceColor(controller.themeMode, systemIsDark = controller.darkMode)
         )
+        activity.window.statusBarColor = screenScheme.background.toArgb()
+        activity.window.navigationBarColor = screenScheme.background.toArgb()
         androidx.core.view.WindowInsetsControllerCompat(
             activity.window,
             activity.window.decorView

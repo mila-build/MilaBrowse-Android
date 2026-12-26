@@ -14,6 +14,8 @@ controller = (ROOT / "app/src/main/java/com/milagro/browser/BrowserController.kt
 models = (ROOT / "app/src/main/java/com/milagro/browser/BrowserModels.kt").read_text(encoding="utf-8")
 adblocker = (ROOT / "app/src/main/java/com/milagro/browser/AdBlocker.kt").read_text(encoding="utf-8")
 smoke_test = (ROOT / "tools/rebuild-v1-smoke-test.sh").read_text(encoding="utf-8")
+colors_xml = (ROOT / "app/src/main/res/values/colors.xml").read_text(encoding="utf-8")
+styles_xml = (ROOT / "app/src/main/res/values/styles.xml").read_text(encoding="utf-8")
 
 def section(start, end):
     left = source.index(start)
@@ -23,6 +25,10 @@ def controller_section(start, end):
     left = controller.index(start)
     right = controller.index(end, left)
     return controller[left:right]
+if "resolveMilaSurfaceColor(" not in design_system or "Color(0xFF111512)" not in design_system or "Color(0xFFF8FAF8)" not in design_system:
+    raise SystemExit("Compose and WebView surfaces must resolve light/dark colors from one shared palette.")
+if 'name="mila_default_accent">#FF356FCA' not in colors_xml or "@color/mila_default_accent" not in styles_xml:
+    raise SystemExit("The native Android theme accent must use Mila's canonical default accent resource.")
 general = section("private fun BrowserMenuSheet(", "private fun ProfileMoreToolsContent(")
 profile = section("private fun ProfileMoreToolsContent(", "private fun ProfileToolActionRow(")
 actions = section("private fun ProfileToolActionRow(", "private fun CompactNavigationAction(")
