@@ -5387,7 +5387,7 @@ private fun DownloadsScreen(controller: BrowserController) {
     if (showQueueSettings) {
         MilaCompactDialog(
             onDismissRequest = { showQueueSettings = false },
-            title = { Text("Download manager") },
+            title = { Text("Mila Advanced Download Manager") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(MilaDimensions.dp8)) {
                     Text("Concurrent transfers", fontSize = MilaTypeScale.bodySmall, fontWeight = FontWeight.Medium)

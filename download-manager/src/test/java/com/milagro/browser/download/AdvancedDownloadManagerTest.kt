@@ -17,6 +17,17 @@ class AdvancedDownloadManagerTest {
         assertEquals(16, milaDownloadParallelPartCount(Long.MAX_VALUE))
     }
     @Test
+    fun downloadRecordsDefaultToTheMilaFetchQueue() {
+        val record = DownloadRecord(
+            id = 1L,
+            title = "report.pdf",
+            url = "https://example.test/report.pdf",
+            status = "Queued"
+        )
+        assertEquals("fetch", record.source)
+    }
+
+    @Test
     fun progressIsBoundedAndUnknownLengthsStayIndeterminate() {
         assertEquals(50, downloadProgressPercent(50, 100))
         assertEquals(100, downloadProgressPercent(150, 100))

@@ -9,7 +9,7 @@ data class DownloadRecord(
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = -1L,
     val mimeType: String? = null,
-    val source: String = "system",
+    val source: String = "fetch",
     val filePath: String? = null,
     val speedBytesPerSecond: Long = -1L,
     val etaMillis: Long = -1L,

@@ -18,6 +18,7 @@ adblocker = (ROOT / "app/src/main/java/com/milagro/browser/AdBlocker.kt").read_t
 smoke_test = (ROOT / "tools/rebuild-v1-smoke-test.sh").read_text(encoding="utf-8")
 colors_xml = (ROOT / "app/src/main/res/values/colors.xml").read_text(encoding="utf-8")
 styles_xml = (ROOT / "app/src/main/res/values/styles.xml").read_text(encoding="utf-8")
+advanced_download_manager = (ROOT / "download-manager/src/main/java/com/milagro/browser/download/AdvancedDownloadManager.kt").read_text(encoding="utf-8")
 
 def section(start, end):
     left = source.index(start)
@@ -28,6 +29,20 @@ def controller_section(start, end):
     right = controller.index(end, left)
     return controller[left:right]
 surface_resolver = design_system[design_system.index("internal fun resolveMilaSurfaceColor("):design_system.index("internal val LocalMilaIconScale")]
+web_download = controller_section("private fun startDownload(", "private fun startPrivateDownload(")
+if (
+    "android.app.DownloadManager" in controller
+    or "getSystemService(Context.DOWNLOAD_SERVICE)" in controller
+    or "DownloadManager.Query()" in controller
+    or "view.setDownloadListener(DownloadListener" not in controller
+    or "startDownload(tabId, url, userAgent, disposition, mimeType)" not in controller
+    or "profileDownloadEngine(profileId)" not in web_download
+    or "engine.enqueue(url, destination, userAgent, cookies, mimeType, wifiOnlyDownloads)" not in web_download
+    or "MilaParallelHttpDownloader" not in advanced_download_manager
+    or ".setHttpDownloader(MilaParallelHttpDownloader())" not in advanced_download_manager
+    or ".setDownloadConcurrentLimit(" not in advanced_download_manager
+):
+    raise SystemExit("Browser downloads must use Mila's profile-isolated parallel Advanced Download Manager, never Android DownloadManager.")
 if "MilaThemeFactory.colorScheme(" not in surface_resolver or ".background.toArgb()" not in surface_resolver:
     raise SystemExit("Compose and WebView surfaces must use the same dynamic theme factory and resolved background.")
 if 'name="mila_default_accent">#FF356FCA' not in colors_xml or "@color/mila_default_accent" not in styles_xml:

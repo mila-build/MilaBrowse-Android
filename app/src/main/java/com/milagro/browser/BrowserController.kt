@@ -5121,22 +5121,16 @@ class BrowserController(
             }
             return
         }
+        if (item.source != "fetch") {
+            toastText = "This item is not in Mila's advanced download queue"
+            return
+        }
         if (profiles.none { it.id == item.profileId }) {
             toastText = "The original download profile no longer exists"
             return
         }
-        if (item.source == "fetch") {
-            profileDownloadEngine(item.profileId)?.retry(item.id.toInt())
-            DownloadExecutionCoordinator.ensureActive(activity, item.profileId, wifiOnlyDownloads)
-            return
-        }
-        val sourceTab = tabs.firstOrNull { it.profileId == item.profileId }
-        val userAgent = sourceTab?.let { webViews[it.id]?.settings?.userAgentString }
-        val cookies = sourceTab?.let { cookieManagerForTab(it.id)?.getCookie(item.url) }
-        // Remove the failed row/file before queuing its replacement so retry does
-        // not leave duplicate Failed and Queued records in the profile manager.
-        removeDownload(item)
-        enqueueProfileDownload(item.profileId, item.url, userAgent, null, item.mimeType, cookies)
+        profileDownloadEngine(item.profileId)?.retry(item.id.toInt())
+        DownloadExecutionCoordinator.ensureActive(activity, item.profileId, wifiOnlyDownloads)
     }
 
     fun openDownload(item: MilaDownload) {
