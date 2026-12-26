@@ -535,11 +535,18 @@ group_dialog_contracts = (
     (r'"Use an existing group"', "existing-group selector"),
     (r'enabled\s*=\s*groupNameDraft\.isNotBlank\(\)', "disabled empty-name validation"),
     (r'Text\s*\(\s*"Ungroup"', "Ungroup action"),
-    (r'shape\s*=\s*milaCorner\(MilaDimensions\.dp20\)', "compact dialog shape"),
 )
 for pattern, label in group_dialog_contracts:
     if not re.search(pattern, group_dialog):
         raise SystemExit("Selected-tab Group dialog is missing " + label + ".")
+dialog_component = section("private fun MilaCompactDialog(", "\nprivate fun profileGlyph(")
+if (
+    "shape: androidx.compose.ui.graphics.Shape = milaCorner(MilaLayoutTokens.Dialog.cornerRadius)" not in dialog_component
+    or "val cornerRadius = MilaDimensions.dp24" not in design_system
+    or "HorizontalDivider(" not in dialog_component
+    or "Icons.Default.Close" not in dialog_component
+):
+    raise SystemExit("All compact popups must inherit the shared dialog shape, header close action and separated footer.")
 if 'if (!controller.privateMode)' not in selection_panel:
     raise SystemExit("Private Mode must not offer profile-persistent Group, Save or Keep actions.")
 if "MilaIconOrb(" not in recent_panel or '"RESTORE"' not in recent_panel or "available to restore" not in recent_panel or "Restore most recently closed tab" not in recent_panel or "milaButtonAction(" not in recent_panel:
