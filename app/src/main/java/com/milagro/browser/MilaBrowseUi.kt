@@ -6048,9 +6048,13 @@ private fun ProfileManagerActionButton(
     compact: Boolean = false,
     onClick: () -> Unit
 ) {
-    val shape = milaCorner(if (compact) 8.dp else 12.dp)
+    val shape = milaCorner(
+        if (compact) MilaControlMetrics.compactActionCornerRadius else MilaControlMetrics.actionCornerRadius
+    )
     Surface(
-        modifier = modifier.height(if (compact) 28.dp else 42.dp).clip(shape)
+        modifier = modifier.height(
+            if (compact) MilaControlMetrics.compactActionHeight else MilaControlMetrics.actionHeight
+        ).clip(shape)
             .milaButtonAction(accessibilityLabel, enabled = enabled, onClick = onClick),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (enabled) 0.30f else 0.14f),
@@ -6061,7 +6065,7 @@ private fun ProfileManagerActionButton(
         )
     ) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = if (compact) 1.dp else 4.dp),
+            Modifier.fillMaxSize().padding(horizontal = if (compact) MilaControlMetrics.compactActionHorizontalPadding else MilaControlMetrics.actionHorizontalPadding),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -6069,9 +6073,9 @@ private fun ProfileManagerActionButton(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier.size(if (compact) 11.dp else 16.dp)
+                modifier = Modifier.size(if (compact) MilaControlMetrics.compactActionIconSize else MilaControlMetrics.actionIconSize)
             )
-            Spacer(Modifier.width(if (compact) 2.dp else 4.dp))
+            Spacer(Modifier.width(if (compact) MilaControlMetrics.compactActionIconGap else MilaControlMetrics.actionIconGap))
             Text(
                 label,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface

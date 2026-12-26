@@ -71,6 +71,20 @@ internal object MilaOrbMetrics {
     val borderWidth = 0.8.dp
 }
 
+internal object MilaControlMetrics {
+    val actionHeight = 42.dp
+    val compactActionHeight = 28.dp
+    val actionCornerRadius = 12.dp
+    val compactActionCornerRadius = 8.dp
+    val actionIconSize = 16.dp
+    val compactActionIconSize = 11.dp
+    val actionHorizontalPadding = 4.dp
+    val compactActionHorizontalPadding = 1.dp
+    val actionIconGap = 4.dp
+    val compactActionIconGap = 2.dp
+}
+
+
 /** Named spacing values preserve one repeatable compact rhythm. */
 internal object MilaSpacing {
     val dp104 = 104.dp

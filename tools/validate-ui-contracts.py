@@ -82,12 +82,14 @@ if (
 profile_action = section("private fun ProfileManagerActionButton(", "private fun TabSelectionOrb(")
 if (
     "compact: Boolean = false" not in profile_action
-    or "height(if (compact) 28.dp else 42.dp)" not in profile_action
-    or "if (compact) 11.dp else 16.dp" not in profile_action
-    or "if (compact) 8.sp else 9.sp" not in profile_action
-    or "padding(horizontal = if (compact) 1.dp else 4.dp)" not in profile_action
+    or "MilaControlMetrics.compactActionHeight" not in profile_action
+    or "MilaControlMetrics.actionHeight" not in profile_action
+    or "MilaControlMetrics.compactActionIconSize" not in profile_action
+    or "MilaControlMetrics.actionIconSize" not in profile_action
+    or "MilaControlMetrics.compactActionHorizontalPadding" not in profile_action
+    or "if (compact) MilaTypeScale.microPlus else MilaTypeScale.tiny" not in profile_action
 ):
-    raise SystemExit("Profile manager action buttons must support compact 28dp controls without shrinking editor actions.")
+    raise SystemExit("Profile editor action buttons must resolve their dimensions, typography and rhythm from shared Mila control metrics.")
 if not re.search(r'TabSelectionAction\(\s*"Close"\s*,\s*Icons\.Default\.Delete\s*,\s*MaterialTheme\.colorScheme\.error', profiles_sheet):
     raise SystemExit("The selected-tabs destructive action must use the trash/delete glyph.")
 if (
