@@ -66,35 +66,35 @@ internal object MilaDesignColors {
 }
 
 internal object MilaOrbMetrics {
-    val micro = 14.dp
-    val tiny = 16.dp
-    val small = 18.dp
-    val medium = 24.dp
-    val compact = 22.dp
-    val standard = 27.dp
-    val toolbar = 30.dp
-    val panel = 34.dp
-    val large = 36.dp
-    val tinyGlyph = 8.dp
-    val microGlyph = 9.dp
-    val smallGlyph = 13.dp
-    val compactGlyph = 11.dp
-    val standardGlyph = 15.dp
-    val largeGlyph = 18.dp
-    val borderWidth = 0.8.dp
+    val micro = MilaDimensions.dp14
+    val tiny = MilaDimensions.dp16
+    val small = MilaDimensions.dp18
+    val medium = MilaDimensions.dp24
+    val compact = MilaDimensions.dp22
+    val standard = MilaDimensions.dp27
+    val toolbar = MilaDimensions.dp30
+    val panel = MilaDimensions.dp34
+    val large = MilaDimensions.dp36
+    val tinyGlyph = MilaDimensions.dp8
+    val microGlyph = MilaDimensions.dp9
+    val smallGlyph = MilaDimensions.dp13
+    val compactGlyph = MilaDimensions.dp11
+    val standardGlyph = MilaDimensions.dp15
+    val largeGlyph = MilaDimensions.dp18
+    val borderWidth = MilaDimensions.dp0_8
 }
 
 internal object MilaControlMetrics {
-    val actionHeight = 42.dp
-    val compactActionHeight = 28.dp
-    val actionCornerRadius = 12.dp
-    val compactActionCornerRadius = 8.dp
-    val actionIconSize = 16.dp
-    val compactActionIconSize = 11.dp
-    val actionHorizontalPadding = 4.dp
-    val compactActionHorizontalPadding = 1.dp
-    val actionIconGap = 4.dp
-    val compactActionIconGap = 2.dp
+    val actionHeight = MilaDimensions.dp42
+    val compactActionHeight = MilaDimensions.dp28
+    val actionCornerRadius = MilaDimensions.dp12
+    val compactActionCornerRadius = MilaDimensions.dp8
+    val actionIconSize = MilaDimensions.dp16
+    val compactActionIconSize = MilaDimensions.dp11
+    val actionHorizontalPadding = MilaDimensions.dp4
+    val compactActionHorizontalPadding = MilaDimensions.dp1
+    val actionIconGap = MilaDimensions.dp4
+    val compactActionIconGap = MilaDimensions.dp2
 }
 
 
@@ -204,11 +204,11 @@ internal object MilaTypeScale {
 internal object MilaShapeTokens {
     fun corner(radius: Dp, scale: Float) = RoundedCornerShape(radius * scale)
     fun material(scale: Float) = Shapes(
-        extraSmall = RoundedCornerShape(12.dp * scale),
-        small = RoundedCornerShape(16.dp * scale),
-        medium = RoundedCornerShape(20.dp * scale),
-        large = RoundedCornerShape(24.dp * scale),
-        extraLarge = RoundedCornerShape(28.dp * scale)
+        extraSmall = RoundedCornerShape(MilaDimensions.dp12 * scale),
+        small = RoundedCornerShape(MilaDimensions.dp16 * scale),
+        medium = RoundedCornerShape(MilaDimensions.dp20 * scale),
+        large = RoundedCornerShape(MilaDimensions.dp24 * scale),
+        extraLarge = RoundedCornerShape(MilaDimensions.dp28 * scale)
     )
 }
 
@@ -350,7 +350,7 @@ internal fun MilaIconOrb(
     icon: ImageVector = Icons.Default.Person,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     size: Dp = MilaOrbMetrics.standard,
-    iconSize: Dp = 15.dp,
+    iconSize: Dp = MilaDimensions.dp15,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
     iconTint: Color? = null
@@ -401,7 +401,7 @@ internal fun ProfileIconMark(
     icon: ImageVector,
     tint: Color,
     size: Dp = MilaOrbMetrics.standard,
-    iconSize: Dp = 15.dp,
+    iconSize: Dp = MilaDimensions.dp15,
     contentDescription: String? = null,
     modifier: Modifier = Modifier
 ) {
@@ -421,7 +421,7 @@ internal fun MilaOrbActionButton(
     icon: ImageVector,
     modifier: Modifier = Modifier,
     size: Dp = MilaOrbMetrics.toolbar,
-    iconSize: Dp = 15.dp,
+    iconSize: Dp = MilaDimensions.dp15,
     enabled: Boolean = true,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     onClick: () -> Unit

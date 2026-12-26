@@ -228,6 +228,19 @@ if (
     raise SystemExit("Screens must use the centralized Mila theme, color roles, shape, typography and spacing tokens.")
 if "Color(0xFFEAF3FF)" in source or "Color(0xFFC6DBFA)" in source:
     raise SystemExit("Search fields must not bypass the active theme with a fixed blue palette.")
+dimension_block = design_system[design_system.index("internal object MilaDimensions {"):design_system.index("/** Named typography scale")]
+type_block = design_system[design_system.index("internal object MilaTypeScale {"):design_system.index("internal object MilaShapeTokens")]
+shape_block = design_system[design_system.index("internal object MilaShapeTokens {"):design_system.index("internal object MilaThemeFactory")]
+palette_block = design_system[design_system.index("internal object MilaDesignColors {"):design_system.index("internal object MilaOrbMetrics")]
+design_without_dimensions = design_system.replace(dimension_block, "")
+if re.search(r"(?<![A-Za-z0-9_])\d+(?:\.\d+)?\.dp\b", design_without_dimensions):
+    raise SystemExit("Every shared component size, orb size and corner radius must alias MilaDimensions tokens.")
+if re.search(r"(?<![A-Za-z0-9_])\d+(?:\.\d+)?\.sp\b", design_system.replace(type_block, "")):
+    raise SystemExit("All typography sizes must be declared only in MilaTypeScale.")
+if "RoundedCornerShape(" not in shape_block or "RoundedCornerShape(" in design_system.replace(shape_block, ""):
+    raise SystemExit("All Material and component corner shapes must be defined only in MilaShapeTokens.")
+if re.search(r"Color\(0x[0-9A-Fa-f]+\)|Color\.Black|Color\.White", design_system.replace(palette_block, "")):
+    raise SystemExit("Semantic ARGB and base colors must be declared only in MilaDesignColors.")
 if (
     "MilaIconOrb(" not in profile
     or "MilaCenteredIconLabelContent(" not in actions
