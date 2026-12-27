@@ -4037,40 +4037,58 @@ class BrowserController(
             toastText = "The selected bookmark profile no longer exists"
             return
         }
-        val imported = parseBookmarkHtml(content, targetProfileId)
-        if (imported.isEmpty()) {
-            toastText = "No valid web bookmarks found; saved bookmarks were left unchanged"
-            return
-        }
-        val existing = bookmarks.filter { it.profileId == targetProfileId }
-        val unique = uniqueBookmarksForImport(imported, existing)
-        if (unique.isNotEmpty()) {
-            bookmarks.addAll(0, unique)
-            persistBookmarks()
-        }
-        val skipped = imported.size - unique.size
-        toastText = if (unique.isEmpty()) {
-            "All ${skipped} imported bookmarks were duplicates"
-        } else {
-            "${unique.size} bookmarks imported; ${skipped} duplicates skipped"
+        // Netscape bookmark HTML can be large. Parse it off-main, then merge into
+        // the latest profile collection on main so imports cannot overwrite edits
+        // made while parsing is in progress.
+        ioScope.launch {
+            val imported = runCatching { parseBookmarkHtml(content, targetProfileId) }
+                .getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                if (privateMode || profiles.none { it.id == targetProfileId }) {
+                    toastText = "The selected bookmark profile no longer exists"
+                    return@withContext
+                }
+                if (imported.isEmpty()) {
+                    toastText = "No valid web bookmarks found; saved bookmarks were left unchanged"
+                    return@withContext
+                }
+                val existing = bookmarks.filter { it.profileId == targetProfileId }
+                val unique = uniqueBookmarksForImport(imported, existing)
+                if (unique.isNotEmpty()) {
+                    bookmarks.addAll(0, unique)
+                    persistBookmarks()
+                }
+                val skipped = imported.size - unique.size
+                toastText = if (unique.isEmpty()) {
+                    "All ${skipped} imported bookmarks were duplicates"
+                } else {
+                    "${unique.size} bookmarks imported; ${skipped} duplicates skipped"
+                }
+            }
         }
     }
 
     fun shareBookmarkExport() {
         if (privateMode) return
-        val content = exportBookmarkHtml(bookmarksForCurrentProfile())
-        if (bookmarksForCurrentProfile().isEmpty()) {
+        val bookmarkSnapshot = bookmarksForCurrentProfile().toList()
+        if (bookmarkSnapshot.isEmpty()) {
             toastText = "No bookmarks to export"
             return
         }
-        runCatching {
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/html"
-                putExtra(Intent.EXTRA_SUBJECT, "Mila Browse bookmarks")
-                putExtra(Intent.EXTRA_TEXT, content)
+        ioScope.launch {
+            val content = exportBookmarkHtml(bookmarkSnapshot)
+            withContext(Dispatchers.Main) {
+                if (privateMode || activity.isFinishing || activity.isDestroyed) return@withContext
+                runCatching {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/html"
+                        putExtra(Intent.EXTRA_SUBJECT, "Mila Browse bookmarks")
+                        putExtra(Intent.EXTRA_TEXT, content)
+                    }
+                    activity.startActivity(Intent.createChooser(intent, "Export bookmarks"))
+                }.onFailure { toastText = "Couldn't export bookmarks" }
             }
-            activity.startActivity(Intent.createChooser(intent, "Export bookmarks"))
-        }.onFailure { toastText = "Couldn't export bookmarks" }
+        }
     }
 
 
@@ -5341,8 +5359,12 @@ class BrowserController(
                 try { it.disconnect() } catch (_: Throwable) { }
             }
             privateDownloadFiles.remove(item.id)?.let { destination ->
-                destination.delete()
-                partialDownloadFile(destination).delete()
+                ioScope.launch {
+                    runCatching {
+                        destination.delete()
+                        partialDownloadFile(destination).delete()
+                    }
+                }
             }
             privateDownloadMimeTypes.remove(item.id)
             downloads.removeAll { it.id == item.id }
