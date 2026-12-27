@@ -21,12 +21,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility as ComposeAnimatedVisibility
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -910,15 +914,19 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         .coerceIn(safeInsetPx, (overlayWidthPx - safeInsetPx).coerceAtLeast(safeInsetPx))
                     val anchorY = (contextTarget.anchorY - overlayOrigin.y.toInt())
                         .coerceIn(safeInsetPx, (overlayHeightPx - safeInsetPx).coerceAtLeast(safeInsetPx))
-                    val popupHeightPx = measuredPopupHeight.takeIf { it > 0 }
-                        ?: with(density) { maxPopupHeight.roundToPx() }
+                    val hasMeasuredPopup = measuredPopupHeight > 0
+                    val popupHeightPx = measuredPopupHeight
                     val availableBelow = overlayHeightPx - anchorY - anchorGapPx - safeInsetPx
                     val availableAbove = anchorY - anchorGapPx - safeInsetPx
-                    val openAbove = availableBelow < popupHeightPx && availableAbove > availableBelow
-                    val popupY = if (openAbove) {
-                        (anchorY - anchorGapPx - popupHeightPx).coerceAtLeast(safeInsetPx)
-                    } else {
-                        (anchorY + anchorGapPx).coerceAtMost(
+                    val openAbove = hasMeasuredPopup &&
+                        availableBelow < popupHeightPx &&
+                        availableAbove > availableBelow
+                    val popupY = when {
+                        !hasMeasuredPopup -> (anchorY + anchorGapPx).coerceAtMost(
+                            (overlayHeightPx - safeInsetPx - 1).coerceAtLeast(safeInsetPx)
+                        )
+                        openAbove -> (anchorY - anchorGapPx - popupHeightPx).coerceAtLeast(safeInsetPx)
+                        else -> (anchorY + anchorGapPx).coerceAtMost(
                             (overlayHeightPx - popupHeightPx - safeInsetPx).coerceAtLeast(safeInsetPx)
                         )
                     }
@@ -943,6 +951,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                                 .offset { IntOffset(popupX, popupY) }
                                 .width(popupWidth)
                                 .heightIn(max = maxPopupHeight)
+                                .alpha(if (hasMeasuredPopup) 1f else 0f)
                                 .onGloballyPositioned { measuredPopupHeight = it.size.height }
                                 .zIndex(1f),
                             shape = milaCorner(MilaTokens.Space.dp18),
@@ -1270,7 +1279,6 @@ private fun BrowserScreen(controller: BrowserController) {
                     MilaPullRefreshLayout(
                         context = context,
                         canChildScrollUp = controller::canActiveWebViewScrollUp,
-                        onPullProgress = controller::updatePullToRefreshProgress,
                         onRefresh = {
                             if (shouldStartMilaPullRefresh(
                                     enabled = controller.swipeToRefreshEnabled,
@@ -1294,6 +1302,10 @@ private fun BrowserScreen(controller: BrowserController) {
                 update = { refreshLayout ->
                     val host = refreshLayout.contentHost
                     refreshLayout.isEnabled = controller.swipeToRefreshEnabled && !isNewTab
+                    refreshLayout.setMilaColors(
+                        indicatorColor = MaterialTheme.colorScheme.primary.toArgb(),
+                        trackColor = MaterialTheme.colorScheme.surface.toArgb()
+                    )
                     refreshLayout.syncRefreshing(controller.pageRefreshActive)
                     host.visibility = if (isBrowserScreen) android.view.View.VISIBLE else android.view.View.INVISIBLE
                     host.alpha = 1f
@@ -1301,57 +1313,6 @@ private fun BrowserScreen(controller: BrowserController) {
                     controller.bindWebViewHost(host, tab?.id.orEmpty(), openTabs)
                 }
             )
-            if (!isNewTab && (controller.pullToRefreshProgress > 0f || controller.pageRefreshActive)) {
-                Surface(
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = MilaTokens.Space.dp9),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-                    shape = CircleShape,
-                    shadowElevation = MilaTokens.Space.dp3,
-                    border = androidx.compose.foundation.BorderStroke(
-                        MilaTokens.Space.dp0_7,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                    )
-                ) {
-                    Column(
-                        Modifier.padding(horizontal = MilaTokens.Space.dp12, vertical = MilaTokens.Space.dp7),
-                        verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp4),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)
-                        ) {
-                            Icon(
-                                Icons.Default.Refresh,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(MilaTokens.Space.dp14)
-                            )
-                            Text(
-                                when {
-                                    controller.pageRefreshActive -> "Refreshing"
-                                    controller.pullToRefreshProgress >= 1f -> "Release to refresh"
-                                    else -> "Pull to refresh"
-                                },
-                                fontSize = MilaTokens.Type.caption,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        if (controller.pageRefreshActive) {
-                            LinearProgressIndicator(
-                                modifier = Modifier.width(MilaTokens.Space.dp64).height(MilaTokens.Space.dp2)
-                            )
-                        } else {
-                            LinearProgressIndicator(
-                                progress = { controller.pullToRefreshProgress.coerceIn(0f, 1f) },
-                                modifier = Modifier.width(MilaTokens.Space.dp64).height(MilaTokens.Space.dp2)
-                            )
-                        }
-                    }
-                }
-            }
-
             if (isNewTab) {
                 // Keep New Tab composed while the editor owns focus. A swipe or
                 // keyboard dismissal only changes visibility; it never recreates
@@ -6449,6 +6410,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     var showRecentlyClosed by rememberSaveable { mutableStateOf(false) }
     var groupMenuName by rememberSaveable { mutableStateOf<String?>(null) }
     val selectedTabIds = remember { mutableStateListOf<String>() }
+    val tabSearchFocusRequester = remember { FocusRequester() }
     val activeProfile = controller.activeProfile
     val profileAccent = LocalMilaProfileAccent.current
     val profileTabs = controller.tabsForCurrentProfile()
@@ -6483,6 +6445,9 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         groupNameDraft = ""
         deleteConfirmation = null
     }
+    LaunchedEffect(tabSearchExpanded) {
+        if (tabSearchExpanded) tabSearchFocusRequester.requestFocus()
+    }
     val profileBounds = remember { mutableMapOf<String, Rect>() }
     val groupBounds = remember { mutableMapOf<String, Rect>() }
     val tabBounds = remember { mutableMapOf<String, Rect>() }
@@ -6495,91 +6460,162 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         else Modifier.fillMaxWidth().heightIn(max = MilaTokens.Layout.Profile.sheetMaxHeight)
             .padding(horizontal = MilaTokens.Layout.Profile.sheetInset).padding(bottom = MilaTokens.Layout.Profile.sheetBottomInset)
     ) {
-        Row(
+        AnimatedContent(
+            targetState = tabSearchExpanded,
             modifier = Modifier.fillMaxWidth().height(MilaTokens.Layout.Profile.toolbarHeight),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Profile.headerActionGap)
-        ) {
-            if (fullScreen) {
-                MilaOrbActionButton(
-                    "Back to browser",
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    size = MilaTokens.Layout.Profile.headerActionSize,
-                    tint = profileAccent
-                ) { controller.navigateToScreen(MilaScreen.BROWSER) }
-            }
-            Text(
-                if (controller.privateMode) "Private" else "Profiles",
-                modifier = Modifier.weight(1f),
-                fontSize = MilaTokens.Type.title,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!controller.privateMode) {
-                MilaOrbActionButton(
-                    "Edit profile",
-                    Icons.Default.Edit,
-                    size = MilaTokens.Layout.Profile.headerActionSize,
-                    enabled = activeProfile != null,
-                    tint = profileAccent
-                ) { activeProfile?.let(controller::openProfileEditor) }
-                MilaOrbActionButton(
-                    "Add profile",
-                    Icons.Default.Add,
-                    size = MilaTokens.Layout.Profile.headerActionSize,
-                    enabled = controller.profileIsolationAvailable,
-                    tint = profileAccent
-                ) { controller.openProfileEditor() }
-                MilaOrbActionButton(
-                    "Delete profile",
-                    Icons.Default.Delete,
-                    size = MilaTokens.Layout.Profile.headerActionSize,
-                    enabled = activeProfile?.let { canDeleteProfile(it, controller.profiles.size) } == true,
-                    tint = MaterialTheme.colorScheme.error
-                ) { activeProfile?.let { deleteConfirmation = it } }
-            }
-            MilaOrbActionButton(
-                if (tabSearchExpanded) "Close tab search" else "Search tabs",
-                if (tabSearchExpanded) Icons.Default.Close else Icons.Default.Search,
-                size = MilaTokens.Layout.Profile.headerActionSize,
-                tint = if (tabSearchExpanded) profileAccent else MaterialTheme.colorScheme.onSurfaceVariant
-            ) {
-                tabSearchExpanded = !tabSearchExpanded
-                if (!tabSearchExpanded) tabSearchQuery = ""
-            }
-            if (!controller.privateMode) {
-                MilaOrbActionButton(
-                    if (selectionMode) "Stop selecting tabs" else "Select multiple tabs",
-                    Icons.Default.Check,
-                    size = MilaTokens.Layout.Profile.headerActionSize,
-                    enabled = !showRecentlyClosed,
-                    tint = if (selectionMode) profileAccent else MaterialTheme.colorScheme.onSurfaceVariant
+            transitionSpec = {
+                (
+                    fadeIn(tween(MilaTokens.Motion.effect)) +
+                        slideInHorizontally(tween(MilaTokens.Motion.effect)) { width ->
+                            if (targetState) width / 6 else -width / 6
+                        }
+                    ) togetherWith (
+                    fadeOut(tween(MilaTokens.Motion.fastEffect)) +
+                        slideOutHorizontally(tween(MilaTokens.Motion.fastEffect)) { width ->
+                            if (targetState) -width / 6 else width / 6
+                        }
+                    )
+            },
+            label = "tabs-search-morph"
+        ) { searching ->
+            if (searching) {
+                MilaInputSurface(
+                    style = MilaInputSurfaceStyle.OMNIBOX,
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    selectionMode = !selectionMode
-                    selectedTabIds.clear()
-                    showRecentlyClosed = false
+                    Row(
+                        Modifier.fillMaxSize().padding(horizontal = MilaTokens.Space.dp9),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp7)
+                    ) {
+                        MilaIconOrb(
+                            Icons.Default.Search,
+                            tint = profileAccent,
+                            size = MilaTokens.Space.dp25,
+                            iconSize = MilaTokens.Space.dp14
+                        )
+                        BasicTextField(
+                            value = tabSearchQuery,
+                            onValueChange = { tabSearchQuery = it },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).focusRequester(tabSearchFocusRequester),
+                            textStyle = MaterialTheme.typography.bodySmall.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = MilaTokens.Type.bodySmall
+                            ),
+                            cursorBrush = SolidColor(profileAccent),
+                            decorationBox = { innerTextField ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (tabSearchQuery.isBlank()) {
+                                        Text(
+                                            if (showRecentlyClosed) "Search closed tabs" else "Search tabs",
+                                            fontSize = MilaTokens.Type.label,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            }
+                        )
+                        MilaOrbActionButton(
+                            "Close tab search",
+                            Icons.Default.Close,
+                            size = MilaTokens.Layout.Profile.headerActionSize,
+                            tint = profileAccent
+                        ) {
+                            tabSearchQuery = ""
+                            tabSearchExpanded = false
+                        }
+                    }
+                }
+            } else {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Profile.headerActionGap)
+            ) {
+                if (fullScreen) {
+                    MilaOrbActionButton(
+                        "Back to browser",
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        size = MilaTokens.Layout.Profile.headerActionSize,
+                        tint = profileAccent
+                    ) { controller.navigateToScreen(MilaScreen.BROWSER) }
+                }
+                Text(
+                    if (controller.privateMode) "Private" else "Profiles",
+                    modifier = Modifier.weight(1f),
+                    fontSize = MilaTokens.Type.title,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!controller.privateMode) {
+                    MilaOrbActionButton(
+                        "Edit profile",
+                        Icons.Default.Edit,
+                        size = MilaTokens.Layout.Profile.headerActionSize,
+                        enabled = activeProfile != null,
+                        tint = profileAccent
+                    ) { activeProfile?.let(controller::openProfileEditor) }
+                    MilaOrbActionButton(
+                        "Add profile",
+                        Icons.Default.Add,
+                        size = MilaTokens.Layout.Profile.headerActionSize,
+                        enabled = controller.profileIsolationAvailable,
+                        tint = profileAccent
+                    ) { controller.openProfileEditor() }
+                    MilaOrbActionButton(
+                        "Delete profile",
+                        Icons.Default.Delete,
+                        size = MilaTokens.Layout.Profile.headerActionSize,
+                        enabled = activeProfile?.let { canDeleteProfile(it, controller.profiles.size) } == true,
+                        tint = MaterialTheme.colorScheme.error
+                    ) { activeProfile?.let { deleteConfirmation = it } }
                 }
                 MilaOrbActionButton(
-                    if (showRecentlyClosed) "Show open tabs" else "Show recently closed tabs",
-                    if (showRecentlyClosed) Icons.Default.Tab else Icons.Default.History,
+                    if (tabSearchExpanded) "Close tab search" else "Search tabs",
+                    if (tabSearchExpanded) Icons.Default.Close else Icons.Default.Search,
                     size = MilaTokens.Layout.Profile.headerActionSize,
-                    tint = if (showRecentlyClosed) profileAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = if (tabSearchExpanded) profileAccent else MaterialTheme.colorScheme.onSurfaceVariant
                 ) {
-                    showRecentlyClosed = !showRecentlyClosed
-                    selectedTabIds.clear()
-                    selectionMode = false
-                    selectedGroup = "All"
+                    tabSearchExpanded = !tabSearchExpanded
+                    if (!tabSearchExpanded) tabSearchQuery = ""
+                }
+                if (!controller.privateMode) {
+                    MilaOrbActionButton(
+                        if (selectionMode) "Stop selecting tabs" else "Select multiple tabs",
+                        Icons.Default.Check,
+                        size = MilaTokens.Layout.Profile.headerActionSize,
+                        enabled = !showRecentlyClosed,
+                        tint = if (selectionMode) profileAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                    ) {
+                        selectionMode = !selectionMode
+                        selectedTabIds.clear()
+                        showRecentlyClosed = false
+                    }
+                    MilaOrbActionButton(
+                        if (showRecentlyClosed) "Show open tabs" else "Show recently closed tabs",
+                        if (showRecentlyClosed) Icons.Default.Tab else Icons.Default.History,
+                        size = MilaTokens.Layout.Profile.headerActionSize,
+                        tint = if (showRecentlyClosed) profileAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                    ) {
+                        showRecentlyClosed = !showRecentlyClosed
+                        selectedTabIds.clear()
+                        selectionMode = false
+                        selectedGroup = "All"
+                    }
+                }
+                MilaOrbActionButton(
+                    "More tools",
+                    Icons.Default.Tune,
+                    size = MilaTokens.Layout.Profile.headerActionSize,
+                    tint = profileAccent
+                ) {
+                    if (fullScreen) controller.sheet = MilaSheet.TABS_TOOLS
+                    else controller.openProfileTools()
                 }
             }
-            MilaOrbActionButton(
-                "More tools",
-                Icons.Default.Tune,
-                size = MilaTokens.Layout.Profile.headerActionSize,
-                tint = profileAccent
-            ) {
-                if (fullScreen) controller.sheet = MilaSheet.TABS_TOOLS
-                else controller.openProfileTools()
             }
         }
 
@@ -6640,32 +6676,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
             }
         }
 
-        MilaAnimatedVisibility(visible = tabSearchExpanded) {
-            OutlinedTextField(
-                colors = milaSearchFieldColors(),
-                value = tabSearchQuery,
-                onValueChange = { tabSearchQuery = it },
-                modifier = Modifier.fillMaxWidth().height(MilaTokens.Space.dp44).padding(bottom = MilaTokens.Space.dp4),
-                singleLine = true,
-                placeholder = { Text(if (showRecentlyClosed) "Search closed tabs" else "Search tabs", fontSize = MilaTokens.Type.label) },
-                leadingIcon = {
-                    MilaIconOrb(Icons.Default.Search, tint = profileAccent, size = MilaTokens.Space.dp25, iconSize = MilaTokens.Space.dp14)
-                },
-                trailingIcon = {
-                    IconButton(
-                        onClick = {
-                            tabSearchQuery = ""
-                            tabSearchExpanded = false
-                        },
-                        modifier = Modifier.size(MilaTokens.Space.dp30)
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = "Close tab search",
-                            modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp17)))
-                    }
-                },
-                textStyle = MaterialTheme.typography.bodySmall
-            )
-        }
         if (!showRecentlyClosed && groupNames.isNotEmpty()) {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = MilaTokens.Space.dp5),
