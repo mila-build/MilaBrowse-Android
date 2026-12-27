@@ -73,6 +73,32 @@ class MilaPullRefreshDragStateTest {
     }
 
     @Test
+    fun dragRemainsCapturedAfterCrossingThresholdAndCanReverseToCancel() {
+        val drag = MilaPullRefreshDragState(
+            touchSlopPx = 8f,
+            triggerDistancePx = 60f,
+            maximumDistancePx = 120f
+        )
+        drag.begin(downX = 12f, downY = 10f, canPull = true)
+        assertTrue(drag.shouldIntercept(currentX = 14f, currentY = 110f))
+        assertTrue(drag.isDragging)
+        drag.update(currentY = 35f)
+        assertTrue(drag.pullDistancePx < 60f)
+        assertFalse(drag.release(currentY = 35f))
+    }
+
+    @Test
+    fun pullCannotBeginWhilePageCanScrollUp() {
+        val drag = MilaPullRefreshDragState(
+            touchSlopPx = 8f,
+            triggerDistancePx = 60f,
+            maximumDistancePx = 120f
+        )
+        drag.begin(downX = 0f, downY = 0f, canPull = false)
+        assertFalse(drag.shouldIntercept(currentX = 0f, currentY = 100f))
+    }
+
+    @Test
     fun disabledWhileReloadingRemainsBlocked() {
         assertFalse(shouldStartMilaPullRefresh(enabled = false, refreshing = true))
     }
