@@ -239,7 +239,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.cos
@@ -1224,8 +1223,6 @@ private fun BrowserScreen(controller: BrowserController) {
     val toolbarOnTop = controller.toolbarPosition == "Top"
     val toolbarOnBottom = controller.toolbarPosition == "Bottom"
     val splitToolbar = controller.toolbarPosition == "Split floating"
-    val refreshIndicatorColor = MaterialTheme.colorScheme.primary.toArgb()
-    val refreshTrackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.96f).toArgb()
     var addressEditing by rememberSaveable(tab?.id) { mutableStateOf(false) }
     val pageFocusManager = LocalFocusManager.current
 
