@@ -3912,45 +3912,52 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
 private fun ScriptsScreen(controller: BrowserController) {
     val context = LocalContext.current
     var showScriptHelp by rememberSaveable { mutableStateOf(false) }
+    val importScope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            try {
-                var displayName = "Imported script.txt"
-                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) displayName = cursor.getString(0) ?: displayName
-                }
-                val mimeType = context.contentResolver.getType(uri)
-                if (!isSupportedUserScriptFileName(displayName) && !isTextMimeType(mimeType)) {
-                    controller.notifyToast("Choose a text or JavaScript source file")
-                } else {
-                    val input = context.contentResolver.openInputStream(uri)
-                        ?: throw IllegalStateException("The selected file could not be opened")
-                    val output = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    var tooLarge = false
-                    input.use { stream ->
-                        while (true) {
-                            val read = stream.read(buffer)
-                            if (read < 0) break
-                            if (output.size() + read > 512_000) {
-                                tooLarge = true
-                                break
-                            }
-                            output.write(buffer, 0, read)
+            importScope.launch {
+                val imported = runCatching {
+                    withContext(Dispatchers.IO) {
+                        var displayName = "Imported script.txt"
+                        context.contentResolver.query(
+                            uri,
+                            arrayOf(OpenableColumns.DISPLAY_NAME),
+                            null,
+                            null,
+                            null
+                        )?.use { cursor ->
+                            if (cursor.moveToFirst()) displayName = cursor.getString(0) ?: displayName
                         }
-                    }
-                    val sourceBytes = output.toByteArray()
-                    val looksBinary = sourceBytes.any { it == 0.toByte() }
-                    if (tooLarge) {
-                        controller.notifyToast("Script files must be 512 KB or smaller")
-                    } else if (looksBinary) {
-                        controller.notifyToast("The selected file is binary, not text source")
-                    } else {
-                        controller.importScript(output.toString(Charsets.UTF_8.name()), displayName, mimeType)
+                        val mimeType = context.contentResolver.getType(uri)
+                        if (!isSupportedUserScriptFileName(displayName) && !isTextMimeType(mimeType)) {
+                            throw IllegalArgumentException("Choose a text or JavaScript source file")
+                        }
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: throw IllegalStateException("The selected file could not be opened")
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        input.use { stream ->
+                            while (true) {
+                                val read = stream.read(buffer)
+                                if (read < 0) break
+                                if (output.size() + read > 512_000) {
+                                    throw IllegalArgumentException("Script files must be 512 KB or smaller")
+                                }
+                                output.write(buffer, 0, read)
+                            }
+                        }
+                        val sourceBytes = output.toByteArray()
+                        if (sourceBytes.any { it == 0.toByte() }) {
+                            throw IllegalArgumentException("The selected file is binary, not text source")
+                        }
+                        Triple(output.toString(Charsets.UTF_8.name()), displayName, mimeType)
                     }
                 }
-            } catch (_: Throwable) {
-                controller.notifyToast("Could not read script file")
+                imported.onSuccess { (script, displayName, mimeType) ->
+                    controller.importScript(script, displayName, mimeType)
+                }.onFailure {
+                    controller.notifyToast(it.message ?: "Could not read script file")
+                }
             }
         }
     }
@@ -4157,45 +4164,88 @@ private fun BookmarksScreen(controller: BrowserController) {
     var editTitle by rememberSaveable { mutableStateOf("") }
     var editUrl by rememberSaveable { mutableStateOf("") }
     // Imported HTML can be up to 2 MB. Keep it in memory rather than
-    // serializing it into Android's saved-instance-state Bundle.
+    // serializing it into Android's saved-instance-state Bundle. Parsing and
+    // duplicate detection run off-main and are recomputed if the target changes.
     var pendingBookmarkImport by remember { mutableStateOf<String?>(null) }
     var importTargetProfileId by rememberSaveable { mutableStateOf(controller.activeProfileId) }
+    var uniqueImportCandidates by remember { mutableStateOf<List<MilaBookmark>>(emptyList()) }
+    var importCandidateCount by remember { mutableStateOf(0) }
+    var duplicateImportCount by remember { mutableStateOf(0) }
+    var importPreviewReady by remember { mutableStateOf(false) }
+    val allBookmarksSnapshot = controller.bookmarks.toList()
+    val previewReadyForTarget = importPreviewReady
     val importableProfiles = controller.profiles.filterNot { it.id == "private" }
-    val importCandidates = remember(pendingBookmarkImport, importTargetProfileId) {
-        pendingBookmarkImport?.let { parseBookmarkHtml(it, importTargetProfileId) }.orEmpty()
+
+    LaunchedEffect(pendingBookmarkImport, importTargetProfileId, allBookmarksSnapshot) {
+        val pending = pendingBookmarkImport
+        if (pending == null) {
+            uniqueImportCandidates = emptyList()
+            importCandidateCount = 0
+            duplicateImportCount = 0
+            importPreviewReady = false
+            return@LaunchedEffect
+        }
+        val targetProfileId = importTargetProfileId
+        importPreviewReady = false
+        val preview = runCatching {
+            withContext(Dispatchers.Default) {
+                val parsed = parseBookmarkHtml(pending, targetProfileId)
+                val existing = allBookmarksSnapshot.filter { it.profileId == targetProfileId }
+                val unique = uniqueBookmarksForImport(parsed, existing)
+                Triple(parsed.size, unique, (parsed.size - unique.size).coerceAtLeast(0))
+            }
+        }
+        if (pendingBookmarkImport != pending || importTargetProfileId != targetProfileId) return@LaunchedEffect
+        preview.onSuccess { (total, unique, duplicates) ->
+            if (total == 0) {
+                pendingBookmarkImport = null
+                controller.notifyToast("No valid web bookmarks found; saved bookmarks were left unchanged")
+            } else {
+                importCandidateCount = total
+                uniqueImportCandidates = unique
+                duplicateImportCount = duplicates
+                importPreviewReady = true
+            }
+        }.onFailure {
+            pendingBookmarkImport = null
+            controller.notifyToast(it.message ?: "Couldn't preview bookmark file")
+        }
     }
-    val uniqueImportCandidates = uniqueBookmarksForImport(
-        importCandidates,
-        controller.bookmarks.filter { it.profileId == importTargetProfileId }
-    )
-    val duplicateImportCount = (importCandidates.size - uniqueImportCandidates.size).coerceAtLeast(0)
+
+    val importScope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            runCatching {
-                val stream = context.contentResolver.openInputStream(uri)
-                    ?: throw IllegalStateException("Couldn't open this bookmark file")
-                val data = stream.use { input ->
-                    val output = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        if (output.size() + count > 2_000_000) {
-                            throw IllegalArgumentException("Bookmark files must be 2 MB or smaller")
+            importScope.launch {
+                val data = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val stream = context.contentResolver.openInputStream(uri)
+                            ?: throw IllegalStateException("Couldn't open this bookmark file")
+                        stream.use { input ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                if (output.size() + count > 2_000_000) {
+                                    throw IllegalArgumentException("Bookmark files must be 2 MB or smaller")
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toString(Charsets.UTF_8.name())
                         }
-                        output.write(buffer, 0, count)
                     }
-                    output.toString(Charsets.UTF_8.name())
                 }
                 if (controller.privateMode) {
                     controller.notifyToast("Bookmarks cannot be imported into Private Mode")
-                } else if (parseBookmarkHtml(data, controller.activeProfileId).isEmpty()) {
-                    controller.notifyToast("No valid web bookmarks found; saved bookmarks were left unchanged")
                 } else {
-                    importTargetProfileId = controller.activeProfileId
-                    pendingBookmarkImport = data
+                    data.onSuccess { html ->
+                        importTargetProfileId = controller.activeProfileId
+                        pendingBookmarkImport = html
+                    }.onFailure {
+                        controller.notifyToast(it.message ?: "Couldn't read bookmark file")
+                    }
                 }
-            }.onFailure { controller.notifyToast(it.message ?: "Couldn't read bookmark file") }
+            }
         }
     }
     val visible = bookmarks.filter { bookmark ->
