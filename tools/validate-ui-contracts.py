@@ -423,6 +423,12 @@ if (
 ):
     raise SystemExit("Tab previews, tab-close state persistence and Downloads updates must avoid repeat UI-thread work.")
 if (
+    "profiles.forEach { profileDownloadEngine(it.id) }" in controller
+    or "loadDownloads()" in controller
+    or "refreshDownloadsForProfile(profileId)" not in controller
+):
+    raise SystemExit("Profile Fetch engines must initialize on demand, not block browser startup.")
+if (
     "private fun persistHistory(synchronous: Boolean = false)" not in controller
     or "historyPersistenceJob = ioScope.launch" not in controller
     or "currentCoroutineContext().ensureActive()" not in controller
