@@ -141,6 +141,10 @@ class BrowserController(
     private val historyPersistenceLock = Any()
     @Volatile private var historyPersistenceRevision = 0L
     private var historyPersistenceJob: Job? = null
+    // Collection JSON is snapshotted on main, serialized on I/O, and revision-gated
+    // so rapid taps cannot enqueue stale full-list writes after newer state.
+    private val collectionPersistenceLock = Any()
+    private val collectionPersistenceRevisions = mutableMapOf<String, Long>()
     private val adBlockRepository = AdBlockFilterRepository(activity.applicationContext.filesDir)
     @Volatile private var adBlockRuleSet = AdBlockRuleSet.builtInOnly()
     // Serialize tab-preview persistence per tab. A newer visual-state callback replaces
@@ -1310,17 +1314,20 @@ class BrowserController(
 
     private fun persistOfflinePages() {
         if (privateMode) return
-        val json = JSONArray()
-        offlinePages.take(100).forEach { page ->
-            json.put(JSONObject()
-                .put("id", page.id)
-                .put("profile", page.profileId)
-                .put("title", page.title)
-                .put("url", page.url)
-                .put("path", page.contentPath)
-                .put("savedAt", page.savedAt))
+        val snapshot = offlinePages.take(100).toList()
+        persistJsonCollection("offlinePages", snapshot) { items ->
+            JSONArray().apply {
+                items.forEach { page ->
+                    put(JSONObject()
+                        .put("id", page.id)
+                        .put("profile", page.profileId)
+                        .put("title", page.title)
+                        .put("url", page.url)
+                        .put("path", page.contentPath)
+                        .put("savedAt", page.savedAt))
+                }
+            }.toString()
         }
-        prefs.edit().putString("offlinePages", json.toString()).apply()
     }
 
     private fun loadOfflinePages() {
@@ -4486,19 +4493,22 @@ class BrowserController(
 
     private fun persistSitePermissions() {
         if (privateMode) return
-        val array = JSONArray()
-        sitePermissions.sortedByDescending { it.updatedAt }.forEach { item ->
-            array.put(
-                JSONObject()
-                    .put("id", item.id)
-                    .put("profile", item.profileId)
-                    .put("origin", item.origin)
-                    .put("permission", item.permission)
-                    .put("allowed", item.allowed)
-                    .put("updatedAt", item.updatedAt)
-            )
+        val snapshot = sitePermissions.toList()
+        persistJsonCollection("sitePermissions", snapshot) { items ->
+            JSONArray().apply {
+                items.sortedByDescending { it.updatedAt }.forEach { item ->
+                    put(
+                        JSONObject()
+                            .put("id", item.id)
+                            .put("profile", item.profileId)
+                            .put("origin", item.origin)
+                            .put("permission", item.permission)
+                            .put("allowed", item.allowed)
+                            .put("updatedAt", item.updatedAt)
+                    )
+                }
+            }.toString()
         }
-        prefs.edit().putString("sitePermissions", array.toString()).apply()
     }
 
     private fun clearPendingSitePermission() {
@@ -5339,26 +5349,67 @@ class BrowserController(
     private fun webNameFor(profileId: String): String =
         profiles.firstOrNull { it.id == profileId }?.webProfileName ?: "mila_profile_" + profileId
 
-    private fun persistProfiles() {
+    private fun <T> persistJsonCollection(
+        key: String,
+        snapshot: List<T>,
+        synchronous: Boolean = false,
+        serialize: (List<T>) -> String
+    ) {
         if (privateMode) return
-        val array = JSONArray()
-        profiles.forEach { p ->
-            array.put(JSONObject().put("id", p.id).put("name", p.name).put("accent", p.accent)
-                .put("web", p.webProfileName).put("default", p.isDefault)
-                .put("tabPreviewSize", p.tabPreviewSize).put("toolbarDensity", p.toolbarDensity)
-                .put("toolbarGradientIndex", p.toolbarGradientIndex)
-                .put("toolbarShowBack", p.toolbarShowBack ?: toolbarShowBack)
-                .put("toolbarShowPageIcon", p.toolbarShowPageIcon ?: toolbarShowPageIcon)
-                .put("toolbarShowReload", p.toolbarShowReload ?: toolbarShowReload)
-                .put("toolbarShowHome", p.toolbarShowHome ?: toolbarShowHome)
-                .put("toolbarShowTabs", p.toolbarShowTabs ?: toolbarShowTabs)
-                .put("icon", p.iconKey)
-                .put("iconOrb", p.iconOrbEnabled)
-                .put("groupIcon", p.groupIconKey)
-                .put("omniboxLoadingStyle", p.omniboxLoadingStyle)
-                .put("desktopSite", p.desktopSite))
+        val revision = synchronized(collectionPersistenceLock) {
+            val next = (collectionPersistenceRevisions[key] ?: 0L) + 1L
+            collectionPersistenceRevisions[key] = next
+            next
         }
-        prefs.edit().putString("profiles", array.toString()).apply()
+        val writeSnapshot: () -> Unit = {
+            val encoded = serialize(snapshot)
+            synchronized(collectionPersistenceLock) {
+                if (collectionPersistenceRevisions[key] == revision) {
+                    prefs.edit().putString(key, encoded).apply()
+                }
+            }
+        }
+        if (synchronous) {
+            runCatching { writeSnapshot() }
+        } else {
+            ioScope.launch {
+                val isCurrent = synchronized(collectionPersistenceLock) {
+                    collectionPersistenceRevisions[key] == revision
+                }
+                if (!isCurrent) return@launch
+                runCatching { writeSnapshot() }
+            }
+        }
+    }
+
+    private fun persistProfiles(synchronous: Boolean = false) {
+        if (privateMode) return
+        val snapshot = profiles.toList()
+        val defaultShowBack = toolbarShowBack
+        val defaultShowPageIcon = toolbarShowPageIcon
+        val defaultShowReload = toolbarShowReload
+        val defaultShowHome = toolbarShowHome
+        val defaultShowTabs = toolbarShowTabs
+        persistJsonCollection("profiles", snapshot, synchronous) { items ->
+            JSONArray().apply {
+                items.forEach { profile ->
+                    put(JSONObject().put("id", profile.id).put("name", profile.name).put("accent", profile.accent)
+                        .put("web", profile.webProfileName).put("default", profile.isDefault)
+                        .put("tabPreviewSize", profile.tabPreviewSize).put("toolbarDensity", profile.toolbarDensity)
+                        .put("toolbarGradientIndex", profile.toolbarGradientIndex)
+                        .put("toolbarShowBack", profile.toolbarShowBack ?: defaultShowBack)
+                        .put("toolbarShowPageIcon", profile.toolbarShowPageIcon ?: defaultShowPageIcon)
+                        .put("toolbarShowReload", profile.toolbarShowReload ?: defaultShowReload)
+                        .put("toolbarShowHome", profile.toolbarShowHome ?: defaultShowHome)
+                        .put("toolbarShowTabs", profile.toolbarShowTabs ?: defaultShowTabs)
+                        .put("icon", profile.iconKey)
+                        .put("iconOrb", profile.iconOrbEnabled)
+                        .put("groupIcon", profile.groupIconKey)
+                        .put("omniboxLoadingStyle", profile.omniboxLoadingStyle)
+                        .put("desktopSite", profile.desktopSite))
+                }
+            }.toString()
+        }
     }
 
     private fun persistTabs(synchronous: Boolean = false) {
@@ -5538,29 +5589,32 @@ class BrowserController(
 
     private fun deleteRecentlyClosedWebViewState(path: String?) {
         if (path.isNullOrBlank()) return
-        runCatching {
-            if (isValidRecentlyClosedStatePath(path)) File(path).delete()
+        ioScope.launch {
+            runCatching {
+                if (isValidRecentlyClosedStatePath(path)) File(path).delete()
+            }
         }
     }
 
     private fun persistRecentlyClosedTabs() {
         if (privateMode) return
-        val array = JSONArray()
-        recentlyClosedTabs.take(20).forEach { tab ->
-            if (tab.url != "about:blank") {
-                array.put(JSONObject()
-                    .put("id", tab.id)
-                    .put("profile", tab.profileId)
-                    .put("web", tab.webProfileName)
-                    .put("url", tab.url)
-                    .put("title", tab.title)
-                    .put("pinned", tab.isPinned)
-                    .put("group", tab.groupName ?: "").put("groupIcon", tab.groupIconKey ?: "")
-                    .put("desktopSite", tab.desktopSite)
-                    .put("webViewStatePath", tab.webViewStatePath ?: ""))
-            }
+        val snapshot = recentlyClosedTabs.take(20).filter { it.url != "about:blank" }.toList()
+        persistJsonCollection("recentlyClosedTabs", snapshot) { items ->
+            JSONArray().apply {
+                items.forEach { tab ->
+                    put(JSONObject()
+                        .put("id", tab.id)
+                        .put("profile", tab.profileId)
+                        .put("web", tab.webProfileName)
+                        .put("url", tab.url)
+                        .put("title", tab.title)
+                        .put("pinned", tab.isPinned)
+                        .put("group", tab.groupName ?: "").put("groupIcon", tab.groupIconKey ?: "")
+                        .put("desktopSite", tab.desktopSite)
+                        .put("webViewStatePath", tab.webViewStatePath ?: ""))
+                }
+            }.toString()
         }
-        prefs.edit().putString("recentlyClosedTabs", array.toString()).apply()
     }
 
     private fun loadRecentlyClosedTabs() {
@@ -5595,9 +5649,15 @@ class BrowserController(
 
     private fun persistBookmarks() {
         if (privateMode) return
-        val array = JSONArray()
-        bookmarks.forEach { b -> array.put(JSONObject().put("id", b.id).put("profile", b.profileId).put("title", b.title).put("url", b.url).put("folder", b.folder)) }
-        prefs.edit().putString("bookmarks", array.toString()).apply()
+        val snapshot = bookmarks.toList()
+        persistJsonCollection("bookmarks", snapshot) { items ->
+            JSONArray().apply {
+                items.forEach { bookmark ->
+                    put(JSONObject().put("id", bookmark.id).put("profile", bookmark.profileId)
+                        .put("title", bookmark.title).put("url", bookmark.url).put("folder", bookmark.folder))
+                }
+            }.toString()
+        }
     }
 
     private fun persistHistory(synchronous: Boolean = false) {
@@ -5658,13 +5718,17 @@ class BrowserController(
 
     private fun persistScripts() {
         if (privateMode) return
-        val array = JSONArray()
-        scripts.forEach { s ->
-            array.put(JSONObject().put("id", s.id).put("profile", s.profileId).put("name", s.name)
-                .put("match", s.matchPattern).put("source", s.source).put("enabled", s.enabled).put("private", s.allowPrivate)
-                .put("metadataHeader", s.metadataHeader))
+        val snapshot = scripts.toList()
+        persistJsonCollection("scripts", snapshot) { items ->
+            JSONArray().apply {
+                items.forEach { script ->
+                    put(JSONObject().put("id", script.id).put("profile", script.profileId).put("name", script.name)
+                        .put("match", script.matchPattern).put("source", script.source)
+                        .put("enabled", script.enabled).put("private", script.allowPrivate)
+                        .put("metadataHeader", script.metadataHeader))
+                }
+            }.toString()
         }
-        prefs.edit().putString("scripts", array.toString()).apply()
     }
 
     private fun loadPreferences(includeNavigationState: Boolean = true) {
@@ -6527,7 +6591,7 @@ class BrowserController(
             // this one final snapshot synchronously before the process can exit.
             persistTabs(synchronous = true)
             persistHistory(synchronous = true)
-            persistProfiles()
+            persistProfiles(synchronous = true)
         }
     }
 }
