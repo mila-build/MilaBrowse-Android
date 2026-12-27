@@ -2381,7 +2381,7 @@ private fun TabPreviewCard(
                     // Tab cards are small previews, not full-resolution screenshots.
                     // Decode close to display size and use RGB_565 to halve bitmap memory.
                     var sampleSize = 1
-                    while (bounds.outWidth / sampleSize > 480 || bounds.outHeight / sampleSize > 800) {
+                    while (bounds.outWidth / sampleSize > 320 || bounds.outHeight / sampleSize > 480) {
                         sampleSize *= 2
                     }
                     val decoded = BitmapFactory.decodeFile(
