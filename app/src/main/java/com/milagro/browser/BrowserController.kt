@@ -1340,10 +1340,10 @@ class BrowserController(
         })
     }
 
-    private fun persistOfflinePages() {
+    private fun persistOfflinePages(synchronous: Boolean = false) {
         if (privateMode) return
         val snapshot = offlinePages.take(100).toList()
-        persistJsonCollection("offlinePages", snapshot) { items ->
+        persistJsonCollection("offlinePages", snapshot, synchronous) { items ->
             JSONArray().apply {
                 items.forEach { page ->
                     put(JSONObject()
@@ -1520,6 +1520,7 @@ class BrowserController(
         downloads.clear()
         privateProviderCleanupCompleted = false
         privateDownloadFilesCleanupCompleted = false
+
         // Private download folders can contain large files. Keep the browser
         // responsive while deleting them, but do not mark exit clean until this
         // and the WebView provider cleanup have both completed.
@@ -1530,22 +1531,10 @@ class BrowserController(
                 finishPrivateExitIfReady()
             }
         }
-        webViews.values.toList().forEach { view ->
-            try {
-                view.stopLoading()
-                view.clearHistory()
-                view.clearFormData()
-                view.clearCache(true)
-                (view.parent as? android.view.ViewGroup)?.removeView(view)
-                view.destroy()
-            } catch (_: Throwable) { }
-        }
-        originalUserAgents.clear()
-        webViews.clear()
 
         // A WebView provider callback must not be able to trap the user in Private Mode.
-        // If the full cleanup callback stalls, finish the private Activity; the next
-        // private launch repeats a complete cleanup before it creates any WebView.
+        // If full cleanup stalls, the timeout closes this Activity; the next private
+        // launch still repeats the provider cleanup gate before creating a WebView.
         val timeout = Runnable {
             if (!privateCleanupCompleted) {
                 privateExitTimeout = null
@@ -1563,6 +1552,38 @@ class BrowserController(
             }
         }
 
+        val viewsToClear = webViews.toList()
+        var nextViewIndex = 0
+        lateinit var clearNextWebViewBatch: () -> Unit
+        clearNextWebViewBatch = {
+            val endIndex = (nextViewIndex + 2).coerceAtMost(viewsToClear.size)
+            while (nextViewIndex < endIndex) {
+                val (tabId, view) = viewsToClear[nextViewIndex++]
+                if (webViews[tabId] !== view) continue
+                try {
+                    view.stopLoading()
+                    view.clearHistory()
+                    view.clearFormData()
+                    view.clearCache(true)
+                    (view.parent as? android.view.ViewGroup)?.removeView(view)
+                    view.destroy()
+                } catch (_: Throwable) { }
+                webViews.remove(tabId)
+                originalUserAgents.remove(tabId)
+            }
+            if (nextViewIndex < viewsToClear.size) {
+                privateExitHandler.postDelayed({ clearNextWebViewBatch() }, 16L)
+            } else {
+                webViews.clear()
+                originalUserAgents.clear()
+                beginPrivateProviderCleanup(finishAfterCleanup)
+            }
+        }
+
+        clearNextWebViewBatch()
+    }
+
+    private fun beginPrivateProviderCleanup(finishAfterCleanup: () -> Unit) {
         try {
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
                 android.widget.Toast.makeText(
@@ -1586,8 +1607,8 @@ class BrowserController(
                 finishAfterCleanup()
             }
         } catch (_: Throwable) {
-            // Do not substitute the legacy WebStorage APIs: they do not guarantee
-            // removal of installed service workers. The next startup must verify the
+            // Do not substitute legacy WebStorage APIs: they do not guarantee
+            // removal of installed service workers. Startup still verifies the
             // comprehensive deletion API before creating another private WebView.
             android.widget.Toast.makeText(
                 activity,
@@ -4598,10 +4619,10 @@ class BrowserController(
         persistSitePermissions()
     }
 
-    private fun persistSitePermissions() {
+    private fun persistSitePermissions(synchronous: Boolean = false) {
         if (privateMode) return
         val snapshot = sitePermissions.toList()
-        persistJsonCollection("sitePermissions", snapshot) { items ->
+        persistJsonCollection("sitePermissions", snapshot, synchronous) { items ->
             JSONArray().apply {
                 items.sortedByDescending { it.updatedAt }.forEach { item ->
                     put(
@@ -5761,10 +5782,10 @@ class BrowserController(
         }
     }
 
-    private fun persistRecentlyClosedTabs() {
+    private fun persistRecentlyClosedTabs(synchronous: Boolean = false) {
         if (privateMode) return
         val snapshot = recentlyClosedTabs.take(20).filter { it.url != "about:blank" }.toList()
-        persistJsonCollection("recentlyClosedTabs", snapshot) { items ->
+        persistJsonCollection("recentlyClosedTabs", snapshot, synchronous) { items ->
             JSONArray().apply {
                 items.forEach { tab ->
                     put(JSONObject()
@@ -5812,10 +5833,10 @@ class BrowserController(
         }.onFailure { recentlyClosedTabs.clear() }
     }
 
-    private fun persistBookmarks() {
+    private fun persistBookmarks(synchronous: Boolean = false) {
         if (privateMode) return
         val snapshot = bookmarks.toList()
-        persistJsonCollection("bookmarks", snapshot) { items ->
+        persistJsonCollection("bookmarks", snapshot, synchronous) { items ->
             JSONArray().apply {
                 items.forEach { bookmark ->
                     put(JSONObject().put("id", bookmark.id).put("profile", bookmark.profileId)
@@ -5881,10 +5902,10 @@ class BrowserController(
         }
     }
 
-    private fun persistScripts() {
+    private fun persistScripts(synchronous: Boolean = false) {
         if (privateMode) return
         val snapshot = scripts.toList()
-        persistJsonCollection("scripts", snapshot) { items ->
+        persistJsonCollection("scripts", snapshot, synchronous) { items ->
             JSONArray().apply {
                 items.forEach { script ->
                     put(JSONObject().put("id", script.id).put("profile", script.profileId).put("name", script.name)
@@ -6198,7 +6219,9 @@ class BrowserController(
         // surfaces. Always refresh WebViews when the actual surface color changes.
         if (webSurfaceColor != resolvedSurfaceColor) {
             webSurfaceColor = resolvedSurfaceColor
-            webViews.values.forEach { it.setBackgroundColor(resolvedSurfaceColor) }
+            scheduleWebViewUpdates("surface-color") { _, view ->
+                view.setBackgroundColor(resolvedSurfaceColor)
+            }
         }
         persistSetting("darkMode", resolvedDark)
     }
@@ -6221,7 +6244,9 @@ class BrowserController(
         val storedDoNotTrack = prefs.getBoolean("doNotTrackEnabled", DEFAULT_DO_NOT_TRACK_ENABLED)
         if (storedDoNotTrack != doNotTrackEnabled) {
             doNotTrackEnabled = storedDoNotTrack
-            webViews.toList().forEach { (tabId, view) -> configureDoNotTrackForWebView(tabId, view) }
+            scheduleWebViewUpdates("do-not-track") { tabId, view ->
+                configureDoNotTrackForWebView(tabId, view)
+            }
         }
     }
 
@@ -6731,7 +6756,9 @@ class BrowserController(
         pendingWebViewMaterializations.clear()
         boundWebViewHost = null
         if (privateMode) {
-            clearPrivateDownloadStorage()
+            // Explicit Private Mode exit owns its detached file cleanup job; do
+            // not synchronously walk/delete that same directory during dispose.
+            clearPrivateDownloadStorage(deleteFiles = !privateExitStarted)
             downloads.clear()
         }
         webViewUpdateJobs.values.forEach(webViewUpdateHandler::removeCallbacks)
@@ -6769,6 +6796,11 @@ class BrowserController(
             persistTabs(synchronous = true)
             persistHistory(synchronous = true)
             persistProfiles(synchronous = true)
+            persistRecentlyClosedTabs(synchronous = true)
+            persistBookmarks(synchronous = true)
+            persistScripts(synchronous = true)
+            persistOfflinePages(synchronous = true)
+            persistSitePermissions(synchronous = true)
         }
     }
 }
