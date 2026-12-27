@@ -1554,8 +1554,10 @@ class BrowserController(
 
         val viewsToClear = webViews.toList()
         var nextViewIndex = 0
-        lateinit var clearNextWebViewBatch: () -> Unit
-        clearNextWebViewBatch = {
+        fun clearNextWebViewBatch() {
+            // If the timeout has already finished this Activity, dispose() owns
+            // the remaining renderer teardown and startup repeats provider cleanup.
+            if (activity.isFinishing || activity.isDestroyed) return
             val endIndex = (nextViewIndex + 2).coerceAtMost(viewsToClear.size)
             while (nextViewIndex < endIndex) {
                 val (tabId, view) = viewsToClear[nextViewIndex++]
