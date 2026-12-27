@@ -22,7 +22,9 @@ internal class MilaPullRefreshLayout(
     val contentHost = FrameLayout(context)
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    private val triggerDistance = 76f * resources.displayMetrics.density
+    // A shorter, predictable pull distance feels like native browser refresh
+    // without translating or resizing the WebView viewport.
+    private val triggerDistance = 64f * resources.displayMetrics.density
     private var downX = 0f
     private var downY = 0f
     private var eligibleAtDown = false
@@ -104,7 +106,9 @@ internal class MilaPullRefreshLayout(
 
     private fun updateProgress(distanceY: Float) {
         val next = (distanceY / triggerDistance).coerceIn(0f, 1f)
-        if (abs(next - progress) >= 0.035f || next == 0f) {
+        // Keep drag feedback responsive without forcing a Compose remeasure for
+        // every tiny pointer movement.
+        if (abs(next - progress) >= 0.06f || next == 0f || next == 1f) {
             progress = next
             onPullProgress(next)
         }
