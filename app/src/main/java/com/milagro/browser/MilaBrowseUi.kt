@@ -1225,7 +1225,6 @@ private fun OmniboxLoadingIndicator(
     }
 }
 
-@Composable
 /**
  * Compose state adapter for the Android View's edge-pull gesture.
  * The indicator reads distanceFraction during drawing, so the shape morph
@@ -1275,6 +1274,7 @@ private class MilaPullRefreshMorphState : PullToRefreshState {
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
 private fun BrowserScreen(controller: BrowserController) {
     val tab = controller.activeTab
     val isNewTab = tab == null || (tab.url == "about:blank" && !tab.isPopup)
