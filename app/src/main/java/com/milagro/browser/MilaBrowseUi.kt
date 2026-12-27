@@ -4172,8 +4172,9 @@ private fun BookmarksScreen(controller: BrowserController) {
     var importCandidateCount by remember { mutableStateOf(0) }
     var duplicateImportCount by remember { mutableStateOf(0) }
     var importPreviewReady by remember { mutableStateOf(false) }
+    var importPreviewProfileId by remember { mutableStateOf("") }
     val allBookmarksSnapshot = controller.bookmarks.toList()
-    val previewReadyForTarget = importPreviewReady
+    val previewReadyForTarget = importPreviewReady && importPreviewProfileId == importTargetProfileId
     val importableProfiles = controller.profiles.filterNot { it.id == "private" }
 
     LaunchedEffect(pendingBookmarkImport, importTargetProfileId, allBookmarksSnapshot) {
@@ -4183,6 +4184,7 @@ private fun BookmarksScreen(controller: BrowserController) {
             importCandidateCount = 0
             duplicateImportCount = 0
             importPreviewReady = false
+            importPreviewProfileId = ""
             return@LaunchedEffect
         }
         val targetProfileId = importTargetProfileId
@@ -4204,6 +4206,7 @@ private fun BookmarksScreen(controller: BrowserController) {
                 importCandidateCount = total
                 uniqueImportCandidates = unique
                 duplicateImportCount = duplicates
+                importPreviewProfileId = targetProfileId
                 importPreviewReady = true
             }
         }.onFailure {
@@ -4447,12 +4450,18 @@ private fun BookmarksScreen(controller: BrowserController) {
                         }
                     }
                     Text(
-                        "${uniqueImportCandidates.size} new · $duplicateImportCount duplicates",
+                        if (previewReadyForTarget) {
+                            "${uniqueImportCandidates.size} new · $duplicateImportCount duplicates"
+                        } else {
+                            "Preparing preview…"
+                        },
                         fontSize = MilaTokens.Type.label,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text("Preview", fontSize = MilaTokens.Type.label, fontWeight = FontWeight.Medium)
-                    if (uniqueImportCandidates.isEmpty()) {
+                    if (!previewReadyForTarget) {
+                        Text("Checking bookmark titles and addresses off the main thread.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = MilaTokens.Type.label)
+                    } else if (uniqueImportCandidates.isEmpty()) {
                         Text("No new bookmarks to import.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = MilaTokens.Type.label)
                     } else {
                         Column(
@@ -4475,7 +4484,8 @@ private fun BookmarksScreen(controller: BrowserController) {
             },
             confirmButton = {
                 TextButton(
-                    enabled = uniqueImportCandidates.isNotEmpty() &&
+                    enabled = previewReadyForTarget &&
+                        uniqueImportCandidates.isNotEmpty() &&
                         importableProfiles.any { it.id == importTargetProfileId },
                     onClick = {
                         controller.importBookmarkHtml(pendingImport, importTargetProfileId)
