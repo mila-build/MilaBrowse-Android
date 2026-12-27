@@ -126,6 +126,10 @@ class BrowserController(
     private val pendingWebViewLoads = mutableMapOf<String, Pair<WebView, String>>()
     private val tabCreationGate = TabCreationGate()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Tab persistence snapshots are serialized in the background and revision-gated
+    // so delayed work cannot overwrite a newer selection.
+    private val tabPersistenceLock = Any()
+    private var tabPersistenceRevision = 0L
     private val adBlockRepository = AdBlockFilterRepository(activity.applicationContext.filesDir)
     @Volatile private var adBlockRuleSet = AdBlockRuleSet.builtInOnly()
     // Serialize tab-preview persistence per tab. A newer visual-state callback replaces
@@ -5306,33 +5310,66 @@ class BrowserController(
 
     private fun persistTabs() {
         if (privateMode) return
-        val array = JSONArray()
-        tabs.filterNot { it.isPrivate }.forEach { t ->
-            array.put(JSONObject().put("id", t.id).put("profile", t.profileId).put("web", t.webProfileName)
-                .put("url", t.url).put("title", t.title).put("thumbnail", t.thumbnailPath ?: "")
-                .put("pinned", t.isPinned).put("group", t.groupName ?: "")
-                .put("groupIcon", t.groupIconKey ?: "").put("desktopSite", t.desktopSite)
-                .put("opener", t.openerTabId ?: ""))
+
+        // Snapshot state on the main thread, then build JSON and enqueue
+        // SharedPreferences work off the UI thread. Rapid tab clicks replace
+        // stale queued snapshots instead of serializing every click.
+        val tabSnapshot = tabs.filterNot { it.isPrivate }.toList()
+        val activeTabSnapshot = activeTabIdsByProfile.toMap()
+        val visitHistorySnapshot = tabVisitHistory.toList()
+        val activeProfileSnapshot = activeProfileId
+        val activeTabSnapshotId = activeTabId
+        val validTabProfiles = tabSnapshot.associate { it.id to it.profileId }
+        val validActiveTabs = activeTabSnapshot.filter { (profileId, tabId) ->
+            validTabProfiles[tabId] == profileId
         }
-        val activeMap = JSONObject()
-        activeTabIdsByProfile.forEach { (profileId, tabId) ->
-            if (tabs.any { it.id == tabId && it.profileId == profileId }) {
-                activeMap.put(profileId, tabId)
+        activeTabIdsByProfile.keys.retainAll(validActiveTabs.keys)
+        val validVisitHistory = visitHistorySnapshot.filter { it in validTabProfiles }
+
+        val revision = synchronized(tabPersistenceLock) {
+            ++tabPersistenceRevision
+        }
+        ioScope.launch {
+            val tabsJson = JSONArray().apply {
+                tabSnapshot.forEach { tab ->
+                    put(
+                        JSONObject()
+                            .put("id", tab.id)
+                            .put("profile", tab.profileId)
+                            .put("web", tab.webProfileName)
+                            .put("url", tab.url)
+                            .put("title", tab.title)
+                            .put("thumbnail", tab.thumbnailPath ?: "")
+                            .put("pinned", tab.isPinned)
+                            .put("group", tab.groupName ?: "")
+                            .put("groupIcon", tab.groupIconKey ?: "")
+                            .put("desktopSite", tab.desktopSite)
+                            .put("opener", tab.openerTabId ?: "")
+                    )
+                }
+            }
+            val activeMapJson = JSONObject().apply {
+                validActiveTabs.forEach { (profileId, tabId) -> put(profileId, tabId) }
+            }
+            val visitHistoryJson = JSONArray().apply {
+                validVisitHistory.forEach { put(it) }
+            }
+
+            // Serialize and write only the newest snapshot. The check and
+            // preference update share the short revision lock.
+            synchronized(tabPersistenceLock) {
+                if (revision == tabPersistenceRevision) {
+                    prefs.edit()
+                        .putString("tabs", tabsJson.toString())
+                        .putString("tabVisitHistory", visitHistoryJson.toString())
+                        .putString("profileActiveTabIds", activeMapJson.toString())
+                        // Keep the legacy single-profile keys synchronized for migration.
+                        .putString("activeProfileId", activeProfileSnapshot)
+                        .putString("activeTabId", activeTabSnapshotId)
+                        .apply()
+                }
             }
         }
-        activeTabIdsByProfile.keys.retainAll(activeMap.keys().asSequence().toList())
-        val visitHistory = JSONArray()
-        tabVisitHistory.filter { id -> tabs.any { it.id == id && !it.isPrivate } }
-            .forEach { visitHistory.put(it) }
-        prefs.edit()
-            .putString("tabs", array.toString())
-            .putString("tabVisitHistory", visitHistory.toString())
-            .putString("profileActiveTabIds", activeMap.toString())
-            // Keep the legacy single-profile keys synchronized for safe migration
-            // and older builds, while the map remains authoritative per profile.
-            .putString("activeProfileId", activeProfileId)
-            .putString("activeTabId", activeTabId)
-            .apply()
     }
 
     private fun recentlyClosedStateDirectory(): File =
