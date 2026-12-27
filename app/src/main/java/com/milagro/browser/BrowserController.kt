@@ -3089,8 +3089,26 @@ class BrowserController(
                     // This is a best-effort fallback; the script skips Google account pages.
                     view.evaluateJavascript(DO_NOT_TRACK_DOCUMENT_START_SCRIPT, null)
                 }
+
+                // A thumbnail belongs to one document. Invalidate it as soon as
+                // navigation begins so an old PixelCopy callback cannot paint the
+                // previous page back onto this tab after a newer load.
+                previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
+                previewCaptureJobs.remove(tabId)?.cancel()
+                var previousPreview: File? = null
                 updateTab(tabId) {
-                    it.copy(url = current, title = fallbackPageTitle(current), loading = true, progress = 5, errorMessage = null)
+                    previousPreview = it.thumbnailPath?.let(::File)
+                    it.copy(
+                        url = current,
+                        title = fallbackPageTitle(current),
+                        loading = true,
+                        progress = 5,
+                        errorMessage = null,
+                        thumbnailPath = null
+                    )
+                }
+                previousPreview?.let { file ->
+                    ioScope.launch { file.delete() }
                 }
             }
 
@@ -3664,6 +3682,12 @@ class BrowserController(
             complete()
             return
         }
+        // Allocate a new generation before the asynchronous PixelCopy request.
+        // Navigation or a newer capture invalidates this request immediately.
+        val captureToken = (previewCaptureVersions[tab.id] ?: 0L) + 1L
+        previewCaptureVersions[tab.id] = captureToken
+        previewCaptureJobs.remove(tab.id)?.cancel()
+
         val (previewWidth, previewHeight) = tabPreviewBitmapDimensions(view.width, view.height)
         val bitmap = try {
             Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.RGB_565)
@@ -3687,11 +3711,14 @@ class BrowserController(
                     sourceRect,
                     bitmap,
                     { result ->
-                        if (tabs.none { it.id == tab.id }) {
+                        if (
+                            tabs.none { it.id == tab.id } ||
+                            previewCaptureVersions[tab.id] != captureToken
+                        ) {
                             bitmap.recycle()
                             complete()
                         } else if (result == android.view.PixelCopy.SUCCESS) {
-                            persistPreviewBitmap(tab, bitmap, onComplete)
+                            persistPreviewBitmap(tab, bitmap, captureToken, onComplete)
                         } else {
                             if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                                 Log.w(
@@ -3729,11 +3756,14 @@ class BrowserController(
     private fun persistPreviewBitmap(
         tab: BrowserTab,
         bitmap: Bitmap,
+        token: Long,
         onComplete: (() -> Unit)? = null
     ) {
-        val token = (previewCaptureVersions[tab.id] ?: 0L) + 1L
-        previewCaptureVersions[tab.id] = token
-        previewCaptureJobs.remove(tab.id)?.cancel()
+        if (previewCaptureVersions[tab.id] != token) {
+            bitmap.recycle()
+            runCatching { onComplete?.invoke() }
+            return
+        }
 
         val folder = File(activity.filesDir, "tab-previews")
         val filename = "${tab.id}-${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}.jpg"
