@@ -117,6 +117,7 @@ class BrowserController(
     // snapshot reaches disk. Hold its replacement tab until that snapshot is ready.
     private val pendingRecentlyClosedStateCaptures = mutableSetOf<String>()
     private val pendingRecentlyClosedRestoreTabIds = mutableMapOf<String, String>()
+    private val pendingRecentlyClosedRestoreLoadIds = mutableSetOf<String>()
     private val restoredWebViewTabIds = mutableSetOf<String>()
     // Remember the selected tab independently for every profile so switching away
     // and back restores the same live WebView instead of choosing or reloading a tab.
@@ -134,6 +135,8 @@ class BrowserController(
     private val pendingWebViewLoads = mutableMapOf<String, Pair<WebView, String>>()
     private val tabCreationGate = TabCreationGate()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val webViewUpdateHandler = Handler(Looper.getMainLooper())
+    private val webViewUpdateJobs = mutableMapOf<String, Runnable>()
     // Tab persistence snapshots are serialized in the background and revision-gated
     // so delayed work cannot overwrite a newer selection.
     private val tabPersistenceLock = Any()
@@ -440,7 +443,9 @@ class BrowserController(
                 adBlockRuleSet = cached
                 adBlockFilterCount = cached.ruleCount
                 adBlockListsUpdatedAt = updatedAt
-                webViews.values.forEach { view -> applyAdBlockCosmetics(view, view.url) }
+                scheduleWebViewUpdates("content-blocker-css") { _, view ->
+                    applyAdBlockCosmetics(view, view.url)
+                }
                 if (!privateMode && contentBlockerEnabled && adBlockRepository.needsRefresh() &&
                     !adBlockListsRefreshing
                 ) {
@@ -467,7 +472,7 @@ class BrowserController(
                     adBlockFilterCount = updated.rules.ruleCount
                     adBlockListsUpdatedAt = updated.updatedAt
                     adBlockListsError = ""
-                    webViews.values.forEach { view ->
+                    scheduleWebViewUpdates("adblock-refresh") { _, view ->
                         runCatching { view.clearCache(false) }
                         applyAdBlockCosmetics(view, view.url)
                     }
@@ -879,11 +884,28 @@ class BrowserController(
         if (closed.webViewStatePath.isNullOrBlank() && closed.id in pendingRecentlyClosedStateCaptures) {
             pendingRecentlyClosedRestoreTabIds[closed.id] = newId
         } else {
-            closed.webViewStatePath?.let(::loadRecentlyClosedWebViewState)?.let { savedState ->
-                pendingRestoredWebViewStates[newId] = savedState
+            closed.webViewStatePath?.let { statePath ->
+                // The recently-closed file is bounded, but storage and Parcel
+                // decoding still do not belong in the tab-selection click.
+                pendingRecentlyClosedRestoreLoadIds.add(newId)
+                ioScope.launch {
+                    val savedState = loadRecentlyClosedWebViewState(statePath)
+                    withContext(Dispatchers.Main) {
+                        pendingRecentlyClosedRestoreLoadIds.remove(newId)
+                        if (savedState != null && tabs.any { it.id == newId }) {
+                            pendingRestoredWebViewStates[newId] = savedState
+                        }
+                        runCatching { File(statePath).delete() }
+                        if (activeTabId == newId) {
+                            boundWebViewHost?.let { host ->
+                                lastBoundSelectedTabId = ""
+                                bindWebViewHost(host, newId, tabs.toList())
+                            }
+                        }
+                    }
+                }
             }
         }
-        deleteRecentlyClosedWebViewState(closed.webViewStatePath)
         updateTab(newId) { it.copy(
             title = closed.title,
             isPinned = closed.isPinned,
@@ -2805,6 +2827,7 @@ class BrowserController(
         if (currentScreen != MilaScreen.BROWSER) return
         val tab = selectedTab ?: return
         if (pendingRecentlyClosedRestoreTabIds.values.any { it == tab.id }) return
+        if (tab.id in pendingRecentlyClosedRestoreLoadIds) return
 
         val existing = webViews[tab.id]
         if (!shouldMaterializeWebViewForTab(
@@ -3668,7 +3691,7 @@ class BrowserController(
 
     fun setWebSurfaceColor(color: Int) {
         webSurfaceColor = color
-        webViews.values.forEach { it.setBackgroundColor(color) }
+        scheduleWebViewUpdates("surface-color") { _, view -> view.setBackgroundColor(color) }
     }
 
     private fun scheduleWebViewDestroy(
@@ -3698,6 +3721,7 @@ class BrowserController(
         originalUserAgents.remove(tabId)
         restoredWebViewTabIds.remove(tabId)
         pendingRestoredWebViewStates.remove(tabId)
+        pendingRecentlyClosedRestoreLoadIds.remove(tabId)
         val tab = tabs.firstOrNull { it.id == tabId }
         if (capturePreview && tab != null && showTabPreviews && !privateMode && activityResumed) {
             capturePreview(view, tab)
@@ -4597,10 +4621,11 @@ class BrowserController(
         val canClearSiteData = WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)
         if (clearHistory) {
             history.removeAll { it.profileId == profileId }
-            webViews.forEach { (tabId, view) ->
-                if (tabs.firstOrNull { it.id == tabId }?.profileId == profileId) {
-                    runCatching { view.clearHistory() }
-                }
+            val profileViews = webViews.toList().filter { (tabId, _) ->
+                tabs.firstOrNull { it.id == tabId }?.profileId == profileId
+            }
+            scheduleWebViewUpdates("clear-history-$profileId", profileViews) { _, view ->
+                view.clearHistory()
             }
             recentlyClosedTabs.filter { it.profileId == profileId }.forEach {
                 deleteRecentlyClosedWebViewState(it.webViewStatePath)
@@ -5399,6 +5424,42 @@ class BrowserController(
 
     private fun normalizeAddress(input: String): String =
         normalizeBrowserInput(input, searchEngine)
+    /**
+     * WebView APIs must stay on the main thread, but iterating every retained
+     * renderer in a tap callback can still monopolize that frame. Apply a small
+     * first batch immediately, then continue across frames. Repeated changes to
+     * the same setting replace the older queued work with the newest value.
+     */
+    private fun scheduleWebViewUpdates(
+        key: String,
+        snapshot: List<Pair<String, WebView>> = webViews.toList(),
+        update: (String, WebView) -> Unit
+    ) {
+        webViewUpdateJobs.remove(key)?.let(webViewUpdateHandler::removeCallbacks)
+        if (snapshot.isEmpty()) return
+
+        var nextIndex = 0
+        lateinit var runnable: Runnable
+        runnable = Runnable {
+            if (activity.isFinishing || activity.isDestroyed) {
+                if (webViewUpdateJobs[key] === runnable) webViewUpdateJobs.remove(key)
+                return@Runnable
+            }
+            val endIndex = (nextIndex + 3).coerceAtMost(snapshot.size)
+            while (nextIndex < endIndex) {
+                val (tabId, view) = snapshot[nextIndex++]
+                if (webViews[tabId] === view) runCatching { update(tabId, view) }
+            }
+            if (nextIndex < snapshot.size) {
+                webViewUpdateHandler.postDelayed(runnable, 16L)
+            } else if (webViewUpdateJobs[key] === runnable) {
+                webViewUpdateJobs.remove(key)
+            }
+        }
+        webViewUpdateJobs[key] = runnable
+        runnable.run()
+    }
+
     private fun webNameFor(profileId: String): String =
         profiles.firstOrNull { it.id == profileId }?.webProfileName ?: "mila_profile_" + profileId
 
@@ -6253,7 +6314,9 @@ class BrowserController(
     fun updatePageCacheEnabled(value: Boolean) {
         pageCacheEnabled = value
         val mode = if (value) android.webkit.WebSettings.LOAD_DEFAULT else android.webkit.WebSettings.LOAD_NO_CACHE
-        webViews.values.forEach { webView -> runCatching { webView.settings.cacheMode = mode } }
+        scheduleWebViewUpdates("page-cache-mode") { _, webView ->
+            webView.settings.cacheMode = mode
+        }
         persistSetting("pageCacheEnabled", value)
     }
     fun updateSwipeToRefreshEnabled(value: Boolean) {
@@ -6388,19 +6451,23 @@ class BrowserController(
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
         websiteJavaScriptEnabled = value
-        webViews.values.forEach { it.settings.javaScriptEnabled = value }
+        scheduleWebViewUpdates("javascript-enabled") { _, view ->
+            view.settings.javaScriptEnabled = value
+        }
         persistSetting("websiteJavaScriptEnabled", value)
     }
 
     fun updateSafeBrowsingEnabled(value: Boolean) {
         safeBrowsingEnabled = value
-        webViews.values.forEach { it.settings.safeBrowsingEnabled = value }
+        scheduleWebViewUpdates("safe-browsing-enabled") { _, view ->
+            view.settings.safeBrowsingEnabled = value
+        }
         persistSetting("safeBrowsingEnabled", value)
     }
 
     fun updateThirdPartyCookiesEnabled(value: Boolean) {
         thirdPartyCookiesEnabled = value
-        webViews.forEach { (tabId, view) ->
+        scheduleWebViewUpdates("third-party-cookies") { tabId, view ->
             cookieManagerForTab(tabId)?.setAcceptThirdPartyCookies(view, value)
         }
         persistSetting("thirdPartyCookiesEnabled", value)
@@ -6408,7 +6475,7 @@ class BrowserController(
 
     fun updatePopupsEnabled(value: Boolean) {
         popupsEnabled = value
-        webViews.values.forEach { view ->
+        scheduleWebViewUpdates("popups-enabled") { _, view ->
             view.settings.javaScriptCanOpenWindowsAutomatically = value
             view.settings.setSupportMultipleWindows(true)
         }
@@ -6417,7 +6484,7 @@ class BrowserController(
 
     fun updateImagesEnabled(value: Boolean) {
         imagesEnabled = value
-        webViews.values.forEach { view ->
+        scheduleWebViewUpdates("images-enabled") { _, view ->
             view.settings.loadsImagesAutomatically = value
             view.settings.blockNetworkImage = shouldBlockNetworkImages(value, dataSaverEnabled)
         }
@@ -6426,10 +6493,8 @@ class BrowserController(
 
     fun updateDataSaverEnabled(value: Boolean) {
         dataSaverEnabled = value
-        webViews.values.forEach { view ->
-            runCatching {
-                view.settings.blockNetworkImage = shouldBlockNetworkImages(imagesEnabled, value)
-            }
+        scheduleWebViewUpdates("data-saver-enabled") { _, view ->
+            view.settings.blockNetworkImage = shouldBlockNetworkImages(imagesEnabled, value)
         }
         persistSetting("dataSaverEnabled", value)
         toastText = if (value) {
@@ -6506,7 +6571,9 @@ class BrowserController(
     fun updateDoNotTrack(value: Boolean) {
         doNotTrackEnabled = value
         prefs.edit().putBoolean("doNotTrackEnabled", value).apply()
-        webViews.toList().forEach { (tabId, view) -> configureDoNotTrackForWebView(tabId, view) }
+        scheduleWebViewUpdates("do-not-track") { tabId, view ->
+            configureDoNotTrackForWebView(tabId, view)
+        }
     }
 
     private fun resolvedDefaultBrowserPackage(): String? {
@@ -6559,7 +6626,9 @@ class BrowserController(
         contentBlockerEnabled = value
         // This is a shared protection preference, so Private Mode writes the same key.
         prefs.edit().putBoolean("contentBlockerEnabled", value).apply()
-        webViews.values.forEach { view -> applyAdBlockCosmetics(view, view.url) }
+        scheduleWebViewUpdates("content-blocker-css") { _, view ->
+            applyAdBlockCosmetics(view, view.url)
+        }
         if (value && !privateMode && adBlockRepository.needsRefresh()) {
             refreshAdBlockLists(silent = true)
         }
@@ -6575,7 +6644,7 @@ class BrowserController(
     fun updateReduceBlur(value: Boolean) {
         reduceBlurEnabled = value
         persistSetting("reduceBlurEnabled", value)
-        webViews.values.forEach(::applyReducedPageBlur)
+        scheduleWebViewUpdates("reduced-page-blur") { _, view -> applyReducedPageBlur(view) }
     }
 
     fun updateReaderTextScale(value: Int) {
@@ -6595,8 +6664,9 @@ class BrowserController(
 
     fun updatePageTextSize(value: Int) {
         pageTextSize = normalizePageTextSize(value)
-        webViews.values.forEach { it.settings.textZoom = pageTextSize }
-        persistSetting("pageTextSize", pageTextSize)
+        val zoom = pageTextSize
+        scheduleWebViewUpdates("page-text-size") { _, view -> view.settings.textZoom = zoom }
+        persistSetting("pageTextSize", zoom)
     }
 
     fun dispose() {
@@ -6613,6 +6683,8 @@ class BrowserController(
             clearPrivateDownloadStorage()
             downloads.clear()
         }
+        webViewUpdateJobs.values.forEach(webViewUpdateHandler::removeCallbacks)
+        webViewUpdateJobs.clear()
         ioScope.cancel()
         cancelFileChooserForTab()
         cancelPendingSitePermission()
@@ -6632,6 +6704,7 @@ class BrowserController(
         pendingRestoredWebViewStates.clear()
         pendingRecentlyClosedStateCaptures.clear()
         pendingRecentlyClosedRestoreTabIds.clear()
+        pendingRecentlyClosedRestoreLoadIds.clear()
         restoredWebViewTabIds.clear()
         if (privateMode) {
             privateExitTimeout?.let(privateExitHandler::removeCallbacks)
