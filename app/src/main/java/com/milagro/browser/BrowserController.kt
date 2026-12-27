@@ -130,6 +130,9 @@ class BrowserController(
     // so delayed work cannot overwrite a newer selection.
     private val tabPersistenceLock = Any()
     private var tabPersistenceRevision = 0L
+    private val historyPersistenceLock = Any()
+    @Volatile private var historyPersistenceRevision = 0L
+    private var historyPersistenceJob: Job? = null
     private val adBlockRepository = AdBlockFilterRepository(activity.applicationContext.filesDir)
     @Volatile private var adBlockRuleSet = AdBlockRuleSet.builtInOnly()
     // Serialize tab-preview persistence per tab. A newer visual-state callback replaces
@@ -5554,11 +5557,60 @@ class BrowserController(
         prefs.edit().putString("bookmarks", array.toString()).apply()
     }
 
-    private fun persistHistory() {
+    private fun persistHistory(synchronous: Boolean = false) {
         if (privateMode) return
-        val array = JSONArray()
-        history.forEach { h -> array.put(JSONObject().put("id", h.id).put("profile", h.profileId).put("title", h.title).put("url", h.url).put("at", h.visitedAt)) }
-        prefs.edit().putString("history", array.toString()).apply()
+
+        // Page-finished callbacks can arrive often. Snapshot the bounded history
+        // list quickly, then serialize it on I/O and cancel superseded snapshots.
+        val historySnapshot = history.toList()
+        val revision = synchronized(historyPersistenceLock) {
+            ++historyPersistenceRevision
+        }
+
+        fun persistSnapshot() {
+            val array = JSONArray()
+            historySnapshot.forEach { item ->
+                array.put(
+                    JSONObject()
+                        .put("id", item.id)
+                        .put("profile", item.profileId)
+                        .put("title", item.title)
+                        .put("url", item.url)
+                        .put("at", item.visitedAt)
+                )
+            }
+            synchronized(historyPersistenceLock) {
+                if (revision == historyPersistenceRevision) {
+                    prefs.edit().putString("history", array.toString()).apply()
+                }
+            }
+        }
+
+        historyPersistenceJob?.cancel()
+        if (synchronous) {
+            persistSnapshot()
+        } else {
+            historyPersistenceJob = ioScope.launch {
+                val array = JSONArray()
+                for (item in historySnapshot) {
+                    currentCoroutineContext().ensureActive()
+                    if (revision != historyPersistenceRevision) return@launch
+                    array.put(
+                        JSONObject()
+                            .put("id", item.id)
+                            .put("profile", item.profileId)
+                            .put("title", item.title)
+                            .put("url", item.url)
+                            .put("at", item.visitedAt)
+                    )
+                }
+                synchronized(historyPersistenceLock) {
+                    if (revision == historyPersistenceRevision) {
+                        prefs.edit().putString("history", array.toString()).apply()
+                    }
+                }
+            }
+        }
     }
 
     private fun persistScripts() {
@@ -6429,6 +6481,7 @@ class BrowserController(
             // disposal the background scope has already been cancelled, so flush
             // this one final snapshot synchronously before the process can exit.
             persistTabs(synchronous = true)
+            persistHistory(synchronous = true)
             persistProfiles()
         }
     }

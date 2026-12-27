@@ -422,6 +422,13 @@ if (
     or "Parcel serialization and disk writes are kept off the UI thread." not in controller
 ):
     raise SystemExit("Tab previews, tab-close state persistence and Downloads updates must avoid repeat UI-thread work.")
+if (
+    "private fun persistHistory(synchronous: Boolean = false)" not in controller
+    or "historyPersistenceJob = ioScope.launch" not in controller
+    or "currentCoroutineContext().ensureActive()" not in controller
+    or "persistHistory(synchronous = true)" not in controller
+):
+    raise SystemExit("Browsing history must be serialized off the UI thread, coalesce superseded writes, and flush on shutdown.")
 address_toolbar = section("private fun AddressToolbar(", "private fun TabsCounterButton(")
 if "OmniboxLoadingIndicator(" not in address_toolbar or "controller.activeOmniboxLoadingStyle" not in address_toolbar:
     raise SystemExit("Page loading progress must render inside the configured omnibox.")
