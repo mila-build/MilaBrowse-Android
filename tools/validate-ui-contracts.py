@@ -425,7 +425,7 @@ if (
 if (
     "profiles.forEach { profileDownloadEngine(it.id) }" in controller
     or "loadDownloads()" in controller
-    or "refreshDownloadsForProfile(profileId)" not in controller
+    or "fun refreshDownloadsForProfile(profileId: String)" not in controller
 ):
     raise SystemExit("Profile Fetch engines must initialize on demand, not block browser startup.")
 if (
