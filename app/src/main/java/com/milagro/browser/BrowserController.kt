@@ -113,6 +113,10 @@ class BrowserController(
     // Most-recent-first tab visit history; newest visited tab is stored last.
     private val tabVisitHistory = mutableListOf<String>()
     private val pendingRestoredWebViewStates = mutableMapOf<String, Bundle>()
+    // A recently closed tab may be reopened before its asynchronous WebView state
+    // snapshot reaches disk. Hold its replacement tab until that snapshot is ready.
+    private val pendingRecentlyClosedStateCaptures = mutableSetOf<String>()
+    private val pendingRecentlyClosedRestoreTabIds = mutableMapOf<String, String>()
     private val restoredWebViewTabIds = mutableSetOf<String>()
     // Remember the selected tab independently for every profile so switching away
     // and back restores the same live WebView instead of choosing or reloading a tab.
@@ -869,8 +873,12 @@ class BrowserController(
         }
         createTabInternal(closed.profileId, closed.url, false, closed.webProfileName, closed.desktopSite)
         val newId = activeTabId
-        closed.webViewStatePath?.let(::loadRecentlyClosedWebViewState)?.let { savedState ->
-            pendingRestoredWebViewStates[newId] = savedState
+        if (closed.webViewStatePath.isNullOrBlank() && closed.id in pendingRecentlyClosedStateCaptures) {
+            pendingRecentlyClosedRestoreTabIds[closed.id] = newId
+        } else {
+            closed.webViewStatePath?.let(::loadRecentlyClosedWebViewState)?.let { savedState ->
+                pendingRestoredWebViewStates[newId] = savedState
+            }
         }
         deleteRecentlyClosedWebViewState(closed.webViewStatePath)
         updateTab(newId) { it.copy(
@@ -1744,6 +1752,7 @@ class BrowserController(
         if (captureRecentlyClosedState) {
             // Render the next tab first. The WebView snapshot happens after the
             // close action has already updated the visible tab manager.
+            pendingRecentlyClosedStateCaptures.add(tabId)
             captureRecentlyClosedWebViewStateAsync(tabId, closingWebView!!)
         } else if (closingWebView != null) {
             // Let the close animation and next-tab selection render before asking
@@ -2754,6 +2763,7 @@ class BrowserController(
         }
 
         val tab = selectedTab ?: return
+        if (pendingRecentlyClosedRestoreTabIds.values.any { it == tab.id }) return
         val existing = webViews[tab.id]
         if (!shouldMaterializeWebViewForTab(
                 hasExistingView = existing != null,
@@ -5482,7 +5492,17 @@ class BrowserController(
             }.getOrNull()
 
             destroyWebView(tabId, false)
-            if (savedState == null) return@postDelayed
+            if (savedState == null) {
+                pendingRecentlyClosedStateCaptures.remove(tabId)
+                val restoreTabId = pendingRecentlyClosedRestoreTabIds.remove(tabId)
+                if (restoreTabId != null && activeTabId == restoreTabId) {
+                    boundWebViewHost?.let { host ->
+                        lastBoundSelectedTabId = ""
+                        bindWebViewHost(host, restoreTabId, tabs.toList())
+                    }
+                }
+                return@postDelayed
+            }
 
             // Parcel serialization and disk writes are kept off the UI thread.
             ioScope.launch {
@@ -5514,12 +5534,25 @@ class BrowserController(
                 }.getOrNull()
 
                 withContext(Dispatchers.Main) {
-                    val index = recentlyClosedTabs.indexOfFirst { it.id == tabId }
-                    if (index >= 0 && path != null) {
-                        recentlyClosedTabs[index] = recentlyClosedTabs[index].copy(webViewStatePath = path)
-                        persistRecentlyClosedTabs()
-                    } else if (path != null) {
-                        ioScope.launch { File(path).delete() }
+                    pendingRecentlyClosedStateCaptures.remove(tabId)
+                    val restoreTabId = pendingRecentlyClosedRestoreTabIds.remove(tabId)
+                    if (restoreTabId != null && tabs.any { it.id == restoreTabId }) {
+                        pendingRestoredWebViewStates[restoreTabId] = savedState
+                        if (path != null) ioScope.launch { File(path).delete() }
+                        if (activeTabId == restoreTabId) {
+                            boundWebViewHost?.let { host ->
+                                lastBoundSelectedTabId = ""
+                                bindWebViewHost(host, restoreTabId, tabs.toList())
+                            }
+                        }
+                    } else {
+                        val index = recentlyClosedTabs.indexOfFirst { it.id == tabId }
+                        if (index >= 0 && path != null) {
+                            recentlyClosedTabs[index] = recentlyClosedTabs[index].copy(webViewStatePath = path)
+                            persistRecentlyClosedTabs()
+                        } else if (path != null) {
+                            ioScope.launch { File(path).delete() }
+                        }
                     }
                 }
             }
@@ -6520,6 +6553,8 @@ class BrowserController(
         webViews.clear()
         pausedWebViewIds.clear()
         pendingRestoredWebViewStates.clear()
+        pendingRecentlyClosedStateCaptures.clear()
+        pendingRecentlyClosedRestoreTabIds.clear()
         restoredWebViewTabIds.clear()
         if (privateMode) {
             privateExitTimeout?.let(privateExitHandler::removeCallbacks)
