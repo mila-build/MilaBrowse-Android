@@ -121,6 +121,9 @@ class BrowserController(
     private var lastBoundSelectedTabId = ""
     private var lastBoundSelectedWebViewTarget = ""
     private var lastBoundTabSignature: List<Pair<String, Int>> = emptyList()
+    // Defer first-time WebView construction until after the tab-selection frame is
+    // committed. This keeps a click responsive while Chromium/profile setup runs.
+    private val pendingWebViewMaterializations = mutableSetOf<String>()
     // One latest pending initial/navigation load per tab. Older attach callbacks
     // must not replay stale URLs or duplicate the same first navigation.
     private val pendingWebViewLoads = mutableMapOf<String, Pair<WebView, String>>()
@@ -1742,8 +1745,10 @@ class BrowserController(
             // Render the next tab first. The WebView snapshot happens after the
             // close action has already updated the visible tab manager.
             captureRecentlyClosedWebViewStateAsync(tabId, closingWebView!!)
-        } else {
-            destroyWebView(tab.id, false)
+        } else if (closingWebView != null) {
+            // Let the close animation and next-tab selection render before asking
+            // Chromium to stop and destroy this renderer.
+            scheduleWebViewDestroy(tabId, closingWebView)
         }
         tabs.removeAll { it.id == tabId }
         if (activeTabIdsByProfile[tab.profileId] == tabId) activeTabIdsByProfile.remove(tab.profileId)
@@ -2757,9 +2762,28 @@ class BrowserController(
             )
         ) return
 
-        val isNewWebView = existing == null
+        if (existing == null) {
+            if (pendingWebViewMaterializations.add(tab.id)) {
+                host.postOnAnimation {
+                    pendingWebViewMaterializations.remove(tab.id)
+                    // A newer tab selection, overlay, or Activity teardown wins.
+                    if (
+                        boundWebViewHost === host &&
+                        activeTabId == tab.id &&
+                        screen == MilaScreen.BROWSER &&
+                        tabs.any { it.id == tab.id && it.webViewGeneration == tab.webViewGeneration }
+                    ) {
+                        lastBoundSelectedTabId = ""
+                        bindWebViewHost(host, tab.id, tabs.toList())
+                    }
+                }
+            }
+            return
+        }
+
+        val isNewWebView = false
         val view = try {
-            existing ?: obtainWebView(tab.id)
+            existing
         } catch (error: Throwable) {
             updateTab(tab.id) {
                 it.copy(
@@ -3608,7 +3632,16 @@ class BrowserController(
         webViews.values.forEach { it.setBackgroundColor(color) }
     }
 
+    private fun scheduleWebViewDestroy(tabId: String, expectedView: WebView) {
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (webViews[tabId] === expectedView && tabs.none { it.id == tabId }) {
+                destroyWebView(tabId, false)
+            }
+        }, 48L)
+    }
+
     fun destroyWebView(tabId: String, capturePreview: Boolean) {
+        pendingWebViewMaterializations.remove(tabId)
         if (fullscreenVideoTabId == tabId) hideFullscreenVideo()
         cancelPendingCallbacksForTab(tabId)
         pendingWebViewLoads.remove(tabId)
@@ -6449,6 +6482,8 @@ class BrowserController(
         previewCaptureJobs.values.toList().forEach { it.cancel() }
         previewCaptureJobs.clear()
         previewCaptureVersions.clear()
+        pendingWebViewMaterializations.clear()
+        boundWebViewHost = null
         if (privateMode) {
             clearPrivateDownloadStorage()
             downloads.clear()
