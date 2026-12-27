@@ -448,25 +448,28 @@ if "OmniboxLoadingIndicator(" not in address_toolbar or "controller.activeOmnibo
     raise SystemExit("Page loading progress must render inside the configured omnibox.")
 refresh_layout = (ROOT / "app/src/main/java/com/milagro/browser/MilaPullRefreshLayout.kt").read_text(encoding="utf-8")
 refresh_tests = (ROOT / "app/src/test/java/com/milagro/browser/MilaPullRefreshDragStateTest.kt").read_text(encoding="utf-8")
+app_gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 if (
     "MilaPullRefreshLayout(" not in source
     or "canChildScrollUp = controller::canActiveWebViewScrollUp" not in source
-    or "onPullProgress = controller::updatePullToRefreshProgress" not in source
+    or "refreshLayout.setMilaColors(" not in source
     or "refreshLayout.syncRefreshing(controller.pageRefreshActive)" not in source
-    or "FrameLayout(context)" not in refresh_layout
-    or "SwipeRefreshLayout" in refresh_layout
-    or "onInterceptTouchEvent(event: MotionEvent)" not in refresh_layout
-    or "MotionEvent.ACTION_MOVE" not in refresh_layout
-    or "shouldInterceptMilaPullRefresh(" not in refresh_layout
-    or "distanceY > abs(distanceX) * 1.2f" not in refresh_layout
-    or "shouldStartMilaPullRefresh(" not in refresh_layout
+    or "SwipeRefreshLayout(context)" not in refresh_layout
+    or "setOnChildScrollUpCallback" not in refresh_layout
+    or "setOnRefreshListener" not in refresh_layout
+    or "setDistanceToTriggerSync" not in refresh_layout
+    or "setProgressBackgroundColorSchemeColor" not in refresh_layout
+    or "androidx.swiperefreshlayout:swiperefreshlayout:1.2.0" not in app_gradle
+    or "onPullProgress" in source
+    or '"Pull to refresh"' in source
     or "contentHost.translationY" in refresh_layout
+    or "shouldStartMilaPullRefresh(" not in refresh_layout
     or "shouldStartMilaPullRefresh(enabled = true, refreshing = false)" not in refresh_tests
     or "anExistingPageReloadCannotBeStartedAgain" not in refresh_tests
     or "refreshGestureOnlyInterceptsDownwardPullAtPageTop" not in refresh_tests
     or "scrollingPageNeverHandsItsGestureToRefresh" not in refresh_tests
 ):
-    raise SystemExit("Pull-to-refresh must intercept only a downward top-edge WebView gesture, keep the viewport stationary, and block duplicate reloads.")
+    raise SystemExit("Pull-to-refresh must use the native AndroidX edge gesture, query the active WebView scroll position dynamically, keep its viewport stationary, and block duplicate reloads.")
 refresh_test = smoke_test.split("# A single valid upward swipe", 1)[1].split("# Verify the complete in-memory identity", 1)[0]
 if (
     "refresh_token_before_upward" not in refresh_test
