@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 120
     env:
       SOURCE_WORKFLOW_FILE: "rebuild-v1.yml"
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
       ARTIFACT_NAME: "MilaBrowse-v0.52.0-debug-build"
       APK_PATH: "downloaded-artifact/app/build/outputs/apk/debug/app-debug.apk"
     steps:
@@ -43,7 +44,7 @@ jobs:
             match="$(RUNS_JSON="$runs" python3 - <<'PY'
           import json, os
           payload=json.loads(os.environ["RUNS_JSON"])
-          runs=[r for r in payload.get("workflow_runs",[]) if r.get("head_sha")==os.environ["GITHUB_SHA"]]
+          runs=[r for r in payload.get("workflow_runs",[]) if r.get("head_sha")==os.environ["SOURCE_SHA"]]
           if runs:
               runs.sort(key=lambda r:r.get("run_number",0), reverse=True)
               print(runs[0]["id"], runs[0].get("status",""), runs[0].get("conclusion") or "")
