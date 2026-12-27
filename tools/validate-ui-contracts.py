@@ -451,25 +451,25 @@ refresh_tests = (ROOT / "app/src/test/java/com/milagro/browser/MilaPullRefreshDr
 app_gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 if (
     "MilaPullRefreshLayout(" not in source
-    or "canChildScrollUp = controller::canActiveWebViewScrollUp" not in source
-    or "refreshLayout.setMilaColors(" not in source
-    or "refreshLayout.syncRefreshing(controller.pageRefreshActive)" not in source
-    or "SwipeRefreshLayout(context)" not in refresh_layout
-    or "setOnChildScrollUpCallback" not in refresh_layout
-    or "setOnRefreshListener" not in refresh_layout
-    or "setDistanceToTriggerSync" not in refresh_layout
-    or "setProgressBackgroundColorSchemeColor" not in refresh_layout
-    or "androidx.swiperefreshlayout:swiperefreshlayout:1.2.0" not in app_gradle
-    or "onPullProgress" in source
-    or '"Pull to refresh"' in source
+    or "onPullProgress = reportPullProgress" not in source
+    or "onPullFinished = settlePullIndicator" not in source
+    or "PullToRefreshDefaults.LoadingIndicator(" not in source
+    or "MilaPullRefreshMorphState" not in source
+    or "FrameLayout(context)" not in refresh_layout
+    or "MotionEvent.ACTION_MOVE" not in refresh_layout
+    or "gesture.shouldIntercept(" not in refresh_layout
+    or "onPullProgress(" not in refresh_layout
     or "contentHost.translationY" in refresh_layout
-    or "shouldStartMilaPullRefresh(" not in refresh_layout
-    or "shouldStartMilaPullRefresh(enabled = true, refreshing = false)" not in refresh_tests
-    or "anExistingPageReloadCannotBeStartedAgain" not in refresh_tests
-    or "refreshGestureOnlyInterceptsDownwardPullAtPageTop" not in refresh_tests
-    or "scrollingPageNeverHandsItsGestureToRefresh" not in refresh_tests
+    or "contentHost.layout(" in refresh_layout
+    or "SwipeRefreshLayout" in refresh_layout
+    or "androidx.swiperefreshlayout" in app_gradle
+    or '"Pull to refresh"' in source
+    or "dragRemainsCapturedAfterCrossingThresholdAndCanReverseToCancel" not in refresh_tests
+    or "pullCannotBeginWhilePageCanScrollUp" not in refresh_tests
 ):
-    raise SystemExit("Pull-to-refresh must use the native AndroidX edge gesture, query the active WebView scroll position dynamically, keep its viewport stationary, and block duplicate reloads.")
+    raise SystemExit("Pull-to-refresh must use the Material 3 Expressive morph indicator, track a downward top-edge drag, and keep the WebView viewport stationary.")
+if "AnimatedContent(" in section("private fun ProfilesSheet(", "private fun PageContextMenuSheet("):
+    raise SystemExit("The morph animation belongs to pull-to-refresh, not the tabs toolbar.")
 refresh_test = smoke_test.split("# A single valid upward swipe", 1)[1].split("# Verify the complete in-memory identity", 1)[0]
 if (
     "refresh_token_before_upward" not in refresh_test
