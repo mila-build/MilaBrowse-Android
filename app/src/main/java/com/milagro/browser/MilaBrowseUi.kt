@@ -20,6 +20,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility as ComposeAnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -27,6 +28,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -7261,17 +7263,40 @@ private fun SharedSheetContent(
     controller: BrowserController,
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
-    when (controller.sheet) {
-        MilaSheet.PROFILES -> ProfilesSheet(controller)
-        MilaSheet.PROFILE_TOOLS, MilaSheet.TABS_TOOLS, MilaSheet.BROWSER_MENU ->
-            BrowserMenuSheet(controller, onNavigateToScreen)
-        MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
-        MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
-        MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
-        MilaSheet.FIND_IN_PAGE -> FindSheet(controller)
-        MilaSheet.PAGE_CONTEXT_MENU -> PageContextMenuSheet(controller)
-        MilaSheet.PROFILE_EDITOR -> ProfileEditorSheet(controller)
-        MilaSheet.NONE -> Unit
+    val animationsEnabled = LocalMilaAnimationsEnabled.current
+    AnimatedContent(
+        targetState = controller.sheet,
+        transitionSpec = {
+            if (animationsEnabled) {
+                (
+                    slideInVertically(
+                        animationSpec = spring(dampingRatio = 1f, stiffness = 980f),
+                        initialOffsetY = { height -> height / 14 }
+                    ) + fadeIn(tween(durationMillis = 135, easing = FastOutSlowInEasing))
+                ) togetherWith (
+                    slideOutVertically(
+                        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+                        targetOffsetY = { height -> -height / 18 }
+                    ) + fadeOut(tween(durationMillis = 100, easing = FastOutSlowInEasing))
+                )
+            } else {
+                EnterTransition.None togetherWith ExitTransition.None
+            }
+        },
+        label = "MilaSheetContentTransition"
+    ) { sheet ->
+        when (sheet) {
+            MilaSheet.PROFILES -> ProfilesSheet(controller)
+            MilaSheet.PROFILE_TOOLS, MilaSheet.TABS_TOOLS, MilaSheet.BROWSER_MENU ->
+                BrowserMenuSheet(controller, onNavigateToScreen)
+            MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
+            MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
+            MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
+            MilaSheet.FIND_IN_PAGE -> FindSheet(controller)
+            MilaSheet.PAGE_CONTEXT_MENU -> PageContextMenuSheet(controller)
+            MilaSheet.PROFILE_EDITOR -> ProfileEditorSheet(controller)
+            MilaSheet.NONE -> Unit
+        }
     }
 }
 
