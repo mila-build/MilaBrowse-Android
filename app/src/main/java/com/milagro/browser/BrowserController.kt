@@ -1525,9 +1525,15 @@ class BrowserController(
         // responsive while deleting them, but do not mark exit clean until this
         // and the WebView provider cleanup have both completed.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            runCatching { privateDownloadDirectory().deleteRecursively() }
+            val downloadFilesDeleted = runCatching {
+                val directory = privateDownloadDirectory()
+                directory.deleteRecursively() || !directory.exists()
+            }.getOrDefault(false)
             withContext(Dispatchers.Main) {
-                privateDownloadFilesCleanupCompleted = true
+                privateDownloadFilesCleanupCompleted = downloadFilesDeleted
+                if (!downloadFilesDeleted) {
+                    toastText = "Private downloads could not be fully removed. The next private launch will retry cleanup."
+                }
                 finishPrivateExitIfReady()
             }
         }
