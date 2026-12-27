@@ -303,6 +303,8 @@ jobs:
           python -m compileall -q tools/browser-fixtures
           echo "UI source contracts, shell syntax and Python fixture compilation passed."
 
+  # The Gofile uploader may upload before these jobs finish, but it must
+  # retain the shared debug artifact until this entire emulator matrix completes.
   emulator:
     name: Android API ${{ matrix.api }} UI and browser acceptance
     needs: build
