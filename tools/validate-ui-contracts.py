@@ -923,4 +923,102 @@ if (
     or "Stay in Mila" not in source
 ):
     raise SystemExit("External app links must obey allow/ask/block settings and show an explicit in-browser confirmation when required.")
+
+# Bottom-sheet routes must animate as one coordinated surface. Keep the modal's
+# enter/exit motion and every in-sheet destination transition under one scheme.
+sheet_content = section(
+    "@Composable\\nprivate fun SharedSheetContent(",
+    "@Composable\\nprivate fun PageContextMenuSheet("
+)
+if (
+    source.count("ModalBottomSheet(") != 1
+    or "AnimatedContent(" not in sheet_content
+    or "slideInVertically(" not in sheet_content
+    or "slideOutVertically(" not in sheet_content
+    or "targetState = controller.sheet" not in sheet_content
+    or "MilaSheet.PROFILES" not in sheet_content
+    or "MilaSheet.PROFILE_EDITOR" not in sheet_content
+    or "MilaSheet.PAGE_CONTEXT_MENU" not in sheet_content
+    or "BrowserMenuSheet(controller, sheet, onNavigateToScreen)" not in sheet_content
+):
+    raise SystemExit("Every shared bottom-sheet route must animate in/out without reading the wrong live sheet state.")
+if (
+    "private val MilaFastSheetMotionScheme" not in source
+    or "spring(dampingRatio = 1f, stiffness = 720f)" not in source
+    or "spring(dampingRatio = 1f, stiffness = 980f)" not in source
+    or "spring(dampingRatio = 1f, stiffness = 460f)" not in source
+    or "activeMotionScheme = if (controller.reducedMotionEnabled)" not in source
+):
+    raise SystemExit("Modal-sheet spatial transitions must use Mila's shared responsive spring scheme and respect Reduced Motion.")
+
+# Expensive main-thread renderer fan-outs are bounded and coalesced; WebView
+# methods remain on main but are no longer run over every inactive tab at once.
+webview_batcher = controller_section(
+    "private fun scheduleWebViewUpdates(",
+    "private fun webNameFor("
+)
+setting_updates = controller_section(
+    "fun updateWebsiteJavaScriptEnabled(",
+    "private fun isBlockedTrackerHost("
+)
+if (
+    "webViewUpdateHandler.postDelayed(runnable, 16L)" not in webview_batcher
+    or "(nextIndex + 3)" not in webview_batcher
+    or "sortedBy { it.first != activeTabId }" not in webview_batcher
+    or setting_updates.count("scheduleWebViewUpdates(") < 7
+    or "scheduleWebViewUpdates(\"surface-color\")" not in controller
+    or "scheduleWebViewUpdates(\"do-not-track\")" not in controller
+):
+    raise SystemExit("Retained WebView settings must be applied in active-tab-first frame batches, with stale queued updates replaced.")
+
+collection_persistence = controller_section(
+    "private fun persistJsonCollection(",
+    "private fun persistProfiles("
+)
+dispose = controller_section("fun dispose()", "\n}")
+if (
+    "collectionPersistenceRevisions" not in controller
+    or "Dispatchers.IO" not in collection_persistence
+    or "synchronous: Boolean = false" not in collection_persistence
+    or "persistRecentlyClosedTabs(synchronous = true)" not in dispose
+    or "persistBookmarks(synchronous = true)" not in dispose
+    or "persistScripts(synchronous = true)" not in dispose
+    or "persistOfflinePages(synchronous = true)" not in dispose
+    or "persistSitePermissions(synchronous = true)" not in dispose
+):
+    raise SystemExit("Collection persistence must be revision-gated on I/O and flushed before the controller is disposed.")
+
+recent_restore = controller_section(
+    "fun reopenRecentlyClosedTab(",
+    "fun clearRecentlyClosedForCurrentProfile("
+)
+private_exit = controller_section(
+    "fun exitPrivateMode()",
+    "private fun beginPrivateProviderCleanup("
+)
+if (
+    "ioScope.launch" not in recent_restore
+    or "loadRecentlyClosedWebViewState(statePath)" not in recent_restore
+    or "clearNextWebViewBatch()" not in private_exit
+    or "postDelayed({ clearNextWebViewBatch() }, 16L)" not in private_exit
+    or "CoroutineScope(SupervisorJob() + Dispatchers.IO).launch" not in private_exit
+    or "finishPrivateExitIfReady()" not in private_exit
+):
+    raise SystemExit("Recently-closed restore and Private Mode exit cleanup must not block the UI or bypass the cleanup completion gate.")
+
+profile_delete = controller_section(
+    "fun deleteProfile(",
+    "fun setActiveProfileAccent("
+)
+cache_clear = controller_section(
+    "fun clearWebViewResourceCache()",
+    "fun clearCurrentProfileBrowsingData("
+)
+if (
+    "ioScope.launch" not in profile_delete
+    or "scheduleWebViewDestroy(" not in profile_delete
+    or "handler.postDelayed({ clearOwnerAt(index + 1) }, 16L)" not in cache_clear
+):
+    raise SystemExit("Profile deletion and multi-profile cache clearing must yield between expensive cleanup operations.")
+
 print("Settings categories, New Tab ownership, ad filtering, shared Protection/Do Not Track controls, default browser role and external app-link policy passed source guards.")
