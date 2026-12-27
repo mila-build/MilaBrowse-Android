@@ -153,6 +153,7 @@ class BrowserController(
     private val previewCaptureVersions = mutableMapOf<String, Long>()
     private var activityResumed = true
     private var activityHasWindowFocus = false
+    private var webViewCacheClearInProgress = false
     // Private downloads stay in this :private process and cache. Every regular
     // profile has its own persistent Mila Advanced Download Manager queue.
     private val profileDownloadEngines = mutableMapOf<String, ProfileDownloadEngine>()
@@ -1308,7 +1309,7 @@ class BrowserController(
                 persistOfflinePages()
             }
         }, commit = {
-            File(page.contentPath).delete()
+            ioScope.launch { runCatching { File(page.contentPath).delete() } }
         })
     }
 
@@ -2161,29 +2162,35 @@ class BrowserController(
         if (!canDeleteProfile(profile, profiles.size)) return
         performImportantHapticFeedback()
         closeProfileDownloadEngine(id)
-        tabs.filter { it.profileId == id }.forEach { tab ->
+
+        // Publish the profile/tab removal first. WebView destruction remains on
+        // the main thread, but is staggered after the new tab surface can render.
+        val profileTabs = tabs.filter { it.profileId == id }.toList()
+        val filesToDelete = mutableListOf<File>()
+        profileTabs.forEachIndexed { index, tab ->
             previewCaptureVersions[tab.id] = (previewCaptureVersions[tab.id] ?: 0L) + 1L
             previewCaptureJobs.remove(tab.id)?.cancel()
-            val preview = tab.thumbnailPath?.let(::File)
-            destroyWebView(tab.id, false)
-            preview?.delete()
+            tab.thumbnailPath?.let { filesToDelete += File(it) }
+            webViews[tab.id]?.let { view ->
+                scheduleWebViewDestroy(tab.id, view, delayMillis = 48L + index * 16L)
+            }
         }
         tabs.removeAll { it.profileId == id }
         activeTabIdsByProfile.remove(id)
         bookmarks.removeAll { it.profileId == id }
         history.removeAll { it.profileId == id }
-        recentlyClosedTabs.filter { it.profileId == id }.forEach {
-            deleteRecentlyClosedWebViewState(it.webViewStatePath)
-        }
+        val removedRecentlyClosed = recentlyClosedTabs.filter { it.profileId == id }.toList()
+        removedRecentlyClosed.mapNotNull { it.webViewStatePath }.forEach(::deleteRecentlyClosedWebViewState)
         recentlyClosedTabs.removeAll { it.profileId == id }
-        offlinePages.filter { it.profileId == id }.forEach { File(it.contentPath).delete() }
+        val removedOfflinePages = offlinePages.filter { it.profileId == id }.toList()
+        removedOfflinePages.forEach { filesToDelete += File(it.contentPath) }
         offlinePages.removeAll { it.profileId == id }
         persistOfflinePages()
         scripts.removeAll { it.profileId == id }
         sitePermissions.removeAll { it.profileId == id }
         val profileFolderName = "profile-" + id.replace(Regex("[^A-Za-z0-9_-]"), "_")
         activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-            ?.let { File(it, profileFolderName).deleteRecursively() }
+            ?.let { filesToDelete += File(it, profileFolderName) }
         downloads.removeAll { it.profileId == id }
         profiles.removeAll { it.id == id }
         prefs.edit().remove("bookmarkFolders:$id").apply()
@@ -2192,18 +2199,32 @@ class BrowserController(
         persistRecentlyClosedTabs()
         persistScripts()
         persistSitePermissions()
-        if (profileIsolationAvailable && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-            try {
-                ProfileStore.getInstance().deleteProfile(profile.webProfileName)
-            } catch (_: Throwable) {
-                // AndroidX WebKit refuses deletion while a Profile object is still loaded.
-                queueProfileStoreDeletion(profile.webProfileName)
+
+        // Filesystem cleanup can be large (especially a profile's download folder).
+        // It never belongs in the tap callback.
+        val uniqueFiles = filesToDelete.distinctBy { it.absolutePath }
+        if (uniqueFiles.isNotEmpty()) {
+            ioScope.launch {
+                uniqueFiles.forEach { file -> runCatching { file.deleteRecursively() } }
             }
-        } else {
-            // Preserve the deletion request until an installed WebView supports the
-            // ProfileStore API. The data is not reused by Personal in the meantime.
-            queueProfileStoreDeletion(profile.webProfileName)
         }
+
+        // ProfileStore deletion waits until the staggered WebView releases have
+        // run; otherwise AndroidX WebKit may reject deletion while a Profile is live.
+        val profileStoreName = profile.webProfileName
+        val profileStoreDelay = 64L + profileTabs.size * 16L
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (profileIsolationAvailable && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+                try {
+                    ProfileStore.getInstance().deleteProfile(profileStoreName)
+                } catch (_: Throwable) {
+                    queueProfileStoreDeletion(profileStoreName)
+                }
+            } else {
+                queueProfileStoreDeletion(profileStoreName)
+            }
+        }, profileStoreDelay)
+
         if (activeProfileId == id) {
             activeProfileId = if (profileIsolationAvailable) {
                 profiles.first().id
@@ -2372,45 +2393,70 @@ class BrowserController(
      * default store once. This does not clear cookies, history or site storage.
      */
     fun clearWebViewResourceCache() {
-        try {
-            val supportsIsolatedProfiles =
-                !privateMode && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-            val cacheOwners = webProfileCacheOwnersToClear(
-                profiles = profiles,
-                multiProfileAvailable = supportsIsolatedProfiles
-            )
-            val liveViewsByProfile = if (supportsIsolatedProfiles) {
-                tabs.mapNotNull { tab ->
-                    webViews[tab.id]?.let { view -> tab.profileId to view }
-                }.toMap()
-            } else {
-                emptyMap()
-            }
+        if (webViewCacheClearInProgress) return
+        val supportsIsolatedProfiles =
+            !privateMode && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+        val cacheOwners = webProfileCacheOwnersToClear(
+            profiles = profiles.toList(),
+            multiProfileAvailable = supportsIsolatedProfiles
+        )
+        val liveViewsByProfile = if (supportsIsolatedProfiles) {
+            tabs.mapNotNull { tab ->
+                webViews[tab.id]?.let { view -> tab.profileId to view }
+            }.toMap()
+        } else {
+            emptyMap()
+        }
 
-            cacheOwners.forEach { profile ->
-                val liveView = if (supportsIsolatedProfiles) {
-                    profile?.let { liveViewsByProfile[it.id] }
+        // Cache clearing is still a WebView/UI-thread operation. Spread it over
+        // frames so a tap never loops through every profile and constructs all
+        // missing WebViews in a single blocked frame.
+        webViewCacheClearInProgress = true
+        var hadFailure = false
+        val handler = Handler(Looper.getMainLooper())
+        toastText = "Clearing WebView cache…"
+
+        fun clearOwnerAt(index: Int) {
+            if (index >= cacheOwners.size) {
+                webViewCacheClearInProgress = false
+                performImportantHapticFeedback()
+                toastText = if (hadFailure) {
+                    "Some WebView caches couldn't be cleared"
                 } else {
-                    webViews.values.firstOrNull()
+                    "WebView HTTP cache cleared (shared across profiles)"
                 }
-                val temporaryView = liveView == null
-                val view = liveView ?: WebView(activity)
+                return
+            }
+            handler.post {
+                if (activity.isFinishing || activity.isDestroyed) {
+                    webViewCacheClearInProgress = false
+                    return@post
+                }
+                val profile = cacheOwners[index]
+                var temporaryView: WebView? = null
                 try {
+                    val liveView = if (supportsIsolatedProfiles) {
+                        profile?.let { liveViewsByProfile[it.id] }
+                    } else {
+                        webViews.values.firstOrNull()
+                    }
+                    val view = liveView ?: WebView(activity).also { temporaryView = it }
                     // Profile selection must be the first WebView operation on a
                     // newly-created instance, matching obtainWebView().
-                    if (temporaryView && supportsIsolatedProfiles && profile != null) {
+                    if (temporaryView != null && supportsIsolatedProfiles && profile != null) {
                         WebViewCompat.setProfile(view, profile.webProfileName)
                     }
                     view.clearCache(true)
+                } catch (_: Throwable) {
+                    hadFailure = true
                 } finally {
-                    if (temporaryView) view.destroy()
+                    runCatching { temporaryView?.destroy() }
                 }
+                handler.postDelayed({ clearOwnerAt(index + 1) }, 16L)
             }
-            performImportantHapticFeedback()
-            toastText = "WebView HTTP cache cleared (shared across profiles)"
-        } catch (_: Throwable) {
-            toastText = "WebView cache could not be cleared"
         }
+
+        clearOwnerAt(0)
     }
 
     fun canActiveWebViewScrollUp(): Boolean {
@@ -3625,12 +3671,16 @@ class BrowserController(
         webViews.values.forEach { it.setBackgroundColor(color) }
     }
 
-    private fun scheduleWebViewDestroy(tabId: String, expectedView: WebView) {
+    private fun scheduleWebViewDestroy(
+        tabId: String,
+        expectedView: WebView,
+        delayMillis: Long = 48L
+    ) {
         Handler(Looper.getMainLooper()).postDelayed({
             if (webViews[tabId] === expectedView && tabs.none { it.id == tabId }) {
                 destroyWebView(tabId, false)
             }
-        }, 48L)
+        }, delayMillis.coerceAtLeast(0L))
     }
 
     fun destroyWebView(tabId: String, capturePreview: Boolean) {
@@ -4564,9 +4614,12 @@ class BrowserController(
             downloadsForCurrentProfile().toList().forEach(::removeDownload)
         }
         if (clearOfflinePages) {
-            offlinePagesForCurrentProfile().toList().forEach { page ->
-                File(page.contentPath).delete()
-                offlinePages.removeAll { it.id == page.id && it.profileId == profileId }
+            val pagesToDelete = offlinePagesForCurrentProfile().toList()
+            offlinePages.removeAll { it.profileId == profileId }
+            if (pagesToDelete.isNotEmpty()) {
+                ioScope.launch {
+                    pagesToDelete.forEach { page -> runCatching { File(page.contentPath).delete() } }
+                }
             }
             persistOfflinePages()
         }
