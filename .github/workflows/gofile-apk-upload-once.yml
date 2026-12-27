@@ -224,6 +224,37 @@ jobs:
           print(f"Gofile MD5 verified: {remote_md5}")
           PY
 
+      - name: Wait for emulator jobs to consume the APK before artifact deletion
+        if: steps.upload.outcome == 'success'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ steps.source.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 5400))
+          headers=(-H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" -H "X-GitHub-Api-Version: 2022-11-28")
+          while true; do
+            curl --fail --silent --show-error "${headers[@]}" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" \
+              -o "$RUNNER_TEMP/source-run-status.json"
+            status="$(python3 - "$RUNNER_TEMP/source-run-status.json" <<'PY'
+          import json,sys
+          with open(sys.argv[1],encoding="utf-8") as source:
+              print(json.load(source).get("status",""))
+          PY
+            )"
+            if [[ "$status" == "completed" ]]; then
+              echo "Source workflow $SOURCE_RUN_ID has completed; no emulator job can still need the APK artifact."
+              break
+            fi
+            if (( SECONDS >= deadline )); then
+              echo "::error::Timed out waiting for emulator jobs; retaining the GitHub artifact."
+              exit 1
+            fi
+            sleep 15
+          done
+
       - name: Delete temporary GitHub Actions artifact after verified Gofile upload
         if: steps.upload.outcome == 'success'
         shell: bash
@@ -244,7 +275,7 @@ jobs:
             exit 1
           fi
           echo "Deleted temporary GitHub Actions artifact $ARTIFACT_ID after successful Gofile upload."
-          echo "- GitHub Actions artifact `$ARTIFACT_ID`: deleted after Gofile checksum verification." >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\\n' "GitHub Actions artifact $ARTIFACT_ID deleted after Gofile checksum verification." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove temporary local files
         if: always()
