@@ -3491,17 +3491,17 @@ import sys
 import xml.etree.ElementTree as ET
 
 root = ET.parse(sys.argv[1]).getroot()
-dismiss = next(
+done = next(
     (node for node in root.iter("node")
-     if node.attrib.get("content-desc") == "Dismiss notification"),
+     if node.attrib.get("content-desc") == "Done"),
     None,
 )
-if dismiss is None or dismiss.attrib.get("text") != "Dismiss" or dismiss.attrib.get("clickable") != "true":
+if done is None or done.attrib.get("text") != "Done" or done.attrib.get("clickable") != "true":
     raise SystemExit(
-        "The compact profile-colored toast must expose a clickable Dismiss action "
+        "The compact profile-colored toast must expose a clickable Done action "
         "with its visible label and matching accessibility description."
     )
-print("Compact toast exposes its clickable Dismiss notification action.")
+print("Compact toast exposes its clickable Done action.")
 PY
 grep -Fq 'text="Shared cache cleared"' "$OUT/clear-cache-floating-toast.xml" || {
   echo "The cache toast must use the short, one-line feedback label."
