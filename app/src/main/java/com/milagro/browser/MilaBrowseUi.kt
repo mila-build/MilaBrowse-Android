@@ -31,6 +31,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
@@ -258,23 +259,25 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private val MilaFastSheetMotionScheme = object : MotionScheme by MotionScheme.standard() {
+    // A single non-overshooting spring profile drives every Material modal-sheet
+    // movement, so open, dismiss and sheet-to-sheet retargeting feel consistent.
     override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
-        tween(durationMillis = MilaTokens.Motion.standard, easing = FastOutSlowInEasing)
+        spring(dampingRatio = 1f, stiffness = 720f)
 
     override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> =
-        tween(durationMillis = MilaTokens.Motion.fast, easing = FastOutSlowInEasing)
+        spring(dampingRatio = 1f, stiffness = 980f)
 
     override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> =
-        tween(durationMillis = MilaTokens.Motion.sheetSlow, easing = FastOutSlowInEasing)
+        spring(dampingRatio = 1f, stiffness = 460f)
 
     override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> =
-        tween(durationMillis = MilaTokens.Motion.effect, easing = FastOutSlowInEasing)
+        tween(durationMillis = 130, easing = FastOutSlowInEasing)
 
     override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> =
-        tween(durationMillis = MilaTokens.Motion.fastEffect, easing = FastOutSlowInEasing)
+        tween(durationMillis = 95, easing = FastOutSlowInEasing)
 
     override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> =
-        tween(durationMillis = MilaTokens.Motion.sheet, easing = FastOutSlowInEasing)
+        tween(durationMillis = 170, easing = FastOutSlowInEasing)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
