@@ -5338,7 +5338,7 @@ class BrowserController(
         prefs.edit().putString("profiles", array.toString()).apply()
     }
 
-    private fun persistTabs() {
+    private fun persistTabs(synchronous: Boolean = false) {
         if (privateMode) return
 
         // Snapshot state on the main thread, then build JSON and enqueue
@@ -5359,7 +5359,7 @@ class BrowserController(
         val revision = synchronized(tabPersistenceLock) {
             ++tabPersistenceRevision
         }
-        ioScope.launch {
+        val persistSnapshot: () -> Unit = {
             val tabsJson = JSONArray().apply {
                 tabSnapshot.forEach { tab ->
                     put(
@@ -5400,6 +5400,7 @@ class BrowserController(
                 }
             }
         }
+        if (synchronous) persistSnapshot() else ioScope.launch { persistSnapshot() }
     }
 
     private fun recentlyClosedStateDirectory(): File =
@@ -6421,7 +6422,10 @@ class BrowserController(
             // A new private session must pass the comprehensive provider cleanup gate
             // in PrivateBrowserActivity before any WebView can be created.
         } else {
-            persistTabs()
+            // The normal path serializes tab snapshots off-main. During Activity
+            // disposal the background scope has already been cancelled, so flush
+            // this one final snapshot synchronously before the process can exit.
+            persistTabs(synchronous = true)
             persistProfiles()
         }
     }
