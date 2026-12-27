@@ -1,0 +1,64 @@
+name: One-time Mila Browse debug APK upload to Gofile
+
+on:
+  pull_request:
+    branches: [main]
+    types: [synchronize]
+    paths:
+      - ".github/workflows/gofile-apk-upload-once.yml"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  upload-debug-apk:
+    name: Upload verified debug APK to Gofile
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download the latest successful debug APK artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: MilaBrowse-v0.52.0-debug-build
+          repository: ${{ github.repository }}
+          run-id: 52025983802
+          github-token: ${{ github.token }}
+          path: downloaded-artifact
+
+      - name: Verify APK and upload to Gofile
+        id: upload
+        shell: bash
+        env:
+          EXPECTED_SHA256: 6255db0eafb4853e4ab8c39acc8001339a65c9690277955f98e58715cf9fbf84
+        run: |
+          set -euo pipefail
+          APK="downloaded-artifact/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$APK" | sha256sum --check --status
+          echo "Verified SHA-256:"
+          sha256sum "$APK"
+          RESPONSE="$(curl --fail --silent --show-error --retry 2 --retry-all-errors \
+            -X POST "https://upload.gofile.io/uploadfile" \
+            -F "file=@${APK};type=application/vnd.android.package-archive")"
+          printf '%s\n' "$RESPONSE" > gofile-response.json
+          python3 - <<'PY'
+          import json
+          import os
+          with open("gofile-response.json", encoding="utf-8") as handle:
+              payload = json.load(handle)
+          if payload.get("status") != "ok":
+              raise SystemExit(f"Gofile upload failed: {payload!r}")
+          data = payload.get("data") or {}
+          link = data.get("downloadPage")
+          if not link or not link.startswith("https://gofile.io/d/"):
+              raise SystemExit(f"Gofile response did not include a valid download page: {payload!r}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"url={link}\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("# Gofile upload complete\n\n")
+              summary.write(f"- APK: `Mila Browse 0.52.0 debug`\n")
+              summary.write(f"- Gofile: {link}\n")
+              summary.write(f"- SHA-256: `{data.get('md5', 'n/a')}` (Gofile MD5)\n")
+          print(f"Gofile download page: {link}")
+          PY
