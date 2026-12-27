@@ -504,6 +504,11 @@ class BrowserSettingsTest {
     }
 
     @Test
+    fun smoothScreenTransitionsAreEnabledByDefaultUnlessTheUserChoosesReducedMotion() {
+        assertFalse(MilaTokens.Motion.reduceMotionByDefault)
+    }
+
+    @Test
     fun interactionFeedbackDefaultsAreEnabledAndSearchUnderBrowsingSettings() {
         assertTrue(DEFAULT_HAPTIC_FEEDBACK_ENABLED)
         assertTrue(DEFAULT_PROFILE_SWITCH_SOUND_ENABLED)

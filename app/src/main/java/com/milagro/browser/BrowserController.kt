@@ -231,7 +231,7 @@ class BrowserController(
     var pendingExternalAppLink by mutableStateOf<String?>(null)
         private set
     private var pendingExternalAppLinkTabId: String? = null
-    var reducedMotionEnabled by mutableStateOf(true)
+    var reducedMotionEnabled by mutableStateOf(MilaTokens.Motion.reduceMotionByDefault)
     var reduceBlurEnabled by mutableStateOf(false)
     var readerTextScale by mutableIntStateOf(100)
     var readerLineSpacing by mutableIntStateOf(150)
@@ -5596,7 +5596,10 @@ class BrowserController(
         externalAppLinkMode = normalizeExternalAppLinkMode(
             prefs.getString("externalAppLinkMode", DEFAULT_EXTERNAL_APP_LINK_MODE)
         )
-        reducedMotionEnabled = prefs.getBoolean("reducedMotionEnabled", true)
+        reducedMotionEnabled = prefs.getBoolean(
+            "reducedMotionEnabled",
+            MilaTokens.Motion.reduceMotionByDefault
+        )
         reduceBlurEnabled = prefs.getBoolean("reduceBlurEnabled", false)
         readerTextScale = prefs.getInt("readerTextScale", 100).coerceIn(80, 180)
         readerLineSpacing = prefs.getInt("readerLineSpacing", 150).coerceIn(130, 200)

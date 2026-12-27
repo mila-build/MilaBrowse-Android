@@ -329,6 +329,9 @@ internal object MilaTokens {
 
     /** All interactive and screen transitions use this shared timing scale. */
     object Motion {
+        // Smooth transitions are the default. The user can explicitly enable
+        // reduced motion in Settings and that saved preference always wins.
+        const val reduceMotionByDefault = false
         const val none = 1
         const val fast = 120
         const val standard = 170
