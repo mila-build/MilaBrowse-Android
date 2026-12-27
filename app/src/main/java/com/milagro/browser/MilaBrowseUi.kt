@@ -5733,13 +5733,14 @@ private fun SitePermissionsScreen(controller: BrowserController) {
 @Composable
 private fun BrowserMenuSheet(
     controller: BrowserController,
+    sheet: MilaSheet,
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
     val canBack = controller.canNavigateBack
     val canForward = controller.activeTab?.canGoForward == true
-    val openedFromProfiles = controller.sheet == MilaSheet.PROFILE_TOOLS ||
-        controller.sheet == MilaSheet.TABS_TOOLS
-    val openedFromTabs = controller.sheet == MilaSheet.TABS_TOOLS
+    val openedFromProfiles = sheet == MilaSheet.PROFILE_TOOLS ||
+        sheet == MilaSheet.TABS_TOOLS
+    val openedFromTabs = sheet == MilaSheet.TABS_TOOLS
     var showTranslationPicker by rememberSaveable { mutableStateOf(false) }
     var showClearData by rememberSaveable { mutableStateOf(false) }
     Column(
@@ -5750,7 +5751,7 @@ private fun BrowserMenuSheet(
             modifier = Modifier.fillMaxWidth().height(MilaTokens.Space.dp44),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { controller.sheet = toolsExitDestination(controller.sheet) }) {
+            IconButton(onClick = { controller.sheet = toolsExitDestination(sheet) }) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = when {
@@ -7288,7 +7289,7 @@ private fun SharedSheetContent(
         when (sheet) {
             MilaSheet.PROFILES -> ProfilesSheet(controller)
             MilaSheet.PROFILE_TOOLS, MilaSheet.TABS_TOOLS, MilaSheet.BROWSER_MENU ->
-                BrowserMenuSheet(controller, onNavigateToScreen)
+                BrowserMenuSheet(controller, sheet, onNavigateToScreen)
             MilaSheet.SITE_INFO -> SiteInfoSheet(controller)
             MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
             MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
