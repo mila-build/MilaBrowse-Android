@@ -2773,8 +2773,23 @@ class BrowserController(
                         screen == MilaScreen.BROWSER &&
                         tabs.any { it.id == tab.id && it.webViewGeneration == tab.webViewGeneration }
                     ) {
+                        val createdView = try {
+                            obtainWebView(tab.id)
+                        } catch (error: Throwable) {
+                            updateTab(tab.id) {
+                                it.copy(
+                                    loading = false,
+                                    progress = 0,
+                                    errorMessage = error.message ?: "This tab's isolated storage could not be opened"
+                                )
+                            }
+                            return@postOnAnimation
+                        }
                         lastBoundSelectedTabId = ""
                         bindWebViewHost(host, tab.id, tabs.toList())
+                        if (webViews[tab.id] === createdView) {
+                            onWebViewAttached(tab.id, createdView)
+                        }
                     }
                 }
             }
