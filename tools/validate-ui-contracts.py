@@ -429,6 +429,14 @@ if (
     or "persistHistory(synchronous = true)" not in controller
 ):
     raise SystemExit("Browsing history must be serialized off the UI thread, coalesce superseded writes, and flush on shutdown.")
+
+if (
+    "pendingWebViewMaterializations" not in controller
+    or "host.postOnAnimation" not in controller
+    or "scheduleWebViewDestroy(tabId, closingWebView)" not in controller
+    or "pendingRecentlyClosedRestoreTabIds" not in controller
+):
+    raise SystemExit("Tab selection must defer first-time WebView construction, tab closure must defer renderer teardown, and rapid recently-closed restores must retain session state.")
 address_toolbar = section("private fun AddressToolbar(", "private fun TabsCounterButton(")
 if "OmniboxLoadingIndicator(" not in address_toolbar or "controller.activeOmniboxLoadingStyle" not in address_toolbar:
     raise SystemExit("Page loading progress must render inside the configured omnibox.")
