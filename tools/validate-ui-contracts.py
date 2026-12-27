@@ -978,7 +978,8 @@ collection_persistence = controller_section(
 dispose = controller_section("fun dispose()", "\n}")
 if (
     "collectionPersistenceRevisions" not in controller
-    or "Dispatchers.IO" not in collection_persistence
+    or "ioScope.launch" not in collection_persistence
+    or "private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)" not in controller
     or "synchronous: Boolean = false" not in collection_persistence
     or "persistRecentlyClosedTabs(synchronous = true)" not in dispose
     or "persistBookmarks(synchronous = true)" not in dispose
