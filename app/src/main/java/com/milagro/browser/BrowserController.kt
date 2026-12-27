@@ -1206,6 +1206,10 @@ class BrowserController(
             toastText = "Open a web page before saving it offline"
             return
         }
+        val tabId = tab.id
+        val profileId = tab.profileId
+        val pageUrl = tab.url
+        val fallbackTitle = tab.title
         val extraction = """
             (function() {
               const clean = n => n ? (n.innerText || n.textContent || '') : '';
@@ -1219,51 +1223,72 @@ class BrowserController(
             })();
         """.trimIndent()
         view.evaluateJavascript(extraction) { encoded ->
-            if (privateMode || activeTabId != tab.id || webViews[tab.id] !== view) return@evaluateJavascript
-            runCatching {
-                val jsonText = org.json.JSONTokener(encoded ?: "null").nextValue() as? String
-                    ?: throw IllegalStateException("No page text returned")
-                val json = JSONObject(jsonText)
-                val content = json.optString("text").trim()
-                if (content.isBlank()) throw IllegalStateException("No readable text found")
-                val title = json.optString("title").takeIf { it.isNotBlank() } ?: tab.title
+            if (privateMode || activeTabId != tabId || webViews[tabId] !== view) {
+                return@evaluateJavascript
+            }
+            // JSON decoding and article text normalization can be sizeable for
+            // long pages; keep it off the UI callback along with the disk write.
+            ioScope.launch {
+                val extracted = runCatching {
+                    val jsonText = org.json.JSONTokener(encoded ?: "null").nextValue() as? String
+                        ?: throw IllegalStateException("No page text returned")
+                    val json = JSONObject(jsonText)
+                    val content = json.optString("text").trim()
+                    if (content.isBlank()) throw IllegalStateException("No readable text found")
+                    val title = json.optString("title").takeIf { it.isNotBlank() } ?: fallbackTitle
+                    title to content
+                }
+                if (extracted.isFailure) {
+                    withContext(Dispatchers.Main) { toastText = "This page has no readable text" }
+                    return@launch
+                }
+
+                val (title, content) = extracted.getOrThrow()
                 val id = UUID.randomUUID().toString()
-                val profileFolder = tab.profileId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                val profileFolder = profileId.replace(Regex("[^A-Za-z0-9_-]"), "_")
                 val directory = File(activity.filesDir, "offline_reading/$profileFolder")
                 val output = File(directory, "$id.txt")
-                ioScope.launch {
-                    runCatching {
-                        if (!directory.exists() && !directory.mkdirs()) {
-                            throw IOException("Offline storage is unavailable")
+                val writeFailure = runCatching {
+                    if (!directory.exists() && !directory.mkdirs()) {
+                        throw IOException("Offline storage is unavailable")
+                    }
+                    output.writeText(content, Charsets.UTF_8)
+                }.exceptionOrNull()
+                if (writeFailure != null) {
+                    output.delete()
+                    withContext(Dispatchers.Main) { toastText = "Couldn't save this page offline" }
+                    return@launch
+                }
+
+                val evictedPaths = withContext(Dispatchers.Main) {
+                    if (privateMode || activity.isFinishing || activity.isDestroyed ||
+                        profiles.none { it.id == profileId }
+                    ) {
+                        null
+                    } else {
+                        offlinePages.add(0, MilaOfflinePage(
+                            id = id,
+                            profileId = profileId,
+                            title = title,
+                            url = pageUrl,
+                            contentPath = output.absolutePath,
+                            savedAt = System.currentTimeMillis()
+                        ))
+                        val removedPaths = mutableListOf<String>()
+                        while (offlinePages.size > 100) {
+                            removedPaths += offlinePages.removeAt(offlinePages.lastIndex).contentPath
                         }
-                        output.writeText(content, Charsets.UTF_8)
-                        withContext(Dispatchers.Main) {
-                            offlinePages.add(0, MilaOfflinePage(
-                                id = id,
-                                profileId = tab.profileId,
-                                title = title,
-                                url = tab.url,
-                                contentPath = output.absolutePath,
-                                savedAt = System.currentTimeMillis()
-                            ))
-                            val evictedPaths = mutableListOf<String>()
-                            while (offlinePages.size > 100) {
-                                evictedPaths += offlinePages.removeAt(offlinePages.lastIndex).contentPath
-                            }
-                            if (evictedPaths.isNotEmpty()) {
-                                ioScope.launch {
-                                    evictedPaths.forEach { path -> runCatching { File(path).delete() } }
-                                }
-                            }
-                            persistOfflinePages()
-                            toastText = "Article text saved offline; images and interactive content are not stored"
-                        }
-                    }.onFailure {
-                        output.delete()
-                        withContext(Dispatchers.Main) { toastText = "Couldn't save this page offline" }
+                        persistOfflinePages()
+                        toastText = "Article text saved offline; images and interactive content are not stored"
+                        removedPaths
                     }
                 }
-            }.onFailure { toastText = "This page has no readable text" }
+                if (evictedPaths == null) {
+                    output.delete()
+                    return@launch
+                }
+                evictedPaths.forEach { path -> runCatching { File(path).delete() } }
+            }
         }
     }
 
