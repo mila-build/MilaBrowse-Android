@@ -29,41 +29,95 @@ jobs:
       ARTIFACT_NAME: "MilaBrowse-v0.52.0-debug-build"
       APK_PATH: "downloaded-artifact/app/build/outputs/apk/debug/app-debug.apk"
     steps:
-      - name: Wait for this commit's build and emulator matrix to finish
+      - name: Wait only for the matching debug APK build (not the emulator matrix)
         id: source
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          deadline=$((SECONDS + 7200))
+          deadline=$((SECONDS + 900))
+          started=$SECONDS
           headers=(-H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" -H "X-GitHub-Api-Version: 2022-11-28")
           while true; do
             runs="$(curl --fail --silent --show-error "${headers[@]}" \
-              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/$SOURCE_WORKFLOW_FILE/runs?head_sha=$SOURCE_SHA&event=pull_request&per_page=20")"
-            match="$(RUNS_JSON="$runs" python3 - <<'PY'
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/$SOURCE_WORKFLOW_FILE/runs?branch=$GITHUB_HEAD_REF&event=pull_request&per_page=50")"
+            candidate="$(RUNS_JSON="$runs" SOURCE_SHA="$SOURCE_SHA" python3 - <<'PY'
           import json, os
           payload=json.loads(os.environ["RUNS_JSON"])
-          runs=[r for r in payload.get("workflow_runs",[]) if r.get("head_sha")==os.environ["SOURCE_SHA"]]
-          if runs:
-              runs.sort(key=lambda r:r.get("run_number",0), reverse=True)
-              print(runs[0]["id"], runs[0].get("status",""), runs[0].get("conclusion") or "")
+          runs=[r for r in payload.get("workflow_runs",[])
+                if r.get("head_branch")==os.environ["GITHUB_HEAD_REF"]]
+          exact=[r for r in runs if r.get("head_sha")==os.environ["SOURCE_SHA"]]
+          pool=exact or runs
+          if pool:
+              pool.sort(key=lambda r:(r.get("run_number",0),r.get("created_at","")), reverse=True)
+              r=pool[0]
+              print(r["id"],r.get("head_sha",""),"exact" if r in exact else "fallback")
           PY
           )"
-            if [[ -n "$match" ]]; then
-              read -r run_id status conclusion <<< "$match"
-              if [[ "$status" == "completed" ]]; then
-                echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-                echo "conclusion=$conclusion" >> "$GITHUB_OUTPUT"
-                echo "Source workflow run $run_id completed with conclusion $conclusion."
-                break
+            if [[ -n "$candidate" ]]; then
+              read -r run_id candidate_sha match_kind <<< "$candidate"
+              safe_candidate=false
+              if [[ "$match_kind" == "exact" ]]; then
+                safe_candidate=true
+              elif (( SECONDS - started >= 30 )); then
+                comparison="$(curl --fail --silent --show-error "${headers[@]}" \
+                  "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/compare/$candidate_sha...$SOURCE_SHA")"
+                if COMPARE_JSON="$comparison" python3 - <<'PY'
+          import json,os,sys
+          payload=json.loads(os.environ["COMPARE_JSON"])
+          changed={f.get("filename") for f in payload.get("files",[])}
+          # A workflow-only update does not rebuild the APK. Reuse the exact
+          # latest source APK only when the intervening commit changed this
+          # uploader workflow and no app/build/tool source files.
+          sys.exit(0 if changed=={".github/workflows/gofile-apk-upload-once.yml"} else 1)
+          PY
+                then
+                  safe_candidate=true
+                  echo "Using the latest source APK; only the Gofile uploader workflow changed after its build."
+                fi
+              fi
+              if [[ "$safe_candidate" == true ]]; then
+                jobs="$(curl --fail --silent --show-error "${headers[@]}" \
+                  "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100")"
+                build_state="$(JOBS_JSON="$jobs" python3 - <<'PY'
+          import json,os,sys
+          jobs=json.loads(os.environ["JOBS_JSON"]).get("jobs",[])
+          matches=[j for j in jobs if j.get("name")=="Build and verify debug APK"]
+          if len(matches)!=1:
+              print("missing")
+          else:
+              j=matches[0]
+              print(j.get("status",""),j.get("conclusion") or "")
+          PY
+                )"
+                read -r build_status build_conclusion <<< "$build_state"
+                if [[ "$build_conclusion" == "success" ]]; then
+                  artifacts="$(curl --fail --silent --show-error "${headers[@]}" \
+                    "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100")"
+                  artifact_present="$(ARTIFACTS_JSON="$artifacts" ARTIFACT_NAME="$ARTIFACT_NAME" python3 - <<'PY'
+          import json,os
+          items=json.loads(os.environ["ARTIFACTS_JSON"]).get("artifacts",[])
+          print("yes" if any(a.get("name")==os.environ["ARTIFACT_NAME"] and not a.get("expired",False) for a in items) else "no")
+          PY
+                  )"
+                  if [[ "$artifact_present" == "yes" ]]; then
+                    echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+                    echo "conclusion=debug-build-success" >> "$GITHUB_OUTPUT"
+                    echo "Debug APK build succeeded in source run $run_id; emulator jobs may continue independently."
+                    break
+                  fi
+                elif [[ "$build_status" == "completed" && "$build_conclusion" != "success" ]]; then
+                  echo "::error::The matching debug APK build failed with conclusion $build_conclusion."
+                  exit 1
+                fi
               fi
             fi
             if (( SECONDS >= deadline )); then
-              echo "::error::Timed out waiting for this commit's Android build/emulator workflow."
+              echo "::error::Timed out waiting for a verified debug APK build and artifact."
               exit 1
             fi
-            sleep 20
+            sleep 10
           done
 
       - name: Confirm debug build job succeeded and locate its artifact
