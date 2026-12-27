@@ -5931,13 +5931,11 @@ class BrowserController(
                 )
             }
         } catch (_: Throwable) { }
-        loadDownloads()
+        // Fetch queues are restored lazily by DownloadsScreen or when a new
+        // transfer starts. Creating a Fetch instance for every profile here
+        // blocks the first browser frame and duplicates work already owned by
+        // the OS-managed background transfer runner.
         loadScripts()
-    }
-
-    private fun loadDownloads() {
-        // Restore every regular profile's persistent Mila Advanced Download Manager queue.
-        profiles.forEach { profileDownloadEngine(it.id) }
     }
 
     private fun privateScriptsPayload(): String {
