@@ -125,6 +125,7 @@ class BrowserController(
     private var lastBoundSelectedTabId = ""
     private var lastBoundSelectedWebViewTarget = ""
     private var lastBoundTabSignature: List<Pair<String, Int>> = emptyList()
+    private var lastBoundScreen: MilaScreen? = null
     // Defer first-time WebView construction until after the tab-selection frame is
     // committed. This keeps a click responsive while Chromium/profile setup runs.
     private val pendingWebViewMaterializations = mutableSetOf<String>()
@@ -210,8 +211,6 @@ class BrowserController(
     var wifiOnlyDownloads by mutableStateOf(false)
         private set
     var pageRefreshActive by mutableStateOf(false)
-        private set
-    var pullToRefreshProgress by mutableStateOf(0f)
         private set
     var toolbarGradientIndex by mutableStateOf(0)
     var toolbarShowBack by mutableStateOf(false)
@@ -561,10 +560,9 @@ class BrowserController(
 
     private fun resumeWebViewRenderer(tabId: String, view: WebView) {
         if (pausedWebViewIds.remove(tabId)) {
-            runCatching {
-                view.resumeTimers()
-                view.onResume()
-            }
+            // resumeTimers() is process-global and wakes every profile's inactive
+            // WebView. Resume only this selected renderer.
+            runCatching { view.onResume() }
         }
     }
 
@@ -585,7 +583,6 @@ class BrowserController(
             if (!activityResumed || webViews[tabId] !== view || activeTabId != tabId) return@post
             // Resume the same renderer/document after returning from another app.
             // Never reload here: history, scroll position and form state stay intact.
-            view.requestLayout()
             view.invalidate()
             view.postInvalidateOnAnimation()
             view.postVisualStateCallback(
@@ -619,7 +616,8 @@ class BrowserController(
 
     fun onActivityWindowFocusChanged(hasFocus: Boolean) {
         activityHasWindowFocus = hasFocus
-        if (!hasFocus) cancelPendingPreviewCaptures()
+        // A profile/tab sheet can take focus without pausing the Activity.
+        // Do not discard an outgoing tab snapshot during that transition.
         logPreviewLifecycle(if (hasFocus) "WINDOW_FOCUSED" else "WINDOW_FOCUS_LOST")
     }
 
@@ -1072,6 +1070,7 @@ class BrowserController(
     }
 
     fun navigateToScreen(target: MilaScreen) {
+        if (target != MilaScreen.BROWSER) captureActiveTabPreview()
         sheet = MilaSheet.NONE
         screen = target
         if (target == MilaScreen.DOWNLOADS && !privateMode) {
@@ -1080,7 +1079,7 @@ class BrowserController(
     }
 
     fun openTabsManager() {
-        // Capture the live page surface before the tab grid enters the window.
+        captureActiveTabPreview()
         screen = MilaScreen.BROWSER
         openProfiles()
     }
@@ -2410,16 +2409,17 @@ class BrowserController(
 
     fun canActiveWebViewScrollUp(): Boolean {
         val tab = activeTab ?: return true
-        if (tab.loading || pageRefreshActive) return true
+        if (pageRefreshActive) return true
         val view = webViews[tab.id] ?: return true
         return view.canScrollVertically(-1)
     }
 
-    fun updatePullToRefreshProgress(value: Float) {
-        val next = value.coerceIn(0f, 1f)
-        if (kotlin.math.abs(pullToRefreshProgress - next) >= 0.025f || next == 0f) {
-            pullToRefreshProgress = next
-        }
+    /** Snapshot the selected page before a full-screen Mila surface covers it. */
+    private fun captureActiveTabPreview() {
+        if (privateMode || !showTabPreviews) return
+        val tab = activeTab ?: return
+        val view = webViews[tab.id] ?: return
+        capturePreview(view, tab)
     }
 
     fun reload() {
@@ -2695,75 +2695,65 @@ class BrowserController(
      * inactive renderers remain in memory but are detached and paused; selecting
      * them reattaches the same instance without reloading the page.
      */
+    /**
+     * Update only the outgoing and incoming tab. Retained renderer instances do
+     * not need a full-map walk or a layout request every time the selected tab
+     * changes; only the visible WebView participates in the browser surface.
+     */
     fun bindWebViewHost(
         host: android.widget.FrameLayout,
         selectedTabId: String,
         openTabs: List<BrowserTab>
     ) {
-        val eligibleTabs = openTabs.filter { it.isPrivate == privateMode }
-        val tabSignature = eligibleTabs.map { it.id to it.webViewGeneration }
-        // A tab URL only needs to invalidate the binding while no WebView exists.
-        // Once a page has a live WebView, SPA/redirect URL changes must not rebind
-        // every tab or disturb the renderer that already owns that document.
-        val selectedTab = eligibleTabs.firstOrNull { isSelectedWebView(it.id, selectedTabId) }
+        val selectedTab = openTabs.firstOrNull {
+            it.isPrivate == privateMode && isSelectedWebView(it.id, selectedTabId)
+        }
+        val resolvedSelectedId = selectedTab?.id.orEmpty()
         val selectedWebViewTarget = selectedTab
             ?.takeIf { webViews[it.id] == null }
             ?.url
             .orEmpty()
+        val selectedSignature = selectedTab
+            ?.let { listOf(it.id to it.webViewGeneration) }
+            .orEmpty()
+        val currentScreen = screen
+
         if (
             boundWebViewHost === host &&
-            lastBoundSelectedTabId == selectedTabId &&
+            lastBoundSelectedTabId == resolvedSelectedId &&
             lastBoundSelectedWebViewTarget == selectedWebViewTarget &&
-            lastBoundTabSignature == tabSignature
+            lastBoundTabSignature == selectedSignature &&
+            lastBoundScreen == currentScreen
         ) return
 
-        boundWebViewHost = host
-        lastBoundSelectedTabId = selectedTabId
-        lastBoundSelectedWebViewTarget = selectedWebViewTarget
-        lastBoundTabSignature = tabSignature
-
-        // Keep each already-open WebView attached to the same host. Inactive
-        // pages are INVISIBLE (not alpha-layered or detached), so Chromium keeps
-        // the live document and renderer surface across tab changes.
-        webViews.forEach { (tabId, view) ->
-            val selected = isSelectedWebView(tabId, selectedTabId)
-            if (view.parent !== host) {
-                (view.parent as? ViewGroup)?.removeView(view)
-                host.addView(
-                    view,
-                    android.widget.FrameLayout.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                )
-            }
-            if (selected) {
-                view.visibility = View.VISIBLE
-                view.alpha = 1f
-                view.isFocusable = true
-                view.isFocusableInTouchMode = true
-                view.isClickable = true
-                view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-                if (activityResumed && screen == MilaScreen.BROWSER) {
-                    resumeWebViewRenderer(tabId, view)
-                } else {
-                    pauseWebViewRenderer(tabId, view)
-                }
-                view.bringToFront()
-            } else {
-                view.clearFocus()
-                view.visibility = View.INVISIBLE
-                view.alpha = 1f
-                view.isFocusable = false
-                view.isFocusableInTouchMode = false
-                view.isClickable = false
-                view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                pauseWebViewRenderer(tabId, view)
+        val previousId = lastBoundSelectedTabId
+        if (
+            previousId.isNotBlank() &&
+            (previousId != resolvedSelectedId || currentScreen != MilaScreen.BROWSER)
+        ) {
+            webViews[previousId]?.let { previousView ->
+                previousView.clearFocus()
+                previousView.visibility = View.INVISIBLE
+                previousView.alpha = 1f
+                previousView.isFocusable = false
+                previousView.isFocusableInTouchMode = false
+                previousView.isClickable = false
+                previousView.importantForAccessibility =
+                    View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                pauseWebViewRenderer(previousId, previousView)
             }
         }
 
+        boundWebViewHost = host
+        lastBoundSelectedTabId = resolvedSelectedId
+        lastBoundSelectedWebViewTarget = selectedWebViewTarget
+        lastBoundTabSignature = selectedSignature
+        lastBoundScreen = currentScreen
+
+        if (currentScreen != MilaScreen.BROWSER) return
         val tab = selectedTab ?: return
         if (pendingRecentlyClosedRestoreTabIds.values.any { it == tab.id }) return
+
         val existing = webViews[tab.id]
         if (!shouldMaterializeWebViewForTab(
                 hasExistingView = existing != null,
@@ -2776,7 +2766,6 @@ class BrowserController(
             if (pendingWebViewMaterializations.add(tab.id)) {
                 host.postOnAnimation {
                     pendingWebViewMaterializations.remove(tab.id)
-                    // A newer tab selection, overlay, or Activity teardown wins.
                     if (
                         boundWebViewHost === host &&
                         activeTabId == tab.id &&
@@ -2790,12 +2779,15 @@ class BrowserController(
                                 it.copy(
                                     loading = false,
                                     progress = 0,
-                                    errorMessage = error.message ?: "This tab's isolated storage could not be opened"
+                                    errorMessage = error.message
+                                        ?: "This tab's isolated storage could not be opened"
                                 )
                             }
                             return@postOnAnimation
                         }
                         lastBoundSelectedTabId = ""
+                        lastBoundSelectedWebViewTarget = ""
+                        lastBoundTabSignature = emptyList()
                         bindWebViewHost(host, tab.id, tabs.toList())
                         if (webViews[tab.id] === createdView) {
                             onWebViewAttached(tab.id, createdView)
@@ -2806,67 +2798,41 @@ class BrowserController(
             return
         }
 
-        val isNewWebView = false
-        val view = try {
-            existing
-        } catch (error: Throwable) {
-            updateTab(tab.id) {
-                it.copy(
-                    loading = false,
-                    progress = 0,
-                    errorMessage = error.message ?: "This tab's isolated storage could not be opened"
-                )
-            }
-            return
-        }
-        if (view.parent !== host) {
-            (view.parent as? android.view.ViewGroup)?.removeView(view)
+        if (existing.parent !== host) {
+            (existing.parent as? ViewGroup)?.removeView(existing)
             host.addView(
-                view,
+                existing,
                 android.widget.FrameLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT
                 )
             )
         }
-        view.visibility = View.VISIBLE
-        view.alpha = 1f
-        view.isFocusable = true
-        view.isFocusableInTouchMode = true
-        view.isClickable = true
-        view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-        // A retained renderer is resumed only when it becomes the selected tab.
-        if (!isNewWebView && activityResumed && screen == MilaScreen.BROWSER) {
-            resumeWebViewRenderer(tab.id, view)
-        }
-        view.bringToFront()
-        view.requestLayout()
-        view.invalidate()
-        view.postInvalidateOnAnimation()
-        if (!isNewWebView) {
-            view.postVisualStateCallback(
-                android.os.SystemClock.uptimeMillis(),
-                object : WebView.VisualStateCallback() {
-                    override fun onComplete(requestId: Long) {
-                        if (webViews[tab.id] !== view || activeTabId != tab.id) return
-                        view.invalidate()
-                        view.sendAccessibilityEvent(
-                            android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-                        )
-                        scheduleRestoredWebViewAccessibilityRefresh(tab.id, view, "tab-selection")
-                        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-                            Log.d(
-                                "MilaBrowseWebView",
-                                "TAB_REACTIVATED_VISUAL_STATE_READY tab=${tab.id} url=${view.url} attached=${view.isAttachedToWindow} shown=${view.isShown} size=${view.width}x${view.height}"
-                            )
-                        }
-                    }
+        existing.visibility = View.VISIBLE
+        existing.alpha = 1f
+        existing.isFocusable = true
+        existing.isFocusableInTouchMode = true
+        existing.isClickable = true
+        existing.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        if (activityResumed) resumeWebViewRenderer(tab.id, existing)
+        existing.bringToFront()
+        existing.invalidate()
+        existing.postInvalidateOnAnimation()
+        existing.postVisualStateCallback(
+            android.os.SystemClock.uptimeMillis(),
+            object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) {
+                    if (
+                        webViews[tab.id] !== existing ||
+                        activeTabId != tab.id ||
+                        screen != MilaScreen.BROWSER
+                    ) return
+                    existing.sendAccessibilityEvent(
+                        android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                    )
                 }
-            )
-        }
-        // Only a newly constructed WebView needs its persisted URL delivered.
-        // Existing views keep their live page without a reload.
-        if (isNewWebView) onWebViewAttached(tab.id, view)
+            }
+        )
     }
 
     private fun scheduleRestoredWebViewAccessibilityRefresh(
@@ -2937,7 +2903,6 @@ class BrowserController(
             if (webViews[tabId] !== view || activeTabId != tabId || screen != MilaScreen.BROWSER) {
                 return@post
             }
-            view.onResume()
             view.requestLayout()
             view.invalidate()
             view.postInvalidateOnAnimation()
@@ -2951,7 +2916,6 @@ class BrowserController(
                         view.sendAccessibilityEvent(
                             android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                         )
-                        scheduleRestoredWebViewAccessibilityRefresh(tabId, view, "overlay-return")
                         if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                             Log.d(
                                 "MilaBrowseWebView",
@@ -3187,7 +3151,6 @@ class BrowserController(
             override fun onPageFinished(view: WebView, url: String?) {
                 if (webViews[tabId] === view && activeTabId == tabId) {
                     pageRefreshActive = false
-                    updatePullToRefreshProgress(0f)
                 }
                 val current = url ?: view.url ?: return
                 applyReducedPageBlur(view)
@@ -3729,10 +3692,11 @@ class BrowserController(
     ) {
         fun complete() { runCatching { onComplete?.invoke() } }
         if (
-            privateMode || !activityResumed || !activityHasWindowFocus ||
-            !activity.hasWindowFocus() || !showTabPreviews ||
-            screen != MilaScreen.BROWSER || sheet != MilaSheet.NONE ||
-            activeTabId != tab.id || view.width <= 0 || view.height <= 0
+            privateMode || !activityResumed || !showTabPreviews ||
+            screen != MilaScreen.BROWSER ||
+            activeTabId != tab.id ||
+            !view.isAttachedToWindow || view.visibility != View.VISIBLE ||
+            view.width <= 0 || view.height <= 0
         ) {
             if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                 Log.d(
