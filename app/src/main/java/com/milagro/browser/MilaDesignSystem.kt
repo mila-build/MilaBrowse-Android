@@ -37,8 +37,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** The only semantic color palette used by Mila surfaces, text and controls. */
-internal object MilaDesignColors {
+/** The single source of truth for Mila colors, metrics, layout, typography and motion. */
+internal object MilaTokens {
+    /** Semantic color roles shared by screens and controls. */
+    object Colors {
     val defaultAccent = Color(0xFF356FCA)
     val lightBackground = Color(0xFFF8FAF8)
     val lightSurface = Color(0xFFFFFFFF)
@@ -68,150 +70,150 @@ internal object MilaDesignColors {
     val onErrorDark = Color(0xFF601410)
 }
 
-internal object MilaOrbMetrics {
-    val micro = MilaDimensions.dp14
-    val tiny = MilaDimensions.dp16
-    val small = MilaDimensions.dp18
-    val medium = MilaDimensions.dp24
-    val compact = MilaDimensions.dp22
-    val standard = MilaDimensions.dp27
-    val toolbar = MilaDimensions.dp30
-    val panel = MilaDimensions.dp34
-    val large = MilaDimensions.dp36
-    val tinyGlyph = MilaDimensions.dp8
-    val microGlyph = MilaDimensions.dp9
-    val smallGlyph = MilaDimensions.dp13
-    val compactGlyph = MilaDimensions.dp11
-    val standardGlyph = MilaDimensions.dp15
-    val largeGlyph = MilaDimensions.dp18
-    val borderWidth = MilaDimensions.dp0_8
+    object Orb {
+    val micro = MilaTokens.Space.dp14
+    val tiny = MilaTokens.Space.dp16
+    val small = MilaTokens.Space.dp18
+    val medium = MilaTokens.Space.dp24
+    val compact = MilaTokens.Space.dp22
+    val standard = MilaTokens.Space.dp27
+    val toolbar = MilaTokens.Space.dp30
+    val panel = MilaTokens.Space.dp34
+    val large = MilaTokens.Space.dp36
+    val tinyGlyph = MilaTokens.Space.dp8
+    val microGlyph = MilaTokens.Space.dp9
+    val smallGlyph = MilaTokens.Space.dp13
+    val compactGlyph = MilaTokens.Space.dp11
+    val standardGlyph = MilaTokens.Space.dp15
+    val largeGlyph = MilaTokens.Space.dp18
+    val borderWidth = MilaTokens.Space.dp0_8
 }
 
-internal object MilaControlMetrics {
-    val actionHeight = MilaDimensions.dp42
-    val compactActionHeight = MilaDimensions.dp28
-    val actionCornerRadius = MilaDimensions.dp12
-    val compactActionCornerRadius = MilaDimensions.dp8
-    val actionIconSize = MilaDimensions.dp16
-    val compactActionIconSize = MilaDimensions.dp11
-    val actionHorizontalPadding = MilaDimensions.dp4
-    val compactActionHorizontalPadding = MilaDimensions.dp1
-    val actionIconGap = MilaDimensions.dp4
-    val compactActionIconGap = MilaDimensions.dp2
+    object Control {
+    val actionHeight = MilaTokens.Space.dp42
+    val compactActionHeight = MilaTokens.Space.dp28
+    val actionCornerRadius = MilaTokens.Space.dp12
+    val compactActionCornerRadius = MilaTokens.Space.dp8
+    val actionIconSize = MilaTokens.Space.dp16
+    val compactActionIconSize = MilaTokens.Space.dp11
+    val actionHorizontalPadding = MilaTokens.Space.dp4
+    val compactActionHorizontalPadding = MilaTokens.Space.dp1
+    val actionIconGap = MilaTokens.Space.dp4
+    val compactActionIconGap = MilaTokens.Space.dp2
 }
 
 
 /** Named spacing values preserve one repeatable compact rhythm. */
 /** Distinct screen families share one layout vocabulary without being forced into one layout. */
-internal object MilaLayoutTokens {
+    object Layout {
     object Profile {
-        val sheetInset = MilaDimensions.dp14
-        val sheetMaxHeight = MilaDimensions.dp420
-        val sheetBottomInset = MilaDimensions.dp16
-        val fullScreenInset = MilaDimensions.dp18
-        val fullScreenTopInset = MilaDimensions.dp6
-        val toolbarHeight = MilaDimensions.dp36
-        val headerActionSize = MilaDimensions.dp30
-        val headerActionGap = MilaDimensions.dp2
-        val selectorRowHeight = MilaDimensions.dp34
-        val selectorGap = MilaDimensions.dp4
-        val editorInset = MilaDimensions.dp20
-        val editorMaxHeight = MilaDimensions.dp600
-        val editorBottomInset = MilaDimensions.dp12
-        val editorSectionGap = MilaDimensions.dp10
-        val editorRowGap = MilaDimensions.dp7
-        val editorFieldHeight = MilaDimensions.dp44
-        val pickerPillHeight = MilaDimensions.dp42
-        val pickerPillCornerRadius = MilaDimensions.dp13
-        val pickerPillHorizontalPadding = MilaDimensions.dp4
-        val pickerPillContentGap = MilaDimensions.dp5
-        val pickerPillIconSlot = MilaDimensions.dp18
-        val orbPreferenceHeight = MilaDimensions.dp34
-        val orbPreferenceGap = MilaDimensions.dp5
-        val orbPreferenceHorizontalPadding = MilaDimensions.dp8
-        val orbPreferenceOrbSize = MilaDimensions.dp19
-        val orbPreferenceGlyphSize = MilaDimensions.dp11
-        val chipHeight = MilaDimensions.dp28
-        val chipMaxWidth = MilaDimensions.dp120
-        val chipHorizontalPadding = MilaDimensions.dp5
-        val chipOrbSize = MilaDimensions.dp17
-        val chipGlyphSize = MilaDimensions.dp10
-        val chipGap = MilaDimensions.dp3
-        val chipLabelMaxWidth = MilaDimensions.dp92
+        val sheetInset = MilaTokens.Space.dp14
+        val sheetMaxHeight = MilaTokens.Space.dp420
+        val sheetBottomInset = MilaTokens.Space.dp16
+        val fullScreenInset = MilaTokens.Space.dp18
+        val fullScreenTopInset = MilaTokens.Space.dp6
+        val toolbarHeight = MilaTokens.Space.dp36
+        val headerActionSize = MilaTokens.Space.dp30
+        val headerActionGap = MilaTokens.Space.dp2
+        val selectorRowHeight = MilaTokens.Space.dp34
+        val selectorGap = MilaTokens.Space.dp4
+        val editorInset = MilaTokens.Space.dp20
+        val editorMaxHeight = MilaTokens.Space.dp600
+        val editorBottomInset = MilaTokens.Space.dp12
+        val editorSectionGap = MilaTokens.Space.dp10
+        val editorRowGap = MilaTokens.Space.dp7
+        val editorFieldHeight = MilaTokens.Space.dp44
+        val pickerPillHeight = MilaTokens.Space.dp42
+        val pickerPillCornerRadius = MilaTokens.Space.dp13
+        val pickerPillHorizontalPadding = MilaTokens.Space.dp4
+        val pickerPillContentGap = MilaTokens.Space.dp5
+        val pickerPillIconSlot = MilaTokens.Space.dp18
+        val orbPreferenceHeight = MilaTokens.Space.dp34
+        val orbPreferenceGap = MilaTokens.Space.dp5
+        val orbPreferenceHorizontalPadding = MilaTokens.Space.dp8
+        val orbPreferenceOrbSize = MilaTokens.Space.dp19
+        val orbPreferenceGlyphSize = MilaTokens.Space.dp11
+        val chipHeight = MilaTokens.Space.dp28
+        val chipMaxWidth = MilaTokens.Space.dp120
+        val chipHorizontalPadding = MilaTokens.Space.dp5
+        val chipOrbSize = MilaTokens.Space.dp17
+        val chipGlyphSize = MilaTokens.Space.dp10
+        val chipGap = MilaTokens.Space.dp3
+        val chipLabelMaxWidth = MilaTokens.Space.dp92
     }
     object Settings {
-        val screenInset = MilaDimensions.dp18
-        val sectionGap = MilaDimensions.dp8
-        val controlMinHeight = MilaDimensions.dp48
-        val controlComfortableMinHeight = MilaDimensions.dp52
-        val controlCornerRadius = MilaDimensions.dp15
-        val controlStartInset = MilaDimensions.dp9
-        val controlEndInset = MilaDimensions.dp6
-        val controlVerticalInset = MilaDimensions.dp3
-        val controlGap = MilaDimensions.dp4
-        val controlIconGap = MilaDimensions.dp8
-        val controlIconSize = MilaDimensions.dp28
-        val controlIconGlyphSize = MilaDimensions.dp16
-        val controlTextGap = MilaDimensions.dp1
-        val helpActionSize = MilaDimensions.dp34
-        val choiceMinHeight = MilaDimensions.dp50
-        val choiceCornerRadius = MilaDimensions.dp14
-        val choiceStartInset = MilaDimensions.dp10
-        val choiceEndInset = MilaDimensions.dp5
-        val choiceVerticalInset = MilaDimensions.dp4
-        val choiceGap = MilaDimensions.dp5
-        val choiceActionMinHeight = MilaDimensions.dp42
-        val choiceActionCornerRadius = MilaDimensions.dp10
-        val choiceActionHorizontalPadding = MilaDimensions.dp5
-        val choiceContentGap = MilaDimensions.dp8
-        val categoryCornerRadius = MilaDimensions.dp18
-        val categoryMinHeight = MilaDimensions.dp56
-        val categoryHeaderHorizontalPadding = MilaDimensions.dp12
-        val categoryHeaderVerticalPadding = MilaDimensions.dp7
-        val categoryHeaderGap = MilaDimensions.dp10
-        val categoryIconSize = MilaDimensions.dp32
-        val categoryIconGlyphSize = MilaDimensions.dp17
-        val categoryContentHorizontalInset = MilaDimensions.dp10
-        val categoryContentBottomInset = MilaDimensions.dp10
-        val categoryContentGap = MilaDimensions.dp7
-        val sectionTitleTopCompact = MilaDimensions.dp11
-        val sectionTitleTop = MilaDimensions.dp15
-        val sectionTitleBottomCompact = MilaDimensions.dp4
-        val sectionTitleBottom = MilaDimensions.dp6
-        val sectionTitleStart = MilaDimensions.dp2
+        val screenInset = MilaTokens.Space.dp18
+        val sectionGap = MilaTokens.Space.dp8
+        val controlMinHeight = MilaTokens.Space.dp48
+        val controlComfortableMinHeight = MilaTokens.Space.dp52
+        val controlCornerRadius = MilaTokens.Space.dp15
+        val controlStartInset = MilaTokens.Space.dp9
+        val controlEndInset = MilaTokens.Space.dp6
+        val controlVerticalInset = MilaTokens.Space.dp3
+        val controlGap = MilaTokens.Space.dp4
+        val controlIconGap = MilaTokens.Space.dp8
+        val controlIconSize = MilaTokens.Space.dp28
+        val controlIconGlyphSize = MilaTokens.Space.dp16
+        val controlTextGap = MilaTokens.Space.dp1
+        val helpActionSize = MilaTokens.Space.dp34
+        val choiceMinHeight = MilaTokens.Space.dp50
+        val choiceCornerRadius = MilaTokens.Space.dp14
+        val choiceStartInset = MilaTokens.Space.dp10
+        val choiceEndInset = MilaTokens.Space.dp5
+        val choiceVerticalInset = MilaTokens.Space.dp4
+        val choiceGap = MilaTokens.Space.dp5
+        val choiceActionMinHeight = MilaTokens.Space.dp42
+        val choiceActionCornerRadius = MilaTokens.Space.dp10
+        val choiceActionHorizontalPadding = MilaTokens.Space.dp5
+        val choiceContentGap = MilaTokens.Space.dp8
+        val categoryCornerRadius = MilaTokens.Space.dp18
+        val categoryMinHeight = MilaTokens.Space.dp56
+        val categoryHeaderHorizontalPadding = MilaTokens.Space.dp12
+        val categoryHeaderVerticalPadding = MilaTokens.Space.dp7
+        val categoryHeaderGap = MilaTokens.Space.dp10
+        val categoryIconSize = MilaTokens.Space.dp32
+        val categoryIconGlyphSize = MilaTokens.Space.dp17
+        val categoryContentHorizontalInset = MilaTokens.Space.dp10
+        val categoryContentBottomInset = MilaTokens.Space.dp10
+        val categoryContentGap = MilaTokens.Space.dp7
+        val sectionTitleTopCompact = MilaTokens.Space.dp11
+        val sectionTitleTop = MilaTokens.Space.dp15
+        val sectionTitleBottomCompact = MilaTokens.Space.dp4
+        val sectionTitleBottom = MilaTokens.Space.dp6
+        val sectionTitleStart = MilaTokens.Space.dp2
     }
     object Dialog {
-        val maxWidth = MilaDimensions.dp360
-        val maxContentHeight = MilaDimensions.dp420
-        val horizontalPadding = MilaDimensions.dp18
-        val verticalPadding = MilaDimensions.dp10
-        val contentGap = MilaDimensions.dp8
-        val headerGap = MilaDimensions.dp8
-        val footerGap = MilaDimensions.dp10
-        val cornerRadius = MilaDimensions.dp24
-        val buttonGap = MilaDimensions.dp8
-        val dismissActionSize = MilaDimensions.dp32
-        val headerIconSize = MilaDimensions.dp38
-        val headerIconGlyphSize = MilaDimensions.dp18
-        val optionHeight = MilaDimensions.dp50
-        val optionCornerRadius = MilaDimensions.dp14
-        val optionHorizontalPadding = MilaDimensions.dp10
-        val optionVerticalPadding = MilaDimensions.dp6
-        val optionContentGap = MilaDimensions.dp10
-        val optionIconSize = MilaDimensions.dp30
-        val optionIconGlyphSize = MilaDimensions.dp15
-        val borderWidth = MilaDimensions.dp0_9
-        val elevation = MilaDimensions.dp4
+        val maxWidth = MilaTokens.Space.dp360
+        val maxContentHeight = MilaTokens.Space.dp420
+        val horizontalPadding = MilaTokens.Space.dp18
+        val verticalPadding = MilaTokens.Space.dp10
+        val contentGap = MilaTokens.Space.dp8
+        val headerGap = MilaTokens.Space.dp8
+        val footerGap = MilaTokens.Space.dp10
+        val cornerRadius = MilaTokens.Space.dp24
+        val buttonGap = MilaTokens.Space.dp8
+        val dismissActionSize = MilaTokens.Space.dp32
+        val headerIconSize = MilaTokens.Space.dp38
+        val headerIconGlyphSize = MilaTokens.Space.dp18
+        val optionHeight = MilaTokens.Space.dp50
+        val optionCornerRadius = MilaTokens.Space.dp14
+        val optionHorizontalPadding = MilaTokens.Space.dp10
+        val optionVerticalPadding = MilaTokens.Space.dp6
+        val optionContentGap = MilaTokens.Space.dp10
+        val optionIconSize = MilaTokens.Space.dp30
+        val optionIconGlyphSize = MilaTokens.Space.dp15
+        val borderWidth = MilaTokens.Space.dp0_9
+        val elevation = MilaTokens.Space.dp4
     }
     object Omnibox {
-        val searchHeight = MilaDimensions.dp56
-        val addressHeight = MilaDimensions.dp44
-        val searchCorner = MilaDimensions.dp28
-        val addressCorner = MilaDimensions.dp18
+        val searchHeight = MilaTokens.Space.dp56
+        val addressHeight = MilaTokens.Space.dp44
+        val searchCorner = MilaTokens.Space.dp28
+        val addressCorner = MilaTokens.Space.dp18
     }
 }
 
-internal object MilaDimensions {
+    object Space {
     val dp0 = 0.dp
     val dp0_6 = 0.6.dp
     val dp0_7 = 0.7.dp
@@ -290,7 +292,7 @@ internal object MilaDimensions {
 }
 
 /** Named typography scale shared by all app screens and controls. */
-internal object MilaTypeScale {
+    object Type {
     val fractional045 = 0.45.sp
     val fractional075 = 0.75.sp
     val fractional09 = 0.9.sp
@@ -314,20 +316,36 @@ internal object MilaTypeScale {
     val display = 22.sp
 }
 
-internal object MilaShapeTokens {
+    object Shape {
     fun corner(radius: Dp, scale: Float) = RoundedCornerShape(radius * scale)
     fun material(scale: Float) = Shapes(
-        extraSmall = RoundedCornerShape(MilaDimensions.dp12 * scale),
-        small = RoundedCornerShape(MilaDimensions.dp16 * scale),
-        medium = RoundedCornerShape(MilaDimensions.dp20 * scale),
-        large = RoundedCornerShape(MilaDimensions.dp24 * scale),
-        extraLarge = RoundedCornerShape(MilaDimensions.dp28 * scale)
+        extraSmall = RoundedCornerShape(MilaTokens.Space.dp12 * scale),
+        small = RoundedCornerShape(MilaTokens.Space.dp16 * scale),
+        medium = RoundedCornerShape(MilaTokens.Space.dp20 * scale),
+        large = RoundedCornerShape(MilaTokens.Space.dp24 * scale),
+        extraLarge = RoundedCornerShape(MilaTokens.Space.dp28 * scale)
     )
+    }
+
+    /** All interactive and screen transitions use this shared timing scale. */
+    object Motion {
+        const val none = 1
+        const val fast = 120
+        const val standard = 170
+        const val slow = 220
+        const val content = 120
+        const val effect = 140
+        const val fastEffect = 100
+        const val enter = 110
+        const val exit = 85
+        const val sheet = 190
+        const val sheetSlow = 240
+    }
 }
 
 internal object MilaThemeFactory {
     fun contentOn(accent: Color) =
-        if (accent.luminance() >= 0.56f) MilaDesignColors.lightOnSurface else MilaDesignColors.lightSurface
+        if (accent.luminance() >= 0.56f) MilaTokens.Colors.lightOnSurface else MilaTokens.Colors.lightSurface
 
     fun withAccent(scheme: ColorScheme, accent: Color): ColorScheme = scheme.copy(
         primary = accent,
@@ -356,19 +374,19 @@ internal object MilaThemeFactory {
 
     fun colorScheme(accent: Color, dark: Boolean, dynamicPalette: Boolean, amoled: Boolean): ColorScheme {
         val backgroundBase = when {
-            !dark -> MilaDesignColors.lightBackground
-            amoled -> MilaDesignColors.amoledBackground
-            else -> MilaDesignColors.darkBackground
+            !dark -> MilaTokens.Colors.lightBackground
+            amoled -> MilaTokens.Colors.amoledBackground
+            else -> MilaTokens.Colors.darkBackground
         }
         val surfaceBase = when {
-            !dark -> MilaDesignColors.lightSurface
-            amoled -> MilaDesignColors.amoledSurface
-            else -> MilaDesignColors.darkSurface
+            !dark -> MilaTokens.Colors.lightSurface
+            amoled -> MilaTokens.Colors.amoledSurface
+            else -> MilaTokens.Colors.darkSurface
         }
         val variantBase = when {
-            !dark -> MilaDesignColors.lightSurfaceVariant
-            amoled -> MilaDesignColors.amoledSurfaceVariant
-            else -> MilaDesignColors.darkSurfaceVariant
+            !dark -> MilaTokens.Colors.lightSurfaceVariant
+            amoled -> MilaTokens.Colors.amoledSurfaceVariant
+            else -> MilaTokens.Colors.darkSurfaceVariant
         }
         val background = when {
             dynamicPalette && dark && !amoled -> milaBlendColor(backgroundBase, accent, 0.10f)
@@ -381,13 +399,13 @@ internal object MilaThemeFactory {
         val variant = if (dynamicPalette) milaBlendColor(
             variantBase, accent, if (amoled) 0.045f else if (dark) 0.12f else 0.045f
         ) else variantBase
-        val onSurface = if (dark) MilaDesignColors.darkOnSurface else MilaDesignColors.lightOnSurface
-        val onVariant = if (dark) MilaDesignColors.darkOnSurfaceVariant else MilaDesignColors.lightOnSurfaceVariant
-        val outline = if (dark) MilaDesignColors.darkOutline else MilaDesignColors.lightOutline
-        val outlineVariant = if (dark) MilaDesignColors.darkOutlineVariant else MilaDesignColors.lightOutlineVariant
+        val onSurface = if (dark) MilaTokens.Colors.darkOnSurface else MilaTokens.Colors.lightOnSurface
+        val onVariant = if (dark) MilaTokens.Colors.darkOnSurfaceVariant else MilaTokens.Colors.lightOnSurfaceVariant
+        val outline = if (dark) MilaTokens.Colors.darkOutline else MilaTokens.Colors.lightOutline
+        val outlineVariant = if (dark) MilaTokens.Colors.darkOutlineVariant else MilaTokens.Colors.lightOutlineVariant
         val onAccent = contentOn(accent)
-        val inverseSurface = if (dark) MilaDesignColors.lightSurface else MilaDesignColors.darkSurface
-        val error = if (dark) MilaDesignColors.errorDark else MilaDesignColors.errorLight
+        val inverseSurface = if (dark) MilaTokens.Colors.lightSurface else MilaTokens.Colors.darkSurface
+        val error = if (dark) MilaTokens.Colors.errorDark else MilaTokens.Colors.errorLight
         return if (dark) darkColorScheme(
             primary = accent, onPrimary = onAccent,
             secondary = accent, onSecondary = onAccent,
@@ -396,8 +414,8 @@ internal object MilaThemeFactory {
             surface = surface, onSurface = onSurface,
             surfaceVariant = variant, onSurfaceVariant = onVariant,
             outline = outline, outlineVariant = outlineVariant,
-            error = error, onError = MilaDesignColors.onErrorDark,
-            inverseSurface = inverseSurface, inverseOnSurface = MilaDesignColors.lightOnSurface,
+            error = error, onError = MilaTokens.Colors.onErrorDark,
+            inverseSurface = inverseSurface, inverseOnSurface = MilaTokens.Colors.lightOnSurface,
             inversePrimary = accent, surfaceTint = accent
         ) else lightColorScheme(
             primary = accent, onPrimary = onAccent,
@@ -407,8 +425,8 @@ internal object MilaThemeFactory {
             surface = surface, onSurface = onSurface,
             surfaceVariant = variant, onSurfaceVariant = onVariant,
             outline = outline, outlineVariant = outlineVariant,
-            error = error, onError = MilaDesignColors.lightSurface,
-            inverseSurface = inverseSurface, inverseOnSurface = MilaDesignColors.lightOnSurface,
+            error = error, onError = MilaTokens.Colors.lightSurface,
+            inverseSurface = inverseSurface, inverseOnSurface = MilaTokens.Colors.lightOnSurface,
             inversePrimary = accent, surfaceTint = accent
         )
     }
@@ -429,7 +447,7 @@ internal fun resolveMilaSurfaceColor(
     themeMode: String,
     systemIsDark: Boolean,
     dynamicPalette: Boolean = false,
-    accent: Color = MilaDesignColors.defaultAccent
+    accent: Color = MilaTokens.Colors.defaultAccent
 ): Int {
     val dark = when (themeMode) {
         "Light" -> false
@@ -446,7 +464,7 @@ internal fun resolveMilaSurfaceColor(
 
 internal val LocalMilaIconScale = compositionLocalOf { 0.88f }
 internal val LocalMilaCornerScale = compositionLocalOf { 1f }
-internal val LocalMilaProfileAccent = compositionLocalOf { MilaDesignColors.defaultAccent }
+internal val LocalMilaProfileAccent = compositionLocalOf { MilaTokens.Colors.defaultAccent }
 
 internal fun Modifier.milaButtonAction(
     label: String,
@@ -470,7 +488,7 @@ internal fun milaIconSize(base: Dp): Dp = base * LocalMilaIconScale.current
 
 @Composable
 internal fun milaCorner(base: Dp): RoundedCornerShape =
-    MilaShapeTokens.corner(base, LocalMilaCornerScale.current)
+    MilaTokens.Shape.corner(base, LocalMilaCornerScale.current)
 
 /** All profile, group and action icons share this single bordered orb renderer. */
 internal enum class MilaOrbStyle {
@@ -483,8 +501,8 @@ internal enum class MilaOrbStyle {
 internal fun MilaIconOrb(
     icon: ImageVector = Icons.Default.Person,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    size: Dp = MilaOrbMetrics.standard,
-    iconSize: Dp = MilaDimensions.dp15,
+    size: Dp = MilaTokens.Orb.standard,
+    iconSize: Dp = MilaTokens.Space.dp15,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
     iconTint: Color? = null,
@@ -510,7 +528,7 @@ internal fun MilaIconOrb(
     }
     val border = if (isOrb) {
         BorderStroke(
-            MilaOrbMetrics.borderWidth,
+            MilaTokens.Orb.borderWidth,
             Brush.sweepGradient(
                 listOf(
                     tint.copy(alpha = 0.30f),
@@ -521,7 +539,7 @@ internal fun MilaIconOrb(
             )
         )
     } else {
-        BorderStroke(MilaDimensions.dp0_7, tint.copy(alpha = 0.20f))
+        BorderStroke(MilaTokens.Space.dp0_7, tint.copy(alpha = 0.20f))
     }
     Box(
         modifier = modifier.size(size).clip(CircleShape)
@@ -550,8 +568,8 @@ internal fun ProfileIconMark(
     icon: ImageVector,
     tint: Color,
     orbEnabled: Boolean = true,
-    size: Dp = MilaOrbMetrics.standard,
-    iconSize: Dp = MilaDimensions.dp15,
+    size: Dp = MilaTokens.Orb.standard,
+    iconSize: Dp = MilaTokens.Space.dp15,
     contentDescription: String? = null,
     modifier: Modifier = Modifier
 ) {
@@ -571,8 +589,8 @@ internal fun MilaOrbActionButton(
     label: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,
-    size: Dp = MilaOrbMetrics.toolbar,
-    iconSize: Dp = MilaDimensions.dp15,
+    size: Dp = MilaTokens.Orb.toolbar,
+    iconSize: Dp = MilaTokens.Space.dp15,
     enabled: Boolean = true,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     onClick: () -> Unit

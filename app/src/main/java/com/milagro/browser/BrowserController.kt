@@ -197,6 +197,8 @@ class BrowserController(
         private set
     var pageRefreshActive by mutableStateOf(false)
         private set
+    var pullToRefreshProgress by mutableStateOf(0f)
+        private set
     var toolbarGradientIndex by mutableStateOf(0)
     var toolbarShowBack by mutableStateOf(false)
     var toolbarShowPageIcon by mutableStateOf(false)
@@ -1710,24 +1712,35 @@ class BrowserController(
         previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
         previewCaptureJobs.remove(tabId)?.cancel()
         val previousPreview = tab.thumbnailPath?.let(::File)
+        val closingWebView = webViews[tabId]
+        val captureRecentlyClosedState = !privateMode &&
+            tab.url != "about:blank" && closingWebView != null
         if (!privateMode && tab.url != "about:blank") {
-            val historyStatePath = saveRecentlyClosedWebViewState(tabId)
             recentlyClosedTabs.add(0, tab.copy(
                 thumbnailPath = null,
                 loading = false,
                 canGoBack = false,
                 canGoForward = false,
-                webViewStatePath = historyStatePath
+                webViewStatePath = null
             ))
             while (recentlyClosedTabs.size > 20) {
-                deleteRecentlyClosedWebViewState(recentlyClosedTabs.removeAt(recentlyClosedTabs.lastIndex).webViewStatePath)
+                val discarded = recentlyClosedTabs.removeAt(recentlyClosedTabs.lastIndex)
+                discarded.webViewStatePath?.let { path ->
+                    ioScope.launch { deleteRecentlyClosedWebViewState(path) }
+                }
             }
             persistRecentlyClosedTabs()
         }
-        destroyWebView(tab.id, false)
+        if (captureRecentlyClosedState) {
+            // Render the next tab first. The WebView snapshot happens after the
+            // close action has already updated the visible tab manager.
+            captureRecentlyClosedWebViewStateAsync(tabId, closingWebView!!)
+        } else {
+            destroyWebView(tab.id, false)
+        }
         tabs.removeAll { it.id == tabId }
         if (activeTabIdsByProfile[tab.profileId] == tabId) activeTabIdsByProfile.remove(tab.profileId)
-        previousPreview?.delete()
+        if (previousPreview != null) ioScope.launch { previousPreview.delete() }
         if (privateMode) {
             if (tabs.isEmpty()) {
                 exitPrivateMode()
@@ -2379,6 +2392,13 @@ class BrowserController(
         if (tab.loading || pageRefreshActive) return true
         val view = webViews[tab.id] ?: return true
         return view.canScrollVertically(-1)
+    }
+
+    fun updatePullToRefreshProgress(value: Float) {
+        val next = value.coerceIn(0f, 1f)
+        if (kotlin.math.abs(pullToRefreshProgress - next) >= 0.025f || next == 0f) {
+            pullToRefreshProgress = next
+        }
     }
 
     fun reload() {
@@ -3091,7 +3111,10 @@ class BrowserController(
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
-                if (webViews[tabId] === view && activeTabId == tabId) pageRefreshActive = false
+                if (webViews[tabId] === view && activeTabId == tabId) {
+                    pageRefreshActive = false
+                    updatePullToRefreshProgress(0f)
+                }
                 val current = url ?: view.url ?: return
                 applyReducedPageBlur(view)
                 applyAdBlockCosmetics(view, current)
@@ -3129,7 +3152,11 @@ class BrowserController(
                                 activityResumed
                             ) {
                                 val latest = tabs.firstOrNull { it.id == tabId } ?: return
-                                capturePreview(view, latest)
+                                // Keep the first usable tab image. Later previews
+                                // refresh when the user switches tabs or opens the grid.
+                                if (latest.thumbnailPath.isNullOrBlank() && tabId !in previewCaptureJobs) {
+                                    capturePreview(view, latest)
+                                }
                             }
                         }
                     }
@@ -5319,29 +5346,65 @@ class BrowserController(
             candidate.length() in 1..MAX_WEBVIEW_STATE_PER_TAB_BYTES.toLong()
     }.getOrDefault(false)
 
-    private fun saveRecentlyClosedWebViewState(tabId: String): String? {
-        val view = webViews[tabId] ?: return null
-        return runCatching {
-            val state = Bundle()
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.SAVE_STATE)) {
-                WebViewCompat.saveState(view, state, MAX_WEBVIEW_STATE_PER_TAB_BYTES, true)
-            } else {
-                view.saveState(state)
+    private fun captureRecentlyClosedWebViewStateAsync(tabId: String, view: WebView) {
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (webViews[tabId] !== view) return@postDelayed
+
+            // WebView state APIs must run on the view's main thread. Defer this
+            // bounded snapshot until after the close transition has rendered.
+            val savedState = runCatching {
+                val state = Bundle()
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.SAVE_STATE)) {
+                    WebViewCompat.saveState(view, state, MAX_WEBVIEW_STATE_PER_TAB_BYTES, true)
+                } else {
+                    view.saveState(state)
+                }
+                state
+            }.getOrNull()
+
+            destroyWebView(tabId, false)
+            if (savedState == null) return@postDelayed
+
+            // Parcel serialization and disk writes are kept off the UI thread.
+            ioScope.launch {
+                val path = runCatching {
+                    val parcel = Parcel.obtain()
+                    val bytes = try {
+                        parcel.writeBundle(savedState)
+                        parcel.marshall()
+                    } finally {
+                        parcel.recycle()
+                    }
+                    if (bytes.isEmpty() || bytes.size > MAX_WEBVIEW_STATE_PER_TAB_BYTES) {
+                        null
+                    } else {
+                        val directory = recentlyClosedStateDirectory()
+                        if (!directory.exists() && !directory.mkdirs()) {
+                            null
+                        } else {
+                            val file = File(directory, UUID.randomUUID().toString() + ".state")
+                            val pending = File(directory, file.name + ".part")
+                            pending.writeBytes(bytes)
+                            if (pending.renameTo(file)) file.absolutePath
+                            else {
+                                pending.delete()
+                                null
+                            }
+                        }
+                    }
+                }.getOrNull()
+
+                withContext(Dispatchers.Main) {
+                    val index = recentlyClosedTabs.indexOfFirst { it.id == tabId }
+                    if (index >= 0 && path != null) {
+                        recentlyClosedTabs[index] = recentlyClosedTabs[index].copy(webViewStatePath = path)
+                        persistRecentlyClosedTabs()
+                    } else if (path != null) {
+                        ioScope.launch { File(path).delete() }
+                    }
+                }
             }
-            val parcel = Parcel.obtain()
-            val bytes = try {
-                parcel.writeBundle(state)
-                parcel.marshall()
-            } finally {
-                parcel.recycle()
-            }
-            if (bytes.isEmpty() || bytes.size > MAX_WEBVIEW_STATE_PER_TAB_BYTES) return null
-            val directory = recentlyClosedStateDirectory()
-            if (!directory.exists() && !directory.mkdirs()) return null
-            val file = File(directory, UUID.randomUUID().toString() + ".state")
-            file.writeBytes(bytes)
-            file.absolutePath
-        }.getOrNull()
+        }, 96L)
     }
 
     private fun loadRecentlyClosedWebViewState(path: String): Bundle? {

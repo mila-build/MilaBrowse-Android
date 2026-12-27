@@ -1,32 +1,38 @@
 package com.milagro.browser
 
 import android.content.Context
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import kotlin.math.roundToInt
+import kotlin.math.abs
 
 /**
- * Native nested-scroll refresh container for the active WebView.
+ * A minimal pull-to-refresh host for WebView.
  *
- * SwipeRefreshLayout owns touch arbitration and its indicator animation. The
- * WebView remains stationary during the gesture; there is no manual pointer
- * capture or translation of the page viewport. The child-scroll callback asks
- * the live WebView whether it can still scroll toward the top.
+ * The child viewport never translates: this container intercepts only a
+ * downward vertical drag that starts at the top edge of the current page.
  */
 internal class MilaPullRefreshLayout(
     context: Context,
     private val canChildScrollUp: () -> Boolean,
-    private val isPageAlreadyRefreshing: () -> Boolean,
+    private val onPullProgress: (Float) -> Unit,
     private val onRefresh: () -> Unit
-) : SwipeRefreshLayout(context) {
+) : FrameLayout(context) {
 
     val contentHost = FrameLayout(context)
 
-    private val density = resources.displayMetrics.density
-    private var indicatorColor = 0xFF356FCA.toInt()
-    private var indicatorTrackColor = 0xFFF1F4F2.toInt()
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private val triggerDistance = 76f * resources.displayMetrics.density
+    private var downX = 0f
+    private var downY = 0f
+    private var eligibleAtDown = false
+    private var dragging = false
+    private var refreshing = false
+    private var progress = 0f
 
     init {
+        clipChildren = true
+        clipToPadding = true
         addView(
             contentHost,
             FrameLayout.LayoutParams(
@@ -34,49 +40,111 @@ internal class MilaPullRefreshLayout(
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
+    }
 
-        setSize(SwipeRefreshLayout.DEFAULT)
-        setDistanceToTriggerSync((68f * density).roundToInt())
-        setProgressViewOffset(
-            false,
-            (22f * density).roundToInt(),
-            (82f * density).roundToInt()
-        )
-        setOnChildScrollUpCallback { _, _ ->
-            runCatching { canChildScrollUp() }.getOrDefault(true)
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled || refreshing) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) resetGesture()
+            return false
         }
-        setOnRefreshListener {
-            if (shouldStartMilaPullRefresh(
-                    enabled = isEnabled,
-                    refreshing = runCatching { isPageAlreadyRefreshing() }.getOrDefault(true)
-                )
-            ) {
-                onRefresh()
-            } else {
-                isRefreshing = false
+
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                eligibleAtDown = !runCatching { canChildScrollUp() }.getOrDefault(true)
+                dragging = false
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                if (!eligibleAtDown) return false
+                val distanceX = event.x - downX
+                val distanceY = event.y - downY
+                if (
+                    shouldInterceptMilaPullRefresh(
+                        enabled = isEnabled,
+                        refreshing = refreshing,
+                        childCanScrollUp = !eligibleAtDown,
+                        distanceX = distanceX,
+                        distanceY = distanceY,
+                        touchSlop = touchSlop
+                    )
+                ) {
+                    dragging = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    updateProgress(distanceY)
+                    return true
+                }
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!dragging) resetGesture()
             }
         }
-        applyIndicatorColors()
+        return dragging
     }
 
-    /** Keep the native spinner in sync with WebView's actual reload lifecycle. */
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!dragging) return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> updateProgress(event.y - downY)
+            MotionEvent.ACTION_UP -> {
+                val shouldRefresh = progress >= 1f &&
+                    shouldStartMilaPullRefresh(enabled = isEnabled, refreshing = refreshing)
+                resetGesture()
+                if (shouldRefresh) {
+                    refreshing = true
+                    onRefresh()
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> resetGesture()
+        }
+        return true
+    }
+
+    private fun updateProgress(distanceY: Float) {
+        val next = (distanceY / triggerDistance).coerceIn(0f, 1f)
+        if (abs(next - progress) >= 0.035f || next == 0f) {
+            progress = next
+            onPullProgress(next)
+        }
+    }
+
+    private fun resetGesture() {
+        val wasDragging = dragging
+        val hadProgress = progress > 0f
+        dragging = false
+        eligibleAtDown = false
+        progress = 0f
+        if (wasDragging || hadProgress) onPullProgress(0f)
+        parent?.requestDisallowInterceptTouchEvent(false)
+    }
+
+    /** Synchronize the overlay state with WebView's load lifecycle. */
     fun syncRefreshing(value: Boolean) {
-        if (isRefreshing != value) isRefreshing = value
-    }
-
-    fun setIndicatorColors(indicator: Int, track: Int) {
-        if (indicatorColor == indicator && indicatorTrackColor == track) return
-        indicatorColor = indicator
-        indicatorTrackColor = track
-        applyIndicatorColors()
-    }
-
-    private fun applyIndicatorColors() {
-        setColorSchemeColors(indicatorColor)
-        setProgressBackgroundColorSchemeColor(indicatorTrackColor)
+        refreshing = value
+        if (value) resetGesture()
+        else if (!dragging) {
+            val hadProgress = progress > 0f
+            progress = 0f
+            if (hadProgress) onPullProgress(0f)
+        }
     }
 }
 
-/** Shared guard for swipe and programmatic refresh entry points. */
+/** Shared guards for the gesture and refresh action. */
 internal fun shouldStartMilaPullRefresh(enabled: Boolean, refreshing: Boolean): Boolean =
     enabled && !refreshing
+
+internal fun shouldInterceptMilaPullRefresh(
+    enabled: Boolean,
+    refreshing: Boolean,
+    childCanScrollUp: Boolean,
+    distanceX: Float,
+    distanceY: Float,
+    touchSlop: Float
+): Boolean = enabled &&
+    !refreshing &&
+    !childCanScrollUp &&
+    distanceY > touchSlop &&
+    distanceY > abs(distanceX) * 1.2f

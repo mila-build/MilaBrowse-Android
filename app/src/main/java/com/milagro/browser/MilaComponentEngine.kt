@@ -49,8 +49,8 @@ internal fun MilaProfileChip(
 ) {
     Surface(
         modifier = modifier
-            .height(MilaLayoutTokens.Profile.chipHeight)
-            .widthIn(max = MilaLayoutTokens.Profile.chipMaxWidth)
+            .height(MilaTokens.Layout.Profile.chipHeight)
+            .widthIn(max = MilaTokens.Layout.Profile.chipMaxWidth)
             .clip(CircleShape)
             .milaButtonAction(
                 "$name profile",
@@ -61,12 +61,12 @@ internal fun MilaProfileChip(
         color = accent.copy(alpha = if (selected) 0.12f else 0.045f),
         shape = CircleShape,
         border = BorderStroke(
-            if (selected) MilaDimensions.dp0_8 else MilaDimensions.dp0_6,
+            if (selected) MilaTokens.Space.dp0_8 else MilaTokens.Space.dp0_6,
             accent.copy(alpha = if (selected) 0.46f else 0.22f)
         )
     ) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = MilaLayoutTokens.Profile.chipHorizontalPadding),
+            Modifier.fillMaxSize().padding(horizontal = MilaTokens.Layout.Profile.chipHorizontalPadding),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -74,16 +74,16 @@ internal fun MilaProfileChip(
                 icon,
                 tint = accent,
                 orbEnabled = orbEnabled,
-                size = MilaLayoutTokens.Profile.chipOrbSize,
-                iconSize = MilaLayoutTokens.Profile.chipGlyphSize
+                size = MilaTokens.Layout.Profile.chipOrbSize,
+                iconSize = MilaTokens.Layout.Profile.chipGlyphSize
             )
-            Spacer(Modifier.width(MilaLayoutTokens.Profile.chipGap))
+            Spacer(Modifier.width(MilaTokens.Layout.Profile.chipGap))
             Text(
                 name,
-                modifier = Modifier.widthIn(max = MilaLayoutTokens.Profile.chipLabelMaxWidth),
+                modifier = Modifier.widthIn(max = MilaTokens.Layout.Profile.chipLabelMaxWidth),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                fontSize = MilaTypeScale.tiny,
+                fontSize = MilaTokens.Type.tiny,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -130,7 +130,7 @@ internal fun MilaProfileOrbPreference(
 ) {
     Surface(
         modifier = modifier
-            .height(MilaLayoutTokens.Profile.orbPreferenceHeight)
+            .height(MilaTokens.Layout.Profile.orbPreferenceHeight)
             .clip(CircleShape)
             .semantics(mergeDescendants = true) {
                 contentDescription = "Profile icon orb"
@@ -147,26 +147,26 @@ internal fun MilaProfileOrbPreference(
         shape = CircleShape,
         color = tint.copy(alpha = 0.12f),
         border = BorderStroke(
-            MilaDimensions.dp0_8,
+            MilaTokens.Space.dp0_8,
             tint.copy(alpha = if (checked) 0.62f else 0.34f)
         )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = MilaLayoutTokens.Profile.orbPreferenceHorizontalPadding),
+            modifier = Modifier.padding(horizontal = MilaTokens.Layout.Profile.orbPreferenceHorizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MilaLayoutTokens.Profile.orbPreferenceGap)
+            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Profile.orbPreferenceGap)
         ) {
             MilaIconOrb(
                 icon = icon,
                 tint = tint,
-                size = MilaLayoutTokens.Profile.orbPreferenceOrbSize,
-                iconSize = MilaLayoutTokens.Profile.orbPreferenceGlyphSize,
+                size = MilaTokens.Layout.Profile.orbPreferenceOrbSize,
+                iconSize = MilaTokens.Layout.Profile.orbPreferenceGlyphSize,
                 style = if (checked) MilaOrbStyle.ORB else MilaOrbStyle.HALO
             )
-            Text("Orbs", fontSize = MilaTypeScale.tiny, fontWeight = FontWeight.SemiBold)
+            Text("Orbs", fontSize = MilaTokens.Type.tiny, fontWeight = FontWeight.SemiBold)
             Text(
                 if (checked) "On" else "Off",
-                fontSize = MilaTypeScale.microPlus,
+                fontSize = MilaTokens.Type.microPlus,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -183,15 +183,15 @@ internal fun MilaDialogSurface(
     content: @Composable () -> Unit
 ) {
     Surface(
-        modifier = modifier.widthIn(max = MilaLayoutTokens.Dialog.maxWidth),
+        modifier = modifier.widthIn(max = MilaTokens.Layout.Dialog.maxWidth),
         shape = shape,
         color = containerColor,
         contentColor = contentColor,
         border = BorderStroke(
-            MilaLayoutTokens.Dialog.borderWidth,
+            MilaTokens.Layout.Dialog.borderWidth,
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.74f)
         ),
-        tonalElevation = MilaLayoutTokens.Dialog.elevation
+        tonalElevation = MilaTokens.Layout.Dialog.elevation
     ) {
         content()
     }
@@ -207,8 +207,8 @@ internal fun MilaInputSurface(
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = when (style) {
-        MilaInputSurfaceStyle.HOME_SEARCH -> milaCorner(MilaLayoutTokens.Omnibox.searchCorner)
-        MilaInputSurfaceStyle.OMNIBOX -> milaCorner(MilaLayoutTokens.Omnibox.addressCorner)
+        MilaInputSurfaceStyle.HOME_SEARCH -> milaCorner(MilaTokens.Layout.Omnibox.searchCorner)
+        MilaInputSurfaceStyle.OMNIBOX -> milaCorner(MilaTokens.Layout.Omnibox.addressCorner)
     }
     val fill = when (style) {
         MilaInputSurfaceStyle.HOME_SEARCH -> milaBlendColor(
@@ -219,15 +219,15 @@ internal fun MilaInputSurface(
         MilaInputSurfaceStyle.OMNIBOX -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f)
     }
     val height = when (style) {
-        MilaInputSurfaceStyle.HOME_SEARCH -> MilaLayoutTokens.Omnibox.searchHeight
-        MilaInputSurfaceStyle.OMNIBOX -> MilaLayoutTokens.Omnibox.addressHeight
+        MilaInputSurfaceStyle.HOME_SEARCH -> MilaTokens.Layout.Omnibox.searchHeight
+        MilaInputSurfaceStyle.OMNIBOX -> MilaTokens.Layout.Omnibox.addressHeight
     }
     Box(
         modifier = modifier
             .height(height)
             .clip(shape)
             .background(fill)
-            .border(MilaDimensions.dp1, MaterialTheme.colorScheme.outlineVariant, shape),
+            .border(MilaTokens.Space.dp1, MaterialTheme.colorScheme.outlineVariant, shape),
         content = content
     )
 }
