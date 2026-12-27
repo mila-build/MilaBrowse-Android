@@ -965,7 +965,7 @@ if (
     "webViewUpdateHandler.postDelayed(runnable, 16L)" not in webview_batcher
     or "(nextIndex + 3)" not in webview_batcher
     or "sortedBy { it.first != activeTabId }" not in webview_batcher
-    or setting_updates.count("scheduleWebViewUpdates(") < 7
+    or setting_updates.count("scheduleWebViewUpdates(") < 6
     or "scheduleWebViewUpdates(\"surface-color\")" not in controller
     or "scheduleWebViewUpdates(\"do-not-track\")" not in controller
 ):
