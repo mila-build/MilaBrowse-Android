@@ -3745,7 +3745,7 @@ class BrowserController(
                 canvas.drawColor(webSurfaceColor)
                 canvas.scale(previewWidth.toFloat() / view.width, previewWidth.toFloat() / view.width)
                 view.draw(canvas)
-                persistPreviewBitmap(tab, bitmap, onComplete)
+                persistPreviewBitmap(tab, bitmap, captureToken, onComplete)
             } catch (_: Throwable) {
                 bitmap.recycle()
                 complete()
