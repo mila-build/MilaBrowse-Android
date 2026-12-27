@@ -890,12 +890,12 @@ class BrowserController(
                 pendingRecentlyClosedRestoreLoadIds.add(newId)
                 ioScope.launch {
                     val savedState = loadRecentlyClosedWebViewState(statePath)
+                    runCatching { File(statePath).delete() }
                     withContext(Dispatchers.Main) {
                         pendingRecentlyClosedRestoreLoadIds.remove(newId)
                         if (savedState != null && tabs.any { it.id == newId }) {
                             pendingRestoredWebViewStates[newId] = savedState
                         }
-                        runCatching { File(statePath).delete() }
                         if (activeTabId == newId) {
                             boundWebViewHost?.let { host ->
                                 lastBoundSelectedTabId = ""
@@ -1246,9 +1246,14 @@ class BrowserController(
                                 contentPath = output.absolutePath,
                                 savedAt = System.currentTimeMillis()
                             ))
+                            val evictedPaths = mutableListOf<String>()
                             while (offlinePages.size > 100) {
-                                val removed = offlinePages.removeAt(offlinePages.lastIndex)
-                                File(removed.contentPath).delete()
+                                evictedPaths += offlinePages.removeAt(offlinePages.lastIndex).contentPath
+                            }
+                            if (evictedPaths.isNotEmpty()) {
+                                ioScope.launch {
+                                    evictedPaths.forEach { path -> runCatching { File(path).delete() } }
+                                }
                             }
                             persistOfflinePages()
                             toastText = "Article text saved offline; images and interactive content are not stored"
@@ -1505,12 +1510,26 @@ class BrowserController(
     private var privateCleanupCompleted = false
     private val privateExitHandler = Handler(Looper.getMainLooper())
     private var privateExitTimeout: Runnable? = null
+    private var privateProviderCleanupCompleted = false
+    private var privateDownloadFilesCleanupCompleted = true
 
     fun exitPrivateMode() {
         if (!privateMode || privateExitStarted) return
         privateExitStarted = true
-        clearPrivateDownloadStorage()
+        clearPrivateDownloadStorage(deleteFiles = false)
         downloads.clear()
+        privateProviderCleanupCompleted = false
+        privateDownloadFilesCleanupCompleted = false
+        // Private download folders can contain large files. Keep the browser
+        // responsive while deleting them, but do not mark exit clean until this
+        // and the WebView provider cleanup have both completed.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { privateDownloadDirectory().deleteRecursively() }
+            withContext(Dispatchers.Main) {
+                privateDownloadFilesCleanupCompleted = true
+                finishPrivateExitIfReady()
+            }
+        }
         webViews.values.toList().forEach { view ->
             try {
                 view.stopLoading()
@@ -1539,12 +1558,8 @@ class BrowserController(
 
         val finishAfterCleanup: () -> Unit = {
             privateExitHandler.post {
-                if (!privateCleanupCompleted) {
-                    privateCleanupCompleted = true
-                    privateExitTimeout?.let(privateExitHandler::removeCallbacks)
-                    privateExitTimeout = null
-                    activity.finish()
-                }
+                privateProviderCleanupCompleted = true
+                finishPrivateExitIfReady()
             }
         }
 
@@ -4873,7 +4888,19 @@ class BrowserController(
         File(activity.cacheDir, "mila-private-downloads")
 
     /** Removes session-only downloads and aborts any in-flight private transfer. */
-    private fun clearPrivateDownloadStorage() {
+    private fun finishPrivateExitIfReady() {
+        if (
+            privateCleanupCompleted ||
+            !privateProviderCleanupCompleted ||
+            !privateDownloadFilesCleanupCompleted
+        ) return
+        privateCleanupCompleted = true
+        privateExitTimeout?.let(privateExitHandler::removeCallbacks)
+        privateExitTimeout = null
+        activity.finish()
+    }
+
+    private fun clearPrivateDownloadStorage(deleteFiles: Boolean = true) {
         privateDownloadJobs.values.toList().forEach { it.cancel() }
         privateDownloadJobs.clear()
         privateDownloadPauseRequests.clear()
@@ -4886,7 +4913,7 @@ class BrowserController(
         privateDownloadConnections.clear()
         privateDownloadFiles.clear()
         privateDownloadMimeTypes.clear()
-        privateDownloadDirectory().deleteRecursively()
+        if (deleteFiles) privateDownloadDirectory().deleteRecursively()
     }
 
     private fun startPrivateDownload(
@@ -4972,7 +4999,8 @@ class BrowserController(
                     fallbackMimeType = mimeType,
                     destination = destination
                 )
-                withContext(Dispatchers.Main) {
+                val completedBytes = result.file.length()
+                val discardResult = withContext(Dispatchers.Main) {
                     privateDownloadJobs.remove(id)
                     privateDownloadMimeTypes[id] = result.mimeType
                     val index = downloads.indexOfFirst { it.id == id }
@@ -4981,29 +5009,30 @@ class BrowserController(
                         downloads[index] = downloads[index].copy(
                             title = result.file.name.substringAfter("__", result.file.name),
                             status = "Complete",
-                            downloadedBytes = result.file.length(),
-                            totalBytes = result.file.length(),
+                            downloadedBytes = completedBytes,
+                            totalBytes = completedBytes,
                             mimeType = result.mimeType
                         )
-                    } else {
-                        privateDownloadFiles.remove(id)?.delete()
-                        result.file.delete()
-                        partialDownloadFile(destination).delete()
                     }
                     privateDownloadUserAgents.remove(id)
                     privateDownloadRequestedMimeTypes.remove(id)
                     pumpPrivateDownloadQueue()
+                    index < 0
+                }
+                if (discardResult) {
+                    runCatching { result.file.delete() }
+                    runCatching { partialDownloadFile(destination).delete() }
                 }
             } catch (cancelled: CancellationException) {
+                val partialBytes = runCatching { partialDownloadFile(destination).length() }.getOrDefault(0L)
                 withContext(NonCancellable + Dispatchers.Main) {
                     privateDownloadJobs.remove(id)
                     val index = downloads.indexOfFirst { it.id == id }
                     val wasPaused = privateDownloadPauseRequests.remove(id)
                     if (index >= 0 && wasPaused) {
-                        val partial = partialDownloadFile(destination)
                         downloads[index] = downloads[index].copy(
                             status = "Paused",
-                            downloadedBytes = partial.length()
+                            downloadedBytes = partialBytes
                         )
                     }
                     pumpPrivateDownloadQueue()
@@ -5011,14 +5040,14 @@ class BrowserController(
                 throw cancelled
             } catch (error: Throwable) {
                 val pausedByDisconnect = privateDownloadPauseRequests.remove(id)
+                val partialBytes = runCatching { partialDownloadFile(destination).length() }.getOrDefault(0L)
                 withContext(NonCancellable + Dispatchers.Main) {
                     privateDownloadJobs.remove(id)
                     val index = downloads.indexOfFirst { it.id == id }
                     if (index >= 0) {
-                        val bytes = partialDownloadFile(destination).length()
                         downloads[index] = downloads[index].copy(
                             status = if (pausedByDisconnect) "Paused" else "Failed",
-                            downloadedBytes = bytes
+                            downloadedBytes = partialBytes
                         )
                     }
                     if (!pausedByDisconnect) toastText = "Private download failed"
@@ -5454,7 +5483,7 @@ class BrowserController(
      */
     private fun scheduleWebViewUpdates(
         key: String,
-        snapshot: List<Pair<String, WebView>> = webViews.toList(),
+        snapshot: List<Pair<String, WebView>> = webViews.toList().sortedBy { it.first != activeTabId },
         update: (String, WebView) -> Unit
     ) {
         webViewUpdateJobs.remove(key)?.let(webViewUpdateHandler::removeCallbacks)
