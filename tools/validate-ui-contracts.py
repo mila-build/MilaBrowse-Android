@@ -972,7 +972,7 @@ if (
     raise SystemExit("Retained WebView settings must be applied in active-tab-first frame batches, with stale queued updates replaced.")
 
 collection_persistence = controller_section(
-    "private fun persistJsonCollection(",
+    "private fun <T> persistJsonCollection(",
     "private fun persistProfiles("
 )
 dispose = controller_section("fun dispose()", "\n}")
@@ -1008,7 +1008,7 @@ if (
 
 profile_delete = controller_section(
     "fun deleteProfile(",
-    "fun setActiveProfileAccent("
+    "fun handleExternalAppLink("
 )
 cache_clear = controller_section(
     "fun clearWebViewResourceCache()",
