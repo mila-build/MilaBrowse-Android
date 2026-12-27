@@ -1079,7 +1079,6 @@ class BrowserController(
     }
 
     fun openTabsManager() {
-        captureActiveTabPreview()
         screen = MilaScreen.BROWSER
         openProfiles()
     }
@@ -2903,7 +2902,6 @@ class BrowserController(
             if (webViews[tabId] !== view || activeTabId != tabId || screen != MilaScreen.BROWSER) {
                 return@post
             }
-            view.requestLayout()
             view.invalidate()
             view.postInvalidateOnAnimation()
             view.postVisualStateCallback(
@@ -6265,9 +6263,9 @@ class BrowserController(
 
     fun openProfiles() {
         screen = MilaScreen.BROWSER
-        // Request the active page snapshot while the WebView still owns the window.
-        // PixelCopy and persistence continue asynchronously as the tab grid appears.
-        refreshActiveTabPreview()
+        // Capture once before the profile/tab surface is shown. Capture remains
+        // valid while the sheet takes focus because the Activity itself stays resumed.
+        captureActiveTabPreview()
         sheet = MilaSheet.PROFILES
     }
 
