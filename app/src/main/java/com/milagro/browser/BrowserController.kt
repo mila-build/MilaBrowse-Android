@@ -4558,6 +4558,18 @@ class BrowserController(
         }
     }
 
+    private fun cancelFileChooserForTab(tabId: String? = null) {
+        val ownerTabId = fileChooserTabId ?: return
+        if (tabId != null && !isCallbackOwnedByTab(ownerTabId, tabId)) return
+        val callback = fileChooserCallback
+        fileChooserCallback = null
+        fileChooserTabId = null
+        clearPendingCameraCapture(deleteFile = true)
+        // The WebView upload callback is owned by its renderer. Notify it once
+        // on main before the tab/Activity is detached.
+        runCatching { callback?.onReceiveValue(null) }
+    }
+
     private fun cancelPendingCallbacksForTab(tabId: String) {
         cancelFileChooserForTab(tabId)
         cancelPendingSitePermission(tabId = tabId)
