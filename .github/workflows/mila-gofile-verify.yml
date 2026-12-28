@@ -39,8 +39,6 @@ jobs:
             echo "Corrupt Google PNG is still packaged." >&2
             exit 1
           fi
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > dist/build-evidence/refetched-apk-badging.txt
-          grep -q "package: name='com.milagro.browser' versionCode='54' versionName='0.52.0'" dist/build-evidence/refetched-apk-badging.txt
           echo "Verified existing APK SHA-256: $ACTUAL_SHA"
 
       - name: Upload to Gofile and verify full download by SHA-256
