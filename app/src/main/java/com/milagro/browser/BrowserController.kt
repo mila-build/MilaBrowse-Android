@@ -389,7 +389,7 @@ class BrowserController(
             loadScripts(privateScriptsJson ?: "[]")
             // The :private process may retain cache files from a previous
             // session. Delete them on I/O before enabling any new private transfer.
-            ioScope.launch {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                 val ready = runCatching {
                     val directory = privateDownloadDirectory()
                     directory.deleteRecursively() || !directory.exists()
