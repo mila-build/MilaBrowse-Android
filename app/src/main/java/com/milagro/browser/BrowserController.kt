@@ -39,7 +39,6 @@ import android.webkit.WebViewClient
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.view.ViewCompat
 import androidx.core.content.FileProvider
 import android.util.Log
 import androidx.activity.ComponentActivity
