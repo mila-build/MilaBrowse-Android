@@ -226,6 +226,7 @@ class BrowserController(
     )
     private val webViews = LinkedHashMap<String, WebView>()
     private val pausedWebViewIds = mutableSetOf<String>()
+    private val refreshingPageTabIds = mutableSetOf<String>()
     private val receivedPageFavicons = mutableMapOf<String, Bitmap>()
     var pageFaviconRevision by mutableIntStateOf(0)
         private set
@@ -356,6 +357,10 @@ class BrowserController(
         private set
     var pageRefreshActive by mutableStateOf(false)
         private set
+
+    private fun syncPageRefreshActive() {
+        pageRefreshActive = activeTabId.isNotBlank() && activeTabId in refreshingPageTabIds
+    }
     var toolbarGradientIndex by mutableStateOf(0)
     var toolbarShowBack by mutableStateOf(false)
     var toolbarShowPageIcon by mutableStateOf(false)
@@ -1940,6 +1945,7 @@ class BrowserController(
         )
         tabs.add(0, tab)
         activeTabId = tab.id
+        syncPageRefreshActive()
         activeTabIdsByProfile[profileId] = tab.id
     }
 
@@ -1978,6 +1984,7 @@ class BrowserController(
         activeTabIdsByProfile[activeProfileId] = activeTabId
         activeTabId = tab.id
         activeProfileId = tab.profileId
+        syncPageRefreshActive()
         activeTabIdsByProfile[tab.profileId] = tab.id
         screen = MilaScreen.BROWSER
         if (sheet == MilaSheet.PROFILES) sheet = MilaSheet.NONE
@@ -2019,6 +2026,8 @@ class BrowserController(
             if (sheet == MilaSheet.PAGE_CONTEXT_MENU) sheet = MilaSheet.NONE
         }
         val wasActive = activeTabId == tabId
+        refreshingPageTabIds.remove(tabId)
+        syncPageRefreshActive()
         val openerId = tab.openerTabId
         removeTabFromVisitHistory(tabId)
         tabs.indices.forEach { index ->
@@ -2074,6 +2083,7 @@ class BrowserController(
                 val next = tabs.first { it.id == nextId }
                 activeTabId = next.id
                 activeProfileId = next.profileId
+                syncPageRefreshActive()
                 activeTabIdsByProfile[next.profileId] = next.id
             }
             return
@@ -2150,6 +2160,7 @@ class BrowserController(
         tabs.add(0, tab)
         if (!background) {
             activeTabId = newId
+            syncPageRefreshActive()
             activeProfileId = opener.profileId
             activeTabIdsByProfile[opener.profileId] = newId
             screen = MilaScreen.BROWSER
@@ -2297,6 +2308,7 @@ class BrowserController(
         val createdTab = existing == null
         if (existing != null) {
             activeTabId = existing.id
+            syncPageRefreshActive()
             activeTabIdsByProfile[profileId] = existing.id
         } else {
             createTabInternal(profileId, "about:blank", false, webNameFor(profileId))
@@ -2530,6 +2542,7 @@ class BrowserController(
             createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
         }
         activeTabId = tabs.first { it.profileId == activeProfileId }.id
+        syncPageRefreshActive()
         activeTabIdsByProfile[activeProfileId] = activeTabId
         persistProfiles()
         persistTabs()
@@ -2673,6 +2686,8 @@ class BrowserController(
         }
         try {
             view.stopLoading()
+            refreshingPageTabIds.remove(tab.id)
+            syncPageRefreshActive()
             setTabPageProgress(tab.id, 0)
             updateTab(tab.id) { it.copy(loading = false, progress = 0) }
             toastText = "Page loading stopped"
@@ -2802,15 +2817,17 @@ class BrowserController(
 
     fun reload() {
         val tab = activeTab ?: return
-        if (pageRefreshActive) return
+        if (tab.id in refreshingPageTabIds) return
         val view = webViews[tab.id]
         if (view != null) {
-            pageRefreshActive = true
+            refreshingPageTabIds.add(tab.id)
+            syncPageRefreshActive()
             view.reload()
         } else {
             // There is no live renderer to keep the swipe spinner attached to.
             // Let the normal tab loading indicator represent WebView recreation.
-            pageRefreshActive = false
+            refreshingPageTabIds.remove(tab.id)
+            syncPageRefreshActive()
             setTabPageProgress(tab.id, 0)
             updateTab(tab.id) {
                 it.copy(
@@ -3649,8 +3666,9 @@ class BrowserController(
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
-                if (webViews[tabId] === view && activeTabId == tabId) {
-                    pageRefreshActive = false
+                if (webViews[tabId] === view) {
+                    refreshingPageTabIds.remove(tabId)
+                    syncPageRefreshActive()
                 }
                 val current = url ?: view.url ?: return
                 applyReducedPageBlur(view)
@@ -3705,14 +3723,20 @@ class BrowserController(
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) {
-                    if (activeTabId == tabId) pageRefreshActive = false
+                    if (webViews[tabId] === view) {
+                        refreshingPageTabIds.remove(tabId)
+                        syncPageRefreshActive()
+                    }
                     setTabPageProgress(tabId, 0)
                     updateTab(tabId) { it.copy(loading = false, progress = 0, errorMessage = error.description?.toString() ?: "Page couldn't load") }
                 }
             }
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                if (activeTabId == tabId) pageRefreshActive = false
+                if (webViews[tabId] === view) {
+                    refreshingPageTabIds.remove(tabId)
+                    syncPageRefreshActive()
+                }
                 setTabPageProgress(tabId, 0)
                 cancelPendingCallbacksForTab(tabId)
                 pendingWebViewLoads.remove(tabId)
@@ -3801,6 +3825,7 @@ class BrowserController(
                 )
                 tabs.add(0, popupTab)
                 activeTabId = popupTab.id
+                syncPageRefreshActive()
                 activeProfileId = popupTab.profileId
                 activeTabIdsByProfile[popupTab.profileId] = popupTab.id
                 screen = MilaScreen.BROWSER
@@ -3810,6 +3835,7 @@ class BrowserController(
                     tabs.removeAll { it.id == popupTab.id }
                     removeTabFromVisitHistory(opener.id)
                     activeTabId = opener.id
+                    syncPageRefreshActive()
                     activeProfileId = opener.profileId
                     activeTabIdsByProfile[opener.profileId] = opener.id
                     toastText = error.message ?: "Could not open the sign-in window"
@@ -4148,6 +4174,8 @@ class BrowserController(
         pendingWebViewLoads.remove(tabId)
         pendingDoNotTrackNavigationUrls.remove(tabId)
         removeDoNotTrackScriptHandler(tabId)
+        refreshingPageTabIds.remove(tabId)
+        syncPageRefreshActive()
         val view = webViews.remove(tabId) ?: return
         lastPageScrollAt.remove(tabId)
         removePullRefreshProbe(tabId, view)
