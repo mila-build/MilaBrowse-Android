@@ -46,7 +46,10 @@ if (
     or "DownloadManager.Query()" in controller
     or "view.setDownloadListener(DownloadListener" not in controller
     or "startDownload(tabId, url, userAgent, disposition, mimeType)" not in controller
-    or "profileDownloadEngine(profileId)" not in web_download
+    or not (
+        "createProfileDownloadEngine(profileId)" in web_download
+        or "profileDownloadEngines[profileId] ?: resolvedEngine" in web_download
+    )
     or "engine.enqueue(url, destination, userAgent, cookies, mimeType, wifiOnlyDownloads)" not in web_download
     or "MilaParallelHttpDownloader" not in advanced_download_manager
     or ".setHttpDownloader(MilaParallelHttpDownloader())" not in advanced_download_manager
