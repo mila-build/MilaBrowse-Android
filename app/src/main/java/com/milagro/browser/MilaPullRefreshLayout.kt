@@ -476,12 +476,15 @@ internal class MilaPullRefreshDragState(
     fun shouldIntercept(currentX: Float, currentY: Float): Boolean {
         if (!canPull) return false
         if (!isDragging) {
-            val dx = currentX - downX
-            val dy = currentY - downY
-            if (
-                dy <= touchSlopPx + startThresholdPx ||
-                dy <= abs(dx) * MILA_PULL_REFRESH_VERTICAL_DOMINANCE
-            ) return false
+            val intercepted = shouldInterceptMilaPullRefresh(
+                enabled = true,
+                refreshing = false,
+                childCanScrollUp = false,
+                distanceX = currentX - downX,
+                distanceY = currentY - downY,
+                touchSlop = touchSlopPx + startThresholdPx
+            )
+            if (!intercepted) return false
             isDragging = true
         }
         update(currentY)

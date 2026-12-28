@@ -75,6 +75,30 @@ class MilaPullRefreshDragStateTest {
     }
 
     @Test
+    fun chromeStartThresholdIsAppliedBeforeGestureOwnershipChanges() {
+        assertFalse(
+            shouldInterceptMilaPullRefresh(
+                enabled = true,
+                refreshing = false,
+                childCanScrollUp = false,
+                distanceX = 0f,
+                distanceY = 58f,
+                touchSlop = 58f
+            )
+        )
+        assertTrue(
+            shouldInterceptMilaPullRefresh(
+                enabled = true,
+                refreshing = false,
+                childCanScrollUp = false,
+                distanceX = 0f,
+                distanceY = 59f,
+                touchSlop = 58f
+            )
+        )
+    }
+
+    @Test
     fun refreshGestureOnlyInterceptsDownwardPullAtPageTop() {
         assertTrue(
             shouldInterceptMilaPullRefresh(
