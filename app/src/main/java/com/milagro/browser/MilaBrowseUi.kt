@@ -20,14 +20,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility as ComposeAnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -160,6 +161,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -875,13 +877,33 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 Box(modifier = browserRootModifier) {
                 // Every route occupies this same fixed-size host. Crossfade
                 // changes opacity only; no screen or browser viewport is resized.
-                Crossfade(
+                AnimatedContent(
                     targetState = controller.screen,
-                    animationSpec = tween(
-                        durationMillis = if (controller.reducedMotionEnabled) MilaTokens.Motion.none
-                            else MilaTokens.Motion.transition,
-                        easing = FastOutSlowInEasing
-                    ),
+                    transitionSpec = {
+                        if (controller.reducedMotionEnabled) {
+                            (EnterTransition.None togetherWith ExitTransition.None)
+                                .using(sizeTransform = null)
+                        } else {
+                            val duration = MilaTokens.Motion.transition
+                            (
+                                (
+                                    slideInHorizontally(
+                                        animationSpec = tween(duration, easing = FastOutSlowInEasing),
+                                        initialOffsetX = { width -> width / 14 }
+                                    ) + fadeIn(
+                                        animationSpec = tween(duration, easing = FastOutSlowInEasing)
+                                    )
+                                ) togetherWith (
+                                    slideOutHorizontally(
+                                        animationSpec = tween(duration, easing = FastOutSlowInEasing),
+                                        targetOffsetX = { width -> -width / 24 }
+                                    ) + fadeOut(
+                                        animationSpec = tween(duration, easing = FastOutSlowInEasing)
+                                    )
+                                )
+                            ).using(sizeTransform = null)
+                        }
+                    },
                     label = "Mila screen"
                 ) { destination ->
                     Surface(
@@ -1245,10 +1267,12 @@ private fun BrowserScreen(controller: BrowserController) {
     val splitToolbar = controller.toolbarPosition == "Split floating"
     var addressEditing by rememberSaveable(tab?.id) { mutableStateOf(false) }
     val pageFocusManager = LocalFocusManager.current
-    val pullIndicatorAccent = LocalMilaProfileAccent.current.toArgb()
-    val pullIndicatorSurface = MaterialTheme.colorScheme.surface.toArgb()
-    val showWebPage = isBrowserScreen && !isNewTab && controller.sheet == MilaSheet.NONE
-    val pullRefreshEnabled = controller.swipeToRefreshEnabled && showWebPage
+    val pullIndicatorAccent = LocalMilaProfileAccent.current
+    val pullIndicatorSurface = MaterialTheme.colorScheme.surface
+    var pullProgress by remember(tab?.id) { mutableFloatStateOf(0f) }
+    val showWebPage = isBrowserScreen && !isNewTab
+    val pullRefreshEnabled = controller.swipeToRefreshEnabled &&
+        showWebPage && controller.sheet == MilaSheet.NONE
     val pullRefreshActive = controller.pageRefreshActive
     val reducedMotionEnabled = controller.reducedMotionEnabled
 
@@ -1309,7 +1333,8 @@ private fun BrowserScreen(controller: BrowserController) {
                                     controller.reload()
                                 }
                             },
-                            onGestureStart = controller::resetActivePullRefreshProbe
+                            onGestureStart = controller::resetActivePullRefreshProbe,
+                            onPullProgress = { pullProgress = it }
                         ).apply {
                             contentHost.apply {
                                 clipChildren = true
@@ -1321,13 +1346,54 @@ private fun BrowserScreen(controller: BrowserController) {
                     update = { refreshLayout ->
                         refreshLayout.isEnabled = pullRefreshEnabled
                         refreshLayout.syncRefreshing(pullRefreshActive)
-                        refreshLayout.setIndicatorColors(pullIndicatorAccent, pullIndicatorSurface)
-                        refreshLayout.setReducedMotionEnabled(reducedMotionEnabled)
-                        refreshLayout.setIndicatorVisible(controller.swipeToRefreshEnabled)
                         refreshLayout.contentHost.setBackgroundColor(controller.webSurfaceColor)
                         controller.bindWebViewHost(refreshLayout.contentHost, tab)
                     }
                 )
+            }
+            if (
+                controller.swipeToRefreshEnabled &&
+                (pullRefreshActive || pullProgress > 0.001f)
+            ) {
+                val indicatorProgress = if (pullRefreshActive) 1f else pullProgress
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(y = MilaTokens.Space.dp5 + MilaTokens.Space.dp35 * indicatorProgress)
+                        .alpha(if (pullRefreshActive) 1f else (indicatorProgress * 3.2f).coerceIn(0f, 1f))
+                        .zIndex(3f)
+                ) {
+                    if (reducedMotionEnabled) {
+                        Surface(
+                            modifier = Modifier.size(MilaTokens.Space.dp50),
+                            color = pullIndicatorSurface,
+                            shape = CircleShape,
+                            shadowElevation = MilaTokens.Space.dp2
+                        ) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.Refresh,
+                                    contentDescription = if (pullRefreshActive) "Refreshing page" else "Pull to refresh",
+                                    tint = pullIndicatorAccent,
+                                    modifier = Modifier.size(MilaTokens.Space.dp24)
+                                )
+                            }
+                        }
+                    } else if (pullRefreshActive) {
+                        ContainedLoadingIndicator(
+                            modifier = Modifier.size(MilaTokens.Space.dp50),
+                            containerColor = pullIndicatorSurface,
+                            indicatorColor = pullIndicatorAccent
+                        )
+                    } else {
+                        ContainedLoadingIndicator(
+                            progress = { indicatorProgress },
+                            modifier = Modifier.size(MilaTokens.Space.dp50),
+                            containerColor = pullIndicatorSurface,
+                            indicatorColor = pullIndicatorAccent
+                        )
+                    }
+                }
             }
             if (isNewTab) {
                 // Keep New Tab composed while the editor owns focus. A swipe or
@@ -5787,7 +5853,13 @@ private fun BrowserMenuSheet(
             }
         }
         if (openedFromProfiles) {
-            ProfileMoreToolsContent(controller, onNavigateToScreen)
+            Column(
+                Modifier.fillMaxWidth()
+                    .heightIn(max = MilaTokens.Space.dp430)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                ProfileMoreToolsContent(controller, onNavigateToScreen)
+            }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
@@ -5967,7 +6039,7 @@ private fun ProfileMoreToolsContent(
     }
     val icons = mapOf(
         "Scripts" to Icons.Default.Code,
-        "Privacy" to Icons.Default.Security,
+        "Privacy" to Icons.Default.Lock,
         "Saved" to Icons.Default.BookmarkBorder,
         "Activity" to Icons.Default.History,
         "Protection" to Icons.Default.Security
@@ -5984,18 +6056,19 @@ private fun ProfileMoreToolsContent(
             overflow = TextOverflow.Ellipsis
         )
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp4)) {
-            groups.chunked(2).forEach { categoryRow ->
+            groups.chunked(3).forEach { categoryRow ->
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp5),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (categoryRow.size == 2) Spacer(Modifier.weight(0.5f))
                     categoryRow.forEach { group ->
                         val selected = expandedGroup == group
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(MilaTokens.Space.dp36)
+                                .height(MilaTokens.Space.dp40)
                                 .clip(CircleShape)
                                 .milaButtonAction(
                                     "$group category",
@@ -6023,7 +6096,7 @@ private fun ProfileMoreToolsContent(
                                 Spacer(Modifier.width(MilaTokens.Space.dp5))
                                 Text(
                                     group,
-                                    fontSize = MilaTokens.Type.tinyStrong,
+                                    fontSize = MilaTokens.Type.caption,
                                     lineHeight = MilaTokens.Type.labelStrong,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = if (selected) profileAccent
@@ -6038,6 +6111,7 @@ private fun ProfileMoreToolsContent(
                             }
                         }
                     }
+                    if (categoryRow.size == 2) Spacer(Modifier.weight(0.5f))
                 }
             }
         }
@@ -6095,11 +6169,6 @@ private fun ProfileMoreToolsContent(
                                     "Download the latest EasyList and EasyPrivacy network filters. The last saved lists remain active if an update fails."
                                 ) { controller.refreshAdBlockLists() }
                             }
-                            SettingChoice(
-                                "Open links in apps",
-                                controller.externalAppLinkMode,
-                                externalAppLinkModeOptions
-                            ) { controller.updateExternalAppLinkMode(it) }
                         }
                         else -> {
                             if (expandedGroup == "Privacy") {
@@ -6109,6 +6178,11 @@ private fun ProfileMoreToolsContent(
                                     controller.doNotTrackEnabled,
                                     onChange = controller::updateDoNotTrack
                                 )
+                                SettingChoice(
+                                    "Open links in apps",
+                                    controller.externalAppLinkMode,
+                                    externalAppLinkModeOptions
+                                ) { controller.updateExternalAppLinkMode(it) }
                             }
                             if (actions.isNotEmpty()) {
                                 Row(
