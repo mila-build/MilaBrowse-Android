@@ -8,6 +8,8 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
+private const val MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1.73f
+
 /**
  * Edge-pull host for the active WebView.
  *
@@ -196,7 +198,7 @@ internal fun shouldInterceptMilaPullRefresh(
     !refreshing &&
     !childCanScrollUp &&
     distanceY > touchSlop &&
-    distanceY > abs(distanceX) * 1.2f
+    distanceY > abs(distanceX) * MILA_PULL_REFRESH_VERTICAL_DOMINANCE
 
 /**
  * Single-pointer downward drag state. It remains captured after the pull
@@ -235,7 +237,7 @@ internal class MilaPullRefreshDragState(
         if (!isDragging) {
             val dx = currentX - downX
             val dy = currentY - downY
-            if (dy <= touchSlopPx || dy <= abs(dx) * 1.2f) return false
+            if (dy <= touchSlopPx || dy <= abs(dx) * MILA_PULL_REFRESH_VERTICAL_DOMINANCE) return false
             isDragging = true
         }
         update(currentY)
