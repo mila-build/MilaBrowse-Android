@@ -34,6 +34,54 @@ class WebViewMaterializationTest {
     }
 
     @Test
+    fun doNotTrackOnlyReissuesUserInitiatedMainFrameNavigations() {
+        assertTrue(
+            shouldReissueDoNotTrackNavigation(
+                enabled = true,
+                isMainFrame = true,
+                hasUserGesture = true,
+                isPendingProgrammaticLoad = false
+            )
+        )
+        assertFalse(
+            shouldReissueDoNotTrackNavigation(
+                enabled = false,
+                isMainFrame = true,
+                hasUserGesture = true,
+                isPendingProgrammaticLoad = false
+            )
+        )
+        assertFalse(
+            shouldReissueDoNotTrackNavigation(
+                enabled = true,
+                isMainFrame = false,
+                hasUserGesture = true,
+                isPendingProgrammaticLoad = false
+            )
+        )
+        assertFalse(
+            shouldReissueDoNotTrackNavigation(
+                enabled = true,
+                isMainFrame = true,
+                hasUserGesture = false,
+                isPendingProgrammaticLoad = false
+            )
+        )
+    }
+
+    @Test
+    fun pendingProgrammaticDoNotTrackLoadIsNeverReissuedRecursively() {
+        assertFalse(
+            shouldReissueDoNotTrackNavigation(
+                enabled = true,
+                isMainFrame = true,
+                hasUserGesture = true,
+                isPendingProgrammaticLoad = true
+            )
+        )
+    }
+
+    @Test
     fun commonTrackerBlockingIsEnabledByDefault() {
         assertTrue(DEFAULT_TRACKER_BLOCKING_ENABLED)
     }
