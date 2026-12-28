@@ -2955,9 +2955,10 @@ class BrowserController(
             ?.let { listOf(it.id to it.webViewGeneration) }
             .orEmpty()
         val currentScreen = screen
+        val hostChanged = boundWebViewHost !== host
 
         if (
-            boundWebViewHost === host &&
+            !hostChanged &&
             lastBoundSelectedTabId == resolvedSelectedId &&
             lastBoundSelectedWebViewTarget == selectedWebViewTarget &&
             lastBoundTabSignature == selectedSignature &&
@@ -2971,35 +2972,38 @@ class BrowserController(
         lastBoundTabSignature = selectedSignature
         lastBoundScreen = currentScreen
 
-        // Keep every opened WebView instance in webViews, including pages in other
-        // profiles. Only the selected tab is attached to this host; inactive tabs are
-        // detached, paused and kept at IMPORTANT renderer priority (never WAIVED).
-        // This prevents hidden pages from covering/affecting Mila's other UI while
-        // retaining their documents, profile stores, form data and viewport state.
-        eligibleTabs.forEach { candidate ->
-            if (currentScreen == MilaScreen.BROWSER && candidate.id == resolvedSelectedId) {
-                return@forEach
+        fun deactivateRetainedWebView(tabId: String, view: WebView) {
+            // Detach from its current parent without ever attaching a background
+            // page to the foreground host. The WebView instance and renderer remain
+            // owned by the controller for immediate reuse on the next selection.
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.animate().cancel()
+            view.clearFocus()
+            view.visibility = View.INVISIBLE
+            view.alpha = 1f
+            view.translationY = 0f
+            view.isFocusable = false
+            view.isFocusableInTouchMode = false
+            view.isClickable = false
+            view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            pauseWebViewRenderer(tabId, view)
+        }
+
+        if (hostChanged) {
+            // A host recreation is rare (Activity/window lifecycle). Reconcile all
+            // retained views once; ordinary tab and profile switches remain O(1).
+            webViews.forEach { (tabId, view) ->
+                if (tabId != resolvedSelectedId) deactivateRetainedWebView(tabId, view)
             }
-            val backgroundView = webViews[candidate.id] ?: return@forEach
-            if (backgroundView.parent is ViewGroup) {
-                (backgroundView.parent as ViewGroup).removeView(backgroundView)
+        } else if (previousSelectedTabId.isNotBlank() &&
+            previousSelectedTabId != resolvedSelectedId
+        ) {
+            // All other inactive WebViews were already detached and paused by the
+            // previous selection. Only the outgoing renderer needs deactivation.
+            webViews[previousSelectedTabId]?.let {
+                deactivateRetainedWebView(previousSelectedTabId, it)
             }
-            backgroundView.animate().cancel()
-            backgroundView.clearFocus()
-            backgroundView.visibility = View.INVISIBLE
-            backgroundView.alpha = 1f
-            backgroundView.translationY = 0f
-            backgroundView.isFocusable = false
-            backgroundView.isFocusableInTouchMode = false
-            backgroundView.isClickable = false
-            backgroundView.importantForAccessibility =
-                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            // IMPORTANT (with waivedWhenNotVisible=false) keeps this renderer
-            // protected while the detached view is not visible. onPause() reduces
-            // background work without deleting the WebView or its page state.
-            backgroundView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
-            pauseWebViewRenderer(candidate.id, backgroundView)
-            (backgroundView.parent as? ViewGroup)?.removeView(backgroundView)
         }
 
         if (currentScreen != MilaScreen.BROWSER) return
@@ -3072,9 +3076,8 @@ class BrowserController(
         if (activityResumed) resumeWebViewRenderer(tab.id, existing)
         existing.bringToFront()
 
-        // Keep a tiny native-only settle when returning to an already-live tab.
-        // No WebView or Compose subtree is recreated, no bounds are animated, and
-        // new pages skip the transition so initial navigation stays immediate.
+        // Keep a short native-only settle when returning to an already-live tab.
+        // No WebView or Compose subtree is recreated and no bounds are animated.
         val isLiveTabSwitch = previousSelectedTabId.isNotBlank() &&
             previousSelectedTabId != tab.id
         existing.animate().cancel()
