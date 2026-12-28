@@ -160,6 +160,8 @@ class BrowserController(
     // Private downloads stay in this :private process and cache. Every regular
     // profile has its own persistent Mila Advanced Download Manager queue.
     private val profileDownloadEngines = mutableMapOf<String, ProfileDownloadEngine>()
+    private val profileDownloadEngineCreationJobs = mutableMapOf<String, Job>()
+    private val pendingProfileDownloadEngineActions = mutableMapOf<String, MutableList<(ProfileDownloadEngine) -> Unit>>()
     private val privateDownloadFiles = mutableMapOf<Long, File>()
     private val privateDownloadMimeTypes = mutableMapOf<Long, String>()
     private val privateDownloadJobs = mutableMapOf<Long, Job>()
@@ -1005,32 +1007,7 @@ class BrowserController(
 
     /** Materialize this profile's persisted Fetch queue before showing its tab in Downloads. */
     fun refreshDownloadsForProfile(profileId: String) {
-        if (privateMode || profiles.none { it.id == profileId }) return
-        profileDownloadEngines[profileId]?.let { existing ->
-            existing.refresh()
-            return
-        }
-
-        ioScope.launch {
-            val created = runCatching { createProfileDownloadEngine(profileId) }
-            withContext(NonCancellable + Dispatchers.Main) {
-                if (
-                    activity.isFinishing || activity.isDestroyed || privateMode ||
-                    profiles.none { it.id == profileId }
-                ) {
-                    created.getOrNull()?.detach()
-                    return@withContext
-                }
-                val candidate = created.getOrElse {
-                    toastText = "Downloads could not be opened for this profile"
-                    return@withContext
-                }
-                val engine = profileDownloadEngines[profileId] ?: candidate
-                if (engine !== candidate) candidate.detach()
-                profileDownloadEngines[profileId] = engine
-                engine.refresh()
-            }
-        }
+        withProfileDownloadEngine(profileId) { engine -> engine.refresh() }
     }
 
     fun refreshDownloadProgress() {
@@ -4939,20 +4916,69 @@ class BrowserController(
             }
         )
 
-    private fun profileDownloadEngine(profileId: String): ProfileDownloadEngine? {
-        if (privateMode || profiles.none { it.id == profileId }) return null
-        return profileDownloadEngines.getOrPut(profileId) {
-            createProfileDownloadEngine(profileId)
+    /**
+     * Run a Fetch operation using an already-loaded profile manager, or create
+     * it once on I/O and replay queued actions on main. Multiple fast taps for
+     * one profile share the same pending creation instead of blocking on Fetch.
+     */
+    private fun withProfileDownloadEngine(
+        profileId: String,
+        action: (ProfileDownloadEngine) -> Unit
+    ) {
+        if (privateMode || activity.isFinishing || activity.isDestroyed ||
+            profiles.none { it.id == profileId }
+        ) return
+
+        profileDownloadEngines[profileId]?.let { engine ->
+            runCatching { action(engine) }
+                .onFailure { toastText = "The profile download action couldn't be completed" }
+            return
         }
+
+        pendingProfileDownloadEngineActions.getOrPut(profileId) { mutableListOf() }.add(action)
+        if (profileDownloadEngineCreationJobs.containsKey(profileId)) return
+
+        val creation = ioScope.launch {
+            val created = runCatching { createProfileDownloadEngine(profileId) }
+            withContext(NonCancellable + Dispatchers.Main) {
+                profileDownloadEngineCreationJobs.remove(profileId)
+                val actions = pendingProfileDownloadEngineActions.remove(profileId).orEmpty()
+                if (
+                    activity.isFinishing || activity.isDestroyed || privateMode ||
+                    profiles.none { it.id == profileId }
+                ) {
+                    created.getOrNull()?.clearAndClose()
+                    return@withContext
+                }
+
+                val candidate = created.getOrElse {
+                    toastText = "The profile download queue couldn't be opened"
+                    return@withContext
+                }
+                val engine = profileDownloadEngines[profileId] ?: candidate
+                if (engine !== candidate) candidate.detach()
+                profileDownloadEngines[profileId] = engine
+                actions.forEach { queuedAction ->
+                    runCatching { queuedAction(engine) }
+                        .onFailure { toastText = "The profile download action couldn't be completed" }
+                }
+            }
+        }
+        profileDownloadEngineCreationJobs[profileId] = creation
     }
 
     /** Detach UI listeners without closing Fetch: background profile transfers continue. */
     fun detachDownloadObservers() {
+        profileDownloadEngineCreationJobs.values.toList().forEach { it.cancel() }
+        profileDownloadEngineCreationJobs.clear()
+        pendingProfileDownloadEngineActions.clear()
         profileDownloadEngines.values.forEach { it.detach() }
         profileDownloadEngines.clear()
     }
 
     private fun closeProfileDownloadEngine(profileId: String) {
+        profileDownloadEngineCreationJobs.remove(profileId)?.cancel()
+        pendingProfileDownloadEngineActions.remove(profileId)
         DownloadExecutionCoordinator.stopProfile(activity, profileId)
         profileDownloadEngines.remove(profileId)?.clearAndClose()
     }
@@ -5447,7 +5473,9 @@ class BrowserController(
             "Low" -> com.tonyodev.fetch2.Priority.LOW
             else -> com.tonyodev.fetch2.Priority.NORMAL
         }
-        profileDownloadEngine(item.profileId)?.setPriority(item.id.toInt(), priority)
+        withProfileDownloadEngine(item.profileId) { engine ->
+            engine.setPriority(item.id.toInt(), priority)
+        }
     }
 
     fun canPauseDownload(item: MilaDownload): Boolean =
@@ -5466,7 +5494,9 @@ class BrowserController(
 
     fun pauseDownload(item: MilaDownload) {
         if (!privateMode && item.source == "fetch") {
-            profileDownloadEngine(item.profileId)?.pause(item.id.toInt())
+            withProfileDownloadEngine(item.profileId) { engine ->
+                engine.pause(item.id.toInt())
+            }
             return
         }
         if (!privateMode) {
@@ -5488,8 +5518,10 @@ class BrowserController(
 
     fun resumeDownload(item: MilaDownload) {
         if (!privateMode && item.source == "fetch" && canResumeDownload(item)) {
-            profileDownloadEngine(item.profileId)?.resume(item.id.toInt())
-            DownloadExecutionCoordinator.ensureActive(activity, item.profileId, wifiOnlyDownloads)
+            withProfileDownloadEngine(item.profileId) { engine ->
+                engine.resume(item.id.toInt())
+                DownloadExecutionCoordinator.ensureActive(activity, item.profileId, wifiOnlyDownloads)
+            }
             return
         }
         if (!privateMode || !canResumeDownload(item)) return
@@ -5510,7 +5542,9 @@ class BrowserController(
         if (privateMode) {
             removeDownload(item)
         } else if (item.source == "fetch") {
-            profileDownloadEngine(item.profileId)?.cancel(item.id.toInt())
+            withProfileDownloadEngine(item.profileId) { engine ->
+                engine.cancel(item.id.toInt())
+            }
         } else {
             toastText = "This older system-managed download cannot be cancelled here"
         }
@@ -5536,8 +5570,10 @@ class BrowserController(
             toastText = "The original download profile no longer exists"
             return
         }
-        profileDownloadEngine(item.profileId)?.retry(item.id.toInt())
-        DownloadExecutionCoordinator.ensureActive(activity, item.profileId, wifiOnlyDownloads)
+        withProfileDownloadEngine(item.profileId) { engine ->
+            engine.retry(item.id.toInt())
+            DownloadExecutionCoordinator.ensureActive(activity, item.profileId, wifiOnlyDownloads)
+        }
     }
 
     fun openDownload(item: MilaDownload) {
@@ -5623,7 +5659,9 @@ class BrowserController(
             return
         }
         if (item.source == "fetch") {
-            profileDownloadEngine(item.profileId)?.delete(item.id.toInt())
+            withProfileDownloadEngine(item.profileId) { engine ->
+                engine.delete(item.id.toInt())
+            }
             return
         }
         toastText = "This item is not in Mila's advanced download queue"
