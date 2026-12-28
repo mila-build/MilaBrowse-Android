@@ -93,6 +93,14 @@ private data class PendingBrowserUndo(
     val commit: () -> Unit
 )
 
+/** Pure navigation policy used by the WebView callback and its regression tests. */
+internal fun shouldReissueDoNotTrackNavigation(
+    enabled: Boolean,
+    isMainFrame: Boolean,
+    hasUserGesture: Boolean,
+    isPendingProgrammaticLoad: Boolean
+): Boolean = enabled && isMainFrame && hasUserGesture && !isPendingProgrammaticLoad
+
 class BrowserController(
     val activity: ComponentActivity,
     val privateMode: Boolean = false,
@@ -3371,7 +3379,14 @@ class BrowserController(
                         return false
                     }
 
-                    if (doNotTrackEnabled && request.hasGesture()) {
+                    if (
+                        shouldReissueDoNotTrackNavigation(
+                            enabled = doNotTrackEnabled,
+                            isMainFrame = request.isForMainFrame,
+                            hasUserGesture = request.hasGesture(),
+                            isPendingProgrammaticLoad = false
+                        )
+                    ) {
                         pendingDoNotTrackNavigationUrls[tabId] = navigationUrl
                         view.post {
                             if (
