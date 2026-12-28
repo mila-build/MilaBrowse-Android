@@ -3980,7 +3980,7 @@ class BrowserController(
                     val previousPreview = currentTab.thumbnailPath?.let(::File)
                     updateTab(tab.id) { it.copy(thumbnailPath = previewFile.absolutePath) }
                     if (previousPreview != null && previousPreview != previewFile) {
-                        previousPreview.delete()
+                        ioScope.launch { runCatching { previousPreview.delete() } }
                     }
                     if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                         Log.d(
@@ -4893,6 +4893,9 @@ class BrowserController(
                 concurrentLimit = downloadConcurrency,
                 onDownloadsChanged = { ownerProfileId, snapshot ->
                     // Fetch callbacks are already marshalled to the main thread.
+                    // A profile can be removed while its queue is shutting down;
+                    // never republish rows for a profile that no longer exists.
+                    if (profiles.none { it.id == ownerProfileId }) return@obtain
                     downloads.removeAll {
                         it.profileId == ownerProfileId && it.source == "fetch"
                     }
@@ -6838,18 +6841,28 @@ class BrowserController(
         ioScope.cancel()
         cancelFileChooserForTab()
         cancelPendingSitePermission()
-        webViews.values.toList().forEach { view ->
-            try {
-                view.stopLoading()
-                view.clearHistory()
-                view.clearFormData()
-                if (privateMode) view.clearCache(true)
-                (view.parent as? android.view.ViewGroup)?.removeView(view)
-                view.destroy()
-            } catch (_: Throwable) { }
-        }
-        originalUserAgents.clear()
+        val viewsToDispose = webViews.toList()
         webViews.clear()
+        originalUserAgents.clear()
+        var disposeIndex = 0
+        fun disposeNextWebViewBatch() {
+            val endIndex = (disposeIndex + 2).coerceAtMost(viewsToDispose.size)
+            while (disposeIndex < endIndex) {
+                val (_, view) = viewsToDispose[disposeIndex++]
+                try {
+                    view.stopLoading()
+                    view.clearHistory()
+                    view.clearFormData()
+                    if (privateMode) view.clearCache(true)
+                    (view.parent as? android.view.ViewGroup)?.removeView(view)
+                    view.destroy()
+                } catch (_: Throwable) { }
+            }
+            if (disposeIndex < viewsToDispose.size) {
+                webViewUpdateHandler.postDelayed({ disposeNextWebViewBatch() }, 16L)
+            }
+        }
+        if (viewsToDispose.isNotEmpty()) webViewUpdateHandler.post { disposeNextWebViewBatch() }
         pausedWebViewIds.clear()
         pendingRestoredWebViewStates.clear()
         pendingRecentlyClosedStateCaptures.clear()
