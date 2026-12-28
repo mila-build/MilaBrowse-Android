@@ -3071,9 +3071,9 @@ class BrowserController(
     }
 
     /**
-     * Detach the selected WebView from the browser viewport when leaving the page
-     * route or opening a modal sheet. The controller retains the same renderer and
-     * document so the tab can be reattached without reloading.
+     * Detach the selected WebView only when leaving the browser page route.
+     * Modal sheets stay above the live browser host, so opening Profiles or Tabs
+     * never removes the renderer from its parent or interrupts its document.
      */
     fun unbindWebViewHost() {
         val selectedId = lastBoundSelectedTabId
@@ -3136,12 +3136,17 @@ class BrowserController(
         lastBoundTabSignature = selectedSignature
         lastBoundScreen = currentScreen
 
-        fun deactivateRetainedWebView(tabId: String, view: WebView) {
-            // Detach from its current parent without ever attaching a background
-            // page to the foreground host. The WebView instance and renderer remain
-            // owned by the controller for immediate reuse on the next selection.
-            (view.parent as? ViewGroup)?.removeView(view)
-            view.animate().cancel()
+        fun deactivateRetainedWebView(
+            tabId: String,
+            view: WebView,
+            detachFromHost: Boolean
+        ) {
+            // Keep ordinary tab/profile switches in the same FrameLayout. Hidden
+            // WebViews remain attached with their document and surface intact;
+            // only a real host replacement detaches them for re-parenting.
+            if (detachFromHost) {
+                (view.parent as? ViewGroup)?.removeView(view)
+            }
             view.clearFocus()
             view.visibility = View.INVISIBLE
             view.alpha = 1f
@@ -3158,7 +3163,9 @@ class BrowserController(
             // A host recreation is rare (Activity/window lifecycle). Reconcile all
             // retained views once; ordinary tab and profile switches remain O(1).
             webViews.forEach { (tabId, view) ->
-                if (tabId != resolvedSelectedId) deactivateRetainedWebView(tabId, view)
+                if (tabId != resolvedSelectedId) {
+                    deactivateRetainedWebView(tabId, view, detachFromHost = true)
+                }
             }
         } else if (previousSelectedTabId.isNotBlank() &&
             previousSelectedTabId != resolvedSelectedId
@@ -3166,7 +3173,7 @@ class BrowserController(
             // All other inactive WebViews were already detached and paused by the
             // previous selection. Only the outgoing renderer needs deactivation.
             webViews[previousSelectedTabId]?.let {
-                deactivateRetainedWebView(previousSelectedTabId, it)
+                deactivateRetainedWebView(previousSelectedTabId, it, detachFromHost = false)
             }
         }
 
@@ -3240,24 +3247,10 @@ class BrowserController(
         if (activityResumed) resumeWebViewRenderer(tab.id, existing)
         existing.bringToFront()
 
-        // Keep a short native-only settle when returning to an already-live tab.
-        // No WebView or Compose subtree is recreated and no bounds are animated.
-        val isLiveTabSwitch = previousSelectedTabId.isNotBlank() &&
-            previousSelectedTabId != tab.id
-        existing.animate().cancel()
-        if (isLiveTabSwitch && activityResumed && !reducedMotionEnabled) {
-            existing.alpha = 0.97f
-            existing.translationY = activity.resources.displayMetrics.density
-            existing.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(MilaTokens.Motion.transition.toLong())
-                .setInterpolator(android.view.animation.DecelerateInterpolator())
-                .start()
-        } else {
-            existing.alpha = 1f
-            existing.translationY = 0f
-        }
+        // Switching tabs changes visibility only. Do not translate, fade,
+        // detach or reload an already-live document to manufacture motion.
+        existing.alpha = 1f
+        existing.translationY = 0f
 
         existing.invalidate()
         existing.postInvalidateOnAnimation()
