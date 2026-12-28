@@ -930,8 +930,8 @@ if (
 # Bottom-sheet routes must animate as one coordinated surface. Keep the modal's
 # enter/exit motion and every in-sheet destination transition under one scheme.
 sheet_content = section(
-    "@Composable\\nprivate fun SharedSheetContent(",
-    "@Composable\\nprivate fun PageContextMenuSheet("
+    "@Composable\nprivate fun SharedSheetContent(",
+    "@Composable\nprivate fun PageContextMenuSheet("
 )
 if (
     source.count("ModalBottomSheet(") != 1
