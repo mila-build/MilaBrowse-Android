@@ -152,6 +152,28 @@ class WebViewMaterializationTest {
     }
 
     @Test
+    fun recentlyConsumedPageScrollTemporarilyBlocksRefresh() {
+        assertTrue(
+            shouldBlockMilaPullRefresh(
+                childCanScrollUp = false,
+                javascriptEnabled = true,
+                pageProbeAvailable = true,
+                pageAllowsRefresh = true,
+                recentPageScroll = true
+            )
+        )
+        assertFalse(
+            shouldBlockMilaPullRefresh(
+                childCanScrollUp = false,
+                javascriptEnabled = true,
+                pageProbeAvailable = true,
+                pageAllowsRefresh = true,
+                recentPageScroll = false
+            )
+        )
+    }
+
+    @Test
     fun commonTrackerBlockingIsEnabledByDefault() {
         assertTrue(DEFAULT_TRACKER_BLOCKING_ENABLED)
     }

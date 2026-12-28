@@ -89,6 +89,7 @@ private const val MAX_SAVED_WEBVIEW_TABS = 12
 private const val MAX_PRIVATE_DOWNLOAD_CONCURRENCY = 3
 private const val DOWNLOAD_NOTIFICATION_REQUEST = 7203
 private const val TAB_PERSIST_DEBOUNCE_MILLIS = 160L
+private const val CHROME_PULL_TO_REFRESH_SCROLL_COOL_OFF_MILLIS = 600L
 private data class PendingBrowserUndo(
     val message: String,
     val undo: () -> Unit,
@@ -121,8 +122,9 @@ internal fun shouldBlockMilaPullRefresh(
     childCanScrollUp: Boolean,
     javascriptEnabled: Boolean,
     pageProbeAvailable: Boolean,
-    pageAllowsRefresh: Boolean
-): Boolean = childCanScrollUp ||
+    pageAllowsRefresh: Boolean,
+    recentPageScroll: Boolean = false
+): Boolean = recentPageScroll || childCanScrollUp ||
     (javascriptEnabled && (!pageProbeAvailable || !pageAllowsRefresh))
 
 internal class MilaPullRefreshPageProbe {
@@ -214,6 +216,7 @@ class BrowserController(
     private val doNotTrackScriptHandlers = mutableMapOf<String, ScriptHandler>()
     private val pullRefreshScriptHandlers = mutableMapOf<String, ScriptHandler>()
     private val pullRefreshPageProbes = mutableMapOf<String, MilaPullRefreshPageProbe>()
+    private val lastPageScrollAt = mutableMapOf<String, Long>()
     // One-shot URL marker for a posted DNT-header navigation. It prevents the
     // programmatic load from being intercepted and re-issued recursively.
     private val pendingDoNotTrackNavigationUrls = mutableMapOf<String, String>()
@@ -2742,11 +2745,16 @@ class BrowserController(
         val nativeCanScrollUp = view.canScrollVertically(-1)
         val javascriptEnabled = runCatching { view.settings.javaScriptEnabled }.getOrDefault(false)
         val probe = pullRefreshPageProbes[tab.id]
+        val lastScrollAt = lastPageScrollAt[tab.id]
+        val recentlyConsumedScroll = lastScrollAt != null &&
+            android.os.SystemClock.uptimeMillis() - lastScrollAt <
+                CHROME_PULL_TO_REFRESH_SCROLL_COOL_OFF_MILLIS
         return shouldBlockMilaPullRefresh(
             childCanScrollUp = nativeCanScrollUp,
             javascriptEnabled = javascriptEnabled,
             pageProbeAvailable = probe != null,
-            pageAllowsRefresh = probe?.blocksRefresh() == false
+            pageAllowsRefresh = probe?.blocksRefresh() == false,
+            recentPageScroll = recentlyConsumedScroll
         )
     }
 
@@ -3708,6 +3716,7 @@ class BrowserController(
                 cancelPendingCallbacksForTab(tabId)
                 pendingWebViewLoads.remove(tabId)
                 pendingDoNotTrackNavigationUrls.remove(tabId)
+                lastPageScrollAt.remove(tabId)
                 removeDoNotTrackScriptHandler(tabId)
                 removePullRefreshProbe(tabId, view)
                 if (webViews[tabId] === view) webViews.remove(tabId)
@@ -4072,7 +4081,10 @@ class BrowserController(
         }
 
         webViews[tabId] = view
-        view.setOnScrollChangeListener { _, _, _, _, _ ->
+        view.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            if (scrollY != oldScrollY) {
+                lastPageScrollAt[tabId] = android.os.SystemClock.uptimeMillis()
+            }
             scheduleTabPreviewCapture(tabId, view, delayMillis = 96L)
         }
         configureDoNotTrackForWebView(tabId, view)
@@ -4136,6 +4148,7 @@ class BrowserController(
         pendingDoNotTrackNavigationUrls.remove(tabId)
         removeDoNotTrackScriptHandler(tabId)
         val view = webViews.remove(tabId) ?: return
+        lastPageScrollAt.remove(tabId)
         removePullRefreshProbe(tabId, view)
         pausedWebViewIds.remove(tabId)
         receivedPageFavicons.remove(tabId)?.let {
@@ -7576,6 +7589,7 @@ class BrowserController(
         pullRefreshScriptHandlers.values.forEach { handler -> runCatching { handler.remove() } }
         pullRefreshScriptHandlers.clear()
         pullRefreshPageProbes.clear()
+        lastPageScrollAt.clear()
         if (privateMode) {
             // Activity teardown must not recursively delete session files on main.
             // Explicit exit owns its joined cleanup task; unexpected disposal gets
