@@ -3080,7 +3080,6 @@ class BrowserController(
         val host = boundWebViewHost
         val view = selectedId.takeIf { it.isNotBlank() }?.let(webViews::get)
         if (view != null) {
-            view.animate().cancel()
             view.clearFocus()
             if (view.parent === host) (host as? ViewGroup)?.removeView(view)
             view.visibility = View.INVISIBLE
