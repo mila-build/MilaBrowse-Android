@@ -13,7 +13,6 @@ import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.net.Uri
 import android.print.PrintAttributes
 import android.print.PrintManager
@@ -1140,7 +1139,8 @@ class BrowserController(
     }
 
     fun navigateToScreen(target: MilaScreen) {
-        if (target != MilaScreen.BROWSER) captureActiveTabPreview()
+        // Tab previews are already refreshed from the visible page on navigation
+        // and scroll-idle. Do not queue a window capture while replacing the screen.
         sheet = MilaSheet.NONE
         screen = target
         if (target == MilaScreen.DOWNLOADS && !privateMode) {
