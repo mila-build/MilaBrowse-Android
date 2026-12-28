@@ -330,26 +330,29 @@ internal object MilaTokens {
 
     /** All interactive and screen transitions use this shared timing scale. */
     object Motion {
-        // Smooth transitions are the default. The user can explicitly enable
-        // reduced motion in Settings and that saved preference always wins.
+        // One motion scale keeps browser, tab, toolbar and sheet transitions
+        // visually consistent. Reduced-motion mode remains effectively instant.
         const val reduceMotionByDefault = false
         const val none = 1
-        const val fast = 120
-        const val standard = 170
-        const val slow = 220
-        const val content = 120
-        const val effect = 140
-        const val fastEffect = 100
-        const val enter = 110
-        const val exit = 85
-        const val sheet = 190
-        const val sheetSlow = 240
-        const val sheetContentEnter = 135
-        const val sheetContentExit = 120
-        const val sheetContentFadeExit = 100
-        const val sheetSpatialStiffness = 720f
-        const val sheetFastSpatialStiffness = 980f
-        const val sheetSlowSpatialStiffness = 460f
+        const val transition = 140
+        const val springStiffness = 720f
+
+        const val fast = transition
+        const val standard = transition
+        const val slow = transition
+        const val content = transition
+        const val effect = transition
+        const val fastEffect = transition
+        const val enter = transition
+        const val exit = transition
+        const val sheet = transition
+        const val sheetSlow = transition
+        const val sheetContentEnter = transition
+        const val sheetContentExit = transition
+        const val sheetContentFadeExit = transition
+        const val sheetSpatialStiffness = springStiffness
+        const val sheetFastSpatialStiffness = springStiffness
+        const val sheetSlowSpatialStiffness = springStiffness
     }
 }
 
