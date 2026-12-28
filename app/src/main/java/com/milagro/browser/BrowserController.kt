@@ -2304,7 +2304,7 @@ class BrowserController(
         // Selecting an existing profile is a small active-map update, not a full
         // serialization of every tab on the click's critical path.
         if (createdTab) persistTabs() else persistActiveTabSelection()
-        prefs.edit().putString("activeProfileId", profileId).putString("activeTabId", activeTabId).apply()
+        // persistTabs()/persistActiveTabSelection() already commit the active IDs.
         if (switchingProfile && profileSwitchSoundEnabled) {
             // Audio setup is outside the click's critical path.
             activity.window.decorView.post { playProfileSwitchSound() }
