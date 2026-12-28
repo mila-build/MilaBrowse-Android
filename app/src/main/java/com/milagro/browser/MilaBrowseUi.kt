@@ -6052,7 +6052,7 @@ private fun ProfileMoreToolsContent(
     controller: BrowserController,
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
-    val groups = listOf("Scripts", "Privacy", "Saved", "Activity", "Protection", "Do Not Track")
+    val groups = listOf("Scripts", "Privacy", "Saved", "Activity", "Protection")
     var expandedGroup by rememberSaveable { mutableStateOf("") }
     val profileAccent = LocalMilaProfileAccent.current
     val currentLocale = LocalConfiguration.current.locales[0]
@@ -6079,8 +6079,7 @@ private fun ProfileMoreToolsContent(
         "Privacy" to Icons.Default.Security,
         "Saved" to Icons.Default.BookmarkBorder,
         "Activity" to Icons.Default.History,
-        "Protection" to Icons.Default.Security,
-        "Do Not Track" to Icons.Default.VisibilityOff
+        "Protection" to Icons.Default.Security
     )
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp7)) {
@@ -6211,27 +6210,31 @@ private fun ProfileMoreToolsContent(
                                 externalAppLinkModeOptions
                             ) { controller.updateExternalAppLinkMode(it) }
                         }
-                        "Do Not Track" -> SettingSwitch(
-                            "Do Not Track",
-                            "Applies across regular and Private browsing.",
-                            controller.doNotTrackEnabled,
-                            onChange = controller::updateDoNotTrack
-                        )
-                        else -> if (actions.isNotEmpty()) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp5),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                actions.forEach { action ->
-                                    ProfileToolActionRow(
-                                        label = action.first,
-                                        icon = action.second,
-                                        enabled = action.first != "Stop" || controller.activeTab?.loading == true,
-                                        tint = profileAccent,
-                                        modifier = Modifier.weight(1f),
-                                        onClick = action.third
-                                    )
+                        else -> {
+                            if (expandedGroup == "Privacy") {
+                                SettingSwitch(
+                                    "Do Not Track",
+                                    "Applies across regular and Private browsing.",
+                                    controller.doNotTrackEnabled,
+                                    onChange = controller::updateDoNotTrack
+                                )
+                            }
+                            if (actions.isNotEmpty()) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp5),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    actions.forEach { action ->
+                                        ProfileToolActionRow(
+                                            label = action.first,
+                                            icon = action.second,
+                                            enabled = action.first != "Stop" || controller.activeTab?.loading == true,
+                                            tint = profileAccent,
+                                            modifier = Modifier.weight(1f),
+                                            onClick = action.third
+                                        )
+                                    }
                                 }
                             }
                         }
