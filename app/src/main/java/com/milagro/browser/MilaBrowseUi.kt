@@ -1258,6 +1258,61 @@ private fun OmniboxLoadingIndicator(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MilaPullRefreshIndicator(
+    progress: androidx.compose.runtime.State<Float>,
+    isRefreshing: Boolean,
+    enabled: Boolean,
+    reducedMotionEnabled: Boolean,
+    accent: Color,
+    surface: Color,
+    modifier: Modifier = Modifier
+) {
+    // Read gesture progress here, not in BrowserScreen. Pointer moves then
+    // recompose only this indicator instead of the full browser/WebView subtree.
+    val gestureProgress by progress
+    if (!enabled || (!isRefreshing && gestureProgress <= 0.001f)) return
+
+    val indicatorProgress = if (isRefreshing) 1f else gestureProgress.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .offset(y = MilaTokens.Space.dp5 + MilaTokens.Space.dp35 * indicatorProgress)
+            .alpha(if (isRefreshing) 1f else (indicatorProgress * 3.2f).coerceIn(0f, 1f))
+    ) {
+        if (reducedMotionEnabled) {
+            Surface(
+                modifier = Modifier.size(MilaTokens.Space.dp50),
+                color = surface,
+                shape = CircleShape,
+                shadowElevation = MilaTokens.Space.dp2
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Default.Refresh,
+                        contentDescription = if (isRefreshing) "Refreshing page" else "Pull to refresh",
+                        tint = accent,
+                        modifier = Modifier.size(MilaTokens.Space.dp24)
+                    )
+                }
+            }
+        } else if (isRefreshing) {
+            ContainedLoadingIndicator(
+                modifier = Modifier.size(MilaTokens.Space.dp50),
+                containerColor = surface,
+                indicatorColor = accent
+            )
+        } else {
+            ContainedLoadingIndicator(
+                progress = { indicatorProgress },
+                modifier = Modifier.size(MilaTokens.Space.dp50),
+                containerColor = surface,
+                indicatorColor = accent
+            )
+        }
+    }
+}
+
 private fun BrowserScreen(controller: BrowserController) {
     val tab = controller.activeTab
     val isNewTab = tab == null || (tab.url == "about:blank" && !tab.isPopup)
@@ -1269,7 +1324,7 @@ private fun BrowserScreen(controller: BrowserController) {
     val pageFocusManager = LocalFocusManager.current
     val pullIndicatorAccent = LocalMilaProfileAccent.current
     val pullIndicatorSurface = MaterialTheme.colorScheme.surface
-    var pullProgress by remember(tab?.id) { mutableFloatStateOf(0f) }
+    val pullProgress = remember(tab?.id) { mutableFloatStateOf(0f) }
     val showWebPage = shouldKeepBrowserWebViewAttached(
         isBrowserScreen = isBrowserScreen,
         isNewTab = isNewTab
@@ -1340,7 +1395,7 @@ private fun BrowserScreen(controller: BrowserController) {
                                 }
                             },
                             onGestureStart = controller::resetActivePullRefreshProbe,
-                            onPullProgress = { pullProgress = it }
+                            onPullProgress = { pullProgress.floatValue = it }
                         ).apply {
                             contentHost.apply {
                                 clipChildren = true
@@ -1357,50 +1412,15 @@ private fun BrowserScreen(controller: BrowserController) {
                     }
                 )
             }
-            if (
-                controller.swipeToRefreshEnabled &&
-                (pullRefreshActive || pullProgress > 0.001f)
-            ) {
-                val indicatorProgress = if (pullRefreshActive) 1f else pullProgress
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .offset(y = MilaTokens.Space.dp5 + MilaTokens.Space.dp35 * indicatorProgress)
-                        .alpha(if (pullRefreshActive) 1f else (indicatorProgress * 3.2f).coerceIn(0f, 1f))
-                        .zIndex(3f)
-                ) {
-                    if (reducedMotionEnabled) {
-                        Surface(
-                            modifier = Modifier.size(MilaTokens.Space.dp50),
-                            color = pullIndicatorSurface,
-                            shape = CircleShape,
-                            shadowElevation = MilaTokens.Space.dp2
-                        ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Default.Refresh,
-                                    contentDescription = if (pullRefreshActive) "Refreshing page" else "Pull to refresh",
-                                    tint = pullIndicatorAccent,
-                                    modifier = Modifier.size(MilaTokens.Space.dp24)
-                                )
-                            }
-                        }
-                    } else if (pullRefreshActive) {
-                        ContainedLoadingIndicator(
-                            modifier = Modifier.size(MilaTokens.Space.dp50),
-                            containerColor = pullIndicatorSurface,
-                            indicatorColor = pullIndicatorAccent
-                        )
-                    } else {
-                        ContainedLoadingIndicator(
-                            progress = { indicatorProgress },
-                            modifier = Modifier.size(MilaTokens.Space.dp50),
-                            containerColor = pullIndicatorSurface,
-                            indicatorColor = pullIndicatorAccent
-                        )
-                    }
-                }
-            }
+            MilaPullRefreshIndicator(
+                progress = pullProgress,
+                isRefreshing = pullRefreshActive,
+                enabled = controller.swipeToRefreshEnabled,
+                reducedMotionEnabled = reducedMotionEnabled,
+                accent = pullIndicatorAccent,
+                surface = pullIndicatorSurface,
+                modifier = Modifier.align(Alignment.TopCenter).zIndex(3f)
+            )
             if (isNewTab) {
                 // Keep New Tab composed while the editor owns focus. A swipe or
                 // keyboard dismissal only changes visibility; it never recreates
