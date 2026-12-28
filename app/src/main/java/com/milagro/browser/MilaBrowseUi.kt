@@ -44,6 +44,8 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -203,6 +205,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
@@ -229,6 +232,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -6572,12 +6576,15 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     var groupNameDraft by rememberSaveable { mutableStateOf("") }
     var tabSearchQuery by rememberSaveable { mutableStateOf("") }
     var tabSearchExpanded by rememberSaveable { mutableStateOf(false) }
+    var tabSearchFocused by remember { mutableStateOf(false) }
     var selectedGroup by rememberSaveable { mutableStateOf("All") }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var showRecentlyClosed by rememberSaveable { mutableStateOf(false) }
     var groupMenuName by rememberSaveable { mutableStateOf<String?>(null) }
     val selectedTabIds = remember { mutableStateListOf<String>() }
     val tabSearchFocusRequester = remember { FocusRequester() }
+    val tabSearchFocusManager = LocalFocusManager.current
+    val tabSearchKeyboardController = LocalSoftwareKeyboardController.current
     val activeProfile = controller.activeProfile
     val profileAccent = LocalMilaProfileAccent.current
     val profileTabs = controller.tabsForCurrentProfile()
@@ -6613,7 +6620,11 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         deleteConfirmation = null
     }
     LaunchedEffect(tabSearchExpanded) {
-        if (tabSearchExpanded) tabSearchFocusRequester.requestFocus()
+        if (tabSearchExpanded) {
+            tabSearchFocusRequester.requestFocus()
+        } else {
+            tabSearchFocused = false
+        }
     }
     val profileBounds = remember { mutableMapOf<String, Rect>() }
     val groupBounds = remember { mutableMapOf<String, Rect>() }
@@ -6678,7 +6689,11 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 tint = if (tabSearchExpanded) profileAccent else MaterialTheme.colorScheme.onSurfaceVariant
             ) {
                 tabSearchExpanded = !tabSearchExpanded
-                if (!tabSearchExpanded) tabSearchQuery = ""
+                if (!tabSearchExpanded) {
+                    tabSearchQuery = ""
+                    tabSearchFocusManager.clearFocus()
+                    tabSearchKeyboardController?.hide()
+                }
             }
             if (!controller.privateMode) {
                 MilaOrbActionButton(
@@ -6774,8 +6789,9 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
 
         MilaAnimatedVisibility(visible = tabSearchExpanded) {
             MilaInputSurface(
-                style = MilaInputSurfaceStyle.HOME_SEARCH,
-                modifier = Modifier.fillMaxWidth().padding(bottom = MilaTokens.Space.dp4)
+                style = MilaInputSurfaceStyle.TAB_SEARCH,
+                modifier = Modifier.fillMaxWidth().padding(bottom = MilaTokens.Space.dp4),
+                focused = tabSearchFocused
             ) {
                 Row(
                     modifier = Modifier.fillMaxSize().padding(horizontal = MilaTokens.Space.dp12),
@@ -6785,15 +6801,23 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     MilaIconOrb(
                         Icons.Default.Search,
                         tint = profileAccent,
-                        size = MilaTokens.Space.dp27,
-                        iconSize = MilaTokens.Space.dp15
+                        size = MilaTokens.Space.dp23,
+                        iconSize = MilaTokens.Space.dp12
                     )
                     BasicTextField(
                         value = tabSearchQuery,
                         onValueChange = { tabSearchQuery = it },
                         modifier = Modifier.weight(1f).fillMaxHeight()
-                            .focusRequester(tabSearchFocusRequester),
+                            .focusRequester(tabSearchFocusRequester)
+                            .onFocusChanged { tabSearchFocused = it.isFocused },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                tabSearchFocusManager.clearFocus()
+                                tabSearchKeyboardController?.hide()
+                            }
+                        ),
                         textStyle = MaterialTheme.typography.bodySmall.copy(
                             color = MaterialTheme.colorScheme.onSurface,
                             fontSize = MilaTokens.Type.bodySmall
@@ -6803,7 +6827,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (tabSearchQuery.isBlank()) {
                                     Text(
-                                        if (showRecentlyClosed) "Search closed tabs" else "Search tabs by title or address",
+                                        if (showRecentlyClosed) "Find a closed tab" else "Find a tab by name or website",
                                         fontSize = MilaTokens.Type.label,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
