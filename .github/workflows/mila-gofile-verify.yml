@@ -4,108 +4,51 @@ on:
   push:
     branches: [ "feature/v052-full-rebuild" ]
     paths:
-      - "app/**"
-      - "download-manager/**"
-      - "settings.gradle.kts"
-      - "build.gradle.kts"
-      - "gradle.properties"
-      - "gradlew"
-      - "gradle/wrapper/**"
       - ".github/workflows/mila-gofile-verify.yml"
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
-  build-and-transfer:
-    name: Build debug APK and verify Gofile download
+  transfer:
+    name: Upload known-good debug APK and verify public download
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
     steps:
-      - name: Check out fixed source
-        uses: actions/checkout@v7
-
-      - name: Set up JDK 17 and Gradle cache
-        uses: actions/setup-java@v6
+      - name: Download previously verified debug APK artifact
+        uses: actions/download-artifact@v7
         with:
-          java-version: "17"
-          distribution: "temurin"
-          cache: gradle
+          name: MilaBrowse-v0.52.0-debug-fixed-dea1b9321a6db25e693aad42a98160394ee004f1
+          repository: mila-build/MilaBrowse-Android
+          run-id: 52301384332
+          github-token: ${{ github.token }}
+          path: dist
 
-      - name: Install Android compile SDK and build tools
+      - name: Verify the existing APK artifact
         shell: bash
         run: |
           set -euo pipefail
-          : "${ANDROID_HOME:?Android SDK is not configured}"
-          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
-          test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
-          test -s "$ANDROID_HOME/platforms/android-37.1/android.jar"
-          test -x "$ANDROID_HOME/build-tools/36.0.0/aapt"
-
-      - name: Clean and build debug APK only
-        shell: bash
-        run: |
-          set -o pipefail
-          chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace clean :app:assembleDebug 2>&1 | tee "$RUNNER_TEMP/mila-debug-build.log"
-
-      - name: Verify package, APK signature and fixed image resource
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p build-evidence
-          cp "$RUNNER_TEMP/mila-debug-build.log" build-evidence/gradle-debug-build.log
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APK="dist/app/build/outputs/apk/debug/app-debug.apk"
+          EXPECTED_SHA="$(cut -d' ' -f1 dist/build-evidence/debug-apk-sha256.txt)"
           test -s "$APK"
-          unzip -t "$APK" > build-evidence/debug-apk-zip-test.txt
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > build-evidence/debug-apk-badging.txt
-          grep -q "package: name='com.milagro.browser' versionCode='54' versionName='0.52.0'" build-evidence/debug-apk-badging.txt
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > build-evidence/debug-apk-signature.txt
+          ACTUAL_SHA="$(sha256sum "$APK" | cut -d' ' -f1)"
+          [[ "$ACTUAL_SHA" == "$EXPECTED_SHA" ]]
+          unzip -t "$APK" >/dev/null
           if unzip -l "$APK" | grep -q 'mila_search_provider_google_2025.png'; then
-            echo "Corrupt Google bitmap is still packaged." >&2
+            echo "Corrupt Google PNG is still packaged." >&2
             exit 1
           fi
-          sha256sum "$APK" > build-evidence/debug-apk-sha256.txt
-          stat -c '%s' "$APK" > build-evidence/debug-apk-size.txt
-          {
-            echo "# Mila Browse 0.52.0 debug APK"
-            echo
-            echo "- Package: com.milagro.browser"
-            echo "- Version: 0.52.0 (versionCode 54)"
-            echo "- ZIP integrity: passed"
-            echo "- APK signature verification: passed"
-            echo "- Corrupt Google bitmap: absent"
-            echo "- Size: $(cat build-evidence/debug-apk-size.txt) bytes"
-            echo "- SHA-256: $(cut -d' ' -f1 build-evidence/debug-apk-sha256.txt)"
-          } > build-evidence/DEBUG_APK_REPORT.md
-          touch build-evidence/APK_VERIFIED
-
-      - name: Run debug unit tests
-        shell: bash
-        run: |
-          set -o pipefail
-          ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/mila-debug-tests.log"
-          cp "$RUNNER_TEMP/mila-debug-tests.log" build-evidence/gradle-debug-tests.log
-
-      - name: Upload APK verification evidence
-        uses: actions/upload-artifact@v7
-        with:
-          name: MilaBrowse-v0.52.0-debug-gofile-verified-${{ github.sha }}
-          path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            build-evidence/**
-          if-no-files-found: error
-          compression-level: 6
-          retention-days: 30
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > dist/build-evidence/refetched-apk-badging.txt
+          grep -q "package: name='com.milagro.browser' versionCode='54' versionName='0.52.0'" dist/build-evidence/refetched-apk-badging.txt
+          echo "Verified existing APK SHA-256: $ACTUAL_SHA"
 
       - name: Upload to Gofile and verify full download by SHA-256
         shell: bash
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          EXPECTED_SHA="$(cut -d' ' -f1 build-evidence/debug-apk-sha256.txt)"
+          APK="dist/app/build/outputs/apk/debug/app-debug.apk"
+          EXPECTED_SHA="$(sha256sum "$APK" | cut -d' ' -f1)"
           EXPECTED_SIZE="$(stat -c '%s' "$APK")"
           RESPONSE="$(curl --fail --silent --show-error --retry 2 --retry-delay 3 --max-time 180 \
             -F "file=@${APK};type=application/vnd.android.package-archive" \
