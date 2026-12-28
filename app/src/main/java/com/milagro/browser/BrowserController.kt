@@ -279,6 +279,7 @@ class BrowserController(
     var readerDocument by mutableStateOf<MilaReaderDocument?>(null)
     val offlinePages = mutableStateListOf<MilaOfflinePage>()
     private var offlinePagesLoaded = false
+    private var offlinePagesLoading = false
     var scriptEditorId by mutableStateOf<String?>(null)
     var isScriptEditorOpen by mutableStateOf(false)
     var pendingCloseTabId by mutableStateOf<String?>(null)
@@ -1417,30 +1418,50 @@ class BrowserController(
     }
 
     private fun loadOfflinePages() {
-        offlinePages.clear()
-        runCatching {
-            val json = JSONArray(prefs.getString("offlinePages", "[]"))
-            for (index in 0 until json.length().coerceAtMost(100)) {
-                val item = json.getJSONObject(index)
-                val profileId = item.optString("profile")
-                val path = item.optString("path")
-                if (profiles.none { it.id == profileId } || path.isBlank()) continue
-                val file = File(path)
-                if (!file.isFile || !file.canonicalPath.startsWith(activity.filesDir.canonicalPath)) continue
-                val url = item.optString("url")
-                if (!isHttpOrHttpsUrl(url)) continue
-                offlinePages.add(MilaOfflinePage(
-                    id = item.optString("id", UUID.randomUUID().toString()),
-                    profileId = profileId,
-                    title = item.optString("title", file.nameWithoutExtension),
-                    url = url,
-                    contentPath = file.absolutePath,
-                    savedAt = item.optLong("savedAt", 0L)
-                ))
+        if (offlinePagesLoaded || offlinePagesLoading || privateMode) return
+        offlinePagesLoading = true
+        val serialized = prefs.getString("offlinePages", "[]").orEmpty()
+        val allowedProfiles = profiles.map { it.id }.toSet()
+        ioScope.launch {
+            val loadedPages = runCatching {
+                val json = JSONArray(serialized)
+                buildList {
+                    for (index in 0 until json.length().coerceAtMost(100)) {
+                        currentCoroutineContext().ensureActive()
+                        val item = json.getJSONObject(index)
+                        val profileId = item.optString("profile")
+                        val path = item.optString("path")
+                        if (profileId !in allowedProfiles || path.isBlank()) continue
+                        val file = File(path)
+                        val canonicalRoot = activity.filesDir.canonicalFile
+                        val canonicalFile = file.canonicalFile
+                        if (
+                            !canonicalFile.isFile ||
+                            !canonicalFile.path.startsWith(canonicalRoot.path + File.separator)
+                        ) continue
+                        val url = item.optString("url")
+                        if (!isHttpOrHttpsUrl(url)) continue
+                        add(MilaOfflinePage(
+                            id = item.optString("id", UUID.randomUUID().toString()),
+                            profileId = profileId,
+                            title = item.optString("title", canonicalFile.nameWithoutExtension),
+                            url = url,
+                            contentPath = canonicalFile.absolutePath,
+                            savedAt = item.optLong("savedAt", 0L)
+                        ))
+                    }
+                }
+            }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                offlinePagesLoading = false
+                if (activity.isFinishing || activity.isDestroyed || privateMode) return@withContext
+                offlinePages.clear()
+                offlinePages.addAll(loadedPages)
+                offlinePagesLoaded = true
             }
         }
-        offlinePagesLoaded = true
     }
+
 
     fun shareCurrentPage() {
         val tab = activeTab ?: return
@@ -6218,8 +6239,9 @@ class BrowserController(
                         groupName = normalizeTabGroupName(item.optString("group").ifBlank { null }),
                         groupIconKey = item.optString("groupIcon").takeIf { it in profileIconKeys },
                         desktopSite = item.optBoolean("desktopSite", profiles.firstOrNull { it.id == profileId }?.desktopSite == true),
-                        webViewStatePath = item.optString("webViewStatePath")
-                            .takeIf { it.isNotBlank() && isValidRecentlyClosedStatePath(it) }
+                        // Canonical-path and file-size validation runs when the user
+                        // reopens this entry, on I/O, not during startup restoration.
+                        webViewStatePath = item.optString("webViewStatePath").takeIf { it.isNotBlank() }
                     )
                 )
             }
