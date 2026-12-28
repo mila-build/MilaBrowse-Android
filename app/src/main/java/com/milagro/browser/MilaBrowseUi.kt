@@ -687,6 +687,19 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         MilaFastSheetMotionScheme
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val modalSheetRequested = controller.sheet != MilaSheet.NONE &&
+        controller.sheet != MilaSheet.PAGE_CONTEXT_MENU
+    var keepModalSheetMounted by remember { mutableStateOf(modalSheetRequested) }
+    LaunchedEffect(modalSheetRequested) {
+        if (modalSheetRequested) {
+            keepModalSheetMounted = true
+        } else if (keepModalSheetMounted) {
+            // Keep the modal composed until its exit transition completes.
+            // Directly removing ModalBottomSheet on sheet = NONE skips this motion.
+            sheetState.hide()
+            keepModalSheetMounted = false
+        }
+    }
     val feedbackHostState = remember { SnackbarHostState() }
     val sheetScope = rememberCoroutineScope()
     var suppressToolsSheetReturn by remember { mutableStateOf(false) }
@@ -981,7 +994,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             }
         }
 
-        if (controller.sheet != MilaSheet.NONE && controller.sheet != MilaSheet.PAGE_CONTEXT_MENU) {
+        if (keepModalSheetMounted) {
             MaterialTheme(
                 colorScheme = overlayScheme,
                 motionScheme = activeMotionScheme
@@ -7357,7 +7370,8 @@ private fun SharedSheetContent(
             MilaSheet.SITE_PERMISSION -> SitePermissionSheet(controller)
             MilaSheet.CLOSE_TAB -> CloseTabSheet(controller)
             MilaSheet.FIND_IN_PAGE -> FindSheet(controller)
-            MilaSheet.PAGE_CONTEXT_MENU -> PageContextMenuSheet(controller)
+            // PageContextMenu is a separate anchored popup, not modal-sheet content.
+            MilaSheet.PAGE_CONTEXT_MENU -> Unit
             MilaSheet.PROFILE_EDITOR -> ProfileEditorSheet(controller)
             MilaSheet.NONE -> Unit
         }
