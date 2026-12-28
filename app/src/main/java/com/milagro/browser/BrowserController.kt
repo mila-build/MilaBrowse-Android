@@ -668,18 +668,15 @@ class BrowserController(
 
     private fun cleanupOrphanedTabPreviews() {
         if (privateMode) return
-        val folder = File(activity.filesDir, "tab-previews")
+        // Snapshot referenced paths on main; directory traversal and file metadata
+        // belong on I/O even though this is startup maintenance.
         val referenced = tabs.mapNotNull { it.thumbnailPath }.toSet()
-        val orphaned = folder.listFiles()
-            ?.filter { it.isFile && it.absolutePath !in referenced }
-            .orEmpty()
-        if (orphaned.isEmpty()) return
-        // Take the candidate snapshot before WebViews are created, then delete only
-        // files that were already orphaned at startup.
         ioScope.launch {
-            orphaned.forEach { file ->
-                runCatching { file.delete() }
-            }
+            val folder = File(activity.filesDir, "tab-previews")
+            val orphaned = folder.listFiles()
+                ?.filter { it.isFile && it.absolutePath !in referenced }
+                .orEmpty()
+            orphaned.forEach { file -> runCatching { file.delete() } }
         }
     }
 
