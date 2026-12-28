@@ -3084,7 +3084,7 @@ class BrowserController(
             existing.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setDuration(105L)
+                .setDuration(MilaTokens.Motion.transition.toLong())
                 .setInterpolator(android.view.animation.DecelerateInterpolator())
                 .start()
         } else {
