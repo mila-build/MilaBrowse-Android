@@ -21,6 +21,20 @@ import kotlin.math.min
 import kotlin.math.sin
 
 private const val MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1.73f
+private const val CHROME_TOUCHSCREEN_OVERSCROLL_START_DP = 50f
+private const val CHROME_TOUCHSCREEN_OVERSCROLL_COMPLETE_RATIO = 0.25f
+
+internal fun chromePullRefreshStartThresholdPx(density: Float): Float =
+    CHROME_TOUCHSCREEN_OVERSCROLL_START_DP * density.coerceAtLeast(0.1f)
+
+internal fun chromePullRefreshCompletionDistancePx(
+    displayWidthPx: Int,
+    displayHeightPx: Int,
+    startThresholdPx: Float
+): Float = (
+    max(displayWidthPx, displayHeightPx).coerceAtLeast(1) *
+        CHROME_TOUCHSCREEN_OVERSCROLL_COMPLETE_RATIO - startThresholdPx
+).coerceAtLeast(1f)
 
 /**
  * Native edge-pull host for the active WebView.
@@ -40,14 +54,20 @@ internal class MilaPullRefreshLayout(
     val contentHost = FrameLayout(context)
     private val density = resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    private val triggerDistance = 64f * density
-    private val maximumPullDistance = 128f * density
+    private val refreshStartThreshold = chromePullRefreshStartThresholdPx(density)
+    private val triggerDistance = chromePullRefreshCompletionDistancePx(
+        displayWidthPx = resources.displayMetrics.widthPixels,
+        displayHeightPx = resources.displayMetrics.heightPixels,
+        startThresholdPx = refreshStartThreshold
+    )
+    private val maximumPullDistance = triggerDistance * 1.25f
     private val morphIndicator = MilaMorphIndicatorView(context)
     private val gesture = MilaPullRefreshDragState(
         touchSlopPx = touchSlop,
+        startThresholdPx = refreshStartThreshold,
         triggerDistancePx = triggerDistance,
         maximumDistancePx = maximumPullDistance,
-        resistance = 0.82f
+        resistance = 1f
     )
 
     private var refreshing = false
@@ -426,6 +446,7 @@ internal fun shouldInterceptMilaPullRefresh(
  */
 internal class MilaPullRefreshDragState(
     private val touchSlopPx: Float,
+    private val startThresholdPx: Float = 0f,
     private val triggerDistancePx: Float,
     private val maximumDistancePx: Float,
     private val resistance: Float = 0.72f
@@ -457,7 +478,10 @@ internal class MilaPullRefreshDragState(
         if (!isDragging) {
             val dx = currentX - downX
             val dy = currentY - downY
-            if (dy <= touchSlopPx || dy <= abs(dx) * MILA_PULL_REFRESH_VERTICAL_DOMINANCE) return false
+            if (
+                dy <= touchSlopPx + startThresholdPx ||
+                dy <= abs(dx) * MILA_PULL_REFRESH_VERTICAL_DOMINANCE
+            ) return false
             isDragging = true
         }
         update(currentY)
@@ -466,7 +490,9 @@ internal class MilaPullRefreshDragState(
 
     fun update(currentY: Float) {
         if (!isDragging) return
-        val fingerDistance = max(0f, currentY - downY - touchSlopPx)
+        // Chromium holds the first 50 dp as its start threshold. The visible
+        // M-to-arrow morph then tracks only the remaining unconsumed overscroll.
+        val fingerDistance = max(0f, currentY - downY - touchSlopPx - startThresholdPx)
         pullDistancePx = min(maximumDistancePx, fingerDistance * resistance)
     }
 

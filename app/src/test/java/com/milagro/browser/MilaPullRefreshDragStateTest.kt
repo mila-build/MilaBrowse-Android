@@ -6,6 +6,60 @@ import org.junit.Test
 
 class MilaPullRefreshDragStateTest {
     @Test
+    fun chromeTouchscreenOverscrollStartsAtFiftyDp() {
+        assertTrue(chromePullRefreshStartThresholdPx(1f) == 50f)
+        assertTrue(chromePullRefreshStartThresholdPx(2.75f) == 137.5f)
+    }
+
+    @Test
+    fun chromeRefreshCompletionUsesTwentyFivePercentOfDisplaySize() {
+        assertTrue(
+            chromePullRefreshCompletionDistancePx(
+                displayWidthPx = 1080,
+                displayHeightPx = 2400,
+                startThresholdPx = 150f
+            ) == 450f
+        )
+        assertTrue(
+            chromePullRefreshCompletionDistancePx(
+                displayWidthPx = 2400,
+                displayHeightPx = 1080,
+                startThresholdPx = 150f
+            ) == 450f
+        )
+    }
+
+    @Test
+    fun refreshIndicatorStartsOnlyAfterChromeOverscrollStartThreshold() {
+        val drag = MilaPullRefreshDragState(
+            touchSlopPx = 8f,
+            startThresholdPx = 50f,
+            triggerDistancePx = 150f,
+            maximumDistancePx = 180f,
+            resistance = 1f
+        )
+        drag.begin(downX = 0f, downY = 0f, canPull = true)
+        assertFalse(drag.shouldIntercept(currentX = 0f, currentY = 58f))
+        assertTrue(drag.shouldIntercept(currentX = 0f, currentY = 59f))
+        assertTrue(drag.pullDistancePx in 0.9f..1.1f)
+        assertFalse(drag.release(currentY = 59f))
+    }
+
+    @Test
+    fun chromeRefreshCompletesAtQuarterDisplayOverscroll() {
+        val drag = MilaPullRefreshDragState(
+            touchSlopPx = 8f,
+            startThresholdPx = 50f,
+            triggerDistancePx = 150f,
+            maximumDistancePx = 180f,
+            resistance = 1f
+        )
+        drag.begin(downX = 0f, downY = 0f, canPull = true)
+        assertTrue(drag.shouldIntercept(currentX = 0f, currentY = 208f))
+        assertTrue(drag.release(currentY = 208f))
+    }
+
+    @Test
     fun disabledSettingNeverStartsRefresh() {
         assertFalse(shouldStartMilaPullRefresh(enabled = false, refreshing = false))
     }
