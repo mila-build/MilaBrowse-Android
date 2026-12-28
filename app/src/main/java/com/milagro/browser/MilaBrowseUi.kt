@@ -30,7 +30,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -186,10 +185,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1247,57 +1243,6 @@ private fun OmniboxLoadingIndicator(
     }
 }
 
-/**
- * Compose state adapter for the Android View's edge-pull gesture.
- * The indicator reads distanceFraction during drawing, so the shape morph
- * tracks MotionEvents without remeasuring or translating the WebView.
- */
-@Stable
-private class MilaPullRefreshMorphState(
-    private val transitionDuration: Int
-) : PullToRefreshState {
-    private var progress by mutableFloatStateOf(0f)
-    private var running by mutableStateOf(false)
-
-    override val distanceFraction: Float
-        get() = progress
-
-    override val isAnimating: Boolean
-        get() = running
-
-    fun updateFromGesture(value: Float) {
-        progress = value.coerceAtLeast(0f)
-    }
-
-    override suspend fun snapTo(targetValue: Float) {
-        progress = targetValue.coerceAtLeast(0f)
-    }
-
-    override suspend fun animateToThreshold() {
-        animateTo(1f)
-    }
-
-    override suspend fun animateToHidden() {
-        animateTo(0f)
-    }
-
-    private suspend fun animateTo(targetValue: Float) {
-        running = true
-        try {
-            val animation = Animatable(progress)
-            animation.animateTo(
-                targetValue = targetValue,
-                animationSpec = tween(durationMillis = transitionDuration)
-            ) {
-                progress = this.value
-            }
-        } finally {
-            running = false
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BrowserScreen(controller: BrowserController) {
     val tab = controller.activeTab
@@ -1308,40 +1253,6 @@ private fun BrowserScreen(controller: BrowserController) {
     val splitToolbar = controller.toolbarPosition == "Split floating"
     var addressEditing by rememberSaveable(tab?.id) { mutableStateOf(false) }
     val pageFocusManager = LocalFocusManager.current
-    val pullMorphState = remember(controller.reducedMotionEnabled) {
-        MilaPullRefreshMorphState(
-            if (controller.reducedMotionEnabled) MilaTokens.Motion.none
-            else MilaTokens.Motion.transition
-        )
-    }
-    val pullRefreshScope = rememberCoroutineScope()
-    val pullSettleJob = remember { arrayOfNulls<Job>(1) }
-    val reportPullProgress: (Float) -> Unit = { progress ->
-        pullSettleJob[0]?.cancel()
-        pullSettleJob[0] = null
-        pullMorphState.updateFromGesture(progress)
-    }
-    val settlePullIndicator: () -> Unit = {
-        pullSettleJob[0]?.cancel()
-        pullSettleJob[0] = pullRefreshScope.launch {
-            pullMorphState.animateToHidden()
-        }
-    }
-    var refreshHasStarted by remember { mutableStateOf(false) }
-    LaunchedEffect(controller.pageRefreshActive) {
-        pullSettleJob[0]?.cancel()
-        pullSettleJob[0] = null
-        if (controller.pageRefreshActive) {
-            refreshHasStarted = true
-            pullMorphState.animateToThreshold()
-        } else if (refreshHasStarted) {
-            refreshHasStarted = false
-            pullMorphState.animateToHidden()
-        }
-    }
-    DisposableEffect(pullSettleJob) {
-        onDispose { pullSettleJob[0]?.cancel() }
-    }
 
     LaunchedEffect(controller.screen) {
         if (controller.screen == MilaScreen.BROWSER) {
@@ -1387,8 +1298,6 @@ private fun BrowserScreen(controller: BrowserController) {
                     MilaPullRefreshLayout(
                         context = context,
                         canChildScrollUp = controller::canActiveWebViewScrollUp,
-                        onPullProgress = reportPullProgress,
-                        onPullFinished = settlePullIndicator,
                         onRefresh = {
                             if (shouldStartMilaPullRefresh(
                                     enabled = controller.swipeToRefreshEnabled,
@@ -1411,9 +1320,15 @@ private fun BrowserScreen(controller: BrowserController) {
                 },
                 update = { refreshLayout ->
                     val host = refreshLayout.contentHost
-                    refreshLayout.isEnabled = controller.swipeToRefreshEnabled && !isNewTab
+                    val showWebPage = isBrowserScreen && !isNewTab && controller.sheet == MilaSheet.NONE
+                    refreshLayout.isEnabled = controller.swipeToRefreshEnabled && showWebPage
                     refreshLayout.syncRefreshing(controller.pageRefreshActive)
-                    val showWebPage = isBrowserScreen && !isNewTab
+                    refreshLayout.setIndicatorColors(
+                        LocalMilaProfileAccent.current.toArgb(),
+                        MaterialTheme.colorScheme.surface.toArgb()
+                    )
+                    refreshLayout.setReducedMotionEnabled(controller.reducedMotionEnabled)
+                    refreshLayout.setIndicatorVisible(showWebPage && controller.swipeToRefreshEnabled)
                     host.visibility = if (showWebPage) android.view.View.VISIBLE else android.view.View.INVISIBLE
                     host.alpha = 1f
                     host.setBackgroundColor(controller.webSurfaceColor)
@@ -1426,16 +1341,6 @@ private fun BrowserScreen(controller: BrowserController) {
                     )
                 }
             )
-            if (!isNewTab) {
-                PullToRefreshDefaults.LoadingIndicator(
-                    state = pullMorphState,
-                    isRefreshing = controller.pageRefreshActive,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    color = LocalMilaProfileAccent.current,
-                    maxDistance = MilaTokens.Space.dp80
-                )
-            }
             if (isNewTab) {
                 // Keep New Tab composed while the editor owns focus. A swipe or
                 // keyboard dismissal only changes visibility; it never recreates
@@ -6805,69 +6710,60 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         }
 
         MilaAnimatedVisibility(visible = tabSearchExpanded) {
-            MilaInputSurface(
-                style = MilaInputSurfaceStyle.TAB_SEARCH,
-                modifier = Modifier.fillMaxWidth().padding(bottom = MilaTokens.Space.dp4),
-                focused = tabSearchFocused
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = MilaTokens.Space.dp12),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp9)
-                ) {
-                    MilaIconOrb(
+            OutlinedTextField(
+                value = tabSearchQuery,
+                onValueChange = { tabSearchQuery = it },
+                modifier = Modifier.fillMaxWidth()
+                    .padding(bottom = MilaTokens.Space.dp6)
+                    .focusRequester(tabSearchFocusRequester)
+                    .onFocusChanged { tabSearchFocused = it.isFocused },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium,
+                placeholder = {
+                    Text(
+                        "Search tabs",
+                        fontSize = MilaTokens.Type.body,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                leadingIcon = {
+                    Icon(
                         Icons.Default.Search,
+                        contentDescription = null,
                         tint = profileAccent,
-                        size = MilaTokens.Space.dp23,
-                        iconSize = MilaTokens.Space.dp12
+                        modifier = Modifier.size(MilaTokens.Space.dp20)
                     )
-                    BasicTextField(
-                        value = tabSearchQuery,
-                        onValueChange = { tabSearchQuery = it },
-                        modifier = Modifier.weight(1f).fillMaxHeight()
-                            .focusRequester(tabSearchFocusRequester)
-                            .onFocusChanged { tabSearchFocused = it.isFocused },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = {
-                                tabSearchFocusManager.clearFocus()
-                                tabSearchKeyboardController?.hide()
-                            }
-                        ),
-                        textStyle = MaterialTheme.typography.bodySmall.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = MilaTokens.Type.bodySmall
-                        ),
-                        cursorBrush = SolidColor(profileAccent),
-                        decorationBox = { innerTextField ->
-                            Box(contentAlignment = Alignment.CenterStart) {
-                                if (tabSearchQuery.isBlank()) {
-                                    Text(
-                                        if (showRecentlyClosed) "Find a closed tab" else "Find a tab by name or website",
-                                        fontSize = MilaTokens.Type.label,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                innerTextField()
-                            }
-                        }
-                    )
-                    if (tabSearchQuery.isNotBlank()) {
+                },
+                trailingIcon = if (tabSearchQuery.isNotBlank()) {
+                    {
                         IconButton(
                             onClick = { tabSearchQuery = "" },
-                            modifier = Modifier.size(MilaTokens.Space.dp34)
+                            modifier = Modifier.size(MilaTokens.Space.dp40)
                         ) {
                             Icon(
                                 Icons.Default.Close,
                                 contentDescription = "Clear tab search",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(MilaTokens.Space.dp17)
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-                }
-            }
+                } else null,
+                shape = milaCorner(MilaTokens.Space.dp14),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedBorderColor = profileAccent,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    cursorColor = profileAccent
+                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        tabSearchFocusManager.clearFocus()
+                        tabSearchKeyboardController?.hide()
+                    }
+                )
+            )
         }
         if (!showRecentlyClosed && groupNames.isNotEmpty()) {
             Row(
