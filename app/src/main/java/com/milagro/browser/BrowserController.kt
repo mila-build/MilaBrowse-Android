@@ -3421,6 +3421,13 @@ class BrowserController(
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 val current = url ?: return
+                // Some WebView providers do not report app-initiated loadUrl() back
+                // through shouldOverrideUrlLoading. Clear the one-shot marker when
+                // that navigation actually starts, preventing a later same-URL click
+                // from accidentally using an old DNT bypass.
+                if (pendingDoNotTrackNavigationUrls[tabId] == current) {
+                    pendingDoNotTrackNavigationUrls.remove(tabId)
+                }
                 if (doNotTrackEnabled && doNotTrackScriptHandlers[tabId] == null) {
                     // Older WebView providers may not support document-start scripts.
                     // This is a best-effort fallback; the script skips Google account pages.
