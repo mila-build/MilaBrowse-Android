@@ -4070,7 +4070,9 @@ class BrowserController(
     private fun capturePreview(
         view: WebView,
         tab: BrowserTab,
-        onComplete: (() -> Unit)? = null
+        onComplete: (() -> Unit)? = null,
+        allowAfterOverlay: Boolean = false,
+        onCaptureReady: (() -> Unit)? = null
     ) {
         fun complete() { runCatching { onComplete?.invoke() } }
         if (
@@ -4086,6 +4088,7 @@ class BrowserController(
                     "CAPTURE_BLOCKED tab=${tab.id} private=$privateMode resumed=$activityResumed trackedFocus=$activityHasWindowFocus actualFocus=${activity.hasWindowFocus()} pid=${android.os.Process.myPid()}"
                 )
             }
+            runCatching { onCaptureReady?.invoke() }
             complete()
             return
         }
@@ -4129,14 +4132,23 @@ class BrowserController(
                         previewCaptureVersions[tab.id] != captureToken
                     ) {
                         bitmap.recycle()
+                        runCatching { onCaptureReady?.invoke() }
                         complete()
                     } else if (result == android.view.PixelCopy.SUCCESS) {
-                        persistPreviewBitmap(tab, bitmap, captureToken, onComplete)
+                        runCatching { onCaptureReady?.invoke() }
+                        persistPreviewBitmap(
+                            tab = tab,
+                            bitmap = bitmap,
+                            token = captureToken,
+                            onComplete = onComplete,
+                            allowAfterOverlay = allowAfterOverlay
+                        )
                     } else {
                         if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                             Log.w("MilaBrowsePreview", "PIXEL_COPY_FAILED tab=$tab.id result=$result")
                         }
                         bitmap.recycle()
+                        runCatching { onCaptureReady?.invoke() }
                         complete()
                     }
                 },
@@ -4145,8 +4157,9 @@ class BrowserController(
         } catch (error: Throwable) {
             bitmap.recycle()
             if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-                Log.w("MilaBrowsePreview", "PIXEL_COPY_REQUEST_FAILED tab=$tab.id", error)
+                Log.w("MilaBrowsePreview", "PIXEL_COPY_REQUEST_FAILED tab=${tab.id}", error)
             }
+            runCatching { onCaptureReady?.invoke() }
             complete()
         }
     }
@@ -4155,7 +4168,8 @@ class BrowserController(
         tab: BrowserTab,
         bitmap: Bitmap,
         token: Long,
-        onComplete: (() -> Unit)? = null
+        onComplete: (() -> Unit)? = null,
+        allowAfterOverlay: Boolean = false
     ) {
         if (previewCaptureVersions[tab.id] != token) {
             bitmap.recycle()
@@ -4184,8 +4198,12 @@ class BrowserController(
                     val currentTab = tabs.firstOrNull { it.id == tab.id }
                     if (
                         currentTab == null || privateMode || !activityResumed ||
-                        !showTabPreviews || activeTabId != tab.id ||
-                        screen != MilaScreen.BROWSER || sheet != MilaSheet.NONE ||
+                        !showTabPreviews ||
+                        (!allowAfterOverlay && (
+                            activeTabId != tab.id ||
+                            screen != MilaScreen.BROWSER ||
+                            sheet != MilaSheet.NONE
+                        )) ||
                         previewCaptureVersions[tab.id] != token
                     ) {
                         temporaryFile.delete()
@@ -7122,9 +7140,36 @@ class BrowserController(
 
     fun openProfiles() {
         screen = MilaScreen.BROWSER
-        // Page-finish and scroll-idle events keep the thumbnail current. Opening this
-        // sheet must not race PixelCopy against the sheet's own surface.
-        sheet = MilaSheet.PROFILES
+        val tab = activeTab
+        val view = tab?.let { webViews[it.id] }
+        if (
+            privateMode || !showTabPreviews || !activityResumed ||
+            sheet != MilaSheet.NONE || tab == null || tab.url == "about:blank" ||
+            view == null || !view.isAttachedToWindow || view.visibility != View.VISIBLE
+        ) {
+            sheet = MilaSheet.PROFILES
+            return
+        }
+
+        var sheetOpened = false
+        lateinit var fallback: Runnable
+        fun openSheet() {
+            if (sheetOpened) return
+            sheetOpened = true
+            webViewUpdateHandler.removeCallbacks(fallback)
+            sheet = MilaSheet.PROFILES
+        }
+        fallback = Runnable { openSheet() }
+        webViewUpdateHandler.postDelayed(fallback, 48L)
+
+        // PixelCopy is requested while the active page still owns the unobscured
+        // window. Its bitmap is persisted off-main after the sheet starts opening.
+        capturePreview(
+            view = view,
+            tab = tab,
+            allowAfterOverlay = true,
+            onCaptureReady = ::openSheet
+        )
     }
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
