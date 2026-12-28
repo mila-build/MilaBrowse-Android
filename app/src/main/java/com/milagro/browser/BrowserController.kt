@@ -67,6 +67,7 @@ import java.net.URL
 import java.net.URLConnection
 import java.util.concurrent.ConcurrentHashMap
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -166,6 +167,7 @@ class BrowserController(
     private val privateDownloadMimeTypes = mutableMapOf<Long, String>()
     private val privateDownloadJobs = mutableMapOf<Long, Job>()
     private val privateDownloadPreparationJobs = mutableMapOf<Long, Job>()
+    private val privateDownloadStorageReady = CompletableDeferred<Boolean>()
     private val privateDownloadConnections = ConcurrentHashMap<Long, HttpURLConnection>()
     private val privateDownloadPauseRequests = ConcurrentHashMap.newKeySet<Long>()
     private val privateDownloadQueue = mutableListOf<Long>()
@@ -385,9 +387,23 @@ class BrowserController(
             // PrivateBrowserActivity runs in :private with a distinct WebView data directory.
             // Load only scripts explicitly allowed in private mode; never import personal history.
             loadScripts(privateScriptsJson ?: "[]")
-            clearPrivateDownloadStorage()
+            // The :private process may retain cache files from a previous
+            // session. Delete them on I/O before enabling any new private transfer.
+            ioScope.launch {
+                val ready = runCatching {
+                    val directory = privateDownloadDirectory()
+                    directory.deleteRecursively() || !directory.exists()
+                }.getOrDefault(false)
+                privateDownloadStorageReady.complete(ready)
+                withContext(Dispatchers.Main) {
+                    if (!ready && !activity.isFinishing && !activity.isDestroyed) {
+                        toastText = "Private download storage could not be reset; downloads remain unavailable for this session."
+                    }
+                }
+            }
             createTabInternal("private", "about:blank", true, "private")
         } else {
+            privateDownloadStorageReady.complete(true)
             loadPreferences()
             deletePendingProfileStores()
             loadProfiles()
@@ -1584,6 +1600,9 @@ class BrowserController(
         // responsive while deleting them, but do not mark exit clean until this
         // and the WebView provider cleanup have both completed.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            // Wait for startup cleanup before doing a final delete. An in-flight
+            // startup delete must never finish after this session-exit cleanup.
+            runCatching { privateDownloadStorageReady.await() }
             // Do not delete before an in-flight mkdirs() call has returned: that
             // would let a cancelled preparation recreate the private folder after
             // cleanup had already reported success.
@@ -5286,6 +5305,9 @@ class BrowserController(
         val preparationJob = ioScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val storageReady = runCatching {
+                    if (!privateDownloadStorageReady.await()) {
+                        throw IOException("Private download storage could not be reset")
+                    }
                     val directory = privateDownloadDirectory()
                     if (!directory.exists() && !directory.mkdirs()) {
                         throw IOException("Private download storage is unavailable")
@@ -7139,6 +7161,7 @@ class BrowserController(
             downloads.clear()
             if (!privateExitStarted) {
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                    runCatching { privateDownloadStorageReady.await() }
                     pendingDownloadPreparations.forEach { preparation -> preparation.join() }
                     runCatching { privateDownloadDirectory().deleteRecursively() }
                 }
