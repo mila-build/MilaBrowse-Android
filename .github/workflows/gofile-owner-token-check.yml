@@ -1,0 +1,118 @@
+name: Mila Browse Gofile owner-token round trip
+
+on:
+  push:
+    branches: [ "feature/v052-full-rebuild" ]
+    paths:
+      - ".github/workflows/gofile-owner-token-check.yml"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  upload-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Download the known-good fixed APK artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: MilaBrowse-v0.52.0-debug-fixed-dea1b9321a6db25e693aad42a98160394ee004f1
+          repository: mila-build/MilaBrowse-Android
+          run-id: 52301384332
+          github-token: ${{ github.token }}
+          path: dist
+
+      - name: Upload fixed APK and download it using its owner guest token
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="dist/app/build/outputs/apk/debug/app-debug.apk"
+          EXPECTED_SHA="$(cut -d' ' -f1 dist/build-evidence/debug-apk-sha256.txt)"
+          EXPECTED_SIZE="$(stat -c '%s' "$APK")"
+          test -s "$APK"
+          [[ "$(sha256sum "$APK" | cut -d' ' -f1)" == "$EXPECTED_SHA" ]]
+          unzip -t "$APK" >/dev/null
+
+          RESPONSE="$(curl --fail --silent --show-error --retry 2 --retry-delay 3 --max-time 180 \
+            -F "file=@${APK};type=application/vnd.android.package-archive" \
+            https://upload.gofile.io/uploadfile)"
+          [[ "$(jq -r '.status // empty' <<< "$RESPONSE")" == "ok" ]]
+          printf '%s\n' "$RESPONSE" | jq 'del(.data.guestToken)' > gofile-upload-receipt.json
+
+          # Critical: use the guestToken attached to THIS upload, not a newly created account token.
+          TOKEN="$(jq -r '.data.guestToken // .data.token // empty' <<< "$RESPONSE")"
+          [[ -n "$TOKEN" ]]
+          FILE_ID="$(jq -r '.data.id // empty' <<< "$RESPONSE")"
+          FILE_NAME="$(jq -r '.data.name // empty' <<< "$RESPONSE")"
+          FILE_CODE="$(jq -r '.data.code // empty' <<< "$RESPONSE")"
+          FOLDER_PAGE="$(jq -r '.data.downloadPage // empty' <<< "$RESPONSE")"
+          SERVER="$(jq -r '.data.servers[0] // empty' <<< "$RESPONSE")"
+          UPLOADED_SIZE="$(jq -r '.data.size // 0' <<< "$RESPONSE")"
+          [[ -n "$FILE_ID" && -n "$FILE_NAME" && -n "$FILE_CODE" && -n "$SERVER" ]]
+          [[ "$UPLOADED_SIZE" == "$EXPECTED_SIZE" ]]
+          [[ "$FOLDER_PAGE" == https://gofile.io/d/* ]]
+
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+          WINDOW="$(( $(date +%s) / 14400 ))"
+          DIRECT_URL="https://${SERVER}.gofile.io/download/web/${FILE_ID}/${FILE_NAME}"
+          VERIFIED=0
+
+          for OFFSET in 0 -1 1; do
+            SLOT="$((WINDOW + OFFSET))"
+            for SALT in "12af056dacea0b" "5d4f7g8sd45fsd" "9844d94d963d30"; do
+              WT="$(printf '%s' "${UA}::en-US::${TOKEN}::${SLOT}::${SALT}" | sha256sum | cut -d' ' -f1)"
+              META="$(curl --location --silent --show-error --retry 1 --max-time 180 \
+                --output gofile-roundtrip.apk \
+                --write-out '%{http_code}|%{content_type}' \
+                -H "Accept: application/vnd.android.package-archive,application/octet-stream,*/*" \
+                -H "Authorization: Bearer ${TOKEN}" \
+                -H "X-Website-Token: ${WT}" \
+                -H "X-BL: en-US" \
+                -H "User-Agent: ${UA}" \
+                -H "Referer: https://gofile.io/" \
+                -H "Origin: https://gofile.io" \
+                -b "accountToken=${TOKEN}" \
+                "${DIRECT_URL}?token=${TOKEN}")"
+              HTTP="${META%%|*}"
+              TYPE="${META#*|}"
+              SIZE="$(stat -c '%s' gofile-roundtrip.apk)"
+              SHA="$(sha256sum gofile-roundtrip.apk | cut -d' ' -f1)"
+              echo "Owner-token download: slot=${SLOT}, salt=${SALT}, HTTP=${HTTP}, type=${TYPE}, bytes=${SIZE}"
+              if [[ "$HTTP" == "200" && "$SIZE" == "$EXPECTED_SIZE" && "$SHA" == "$EXPECTED_SHA" ]]; then
+                VERIFIED=1
+                break 2
+              fi
+            done
+          done
+          if [[ "$VERIFIED" != "1" ]]; then
+            echo "Gofile still did not return the original APK. Last body type: $(file -b gofile-roundtrip.apk)" >&2
+            head -c 240 gofile-roundtrip.apk | strings | head -c 240 >&2 || true
+            exit 1
+          fi
+
+          unzip -t gofile-roundtrip.apk >/dev/null
+          FILE_PAGE="https://gofile.io/d/${FILE_CODE}"
+          {
+            echo "## Gofile APK byte-for-byte verification"
+            echo
+            echo "- [Download Mila Browse 0.52.0 debug APK](${FILE_PAGE})"
+            echo "- Parent folder page: ${FOLDER_PAGE}"
+            echo "- File code: ${FILE_CODE}"
+            echo "- Size: ${EXPECTED_SIZE} bytes"
+            echo "- SHA-256: ${EXPECTED_SHA}"
+            echo "- Direct download using upload owner token: passed"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Gofile APK verified::${FILE_PAGE}"
+
+      - name: Upload redacted verification evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-Gofile-owner-token-verification
+          path: |
+            gofile-upload-receipt.json
+            gofile-roundtrip.apk
+          if-no-files-found: warn
+          retention-days: 7
