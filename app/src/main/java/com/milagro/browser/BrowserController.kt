@@ -1005,7 +1005,31 @@ class BrowserController(
     /** Materialize this profile's persisted Fetch queue before showing its tab in Downloads. */
     fun refreshDownloadsForProfile(profileId: String) {
         if (privateMode || profiles.none { it.id == profileId }) return
-        profileDownloadEngine(profileId)?.refresh()
+        profileDownloadEngines[profileId]?.let { existing ->
+            existing.refresh()
+            return
+        }
+
+        ioScope.launch {
+            val created = runCatching { createProfileDownloadEngine(profileId) }
+            withContext(NonCancellable + Dispatchers.Main) {
+                if (
+                    activity.isFinishing || activity.isDestroyed || privateMode ||
+                    profiles.none { it.id == profileId }
+                ) {
+                    created.getOrNull()?.detach()
+                    return@withContext
+                }
+                val candidate = created.getOrElse {
+                    toastText = "Downloads could not be opened for this profile"
+                    return@withContext
+                }
+                val engine = profileDownloadEngines[profileId] ?: candidate
+                if (engine !== candidate) candidate.detach()
+                profileDownloadEngines[profileId] = engine
+                engine.refresh()
+            }
+        }
     }
 
     fun refreshDownloadProgress() {
