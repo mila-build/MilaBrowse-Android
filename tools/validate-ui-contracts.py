@@ -1098,6 +1098,10 @@ download_action_handlers = controller_section(
     "fun updateDownloadPriority(",
     "fun openDownload("
 )
+download_remove_handler = controller_section(
+    "fun removeDownload(",
+    "private fun recordHistory("
+)
 downloads_refresh = controller_section(
     "fun refreshDownloadsForProfile(",
     "fun refreshDownloadProgress("
@@ -1108,8 +1112,10 @@ if (
     or "ioScope.launch" not in download_manager_actions
     or "NonCancellable + Dispatchers.Main" not in download_manager_actions
     or "withProfileDownloadEngine(" not in downloads_refresh
-    or download_action_handlers.count("withProfileDownloadEngine(") < 6
+    or download_action_handlers.count("withProfileDownloadEngine(") < 5
+    or "withProfileDownloadEngine(" not in download_remove_handler
     or "profileDownloadEngine(" in download_action_handlers
+    or "profileDownloadEngine(" in download_remove_handler
 ):
     raise SystemExit("Fetch manager startup must be coalesced on I/O; Pause/Resume/Retry/Cancel/Remove/Priority must not initialize it synchronously.")
 
