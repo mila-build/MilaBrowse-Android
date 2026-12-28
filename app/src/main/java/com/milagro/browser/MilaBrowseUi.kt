@@ -2150,7 +2150,7 @@ private fun SearchEngineMark(
     contentDescription: String? = "$engine search engine"
 ) {
     val logo = when (engine.lowercase()) {
-        "google" -> R.drawable.mila_search_provider_google
+        "google" -> R.drawable.mila_search_provider_google_2025
         "bing" -> R.drawable.mila_search_provider_bing
         "duckduckgo" -> R.drawable.mila_search_provider_duckduckgo
         "brave" -> R.drawable.mila_search_provider_brave
