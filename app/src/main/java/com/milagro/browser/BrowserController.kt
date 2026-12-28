@@ -3435,6 +3435,7 @@ class BrowserController(
                 // navigation begins so an old PixelCopy callback cannot paint the
                 // previous page back onto this tab after a newer load.
                 previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
+                previewCaptureRunnables.remove(tabId)?.let(webViewUpdateHandler::removeCallbacks)
                 previewCaptureJobs.remove(tabId)?.cancel()
                 setTabPageProgress(tabId, 5)
                 var previousPreview: File? = null
