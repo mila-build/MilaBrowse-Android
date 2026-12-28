@@ -1055,4 +1055,22 @@ if (
 ):
     raise SystemExit("Tap-critical work and Activity teardown must yield; old preview files must be removed on I/O.")
 
+regular_download_start = controller_section(
+    "private fun startDownload(",
+    "private fun privateDownloadDirectory()"
+)
+regular_download_prepare = controller_section(
+    "private fun enqueueProfileDownload(",
+    "private fun privateDownloadDirectory()"
+)
+if (
+    "cookieManager?.getCookie(url)" not in regular_download_start
+    or "ioScope.launch" not in regular_download_start
+    or "ioScope.launch" not in regular_download_prepare
+    or "activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)" not in regular_download_prepare
+    or "profileDownloadEngines[profileId] ?: resolvedEngine" not in regular_download_prepare
+    or "NonCancellable + Dispatchers.Main" not in regular_download_prepare
+):
+    raise SystemExit("Regular download cookie lookup, storage setup and first Fetch-manager creation must happen off the click path.")
+
 print("Settings categories, New Tab ownership, ad filtering, shared Protection/Do Not Track controls, default browser role and external app-link policy passed source guards.")
