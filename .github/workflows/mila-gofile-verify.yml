@@ -53,17 +53,24 @@ jobs:
             https://upload.gofile.io/uploadfile)"
           STATUS="$(jq -r '.status // empty' <<< "$RESPONSE")"
           [[ "$STATUS" == "ok" ]]
-          DOWNLOAD_PAGE="$(jq -r '.data.downloadPage // empty' <<< "$RESPONSE")"
           FILE_ID="$(jq -r '.data.id // empty' <<< "$RESPONSE")"
+          FILE_CODE="$(jq -r '.data.code // empty' <<< "$RESPONSE")"
           FILE_NAME="$(jq -r '.data.name // empty' <<< "$RESPONSE")"
           SERVER="$(jq -r '.data.servers[0] // empty' <<< "$RESPONSE")"
           UPLOADED_SIZE="$(jq -r '.data.size // 0' <<< "$RESPONSE")"
-          [[ "$DOWNLOAD_PAGE" == https://gofile.io/d/* ]]
-          [[ -n "$FILE_ID" && -n "$FILE_NAME" && -n "$SERVER" ]]
+          [[ -n "$FILE_ID" && -n "$FILE_CODE" && -n "$FILE_NAME" && -n "$SERVER" ]]
           [[ "$UPLOADED_SIZE" == "$EXPECTED_SIZE" ]]
+          FILE_PAGE="https://gofile.io/d/${FILE_CODE}"
+          PAGE_HTTP="$(curl --location --silent --show-error --retry 1 --max-time 45 \
+            --output "$RUNNER_TEMP/gofile-page.html" --write-out '%{http_code}' "$FILE_PAGE")"
+          echo "Gofile file share page: ${FILE_PAGE}"
+          echo "Gofile file share page HTTP status: ${PAGE_HTTP}"
+          [[ "$PAGE_HTTP" == "200" ]]
           DIRECT_URL="https://${SERVER}.gofile.io/download/web/${FILE_ID}/${FILE_NAME}"
-          curl --fail --location --silent --show-error --retry 2 --retry-delay 3 --max-time 180 \
-            "$DIRECT_URL" --output "$RUNNER_TEMP/gofile-roundtrip.apk"
+          DOWNLOAD_HTTP="$(curl --location --silent --show-error --retry 2 --retry-delay 3 --max-time 180 \
+            --output "$RUNNER_TEMP/gofile-roundtrip.apk" --write-out '%{http_code}' "$DIRECT_URL")"
+          echo "Gofile file download HTTP status: ${DOWNLOAD_HTTP}"
+          [[ "$DOWNLOAD_HTTP" == "200" ]]
           DOWNLOADED_SHA="$(sha256sum "$RUNNER_TEMP/gofile-roundtrip.apk" | cut -d' ' -f1)"
           DOWNLOADED_SIZE="$(stat -c '%s' "$RUNNER_TEMP/gofile-roundtrip.apk")"
           [[ "$DOWNLOADED_SHA" == "$EXPECTED_SHA" ]]
@@ -71,10 +78,12 @@ jobs:
           {
             echo "## Gofile transfer verification"
             echo
-            echo "- [Download Mila Browse 0.52.0 debug APK](${DOWNLOAD_PAGE})"
+            echo "- [Download Mila Browse 0.52.0 debug APK](${FILE_PAGE})"
+            echo "- Public file page: HTTP ${PAGE_HTTP}"
+            echo "- Direct file download: HTTP ${DOWNLOAD_HTTP}"
             echo "- Upload size: ${UPLOADED_SIZE} bytes"
             echo "- Downloaded size: ${DOWNLOADED_SIZE} bytes"
             echo "- SHA-256 round-trip: matched"
             echo "- SHA-256: ${DOWNLOADED_SHA}"
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "::notice title=Verified Gofile download::${DOWNLOAD_PAGE}"
+          echo "::notice title=Verified Gofile download::${FILE_PAGE}"
