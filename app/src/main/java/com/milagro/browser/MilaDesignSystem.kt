@@ -330,29 +330,12 @@ internal object MilaTokens {
 
     /** All interactive and screen transitions use this shared timing scale. */
     object Motion {
-        // One motion scale keeps browser, tab, toolbar and sheet transitions
-        // visually consistent. Reduced-motion mode remains effectively instant.
+        // One duration and one spring profile drive browser, tab, toolbar and sheets.
+        // Reduced-motion mode remains effectively instant.
         const val reduceMotionByDefault = false
         const val none = 1
         const val transition = 140
         const val springStiffness = 720f
-
-        const val fast = transition
-        const val standard = transition
-        const val slow = transition
-        const val content = transition
-        const val effect = transition
-        const val fastEffect = transition
-        const val enter = transition
-        const val exit = transition
-        const val sheet = transition
-        const val sheetSlow = transition
-        const val sheetContentEnter = transition
-        const val sheetContentExit = transition
-        const val sheetContentFadeExit = transition
-        const val sheetSpatialStiffness = springStiffness
-        const val sheetFastSpatialStiffness = springStiffness
-        const val sheetSlowSpatialStiffness = springStiffness
     }
 }
 
