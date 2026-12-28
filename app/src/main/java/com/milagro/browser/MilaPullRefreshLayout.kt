@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -32,7 +33,8 @@ private const val MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1.73f
 internal class MilaPullRefreshLayout(
     context: Context,
     private val canChildScrollUp: () -> Boolean,
-    private val onRefresh: () -> Unit
+    private val onRefresh: () -> Unit,
+    private val onGestureStart: () -> Unit = {}
 ) : FrameLayout(context) {
 
     val contentHost = FrameLayout(context)
@@ -97,6 +99,8 @@ internal class MilaPullRefreshLayout(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (!event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) return false
+                onGestureStart()
                 activePointerId = event.getPointerId(0)
                 gesture.begin(
                     downX = event.x,
@@ -193,7 +197,9 @@ internal class MilaPullRefreshLayout(
      * the page can scroll; at its top edge, keep the refresh recognizer eligible.
      */
     override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
-        if (disallowIntercept && gesture.canPull) return
+        // Re-check page scroll chaining as the gesture moves. Don't permanently
+        // surrender the edge recognizer just because WebView disallows interception.
+        if (isEnabled && !refreshing) return
         super.requestDisallowInterceptTouchEvent(disallowIntercept)
     }
 
@@ -313,7 +319,7 @@ private class MilaMorphIndicatorView(context: Context) : View(context) {
         }
         val start = pullProgress
         idleAnimator = ValueAnimator.ofFloat(start, 0f).apply {
-            duration = 180L
+            duration = MilaTokens.Motion.transition.toLong()
             interpolator = DecelerateInterpolator()
             addUpdateListener { animator ->
                 val value = animator.animatedValue as Float

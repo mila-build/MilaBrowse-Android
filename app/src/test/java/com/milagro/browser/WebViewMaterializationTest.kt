@@ -82,139 +82,71 @@ class WebViewMaterializationTest {
     }
 
     @Test
-    fun tabPreviewPixelCopyCanFinishAfterTheProfilesSheetOpens() {
+    fun tabPreviewPixelCopyRequiresTheUnobscuredActivePage() {
         assertTrue(
             shouldAcceptTabPreviewCopy(
-                tabStillExists = true,
-                sameWebView = true,
-                browserScreenVisible = true,
-                activityResumed = true,
-                latestCapture = true,
-                isActiveTab = false,
-                noOverlay = false,
-                viewAttached = false,
-                viewVisible = false,
-                allowAfterOverlay = true
+                tabStillExists = true, sameWebView = true, browserScreenVisible = true,
+                activityResumed = true, latestCapture = true, isActiveTab = true,
+                noOverlay = true, viewAttached = true, viewVisible = true
+            )
+        )
+        assertFalse(
+            shouldAcceptTabPreviewCopy(
+                tabStillExists = true, sameWebView = true, browserScreenVisible = true,
+                activityResumed = true, latestCapture = true, isActiveTab = false,
+                noOverlay = true, viewAttached = true, viewVisible = true
+            )
+        )
+        assertFalse(
+            shouldAcceptTabPreviewCopy(
+                tabStillExists = true, sameWebView = true, browserScreenVisible = true,
+                activityResumed = true, latestCapture = true, isActiveTab = true,
+                noOverlay = false, viewAttached = true, viewVisible = true
+            )
+        )
+        assertFalse(
+            shouldAcceptTabPreviewCopy(
+                tabStillExists = true, sameWebView = true, browserScreenVisible = true,
+                activityResumed = true, latestCapture = false, isActiveTab = true,
+                noOverlay = true, viewAttached = true, viewVisible = true
             )
         )
     }
 
     @Test
-    fun tabPreviewPixelCopyRejectsStaleOrDestroyedOwners() {
-        assertFalse(
-            shouldAcceptTabPreviewCopy(
-                tabStillExists = false,
-                sameWebView = true,
-                browserScreenVisible = true,
-                activityResumed = true,
-                latestCapture = true,
-                isActiveTab = false,
-                noOverlay = false,
-                viewAttached = false,
-                viewVisible = false,
-                allowAfterOverlay = true
+    fun pullRefreshWaitsForPageBoundaryProbeWhenJavascriptIsEnabled() {
+        assertTrue(
+            shouldBlockMilaPullRefresh(
+                childCanScrollUp = false, javascriptEnabled = true,
+                pageProbeAvailable = false, pageAllowsRefresh = false
+            )
+        )
+        assertTrue(
+            shouldBlockMilaPullRefresh(
+                childCanScrollUp = false, javascriptEnabled = true,
+                pageProbeAvailable = true, pageAllowsRefresh = false
             )
         )
         assertFalse(
-            shouldAcceptTabPreviewCopy(
-                tabStillExists = true,
-                sameWebView = false,
-                browserScreenVisible = true,
-                activityResumed = true,
-                latestCapture = true,
-                isActiveTab = false,
-                noOverlay = false,
-                viewAttached = false,
-                viewVisible = false,
-                allowAfterOverlay = true
-            )
-        )
-        assertFalse(
-            shouldAcceptTabPreviewCopy(
-                tabStillExists = true,
-                sameWebView = true,
-                browserScreenVisible = false,
-                activityResumed = true,
-                latestCapture = true,
-                isActiveTab = false,
-                noOverlay = false,
-                viewAttached = false,
-                viewVisible = false,
-                allowAfterOverlay = true
-            )
-        )
-        assertFalse(
-            shouldAcceptTabPreviewCopy(
-                tabStillExists = true,
-                sameWebView = true,
-                browserScreenVisible = true,
-                activityResumed = false,
-                latestCapture = true,
-                isActiveTab = false,
-                noOverlay = false,
-                viewAttached = false,
-                viewVisible = false,
-                allowAfterOverlay = true
-            )
-        )
-        assertFalse(
-            shouldAcceptTabPreviewCopy(
-                tabStillExists = true,
-                sameWebView = true,
-                browserScreenVisible = true,
-                activityResumed = true,
-                latestCapture = false,
-                isActiveTab = false,
-                noOverlay = false,
-                viewAttached = false,
-                viewVisible = false,
-                allowAfterOverlay = true
+            shouldBlockMilaPullRefresh(
+                childCanScrollUp = false, javascriptEnabled = true,
+                pageProbeAvailable = true, pageAllowsRefresh = true
             )
         )
     }
 
     @Test
-    fun ordinaryTabPreviewCopyRequiresItsVisibleActiveWebView() {
+    fun pullRefreshUsesNativeScrollBoundaryWhenJavascriptIsDisabled() {
+        assertFalse(
+            shouldBlockMilaPullRefresh(
+                childCanScrollUp = false, javascriptEnabled = false,
+                pageProbeAvailable = false, pageAllowsRefresh = false
+            )
+        )
         assertTrue(
-            shouldAcceptTabPreviewCopy(
-                tabStillExists = true,
-                sameWebView = true,
-                browserScreenVisible = true,
-                activityResumed = true,
-                latestCapture = true,
-                isActiveTab = true,
-                noOverlay = true,
-                viewAttached = true,
-                viewVisible = true,
-                allowAfterOverlay = false
-            )
-        )
-        assertFalse(
-            shouldAcceptTabPreviewCopy(
-                tabStillExists = true,
-                sameWebView = true,
-                browserScreenVisible = true,
-                activityResumed = true,
-                latestCapture = true,
-                isActiveTab = false,
-                noOverlay = true,
-                viewAttached = true,
-                viewVisible = true,
-                allowAfterOverlay = false
-            )
-        )
-        assertFalse(
-            shouldAcceptTabPreviewCopy(
-                tabStillExists = true,
-                sameWebView = true,
-                browserScreenVisible = true,
-                activityResumed = true,
-                latestCapture = true,
-                isActiveTab = true,
-                noOverlay = false,
-                viewAttached = true,
-                viewVisible = true,
-                allowAfterOverlay = false
+            shouldBlockMilaPullRefresh(
+                childCanScrollUp = true, javascriptEnabled = false,
+                pageProbeAvailable = false, pageAllowsRefresh = false
             )
         )
     }

@@ -21,6 +21,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility as ComposeAnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -873,28 +874,23 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 .navigationBarsPadding()
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = browserRootModifier) {
-                BrowserScreen(controller)
-                val enterScreen = if (controller.reducedMotionEnabled) {
-                    EnterTransition.None
-                } else {
-                    fadeIn(tween(MilaTokens.Motion.transition)) + slideInVertically(tween(MilaTokens.Motion.transition)) { it / 36 }
-                }
-                val exitScreen = if (controller.reducedMotionEnabled) {
-                    ExitTransition.None
-                } else {
-                    fadeOut(tween(MilaTokens.Motion.transition)) + slideOutVertically(tween(MilaTokens.Motion.transition)) { it / 48 }
-                }
-                MilaAnimatedVisibility(
-                    visible = controller.screen != MilaScreen.BROWSER,
-                    enter = enterScreen,
-                    exit = exitScreen
-                ) {
+                // Every route occupies this same fixed-size host. Crossfade
+                // changes opacity only; no screen or browser viewport is resized.
+                Crossfade(
+                    targetState = controller.screen,
+                    animationSpec = tween(
+                        durationMillis = if (controller.reducedMotionEnabled) MilaTokens.Motion.none
+                            else MilaTokens.Motion.transition,
+                        easing = FastOutSlowInEasing
+                    ),
+                    label = "Mila screen"
+                ) { destination ->
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = scheme.background
                     ) {
-                        when (controller.screen) {
-                            MilaScreen.BROWSER -> Unit
+                        when (destination) {
+                            MilaScreen.BROWSER -> BrowserScreen(controller)
                             MilaScreen.TABS -> TabsManagerScreen(controller)
                             MilaScreen.SETTINGS -> SettingsScreen(controller)
                             MilaScreen.SCRIPTS -> ScriptsScreen(controller)
@@ -1255,15 +1251,18 @@ private fun BrowserScreen(controller: BrowserController) {
     val pageFocusManager = LocalFocusManager.current
     val pullIndicatorAccent = LocalMilaProfileAccent.current.toArgb()
     val pullIndicatorSurface = MaterialTheme.colorScheme.surface.toArgb()
-    val pullRefreshEnabled = controller.swipeToRefreshEnabled &&
-        isBrowserScreen && !isNewTab && controller.sheet == MilaSheet.NONE
+    val showWebPage = isBrowserScreen && !isNewTab && controller.sheet == MilaSheet.NONE
+    val pullRefreshEnabled = controller.swipeToRefreshEnabled && showWebPage
     val pullRefreshActive = controller.pageRefreshActive
     val reducedMotionEnabled = controller.reducedMotionEnabled
 
+    DisposableEffect(controller, showWebPage) {
+        if (!showWebPage) controller.unbindWebViewHost()
+        onDispose { controller.unbindWebViewHost() }
+    }
+
     LaunchedEffect(controller.screen) {
         if (controller.screen == MilaScreen.BROWSER) {
-            // Resume only when returning from a destination screen. Tab selection
-            // itself is handled by the persistent WebView host.
             controller.refreshActiveWebViewAfterOverlay()
         } else {
             controller.pauseActiveWebViewForOverlay()
@@ -1298,55 +1297,42 @@ private fun BrowserScreen(controller: BrowserController) {
         ) {
             // Intercept only a deliberate downward pull at the top of the page.
             // The WebView viewport remains stationary throughout the gesture.
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { context ->
-                    MilaPullRefreshLayout(
-                        context = context,
-                        canChildScrollUp = controller::canActiveWebViewScrollUp,
-                        onRefresh = {
-                            if (shouldStartMilaPullRefresh(
-                                    enabled = controller.swipeToRefreshEnabled,
-                                    refreshing = controller.pageRefreshActive
-                                )
-                            ) {
-                                controller.reload()
+            if (showWebPage) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { context ->
+                        MilaPullRefreshLayout(
+                            context = context,
+                            canChildScrollUp = controller::canActiveWebViewScrollUp,
+                            onRefresh = {
+                                if (shouldStartMilaPullRefresh(
+                                        enabled = controller.swipeToRefreshEnabled,
+                                        refreshing = controller.pageRefreshActive
+                                    )
+                                ) {
+                                    controller.reload()
+                                }
+                            },
+                            onGestureStart = controller::resetActivePullRefreshProbe
+                        ).apply {
+                            contentHost.apply {
+                                clipChildren = true
+                                clipToPadding = true
+                                setBackgroundColor(controller.webSurfaceColor)
                             }
                         }
-                    ).apply {
-                        contentHost.apply {
-                            clipChildren = true
-                            clipToPadding = true
-                            setBackgroundColor(
-                                if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18)
-                                else android.graphics.Color.rgb(248, 250, 248)
-                            )
-                        }
+                    },
+                    update = { refreshLayout ->
+                        refreshLayout.isEnabled = pullRefreshEnabled
+                        refreshLayout.syncRefreshing(pullRefreshActive)
+                        refreshLayout.setIndicatorColors(pullIndicatorAccent, pullIndicatorSurface)
+                        refreshLayout.setReducedMotionEnabled(reducedMotionEnabled)
+                        refreshLayout.setIndicatorVisible(controller.swipeToRefreshEnabled)
+                        refreshLayout.contentHost.setBackgroundColor(controller.webSurfaceColor)
+                        controller.bindWebViewHost(refreshLayout.contentHost, tab)
                     }
-                },
-                update = { refreshLayout ->
-                    val host = refreshLayout.contentHost
-                    val showWebPage = isBrowserScreen && !isNewTab && controller.sheet == MilaSheet.NONE
-                    refreshLayout.isEnabled = pullRefreshEnabled
-                    refreshLayout.syncRefreshing(pullRefreshActive)
-                    refreshLayout.setIndicatorColors(
-                        pullIndicatorAccent,
-                        pullIndicatorSurface
-                    )
-                    refreshLayout.setReducedMotionEnabled(reducedMotionEnabled)
-                    refreshLayout.setIndicatorVisible(showWebPage && controller.swipeToRefreshEnabled)
-                    host.visibility = if (showWebPage) android.view.View.VISIBLE else android.view.View.INVISIBLE
-                    host.alpha = 1f
-                    host.setBackgroundColor(controller.webSurfaceColor)
-                    // A blank Home tab and every non-browser destination are owned by
-                    // Compose, not by Chromium. Passing no selected tab detaches any
-                    // live WebView from the host while keeping its controller instance.
-                    controller.bindWebViewHost(
-                        host,
-                        if (showWebPage) tab else null
-                    )
-                }
-            )
+                )
+            }
             if (isNewTab) {
                 // Keep New Tab composed while the editor owns focus. A swipe or
                 // keyboard dismissal only changes visibility; it never recreates
@@ -1356,7 +1342,7 @@ private fun BrowserScreen(controller: BrowserController) {
                     Modifier.fillMaxSize()
                         .alpha(if (addressEditing) 0f else 1f)
                 )
-            } else {
+            } else if (isBrowserScreen) {
                 val visibleError = tab?.errorMessage
                 if (!visibleError.isNullOrBlank()) {
                     Surface(
@@ -6718,32 +6704,24 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         }
 
         MilaAnimatedVisibility(visible = tabSearchExpanded) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = MilaTokens.Space.dp6)
-                    .height(MilaTokens.Space.dp46),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
-                border = androidx.compose.foundation.BorderStroke(
-                    MilaTokens.Space.dp0_8,
-                    if (tabSearchFocused) profileAccent.copy(alpha = 0.66f)
-                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f)
-                )
+            MilaInputSurface(
+                style = MilaInputSurfaceStyle.TAB_SEARCH,
+                modifier = Modifier.fillMaxWidth().padding(bottom = MilaTokens.Space.dp6),
+                focused = tabSearchFocused
             ) {
                 Row(
                     modifier = Modifier.fillMaxSize().padding(
-                        start = MilaTokens.Space.dp14,
+                        start = MilaTokens.Space.dp12,
                         end = MilaTokens.Space.dp5
                     ),
-                    horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp9),
+                    horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         Icons.Default.Search,
                         contentDescription = null,
                         tint = profileAccent,
-                        modifier = Modifier.size(MilaTokens.Space.dp19)
+                        modifier = Modifier.size(MilaTokens.Space.dp18)
                     )
                     Box(
                         modifier = Modifier.weight(1f).fillMaxHeight(),

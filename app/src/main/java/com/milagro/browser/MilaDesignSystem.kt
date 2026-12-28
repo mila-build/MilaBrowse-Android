@@ -334,8 +334,8 @@ internal object MilaTokens {
         // Reduced-motion mode remains effectively instant.
         const val reduceMotionByDefault = false
         const val none = 1
-        const val transition = 140
-        const val springStiffness = 720f
+        const val transition = 180
+        const val springStiffness = 420f
     }
 }
 
