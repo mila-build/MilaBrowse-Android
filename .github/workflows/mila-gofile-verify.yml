@@ -67,14 +67,25 @@ jobs:
           echo "Gofile file share page HTTP status: ${PAGE_HTTP}"
           [[ "$PAGE_HTTP" == "200" ]]
           DIRECT_URL="https://${SERVER}.gofile.io/download/web/${FILE_ID}/${FILE_NAME}"
-          DOWNLOAD_HTTP="$(curl --location --silent --show-error --retry 2 --retry-delay 3 --max-time 180 \
-            --output "$RUNNER_TEMP/gofile-roundtrip.apk" --write-out '%{http_code}' "$DIRECT_URL")"
+          DOWNLOAD_META="$(curl --location --silent --show-error --retry 2 --retry-delay 3 --max-time 180 \
+            --output "$RUNNER_TEMP/gofile-roundtrip.apk" --write-out '%{http_code}|%{content_type}|%{size_download}' "$DIRECT_URL")"
+          DOWNLOAD_HTTP="${DOWNLOAD_META%%|*}"
+          DOWNLOAD_REST="${DOWNLOAD_META#*|}"
+          DOWNLOAD_TYPE="${DOWNLOAD_REST%%|*}"
           echo "Gofile file download HTTP status: ${DOWNLOAD_HTTP}"
+          echo "Gofile storage server: ${SERVER}"
+          echo "Gofile response content type: ${DOWNLOAD_TYPE}"
           [[ "$DOWNLOAD_HTTP" == "200" ]]
           DOWNLOADED_SHA="$(sha256sum "$RUNNER_TEMP/gofile-roundtrip.apk" | cut -d' ' -f1)"
           DOWNLOADED_SIZE="$(stat -c '%s' "$RUNNER_TEMP/gofile-roundtrip.apk")"
-          [[ "$DOWNLOADED_SHA" == "$EXPECTED_SHA" ]]
-          [[ "$DOWNLOADED_SIZE" == "$EXPECTED_SIZE" ]]
+          echo "Expected APK size: ${EXPECTED_SIZE}; downloaded response size: ${DOWNLOADED_SIZE}"
+          echo "Expected APK SHA-256: ${EXPECTED_SHA}; downloaded response SHA-256: ${DOWNLOADED_SHA}"
+          if [[ "$DOWNLOADED_SHA" != "$EXPECTED_SHA" || "$DOWNLOADED_SIZE" != "$EXPECTED_SIZE" ]]; then
+            echo "Downloaded response file type: $(file -b "$RUNNER_TEMP/gofile-roundtrip.apk")"
+            echo "Downloaded response first bytes:"
+            head -c 240 "$RUNNER_TEMP/gofile-roundtrip.apk" | strings | head -c 240 || true
+            exit 1
+          fi
           {
             echo "## Gofile transfer verification"
             echo
