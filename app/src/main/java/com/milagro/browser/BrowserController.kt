@@ -3370,9 +3370,10 @@ class BrowserController(
                     // reports that app-initiated request here, let it continue with
                     // the custom headers already attached. Calling loadUrl() from
                     // inside shouldOverrideUrlLoading re-enters Chromium navigation.
-                    if (pendingDoNotTrackNavigationUrls[tabId] == navigationUrl) {
+                    val isPendingProgrammaticLoad =
+                        pendingDoNotTrackNavigationUrls[tabId] == navigationUrl
+                    if (isPendingProgrammaticLoad) {
                         pendingDoNotTrackNavigationUrls.remove(tabId)
-                        return false
                     }
 
                     if (
@@ -3380,7 +3381,7 @@ class BrowserController(
                             enabled = doNotTrackEnabled,
                             isMainFrame = request.isForMainFrame,
                             hasUserGesture = request.hasGesture(),
-                            isPendingProgrammaticLoad = false
+                            isPendingProgrammaticLoad = isPendingProgrammaticLoad
                         )
                     ) {
                         pendingDoNotTrackNavigationUrls[tabId] = navigationUrl
