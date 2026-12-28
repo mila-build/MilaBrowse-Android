@@ -2928,13 +2928,26 @@ class BrowserController(
      * not need a full-map walk or a layout request every time the selected tab
      * changes; only the visible WebView participates in the browser surface.
      */
+    /**
+     * Keep every already-open tab's WebView attached to the persistent browser host.
+     *
+     * The selected tab is BOUND and receives input. Previously opened background tabs
+     * remain attached but INVISIBLE at IMPORTANT renderer priority. Their WebView,
+     * document, profile store, history, forms and viewport remain live; onPause() only
+     * lets Chromium suspend background work that is safe to pause. Do not waive the
+     * renderer or detach the view during ordinary tab/profile switches.
+     *
+     * Tabs that have never been opened remain lazy, so a large tab list does not create
+     * a renderer for every item just to show the tab grid.
+     */
     fun bindWebViewHost(
         host: android.widget.FrameLayout,
         selectedTabId: String,
         openTabs: List<BrowserTab>
     ) {
-        val selectedTab = openTabs.firstOrNull {
-            it.isPrivate == privateMode && isSelectedWebView(it.id, selectedTabId)
+        val eligibleTabs = openTabs.filter { it.isPrivate == privateMode }
+        val selectedTab = eligibleTabs.firstOrNull {
+            isSelectedWebView(it.id, selectedTabId)
         }
         val resolvedSelectedId = selectedTab?.id.orEmpty()
         val selectedWebViewTarget = selectedTab
@@ -2954,33 +2967,47 @@ class BrowserController(
             lastBoundScreen == currentScreen
         ) return
 
-        val previousId = lastBoundSelectedTabId
-        if (
-            previousId.isNotBlank() &&
-            (previousId != resolvedSelectedId || currentScreen != MilaScreen.BROWSER)
-        ) {
-            webViews[previousId]?.let { previousView ->
-                previousView.clearFocus()
-                previousView.visibility = View.INVISIBLE
-                previousView.alpha = 1f
-                previousView.isFocusable = false
-                previousView.isFocusableInTouchMode = false
-                previousView.isClickable = false
-                previousView.importantForAccessibility =
-                    View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                pauseWebViewRenderer(previousId, previousView)
-                previousView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_WAIVED, true)
-                // INVISIBLE views are still measured by FrameLayout. Detach every
-                // inactive renderer so the browser host contains only the selected tab.
-                (previousView.parent as? ViewGroup)?.removeView(previousView)
-            }
-        }
-
         boundWebViewHost = host
         lastBoundSelectedTabId = resolvedSelectedId
         lastBoundSelectedWebViewTarget = selectedWebViewTarget
         lastBoundTabSignature = selectedSignature
         lastBoundScreen = currentScreen
+
+        // Preserve every renderer that has already been opened, including tabs from
+        // other profiles. Move it only when the AndroidView host itself is recreated.
+        // INVISIBLE keeps the child attached and measured without drawing overlapping
+        // pages or allowing background tabs to receive touch/accessibility input.
+        eligibleTabs.forEach { candidate ->
+            if (currentScreen == MilaScreen.BROWSER && candidate.id == resolvedSelectedId) {
+                return@forEach
+            }
+            val backgroundView = webViews[candidate.id] ?: return@forEach
+            if (backgroundView.parent !== host) {
+                (backgroundView.parent as? ViewGroup)?.removeView(backgroundView)
+                host.addView(
+                    backgroundView,
+                    android.widget.FrameLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+            backgroundView.animate().cancel()
+            backgroundView.clearFocus()
+            backgroundView.visibility = View.INVISIBLE
+            backgroundView.alpha = 1f
+            backgroundView.translationY = 0f
+            backgroundView.isFocusable = false
+            backgroundView.isFocusableInTouchMode = false
+            backgroundView.isClickable = false
+            backgroundView.importantForAccessibility =
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            // Keep the renderer protected from routine background reclamation.
+            // IMPORTANT is lighter than BOUND, but unlike WAIVED it does not invite
+            // WebView to kill this tab's renderer just because its page is hidden.
+            backgroundView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            pauseWebViewRenderer(candidate.id, backgroundView)
+        }
 
         if (currentScreen != MilaScreen.BROWSER) return
         val tab = selectedTab ?: return
@@ -3031,7 +3058,6 @@ class BrowserController(
             return
         }
 
-        existing.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
         if (existing.parent !== host) {
             (existing.parent as? ViewGroup)?.removeView(existing)
             host.addView(
@@ -3044,10 +3070,12 @@ class BrowserController(
         }
         existing.visibility = View.VISIBLE
         existing.alpha = 1f
+        existing.translationY = 0f
         existing.isFocusable = true
         existing.isFocusableInTouchMode = true
         existing.isClickable = true
         existing.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        existing.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
         if (activityResumed) resumeWebViewRenderer(tab.id, existing)
         existing.bringToFront()
         existing.invalidate()
@@ -3243,10 +3271,10 @@ class BrowserController(
         view.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
         view.clipToOutline = true
         view.setBackgroundColor(webSurfaceColor)
-        // Keep the selected, visible tab bound. Invisible background tabs can be
-        // deprioritized by Android under memory pressure instead of pinning every
-        // renderer at the same priority; onRenderProcessGone recreates a tab when selected.
-        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
+        // New views are created for the selected tab. bindWebViewHost() applies
+        // BOUND priority while visible and IMPORTANT priority while hidden, without
+        // waiving or intentionally discarding an already-open tab's renderer.
+        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
             runCatching {
                 WebSettingsCompat.setWebAuthenticationSupport(
