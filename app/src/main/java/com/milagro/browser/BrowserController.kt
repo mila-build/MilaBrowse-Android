@@ -1035,7 +1035,13 @@ class BrowserController(
     }
 
     fun refreshDownloadProgress() {
-        if (!privateMode) profileDownloadEngines.values.forEach { it.refresh() }
+        if (privateMode) return
+        val engines = profileDownloadEngines.values.toList()
+        if (engines.isNotEmpty()) {
+            ioScope.launch {
+                engines.forEach { engine -> runCatching { engine.refresh() } }
+            }
+        }
     }
 
     fun sitePermissionsForCurrentProfile(): List<MilaSitePermission> =
@@ -4945,6 +4951,25 @@ class BrowserController(
      * it once on I/O and replay queued actions on main. Multiple fast taps for
      * one profile share the same pending creation instead of blocking on Fetch.
      */
+    private fun dispatchProfileDownloadEngineActions(
+        profileId: String,
+        engine: ProfileDownloadEngine,
+        actions: List<(ProfileDownloadEngine) -> Unit>
+    ) {
+        ioScope.launch {
+            for (action in actions) {
+                val failure = runCatching { action(engine) }.exceptionOrNull() ?: continue
+                withContext(Dispatchers.Main) {
+                    if (!activity.isFinishing && !activity.isDestroyed &&
+                        profiles.any { it.id == profileId }
+                    ) {
+                        toastText = "The profile download action couldn't be completed"
+                    }
+                }
+            }
+        }
+    }
+
     private fun withProfileDownloadEngine(
         profileId: String,
         action: (ProfileDownloadEngine) -> Unit
@@ -4954,8 +4979,7 @@ class BrowserController(
         ) return
 
         profileDownloadEngines[profileId]?.let { engine ->
-            runCatching { action(engine) }
-                .onFailure { toastText = "The profile download action couldn't be completed" }
+            dispatchProfileDownloadEngineActions(profileId, engine, listOf(action))
             return
         }
 
@@ -4982,10 +5006,7 @@ class BrowserController(
                 val engine = profileDownloadEngines[profileId] ?: candidate
                 if (engine !== candidate) candidate.detach()
                 profileDownloadEngines[profileId] = engine
-                actions.forEach { queuedAction ->
-                    runCatching { queuedAction(engine) }
-                        .onFailure { toastText = "The profile download action couldn't be completed" }
-                }
+                dispatchProfileDownloadEngineActions(profileId, engine, actions)
             }
         }
         profileDownloadEngineCreationJobs[profileId] = creation
@@ -5003,8 +5024,11 @@ class BrowserController(
     private fun closeProfileDownloadEngine(profileId: String) {
         profileDownloadEngineCreationJobs.remove(profileId)?.cancel()
         pendingProfileDownloadEngineActions.remove(profileId)
-        DownloadExecutionCoordinator.stopProfile(activity, profileId)
-        profileDownloadEngines.remove(profileId)?.clearAndClose()
+        val engine = profileDownloadEngines.remove(profileId)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { DownloadExecutionCoordinator.stopProfile(activity, profileId) }
+            runCatching { engine?.clearAndClose() }
+        }
     }
 
     private fun requestDownloadNotificationPermissionIfNeeded() {
@@ -5481,7 +5505,12 @@ class BrowserController(
         val normalized = value.coerceIn(1, 8)
         if (downloadConcurrency == normalized) return
         downloadConcurrency = normalized
-        profileDownloadEngines.values.forEach { it.setConcurrentLimit(normalized) }
+        val engines = profileDownloadEngines.values.toList()
+        if (engines.isNotEmpty()) {
+            ioScope.launch {
+                engines.forEach { engine -> runCatching { engine.setConcurrentLimit(normalized) } }
+            }
+        }
         persistSetting("downloadConcurrency", normalized)
     }
 
