@@ -123,6 +123,32 @@ class MilaPullRefreshDragStateTest {
     }
 
     @Test
+    fun normalPullDistanceReachesRefreshThresholdWithoutOverstretch() {
+        val drag = MilaPullRefreshDragState(
+            touchSlopPx = 8f,
+            triggerDistancePx = 64f,
+            maximumDistancePx = 128f,
+            resistance = 0.82f
+        )
+        drag.begin(downX = 0f, downY = 0f, canPull = true)
+        assertTrue(drag.shouldIntercept(currentX = 0f, currentY = 90f))
+        assertTrue(drag.release(currentY = 90f))
+    }
+
+    @Test
+    fun pullBelowNormalRefreshThresholdDoesNotReload() {
+        val drag = MilaPullRefreshDragState(
+            touchSlopPx = 8f,
+            triggerDistancePx = 64f,
+            maximumDistancePx = 128f,
+            resistance = 0.82f
+        )
+        drag.begin(downX = 0f, downY = 0f, canPull = true)
+        assertTrue(drag.shouldIntercept(currentX = 0f, currentY = 80f))
+        assertFalse(drag.release(currentY = 80f))
+    }
+
+    @Test
     fun disabledWhileReloadingRemainsBlocked() {
         assertFalse(shouldStartMilaPullRefresh(enabled = false, refreshing = true))
     }
