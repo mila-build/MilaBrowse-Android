@@ -4884,26 +4884,35 @@ class BrowserController(
         return runCatching { WebViewCompat.getProfile(view).getCookieManager() }.getOrNull()
     }
 
+    private fun createProfileDownloadEngine(profileId: String): ProfileDownloadEngine =
+        ProfileDownloadEngine.obtain(
+            context = activity,
+            profileId = profileId,
+            concurrentLimit = downloadConcurrency,
+            onDownloadsChanged = { ownerProfileId, snapshot ->
+                // Fetch callbacks are already marshalled to the main thread.
+                if (!activity.isFinishing && !activity.isDestroyed &&
+                    profiles.any { it.id == ownerProfileId }
+                ) {
+                    downloads.removeAll {
+                        it.profileId == ownerProfileId && it.source == "fetch"
+                    }
+                    downloads.addAll(0, snapshot)
+                }
+            },
+            onError = { message ->
+                if (!activity.isFinishing && !activity.isDestroyed &&
+                    profiles.any { it.id == profileId }
+                ) {
+                    toastText = message
+                }
+            }
+        )
+
     private fun profileDownloadEngine(profileId: String): ProfileDownloadEngine? {
         if (privateMode || profiles.none { it.id == profileId }) return null
         return profileDownloadEngines.getOrPut(profileId) {
-            ProfileDownloadEngine.obtain(
-                context = activity,
-                profileId = profileId,
-                concurrentLimit = downloadConcurrency,
-                onDownloadsChanged = { ownerProfileId, snapshot ->
-                    // Fetch callbacks are already marshalled to the main thread.
-                    // A profile can be removed while its queue is shutting down;
-                    // never republish rows for a profile that no longer exists.
-                    if (profiles.any { it.id == ownerProfileId }) {
-                        downloads.removeAll {
-                            it.profileId == ownerProfileId && it.source == "fetch"
-                        }
-                        downloads.addAll(0, snapshot)
-                    }
-                },
-                onError = { message -> toastText = message }
-            )
+            createProfileDownloadEngine(profileId)
         }
     }
 
@@ -4945,8 +4954,26 @@ class BrowserController(
         }
         val sourceTab = tabs.firstOrNull { it.id == tabId } ?: return
         requestDownloadNotificationPermissionIfNeeded()
-        val cookies = cookieManagerForTab(tabId)?.getCookie(url)
-        enqueueProfileDownload(sourceTab.profileId, url, userAgent, disposition, mimeType, cookies)
+
+        // Resolve the owning profile's CookieManager on main, then read its
+        // cookie header on I/O. CookieManager.getCookie is synchronous.
+        val cookieManager = cookieManagerForTab(tabId)
+        ioScope.launch {
+            val cookies = runCatching { cookieManager?.getCookie(url) }.getOrNull()
+            withContext(Dispatchers.Main) {
+                if (activity.isFinishing || activity.isDestroyed || privateMode ||
+                    profiles.none { it.id == sourceTab.profileId }
+                ) return@withContext
+                enqueueProfileDownload(
+                    sourceTab.profileId,
+                    url,
+                    userAgent,
+                    disposition,
+                    mimeType,
+                    cookies
+                )
+            }
+        }
     }
 
     private fun enqueueProfileDownload(
@@ -4958,25 +4985,61 @@ class BrowserController(
         cookies: String?
     ) {
         if (privateMode || profiles.none { it.id == profileId } || !isHttpOrHttpsUrl(url)) return
-        try {
-            val name = resolveDownloadFileName(url, disposition, mimeType)
-            val storedFileName = UUID.randomUUID().toString() + "__" + name
-            val downloadsRoot = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                ?: throw IllegalStateException("Download storage is unavailable")
-            val profileFolderName = "profile-" + profileId.replace(Regex("[^A-Za-z0-9_-]"), "_")
-            val profileFolder = File(downloadsRoot, profileFolderName)
-            if (!profileFolder.exists() && !profileFolder.mkdirs()) {
-                throw IllegalStateException("Profile download storage is unavailable")
+        val existingEngine = profileDownloadEngines[profileId]
+        toastText = "Preparing download…"
+
+        ioScope.launch {
+            val prepared = runCatching {
+                val name = resolveDownloadFileName(url, disposition, mimeType)
+                val storedFileName = UUID.randomUUID().toString() + "__" + name
+                val downloadsRoot = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                    ?: throw IllegalStateException("Download storage is unavailable")
+                val profileFolderName = "profile-" + profileId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                val profileFolder = File(downloadsRoot, profileFolderName)
+                if (!profileFolder.exists() && !profileFolder.mkdirs()) {
+                    throw IllegalStateException("Profile download storage is unavailable")
+                }
+                File(profileFolder, storedFileName)
             }
-            val destination = File(profileFolder, storedFileName)
-            val engine = profileDownloadEngine(profileId)
-                ?: throw IllegalStateException("The profile download engine is unavailable")
-            engine.enqueue(url, destination, userAgent, cookies, mimeType, wifiOnlyDownloads)
-            DownloadExecutionCoordinator.ensureActive(activity, profileId, wifiOnlyDownloads)
-            sheet = MilaSheet.NONE
-            screen = MilaScreen.DOWNLOADS
-        } catch (_: Throwable) {
-            toastText = "Download couldn't start"
+            val engineResult = if (existingEngine != null) {
+                Result.success(existingEngine)
+            } else {
+                runCatching { createProfileDownloadEngine(profileId) }
+            }
+
+            // Complete the handoff even if Activity disposal cancelled ioScope.
+            // A created engine is detached or closed rather than leaking a callback
+            // that can mutate an obsolete controller.
+            withContext(NonCancellable + Dispatchers.Main) {
+                if (activity.isFinishing || activity.isDestroyed || privateMode) {
+                    engineResult.getOrNull()?.detach()
+                    return@withContext
+                }
+                if (profiles.none { it.id == profileId }) {
+                    engineResult.getOrNull()?.clearAndClose()
+                    return@withContext
+                }
+                val destination = prepared.getOrElse {
+                    toastText = "Download couldn't start"
+                    return@withContext
+                }
+                val resolvedEngine = engineResult.getOrElse {
+                    toastText = "Download couldn't start"
+                    return@withContext
+                }
+                val engine = profileDownloadEngines[profileId] ?: resolvedEngine
+                if (engine !== resolvedEngine) resolvedEngine.detach()
+                profileDownloadEngines[profileId] = engine
+
+                try {
+                    engine.enqueue(url, destination, userAgent, cookies, mimeType, wifiOnlyDownloads)
+                    DownloadExecutionCoordinator.ensureActive(activity, profileId, wifiOnlyDownloads)
+                    sheet = MilaSheet.NONE
+                    screen = MilaScreen.DOWNLOADS
+                } catch (_: Throwable) {
+                    toastText = "Download couldn't start"
+                }
+            }
         }
     }
 
