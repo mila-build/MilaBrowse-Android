@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.net.Uri
 import android.os.Environment
 import android.os.Handler
@@ -970,13 +969,13 @@ class BrowserController(
                 throw IllegalStateException("This Android System WebView does not support isolated profiles")
             }
         }
-        // A WebView is attached only while its tab is selected. Inactive instances
-        // retain their document, profile store, cookies, scroll and form state, but
-        // are detached from the compositor and may yield their renderer under pressure.
+        // The selected WebView is promoted to BOUND by bindWebViewHost().
+        // Inactive views keep the default IMPORTANT priority regardless of visibility,
+        // preserving their renderer without keeping their compositor surfaces attached.
         view.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
         view.clipToOutline = true
         view.setBackgroundColor(webSurfaceColor)
-        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         view.settings.apply {
             javaScriptEnabled = this@BrowserController.websiteJavaScriptEnabled
             domStorageEnabled = true
