@@ -1,39 +1,46 @@
 package com.milagro.browser
 
+import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.os.SystemClock
+import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 private const val MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1.73f
 
 /**
- * Edge-pull host for the active WebView.
+ * Native edge-pull host for the active WebView.
  *
- * Only the indicator follows the finger. contentHost keeps the same bounds and
- * position throughout the gesture, so the WebView viewport and browser chrome
- * do not resize or translate. Pull distance drives the Material 3 Expressive
- * seven-shape morph indicator in the Compose layer.
+ * The WebView keeps its original viewport. A lightweight native overlay morphs
+ * Mila's M mark into a circular refresh arrow as the finger moves, then rotates
+ * while the active document reloads. The gesture only captures downward pulls
+ * at the top edge, leaving page scrolling and horizontal gestures to Chromium.
  */
 internal class MilaPullRefreshLayout(
     context: Context,
     private val canChildScrollUp: () -> Boolean,
-    private val onPullProgress: (Float) -> Unit,
-    private val onPullFinished: () -> Unit,
     private val onRefresh: () -> Unit
 ) : FrameLayout(context) {
 
     val contentHost = FrameLayout(context)
-
     private val density = resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    // Match a normal browser pull distance. The gesture state applies resistance
-    // after touch slop, so 64 dp here needs about 86 dp of finger travel, not 120 dp.
     private val triggerDistance = 64f * density
     private val maximumPullDistance = 128f * density
+    private val morphIndicator = MilaMorphIndicatorView(context)
     private val gesture = MilaPullRefreshDragState(
         touchSlopPx = touchSlop,
         triggerDistancePx = triggerDistance,
@@ -45,23 +52,44 @@ internal class MilaPullRefreshLayout(
     private var activePointerId = MotionEvent.INVALID_POINTER_ID
 
     init {
-        clipChildren = true
-        clipToPadding = true
+        clipChildren = false
+        clipToPadding = false
         addView(
             contentHost,
-            LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.MATCH_PARENT
-            )
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
         )
+        morphIndicator.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        morphIndicator.isClickable = false
+        morphIndicator.isFocusable = false
+        addView(
+            morphIndicator,
+            LayoutParams(dp(50f), dp(50f), Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        )
+        morphIndicator.visibility = View.INVISIBLE
+    }
+
+    fun setIndicatorColors(accentColor: Int, surfaceColor: Int) {
+        morphIndicator.setAccentColor(accentColor)
+        morphIndicator.setSurfaceColor(surfaceColor)
+    }
+
+    fun setReducedMotionEnabled(enabled: Boolean) {
+        morphIndicator.setReducedMotionEnabled(enabled)
+    }
+
+    fun setIndicatorVisible(visible: Boolean) {
+        morphIndicator.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+        if (!visible && !refreshing) morphIndicator.animateToIdle()
     }
 
     fun syncRefreshing(value: Boolean) {
+        if (refreshing == value) return
         refreshing = value
         if (value) {
             gesture.cancel()
             activePointerId = MotionEvent.INVALID_POINTER_ID
         }
+        morphIndicator.setRefreshing(value)
     }
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
@@ -144,10 +172,10 @@ internal class MilaPullRefreshLayout(
                 activePointerId = MotionEvent.INVALID_POINTER_ID
                 if (shouldRefresh && isEnabled && !refreshing) {
                     refreshing = true
-                    onPullProgress(1f)
+                    morphIndicator.setRefreshing(true)
                     onRefresh()
                 } else {
-                    onPullFinished()
+                    morphIndicator.animateToIdle()
                 }
                 return true
             }
@@ -162,7 +190,7 @@ internal class MilaPullRefreshLayout(
 
     /**
      * WebView asks ancestors not to intercept at touch-down. Respect that while
-     * the page can scroll; at the top edge keep the refresh recognizer eligible.
+     * the page can scroll; at its top edge, keep the refresh recognizer eligible.
      */
     override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
         if (disallowIntercept && gesture.canPull) return
@@ -170,20 +198,203 @@ internal class MilaPullRefreshLayout(
     }
 
     private fun emitPullProgress(distancePx: Float) {
-        onPullProgress((distancePx / triggerDistance).coerceAtLeast(0f))
+        morphIndicator.setPullProgress((distancePx / triggerDistance).coerceAtLeast(0f))
     }
 
     private fun cancelPull() {
         gesture.cancel()
         activePointerId = MotionEvent.INVALID_POINTER_ID
-        onPullFinished()
+        morphIndicator.animateToIdle()
     }
 
     override fun onDetachedFromWindow() {
         gesture.cancel()
         activePointerId = MotionEvent.INVALID_POINTER_ID
+        morphIndicator.setRefreshing(false)
         super.onDetachedFromWindow()
     }
+
+    private fun dp(value: Float): Int =
+        (value * density).toInt().coerceAtLeast(1)
+}
+
+/** Mila's original M-to-refresh-arrow morph, rendered without Compose/WebView layout work. */
+private class MilaMorphIndicatorView(context: Context) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.6f * density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.WHITE
+    }
+    private val morphPath = Path()
+    private var accentColor = Color.rgb(66, 133, 244)
+    private var surfaceColor = Color.WHITE
+    private var pullProgress = 0f
+    private var refreshing = false
+    private var reducedMotion = false
+    private var refreshStartedAt = 0L
+    private var idleAnimator: ValueAnimator? = null
+
+    private val mShape = floatArrayOf(
+        -1f, 0.72f, -1f, -0.78f,
+        -0.28f, 0.18f, 0f, -0.36f,
+        0.28f, 0.18f, 1f, -0.78f,
+        1f, 0.72f
+    )
+
+    fun setAccentColor(color: Int) {
+        if (accentColor == color) return
+        accentColor = color
+        invalidate()
+    }
+
+    fun setSurfaceColor(color: Int) {
+        if (surfaceColor == color) return
+        surfaceColor = color
+        invalidate()
+    }
+
+    fun setReducedMotionEnabled(enabled: Boolean) {
+        reducedMotion = enabled
+        if (enabled) {
+            idleAnimator?.cancel()
+            idleAnimator = null
+        }
+        invalidate()
+    }
+
+    fun setPullProgress(progress: Float) {
+        idleAnimator?.cancel()
+        idleAnimator = null
+        refreshing = false
+        pullProgress = progress.coerceIn(0f, 1f)
+        alpha = (pullProgress * 3.2f).coerceIn(0f, 1f)
+        translationY = dp(5f) + dp(35f) * pullProgress
+        val scale = 0.78f + 0.22f * pullProgress
+        scaleX = scale
+        scaleY = scale
+        invalidate()
+    }
+
+    fun setRefreshing(value: Boolean) {
+        if (refreshing == value) return
+        idleAnimator?.cancel()
+        idleAnimator = null
+        refreshing = value
+        if (value) {
+            pullProgress = 1f
+            refreshStartedAt = SystemClock.uptimeMillis()
+            alpha = 1f
+            translationY = dp(40f)
+            scaleX = 1f
+            scaleY = 1f
+            invalidate()
+        } else {
+            animateToIdle()
+        }
+    }
+
+    fun animateToIdle() {
+        if (refreshing) return
+        idleAnimator?.cancel()
+        if (reducedMotion) {
+            pullProgress = 0f
+            alpha = 0f
+            translationY = dp(5f)
+            scaleX = 0.78f
+            scaleY = 0.78f
+            invalidate()
+            return
+        }
+        val start = pullProgress
+        idleAnimator = ValueAnimator.ofFloat(start, 0f).apply {
+            duration = 180L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { animator ->
+                val value = animator.animatedValue as Float
+                pullProgress = value
+                alpha = (value * 3.2f).coerceIn(0f, 1f)
+                translationY = dp(5f) + dp(35f) * value
+                val scale = 0.78f + 0.22f * value
+                scaleX = scale
+                scaleY = scale
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val progress = if (refreshing) 1f else pullProgress
+        if (progress <= 0.001f) return
+
+        val save = canvas.save()
+        canvas.translate(width / 2f, height / 2f)
+        val rotation = if (refreshing && !reducedMotion) {
+            ((SystemClock.uptimeMillis() - refreshStartedAt) / 7f) % 360f
+        } else {
+            0f
+        }
+        canvas.rotate(rotation)
+
+        backgroundPaint.alpha = 238
+        backgroundPaint.color = surfaceColor
+        canvas.drawCircle(0f, 0f, dp(22f), backgroundPaint)
+
+        strokePaint.color = accentColor
+        strokePaint.alpha = 255
+        morphPath.reset()
+        val sampleCount = 32
+        val radius = dp(14f)
+        for (index in 0..sampleCount) {
+            val fraction = index / sampleCount.toFloat()
+            val from = pointOnM(fraction)
+            val angle = Math.toRadians(132.0 + fraction.toDouble() * 292.0)
+            val targetX = cos(angle).toFloat() * 0.88f
+            val targetY = sin(angle).toFloat() * 0.88f
+            val x = (from.first + (targetX - from.first) * progress) * radius
+            val y = (from.second + (targetY - from.second) * progress) * radius
+            if (index == 0) morphPath.moveTo(x, y) else morphPath.lineTo(x, y)
+        }
+        canvas.drawPath(morphPath, strokePaint)
+
+        val endAngle = Math.toRadians(424.0)
+        val endX = cos(endAngle).toFloat() * radius * 0.88f
+        val endY = sin(endAngle).toFloat() * radius * 0.88f
+        val tangentX = -sin(endAngle).toFloat()
+        val tangentY = cos(endAngle).toFloat()
+        val arrowLength = dp(5.2f)
+        val wingAngle = 0.72f
+        val backX = endX - tangentX * arrowLength
+        val backY = endY - tangentY * arrowLength
+        val sideX = -tangentY * arrowLength * wingAngle
+        val sideY = tangentX * arrowLength * wingAngle
+        canvas.drawLine(endX, endY, backX + sideX, backY + sideY, strokePaint)
+        canvas.drawLine(endX, endY, backX - sideX, backY - sideY, strokePaint)
+
+        canvas.restoreToCount(save)
+        if (refreshing && !reducedMotion) postInvalidateOnAnimation()
+    }
+
+    private fun pointOnM(fraction: Float): Pair<Float, Float> {
+        val segmentCount = mShape.size / 2 - 1
+        val scaled = fraction.coerceIn(0f, 1f) * segmentCount
+        val segment = min(segmentCount - 1, scaled.toInt())
+        val local = scaled - segment
+        val x1 = mShape[segment * 2]
+        val y1 = mShape[segment * 2 + 1]
+        val x2 = mShape[(segment + 1) * 2]
+        val y2 = mShape[(segment + 1) * 2 + 1]
+        return Pair(x1 + (x2 - x1) * local, y1 + (y2 - y1) * local)
+    }
+
+    private fun dp(value: Float): Float = value * density
 }
 
 /** Shared gesture policy remains unit-testable without an Android View. */
