@@ -944,9 +944,15 @@ if (
     raise SystemExit("Every shared bottom-sheet route must animate in/out without reading the wrong live sheet state.")
 if (
     "private val MilaFastSheetMotionScheme" not in source
-    or "spring(dampingRatio = 1f, stiffness = 720f)" not in source
-    or "spring(dampingRatio = 1f, stiffness = 980f)" not in source
-    or "spring(dampingRatio = 1f, stiffness = 460f)" not in source
+    or "spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetSpatialStiffness)" not in source
+    or "spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetFastSpatialStiffness)" not in source
+    or "spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetSlowSpatialStiffness)" not in source
+    or "sheetContentEnter" not in design_system
+    or "sheetContentExit" not in design_system
+    or "sheetContentFadeExit" not in design_system
+    or "sheetSpatialStiffness" not in design_system
+    or "sheetFastSpatialStiffness" not in design_system
+    or "sheetSlowSpatialStiffness" not in design_system
     or "activeMotionScheme = if (controller.reducedMotionEnabled)" not in source
 ):
     raise SystemExit("Modal-sheet spatial transitions must use Mila's shared responsive spring scheme and respect Reduced Motion.")
@@ -1021,5 +1027,22 @@ if (
     or "handler.postDelayed({ clearOwnerAt(index + 1) }, 16L)" not in cache_clear
 ):
     raise SystemExit("Profile deletion and multi-profile cache clearing must yield between expensive cleanup operations.")
+
+if (
+    "ioScope.launch" not in controller_section("fun openReaderMode()", "fun openSiteInformation()")
+    or "org.json.JSONTokener(encoded ?: \"null\")" not in controller_section("fun openReaderMode()", "fun openSiteInformation()")
+    or "Handler(Looper.getMainLooper()).postDelayed" not in controller_section("fun removeSitePermission(", "fun openSitePermissions()")
+    or "setStoredLocationPermission(item, allowed = false)" not in controller_section("fun removeSitePermission(", "fun openSitePermissions()")
+    or "postDelayed" not in controller_section("fun clearCurrentProfileBrowsingData(", "fun clearCurrentSiteData()")
+    or "postDelayed" not in controller_section("fun clearCurrentSiteData()", "fun findOnPage(")
+    or "Handler(Looper.getMainLooper()).post { closeProfileDownloadEngine(id) }" not in profile_delete
+    or "refreshDefaultBrowserStatus()" in controller_section("fun requestDefaultBrowser()", "fun updateContentBlocker(")
+):
+    raise SystemExit("Reader parsing, permission-store work, site-data clearing and profile download cleanup must not execute synchronously in tap handlers.")
+if (
+    "file.contentPath" in controller_section("fun removeOfflinePage(", "private fun persistOfflinePages(")
+    or "File(page.contentPath).isFile" in controller_section("fun removeOfflinePage(", "private fun persistOfflinePages(")
+):
+    raise SystemExit("Offline-page removal must not perform a synchronous filesystem stat while undoing a tap.")
 
 print("Settings categories, New Tab ownership, ad filtering, shared Protection/Do Not Track controls, default browser role and external app-link policy passed source guards.")
