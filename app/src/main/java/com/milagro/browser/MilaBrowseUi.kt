@@ -1253,6 +1253,12 @@ private fun BrowserScreen(controller: BrowserController) {
     val splitToolbar = controller.toolbarPosition == "Split floating"
     var addressEditing by rememberSaveable(tab?.id) { mutableStateOf(false) }
     val pageFocusManager = LocalFocusManager.current
+    val pullIndicatorAccent = LocalMilaProfileAccent.current.toArgb()
+    val pullIndicatorSurface = MaterialTheme.colorScheme.surface.toArgb()
+    val pullRefreshEnabled = controller.swipeToRefreshEnabled &&
+        isBrowserScreen && !isNewTab && controller.sheet == MilaSheet.NONE
+    val pullRefreshActive = controller.pageRefreshActive
+    val reducedMotionEnabled = controller.reducedMotionEnabled
 
     LaunchedEffect(controller.screen) {
         if (controller.screen == MilaScreen.BROWSER) {
@@ -1321,13 +1327,13 @@ private fun BrowserScreen(controller: BrowserController) {
                 update = { refreshLayout ->
                     val host = refreshLayout.contentHost
                     val showWebPage = isBrowserScreen && !isNewTab && controller.sheet == MilaSheet.NONE
-                    refreshLayout.isEnabled = controller.swipeToRefreshEnabled && showWebPage
-                    refreshLayout.syncRefreshing(controller.pageRefreshActive)
+                    refreshLayout.isEnabled = pullRefreshEnabled
+                    refreshLayout.syncRefreshing(pullRefreshActive)
                     refreshLayout.setIndicatorColors(
-                        LocalMilaProfileAccent.current.toArgb(),
-                        MaterialTheme.colorScheme.surface.toArgb()
+                        pullIndicatorAccent,
+                        pullIndicatorSurface
                     )
-                    refreshLayout.setReducedMotionEnabled(controller.reducedMotionEnabled)
+                    refreshLayout.setReducedMotionEnabled(reducedMotionEnabled)
                     refreshLayout.setIndicatorVisible(showWebPage && controller.swipeToRefreshEnabled)
                     host.visibility = if (showWebPage) android.view.View.VISIBLE else android.view.View.INVISIBLE
                     host.alpha = 1f
