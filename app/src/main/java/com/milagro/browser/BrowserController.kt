@@ -213,6 +213,11 @@ private const val MILA_PULL_REFRESH_PROBE_SCRIPT = """
 })();
 """.trimIndent()
 
+internal fun isPageRefreshActiveForTab(
+    activeTabId: String,
+    refreshingPageTabIds: Set<String>
+): Boolean = activeTabId.isNotBlank() && activeTabId in refreshingPageTabIds
+
 class BrowserController(
     val activity: ComponentActivity,
     val privateMode: Boolean = false,
@@ -359,7 +364,7 @@ class BrowserController(
         private set
 
     private fun syncPageRefreshActive() {
-        pageRefreshActive = activeTabId.isNotBlank() && activeTabId in refreshingPageTabIds
+        pageRefreshActive = isPageRefreshActiveForTab(activeTabId, refreshingPageTabIds)
     }
     var toolbarGradientIndex by mutableStateOf(0)
     var toolbarShowBack by mutableStateOf(false)
