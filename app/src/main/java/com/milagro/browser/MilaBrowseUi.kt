@@ -2438,8 +2438,7 @@ private fun TabPreviewCard(
     isSelected: Boolean = false,
     onToggleSelection: () -> Unit = {},
     onTogglePin: () -> Unit = {},
-    dragModifier: Modifier = Modifier,
-    animate: Boolean = true
+    dragModifier: Modifier = Modifier
 ) {
     val blankTab = tab.url == "about:blank"
     val pageProgress = controller.tabPageProgress(tab.id)
@@ -2518,7 +2517,6 @@ private fun TabPreviewCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (compactGrid) compactCardHeight else cardHeight)
-                .milaAnimateContentSize(animate)
                 .then(dragModifier)
                 .semantics { contentDescription = "Preview of $previewTitle ($domain)" }
                 .border(
@@ -7167,7 +7165,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             controller = controller,
                             showPreview = !recentlyClosedItem && controller.showTabPreviews,
                             previewSize = controller.tabPreviewSize,
-                            animate = !controller.reducedMotionEnabled,
                             onClick = {
                                 if (recentlyClosedItem) {
                                     controller.reopenRecentlyClosedTab(tab.id)
