@@ -240,4 +240,71 @@ class MilaPullRefreshDragStateTest {
     fun disabledWhileReloadingRemainsBlocked() {
         assertFalse(shouldStartMilaPullRefresh(enabled = false, refreshing = true))
     }
+
+    @Test
+    fun openingProfilesKeepsTheBrowserWebViewHostMounted() {
+        assertTrue(
+            shouldKeepBrowserWebViewAttached(
+                isBrowserScreen = true,
+                isNewTab = false
+            )
+        )
+    }
+
+    @Test
+    fun leavingBrowserRouteOrShowingNewTabDoesNotKeepWebPageHostMounted() {
+        assertFalse(
+            shouldKeepBrowserWebViewAttached(
+                isBrowserScreen = false,
+                isNewTab = false
+            )
+        )
+        assertFalse(
+            shouldKeepBrowserWebViewAttached(
+                isBrowserScreen = true,
+                isNewTab = true
+            )
+        )
+    }
+
+    @Test
+    fun modalSheetDisablesPullRefreshWithoutDetachingThePage() {
+        val browserPageMounted = shouldKeepBrowserWebViewAttached(
+            isBrowserScreen = true,
+            isNewTab = false
+        )
+        assertTrue(browserPageMounted)
+        assertFalse(
+            shouldEnableBrowserPullRefresh(
+                swipeRefreshEnabled = true,
+                browserPageMounted = browserPageMounted,
+                hasModalSheet = true
+            )
+        )
+    }
+
+    @Test
+    fun pullRefreshIsEnabledOnlyForVisibleBrowserPageWithoutModalSheet() {
+        assertTrue(
+            shouldEnableBrowserPullRefresh(
+                swipeRefreshEnabled = true,
+                browserPageMounted = true,
+                hasModalSheet = false
+            )
+        )
+        assertFalse(
+            shouldEnableBrowserPullRefresh(
+                swipeRefreshEnabled = false,
+                browserPageMounted = true,
+                hasModalSheet = false
+            )
+        )
+        assertFalse(
+            shouldEnableBrowserPullRefresh(
+                swipeRefreshEnabled = true,
+                browserPageMounted = false,
+                hasModalSheet = false
+            )
+        )
+    }
 }
