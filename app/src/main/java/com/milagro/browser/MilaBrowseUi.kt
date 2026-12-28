@@ -405,7 +405,7 @@ private fun BrowserScreen(controller: BrowserController) {
                             else android.graphics.Color.rgb(248, 250, 248)
                         )
                         setCanChildScrollUp { controller.currentWebView?.canScrollVertically(-1) == true }
-                        setRefreshAction { controller.reload() }
+                        setRefreshAction { controller.pullToRefresh() }
                     }
                 },
                 update = { refreshHost ->
@@ -413,7 +413,7 @@ private fun BrowserScreen(controller: BrowserController) {
                     refreshHost.alpha = if (showPage) 1f else 0f
                     refreshHost.updateRefreshState(
                         enabled = showPage,
-                        refreshing = showPage && tab?.loading == true,
+                        refreshing = showPage && controller.isPullRefreshActive,
                         accentColor = MaterialTheme.colorScheme.primary.toArgb()
                     )
                     // Blank tabs, app screens and open bottom sheets never own WebView

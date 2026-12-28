@@ -104,6 +104,9 @@ class BrowserController(
         private set
     var activeProfileId by mutableStateOf("personal")
         private set
+    private var pullRefreshTabId by mutableStateOf<String?>(null)
+    val isPullRefreshActive: Boolean
+        get() = pullRefreshTabId != null && pullRefreshTabId == activeTabId
     var screen by mutableStateOf(MilaScreen.BROWSER)
     var sheet by mutableStateOf(MilaSheet.NONE)
     var settingChoiceTitle by mutableStateOf("")
@@ -491,6 +494,7 @@ class BrowserController(
 
     fun closeTab(tabId: String) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (pullRefreshTabId == tabId) pullRefreshTabId = null
         previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
         previewCaptureJobs.remove(tabId)?.cancel()
         val previousPreview = tab.thumbnailPath?.let(::File)
@@ -718,6 +722,14 @@ class BrowserController(
             // replacement renderer without replacing the host or any other live tab.
             screen = MilaScreen.BROWSER
         }
+    }
+
+    /** Pull-to-refresh has its own owner so ordinary page loads don't show the gesture indicator. */
+    fun pullToRefresh() {
+        val tab = activeTab ?: return
+        if (tab.url == "about:blank") return
+        pullRefreshTabId = tab.id
+        reload()
     }
 
     fun goBack(): Boolean {
@@ -1039,6 +1051,7 @@ class BrowserController(
 
             override fun onPageFinished(view: WebView, url: String?) {
                 val current = url ?: view.url ?: return
+                if (pullRefreshTabId == tabId) pullRefreshTabId = null
                 val title = view.title?.takeIf { it.isNotBlank() } ?: current
                 updateTab(tabId) {
                     it.copy(url = current, title = title, loading = false, progress = 100, canGoBack = view.canGoBack(), canGoForward = view.canGoForward())
@@ -1083,11 +1096,13 @@ class BrowserController(
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) {
+                    if (pullRefreshTabId == tabId) pullRefreshTabId = null
                     updateTab(tabId) { it.copy(loading = false, progress = 0, errorMessage = error.description?.toString() ?: "Page couldn't load") }
                 }
             }
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                if (pullRefreshTabId == tabId) pullRefreshTabId = null
                 cancelPendingCallbacksForTab(tabId)
                 pendingWebViewLoads.remove(tabId)
                 if (webViews[tabId] === view) webViews.remove(tabId)
