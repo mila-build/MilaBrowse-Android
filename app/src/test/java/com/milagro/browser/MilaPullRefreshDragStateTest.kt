@@ -127,13 +127,23 @@ class MilaPullRefreshDragStateTest {
     }
 
     @Test
-    fun diagonalGesturesRemainWithTheWebViewUnlessClearlyVertical() {
-        assertFalse(
+    fun chromeUsesVerticalOverscrollWhenVerticalMovementExceedsHorizontal() {
+        assertTrue(
             shouldInterceptMilaPullRefresh(
                 enabled = true,
                 refreshing = false,
                 childCanScrollUp = false,
                 distanceX = 40f,
+                distanceY = 50f,
+                touchSlop = 8f
+            )
+        )
+        assertFalse(
+            shouldInterceptMilaPullRefresh(
+                enabled = true,
+                refreshing = false,
+                childCanScrollUp = false,
+                distanceX = 50f,
                 distanceY = 50f,
                 touchSlop = 8f
             )

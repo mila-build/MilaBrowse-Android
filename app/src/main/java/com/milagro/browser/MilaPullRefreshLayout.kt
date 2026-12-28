@@ -20,7 +20,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-private const val MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1.73f
+// Chrome selects vertical overscroll when |Y| > |X|. Its 1.73 angle weight
+// is used to discriminate the competing horizontal-history gesture.
+private const val MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1f
 private const val CHROME_TOUCHSCREEN_OVERSCROLL_START_DP = 50f
 private const val CHROME_TOUCHSCREEN_OVERSCROLL_COMPLETE_RATIO = 0.25f
 
