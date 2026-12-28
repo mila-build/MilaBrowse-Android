@@ -270,6 +270,7 @@ internal object MilaTokens {
     val dp56 = 56.dp
     val dp60 = 60.dp
     val dp64 = 64.dp
+    val dp80 = 80.dp
     val dp82 = 82.dp
     val dp92 = 92.dp
     val dp112 = 112.dp
