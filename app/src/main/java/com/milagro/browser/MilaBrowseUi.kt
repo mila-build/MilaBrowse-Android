@@ -875,8 +875,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 .navigationBarsPadding()
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = browserRootModifier) {
-                // Every route occupies this same fixed-size host. Crossfade
-                // changes opacity only; no screen or browser viewport is resized.
+                // Every route uses the same fixed-size host. Shared-axis motion
+                // animates the screen content without resizing the browser viewport.
                 AnimatedContent(
                     targetState = controller.screen,
                     transitionSpec = {
@@ -888,15 +888,18 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                             (
                                 (
                                     slideInHorizontally(
-                                        animationSpec = tween(duration, easing = FastOutSlowInEasing),
-                                        initialOffsetX = { width -> width / 14 }
+                                        animationSpec = spring(
+                                            dampingRatio = 0.92f,
+                                            stiffness = MilaTokens.Motion.springStiffness
+                                        ),
+                                        initialOffsetX = { width -> width / 8 }
                                     ) + fadeIn(
                                         animationSpec = tween(duration, easing = FastOutSlowInEasing)
                                     )
                                 ) togetherWith (
                                     slideOutHorizontally(
                                         animationSpec = tween(duration, easing = FastOutSlowInEasing),
-                                        targetOffsetX = { width -> -width / 24 }
+                                        targetOffsetX = { width -> -width / 14 }
                                     ) + fadeOut(
                                         animationSpec = tween(duration, easing = FastOutSlowInEasing)
                                     )
@@ -7384,13 +7387,13 @@ private fun SharedSheetContent(
                 (
                     (
                         slideInVertically(
-                            animationSpec = spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.springStiffness),
-                            initialOffsetY = { height -> height / 14 }
+                            animationSpec = spring(dampingRatio = 0.92f, stiffness = MilaTokens.Motion.springStiffness),
+                            initialOffsetY = { height -> height / 9 }
                         ) + fadeIn(tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing))
                     ) togetherWith (
                         slideOutVertically(
                             animationSpec = tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing),
-                            targetOffsetY = { height -> -height / 18 }
+                            targetOffsetY = { height -> -height / 12 }
                         ) + fadeOut(tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing))
                     )
                 ).using(sizeTransform = null)
