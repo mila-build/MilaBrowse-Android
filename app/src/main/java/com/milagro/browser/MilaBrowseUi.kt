@@ -424,6 +424,7 @@ private fun BrowserScreen(controller: BrowserController) {
                         if (showPage) tab?.id.orEmpty() else "",
                         openTabs
                     )
+                    refreshHost.bringMorphIndicatorToFront()
                 }
             )
 

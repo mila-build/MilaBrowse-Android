@@ -71,6 +71,10 @@ class MilaPullRefreshLayout @JvmOverloads constructor(
         refreshAction = action
     }
 
+    fun bringMorphIndicatorToFront() {
+        morphIndicator.bringToFront()
+    }
+
     fun updateRefreshState(enabled: Boolean, refreshing: Boolean, accentColor: Int, surfaceColor: Int) {
         morphIndicator.setAccentColor(accentColor)
         morphIndicator.setSurfaceColor(surfaceColor)
