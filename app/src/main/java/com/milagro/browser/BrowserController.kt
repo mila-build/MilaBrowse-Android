@@ -163,6 +163,7 @@ class BrowserController(
     private val privateDownloadFiles = mutableMapOf<Long, File>()
     private val privateDownloadMimeTypes = mutableMapOf<Long, String>()
     private val privateDownloadJobs = mutableMapOf<Long, Job>()
+    private val privateDownloadPreparationJobs = mutableSetOf<Job>()
     private val privateDownloadConnections = ConcurrentHashMap<Long, HttpURLConnection>()
     private val privateDownloadPauseRequests = ConcurrentHashMap.newKeySet<Long>()
     private val privateDownloadQueue = mutableListOf<Long>()
@@ -1566,6 +1567,7 @@ class BrowserController(
     fun exitPrivateMode() {
         if (!privateMode || privateExitStarted) return
         privateExitStarted = true
+        val pendingDownloadPreparations = privateDownloadPreparationJobs.toList()
         clearPrivateDownloadStorage(deleteFiles = false)
         downloads.clear()
         privateProviderCleanupCompleted = false
@@ -1575,6 +1577,10 @@ class BrowserController(
         // responsive while deleting them, but do not mark exit clean until this
         // and the WebView provider cleanup have both completed.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            // Do not delete before an in-flight mkdirs() call has returned: that
+            // would let a cancelled preparation recreate the private folder after
+            // cleanup had already reported success.
+            pendingDownloadPreparations.forEach { preparation -> preparation.join() }
             val downloadFilesDeleted = runCatching {
                 val directory = privateDownloadDirectory()
                 directory.deleteRecursively() || !directory.exists()
@@ -5084,6 +5090,8 @@ class BrowserController(
     }
 
     private fun clearPrivateDownloadStorage(deleteFiles: Boolean = true) {
+        privateDownloadPreparationJobs.toList().forEach { it.cancel() }
+        privateDownloadPreparationJobs.clear()
         privateDownloadJobs.values.toList().forEach { it.cancel() }
         privateDownloadJobs.clear()
         privateDownloadPauseRequests.clear()
@@ -5118,48 +5126,52 @@ class BrowserController(
         )
         toastText = "Preparing private download…"
 
-        ioScope.launch {
-            val storageReady = runCatching {
-                val directory = privateDownloadDirectory()
-                if (!directory.exists() && !directory.mkdirs()) {
-                    throw IOException("Private download storage is unavailable")
-                }
-                destination
-            }
-            withContext(Dispatchers.Main) {
-                if (
-                    privateExitStarted || !privateMode ||
-                    activity.isFinishing || activity.isDestroyed
-                ) {
-                    if (storageReady.isSuccess) {
-                        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                            runCatching { privateDownloadDirectory().deleteRecursively() }
-                        }
+        lateinit var preparationJob: Job
+        preparationJob = ioScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val storageReady = runCatching {
+                    val directory = privateDownloadDirectory()
+                    if (!directory.exists() && !directory.mkdirs()) {
+                        throw IOException("Private download storage is unavailable")
                     }
-                    return@withContext
+                    destination
                 }
-                val readyDestination = storageReady.getOrElse {
-                    toastText = "Private download storage is unavailable"
-                    return@withContext
+                withContext(Dispatchers.Main) {
+                    if (
+                        privateExitStarted || !privateMode ||
+                        activity.isFinishing || activity.isDestroyed
+                    ) {
+                        return@withContext
+                    }
+                    val readyDestination = storageReady.getOrElse {
+                        toastText = "Private download storage is unavailable"
+                        return@withContext
+                    }
+                    privateDownloadFiles[id] = readyDestination
+                    downloads.add(0, MilaDownload(
+                        id = id,
+                        title = name,
+                        url = url,
+                        status = "Queued",
+                        profileId = "private",
+                        mimeType = mimeType,
+                        source = "private"
+                    ))
+                    privateDownloadUserAgents[id] = userAgent
+                    privateDownloadRequestedMimeTypes[id] = mimeType
+                    privateDownloadQueue.add(id)
+                    sheet = MilaSheet.NONE
+                    screen = MilaScreen.DOWNLOADS
+                    pumpPrivateDownloadQueue()
                 }
-                privateDownloadFiles[id] = readyDestination
-                downloads.add(0, MilaDownload(
-                    id = id,
-                    title = name,
-                    url = url,
-                    status = "Queued",
-                    profileId = "private",
-                    mimeType = mimeType,
-                    source = "private"
-                ))
-                privateDownloadUserAgents[id] = userAgent
-                privateDownloadRequestedMimeTypes[id] = mimeType
-                privateDownloadQueue.add(id)
-                sheet = MilaSheet.NONE
-                screen = MilaScreen.DOWNLOADS
-                pumpPrivateDownloadQueue()
+            } finally {
+                withContext(NonCancellable + Dispatchers.Main) {
+                    privateDownloadPreparationJobs.remove(preparationJob)
+                }
             }
         }
+        privateDownloadPreparationJobs.add(preparationJob)
+        preparationJob.start()
     }
 
     private fun pumpPrivateDownloadQueue() {
@@ -6946,10 +6958,18 @@ class BrowserController(
         pendingWebViewMaterializations.clear()
         boundWebViewHost = null
         if (privateMode) {
-            // Explicit Private Mode exit owns its detached file cleanup job; do
-            // not synchronously walk/delete that same directory during dispose.
-            clearPrivateDownloadStorage(deleteFiles = !privateExitStarted)
+            // Activity teardown must not recursively delete session files on main.
+            // Explicit exit owns its joined cleanup task; unexpected disposal gets
+            // the same cleanup on a detached I/O scope.
+            val pendingDownloadPreparations = privateDownloadPreparationJobs.toList()
+            clearPrivateDownloadStorage(deleteFiles = false)
             downloads.clear()
+            if (!privateExitStarted) {
+                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                    pendingDownloadPreparations.forEach { preparation -> preparation.join() }
+                    runCatching { privateDownloadDirectory().deleteRecursively() }
+                }
+            }
         }
         webViewUpdateJobs.values.forEach(webViewUpdateHandler::removeCallbacks)
         webViewUpdateJobs.clear()
