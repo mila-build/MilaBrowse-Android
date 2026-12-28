@@ -2981,15 +2981,8 @@ class BrowserController(
                 return@forEach
             }
             val backgroundView = webViews[candidate.id] ?: return@forEach
-            if (backgroundView.parent !== host) {
-                (backgroundView.parent as? ViewGroup)?.removeView(backgroundView)
-                host.addView(
-                    backgroundView,
-                    android.widget.FrameLayout.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                )
+            if (backgroundView.parent is ViewGroup) {
+                (backgroundView.parent as ViewGroup).removeView(backgroundView)
             }
             backgroundView.animate().cancel()
             backgroundView.clearFocus()
