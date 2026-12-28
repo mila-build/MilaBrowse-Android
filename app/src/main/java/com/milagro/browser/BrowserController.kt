@@ -163,7 +163,7 @@ class BrowserController(
     private val privateDownloadFiles = mutableMapOf<Long, File>()
     private val privateDownloadMimeTypes = mutableMapOf<Long, String>()
     private val privateDownloadJobs = mutableMapOf<Long, Job>()
-    private val privateDownloadPreparationJobs = mutableSetOf<Job>()
+    private val privateDownloadPreparationJobs = mutableMapOf<Long, Job>()
     private val privateDownloadConnections = ConcurrentHashMap<Long, HttpURLConnection>()
     private val privateDownloadPauseRequests = ConcurrentHashMap.newKeySet<Long>()
     private val privateDownloadQueue = mutableListOf<Long>()
@@ -1567,7 +1567,7 @@ class BrowserController(
     fun exitPrivateMode() {
         if (!privateMode || privateExitStarted) return
         privateExitStarted = true
-        val pendingDownloadPreparations = privateDownloadPreparationJobs.toList()
+        val pendingDownloadPreparations = privateDownloadPreparationJobs.values.toList()
         clearPrivateDownloadStorage(deleteFiles = false)
         downloads.clear()
         privateProviderCleanupCompleted = false
@@ -5090,7 +5090,7 @@ class BrowserController(
     }
 
     private fun clearPrivateDownloadStorage(deleteFiles: Boolean = true) {
-        privateDownloadPreparationJobs.toList().forEach { it.cancel() }
+        privateDownloadPreparationJobs.values.toList().forEach { it.cancel() }
         privateDownloadPreparationJobs.clear()
         privateDownloadJobs.values.toList().forEach { it.cancel() }
         privateDownloadJobs.clear()
@@ -5126,8 +5126,7 @@ class BrowserController(
         )
         toastText = "Preparing private download…"
 
-        lateinit var preparationJob: Job
-        preparationJob = ioScope.launch(start = CoroutineStart.LAZY) {
+        val preparationJob = ioScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val storageReady = runCatching {
                     val directory = privateDownloadDirectory()
@@ -5166,11 +5165,11 @@ class BrowserController(
                 }
             } finally {
                 withContext(NonCancellable + Dispatchers.Main) {
-                    privateDownloadPreparationJobs.remove(preparationJob)
+                    privateDownloadPreparationJobs.remove(id)
                 }
             }
         }
-        privateDownloadPreparationJobs.add(preparationJob)
+        privateDownloadPreparationJobs[id] = preparationJob
         preparationJob.start()
     }
 
