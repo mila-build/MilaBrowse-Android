@@ -3081,7 +3081,7 @@ class BrowserController(
         val isLiveTabSwitch = previousSelectedTabId.isNotBlank() &&
             previousSelectedTabId != tab.id
         existing.animate().cancel()
-        if (isLiveTabSwitch && activityResumed) {
+        if (isLiveTabSwitch && activityResumed && !reducedMotionEnabled) {
             existing.alpha = 0.97f
             existing.translationY = activity.resources.displayMetrics.density
             existing.animate()
