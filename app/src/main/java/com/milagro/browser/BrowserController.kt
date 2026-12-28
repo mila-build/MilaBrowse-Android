@@ -4947,9 +4947,9 @@ class BrowserController(
         )
 
     /**
-     * Run a Fetch operation using an already-loaded profile manager, or create
-     * it once on I/O and replay queued actions on main. Multiple fast taps for
-     * one profile share the same pending creation instead of blocking on Fetch.
+     * Run Fetch operations on I/O using an already-loaded profile manager, or
+     * create it once on I/O and replay queued actions in order. Multiple fast
+     * taps for one profile share the same pending creation.
      */
     private fun dispatchProfileDownloadEngineActions(
         profileId: String,
@@ -4995,7 +4995,11 @@ class BrowserController(
                     activity.isFinishing || activity.isDestroyed || privateMode ||
                     profiles.none { it.id == profileId }
                 ) {
-                    created.getOrNull()?.clearAndClose()
+                    created.getOrNull()?.let { staleEngine ->
+                        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                            runCatching { staleEngine.clearAndClose() }
+                        }
+                    }
                     return@withContext
                 }
 
@@ -5111,36 +5115,56 @@ class BrowserController(
                 runCatching { createProfileDownloadEngine(profileId) }
             }
 
-            // Complete the handoff even if Activity disposal cancelled ioScope.
-            // A created engine is detached or closed rather than leaking a callback
-            // that can mutate an obsolete controller.
-            withContext(NonCancellable + Dispatchers.Main) {
-                if (activity.isFinishing || activity.isDestroyed || privateMode) {
-                    engineResult.getOrNull()?.detach()
-                    return@withContext
+            val destination = prepared.getOrElse {
+                withContext(Dispatchers.Main) {
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        toastText = "Download couldn't start"
+                    }
                 }
-                if (profiles.none { it.id == profileId }) {
-                    engineResult.getOrNull()?.clearAndClose()
-                    return@withContext
+                return@launch
+            }
+            val resolvedEngine = engineResult.getOrElse {
+                withContext(Dispatchers.Main) {
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        toastText = "Download couldn't start"
+                    }
                 }
-                val destination = prepared.getOrElse {
-                    toastText = "Download couldn't start"
-                    return@withContext
-                }
-                val resolvedEngine = engineResult.getOrElse {
-                    toastText = "Download couldn't start"
-                    return@withContext
-                }
-                val engine = profileDownloadEngines[profileId] ?: resolvedEngine
-                if (engine !== resolvedEngine) resolvedEngine.detach()
-                profileDownloadEngines[profileId] = engine
+                return@launch
+            }
 
-                try {
-                    engine.enqueue(url, destination, userAgent, cookies, mimeType, wifiOnlyDownloads)
-                    DownloadExecutionCoordinator.ensureActive(activity, profileId, wifiOnlyDownloads)
+            // Register the manager in the controller's main-thread-owned map,
+            // then call Fetch and schedule its OS runner away from the UI thread.
+            val engine = withContext(NonCancellable + Dispatchers.Main) {
+                if (activity.isFinishing || activity.isDestroyed || privateMode ||
+                    profiles.none { it.id == profileId }
+                ) {
+                    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                        runCatching { resolvedEngine.clearAndClose() }
+                    }
+                    return@withContext null
+                }
+                val current = profileDownloadEngines[profileId] ?: resolvedEngine
+                if (current !== resolvedEngine) {
+                    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                        runCatching { resolvedEngine.detach() }
+                    }
+                }
+                profileDownloadEngines[profileId] = current
+                current
+            } ?: return@launch
+
+            val enqueueResult = runCatching {
+                engine.enqueue(url, destination, userAgent, cookies, mimeType, wifiOnlyDownloads)
+                DownloadExecutionCoordinator.ensureActive(activity, profileId, wifiOnlyDownloads)
+            }
+            withContext(Dispatchers.Main) {
+                if (activity.isFinishing || activity.isDestroyed || privateMode ||
+                    profiles.none { it.id == profileId }
+                ) return@withContext
+                if (enqueueResult.isSuccess) {
                     sheet = MilaSheet.NONE
                     screen = MilaScreen.DOWNLOADS
-                } catch (_: Throwable) {
+                } else {
                     toastText = "Download couldn't start"
                 }
             }
