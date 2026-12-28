@@ -6960,7 +6960,7 @@ class BrowserController(
             // Activity teardown must not recursively delete session files on main.
             // Explicit exit owns its joined cleanup task; unexpected disposal gets
             // the same cleanup on a detached I/O scope.
-            val pendingDownloadPreparations = privateDownloadPreparationJobs.toList()
+            val pendingDownloadPreparations = privateDownloadPreparationJobs.values.toList()
             clearPrivateDownloadStorage(deleteFiles = false)
             downloads.clear()
             if (!privateExitStarted) {
