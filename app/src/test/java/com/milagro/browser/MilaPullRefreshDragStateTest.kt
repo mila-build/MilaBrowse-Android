@@ -49,6 +49,30 @@ class MilaPullRefreshDragStateTest {
     }
 
     @Test
+    fun diagonalGesturesRemainWithTheWebViewUnlessClearlyVertical() {
+        assertFalse(
+            shouldInterceptMilaPullRefresh(
+                enabled = true,
+                refreshing = false,
+                childCanScrollUp = false,
+                distanceX = 40f,
+                distanceY = 50f,
+                touchSlop = 8f
+            )
+        )
+        assertTrue(
+            shouldInterceptMilaPullRefresh(
+                enabled = true,
+                refreshing = false,
+                childCanScrollUp = false,
+                distanceX = 40f,
+                distanceY = 80f,
+                touchSlop = 8f
+            )
+        )
+    }
+
+    @Test
     fun horizontalAndUpwardGesturesRemainWebViewGestures() {
         assertFalse(
             shouldInterceptMilaPullRefresh(
