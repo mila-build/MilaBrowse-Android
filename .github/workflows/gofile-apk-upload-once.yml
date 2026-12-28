@@ -1,0 +1,285 @@
+name: Upload Mila Browse debug APK to Gofile
+
+on:
+  pull_request:
+    branches: [main]
+    types: [synchronize]
+    paths:
+      - "app/src/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - ".github/workflows/gofile-apk-upload-once.yml"
+      - ".github/workflows/rebuild-v1.yml"
+      - "tools/**"
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  upload-debug-apk:
+    name: Upload latest verified debug APK to Gofile and remove GitHub artifact
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SOURCE_WORKFLOW_FILE: "rebuild-v1.yml"
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+      ARTIFACT_NAME: "MilaBrowse-v0.52.0-debug-build"
+      APK_PATH: "downloaded-artifact/app/build/outputs/apk/debug/app-debug.apk"
+    steps:
+      - name: Wait only for the matching debug APK build (not the emulator matrix)
+        id: source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 900))
+          started=$SECONDS
+          headers=(-H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" -H "X-GitHub-Api-Version: 2022-11-28")
+          runs_file="$RUNNER_TEMP/mila-source-runs.json"
+          comparison_file="$RUNNER_TEMP/mila-source-compare.json"
+          jobs_file="$RUNNER_TEMP/mila-source-jobs.json"
+          artifacts_file="$RUNNER_TEMP/mila-source-artifacts.json"
+          while true; do
+            curl --fail --silent --show-error "${headers[@]}" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/$SOURCE_WORKFLOW_FILE/runs?branch=$GITHUB_HEAD_REF&event=pull_request&per_page=10" \
+              -o "$runs_file"
+            candidate="$(python3 - "$runs_file" "$SOURCE_SHA" "$GITHUB_HEAD_REF" <<'PY'
+          import json,sys
+          payload=json.load(open(sys.argv[1],encoding="utf-8"))
+          sha,branch=sys.argv[2:4]
+          runs=[r for r in payload.get("workflow_runs",[]) if r.get("head_branch")==branch]
+          exact=[r for r in runs if r.get("head_sha")==sha]
+          pool=exact or runs
+          if pool:
+              pool.sort(key=lambda r:(r.get("run_number",0),r.get("created_at","")),reverse=True)
+              r=pool[0]
+              print(r["id"],r.get("head_sha",""),"exact" if r in exact else "fallback")
+          PY
+          )"
+            if [[ -n "$candidate" ]]; then
+              read -r run_id candidate_sha match_kind <<< "$candidate"
+              safe_candidate=false
+              if [[ "$match_kind" == "exact" ]]; then
+                safe_candidate=true
+              elif (( SECONDS - started >= 30 )); then
+                curl --fail --silent --show-error "${headers[@]}" \
+                  "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/compare/$candidate_sha...$SOURCE_SHA" \
+                  -o "$comparison_file"
+                if python3 - "$comparison_file" <<'PY'
+          import json,sys
+          payload=json.load(open(sys.argv[1],encoding="utf-8"))
+          changed={f.get("filename") for f in payload.get("files",[])}
+          sys.exit(0 if changed=={".github/workflows/gofile-apk-upload-once.yml"} else 1)
+          PY
+                then
+                  safe_candidate=true
+                  echo "Using the latest source APK; only the Gofile uploader workflow changed after its build."
+                fi
+              fi
+              if [[ "$safe_candidate" == true ]]; then
+                curl --fail --silent --show-error "${headers[@]}" \
+                  "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100" \
+                  -o "$jobs_file"
+                build_state="$(python3 - "$jobs_file" <<'PY'
+          import json,sys
+          jobs=json.load(open(sys.argv[1],encoding="utf-8")).get("jobs",[])
+          matches=[j for j in jobs if j.get("name")=="Build and verify debug APK"]
+          if len(matches)!=1:
+              print("missing")
+          else:
+              j=matches[0]
+              print(j.get("status",""),j.get("conclusion") or "")
+          PY
+                )"
+                read -r build_status build_conclusion <<< "$build_state"
+                if [[ "$build_conclusion" == "success" ]]; then
+                  curl --fail --silent --show-error "${headers[@]}" \
+                    "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100" \
+                    -o "$artifacts_file"
+                  artifact_present="$(python3 - "$artifacts_file" "$ARTIFACT_NAME" <<'PY'
+          import json,sys
+          items=json.load(open(sys.argv[1],encoding="utf-8")).get("artifacts",[])
+          name=sys.argv[2]
+          print("yes" if any(a.get("name")==name and not a.get("expired",False) for a in items) else "no")
+          PY
+                  )"
+                  if [[ "$artifact_present" == "yes" ]]; then
+                    echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+                    echo "conclusion=debug-build-success" >> "$GITHUB_OUTPUT"
+                    echo "Debug APK build succeeded in source run $run_id; emulator jobs may continue independently."
+                    break
+                  fi
+                elif [[ "$build_status" == "completed" && "$build_conclusion" != "success" ]]; then
+                  echo "::error::The matching debug APK build failed with conclusion $build_conclusion."
+                  exit 1
+                fi
+              fi
+            fi
+            if (( SECONDS >= deadline )); then
+              echo "::error::Timed out waiting for a verified debug APK build and artifact."
+              exit 1
+            fi
+            sleep 10
+          done
+
+      - name: Confirm debug build job succeeded and locate its artifact
+        id: verify-source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ steps.source.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          headers=(-H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" -H "X-GitHub-Api-Version: 2022-11-28")
+          jobs="$(curl --fail --silent --show-error "${headers[@]}" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/jobs?per_page=100")"
+          BUILD_JOB="$(JOBS_JSON="$jobs" python3 - <<'PY'
+          import json, os
+          jobs=json.loads(os.environ["JOBS_JSON"]).get("jobs",[])
+          matches=[j for j in jobs if j.get("name")=="Build and verify debug APK"]
+          if len(matches)!=1 or matches[0].get("conclusion")!="success":
+              raise SystemExit("The debug APK build job did not succeed; refusing to upload.")
+          print(matches[0]["id"])
+          PY
+          )"
+          artifacts="$(curl --fail --silent --show-error "${headers[@]}" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100")"
+          ARTIFACT_ID="$(ARTIFACTS_JSON="$artifacts" python3 - "$ARTIFACT_NAME" <<'PY'
+          import json, os, sys
+          wanted=sys.argv[1]
+          matches=[a for a in json.loads(os.environ["ARTIFACTS_JSON"]).get("artifacts",[])
+                   if a.get("name")==wanted and not a.get("expired",False)]
+          if len(matches)!=1:
+              raise SystemExit(f"Expected exactly one non-expired {wanted!r} artifact; found {len(matches)}")
+          print(matches[0]["id"])
+          PY
+          )"
+          echo "artifact_id=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+          echo "build_job_id=$BUILD_JOB" >> "$GITHUB_OUTPUT"
+          echo "Found debug artifact $ARTIFACT_ID from source run $SOURCE_RUN_ID."
+
+      - name: Download debug APK from this exact source run
+        uses: actions/download-artifact@v7
+        with:
+          name: MilaBrowse-v0.52.0-debug-build
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.source.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: downloaded-artifact
+
+      - name: Verify APK package, version and build checksum
+        id: verify-apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$APK_PATH"
+          unzip -t "$APK_PATH" >/dev/null
+          BADGING="downloaded-artifact/build-evidence/debug-apk-badging.txt"
+          BUILD_SHA="downloaded-artifact/build-evidence/debug-apk-sha256.txt"
+          test -s "$BADGING"
+          test -s "$BUILD_SHA"
+          grep -Fq "package: name='com.milagro.browser' versionCode='54' versionName='0.52.0'" "$BADGING"
+          expected="$(awk 'NR == 1 {print $1}' "$BUILD_SHA")"
+          actual="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ && "$expected" == "$actual" ]]
+          echo "sha256=$actual" >> "$GITHUB_OUTPUT"
+          echo "APK archive, package ID, version and SHA-256 verified: $actual"
+
+      - name: Upload debug APK to Gofile
+        id: upload
+        shell: bash
+        run: |
+          set -euo pipefail
+          local_md5="$(md5sum "$APK_PATH" | awk '{print $1}')"
+          curl --fail --silent --show-error --retry 3 --retry-all-errors \
+            -X POST "https://upload.gofile.io/uploadfile" \
+            -F "file=@${APK_PATH};type=application/vnd.android.package-archive" \
+            -o "$RUNNER_TEMP/gofile-upload-response.json"
+          python3 - "$RUNNER_TEMP/gofile-upload-response.json" "$local_md5" "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" "${{ steps.verify-apk.outputs.sha256 }}" "${{ steps.source.outputs.conclusion }}" <<'PY'
+          import json, re, sys
+          response_path, local_md5, output_path, summary_path, sha256, source_conclusion=sys.argv[1:]
+          with open(response_path, encoding="utf-8") as handle:
+              payload=json.load(handle)
+          if payload.get("status")!="ok":
+              raise SystemExit(f"Gofile upload failed: status={payload.get('status')!r}")
+          data=payload.get("data") or {}
+          url=data.get("downloadPage","")
+          file_id=data.get("id","")
+          remote_md5=str(data.get("md5","")).lower()
+          if not re.fullmatch(r"https://gofile\.io/d/[A-Za-z0-9]+",url):
+              raise SystemExit("Gofile did not return a valid public download page.")
+          if not file_id or not remote_md5 or remote_md5!=local_md5.lower():
+              raise SystemExit("Gofile file identity/checksum validation failed; retaining GitHub artifact.")
+          with open(output_path,"a",encoding="utf-8") as output:
+              output.write(f"url={url}\nfile_id={file_id}\nmd5={remote_md5}\n")
+          with open(summary_path,"a",encoding="utf-8") as summary:
+              summary.write("# Mila Browse debug APK uploaded to Gofile\n\n")
+              summary.write(f"- Download: {url}\n- SHA-256: `{sha256}`\n- Gofile MD5: `{remote_md5}`\n")
+              summary.write(f"- Android workflow conclusion: `{source_conclusion}`\n")
+              summary.write("- GitHub Actions artifact cleanup occurs only after this verified upload.\n")
+          print(f"Gofile download page: {url}")
+          print(f"SHA-256: {sha256}")
+          print(f"Gofile MD5 verified: {remote_md5}")
+          PY
+
+      - name: Wait for emulator jobs to consume the APK before artifact deletion
+        if: steps.upload.outcome == 'success'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ steps.source.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 5400))
+          headers=(-H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" -H "X-GitHub-Api-Version: 2022-11-28")
+          while true; do
+            curl --fail --silent --show-error "${headers[@]}" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" \
+              -o "$RUNNER_TEMP/source-run-status.json"
+            status="$(python3 - "$RUNNER_TEMP/source-run-status.json" <<'PY'
+          import json,sys
+          with open(sys.argv[1],encoding="utf-8") as source:
+              print(json.load(source).get("status",""))
+          PY
+            )"
+            if [[ "$status" == "completed" ]]; then
+              echo "Source workflow $SOURCE_RUN_ID has completed; no emulator job can still need the APK artifact."
+              break
+            fi
+            if (( SECONDS >= deadline )); then
+              echo "::error::Timed out waiting for emulator jobs; retaining the GitHub artifact."
+              exit 1
+            fi
+            sleep 15
+          done
+
+      - name: Delete temporary GitHub Actions artifact after verified Gofile upload
+        if: steps.upload.outcome == 'success'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.verify-source.outputs.artifact_id }}
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --output "$RUNNER_TEMP/artifact-delete-response.txt" \
+            --write-out '%{http_code}' --request DELETE \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID")"
+          if [[ "$status" != "204" ]]; then
+            echo "::error::GitHub artifact deletion returned HTTP $status. The Gofile copy is already uploaded."
+            cat "$RUNNER_TEMP/artifact-delete-response.txt"
+            exit 1
+          fi
+          echo "Deleted temporary GitHub Actions artifact $ARTIFACT_ID after successful Gofile upload."
+          printf '%s\\n' "GitHub Actions artifact $ARTIFACT_ID deleted after Gofile checksum verification." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove temporary local files
+        if: always()
+        shell: bash
+        run: |
+          rm -rf downloaded-artifact
+          rm -f "$RUNNER_TEMP/gofile-upload-response.json" "$RUNNER_TEMP/artifact-delete-response.txt"
