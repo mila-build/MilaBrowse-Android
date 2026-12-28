@@ -100,6 +100,25 @@ internal fun shouldReissueDoNotTrackNavigation(
     isPendingProgrammaticLoad: Boolean
 ): Boolean = enabled && isMainFrame && hasUserGesture && !isPendingProgrammaticLoad
 
+/** PixelCopy result gate for tab thumbnails captured immediately before a sheet opens. */
+internal fun shouldAcceptTabPreviewCopy(
+    tabStillExists: Boolean,
+    sameWebView: Boolean,
+    browserScreenVisible: Boolean,
+    activityResumed: Boolean,
+    latestCapture: Boolean,
+    isActiveTab: Boolean,
+    noOverlay: Boolean,
+    viewAttached: Boolean,
+    viewVisible: Boolean,
+    allowAfterOverlay: Boolean
+): Boolean = tabStillExists &&
+    sameWebView &&
+    browserScreenVisible &&
+    activityResumed &&
+    latestCapture &&
+    (allowAfterOverlay || (isActiveTab && noOverlay && viewAttached && viewVisible))
+
 class BrowserController(
     val activity: ComponentActivity,
     val privateMode: Boolean = false,
@@ -4121,15 +4140,18 @@ class BrowserController(
                 bitmap,
                 { result ->
                     if (
-                        tabs.none { it.id == tab.id } ||
-                        webViews[tab.id] !== view ||
-                        activeTabId != tab.id ||
-                        screen != MilaScreen.BROWSER ||
-                        sheet != MilaSheet.NONE ||
-                        !activityResumed ||
-                        !view.isAttachedToWindow ||
-                        view.visibility != View.VISIBLE ||
-                        previewCaptureVersions[tab.id] != captureToken
+                        !shouldAcceptTabPreviewCopy(
+                            tabStillExists = tabs.any { it.id == tab.id },
+                            sameWebView = webViews[tab.id] === view,
+                            browserScreenVisible = screen == MilaScreen.BROWSER,
+                            activityResumed = activityResumed,
+                            latestCapture = previewCaptureVersions[tab.id] == captureToken,
+                            isActiveTab = activeTabId == tab.id,
+                            noOverlay = sheet == MilaSheet.NONE,
+                            viewAttached = view.isAttachedToWindow,
+                            viewVisible = view.visibility == View.VISIBLE,
+                            allowAfterOverlay = allowAfterOverlay
+                        )
                     ) {
                         bitmap.recycle()
                         runCatching { onCaptureReady?.invoke() }

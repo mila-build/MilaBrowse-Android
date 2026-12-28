@@ -5978,11 +5978,13 @@ private fun ProfileMoreToolsContent(
                 controller.addBookmark()
             }
         )
-        "Activity" -> listOf(
-            Triple("History", Icons.Default.History) { onNavigateToScreen(MilaScreen.HISTORY) },
-            Triple("Downloads", Icons.Default.Download) { onNavigateToScreen(MilaScreen.DOWNLOADS) },
-            Triple("Stop", Icons.Default.Pause) { controller.stopCurrentPageLoading() }
-        )
+        "Activity" -> buildList {
+            add(Triple("History", Icons.Default.History) { onNavigateToScreen(MilaScreen.HISTORY) })
+            add(Triple("Downloads", Icons.Default.Download) { onNavigateToScreen(MilaScreen.DOWNLOADS) })
+            if (controller.activeTab?.loading == true) {
+                add(Triple("Stop", Icons.Default.Pause) { controller.stopCurrentPageLoading() })
+            }
+        }
         else -> emptyList()
     }
     val icons = mapOf(
@@ -6716,60 +6718,84 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         }
 
         MilaAnimatedVisibility(visible = tabSearchExpanded) {
-            OutlinedTextField(
-                value = tabSearchQuery,
-                onValueChange = { tabSearchQuery = it },
-                modifier = Modifier.fillMaxWidth()
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
                     .padding(bottom = MilaTokens.Space.dp6)
-                    .focusRequester(tabSearchFocusRequester)
-                    .onFocusChanged { tabSearchFocused = it.isFocused },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium,
-                placeholder = {
-                    Text(
-                        "Search tabs",
-                        fontSize = MilaTokens.Type.body,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                leadingIcon = {
+                    .height(MilaTokens.Space.dp46),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+                border = androidx.compose.foundation.BorderStroke(
+                    MilaTokens.Space.dp0_8,
+                    if (tabSearchFocused) profileAccent.copy(alpha = 0.66f)
+                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(
+                        start = MilaTokens.Space.dp14,
+                        end = MilaTokens.Space.dp5
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp9),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(
                         Icons.Default.Search,
                         contentDescription = null,
                         tint = profileAccent,
-                        modifier = Modifier.size(MilaTokens.Space.dp20)
+                        modifier = Modifier.size(MilaTokens.Space.dp19)
                     )
-                },
-                trailingIcon = if (tabSearchQuery.isNotBlank()) {
-                    {
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        BasicTextField(
+                            value = tabSearchQuery,
+                            onValueChange = { tabSearchQuery = it },
+                            modifier = Modifier.fillMaxWidth()
+                                .focusRequester(tabSearchFocusRequester)
+                                .onFocusChanged { tabSearchFocused = it.isFocused },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = SolidColor(profileAccent),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    tabSearchFocusManager.clearFocus()
+                                    tabSearchKeyboardController?.hide()
+                                }
+                            ),
+                            decorationBox = { innerTextField ->
+                                Box {
+                                    if (tabSearchQuery.isBlank()) {
+                                        Text(
+                                            "Search tabs and websites",
+                                            fontSize = MilaTokens.Type.body,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            }
+                        )
+                    }
+                    if (tabSearchQuery.isNotBlank()) {
                         IconButton(
                             onClick = { tabSearchQuery = "" },
-                            modifier = Modifier.size(MilaTokens.Space.dp40)
+                            modifier = Modifier.size(MilaTokens.Space.dp34)
                         ) {
                             Icon(
                                 Icons.Default.Close,
                                 contentDescription = "Clear tab search",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(MilaTokens.Space.dp17)
                             )
                         }
                     }
-                } else null,
-                shape = milaCorner(MilaTokens.Space.dp14),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    focusedBorderColor = profileAccent,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                    cursorColor = profileAccent
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(
-                    onSearch = {
-                        tabSearchFocusManager.clearFocus()
-                        tabSearchKeyboardController?.hide()
-                    }
-                )
-            )
+                }
+            }
         }
         if (!showRecentlyClosed && groupNames.isNotEmpty()) {
             Row(
