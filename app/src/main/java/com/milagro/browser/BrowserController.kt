@@ -111,6 +111,9 @@ class BrowserController(
         private set
     private val originalUserAgents = mutableMapOf<String, String>()
     private val doNotTrackScriptHandlers = mutableMapOf<String, ScriptHandler>()
+    // One-shot URL marker for a posted DNT-header navigation. It prevents the
+    // programmatic load from being intercepted and re-issued recursively.
+    private val pendingDoNotTrackNavigationUrls = mutableMapOf<String, String>()
     // Most-recent-first tab visit history; newest visited tab is stored last.
     private val tabVisitHistory = mutableListOf<String>()
     private val pendingRestoredWebViewStates = mutableMapOf<String, Bundle>()
@@ -3357,10 +3360,49 @@ class BrowserController(
                 }
                 if (!request.isForMainFrame) return false
                 if (isHttpOrHttpsUrl(uri.toString())) {
-                    // Preserve normal WebView history while attaching the opt-out signal
-                    // to direct user-clicked main-frame GET navigations.
+                    val navigationUrl = uri.toString()
+
+                    // The DNT load is posted outside this callback. When Chromium
+                    // reports that app-initiated request here, let it continue with
+                    // the custom headers already attached. Calling loadUrl() from
+                    // inside shouldOverrideUrlLoading re-enters Chromium navigation.
+                    if (pendingDoNotTrackNavigationUrls[tabId] == navigationUrl) {
+                        pendingDoNotTrackNavigationUrls.remove(tabId)
+                        return false
+                    }
+
                     if (doNotTrackEnabled && request.hasGesture()) {
-                        view.loadUrl(uri.toString(), doNotTrackRequestHeaders(enabled = true, rawUrl = uri.toString()))
+                        pendingDoNotTrackNavigationUrls[tabId] = navigationUrl
+                        view.post {
+                            if (
+                                webViews[tabId] !== view ||
+                                tabs.none { it.id == tabId } ||
+                                pendingDoNotTrackNavigationUrls[tabId] != navigationUrl
+                            ) return@post
+
+                            try {
+                                view.loadUrl(
+                                    navigationUrl,
+                                    doNotTrackRequestHeaders(enabled = true, rawUrl = navigationUrl)
+                                )
+                                // Providers that do not report this load through
+                                // shouldOverrideUrlLoading must not leave a stale bypass.
+                                webViewUpdateHandler.postDelayed({
+                                    if (pendingDoNotTrackNavigationUrls[tabId] == navigationUrl) {
+                                        pendingDoNotTrackNavigationUrls.remove(tabId)
+                                    }
+                                }, 1800L)
+                            } catch (error: Throwable) {
+                                pendingDoNotTrackNavigationUrls.remove(tabId)
+                                updateTab(tabId) {
+                                    it.copy(
+                                        loading = false,
+                                        progress = 0,
+                                        errorMessage = error.message ?: "This page could not be loaded"
+                                    )
+                                }
+                            }
+                        }
                         return true
                     }
                     // Ordinary HTTP(S) links always navigate in this WebView.
@@ -3488,6 +3530,7 @@ class BrowserController(
                 setTabPageProgress(tabId, 0)
                 cancelPendingCallbacksForTab(tabId)
                 pendingWebViewLoads.remove(tabId)
+                pendingDoNotTrackNavigationUrls.remove(tabId)
                 removeDoNotTrackScriptHandler(tabId)
                 if (webViews[tabId] === view) webViews.remove(tabId)
                 pausedWebViewIds.remove(tabId)
@@ -3912,6 +3955,7 @@ class BrowserController(
         if (fullscreenVideoTabId == tabId) hideFullscreenVideo()
         cancelPendingCallbacksForTab(tabId)
         pendingWebViewLoads.remove(tabId)
+        pendingDoNotTrackNavigationUrls.remove(tabId)
         removeDoNotTrackScriptHandler(tabId)
         val view = webViews.remove(tabId) ?: return
         pausedWebViewIds.remove(tabId)
@@ -7296,6 +7340,7 @@ class BrowserController(
         previewCaptureVersions.clear()
         pendingWebViewMaterializations.clear()
         boundWebViewHost = null
+        pendingDoNotTrackNavigationUrls.clear()
         if (privateMode) {
             // Activity teardown must not recursively delete session files on main.
             // Explicit exit owns its joined cleanup task; unexpected disposal gets
