@@ -1768,7 +1768,7 @@ private fun AddressToolbar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-                .semantics { contentDescription = "Browser toolbar" },
+            modifier = Modifier.semantics { contentDescription = "Browser toolbar" },
             shape = milaCorner(MilaTokens.Space.dp26),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
             shadowElevation = if (splitFloating) MilaTokens.Space.dp4 else MilaTokens.Space.dp1,
