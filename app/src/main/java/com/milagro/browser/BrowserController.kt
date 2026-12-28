@@ -807,11 +807,29 @@ class BrowserController(
     }
 
     fun closeTabs(tabIds: Collection<String>) {
-        val ids = tabIds.toSet().filter { id ->
-            tabs.any { it.id == id && it.profileId == activeProfileId && it.isPrivate == privateMode }
+        val requestedIds = tabIds.toHashSet()
+        if (requestedIds.isEmpty()) return
+        val profileId = activeProfileId
+        val ids = tabs.asSequence()
+            .filter { it.id in requestedIds && it.profileId == profileId && it.isPrivate == privateMode }
+            .map { it.id }
+            .toList()
+        if (ids.isEmpty()) return
+        performImportantHapticFeedback()
+
+        // Closing many renderers also schedules snapshots and persistence. Keep
+        // the tap callback free and let a small number of closes run per frame.
+        val handler = Handler(Looper.getMainLooper())
+        var index = 0
+        fun closeNextBatch() {
+            if (activity.isFinishing || activity.isDestroyed || (privateMode && privateExitStarted)) return
+            val end = (index + 2).coerceAtMost(ids.size)
+            while (index < end) {
+                closeTab(ids[index++], provideFeedback = false)
+            }
+            if (index < ids.size) handler.postDelayed({ closeNextBatch() }, 16L)
         }
-        if (ids.isNotEmpty()) performImportantHapticFeedback()
-        ids.forEach { closeTab(it, provideFeedback = false) }
+        handler.post { closeNextBatch() }
     }
 
     fun closeOtherTabs(keepTabIds: Collection<String>) {
@@ -843,18 +861,24 @@ class BrowserController(
 
     fun bookmarkTabs(tabIds: Collection<String>) {
         if (privateMode) return
-        var added = 0
-        tabIds.toSet().forEach { id ->
-            val tab = tabs.firstOrNull { it.id == id && it.profileId == activeProfileId } ?: return@forEach
-            if (tab.url == "about:blank" || bookmarks.any { it.profileId == tab.profileId && it.url == tab.url }) {
-                return@forEach
+        val requestedIds = tabIds.toHashSet()
+        if (requestedIds.isEmpty()) return
+        val existingUrls = bookmarks.asSequence()
+            .filter { it.profileId == activeProfileId }
+            .map { it.url }
+            .toMutableSet()
+        val additions = tabs.asSequence()
+            .filter { it.id in requestedIds && it.profileId == activeProfileId }
+            .filter { it.url != "about:blank" && existingUrls.add(it.url) }
+            .map { tab ->
+                MilaBookmark(UUID.randomUUID().toString(), tab.profileId, tab.title, tab.url, "General")
             }
-            bookmarks.add(0, MilaBookmark(UUID.randomUUID().toString(), tab.profileId, tab.title, tab.url, "General"))
-            added++
-        }
-        if (added > 0) {
+            .toList()
+        if (additions.isNotEmpty()) {
+            // Preserve the former add-at-index-zero visual order.
+            bookmarks.addAll(0, additions.asReversed())
             persistBookmarks()
-            toastText = "$added tabs bookmarked"
+            toastText = "${additions.size} tabs bookmarked"
         }
     }
 
