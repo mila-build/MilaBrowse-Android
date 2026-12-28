@@ -1055,6 +1055,29 @@ if (
 ):
     raise SystemExit("Tap-critical work and Activity teardown must yield; old preview files must be removed on I/O.")
 
+download_manager_actions = controller_section(
+    "private fun withProfileDownloadEngine(",
+    "/** Detach UI listeners"
+)
+download_action_handlers = controller_section(
+    "fun updateDownloadPriority(",
+    "fun openDownload("
+)
+downloads_refresh = controller_section(
+    "fun refreshDownloadsForProfile(",
+    "fun refreshDownloadProgress("
+)
+if (
+    "profileDownloadEngineCreationJobs" not in controller
+    or "pendingProfileDownloadEngineActions" not in controller
+    or "ioScope.launch" not in download_manager_actions
+    or "NonCancellable + Dispatchers.Main" not in download_manager_actions
+    or "withProfileDownloadEngine(" not in downloads_refresh
+    or download_action_handlers.count("withProfileDownloadEngine(") < 6
+    or "profileDownloadEngine(" in download_action_handlers
+):
+    raise SystemExit("Fetch manager startup must be coalesced on I/O; Pause/Resume/Retry/Cancel/Remove/Priority must not initialize it synchronously.")
+
 regular_download_start = controller_section(
     "private fun startDownload(",
     "private fun privateDownloadDirectory()"
