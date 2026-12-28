@@ -1735,7 +1735,8 @@ private fun AddressToolbar(
     showNavigationActions: Boolean = true
 ) {
     val tab = controller.activeTab ?: return
-    var addressQuery by rememberSaveable(tab.id) { mutableStateOf("") }
+    val pageProgress = controller.tabPageProgress(tab.id)
+    var addressQuery by rememberSaveable(tab.id) { mutableStateOf("")}
     var searchEngineMenuExpanded by rememberSaveable(tab.id) { mutableStateOf(false) }
     val suggestions = if (editingAddress && controller.addressSuggestionsEnabled) {
         buildList {
@@ -1908,7 +1909,7 @@ private fun AddressToolbar(
                         Box(Modifier.fillMaxWidth().height(MilaTokens.Space.dp44)) {
                             if (tab.loading && !editingAddress) {
                                 OmniboxLoadingIndicator(
-                                    progress = (tab.progress / 100f).coerceIn(0f, 1f),
+                                    progress = (pageProgress / 100f).coerceIn(0f, 1f),
                                     style = controller.activeOmniboxLoadingStyle,
                                     accent = omniboxAccent,
                                     gradient = selectedGradient,
@@ -2413,6 +2414,7 @@ private object MilaTabPreviewBitmapCache {
 @Composable
 private fun TabPreviewCard(
     tab: BrowserTab,
+    controller: BrowserController,
     showPreview: Boolean,
     previewSize: String,
     onClick: () -> Unit,
@@ -2432,6 +2434,7 @@ private fun TabPreviewCard(
     animate: Boolean = true
 ) {
     val blankTab = tab.url == "about:blank"
+    val pageProgress = controller.tabPageProgress(tab.id)
     val previewPath = tab.thumbnailPath
     val cachedPreview = remember(previewPath, blankTab, showPreview) {
         if (showPreview && !blankTab && !previewPath.isNullOrBlank()) {
@@ -2549,7 +2552,7 @@ private fun TabPreviewCard(
                         }
                         if (tab.loading) {
                             LinearProgressIndicator(
-                                progress = { tab.progress.coerceIn(0, 100) / 100f },
+                                progress = { pageProgress.coerceIn(0, 100) / 100f },
                                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(MilaTokens.Space.dp2)
                             )
                         }
@@ -2683,7 +2686,7 @@ private fun TabPreviewCard(
                             MilaIconOrb(Icons.Default.Public, size = MilaTokens.Space.dp36, iconSize = MilaTokens.Space.dp21)
                         }
                         if (tab.loading) LinearProgressIndicator(
-                            progress = { tab.progress.coerceIn(0, 100) / 100f },
+                            progress = { pageProgress.coerceIn(0, 100) / 100f },
                             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(MilaTokens.Space.dp2)
                         )
                     }
@@ -7153,6 +7156,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                         val recentlyClosedItem = showRecentlyClosed
                         TabPreviewCard(
                             tab = tab,
+                            controller = controller,
                             showPreview = !recentlyClosedItem && controller.showTabPreviews,
                             previewSize = controller.tabPreviewSize,
                             animate = !controller.reducedMotionEnabled,
