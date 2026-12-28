@@ -7331,7 +7331,7 @@ private fun SharedSheetContent(
             if (animationsEnabled) {
                 (
                     slideInVertically(
-                        animationSpec = spring(dampingRatio = 1f, stiffness = 980f),
+                        animationSpec = spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetFastSpatialStiffness),
                         initialOffsetY = { height -> height / 14 }
                     ) + fadeIn(tween(durationMillis = MilaTokens.Motion.sheetContentEnter, easing = FastOutSlowInEasing))
                 ) togetherWith (
