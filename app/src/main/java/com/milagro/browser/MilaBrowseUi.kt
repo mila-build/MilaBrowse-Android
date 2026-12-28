@@ -1303,7 +1303,6 @@ private fun BrowserScreen(controller: BrowserController) {
     val tab = controller.activeTab
     val isNewTab = tab == null || (tab.url == "about:blank" && !tab.isPopup)
     val isBrowserScreen = controller.screen == MilaScreen.BROWSER
-    val openTabs = controller.tabs.toList()
     val toolbarOnTop = controller.toolbarPosition == "Top"
     val toolbarOnBottom = controller.toolbarPosition == "Bottom"
     val splitToolbar = controller.toolbarPosition == "Split floating"
@@ -1423,8 +1422,7 @@ private fun BrowserScreen(controller: BrowserController) {
                     // live WebView from the host while keeping its controller instance.
                     controller.bindWebViewHost(
                         host,
-                        if (showWebPage) tab?.id.orEmpty() else "",
-                        openTabs
+                        if (showWebPage) tab else null
                     )
                 }
             )
