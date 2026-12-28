@@ -137,7 +137,7 @@ class BrowserController(
     private var boundWebViewHost: android.widget.FrameLayout? = null
     private var lastBoundSelectedTabId = ""
     private var lastBoundSelectedWebViewTarget = ""
-    private var lastBoundTabSignature: List<Pair<String, Int>> = emptyList()
+    private var lastBoundTabSignature: Pair<String, Int>? = null
     private var lastBoundScreen: MilaScreen? = null
     // Defer first-time WebView construction until after the tab-selection frame is
     // committed. This keeps a click responsive while Chromium/profile setup runs.
@@ -957,7 +957,7 @@ class BrowserController(
                         if (activeTabId == newId) {
                             boundWebViewHost?.let { host ->
                                 lastBoundSelectedTabId = ""
-                                bindWebViewHost(host, newId, tabs.toList())
+                                bindWebViewHost(host, tabs.firstOrNull { it.id == newId })
                             }
                         }
                     }
@@ -2939,21 +2939,17 @@ class BrowserController(
      */
     fun bindWebViewHost(
         host: android.widget.FrameLayout,
-        selectedTabId: String,
-        openTabs: List<BrowserTab>
+        selectedTab: BrowserTab?
     ) {
-        val eligibleTabs = openTabs.filter { it.isPrivate == privateMode }
-        val selectedTab = eligibleTabs.firstOrNull {
-            isSelectedWebView(it.id, selectedTabId)
-        }
-        val resolvedSelectedId = selectedTab?.id.orEmpty()
-        val selectedWebViewTarget = selectedTab
+        // BrowserScreen already resolved activeTab from controller state. Use that
+        // exact object rather than filtering/scanning the entire tabs list again.
+        val tab = selectedTab?.takeIf { it.isPrivate == privateMode }
+        val resolvedSelectedId = tab?.id.orEmpty()
+        val selectedWebViewTarget = tab
             ?.takeIf { webViews[it.id] == null }
             ?.url
             .orEmpty()
-        val selectedSignature = selectedTab
-            ?.let { listOf(it.id to it.webViewGeneration) }
-            .orEmpty()
+        val selectedSignature = tab?.let { it.id to it.webViewGeneration }
         val currentScreen = screen
         val hostChanged = boundWebViewHost !== host
 
@@ -3044,8 +3040,8 @@ class BrowserController(
                         }
                         lastBoundSelectedTabId = ""
                         lastBoundSelectedWebViewTarget = ""
-                        lastBoundTabSignature = emptyList()
-                        bindWebViewHost(host, tab.id, tabs.toList())
+                        lastBoundTabSignature = null
+                        bindWebViewHost(host, tab)
                         if (webViews[tab.id] === createdView) {
                             onWebViewAttached(tab.id, createdView)
                         }
@@ -6292,7 +6288,7 @@ class BrowserController(
                 if (restoreTabId != null && activeTabId == restoreTabId) {
                     boundWebViewHost?.let { host ->
                         lastBoundSelectedTabId = ""
-                        bindWebViewHost(host, restoreTabId, tabs.toList())
+                        bindWebViewHost(host, tabs.firstOrNull { it.id == restoreTabId })
                     }
                 }
                 return@postDelayed
