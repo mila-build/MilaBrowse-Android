@@ -4708,7 +4708,7 @@ class BrowserController(
         if (clearHistory || clearSiteData || clearDownloads || clearOfflinePages) {
             performImportantHapticFeedback()
         }
-        val canClearSiteData = WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)
+
         if (clearHistory) {
             history.removeAll { it.profileId == profileId }
             val profileViews = webViews.toList().filter { (tabId, _) ->
@@ -4717,17 +4717,29 @@ class BrowserController(
             scheduleWebViewUpdates("clear-history-$profileId", profileViews) { _, view ->
                 view.clearHistory()
             }
-            recentlyClosedTabs.filter { it.profileId == profileId }.forEach {
-                deleteRecentlyClosedWebViewState(it.webViewStatePath)
-            }
+            recentlyClosedTabs.filter { it.profileId == profileId }
+                .forEach { deleteRecentlyClosedWebViewState(it.webViewStatePath) }
             recentlyClosedTabs.removeAll { it.profileId == profileId }
             persistRecentlyClosedTabs()
             persistHistory()
         }
+
         if (clearDownloads) {
-            // Remove the selected profile's queue entries and their saved files.
-            downloadsForCurrentProfile().toList().forEach(::removeDownload)
+            val items = downloadsForCurrentProfile().toList()
+            // Fetch operations are queued in short main-thread batches after the
+            // current interaction has rendered; no loop of delete requests runs
+            // inside the confirm button callback.
+            val handler = Handler(Looper.getMainLooper())
+            var index = 0
+            fun removeNextBatch() {
+                if (activity.isFinishing || activity.isDestroyed) return
+                val end = (index + 3).coerceAtMost(items.size)
+                while (index < end) removeDownload(items[index++])
+                if (index < items.size) handler.postDelayed({ removeNextBatch() }, 16L)
+            }
+            handler.post { removeNextBatch() }
         }
+
         if (clearOfflinePages) {
             val pagesToDelete = offlinePagesForCurrentProfile().toList()
             offlinePages.removeAll { it.profileId == profileId }
@@ -4738,13 +4750,25 @@ class BrowserController(
             }
             persistOfflinePages()
         }
-        if (clearSiteData && !canClearSiteData) {
+
+        if (!clearSiteData) {
+            toastText = "Selected browsing data cleared for " + profile.name
+            return
+        }
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
             toastText = if (clearHistory || clearDownloads || clearOfflinePages) {
                 "Other selected data was cleared; update Android System WebView to clear site data"
             } else {
                 "Update Android System WebView to clear cookies and site data"
             }
-        } else if (clearSiteData) {
+            return
+        }
+
+        toastText = "Clearing website data for " + profile.name + "…"
+        // WebKit profile lookup is deferred until after the sheet's confirm tap
+        // has returned. WebStorageCompat then owns its asynchronous data deletion.
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (activity.isFinishing || activity.isDestroyed || profiles.none { it.id == profileId }) return@postDelayed
             try {
                 val storage = if (profileIsolationAvailable) {
                     ProfileStore.getInstance().getProfile(profile.webProfileName)?.webStorage
@@ -4757,22 +4781,25 @@ class BrowserController(
                     WebStorage.getInstance()
                 }
                 WebStorageCompat.deleteBrowsingData(storage) {
-                    toastText = "Selected browsing data cleared for " + profile.name
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        toastText = "Selected browsing data cleared for " + profile.name
+                    }
                 }
             } catch (_: Throwable) {
                 toastText = "Website data could not be cleared for " + profile.name
             }
-        } else {
-            toastText = "Selected browsing data cleared for " + profile.name
-        }
+        }, 48L)
     }
 
     fun clearCurrentSiteData() {
         val tab = activeTab ?: return
-        val parsed = Uri.parse(tab.url)
+        val tabId = tab.id
+        val pageUrl = tab.url
+        val profileId = tab.profileId
+        val parsed = Uri.parse(pageUrl)
         val host = parsed.host?.takeIf { it.isNotBlank() } ?: return
         if (!privateMode && !canAccessProfileStorage(
-                profiles.firstOrNull { it.id == tab.profileId },
+                profiles.firstOrNull { it.id == profileId },
                 profileIsolationAvailable
             )
         ) {
@@ -4783,23 +4810,31 @@ class BrowserController(
             toastText = "Full site-data clearing needs an updated Android System WebView"
             return
         }
-        try {
-            val storage = if (!privateMode && profileIsolationAvailable) {
-                val view = webViews[tab.id]
-                    ?: throw IllegalStateException("The active profile WebView is not available")
-                WebViewCompat.getProfile(view).webStorage
-            } else {
-                // The personal fallback store or the isolated :private process store.
-                WebStorage.getInstance()
+
+        toastText = "Clearing site data for $host…"
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (activity.isFinishing || activity.isDestroyed ||
+                tabs.none { it.id == tabId && it.profileId == profileId } ||
+                webViews[tabId] == null
+            ) return@postDelayed
+            try {
+                val storage = if (!privateMode && profileIsolationAvailable) {
+                    val view = webViews[tabId]
+                        ?: throw IllegalStateException("The active profile WebView is not available")
+                    WebViewCompat.getProfile(view).webStorage
+                } else {
+                    // The Personal fallback store or the isolated :private process store.
+                    WebStorage.getInstance()
+                }
+                WebStorageCompat.deleteBrowsingDataForSite(storage, pageUrl) {
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        toastText = "Site data cleared"
+                    }
+                }
+            } catch (_: Throwable) {
+                toastText = "Site-data clearing isn't supported by this WebView"
             }
-            // Pass the current URL so WebView removes the site (registrable domain),
-            // including its cookies, cache and JavaScript storage, from this profile only.
-            WebStorageCompat.deleteBrowsingDataForSite(storage, tab.url) {
-                toastText = "Site data cleared"
-            }
-        } catch (_: Throwable) {
-            toastText = "Site-data clearing isn't supported by this WebView"
-        }
+        }, 48L)
     }
 
     fun findOnPage(query: String) {
