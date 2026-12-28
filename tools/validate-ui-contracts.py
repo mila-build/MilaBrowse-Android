@@ -940,6 +940,7 @@ if (
     or "MilaSheet.PROFILE_EDITOR" not in sheet_content
     or "MilaSheet.PAGE_CONTEXT_MENU" not in sheet_content
     or "BrowserMenuSheet(controller, sheet, onNavigateToScreen)" not in sheet_content
+    or "sizeTransform = null" not in sheet_content
 ):
     raise SystemExit("Every shared bottom-sheet route must animate in/out without reading the wrong live sheet state.")
 if (
@@ -1044,5 +1045,14 @@ if (
     or "File(page.contentPath).isFile" in controller_section("fun removeOfflinePage(", "private fun persistOfflinePages(")
 ):
     raise SystemExit("Offline-page removal must not perform a synchronous filesystem stat while undoing a tap.")
+
+if (
+    "webViewUpdateHandler.post(runnable)" not in webview_batcher
+    or "runnable.run()" in webview_batcher
+    or "Handler(Looper.getMainLooper()).post { closeProfileDownloadEngine(id) }" not in profile_delete
+    or "webViewUpdateHandler.postDelayed({ disposeNextWebViewBatch() }, 16L)" not in dispose
+    or "ioScope.launch { runCatching { previousPreview.delete() } }" not in controller
+):
+    raise SystemExit("Tap-critical work and Activity teardown must yield; old preview files must be removed on I/O.")
 
 print("Settings categories, New Tab ownership, ad filtering, shared Protection/Do Not Track controls, default browser role and external app-link policy passed source guards.")
