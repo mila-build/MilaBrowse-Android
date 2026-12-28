@@ -471,7 +471,7 @@ if (
     or "pullCannotBeginWhilePageCanScrollUp" not in refresh_tests
 ):
     raise SystemExit("Pull-to-refresh must use the Material 3 Expressive morph indicator, track a downward top-edge drag, and keep the WebView viewport stationary.")
-if "AnimatedContent(" in section("private fun ProfilesSheet(", "@Composable\\nprivate fun SharedSheetContent("):
+if "AnimatedContent(" in section("private fun ProfilesSheet(", "@Composable\nprivate fun SharedSheetContent("):
     raise SystemExit("The morph animation belongs to pull-to-refresh, not the tabs toolbar.")
 refresh_test = smoke_test.split("# A single valid upward swipe", 1)[1].split("# Verify the complete in-memory identity", 1)[0]
 if (
