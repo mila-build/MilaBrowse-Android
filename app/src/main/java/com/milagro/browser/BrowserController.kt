@@ -4361,45 +4361,106 @@ class BrowserController(
         cancelFileChooserForTab()
         fileChooserCallback = callback
         fileChooserTabId = tabId
-        return try {
-            val documentIntent = params.createIntent().apply {
+        val documentIntent = try {
+            params.createIntent().apply {
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            openFilePicker(buildUploadChooserIntent(documentIntent, params.isCaptureEnabled))
-            true
         } catch (_: Throwable) {
-            clearPendingCameraCapture(deleteFile = true)
-            if (fileChooserCallback === callback) {
-                fileChooserCallback = null
-                fileChooserTabId = null
-            }
+            fileChooserCallback = null
+            fileChooserTabId = null
             runCatching { callback.onReceiveValue(null) }
             toastText = "Android couldn't open the file picker"
-            false
+            return false
         }
+
+        if (!params.isCaptureEnabled) {
+            return runCatching {
+                openFilePicker(documentIntent)
+                true
+            }.getOrElse {
+                if (fileChooserCallback === callback) {
+                    fileChooserCallback = null
+                    fileChooserTabId = null
+                }
+                runCatching { callback.onReceiveValue(null) }
+                toastText = "Android couldn't open the file picker"
+                false
+            }
+        }
+
+        // Camera availability, cache-directory creation and FileProvider's
+        // canonical-path resolution can touch package manager and disk state.
+        // Prepare them on I/O; ActivityResult launch remains on main.
+        ioScope.launch {
+            val camera = runCatching {
+                val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                if (cameraIntent.resolveActivity(activity.packageManager) == null) {
+                    null
+                } else {
+                    val captureDirectory = File(activity.cacheDir, "web_upload_camera")
+                    if (!captureDirectory.exists() && !captureDirectory.mkdirs()) {
+                        throw IOException("Camera capture storage is unavailable")
+                    }
+                    val captureFile = File(captureDirectory, "capture-${UUID.randomUUID()}.jpg")
+                    val authority = if (privateMode) {
+                        "${activity.packageName}.private-upload-capture"
+                    } else {
+                        "${activity.packageName}.upload-capture"
+                    }
+                    val captureUri = FileProvider.getUriForFile(activity, authority, captureFile)
+                    cameraIntent.putExtra(MediaStore.EXTRA_OUTPUT, captureUri)
+                    cameraIntent.clipData = ClipData.newUri(
+                        activity.contentResolver,
+                        "Camera capture",
+                        captureUri
+                    )
+                    cameraIntent.addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
+                    Triple(
+                        Intent.createChooser(documentIntent, "Choose file").apply {
+                            putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cameraIntent))
+                        },
+                        captureUri,
+                        captureFile
+                    )
+                }
+            }
+            withContext(NonCancellable + Dispatchers.Main) {
+                val callbackStillOwned = fileChooserCallback === callback &&
+                    fileChooserTabId == tabId &&
+                    tabs.any { it.id == tabId } &&
+                    webViews.containsKey(tabId) &&
+                    !activity.isFinishing && !activity.isDestroyed
+                if (!callbackStillOwned) {
+                    camera.getOrNull()?.third?.let(::deleteTemporaryFileOffMain)
+                    return@withContext
+                }
+
+                val cameraDetails = camera.getOrNull()
+                if (cameraDetails != null) {
+                    pendingCameraCaptureUri = cameraDetails.second
+                    pendingCameraCaptureFile = cameraDetails.third
+                }
+                runCatching { openFilePicker(cameraDetails?.first ?: documentIntent) }
+                    .onFailure {
+                        clearPendingCameraCapture(deleteFile = true)
+                        if (fileChooserCallback === callback) {
+                            fileChooserCallback = null
+                            fileChooserTabId = null
+                        }
+                        runCatching { callback.onReceiveValue(null) }
+                        toastText = "Android couldn't open the file picker"
+                    }
+            }
+        }
+        return true
     }
 
-    private fun buildUploadChooserIntent(documentIntent: Intent, captureEnabled: Boolean): Intent {
-        if (!captureEnabled) return documentIntent
-        val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
-        if (cameraIntent.resolveActivity(activity.packageManager) == null) return documentIntent
-        val captureDirectory = File(activity.cacheDir, "web_upload_camera")
-        if (!captureDirectory.exists() && !captureDirectory.mkdirs()) return documentIntent
-        val captureFile = File(captureDirectory, "capture-${UUID.randomUUID()}.jpg")
-        val authority = if (privateMode) {
-            "${activity.packageName}.private-upload-capture"
-        } else {
-            "${activity.packageName}.upload-capture"
-        }
-        val captureUri = FileProvider.getUriForFile(activity, authority, captureFile)
-        cameraIntent.putExtra(MediaStore.EXTRA_OUTPUT, captureUri)
-        cameraIntent.clipData = ClipData.newUri(activity.contentResolver, "Camera capture", captureUri)
-        cameraIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        pendingCameraCaptureUri = captureUri
-        pendingCameraCaptureFile = captureFile
-        return Intent.createChooser(documentIntent, "Choose file").apply {
-            putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cameraIntent))
+    private fun deleteTemporaryFileOffMain(file: File) {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { file.delete() }
         }
     }
 
@@ -4407,7 +4468,7 @@ class BrowserController(
         val file = pendingCameraCaptureFile
         pendingCameraCaptureUri = null
         pendingCameraCaptureFile = null
-        if (deleteFile) file?.delete()
+        if (deleteFile) file?.let(::deleteTemporaryFileOffMain)
     }
 
     fun onFilePickerResult(resultCode: Int, data: Intent?) {
@@ -4415,52 +4476,50 @@ class BrowserController(
         val ownerTabId = fileChooserTabId
         fileChooserCallback = null
         fileChooserTabId = null
-        val ownerIsAlive = ownerTabId != null &&
-            tabs.any { it.id == ownerTabId } &&
-            webViews.containsKey(ownerTabId)
-        val successful = ownerIsAlive && resultCode == android.app.Activity.RESULT_OK
-        val selectedUris = if (successful) {
-            WebChromeClient.FileChooserParams.parseResult(resultCode, data)
-        } else null
         val cameraUri = pendingCameraCaptureUri
         val cameraFile = pendingCameraCaptureFile
-        val verifiedCameraUri = cameraUri.takeIf {
-            cameraFile?.isFile == true && cameraFile.length() > 0L
-        }
-        val result = resolveFileChooserUris(
-            ownerTabAlive = ownerIsAlive,
-            successful = resultCode == android.app.Activity.RESULT_OK,
-            selectedUris = selectedUris?.toList(),
-            cameraUri = verifiedCameraUri
-        )?.toTypedArray()
-        val cameraOutputWasSelected = verifiedCameraUri != null && result?.contains(verifiedCameraUri) == true
-        // Keep the captured file only when the WebView actually received that
-        // camera URI. A normal document selection or cancellation must remove
-        // the unused cache file immediately.
-        clearPendingCameraCapture(deleteFile = !cameraOutputWasSelected)
-        runCatching { callback.onReceiveValue(result) }
+        pendingCameraCaptureUri = null
+        pendingCameraCaptureFile = null
+        val successful = resultCode == android.app.Activity.RESULT_OK
 
-        // DocumentsUI is an external Activity. On older System WebView providers
-        // (notably API 31), returning from it can restore the WebView surface while
-        // leaving its virtual accessibility subtree empty. Refresh the same live
-        // document after the Activity transition; do not reload or recreate it.
-        if (ownerIsAlive && ownerTabId != null) {
-            activity.window.decorView.postDelayed({
-                if (activeTabId == ownerTabId && screen == MilaScreen.BROWSER) {
-                    refreshActiveWebViewAfterOverlay()
+        // Validate camera output on I/O. Deliver the WebView callback and refresh
+        // its live accessibility tree on main after the file check has completed.
+        ioScope.launch {
+            val verifiedCameraUri = if (successful && cameraUri != null && cameraFile != null) {
+                runCatching {
+                    if (cameraFile.isFile && cameraFile.length() > 0L) cameraUri else null
+                }.getOrNull()
+            } else null
+            withContext(NonCancellable + Dispatchers.Main) {
+                val ownerIsAlive = ownerTabId != null &&
+                    tabs.any { it.id == ownerTabId } &&
+                    webViews.containsKey(ownerTabId)
+                val selectedUris = if (ownerIsAlive && successful) {
+                    WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+                } else null
+                val result = resolveFileChooserUris(
+                    ownerTabAlive = ownerIsAlive,
+                    successful = successful,
+                    selectedUris = selectedUris?.toList(),
+                    cameraUri = verifiedCameraUri
+                )?.toTypedArray()
+                val cameraOutputWasSelected = verifiedCameraUri != null &&
+                    result?.contains(verifiedCameraUri) == true
+
+                runCatching { callback.onReceiveValue(result) }
+                if (!cameraOutputWasSelected) cameraFile?.let(::deleteTemporaryFileOffMain)
+
+                // DocumentsUI is an external Activity. On older System WebView
+                // providers, refresh the same live document after the Activity returns.
+                if (ownerIsAlive && ownerTabId != null) {
+                    activity.window.decorView.postDelayed({
+                        if (activeTabId == ownerTabId && screen == MilaScreen.BROWSER) {
+                            refreshActiveWebViewAfterOverlay()
+                        }
+                    }, 280L)
                 }
-            }, 280L)
+            }
         }
-    }
-
-    private fun cancelFileChooserForTab(tabId: String? = null) {
-        val ownerTabId = fileChooserTabId ?: return
-        if (tabId != null && !isCallbackOwnedByTab(ownerTabId, tabId)) return
-        val callback = fileChooserCallback
-        fileChooserCallback = null
-        fileChooserTabId = null
-        clearPendingCameraCapture(deleteFile = true)
-        runCatching { callback?.onReceiveValue(null) }
     }
 
     private fun cancelPendingCallbacksForTab(tabId: String) {
