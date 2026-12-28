@@ -3083,8 +3083,6 @@ class BrowserController(
             view.clearFocus()
             if (view.parent === host) (host as? ViewGroup)?.removeView(view)
             view.visibility = View.INVISIBLE
-            view.alpha = 1f
-            view.translationY = 0f
             view.isFocusable = false
             view.isFocusableInTouchMode = false
             view.isClickable = false
@@ -3148,8 +3146,6 @@ class BrowserController(
             }
             view.clearFocus()
             view.visibility = View.INVISIBLE
-            view.alpha = 1f
-            view.translationY = 0f
             view.isFocusable = false
             view.isFocusableInTouchMode = false
             view.isClickable = false
@@ -3236,8 +3232,6 @@ class BrowserController(
             )
         }
         existing.visibility = View.VISIBLE
-        existing.alpha = 1f
-        existing.translationY = 0f
         existing.isFocusable = true
         existing.isFocusableInTouchMode = true
         existing.isClickable = true
@@ -3248,8 +3242,6 @@ class BrowserController(
 
         // Switching tabs changes visibility only. Do not translate, fade,
         // detach or reload an already-live document to manufacture motion.
-        existing.alpha = 1f
-        existing.translationY = 0f
 
         existing.invalidate()
         existing.postInvalidateOnAnimation()
