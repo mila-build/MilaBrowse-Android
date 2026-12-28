@@ -3,7 +3,7 @@ package com.milagro.browser
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import android.graphics.Paint
 import android.graphics.Path
 import android.os.SystemClock
@@ -235,11 +235,11 @@ private class MilaMorphIndicatorView(context: Context) : View(context) {
     }
     private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.WHITE
+        color = MilaTokens.Colors.lightSurface.toArgb()
     }
     private val morphPath = Path()
-    private var accentColor = Color.rgb(66, 133, 244)
-    private var surfaceColor = Color.WHITE
+    private var accentColor = MilaTokens.Colors.defaultAccent.toArgb()
+    private var surfaceColor = MilaTokens.Colors.lightSurface.toArgb()
     private var pullProgress = 0f
     private var refreshing = false
     private var reducedMotion = false

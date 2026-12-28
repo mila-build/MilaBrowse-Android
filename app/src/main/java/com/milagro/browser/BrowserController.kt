@@ -46,6 +46,7 @@ import androidx.activity.ComponentActivity
 import com.milagro.browser.browser.PrivateBrowserActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.MutableState
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -510,7 +511,7 @@ class BrowserController(
             cleanupOrphanedTabPreviews()
             loadCollections()
             if (profiles.none { it.id == "personal" || it.isDefault }) {
-                profiles.add(0, BrowserProfile("personal", "Personal", 0xFF4285F4.toInt(), "mila_profile_personal", true))
+                profiles.add(0, BrowserProfile("personal", "Personal", MilaTokens.Colors.defaultAccent.toArgb(), "mila_profile_personal", true))
             }
             if (profileIsolationAvailable) {
                 if (profiles.none { it.id == activeProfileId }) activeProfileId = profiles.first().id
@@ -4071,7 +4072,7 @@ class BrowserController(
 
         webViews[tabId] = view
         view.setOnScrollChangeListener { _, _, _, _, _ ->
-            scheduleTabPreviewCapture(tabId, view, delayMillis = 220L)
+            scheduleTabPreviewCapture(tabId, view, delayMillis = 96L)
         }
         configureDoNotTrackForWebView(tabId, view)
         // Initial URL delivery is owned exclusively by onWebViewAttached().
@@ -4144,7 +4145,6 @@ class BrowserController(
         restoredWebViewTabIds.remove(tabId)
         pendingRestoredWebViewStates.remove(tabId)
         pendingRecentlyClosedRestoreLoadIds.remove(tabId)
-        val tab = tabs.firstOrNull { it.id == tabId }
         // Keep the last screenshot captured while the page was unobscured; never
         // take a new PixelCopy snapshot during tab destruction.
         try {
@@ -4193,7 +4193,7 @@ class BrowserController(
     private fun scheduleTabPreviewCapture(
         tabId: String,
         view: WebView,
-        delayMillis: Long = 180L
+        delayMillis: Long = 96L
     ) {
         if (privateMode || !showTabPreviews || !activityResumed ||
             screen != MilaScreen.BROWSER || sheet != MilaSheet.NONE || activeTabId != tabId
@@ -4287,9 +4287,9 @@ class BrowserController(
                         )
                     ) {
                         bitmap.recycle()
-                                    complete()
+                        complete()
                     } else if (result == android.view.PixelCopy.SUCCESS) {
-                                    persistPreviewBitmap(
+                        persistPreviewBitmap(
                             tab = tab,
                             bitmap = bitmap,
                             token = captureToken,
@@ -4300,7 +4300,7 @@ class BrowserController(
                             Log.w("MilaBrowsePreview", "PIXEL_COPY_FAILED tab=$tab.id result=$result")
                         }
                         bitmap.recycle()
-                                    complete()
+                        complete()
                     }
                 },
                 Handler(Looper.getMainLooper())
@@ -6844,7 +6844,7 @@ class BrowserController(
                     add(BrowserProfile(
                         id = id,
                         name = o.getString("name"),
-                        accent = o.optInt("accent", 0xFF4285F4.toInt()),
+                        accent = o.optInt("accent", MilaTokens.Colors.defaultAccent.toArgb()),
                         webProfileName = o.optString("web").ifBlank { "mila_profile_" + id },
                         isDefault = o.optBoolean("default", false),
                         tabPreviewSize = o.optString("tabPreviewSize", ""),

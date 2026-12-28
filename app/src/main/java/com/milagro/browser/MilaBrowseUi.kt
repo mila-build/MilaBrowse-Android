@@ -19,7 +19,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility as ComposeAnimatedVisibility
@@ -1190,9 +1189,6 @@ private fun MilaFloatingFeedback(
     }
 }
 
-private fun Modifier.milaAnimateContentSize(enabled: Boolean): Modifier =
-    if (enabled) animateContentSize(animationSpec = tween(durationMillis = MilaTokens.Motion.transition)) else this
-
 @Composable
 private fun OmniboxLoadingIndicator(
     progress: Float,
@@ -1501,7 +1497,6 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
     Row(
         modifier = Modifier
             .height(MilaTokens.Space.dp36)
-            .milaAnimateContentSize(LocalMilaAnimationsEnabled.current)
             .clip(pillShape)
             .background(accent.copy(alpha = 0.08f))
             .border(MilaTokens.Space.dp1, accent.copy(alpha = 0.20f), pillShape)
@@ -1773,7 +1768,6 @@ private fun AddressToolbar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-            modifier = Modifier.weight(1f).milaAnimateContentSize(!controller.reducedMotionEnabled)
                 .semantics { contentDescription = "Browser toolbar" },
             shape = milaCorner(MilaTokens.Space.dp26),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
@@ -1995,7 +1989,6 @@ private fun AddressToolbar(
                     }
                 ) {
                     Column(
-                        Modifier.fillMaxWidth().heightIn(max = MilaTokens.Space.dp220).milaAnimateContentSize(!controller.reducedMotionEnabled)
                             .verticalScroll(rememberScrollState()).padding(horizontal = MilaTokens.Space.dp6, vertical = MilaTokens.Space.dp4)
                     ) {
                         suggestions.forEach { suggestion ->
@@ -2081,7 +2074,6 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
     )
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = MilaTokens.Space.dp16, vertical = MilaTokens.Space.dp5)
-            .milaAnimateContentSize(!controller.reducedMotionEnabled)
             .semantics { contentDescription = "Floating browser actions toolbar" },
         shape = milaCorner(MilaTokens.Space.dp20),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
@@ -2708,7 +2700,7 @@ private fun TabPreviewActionButton(
     }
 }
 @Composable
-private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolean = true) {
+private fun AddTabCard(previewSize: String, onClick: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Match the actual tab card mode and height for this grid cell. In
         // particular, wide/tablet cells use the compact horizontal card height
@@ -2721,7 +2713,6 @@ private fun AddTabCard(previewSize: String, onClick: () -> Unit, animate: Boolea
                     (if (compactGrid) tabGridCompactCardHeightDp(previewSize)
                     else tabGridCardHeightDp(previewSize)).dp
                 )
-                .milaAnimateContentSize(animate)
                 .semantics { contentDescription = "New tab" },
             shape = milaCorner(MilaTokens.Space.dp15),
             colors = CardDefaults.cardColors(
