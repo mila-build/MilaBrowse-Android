@@ -1055,6 +1055,38 @@ if (
 ):
     raise SystemExit("Tap-critical work and Activity teardown must yield; old preview files must be removed on I/O.")
 
+modal_sheet_lifecycle = section(
+    "val sheetState = rememberModalBottomSheetState(",
+    "BackHandler(enabled = controller.shouldInterceptSystemBack)"
+)
+if (
+    "modalSheetRequested" not in modal_sheet_lifecycle
+    or "sheetState.hide()" not in modal_sheet_lifecycle
+    or "keepModalSheetMounted = false" not in modal_sheet_lifecycle
+    or "if (keepModalSheetMounted)" not in source
+    or "MilaSheet.PAGE_CONTEXT_MENU -> Unit" not in sheet_content
+):
+    raise SystemExit("Programmatic bottom-sheet dismissals must finish the hide motion before unmounting; page context menus must not render twice.")
+
+file_picker = controller_section(
+    "private fun showAndroidFilePicker(",
+    "private fun cancelPendingCallbacksForTab("
+)
+file_picker_result = controller_section(
+    "fun onFilePickerResult(",
+    "private fun cancelPendingCallbacksForTab("
+)
+if (
+    "ioScope.launch" not in file_picker
+    or "FileProvider.getUriForFile(activity, authority, captureFile)" not in file_picker
+    or "withContext(NonCancellable + Dispatchers.Main)" not in file_picker
+    or "private fun deleteTemporaryFileOffMain(" not in file_picker
+    or "cameraFile.isFile && cameraFile.length() > 0L" not in file_picker_result
+    or "ioScope.launch" not in file_picker_result
+    or "cameraFile?.let(::deleteTemporaryFileOffMain)" not in file_picker_result
+):
+    raise SystemExit("Web upload camera preparation, file checks and temporary cleanup must stay off the tap/UI thread.")
+
 download_manager_actions = controller_section(
     "private fun withProfileDownloadEngine(",
     "/** Detach UI listeners"
