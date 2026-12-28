@@ -46,6 +46,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import com.milagro.browser.browser.PrivateBrowserActivity
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -155,6 +156,9 @@ class BrowserController(
     // the older pending capture instead of leaving orphaned files behind.
     private val previewCaptureJobs = mutableMapOf<String, Job>()
     private val previewCaptureVersions = mutableMapOf<String, Long>()
+    // High-frequency renderer progress is isolated per tab so it cannot invalidate
+    // the global tabs SnapshotStateList and rebind the browser surface on every tick.
+    private val tabProgressStates = mutableMapOf<String, MutableState<Int>>()
     private var activityResumed = true
     private var activityHasWindowFocus = false
     private var webViewCacheClearInProgress = false
@@ -1931,6 +1935,7 @@ class BrowserController(
             scheduleWebViewDestroy(tabId, closingWebView)
         }
         tabs.removeAll { it.id == tabId }
+        tabProgressStates.remove(tabId)
         if (activeTabIdsByProfile[tab.profileId] == tabId) activeTabIdsByProfile.remove(tab.profileId)
         if (previousPreview != null) ioScope.launch { previousPreview.delete() }
         if (privateMode) {
@@ -2524,6 +2529,7 @@ class BrowserController(
             createTab()
             activeTab ?: return
         }
+        setTabPageProgress(tab.id, 0)
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
         sheet = MilaSheet.NONE
         screen = MilaScreen.BROWSER
@@ -2545,6 +2551,7 @@ class BrowserController(
         }
         try {
             view.stopLoading()
+            setTabPageProgress(tab.id, 0)
             updateTab(tab.id) { it.copy(loading = false, progress = 0) }
             toastText = "Page loading stopped"
         } catch (_: Throwable) {
@@ -2652,6 +2659,7 @@ class BrowserController(
             // There is no live renderer to keep the swipe spinner attached to.
             // Let the normal tab loading indicator represent WebView recreation.
             pageRefreshActive = false
+            setTabPageProgress(tab.id, 0)
             updateTab(tab.id) {
                 it.copy(
                     loading = true,
@@ -2669,6 +2677,7 @@ class BrowserController(
 
     fun goHome() {
         val tab = activeTab ?: return
+        setTabPageProgress(tab.id, 0)
         updateTab(tab.id) {
             it.copy(url = "about:blank", title = "New tab", loading = false, progress = 0,
                 canGoBack = false, canGoForward = false, errorMessage = null)
@@ -2960,6 +2969,10 @@ class BrowserController(
                 previousView.importantForAccessibility =
                     View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 pauseWebViewRenderer(previousId, previousView)
+                previousView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_WAIVED, true)
+                // INVISIBLE views are still measured by FrameLayout. Detach every
+                // inactive renderer so the browser host contains only the selected tab.
+                (previousView.parent as? ViewGroup)?.removeView(previousView)
             }
         }
 
@@ -3018,6 +3031,7 @@ class BrowserController(
             return
         }
 
+        existing.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
         if (existing.parent !== host) {
             (existing.parent as? ViewGroup)?.removeView(existing)
             host.addView(
@@ -3330,6 +3344,7 @@ class BrowserController(
                 // previous page back onto this tab after a newer load.
                 previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
                 previewCaptureJobs.remove(tabId)?.cancel()
+                setTabPageProgress(tabId, 5)
                 var previousPreview: File? = null
                 updateTab(tabId) {
                     previousPreview = it.thumbnailPath?.let(::File)
@@ -3376,6 +3391,7 @@ class BrowserController(
                 applyAdBlockCosmetics(view, current)
                 val title = view.title?.takeIf { it.isNotBlank() && it != current }
                     ?: fallbackPageTitle(current)
+                setTabPageProgress(tabId, 100)
                 updateTab(tabId) {
                     it.copy(url = current, title = title, loading = false, progress = 100, canGoBack = view.canGoBack(), canGoForward = view.canGoForward())
                 }
@@ -3429,12 +3445,14 @@ class BrowserController(
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) {
                     if (activeTabId == tabId) pageRefreshActive = false
+                    setTabPageProgress(tabId, 0)
                     updateTab(tabId) { it.copy(loading = false, progress = 0, errorMessage = error.description?.toString() ?: "Page couldn't load") }
                 }
             }
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
                 if (activeTabId == tabId) pageRefreshActive = false
+                setTabPageProgress(tabId, 0)
                 cancelPendingCallbacksForTab(tabId)
                 pendingWebViewLoads.remove(tabId)
                 removeDoNotTrackScriptHandler(tabId)
@@ -3459,7 +3477,8 @@ class BrowserController(
         }
         view.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                updateTab(tabId) { it.copy(progress = newProgress.coerceIn(0, 100), loading = newProgress < 100) }
+                if (view == null || webViews[tabId] !== view) return
+                setTabPageProgress(tabId, newProgress)
             }
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 val current = view?.url ?: return
@@ -4084,6 +4103,29 @@ class BrowserController(
         job.start()
     }
 
+    /**
+     * Read renderer progress as tab-local Compose state. A WebChromeClient can
+     * emit many progress callbacks for a single navigation; observing this value
+     * invalidates only the toolbar or tab card that displays this tab's progress.
+     */
+    fun tabPageProgress(tabId: String): Int {
+        val state = tabProgressStates[tabId] ?: run {
+            val initial = tabs.firstOrNull { it.id == tabId }?.progress ?: 0
+            mutableStateOf(initial).also { tabProgressStates[tabId] = it }
+        }
+        return state.value
+    }
+
+    private fun setTabPageProgress(tabId: String, progress: Int) {
+        if (tabId.isBlank()) return
+        val state = tabProgressStates[tabId] ?: run {
+            val initial = tabs.firstOrNull { it.id == tabId }?.progress ?: progress
+            mutableStateOf(initial).also { tabProgressStates[tabId] = it }
+        }
+        val bounded = progress.coerceIn(0, 100)
+        if (state.value != bounded) state.value = bounded
+    }
+
     fun updateTab(tabId: String, transform: (BrowserTab) -> BrowserTab) {
         val index = tabs.indexOfFirst { it.id == tabId }
         if (index < 0) return
@@ -4091,8 +4133,8 @@ class BrowserController(
         val updated = transform(previous)
         if (updated == previous) return
         tabs[index] = updated
-        // Progress/loading callbacks can fire many times per page. Only write durable
-        // tab changes, not each animation frame of the loading indicator.
+        // High-frequency renderer progress lives in tabProgressStates; this list
+        // stores tab metadata and changes only for meaningful browser state updates.
         val durableChange = previous.url != updated.url ||
             previous.title != updated.title ||
             previous.profileId != updated.profileId ||
