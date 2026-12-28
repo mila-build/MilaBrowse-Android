@@ -1989,7 +1989,8 @@ private fun AddressToolbar(
                     }
                 ) {
                     Column(
-                            .verticalScroll(rememberScrollState()).padding(horizontal = MilaTokens.Space.dp6, vertical = MilaTokens.Space.dp4)
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                            .padding(horizontal = MilaTokens.Space.dp6, vertical = MilaTokens.Space.dp4)
                     ) {
                         suggestions.forEach { suggestion ->
                             Row(
