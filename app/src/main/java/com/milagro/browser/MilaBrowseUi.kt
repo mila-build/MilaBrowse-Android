@@ -7344,6 +7344,9 @@ private fun SharedSheetContent(
                 EnterTransition.None togetherWith ExitTransition.None
             }
         },
+        // Route changes should not animate measured height on every frame:
+        // the outer ModalBottomSheet already owns vertical sheet motion.
+        sizeTransform = null,
         label = "MilaSheetContentTransition"
     ) { sheet ->
         when (sheet) {
