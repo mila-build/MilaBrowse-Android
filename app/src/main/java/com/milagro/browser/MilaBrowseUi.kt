@@ -1253,7 +1253,9 @@ private fun OmniboxLoadingIndicator(
  * tracks MotionEvents without remeasuring or translating the WebView.
  */
 @Stable
-private class MilaPullRefreshMorphState : PullToRefreshState {
+private class MilaPullRefreshMorphState(
+    private val transitionDuration: Int
+) : PullToRefreshState {
     private var progress by mutableFloatStateOf(0f)
     private var running by mutableStateOf(false)
 
@@ -1285,7 +1287,7 @@ private class MilaPullRefreshMorphState : PullToRefreshState {
             val animation = Animatable(progress)
             animation.animateTo(
                 targetValue = targetValue,
-                animationSpec = tween(durationMillis = MilaTokens.Motion.transition)
+                animationSpec = tween(durationMillis = transitionDuration)
             ) {
                 progress = this.value
             }
@@ -1307,7 +1309,12 @@ private fun BrowserScreen(controller: BrowserController) {
     val splitToolbar = controller.toolbarPosition == "Split floating"
     var addressEditing by rememberSaveable(tab?.id) { mutableStateOf(false) }
     val pageFocusManager = LocalFocusManager.current
-    val pullMorphState = remember { MilaPullRefreshMorphState() }
+    val pullMorphState = remember(controller.reducedMotionEnabled) {
+        MilaPullRefreshMorphState(
+            if (controller.reducedMotionEnabled) MilaTokens.Motion.none
+            else MilaTokens.Motion.transition
+        )
+    }
     val pullRefreshScope = rememberCoroutineScope()
     val pullSettleJob = remember { arrayOfNulls<Job>(1) }
     val reportPullProgress: (Float) -> Unit = { progress ->
