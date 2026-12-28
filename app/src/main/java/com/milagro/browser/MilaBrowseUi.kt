@@ -1270,9 +1270,15 @@ private fun BrowserScreen(controller: BrowserController) {
     val pullIndicatorAccent = LocalMilaProfileAccent.current
     val pullIndicatorSurface = MaterialTheme.colorScheme.surface
     var pullProgress by remember(tab?.id) { mutableFloatStateOf(0f) }
-    val showWebPage = isBrowserScreen && !isNewTab
-    val pullRefreshEnabled = controller.swipeToRefreshEnabled &&
-        showWebPage && controller.sheet == MilaSheet.NONE
+    val showWebPage = shouldKeepBrowserWebViewAttached(
+        isBrowserScreen = isBrowserScreen,
+        isNewTab = isNewTab
+    )
+    val pullRefreshEnabled = shouldEnableBrowserPullRefresh(
+        swipeRefreshEnabled = controller.swipeToRefreshEnabled,
+        browserPageMounted = showWebPage,
+        hasModalSheet = controller.sheet != MilaSheet.NONE
+    )
     val pullRefreshActive = controller.pageRefreshActive
     val reducedMotionEnabled = controller.reducedMotionEnabled
 
