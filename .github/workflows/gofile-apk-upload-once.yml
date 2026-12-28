@@ -13,7 +13,7 @@ permissions:
 jobs:
   upload-debug-apk:
     name: Upload latest verified debug APK to Gofile and remove GitHub artifact
-    if: github.ref == 'refs/heads/feature/v052-full-rebuild' && (contains(github.event.head_commit.added, '.github/workflows/gofile-apk-upload-once.yml') || contains(github.event.head_commit.modified, '.github/workflows/gofile-apk-upload-once.yml'))
+    if: github.ref == 'refs/heads/feature/v052-full-rebuild' && !contains(github.event.head_commit.removed, '.github/workflows/gofile-apk-upload-once.yml')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -23,7 +23,7 @@ jobs:
       ARTIFACT_NAME: "MilaBrowse-v0.52.0-debug-build"
       APK_PATH: "downloaded-artifact/app/build/outputs/apk/debug/app-debug.apk"
     steps:
-      - name: Wait only for the matching debug APK build (not the emulator matrix)
+      - name: Select the newest successful debug APK build for unchanged app source
         id: source
         shell: bash
         env:
@@ -31,7 +31,6 @@ jobs:
         run: |
           set -euo pipefail
           deadline=$((SECONDS + 900))
-          started=$SECONDS
           headers=(-H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" -H "X-GitHub-Api-Version: 2022-11-28")
           runs_file="$RUNNER_TEMP/mila-source-runs.json"
           comparison_file="$RUNNER_TEMP/mila-source-compare.json"
@@ -39,82 +38,84 @@ jobs:
           artifacts_file="$RUNNER_TEMP/mila-source-artifacts.json"
           while true; do
             curl --fail --silent --show-error "${headers[@]}" \
-              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/$SOURCE_WORKFLOW_FILE/runs?branch=$SOURCE_BRANCH&event=pull_request&per_page=10" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/$SOURCE_WORKFLOW_FILE/runs?branch=$SOURCE_BRANCH&event=pull_request&per_page=20" \
               -o "$runs_file"
-            candidate="$(python3 - "$runs_file" "$SOURCE_SHA" "$GITHUB_HEAD_REF" <<'PY'
-          import json,sys
-          payload=json.load(open(sys.argv[1],encoding="utf-8"))
-          sha,branch=sys.argv[2:4]
-          runs=[r for r in payload.get("workflow_runs",[]) if r.get("head_branch")==branch]
-          exact=[r for r in runs if r.get("head_sha")==sha]
-          pool=exact or runs
-          if pool:
-              pool.sort(key=lambda r:(r.get("run_number",0),r.get("created_at","")),reverse=True)
-              r=pool[0]
-              print(r["id"],r.get("head_sha",""),"exact" if r in exact else "fallback")
-          PY
-          )"
-            if [[ -n "$candidate" ]]; then
-              read -r run_id candidate_sha match_kind <<< "$candidate"
+            while read -r run_id candidate_sha; do
+              [[ -n "$run_id" && -n "$candidate_sha" ]] || continue
               safe_candidate=false
-              if [[ "$match_kind" == "exact" ]]; then
+              if [[ "$candidate_sha" == "$SOURCE_SHA" ]]; then
                 safe_candidate=true
-              elif (( SECONDS - started >= 30 )); then
-                curl --fail --silent --show-error "${headers[@]}" \
+              else
+                if curl --fail --silent --show-error "${headers[@]}" \
                   "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/compare/$candidate_sha...$SOURCE_SHA" \
-                  -o "$comparison_file"
-                if python3 - "$comparison_file" <<'PY'
+                  -o "$comparison_file"; then
+                  if python3 - "$comparison_file" <<'PY'
           import json,sys
-          payload=json.load(open(sys.argv[1],encoding="utf-8"))
-          changed={f.get("filename") for f in payload.get("files",[])}
-          sys.exit(0 if changed=={".github/workflows/gofile-apk-upload-once.yml"} else 1)
+          with open(sys.argv[1],encoding="utf-8") as stream:
+              payload=json.load(stream)
+          changed={item.get("filename") for item in payload.get("files",[])}
+          raise SystemExit(0 if changed == {".github/workflows/gofile-apk-upload-once.yml"} else 1)
           PY
-                then
-                  safe_candidate=true
-                  echo "Using the latest source APK; only the Gofile uploader workflow changed after its build."
-                fi
-              fi
-              if [[ "$safe_candidate" == true ]]; then
-                curl --fail --silent --show-error "${headers[@]}" \
-                  "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100" \
-                  -o "$jobs_file"
-                build_state="$(python3 - "$jobs_file" <<'PY'
-          import json,sys
-          jobs=json.load(open(sys.argv[1],encoding="utf-8")).get("jobs",[])
-          matches=[j for j in jobs if j.get("name")=="Build and verify debug APK"]
-          if len(matches)!=1:
-              print("missing")
-          else:
-              j=matches[0]
-              print(j.get("status",""),j.get("conclusion") or "")
-          PY
-                )"
-                read -r build_status build_conclusion <<< "$build_state"
-                if [[ "$build_conclusion" == "success" ]]; then
-                  curl --fail --silent --show-error "${headers[@]}" \
-                    "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100" \
-                    -o "$artifacts_file"
-                  artifact_present="$(python3 - "$artifacts_file" "$ARTIFACT_NAME" <<'PY'
-          import json,sys
-          items=json.load(open(sys.argv[1],encoding="utf-8")).get("artifacts",[])
-          name=sys.argv[2]
-          print("yes" if any(a.get("name")==name and not a.get("expired",False) for a in items) else "no")
-          PY
-                  )"
-                  if [[ "$artifact_present" == "yes" ]]; then
-                    echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-                    echo "conclusion=debug-build-success" >> "$GITHUB_OUTPUT"
-                    echo "Debug APK build succeeded in source run $run_id; emulator jobs may continue independently."
-                    break
+                  then
+                    safe_candidate=true
                   fi
-                elif [[ "$build_status" == "completed" && "$build_conclusion" != "success" ]]; then
-                  echo "::error::The matching debug APK build failed with conclusion $build_conclusion."
-                  exit 1
                 fi
               fi
-            fi
+              [[ "$safe_candidate" == true ]] || continue
+
+              curl --fail --silent --show-error "${headers[@]}" \
+                "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100" \
+                -o "$jobs_file"
+              build_state="$(python3 - "$jobs_file" <<'PY'
+          import json,sys
+          with open(sys.argv[1],encoding="utf-8") as stream:
+              jobs=json.load(stream).get("jobs",[])
+          matches=[job for job in jobs if job.get("name") == "Build and verify debug APK"]
+          if len(matches) != 1:
+              print("missing", "")
+          else:
+              job=matches[0]
+              print(job.get("status",""), job.get("conclusion") or "")
+          PY
+              )"
+              read -r build_status build_conclusion <<< "$build_state"
+              if [[ "$build_conclusion" != "success" ]]; then
+                # Skip failed/cancelled/newer builds and keep scanning older,
+                # source-equivalent runs for a completed verified debug artifact.
+                continue
+              fi
+
+              curl --fail --silent --show-error "${headers[@]}" \
+                "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100" \
+                -o "$artifacts_file"
+              artifact_present="$(python3 - "$artifacts_file" "$ARTIFACT_NAME" <<'PY'
+          import json,sys
+          with open(sys.argv[1],encoding="utf-8") as stream:
+              artifacts=json.load(stream).get("artifacts",[])
+          name=sys.argv[2]
+          matches=[a for a in artifacts if a.get("name")==name and not a.get("expired",False)]
+          print("yes" if len(matches)==1 else "no")
+          PY
+              )"
+              if [[ "$artifact_present" == "yes" ]]; then
+                echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+                echo "conclusion=debug-build-success" >> "$GITHUB_OUTPUT"
+                echo "Selected successful debug APK build $run_id (commit $candidate_sha)."
+                exit 0
+              fi
+            done < <(python3 - "$runs_file" "$SOURCE_BRANCH" <<'PY'
+          import json,sys
+          with open(sys.argv[1],encoding="utf-8") as stream:
+              runs=json.load(stream).get("workflow_runs",[])
+          branch=sys.argv[2]
+          candidates=[run for run in runs if run.get("head_branch") == branch]
+          candidates.sort(key=lambda run:(run.get("run_number",0),run.get("created_at","")),reverse=True)
+          for run in candidates:
+              print(run.get("id",""),run.get("head_sha",""))
+          PY
+            )
             if (( SECONDS >= deadline )); then
-              echo "::error::Timed out waiting for a verified debug APK build and artifact."
+              echo "::error::Timed out waiting for a successful debug build and artifact with unchanged app source."
               exit 1
             fi
             sleep 10
