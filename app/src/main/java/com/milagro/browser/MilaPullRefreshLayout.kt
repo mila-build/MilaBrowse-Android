@@ -30,12 +30,15 @@ internal class MilaPullRefreshLayout(
 
     private val density = resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    private val triggerDistance = 80f * density
-    private val maximumPullDistance = 144f * density
+    // Match a normal browser pull distance. The gesture state applies resistance
+    // after touch slop, so 64 dp here needs about 86 dp of finger travel, not 120 dp.
+    private val triggerDistance = 64f * density
+    private val maximumPullDistance = 128f * density
     private val gesture = MilaPullRefreshDragState(
         touchSlopPx = touchSlop,
         triggerDistancePx = triggerDistance,
-        maximumDistancePx = maximumPullDistance
+        maximumDistancePx = maximumPullDistance,
+        resistance = 0.82f
     )
 
     private var refreshing = false
