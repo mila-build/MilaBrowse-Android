@@ -162,6 +162,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.LoadingIndicatorDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1310,7 +1311,8 @@ private fun MilaPullRefreshIndicator(
                 progress = { indicatorProgress },
                 modifier = Modifier.size(MilaTokens.Space.dp50),
                 containerColor = surface,
-                indicatorColor = accent
+                indicatorColor = accent,
+                polygons = LoadingIndicatorDefaults.IndeterminateIndicatorPolygons
             )
         }
     }
