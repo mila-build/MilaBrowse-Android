@@ -7343,23 +7343,22 @@ private fun SharedSheetContent(
         transitionSpec = {
             if (animationsEnabled) {
                 (
-                    slideInVertically(
-                        animationSpec = spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetFastSpatialStiffness),
-                        initialOffsetY = { height -> height / 14 }
-                    ) + fadeIn(tween(durationMillis = MilaTokens.Motion.sheetContentEnter, easing = FastOutSlowInEasing))
-                ) togetherWith (
-                    slideOutVertically(
-                        animationSpec = tween(durationMillis = MilaTokens.Motion.sheetContentExit, easing = FastOutSlowInEasing),
-                        targetOffsetY = { height -> -height / 18 }
-                    ) + fadeOut(tween(durationMillis = MilaTokens.Motion.sheetContentFadeExit, easing = FastOutSlowInEasing))
-                )
+                    (
+                        slideInVertically(
+                            animationSpec = spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetFastSpatialStiffness),
+                            initialOffsetY = { height -> height / 14 }
+                        ) + fadeIn(tween(durationMillis = MilaTokens.Motion.sheetContentEnter, easing = FastOutSlowInEasing))
+                    ) togetherWith (
+                        slideOutVertically(
+                            animationSpec = tween(durationMillis = MilaTokens.Motion.sheetContentExit, easing = FastOutSlowInEasing),
+                            targetOffsetY = { height -> -height / 18 }
+                        ) + fadeOut(tween(durationMillis = MilaTokens.Motion.sheetContentFadeExit, easing = FastOutSlowInEasing))
+                    )
+                ).using(sizeTransform = null)
             } else {
-                EnterTransition.None togetherWith ExitTransition.None
+                (EnterTransition.None togetherWith ExitTransition.None).using(sizeTransform = null)
             }
         },
-        // Route changes should not animate measured height on every frame:
-        // the outer ModalBottomSheet already owns vertical sheet motion.
-        sizeTransform = null,
         label = "MilaSheetContentTransition"
     ) { sheet ->
         when (sheet) {
