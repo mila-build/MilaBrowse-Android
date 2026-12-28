@@ -5577,61 +5577,61 @@ class BrowserController(
     }
 
     fun openDownload(item: MilaDownload) {
-        if (privateMode) {
-            val file = privateDownloadFiles[item.id]
-            if (item.status != "Complete" || file == null || !file.isFile) {
-                toastText = "Private download isn't complete yet"
-                return
-            }
-            try {
-                val fileUri = FileProvider.getUriForFile(
-                    activity,
-                    "${activity.packageName}.private-downloads",
-                    file
-                )
-                val mimeType = privateDownloadMimeTypes[item.id]
-                    ?: URLConnection.guessContentTypeFromName(file.name)
-                    ?: "*/*"
-                activity.startActivity(
-                    Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(fileUri, mimeType)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                )
-            } catch (_: ActivityNotFoundException) {
-                toastText = "No app can open this file"
-            } catch (_: Throwable) {
-                toastText = "This private download couldn't be opened"
+        if (item.status != "Complete") {
+            toastText = if (privateMode) {
+                "Private download isn't complete yet"
+            } else {
+                "Download isn't complete yet"
             }
             return
         }
-        if (item.source == "fetch") {
-            val file = item.filePath?.let(::File)
-            if (item.status != "Complete" || file == null || !file.isFile) {
-                toastText = "Download isn't complete yet"
-                return
-            }
-            try {
-                val contentUri = FileProvider.getUriForFile(
-                    activity,
-                    "${activity.packageName}.upload-capture",
-                    file
-                )
-                val mimeType = item.mimeType
-                    ?: URLConnection.guessContentTypeFromName(file.name)
-                    ?: "*/*"
-                activity.startActivity(
-                    Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(contentUri, mimeType)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                )
-            } catch (_: ActivityNotFoundException) {
-                toastText = "No app can open this file"
-            } catch (_: Throwable) {
-                toastText = "This downloaded file couldn't be opened"
-            }
+        val file = if (privateMode) {
+            privateDownloadFiles[item.id]
+        } else {
+            item.filePath?.let(::File)
+        }
+        if (file == null) {
+            toastText = "Downloaded file is unavailable"
             return
         }
-        toastText = "This item is not in Mila's advanced download queue"
+        val authority = if (privateMode) {
+            "${activity.packageName}.private-downloads"
+        } else {
+            "${activity.packageName}.upload-capture"
+        }
+        val fallbackMime = if (privateMode) {
+            privateDownloadMimeTypes[item.id]
+        } else {
+            item.mimeType
+        }
+
+        // File existence checks and FileProvider's canonical-path resolution
+        // touch disk. Prepare the URI off-main, then launch the Android chooser.
+        ioScope.launch {
+            val prepared = runCatching {
+                if (!file.isFile) throw IOException("Downloaded file is missing")
+                val uri = FileProvider.getUriForFile(activity, authority, file)
+                val mimeType = fallbackMime
+                    ?: URLConnection.guessContentTypeFromName(file.name)
+                    ?: "*/*"
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, mimeType)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            withContext(Dispatchers.Main) {
+                if (activity.isFinishing || activity.isDestroyed) return@withContext
+                prepared.onSuccess { intent ->
+                    runCatching { activity.startActivity(intent) }
+                        .onFailure { toastText = "No app can open this file" }
+                }.onFailure {
+                    toastText = if (privateMode) {
+                        "This private download couldn't be opened"
+                    } else {
+                        "This downloaded file couldn't be opened"
+                    }
+                }
+            }
+        }
     }
 
     fun removeDownload(item: MilaDownload) {
