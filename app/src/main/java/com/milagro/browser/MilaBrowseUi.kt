@@ -1416,7 +1416,7 @@ private fun BrowserScreen(controller: BrowserController) {
                     modifier = Modifier.align(Alignment.TopCenter),
                     containerColor = MaterialTheme.colorScheme.surface,
                     color = LocalMilaProfileAccent.current,
-                    maxDistance = 80.dp
+                    maxDistance = MilaTokens.Space.dp80
                 )
             }
             if (isNewTab) {
