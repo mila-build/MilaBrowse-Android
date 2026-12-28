@@ -414,7 +414,8 @@ private fun BrowserScreen(controller: BrowserController) {
                     refreshHost.updateRefreshState(
                         enabled = showPage,
                         refreshing = showPage && controller.isPullRefreshActive,
-                        accentColor = MaterialTheme.colorScheme.primary.toArgb()
+                        accentColor = MaterialTheme.colorScheme.primary.toArgb(),
+                        surfaceColor = MaterialTheme.colorScheme.surface.toArgb()
                     )
                     // Blank tabs, app screens and open bottom sheets never own WebView
                     // input. The controller detaches the live WebView without destroying it.

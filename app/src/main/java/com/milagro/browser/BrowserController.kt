@@ -885,7 +885,7 @@ class BrowserController(
                     existing.isFocusableInTouchMode = false
                     existing.isClickable = false
                     existing.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                    existing.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+                    existing.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
                 }
                 return@forEach
             }

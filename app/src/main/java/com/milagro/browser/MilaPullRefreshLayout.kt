@@ -71,8 +71,9 @@ class MilaPullRefreshLayout @JvmOverloads constructor(
         refreshAction = action
     }
 
-    fun updateRefreshState(enabled: Boolean, refreshing: Boolean, accentColor: Int) {
+    fun updateRefreshState(enabled: Boolean, refreshing: Boolean, accentColor: Int, surfaceColor: Int) {
         morphIndicator.setAccentColor(accentColor)
+        morphIndicator.setSurfaceColor(surfaceColor)
         isEnabled = enabled
         if (!enabled && isRefreshing) isRefreshing = false
         if (isRefreshing != refreshing) isRefreshing = refreshing
@@ -132,6 +133,7 @@ private class MilaMorphIndicatorView(context: Context) : View(context) {
     }
     private val morphPath = Path()
     private var accentColor = Color.rgb(66, 133, 244)
+    private var surfaceColor = Color.WHITE
     private var pullProgress = 0f
     private var refreshing = false
     private var refreshStartedAt = 0L
@@ -147,6 +149,12 @@ private class MilaMorphIndicatorView(context: Context) : View(context) {
     fun setAccentColor(color: Int) {
         if (accentColor == color) return
         accentColor = color
+        invalidate()
+    }
+
+    fun setSurfaceColor(color: Int) {
+        if (surfaceColor == color) return
+        surfaceColor = color
         invalidate()
     }
 
@@ -217,6 +225,7 @@ private class MilaMorphIndicatorView(context: Context) : View(context) {
         canvas.rotate(rotation)
 
         backgroundPaint.alpha = 238
+        backgroundPaint.color = surfaceColor
         canvas.drawCircle(0f, 0f, dp(22f), backgroundPaint)
 
         strokePaint.color = accentColor
@@ -227,7 +236,7 @@ private class MilaMorphIndicatorView(context: Context) : View(context) {
         for (index in 0..sampleCount) {
             val fraction = index / sampleCount.toFloat()
             val from = pointOnM(fraction)
-            val angle = Math.toRadians(132.0 + fraction * 292.0)
+            val angle = Math.toRadians(132.0 + fraction.toDouble() * 292.0)
             val targetX = cos(angle).toFloat() * 0.88f
             val targetY = sin(angle).toFloat() * 0.88f
             val x = (from.first + (targetX - from.first) * progress) * radius
