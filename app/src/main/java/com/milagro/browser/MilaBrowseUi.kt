@@ -263,16 +263,16 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private val MilaFastSheetMotionScheme = object : MotionScheme by MotionScheme.standard() {
-    // A single non-overshooting spring profile drives every Material modal-sheet
-    // movement, so open, dismiss and sheet-to-sheet retargeting feel consistent.
+    // One lightly expressive spring profile drives every Material modal-sheet
+    // movement, keeping opening, dismissal and sheet retargeting coherent.
     override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.springStiffness)
+        spring(dampingRatio = 0.92f, stiffness = MilaTokens.Motion.springStiffness)
 
     override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.springStiffness)
+        spring(dampingRatio = 0.92f, stiffness = MilaTokens.Motion.springStiffness)
 
     override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.springStiffness)
+        spring(dampingRatio = 0.92f, stiffness = MilaTokens.Motion.springStiffness)
 
     override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> =
         tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing)
