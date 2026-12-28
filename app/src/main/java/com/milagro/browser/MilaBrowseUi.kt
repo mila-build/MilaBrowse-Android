@@ -1329,7 +1329,10 @@ private fun BrowserScreen(controller: BrowserController) {
     val pageFocusManager = LocalFocusManager.current
     val pullIndicatorAccent = LocalMilaProfileAccent.current
     val pullIndicatorSurface = MaterialTheme.colorScheme.surface
-    val pullProgress = remember(tab?.id) { mutableFloatStateOf(0f) }
+    // Keep the callback target stable because AndroidView.factory is called once
+    // for the host. Reset the value—not the State object—when the selected tab changes.
+    val pullProgress = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(tab?.id) { pullProgress.floatValue = 0f }
     val showWebPage = shouldKeepBrowserWebViewAttached(
         isBrowserScreen = isBrowserScreen,
         isNewTab = isNewTab
