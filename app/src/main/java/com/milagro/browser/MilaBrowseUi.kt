@@ -1407,10 +1407,18 @@ private fun BrowserScreen(controller: BrowserController) {
                     val host = refreshLayout.contentHost
                     refreshLayout.isEnabled = controller.swipeToRefreshEnabled && !isNewTab
                     refreshLayout.syncRefreshing(controller.pageRefreshActive)
-                    host.visibility = if (isBrowserScreen) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                    val showWebPage = isBrowserScreen && !isNewTab
+                    host.visibility = if (showWebPage) android.view.View.VISIBLE else android.view.View.INVISIBLE
                     host.alpha = 1f
                     host.setBackgroundColor(controller.webSurfaceColor)
-                    controller.bindWebViewHost(host, tab?.id.orEmpty(), openTabs)
+                    // A blank Home tab and every non-browser destination are owned by
+                    // Compose, not by Chromium. Passing no selected tab detaches any
+                    // live WebView from the host while keeping its controller instance.
+                    controller.bindWebViewHost(
+                        host,
+                        if (showWebPage) tab?.id.orEmpty() else "",
+                        openTabs
+                    )
                 }
             )
             if (!isNewTab) {
