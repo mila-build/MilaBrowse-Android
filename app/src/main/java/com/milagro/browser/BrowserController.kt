@@ -150,6 +150,8 @@ private const val MILA_PULL_REFRESH_PROBE_SCRIPT = """
   if (window.__milaPullRefreshProbeInstalled) return;
   window.__milaPullRefreshProbeInstalled = true;
   const contained = value => value === 'contain' || value === 'none';
+  const preventsVerticalPanning = value =>
+    value === 'none' || value === 'pan-x' || value === 'pan-left' || value === 'pan-right';
   const canChainToViewport = event => {
     if (!event || !event.touches || event.touches.length !== 1) return false;
     const target = event.target;
@@ -162,7 +164,9 @@ private const val MILA_PULL_REFRESH_PROBE_SCRIPT = """
     for (const node of path) {
       if (!node || node.nodeType !== 1) continue;
       const style = window.getComputedStyle(node);
-      if (contained(style.overscrollBehaviorY)) return false;
+      if (contained(style.overscrollBehaviorY) || preventsVerticalPanning(style.touchAction)) {
+        return false;
+      }
       if (node !== document.documentElement && node !== document.body) {
         const scrollable = /(auto|scroll|overlay)/.test(style.overflowY) &&
           node.scrollHeight > node.clientHeight + 1;
@@ -174,27 +178,37 @@ private const val MILA_PULL_REFRESH_PROBE_SCRIPT = """
     const rootStyle = window.getComputedStyle(document.documentElement);
     const bodyStyle = document.body ? window.getComputedStyle(document.body) : null;
     if (contained(rootStyle.overscrollBehaviorY) ||
-        (bodyStyle && contained(bodyStyle.overscrollBehaviorY))) return false;
+        rootStyle.overflowY === 'hidden' || rootStyle.overflowY === 'clip' ||
+        preventsVerticalPanning(rootStyle.touchAction) ||
+        (bodyStyle && (
+          contained(bodyStyle.overscrollBehaviorY) ||
+          bodyStyle.overflowY === 'hidden' ||
+          bodyStyle.overflowY === 'clip' ||
+          preventsVerticalPanning(bodyStyle.touchAction)
+        ))) return false;
     return true;
   };
   let contentConsumedThisGesture = false;
   const reportBoundary = canChain => {
     try { window.MilaPullRefreshProbe.reportTouchBoundary(canChain); } catch (_) {}
   };
-  window.addEventListener('touchstart', event => {
-    contentConsumedThisGesture = !canChainToViewport(event);
-    reportBoundary(!contentConsumedThisGesture);
-  }, {capture: true, passive: true});
-  // Chromium stops refresh for the entire gesture once the page consumes an
-  // initial scroll update. Keep that decision sticky even when a nested scroller
-  // reaches its edge later in the same finger sequence.
-  window.addEventListener('touchmove', event => {
+  const settleBoundaryAfterDispatch = event => {
     requestAnimationFrame(() => {
       if (event.defaultPrevented || !canChainToViewport(event)) {
         contentConsumedThisGesture = true;
       }
       reportBoundary(!contentConsumedThisGesture);
     });
+  };
+  window.addEventListener('touchstart', event => {
+    contentConsumedThisGesture = !canChainToViewport(event);
+    settleBoundaryAfterDispatch(event);
+  }, {capture: true, passive: true});
+  // Chromium stops refresh for the entire gesture once the page consumes an
+  // initial scroll update. Keep that decision sticky even when a nested scroller
+  // reaches its edge later in the same finger sequence.
+  window.addEventListener('touchmove', event => {
+    settleBoundaryAfterDispatch(event);
   }, {capture: true, passive: true});
 })();
 """.trimIndent()
