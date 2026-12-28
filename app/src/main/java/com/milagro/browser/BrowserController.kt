@@ -4558,6 +4558,9 @@ class BrowserController(
         }
     }
 
+    private fun isCallbackOwnedByTab(ownerTabId: String?, requestedTabId: String): Boolean =
+        ownerTabId != null && ownerTabId == requestedTabId
+
     private fun cancelFileChooserForTab(tabId: String? = null) {
         val ownerTabId = fileChooserTabId ?: return
         if (tabId != null && !isCallbackOwnedByTab(ownerTabId, tabId)) return
