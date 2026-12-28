@@ -1425,32 +1425,31 @@ class BrowserController(
         ioScope.launch {
             val loadedPages = runCatching {
                 val json = JSONArray(serialized)
-                buildList {
-                    for (index in 0 until json.length().coerceAtMost(100)) {
-                        currentCoroutineContext().ensureActive()
-                        val item = json.getJSONObject(index)
-                        val profileId = item.optString("profile")
-                        val path = item.optString("path")
-                        if (profileId !in allowedProfiles || path.isBlank()) continue
-                        val file = File(path)
-                        val canonicalRoot = activity.filesDir.canonicalFile
-                        val canonicalFile = file.canonicalFile
-                        if (
-                            !canonicalFile.isFile ||
-                            !canonicalFile.path.startsWith(canonicalRoot.path + File.separator)
-                        ) continue
-                        val url = item.optString("url")
-                        if (!isHttpOrHttpsUrl(url)) continue
-                        add(MilaOfflinePage(
-                            id = item.optString("id", UUID.randomUUID().toString()),
-                            profileId = profileId,
-                            title = item.optString("title", canonicalFile.nameWithoutExtension),
-                            url = url,
-                            contentPath = canonicalFile.absolutePath,
-                            savedAt = item.optLong("savedAt", 0L)
-                        ))
-                    }
+                val canonicalRoot = activity.filesDir.canonicalFile
+                val pages = mutableListOf<MilaOfflinePage>()
+                for (index in 0 until json.length().coerceAtMost(100)) {
+                    currentCoroutineContext().ensureActive()
+                    val item = json.getJSONObject(index)
+                    val profileId = item.optString("profile")
+                    val path = item.optString("path")
+                    if (profileId !in allowedProfiles || path.isBlank()) continue
+                    val canonicalFile = File(path).canonicalFile
+                    if (
+                        !canonicalFile.isFile ||
+                        !canonicalFile.path.startsWith(canonicalRoot.path + File.separator)
+                    ) continue
+                    val url = item.optString("url")
+                    if (!isHttpOrHttpsUrl(url)) continue
+                    pages += MilaOfflinePage(
+                        id = item.optString("id", UUID.randomUUID().toString()),
+                        profileId = profileId,
+                        title = item.optString("title", canonicalFile.nameWithoutExtension),
+                        url = url,
+                        contentPath = canonicalFile.absolutePath,
+                        savedAt = item.optLong("savedAt", 0L)
+                    )
                 }
+                pages
             }.getOrDefault(emptyList())
             withContext(Dispatchers.Main) {
                 offlinePagesLoading = false
