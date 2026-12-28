@@ -175,8 +175,21 @@ private const val MILA_PULL_REFRESH_PROBE_SCRIPT = """
         (bodyStyle && contained(bodyStyle.overscrollBehaviorY))) return false;
     return true;
   };
+  const reportBoundary = event => {
+    try {
+      window.MilaPullRefreshProbe.reportTouchStart(
+        !event.defaultPrevented && canChainToViewport(event)
+      );
+    } catch (_) {}
+  };
   window.addEventListener('touchstart', event => {
-    try { window.MilaPullRefreshProbe.reportTouchStart(canChainToViewport(event)); } catch (_) {}
+    reportBoundary(event);
+  }, {capture: true, passive: true});
+  // A touch-start at the top is not enough: the page may handle the following
+  // move with a custom gesture or preventDefault(). Read the final dispatch state
+  // on the next frame, then let the native parent decide whether to take the edge.
+  window.addEventListener('touchmove', event => {
+    requestAnimationFrame(() => reportBoundary(event));
   }, {capture: true, passive: true});
 })();
 """.trimIndent()
@@ -3033,26 +3046,9 @@ class BrowserController(
     }
 
     /**
-     * Keep one stable host for the selected tab's WebView. Previously opened
-     * inactive renderers remain in memory but are detached and paused; selecting
-     * them reattaches the same instance without reloading the page.
-     */
-    /**
-     * Update only the outgoing and incoming tab. Retained renderer instances do
-     * not need a full-map walk or a layout request every time the selected tab
-     * changes; only the visible WebView participates in the browser surface.
-     */
-    /**
-     * Keep every already-open tab's WebView attached to the persistent browser host.
-     *
-     * The selected tab is BOUND and receives input. Previously opened background tabs
-     * remain attached but INVISIBLE at IMPORTANT renderer priority. Their WebView,
-     * document, profile store, history, forms and viewport remain live; onPause() only
-     * lets Chromium suspend background work that is safe to pause. Do not waive the
-     * renderer or detach the view during ordinary tab/profile switches.
-     *
-     * Tabs that have never been opened remain lazy, so a large tab list does not create
-     * a renderer for every item just to show the tab grid.
+     * Detach the selected WebView from the browser viewport when leaving the page
+     * route or opening a modal sheet. The controller retains the same renderer and
+     * document so the tab can be reattached without reloading.
      */
     fun unbindWebViewHost() {
         val selectedId = lastBoundSelectedTabId
@@ -3079,6 +3075,11 @@ class BrowserController(
         lastBoundScreen = null
     }
 
+    /**
+     * Attach only the selected tab to the visible browser viewport. Other opened
+     * tabs remain detached and paused in controller ownership; selecting one
+     * reuses its existing WebView, history, document and profile storage.
+     */
     fun bindWebViewHost(
         host: android.widget.FrameLayout,
         selectedTab: BrowserTab?
