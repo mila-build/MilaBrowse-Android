@@ -5085,30 +5085,57 @@ class BrowserController(
             toastText = "Private downloads support HTTP and HTTPS links only"
             return
         }
+        if (privateExitStarted || activity.isFinishing || activity.isDestroyed) return
         val name = resolveDownloadFileName(url, disposition, mimeType)
-        val directory = privateDownloadDirectory()
-        if (!directory.exists() && !directory.mkdirs()) {
-            toastText = "Private download storage is unavailable"
-            return
-        }
         val id = nextPrivateDownloadId--
-        val destination = File(directory, UUID.randomUUID().toString() + "__" + name)
-        privateDownloadFiles[id] = destination
-        downloads.add(0, MilaDownload(
-            id = id,
-            title = name,
-            url = url,
-            status = "Queued",
-            profileId = "private",
-            mimeType = mimeType,
-            source = "private"
-        ))
-        privateDownloadUserAgents[id] = userAgent
-        privateDownloadRequestedMimeTypes[id] = mimeType
-        privateDownloadQueue.add(id)
-        sheet = MilaSheet.NONE
-        screen = MilaScreen.DOWNLOADS
-        pumpPrivateDownloadQueue()
+        val destination = File(
+            privateDownloadDirectory(),
+            UUID.randomUUID().toString() + "__" + name
+        )
+        toastText = "Preparing private download…"
+
+        ioScope.launch {
+            val storageReady = runCatching {
+                val directory = privateDownloadDirectory()
+                if (!directory.exists() && !directory.mkdirs()) {
+                    throw IOException("Private download storage is unavailable")
+                }
+                destination
+            }
+            withContext(Dispatchers.Main) {
+                if (
+                    privateExitStarted || !privateMode ||
+                    activity.isFinishing || activity.isDestroyed
+                ) {
+                    if (storageReady.isSuccess) {
+                        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                            runCatching { privateDownloadDirectory().deleteRecursively() }
+                        }
+                    }
+                    return@withContext
+                }
+                val readyDestination = storageReady.getOrElse {
+                    toastText = "Private download storage is unavailable"
+                    return@withContext
+                }
+                privateDownloadFiles[id] = readyDestination
+                downloads.add(0, MilaDownload(
+                    id = id,
+                    title = name,
+                    url = url,
+                    status = "Queued",
+                    profileId = "private",
+                    mimeType = mimeType,
+                    source = "private"
+                ))
+                privateDownloadUserAgents[id] = userAgent
+                privateDownloadRequestedMimeTypes[id] = mimeType
+                privateDownloadQueue.add(id)
+                sheet = MilaSheet.NONE
+                screen = MilaScreen.DOWNLOADS
+                pumpPrivateDownloadQueue()
+            }
+        }
     }
 
     private fun pumpPrivateDownloadQueue() {
