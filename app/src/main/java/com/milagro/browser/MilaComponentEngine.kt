@@ -197,37 +197,52 @@ internal fun MilaDialogSurface(
     }
 }
 
-/** Home search and the browser address field share one input-surface engine. */
-internal enum class MilaInputSurfaceStyle { HOME_SEARCH, OMNIBOX }
+/** Shared input-frame renderer with purpose-specific proportions and surfaces. */
+internal enum class MilaInputSurfaceStyle { HOME_SEARCH, OMNIBOX, TAB_SEARCH }
 
 @Composable
 internal fun MilaInputSurface(
     style: MilaInputSurfaceStyle,
     modifier: Modifier = Modifier,
+    focused: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val profileAccent = LocalMilaProfileAccent.current
     val shape = when (style) {
         MilaInputSurfaceStyle.HOME_SEARCH -> milaCorner(MilaTokens.Layout.Omnibox.searchCorner)
         MilaInputSurfaceStyle.OMNIBOX -> milaCorner(MilaTokens.Layout.Omnibox.addressCorner)
+        MilaInputSurfaceStyle.TAB_SEARCH -> milaCorner(MilaTokens.Space.dp14)
     }
     val fill = when (style) {
         MilaInputSurfaceStyle.HOME_SEARCH -> milaBlendColor(
             MaterialTheme.colorScheme.surfaceVariant,
-            LocalMilaProfileAccent.current,
+            profileAccent,
             0.06f
         )
         MilaInputSurfaceStyle.OMNIBOX -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f)
+        MilaInputSurfaceStyle.TAB_SEARCH -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
     }
     val height = when (style) {
         MilaInputSurfaceStyle.HOME_SEARCH -> MilaTokens.Layout.Omnibox.searchHeight
         MilaInputSurfaceStyle.OMNIBOX -> MilaTokens.Layout.Omnibox.addressHeight
+        MilaInputSurfaceStyle.TAB_SEARCH -> MilaTokens.Space.dp42
+    }
+    val stroke = if (style == MilaInputSurfaceStyle.TAB_SEARCH && focused) {
+        profileAccent.copy(alpha = 0.78f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
     }
     Box(
         modifier = modifier
             .height(height)
             .clip(shape)
             .background(fill)
-            .border(MilaTokens.Space.dp1, MaterialTheme.colorScheme.outlineVariant, shape),
+            .border(
+                if (style == MilaInputSurfaceStyle.TAB_SEARCH && focused) MilaTokens.Space.dp1
+                else MilaTokens.Space.dp0_7,
+                stroke,
+                shape
+            ),
         content = content
     )
 }
