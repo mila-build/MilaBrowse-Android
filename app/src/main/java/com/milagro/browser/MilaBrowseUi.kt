@@ -268,22 +268,22 @@ private val MilaFastSheetMotionScheme = object : MotionScheme by MotionScheme.st
     // A single non-overshooting spring profile drives every Material modal-sheet
     // movement, so open, dismiss and sheet-to-sheet retargeting feel consistent.
     override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetSpatialStiffness)
+        spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.springStiffness)
 
     override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetFastSpatialStiffness)
+        spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.springStiffness)
 
     override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetSlowSpatialStiffness)
+        spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.springStiffness)
 
     override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> =
-        tween(durationMillis = MilaTokens.Motion.effect, easing = FastOutSlowInEasing)
+        tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing)
 
     override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> =
-        tween(durationMillis = MilaTokens.Motion.fastEffect, easing = FastOutSlowInEasing)
+        tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing)
 
     override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> =
-        tween(durationMillis = MilaTokens.Motion.sheet, easing = FastOutSlowInEasing)
+        tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -329,8 +329,8 @@ private fun MilaIconActionButton(
 @Composable
 private fun MilaAnimatedVisibility(
     visible: Boolean,
-    enter: EnterTransition = fadeIn(tween(MilaTokens.Motion.enter)),
-    exit: ExitTransition = fadeOut(tween(MilaTokens.Motion.exit)),
+    enter: EnterTransition = fadeIn(tween(MilaTokens.Motion.transition)),
+    exit: ExitTransition = fadeOut(tween(MilaTokens.Motion.transition)),
     content: @Composable () -> Unit
 ) {
     val animationsEnabled = LocalMilaAnimationsEnabled.current
@@ -881,12 +881,12 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 val enterScreen = if (controller.reducedMotionEnabled) {
                     EnterTransition.None
                 } else {
-                    fadeIn(tween(MilaTokens.Motion.standard)) + slideInVertically(tween(MilaTokens.Motion.standard)) { it / 36 }
+                    fadeIn(tween(MilaTokens.Motion.transition)) + slideInVertically(tween(MilaTokens.Motion.transition)) { it / 36 }
                 }
                 val exitScreen = if (controller.reducedMotionEnabled) {
                     ExitTransition.None
                 } else {
-                    fadeOut(tween(MilaTokens.Motion.content)) + slideOutVertically(tween(MilaTokens.Motion.content)) { it / 48 }
+                    fadeOut(tween(MilaTokens.Motion.transition)) + slideOutVertically(tween(MilaTokens.Motion.transition)) { it / 48 }
                 }
                 MilaAnimatedVisibility(
                     visible = controller.screen != MilaScreen.BROWSER,
@@ -1199,7 +1199,7 @@ private fun MilaFloatingFeedback(
 }
 
 private fun Modifier.milaAnimateContentSize(enabled: Boolean): Modifier =
-    if (enabled) animateContentSize(animationSpec = tween(durationMillis = MilaTokens.Motion.content)) else this
+    if (enabled) animateContentSize(animationSpec = tween(durationMillis = MilaTokens.Motion.transition)) else this
 
 @Composable
 private fun OmniboxLoadingIndicator(
@@ -1285,7 +1285,7 @@ private class MilaPullRefreshMorphState : PullToRefreshState {
             val animation = Animatable(progress)
             animation.animateTo(
                 targetValue = targetValue,
-                animationSpec = tween(durationMillis = MilaTokens.Motion.effect)
+                animationSpec = tween(durationMillis = MilaTokens.Motion.transition)
             ) {
                 progress = this.value
             }
@@ -2084,12 +2084,12 @@ private fun AddressToolbar(
                     enter = if (controller.reducedMotionEnabled) {
                         EnterTransition.None
                     } else {
-                        fadeIn(tween(MilaTokens.Motion.content)) + slideInVertically(tween(MilaTokens.Motion.content)) { it / 12 }
+                        fadeIn(tween(MilaTokens.Motion.transition)) + slideInVertically(tween(MilaTokens.Motion.transition)) { it / 12 }
                     },
                     exit = if (controller.reducedMotionEnabled) {
                         ExitTransition.None
                     } else {
-                        fadeOut(tween(MilaTokens.Motion.enter)) + slideOutVertically(tween(MilaTokens.Motion.enter)) { it / 16 }
+                        fadeOut(tween(MilaTokens.Motion.transition)) + slideOutVertically(tween(MilaTokens.Motion.transition)) { it / 16 }
                     }
                 ) {
                     Column(
@@ -7381,14 +7381,14 @@ private fun SharedSheetContent(
                 (
                     (
                         slideInVertically(
-                            animationSpec = spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetFastSpatialStiffness),
+                            animationSpec = spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.springStiffness),
                             initialOffsetY = { height -> height / 14 }
-                        ) + fadeIn(tween(durationMillis = MilaTokens.Motion.sheetContentEnter, easing = FastOutSlowInEasing))
+                        ) + fadeIn(tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing))
                     ) togetherWith (
                         slideOutVertically(
-                            animationSpec = tween(durationMillis = MilaTokens.Motion.sheetContentExit, easing = FastOutSlowInEasing),
+                            animationSpec = tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing),
                             targetOffsetY = { height -> -height / 18 }
-                        ) + fadeOut(tween(durationMillis = MilaTokens.Motion.sheetContentFadeExit, easing = FastOutSlowInEasing))
+                        ) + fadeOut(tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing))
                     )
                 ).using(sizeTransform = null)
             } else {
