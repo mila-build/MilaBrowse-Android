@@ -264,22 +264,22 @@ private val MilaFastSheetMotionScheme = object : MotionScheme by MotionScheme.st
     // A single non-overshooting spring profile drives every Material modal-sheet
     // movement, so open, dismiss and sheet-to-sheet retargeting feel consistent.
     override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 1f, stiffness = 720f)
+        spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetSpatialStiffness)
 
     override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 1f, stiffness = 980f)
+        spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetFastSpatialStiffness)
 
     override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 1f, stiffness = 460f)
+        spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetSlowSpatialStiffness)
 
     override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> =
-        tween(durationMillis = 130, easing = FastOutSlowInEasing)
+        tween(durationMillis = MilaTokens.Motion.effect, easing = FastOutSlowInEasing)
 
     override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> =
-        tween(durationMillis = 95, easing = FastOutSlowInEasing)
+        tween(durationMillis = MilaTokens.Motion.fastEffect, easing = FastOutSlowInEasing)
 
     override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> =
-        tween(durationMillis = 170, easing = FastOutSlowInEasing)
+        tween(durationMillis = MilaTokens.Motion.sheet, easing = FastOutSlowInEasing)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -7333,12 +7333,12 @@ private fun SharedSheetContent(
                     slideInVertically(
                         animationSpec = spring(dampingRatio = 1f, stiffness = 980f),
                         initialOffsetY = { height -> height / 14 }
-                    ) + fadeIn(tween(durationMillis = 135, easing = FastOutSlowInEasing))
+                    ) + fadeIn(tween(durationMillis = MilaTokens.Motion.sheetContentEnter, easing = FastOutSlowInEasing))
                 ) togetherWith (
                     slideOutVertically(
-                        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+                        animationSpec = tween(durationMillis = MilaTokens.Motion.sheetContentExit, easing = FastOutSlowInEasing),
                         targetOffsetY = { height -> -height / 18 }
-                    ) + fadeOut(tween(durationMillis = 100, easing = FastOutSlowInEasing))
+                    ) + fadeOut(tween(durationMillis = MilaTokens.Motion.sheetContentFadeExit, easing = FastOutSlowInEasing))
                 )
             } else {
                 EnterTransition.None togetherWith ExitTransition.None
