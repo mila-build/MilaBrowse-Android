@@ -3389,10 +3389,15 @@ class BrowserController(
                             ) return@post
 
                             try {
-                                view.loadUrl(
-                                    navigationUrl,
-                                    doNotTrackRequestHeaders(enabled = true, rawUrl = navigationUrl)
+                                val requestHeaders = doNotTrackRequestHeaders(
+                                    enabled = doNotTrackEnabled,
+                                    rawUrl = navigationUrl
                                 )
+                                if (requestHeaders.isEmpty()) {
+                                    view.loadUrl(navigationUrl)
+                                } else {
+                                    view.loadUrl(navigationUrl, requestHeaders)
+                                }
                                 // Providers that do not report this load through
                                 // shouldOverrideUrlLoading must not leave a stale bypass.
                                 webViewUpdateHandler.postDelayed({
