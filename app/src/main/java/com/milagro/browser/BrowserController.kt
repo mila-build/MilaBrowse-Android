@@ -4895,11 +4895,12 @@ class BrowserController(
                     // Fetch callbacks are already marshalled to the main thread.
                     // A profile can be removed while its queue is shutting down;
                     // never republish rows for a profile that no longer exists.
-                    if (profiles.none { it.id == ownerProfileId }) return@obtain
-                    downloads.removeAll {
-                        it.profileId == ownerProfileId && it.source == "fetch"
+                    if (profiles.any { it.id == ownerProfileId }) {
+                        downloads.removeAll {
+                            it.profileId == ownerProfileId && it.source == "fetch"
+                        }
+                        downloads.addAll(0, snapshot)
                     }
-                    downloads.addAll(0, snapshot)
                 },
                 onError = { message -> toastText = message }
             )
