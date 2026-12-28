@@ -95,3 +95,30 @@ jobs:
           if-no-files-found: warn
           compression-level: 6
           retention-days: 30
+
+      - name: Upload verified debug APK to Gofile
+        if: success() && hashFiles('app/build/outputs/apk/debug/app-debug.apk') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          RESPONSE="$(curl --fail --silent --show-error --retry 3 --retry-delay 2 \
+            -F "file=@${APK};type=application/vnd.android.package-archive" \
+            https://upload.gofile.io/uploadfile)"
+          STATUS="$(jq -r '.status // empty' <<< "${RESPONSE}")"
+          if [[ "${STATUS}" != "ok" ]]; then
+            echo "Gofile rejected the APK upload (status: ${STATUS:-missing})." >&2
+            exit 1
+          fi
+          DOWNLOAD_PAGE="$(jq -r '.data.downloadPage // empty' <<< "${RESPONSE}")"
+          UPLOADED_SIZE="$(jq -r '.data.size // 0' <<< "${RESPONSE}")"
+          EXPECTED_SIZE="$(stat -c '%s' "${APK}")"
+          [[ "${DOWNLOAD_PAGE}" == https://gofile.io/d/* ]]
+          [[ "${UPLOADED_SIZE}" == "${EXPECTED_SIZE}" ]]
+          {
+            echo "## Gofile upload"
+            echo
+            echo "- Debug APK: [Download from Gofile](${DOWNLOAD_PAGE})"
+            echo "- Verified uploaded size: ${UPLOADED_SIZE} bytes"
+          } >> "${GITHUB_STEP_SUMMARY}"
+          echo "::notice title=Gofile upload::Verified debug APK uploaded: ${DOWNLOAD_PAGE}"
