@@ -128,21 +128,21 @@ internal fun shouldBlockMilaPullRefresh(
     (javascriptEnabled && (!pageProbeAvailable || !pageAllowsRefresh))
 
 internal class MilaPullRefreshPageProbe {
-    @Volatile private var reported = false
+    @Volatile private var hasBoundaryReport = false
     @Volatile private var allowsViewportRefresh = false
 
     @JavascriptInterface
-    fun reportTouchStart(canChainToViewport: Boolean) {
+    fun reportTouchBoundary(canChainToViewport: Boolean) {
         allowsViewportRefresh = canChainToViewport
-        reported = true
+        hasBoundaryReport = true
     }
 
     fun resetForTouchStart() {
-        reported = false
+        hasBoundaryReport = false
         allowsViewportRefresh = false
     }
 
-    fun blocksRefresh(): Boolean = !reported || !allowsViewportRefresh
+    fun blocksRefresh(): Boolean = !hasBoundaryReport || !allowsViewportRefresh
 }
 
 private const val MILA_PULL_REFRESH_PROBE_SCRIPT = """
@@ -177,21 +177,24 @@ private const val MILA_PULL_REFRESH_PROBE_SCRIPT = """
         (bodyStyle && contained(bodyStyle.overscrollBehaviorY))) return false;
     return true;
   };
-  const reportBoundary = event => {
-    try {
-      window.MilaPullRefreshProbe.reportTouchStart(
-        !event.defaultPrevented && canChainToViewport(event)
-      );
-    } catch (_) {}
+  let contentConsumedThisGesture = false;
+  const reportBoundary = canChain => {
+    try { window.MilaPullRefreshProbe.reportTouchBoundary(canChain); } catch (_) {}
   };
   window.addEventListener('touchstart', event => {
-    reportBoundary(event);
+    contentConsumedThisGesture = !canChainToViewport(event);
+    reportBoundary(!contentConsumedThisGesture);
   }, {capture: true, passive: true});
-  // A touch-start at the top is not enough: the page may handle the following
-  // move with a custom gesture or preventDefault(). Read the final dispatch state
-  // on the next frame, then let the native parent decide whether to take the edge.
+  // Chromium stops refresh for the entire gesture once the page consumes an
+  // initial scroll update. Keep that decision sticky even when a nested scroller
+  // reaches its edge later in the same finger sequence.
   window.addEventListener('touchmove', event => {
-    requestAnimationFrame(() => reportBoundary(event));
+    requestAnimationFrame(() => {
+      if (event.defaultPrevented || !canChainToViewport(event)) {
+        contentConsumedThisGesture = true;
+      }
+      reportBoundary(!contentConsumedThisGesture);
+    });
   }, {capture: true, passive: true});
 })();
 """.trimIndent()
