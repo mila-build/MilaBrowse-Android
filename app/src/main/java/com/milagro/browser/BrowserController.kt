@@ -1015,76 +1015,66 @@ class BrowserController(
     fun sitePermissionsForCurrentProfile(): List<MilaSitePermission> =
         if (privateMode) emptyList() else sitePermissionsForProfile(sitePermissions, activeProfileId)
 
+    private fun setStoredLocationPermission(item: MilaSitePermission, allowed: Boolean): Boolean =
+        runCatching {
+            val owner = profiles.firstOrNull { it.id == item.profileId }
+                ?: throw IllegalStateException("The permission profile no longer exists")
+            val permissions = if (profileIsolationAvailable) {
+                ProfileStore.getInstance().getProfile(owner.webProfileName)?.geolocationPermissions
+                    ?: throw IllegalStateException("The profile geolocation store is unavailable")
+            } else {
+                val isDefaultProfile = owner.id == "personal" || owner.isDefault
+                if (!mayUseProcessDefaultStore(
+                        privateMode = false,
+                        multiProfileAvailable = false,
+                        isDefaultProfile = isDefaultProfile
+                    )
+                ) {
+                    throw IllegalStateException("Isolated profile geolocation is unavailable")
+                }
+                GeolocationPermissions.getInstance()
+            }
+            if (allowed) permissions.allow(item.origin) else permissions.clear(item.origin)
+        }.isSuccess
+
     fun removeSitePermission(id: String) {
         if (privateMode) return
-        val item = sitePermissions.firstOrNull {
+        val permissionIndex = sitePermissions.indexOfFirst {
             it.id == id && it.profileId == activeProfileId
-        } ?: return
-        // Revoke the WebView geolocation decision in the owning profile store.
-        // The global singleton is safe only for the default Personal profile;
-        // using it for a secondary profile could clear another profile's grant.
-        val locationRevoked = if (item.permission == "Location") {
-            runCatching {
-                val owner = profiles.firstOrNull { it.id == item.profileId }
-                    ?: throw IllegalStateException("The permission profile no longer exists")
-                val permissions = if (profileIsolationAvailable) {
-                    ProfileStore.getInstance().getProfile(owner.webProfileName)?.geolocationPermissions
-                        ?: throw IllegalStateException("The profile geolocation store is unavailable")
-                } else {
-                    val isDefaultProfile = owner.id == "personal" || owner.isDefault
-                    if (!mayUseProcessDefaultStore(
-                            privateMode = false,
-                            multiProfileAvailable = false,
-                            isDefaultProfile = isDefaultProfile
-                        )
-                    ) {
-                        throw IllegalStateException("Isolated profile geolocation is unavailable")
-                    }
-                    GeolocationPermissions.getInstance()
-                }
-                permissions.clear(item.origin)
-            }.isSuccess
-        } else false
-        val permissionIndex = sitePermissions.indexOfFirst { it.id == id && it.profileId == activeProfileId }
-        if (permissionIndex >= 0) sitePermissions.removeAt(permissionIndex)
+        }
+        if (permissionIndex < 0) return
+        val item = sitePermissions.removeAt(permissionIndex)
         persistSitePermissions()
+
+        // ProfileStore lookup and WebView's geolocation store are platform calls.
+        // Defer them until after the tap has returned so the row disappears at once.
+        if (item.permission == "Location") {
+            toastText = "Removing the saved location decision…"
+            Handler(Looper.getMainLooper()).postDelayed({
+                val revoked = setStoredLocationPermission(item, allowed = false)
+                if (sitePermissions.none { it.id == item.id }) {
+                    toastText = if (revoked) {
+                        "Location decision removed for this profile and origin"
+                    } else {
+                        "Saved Mila location decision removed; this WebView could not revoke its stored origin permission"
+                    }
+                }
+            }, 48L)
+        } else {
+            toastText = "Saved site decision removed; Android app permission remains in system Settings"
+        }
+
         offerUndo("Site permission removed", undo = {
             if (profiles.any { it.id == item.profileId } && sitePermissions.none { it.id == item.id }) {
                 if (item.permission == "Location") {
-                    runCatching {
-                        val owner = profiles.first { it.id == item.profileId }
-                        val store = if (profileIsolationAvailable) {
-                            ProfileStore.getInstance().getProfile(owner.webProfileName)?.geolocationPermissions
-                                ?: throw IllegalStateException("Profile location store unavailable")
-                        } else {
-                            val isDefaultProfile = owner.id == "personal" || owner.isDefault
-                            if (!mayUseProcessDefaultStore(
-                                    privateMode = false,
-                                    multiProfileAvailable = false,
-                                    isDefaultProfile = isDefaultProfile
-                                )
-                            ) {
-                                throw IllegalStateException(
-                                    "The legacy WebView permission store is only available to Personal"
-                                )
-                            }
-                            GeolocationPermissions.getInstance()
-                        }
-                        store.allow(item.origin)
-                    }
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        setStoredLocationPermission(item, allowed = true)
+                    }, 48L)
                 }
                 sitePermissions.add(permissionIndex.coerceIn(0, sitePermissions.size), item)
                 persistSitePermissions()
             }
         })
-        toastText = when {
-            item.permission == "Location" && locationRevoked ->
-                "Location decision removed for this profile and origin"
-            item.permission == "Location" ->
-                "Saved Mila location decision removed; this WebView could not revoke its stored origin permission"
-            else ->
-                "Saved site decision removed; Android app permission remains in system Settings"
-        }
     }
 
     fun openSitePermissions() {
@@ -1354,9 +1344,7 @@ class BrowserController(
         val page = offlinePages.removeAt(index)
         persistOfflinePages()
         offerUndo("Offline article removed", undo = {
-            if (profiles.any { it.id == page.profileId } && offlinePages.none { it.id == page.id } &&
-                File(page.contentPath).isFile
-            ) {
+            if (profiles.any { it.id == page.profileId } && offlinePages.none { it.id == page.id }) {
                 offlinePages.add(index.coerceIn(0, offlinePages.size), page)
                 persistOfflinePages()
             }
@@ -1456,6 +1444,9 @@ class BrowserController(
             toastText = "Open the page before using Reader Mode"
             return
         }
+        val tabId = tab.id
+        val pageUrl = tab.url
+        val fallbackTitle = tab.title
         val extraction = """
             (function() {
               const clean = node => node ? (node.innerText || node.textContent || '') : '';
@@ -1463,7 +1454,7 @@ class BrowserController(
                 node.querySelectorAll(
                   'script,style,noscript,nav,header,footer,aside,iframe,form,button,input,select,textarea,[role="navigation"],[aria-hidden="true"]'
                 ).forEach(element => element.remove());
-                return clean(node).replace(/\n{3,}/g, '\n\n').trim();
+                return clean(node).replace(/\\n{3,}/g, '\\n\\n').trim();
               };
               if (document.querySelector('input[type="password"]')) {
                 return JSON.stringify({ ok: false, title: document.title || '', text: '' });
@@ -1491,24 +1482,34 @@ class BrowserController(
             })();
         """.trimIndent()
         view.evaluateJavascript(extraction) { encoded ->
-            if (tabs.none { it.id == tab.id } || webViews[tab.id] !== view) return@evaluateJavascript
-            runCatching {
-                val jsonText = org.json.JSONTokener(encoded ?: "null").nextValue() as? String
-                    ?: throw IllegalStateException("No reader text returned")
-                val json = JSONObject(jsonText)
-                val text = json.optString("text").trim()
-                if (!json.optBoolean("ok", text.length >= 250) || text.isBlank()) {
-                    throw IllegalStateException("This page is interactive or has no substantial article text")
+            if (tabs.none { it.id == tabId } || webViews[tabId] !== view) return@evaluateJavascript
+            ioScope.launch {
+                val parsed = runCatching {
+                    val jsonText = org.json.JSONTokener(encoded ?: "null").nextValue() as? String
+                        ?: throw IllegalStateException("No reader text returned")
+                    val json = JSONObject(jsonText)
+                    val text = json.optString("text").trim()
+                    if (!json.optBoolean("ok", text.length >= 250) || text.isBlank()) {
+                        throw IllegalStateException("This page is interactive or has no substantial article text")
+                    }
+                    MilaReaderDocument(
+                        title = json.optString("title").takeIf { it.isNotBlank() } ?: fallbackTitle,
+                        url = pageUrl,
+                        text = text
+                    )
                 }
-                readerDocument = MilaReaderDocument(
-                    title = json.optString("title").takeIf { it.isNotBlank() } ?: tab.title,
-                    url = tab.url,
-                    text = text
-                )
-                sheet = MilaSheet.NONE
-                screen = MilaScreen.READER
-            }.onFailure {
-                toastText = "Reader Mode isn't available for login, form or short-content pages"
+                withContext(Dispatchers.Main) {
+                    if (activity.isFinishing || activity.isDestroyed || activeTabId != tabId ||
+                        tabs.none { it.id == tabId } || webViews[tabId] !== view
+                    ) return@withContext
+                    parsed.onSuccess { document ->
+                        readerDocument = document
+                        sheet = MilaSheet.NONE
+                        screen = MilaScreen.READER
+                    }.onFailure {
+                        toastText = "Reader Mode isn't available for login, form or short-content pages"
+                    }
+                }
             }
         }
     }
@@ -1613,7 +1614,7 @@ class BrowserController(
             }
         }
 
-        clearNextWebViewBatch()
+        privateExitHandler.post { clearNextWebViewBatch() }
     }
 
     private fun beginPrivateProviderCleanup(finishAfterCleanup: () -> Unit) {
@@ -2252,7 +2253,9 @@ class BrowserController(
         val profile = profiles.firstOrNull { it.id == id } ?: return
         if (!canDeleteProfile(profile, profiles.size)) return
         performImportantHapticFeedback()
-        closeProfileDownloadEngine(id)
+        // The download engine closes after the profile UI has been removed. This
+        // avoids doing Fetch queue/database work inside the profile-delete tap.
+        Handler(Looper.getMainLooper()).post { closeProfileDownloadEngine(id) }
 
         // Publish the profile/tab removal first. WebView destruction remains on
         // the main thread, but is staggered after the new tab surface can render.
@@ -2484,7 +2487,7 @@ class BrowserController(
      * default store once. This does not clear cookies, history or site storage.
      */
     fun clearWebViewResourceCache() {
-        if (webViewCacheClearInProgress) return
+        if (webViewCacheClearInProgress || activity.isFinishing || activity.isDestroyed) return
         val supportsIsolatedProfiles =
             !privateMode && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         val cacheOwners = webProfileCacheOwnersToClear(
@@ -5562,7 +5565,7 @@ class BrowserController(
             }
         }
         webViewUpdateJobs[key] = runnable
-        runnable.run()
+        webViewUpdateHandler.post(runnable)
     }
 
     private fun webNameFor(profileId: String): String =
@@ -6710,7 +6713,8 @@ class BrowserController(
     }
 
     fun requestDefaultBrowser() {
-        refreshDefaultBrowserStatus()
+        // Use the lifecycle-refreshed status here. Re-querying PackageManager
+        // synchronously from a tap can block the first frame of the chooser.
         if (isDefaultBrowser) {
             toastText = "Mila Browse is already the default browser"
             return
