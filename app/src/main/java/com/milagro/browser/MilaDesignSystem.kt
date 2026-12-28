@@ -343,6 +343,12 @@ internal object MilaTokens {
         const val exit = 85
         const val sheet = 190
         const val sheetSlow = 240
+        const val sheetContentEnter = 135
+        const val sheetContentExit = 120
+        const val sheetContentFadeExit = 100
+        const val sheetSpatialStiffness = 720f
+        const val sheetFastSpatialStiffness = 980f
+        const val sheetSlowSpatialStiffness = 460f
     }
 }
 
