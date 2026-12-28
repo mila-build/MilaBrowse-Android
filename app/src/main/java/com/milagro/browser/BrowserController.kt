@@ -2967,6 +2967,7 @@ class BrowserController(
             lastBoundScreen == currentScreen
         ) return
 
+        val previousSelectedTabId = lastBoundSelectedTabId
         boundWebViewHost = host
         lastBoundSelectedTabId = resolvedSelectedId
         lastBoundSelectedWebViewTarget = selectedWebViewTarget
@@ -3078,6 +3079,27 @@ class BrowserController(
         existing.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
         if (activityResumed) resumeWebViewRenderer(tab.id, existing)
         existing.bringToFront()
+
+        // Keep a tiny native-only settle when returning to an already-live tab.
+        // No WebView or Compose subtree is recreated, no bounds are animated, and
+        // new pages skip the transition so initial navigation stays immediate.
+        val isLiveTabSwitch = previousSelectedTabId.isNotBlank() &&
+            previousSelectedTabId != tab.id
+        existing.animate().cancel()
+        if (isLiveTabSwitch && activityResumed) {
+            existing.alpha = 0.97f
+            existing.translationY = activity.resources.displayMetrics.density
+            existing.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(105L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .start()
+        } else {
+            existing.alpha = 1f
+            existing.translationY = 0f
+        }
+
         existing.invalidate()
         existing.postInvalidateOnAnimation()
         existing.postVisualStateCallback(
