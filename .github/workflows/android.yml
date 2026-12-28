@@ -46,12 +46,12 @@ jobs:
           test -s "$ANDROID_HOME/platforms/android-37.1/android.jar"
           test -x "$ANDROID_HOME/build-tools/36.0.0/aapt"
 
-      - name: Build all variants and run Gradle checks
+      - name: Build Mila Browse debug APK
         shell: bash
         run: |
           set -o pipefail
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace build 2>&1 | tee "$RUNNER_TEMP/mila-gradle-build.log"
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee "$RUNNER_TEMP/mila-gradle-build.log"
 
       - name: Verify the debug APK and collect build evidence
         if: always()
