@@ -1,7 +1,6 @@
 package com.milagro.browser
 
 import android.content.Context
-import android.view.Gravity
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
@@ -16,6 +15,17 @@ import kotlin.math.min
 private const val MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1f
 private const val CHROME_TOUCHSCREEN_OVERSCROLL_START_DP = 50f
 private const val CHROME_TOUCHSCREEN_OVERSCROLL_COMPLETE_RATIO = 0.25f
+
+internal fun shouldKeepBrowserWebViewAttached(
+    isBrowserScreen: Boolean,
+    isNewTab: Boolean
+): Boolean = isBrowserScreen && !isNewTab
+
+internal fun shouldEnableBrowserPullRefresh(
+    swipeRefreshEnabled: Boolean,
+    browserPageMounted: Boolean,
+    hasModalSheet: Boolean
+): Boolean = swipeRefreshEnabled && browserPageMounted && !hasModalSheet
 
 internal fun chromePullRefreshStartThresholdPx(density: Float): Float =
     CHROME_TOUCHSCREEN_OVERSCROLL_START_DP * density.coerceAtLeast(0.1f)
@@ -283,8 +293,8 @@ internal class MilaPullRefreshDragState(
 
     fun update(currentY: Float) {
         if (!isDragging) return
-        // Chromium holds the first 50 dp as its start threshold. The visible
-        // M-to-arrow morph then tracks only the remaining unconsumed overscroll.
+        // Chromium holds the first 50 dp as its start threshold. The contained
+        // Material 3 Expressive indicator tracks the remaining overscroll.
         val fingerDistance = max(0f, currentY - downY - touchSlopPx - startThresholdPx)
         pullDistancePx = min(maximumDistancePx, fingerDistance * resistance)
     }
