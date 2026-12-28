@@ -2943,13 +2943,13 @@ class BrowserController(
     ) {
         // BrowserScreen already resolved activeTab from controller state. Use that
         // exact object rather than filtering/scanning the entire tabs list again.
-        val tab = selectedTab?.takeIf { it.isPrivate == privateMode }
-        val resolvedSelectedId = tab?.id.orEmpty()
-        val selectedWebViewTarget = tab
+        val resolvedTab = selectedTab?.takeIf { it.isPrivate == privateMode }
+        val resolvedSelectedId = resolvedTab?.id.orEmpty()
+        val selectedWebViewTarget = resolvedTab
             ?.takeIf { webViews[it.id] == null }
             ?.url
             .orEmpty()
-        val selectedSignature = tab?.let { it.id to it.webViewGeneration }
+        val selectedSignature = resolvedTab?.let { it.id to it.webViewGeneration }
         val currentScreen = screen
         val hostChanged = boundWebViewHost !== host
 
@@ -3003,7 +3003,7 @@ class BrowserController(
         }
 
         if (currentScreen != MilaScreen.BROWSER) return
-        val tab = selectedTab ?: return
+        val tab = resolvedTab ?: return
         if (pendingRecentlyClosedRestoreTabIds.values.any { it == tab.id }) return
         if (tab.id in pendingRecentlyClosedRestoreLoadIds) return
 
@@ -6332,7 +6332,7 @@ class BrowserController(
                         if (activeTabId == restoreTabId) {
                             boundWebViewHost?.let { host ->
                                 lastBoundSelectedTabId = ""
-                                bindWebViewHost(host, restoreTabId, tabs.toList())
+                                bindWebViewHost(host, tabs.firstOrNull { it.id == restoreTabId })
                             }
                         }
                     } else {
