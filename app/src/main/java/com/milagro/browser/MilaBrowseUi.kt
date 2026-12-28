@@ -7,6 +7,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,7 +36,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -118,6 +126,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -261,29 +270,41 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             modifier = Modifier.fillMaxSize(),
             color = scheme.background
         ) {
-            // Android owns the keyboard and delivers the IME inset. Apply that
-            // platform inset once at the browser root so edge-to-edge WebView content
-            // follows the resized viewport; no app-owned keyboard control is used.
+            // System bars are applied once here. The IME remains platform-owned:
+            // do not add a second IME-sized padding to the whole browser viewport.
+            // The browser window's adjustResize policy continues to deliver native
+            // keyboard geometry to the focused WebView or text field.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.systemBars)
-                    .windowInsetsPadding(WindowInsets.ime)
             ) {
                 BrowserScreen(controller)
-                if (controller.screen != MilaScreen.BROWSER) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = scheme.background
-                    ) {
-                        when (controller.screen) {
-                            MilaScreen.BROWSER -> Unit
-                            MilaScreen.SETTINGS -> SettingsScreen(controller)
-                            MilaScreen.CUSTOMIZATIONS -> CustomizationsScreen(controller)
-                            MilaScreen.SCRIPTS -> ScriptsScreen(controller)
-                            MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
-                            MilaScreen.HISTORY -> HistoryScreen(controller)
-                            MilaScreen.DOWNLOADS -> DownloadsScreen(controller)
+                AnimatedContent(
+                    targetState = controller.screen,
+                    transitionSpec = {
+                        (fadeIn(tween(170)) + slideInHorizontally(tween(220)) { it / 24 }) togetherWith
+                            (fadeOut(tween(130)) + slideOutHorizontally(tween(190)) { -it / 36 })
+                    },
+                    label = "mila-screen-transition",
+                    modifier = Modifier.fillMaxSize()
+                ) { destination ->
+                    if (destination == MilaScreen.BROWSER) {
+                        Spacer(Modifier.fillMaxSize())
+                    } else {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = scheme.background
+                        ) {
+                            when (destination) {
+                                MilaScreen.BROWSER -> Unit
+                                MilaScreen.SETTINGS -> SettingsScreen(controller)
+                                MilaScreen.CUSTOMIZATIONS -> CustomizationsScreen(controller)
+                                MilaScreen.SCRIPTS -> ScriptsScreen(controller)
+                                MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
+                                MilaScreen.HISTORY -> HistoryScreen(controller)
+                                MilaScreen.DOWNLOADS -> DownloadsScreen(controller)
+                            }
                         }
                     }
                 }
@@ -322,7 +343,16 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         .fillMaxWidth()
                         .heightIn(max = 720.dp)
                 ) {
-                    SharedSheetContent(controller)
+                    AnimatedContent(
+                        targetState = controller.sheet,
+                        transitionSpec = {
+                            (fadeIn(tween(150)) + slideInVertically(tween(190)) { it / 14 }) togetherWith
+                                (fadeOut(tween(110)) + slideOutVertically(tween(150)) { -it / 18 })
+                        },
+                        label = "mila-sheet-morph"
+                    ) { targetSheet ->
+                        SharedSheetContent(controller, targetSheet)
+                    }
                 }
             }
         }
@@ -360,27 +390,38 @@ private fun BrowserScreen(controller: BrowserController) {
                 .weight(1f)
                 .background(MaterialTheme.colorScheme.background)
         ) {
-            // This AndroidView is deliberately stable: it is never keyed to a tab.
-            // Each open WebView remains attached to this one host while selection
-            // changes only which existing view is brought to the front.
+            // One stable native host owns refresh gestures and the selected WebView.
+            // SwipeRefreshLayout asks the active WebView whether it can scroll upward,
+            // so a pull from anywhere except the document top remains a page scroll.
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
-                    android.widget.FrameLayout(context).apply {
-                        clipChildren = true
-                        clipToPadding = true
-                        setBackgroundColor(
+                    MilaPullRefreshLayout(context).apply {
+                        contentHost.clipChildren = true
+                        contentHost.clipToPadding = true
+                        contentHost.setBackgroundColor(
                             if (controller.darkMode) android.graphics.Color.rgb(17, 21, 18)
                             else android.graphics.Color.rgb(248, 250, 248)
                         )
+                        setCanChildScrollUp { controller.currentWebView?.canScrollVertically(-1) == true }
+                        setRefreshAction { controller.reload() }
                     }
                 },
-                update = { host ->
-                    // Keep every child attached, but let Compose overlays/new-tab
-                    // content draw above the WebView surface when the browser is not
-                    // the active full-screen destination.
-                    host.alpha = if (!isNewTab && isBrowserScreen) 1f else 0f
-                    controller.bindWebViewHost(host, tab?.id.orEmpty(), openTabs)
+                update = { refreshHost ->
+                    val showPage = !isNewTab && isBrowserScreen && controller.sheet == MilaSheet.NONE
+                    refreshHost.alpha = if (showPage) 1f else 0f
+                    refreshHost.updateRefreshState(
+                        enabled = showPage,
+                        refreshing = showPage && tab?.loading == true,
+                        accentColor = MaterialTheme.colorScheme.primary.toArgb()
+                    )
+                    // Blank tabs, app screens and open bottom sheets never own WebView
+                    // input. The controller detaches the live WebView without destroying it.
+                    controller.bindWebViewHost(
+                        refreshHost.contentHost,
+                        if (showPage) tab?.id.orEmpty() else "",
+                        openTabs
+                    )
                 }
             )
 
@@ -712,42 +753,50 @@ private fun TabPreviewCard(
                         .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
-                    if (bitmap != null) {
-                        Image(
-                            bitmap!!,
-                            contentDescription = "Preview of ${tab.title}",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                        )
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxSize().padding(18.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Surface(
-                                modifier = Modifier.size(54.dp),
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface
+                    AnimatedContent(
+                        targetState = bitmap,
+                        transitionSpec = {
+                            fadeIn(tween(180)) togetherWith fadeOut(tween(110))
+                        },
+                        label = "tab-preview-morph"
+                    ) { preview ->
+                        if (preview != null) {
+                            Image(
+                                preview,
+                                contentDescription = "Preview of ${tab.title}",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        if (tab.url == "about:blank") Icons.Default.Add else Icons.Default.Web,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(26.dp)
+                                Surface(
+                                    modifier = Modifier.size(54.dp),
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surface
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            if (tab.url == "about:blank") Icons.Default.Add else Icons.Default.Web,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                    }
+                                }
+                                if (tab.url != "about:blank") {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        Uri.parse(tab.url).host.orEmpty(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                            }
-                            if (tab.url != "about:blank") {
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    Uri.parse(tab.url).host.orEmpty(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
                         }
                     }
@@ -1353,15 +1402,21 @@ private fun ToolIconAction(
 @Composable
 private fun ProfilesSheet(controller: BrowserController) {
     var deleteConfirmation by remember { mutableStateOf<BrowserProfile?>(null) }
+    var tabFilter by rememberSaveable(controller.activeProfileId) { mutableStateOf("") }
     val activeProfile = controller.activeProfile
-    val profileTabs = controller.tabsForCurrentProfile()
+    val allProfileTabs = controller.tabsForCurrentProfile()
+    val query = tabFilter.trim()
+    val profileTabs = if (query.isEmpty()) allProfileTabs else allProfileTabs.filter { tab ->
+        tab.title.contains(query, ignoreCase = true) ||
+            tab.url.contains(query, ignoreCase = true) ||
+            Uri.parse(tab.url).host.orEmpty().contains(query, ignoreCase = true)
+    }
 
     Column(
         Modifier
             .fillMaxWidth()
-            // Keep the profile manager a bottom popup, not a near-full-screen page.
-            // The tab grid owns the remaining height and scrolls vertically as needed.
-            .heightIn(max = 420.dp)
+            .heightIn(max = 440.dp)
+            .animateContentSize()
             .padding(horizontal = 14.dp)
             .padding(bottom = 16.dp)
     ) {
@@ -1394,6 +1449,39 @@ private fun ProfilesSheet(controller: BrowserController) {
             }
             IconButton(onClick = controller::openBrowserMenu) {
                 Icon(Icons.Default.MoreVert, "More tools")
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth().height(44.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(start = 13.dp, end = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                BasicTextField(
+                    value = tabFilter,
+                    onValueChange = { tabFilter = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Text, imeAction = ImeAction.Search),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (tabFilter.isEmpty()) Text("Search tabs", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                            inner()
+                        }
+                    }
+                )
+                if (tabFilter.isNotEmpty()) {
+                    IconButton(onClick = { tabFilter = "" }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear tab search", modifier = Modifier.size(17.dp))
+                    }
+                }
             }
         }
 
@@ -1460,6 +1548,16 @@ private fun ProfilesSheet(controller: BrowserController) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (query.isNotEmpty() && profileTabs.isEmpty()) {
+                item(key = "no-tabs-match") {
+                    Text(
+                        "No matching tabs",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
             gridItems(profileTabs, key = { it.id }) { tab ->
                 TabPreviewCard(
                     tab = tab,
@@ -1498,8 +1596,8 @@ private fun ProfilesSheet(controller: BrowserController) {
 }
 
 @Composable
-private fun SharedSheetContent(controller: BrowserController) {
-    when (controller.sheet) {
+private fun SharedSheetContent(controller: BrowserController, sheet: MilaSheet) {
+    when (sheet) {
         MilaSheet.PROFILES -> ProfilesSheet(controller)
         MilaSheet.PROFILE_TOOLS, MilaSheet.BROWSER_MENU -> BrowserMenuSheet(controller)
         MilaSheet.SITE_INFO -> SiteInfoSheet(controller)

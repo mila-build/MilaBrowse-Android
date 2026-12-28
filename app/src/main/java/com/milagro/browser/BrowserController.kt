@@ -837,9 +837,10 @@ class BrowserController(
     }
 
     /**
-     * Keep every opened page attached to one persistent FrameLayout. Inactive pages
-     * remain visible to Chromium as live background documents (alpha-hidden, never
-     * detached or paused); the selected page alone receives input and sits on top.
+     * Keep WebView ownership in the controller, but attach only the selected tab to
+     * the native host. Inactive tabs keep their live WebView objects and isolated
+     * profile stores; removing their View from the compositor avoids stacking
+     * transparent Chromium surfaces above the Compose shell and bottom sheets.
      */
     fun bindWebViewHost(
         host: android.widget.FrameLayout,
@@ -860,9 +861,23 @@ class BrowserController(
 
         eligibleTabs.forEach { tab ->
             val existing = webViews[tab.id]
-            if (existing == null && tab.id != selectedTabId && tab.url == "about:blank" && !tab.isPopup) {
+            if (tab.id != selectedTabId) {
+                if (existing != null) {
+                    if (existing.parent === host) {
+                        // Capture the last visible frame before detaching the old tab.
+                        if (showTabPreviews && !privateMode) capturePreview(existing, tab)
+                        host.removeView(existing)
+                    }
+                    existing.clearFocus()
+                    existing.isFocusable = false
+                    existing.isFocusableInTouchMode = false
+                    existing.isClickable = false
+                    existing.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    existing.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+                }
                 return@forEach
             }
+
             val isNewWebView = existing == null
             val view = try {
                 existing ?: obtainWebView(tab.id)
@@ -886,26 +901,19 @@ class BrowserController(
                     )
                 )
             }
-            val selected = tab.id == selectedTabId
             view.visibility = View.VISIBLE
-            view.alpha = if (selected) 1f else 0f
-            view.isFocusable = selected
-            view.isFocusableInTouchMode = selected
-            view.isClickable = selected
-            view.importantForAccessibility = if (selected) {
-                View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-            } else {
-                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            }
-            if (selected) {
-                view.bringToFront()
-                view.requestLayout()
-            } else {
-                view.clearFocus()
-            }
-            // Only a newly constructed WebView needs its persisted URL delivered.
-            // Existing views may have a newer URL from history.replaceState(), fragments,
-            // client-side routing or redirects; reloading them here destroys live page state.
+            view.alpha = 1f
+            view.isFocusable = true
+            view.isFocusableInTouchMode = true
+            view.isClickable = true
+            view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
+            view.onResume()
+            view.bringToFront()
+            view.requestLayout()
+
+            // Only a newly constructed WebView receives its persisted URL. Selecting
+            // an existing tab must never reload its document or reset its viewport.
             if (isNewWebView) onWebViewAttached(tab.id, view)
         }
     }
@@ -950,15 +958,13 @@ class BrowserController(
                 throw IllegalStateException("This Android System WebView does not support isolated profiles")
             }
         }
-        // Chromium's WebView compositor can otherwise paint over sibling
-        // Compose content in the same window while its surface is attached.
-        // Give the WebView an explicit bounds outline so its surface stays clipped
-        // to the measured AndroidView area and the Mila address toolbar remains visible.
+        // A WebView is attached only while its tab is selected. Inactive instances
+        // retain their document, profile store, cookies, scroll and form state, but
+        // are detached from the compositor and may yield their renderer under pressure.
         view.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
         view.clipToOutline = true
         view.setBackgroundColor(webSurfaceColor)
-        // Keep background tabs' Chromium renderers bound while their live WebViews remain attached.
-        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
+        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
         view.settings.apply {
             javaScriptEnabled = this@BrowserController.websiteJavaScriptEnabled
             domStorageEnabled = true
@@ -1234,41 +1240,27 @@ class BrowserController(
     }
 
     private fun capturePreview(view: WebView, tab: BrowserTab) {
-        // Private pages and browser windows without actual system window focus must
-        // never persist thumbnails into the shared app files directory. onPause alone
-        // is not a sufficient boundary when Android keeps multiple activities resumed.
-        if (
-            privateMode ||
-            !activityResumed ||
-            !activityHasWindowFocus ||
-            !activity.hasWindowFocus() ||
-            !showTabPreviews
-        ) {
-            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-                Log.d(
-                    "MilaBrowsePreview",
-                    "CAPTURE_BLOCKED tab=${tab.id} private=$privateMode resumed=$activityResumed trackedFocus=$activityHasWindowFocus actualFocus=${activity.hasWindowFocus()} pid=${android.os.Process.myPid()}"
-                )
-            }
-            return
-        }
+        // PixelCopy reads the actual window surface asynchronously. Unlike WebView.draw(),
+        // it does not synchronously rasterize a Chromium page on the UI thread and can
+        // capture the hardware-composited WebView content used by tab previews.
+        if (privateMode || !activityResumed || !showTabPreviews || !view.isAttachedToWindow) return
         if (view.width <= 0 || view.height <= 0) return
-        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-            Log.d(
-                "MilaBrowsePreview",
-                "CAPTURE_START tab=${tab.id} private=$privateMode resumed=$activityResumed trackedFocus=$activityHasWindowFocus actualFocus=${activity.hasWindowFocus()} pid=${android.os.Process.myPid()}"
-            )
-        }
+
+        val location = IntArray(2)
+        view.getLocationInWindow(location)
+        val sourceRect = android.graphics.Rect(
+            location[0],
+            location[1],
+            location[0] + view.width,
+            location[1] + view.height
+        )
+        val decor = activity.window.decorView
+        if (decor.width <= 0 || decor.height <= 0 || !sourceRect.intersect(0, 0, decor.width, decor.height)) return
 
         val previewWidth = 360
         val previewHeight = (previewWidth / 1.35f).toInt()
-        val scale = previewWidth.toFloat() / view.width.toFloat()
         val bitmap = try {
-            Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.RGB_565).also { preview ->
-                val canvas = Canvas(preview)
-                canvas.scale(scale, scale)
-                view.draw(canvas)
-            }
+            Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.RGB_565)
         } catch (_: Throwable) {
             return
         }
@@ -1277,6 +1269,34 @@ class BrowserController(
         previewCaptureVersions[tab.id] = token
         previewCaptureJobs.remove(tab.id)?.cancel()
 
+        try {
+            android.view.PixelCopy.request(
+                activity.window,
+                sourceRect,
+                bitmap,
+                { result ->
+                    val currentTabExists = tabs.any { it.id == tab.id }
+                    if (
+                        result != android.view.PixelCopy.SUCCESS ||
+                        !currentTabExists ||
+                        privateMode ||
+                        !activityResumed ||
+                        !showTabPreviews ||
+                        previewCaptureVersions[tab.id] != token
+                    ) {
+                        bitmap.recycle()
+                    } else {
+                        persistPreviewBitmap(bitmap, tab, token)
+                    }
+                },
+                Handler(Looper.getMainLooper())
+            )
+        } catch (_: Throwable) {
+            bitmap.recycle()
+        }
+    }
+
+    private fun persistPreviewBitmap(bitmap: Bitmap, tab: BrowserTab, token: Long) {
         val folder = File(activity.filesDir, "tab-previews")
         val filename = "${tab.id}-${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}.jpg"
         val temporaryFile = File(folder, "$filename.tmp")
@@ -1300,8 +1320,6 @@ class BrowserController(
                         currentTab == null ||
                         privateMode ||
                         !activityResumed ||
-                        !activityHasWindowFocus ||
-                        !activity.hasWindowFocus() ||
                         !showTabPreviews ||
                         previewCaptureVersions[tab.id] != token
                     ) {
@@ -1313,9 +1331,6 @@ class BrowserController(
                         return@withContext
                     }
 
-                    // Read the old path at commit time. Capturing it before the IO
-                    // write races with other visual-state callbacks and leaves orphaned
-                    // files when two captures finish out of order.
                     val previousPreview = currentTab.thumbnailPath?.let(::File)
                     updateTab(tab.id) { it.copy(thumbnailPath = previewFile.absolutePath) }
                     if (previousPreview != null && previousPreview != previewFile) {
