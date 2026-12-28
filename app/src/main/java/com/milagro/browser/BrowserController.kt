@@ -36,6 +36,7 @@ import android.webkit.GeolocationPermissions
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.JavascriptInterface
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
@@ -86,6 +87,7 @@ private const val MAX_SAVED_WEBVIEW_STATE_BYTES = 384 * 1024
 private const val MAX_SAVED_WEBVIEW_TABS = 12
 private const val MAX_PRIVATE_DOWNLOAD_CONCURRENCY = 3
 private const val DOWNLOAD_NOTIFICATION_REQUEST = 7203
+private const val TAB_PERSIST_DEBOUNCE_MILLIS = 160L
 private data class PendingBrowserUndo(
     val message: String,
     val undo: () -> Unit,
@@ -100,7 +102,7 @@ internal fun shouldReissueDoNotTrackNavigation(
     isPendingProgrammaticLoad: Boolean
 ): Boolean = enabled && isMainFrame && hasUserGesture && !isPendingProgrammaticLoad
 
-/** PixelCopy result gate for tab thumbnails captured immediately before a sheet opens. */
+/** PixelCopy may only read the selected, unobscured page that owns the tab. */
 internal fun shouldAcceptTabPreviewCopy(
     tabStillExists: Boolean,
     sameWebView: Boolean,
@@ -110,14 +112,73 @@ internal fun shouldAcceptTabPreviewCopy(
     isActiveTab: Boolean,
     noOverlay: Boolean,
     viewAttached: Boolean,
-    viewVisible: Boolean,
-    allowAfterOverlay: Boolean
-): Boolean = tabStillExists &&
-    sameWebView &&
-    browserScreenVisible &&
-    activityResumed &&
-    latestCapture &&
-    (allowAfterOverlay || (isActiveTab && noOverlay && viewAttached && viewVisible))
+    viewVisible: Boolean
+): Boolean = tabStillExists && sameWebView && browserScreenVisible &&
+    activityResumed && latestCapture && isActiveTab && noOverlay && viewAttached && viewVisible
+
+internal fun shouldBlockMilaPullRefresh(
+    childCanScrollUp: Boolean,
+    javascriptEnabled: Boolean,
+    pageProbeAvailable: Boolean,
+    pageAllowsRefresh: Boolean
+): Boolean = childCanScrollUp ||
+    (javascriptEnabled && (!pageProbeAvailable || !pageAllowsRefresh))
+
+private class MilaPullRefreshPageProbe {
+    @Volatile private var reported = false
+    @Volatile private var allowsViewportRefresh = false
+
+    @JavascriptInterface
+    fun reportTouchStart(canChainToViewport: Boolean) {
+        allowsViewportRefresh = canChainToViewport
+        reported = true
+    }
+
+    fun resetForTouchStart() {
+        reported = false
+        allowsViewportRefresh = false
+    }
+
+    fun blocksRefresh(): Boolean = !reported || !allowsViewportRefresh
+}
+
+private const val MILA_PULL_REFRESH_PROBE_SCRIPT = """
+(() => {
+  if (window.__milaPullRefreshProbeInstalled) return;
+  window.__milaPullRefreshProbeInstalled = true;
+  const contained = value => value === 'contain' || value === 'none';
+  const canChainToViewport = event => {
+    if (!event || !event.touches || event.touches.length !== 1) return false;
+    const target = event.target;
+    if (target && target.closest &&
+        target.closest('input,textarea,select,[contenteditable="true"],[contenteditable=""]')) return false;
+    const path = typeof event.composedPath === 'function'
+      ? event.composedPath()
+      : (() => { const nodes = []; let node = target;
+          while (node) { nodes.push(node); node = node.parentElement; } return nodes; })();
+    for (const node of path) {
+      if (!node || node.nodeType !== 1) continue;
+      const style = window.getComputedStyle(node);
+      if (contained(style.overscrollBehaviorY)) return false;
+      if (node !== document.documentElement && node !== document.body) {
+        const scrollable = /(auto|scroll|overlay)/.test(style.overflowY) &&
+          node.scrollHeight > node.clientHeight + 1;
+        if (scrollable && node.scrollTop > 1) return false;
+      }
+    }
+    const root = document.scrollingElement || document.documentElement;
+    if (root && root.scrollTop > 1) return false;
+    const rootStyle = window.getComputedStyle(document.documentElement);
+    const bodyStyle = document.body ? window.getComputedStyle(document.body) : null;
+    if (contained(rootStyle.overscrollBehaviorY) ||
+        (bodyStyle && contained(bodyStyle.overscrollBehaviorY))) return false;
+    return true;
+  };
+  window.addEventListener('touchstart', event => {
+    try { window.MilaPullRefreshProbe.reportTouchStart(canChainToViewport(event)); } catch (_) {}
+  }, {capture: true, passive: true});
+})();
+""".trimIndent()
 
 class BrowserController(
     val activity: ComponentActivity,
@@ -137,6 +198,8 @@ class BrowserController(
         private set
     private val originalUserAgents = mutableMapOf<String, String>()
     private val doNotTrackScriptHandlers = mutableMapOf<String, ScriptHandler>()
+    private val pullRefreshScriptHandlers = mutableMapOf<String, ScriptHandler>()
+    private val pullRefreshPageProbes = mutableMapOf<String, MilaPullRefreshPageProbe>()
     // One-shot URL marker for a posted DNT-header navigation. It prevents the
     // programmatic load from being intercepted and re-issued recursively.
     private val pendingDoNotTrackNavigationUrls = mutableMapOf<String, String>()
@@ -171,6 +234,7 @@ class BrowserController(
     // so delayed work cannot overwrite a newer selection.
     private val tabPersistenceLock = Any()
     private var tabPersistenceRevision = 0L
+    private var pendingTabPersistence: Runnable? = null
     private val historyPersistenceLock = Any()
     @Volatile private var historyPersistenceRevision = 0L
     private var historyPersistenceJob: Job? = null
@@ -1883,7 +1947,7 @@ class BrowserController(
         activeTabIdsByProfile[tab.profileId] = tab.id
         screen = MilaScreen.BROWSER
         if (sheet == MilaSheet.PROFILES) sheet = MilaSheet.NONE
-        if (!privateMode) persistTabs()
+        if (!privateMode) persistActiveTabSelection()
     }
 
     fun requestCloseTab(tabId: String) {
@@ -2196,15 +2260,16 @@ class BrowserController(
         val rememberedId = activeTabIdsByProfile[profileId]
         val existing = tabs.firstOrNull { it.id == rememberedId && it.profileId == profileId }
             ?: tabs.firstOrNull { it.profileId == profileId }
+        val createdTab = existing == null
         if (existing != null) {
             activeTabId = existing.id
             activeTabIdsByProfile[profileId] = existing.id
         } else {
             createTabInternal(profileId, "about:blank", false, webNameFor(profileId))
         }
-        // The profile sheet stays open. The selected WebView changes in-place; its
-        // document, form state, scroll position and renderer are not recreated.
-        persistTabs()
+        // Selecting an existing profile is a small active-map update, not a full
+        // serialization of every tab on the click's critical path.
+        if (createdTab) persistTabs() else persistActiveTabSelection()
         prefs.edit().putString("activeProfileId", profileId).putString("activeTabId", activeTabId).apply()
         if (switchingProfile && profileSwitchSoundEnabled) {
             // Audio setup is outside the click's critical path.
@@ -2660,7 +2725,40 @@ class BrowserController(
         val tab = activeTab ?: return true
         if (pageRefreshActive) return true
         val view = webViews[tab.id] ?: return true
-        return view.canScrollVertically(-1)
+        val nativeCanScrollUp = view.canScrollVertically(-1)
+        val javascriptEnabled = runCatching { view.settings.javaScriptEnabled }.getOrDefault(false)
+        val probe = pullRefreshPageProbes[tab.id]
+        return shouldBlockMilaPullRefresh(
+            childCanScrollUp = nativeCanScrollUp,
+            javascriptEnabled = javascriptEnabled,
+            pageProbeAvailable = probe != null,
+            pageAllowsRefresh = probe?.blocksRefresh() == false
+        )
+    }
+
+    fun resetActivePullRefreshProbe() {
+        activeTabId.takeIf { it.isNotBlank() }?.let { pullRefreshPageProbes[it]?.resetForTouchStart() }
+    }
+
+    private fun configurePullRefreshProbe(tabId: String, view: WebView) {
+        val probe = MilaPullRefreshPageProbe()
+        pullRefreshPageProbes[tabId] = probe
+        view.addJavascriptInterface(probe, "MilaPullRefreshProbe")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            runCatching {
+                pullRefreshScriptHandlers[tabId] = WebViewCompat.addDocumentStartJavaScript(
+                    view,
+                    MILA_PULL_REFRESH_PROBE_SCRIPT,
+                    setOf("http://*", "https://*")
+                )
+            }
+        }
+    }
+
+    private fun removePullRefreshProbe(tabId: String, view: WebView? = webViews[tabId]) {
+        pullRefreshScriptHandlers.remove(tabId)?.let { handler -> runCatching { handler.remove() } }
+        pullRefreshPageProbes.remove(tabId)
+        if (view != null) runCatching { view.removeJavascriptInterface("MilaPullRefreshProbe") }
     }
 
     fun reload() {
@@ -2955,6 +3053,31 @@ class BrowserController(
      * Tabs that have never been opened remain lazy, so a large tab list does not create
      * a renderer for every item just to show the tab grid.
      */
+    fun unbindWebViewHost() {
+        val selectedId = lastBoundSelectedTabId
+        val host = boundWebViewHost
+        val view = selectedId.takeIf { it.isNotBlank() }?.let(webViews::get)
+        if (view != null) {
+            view.animate().cancel()
+            view.clearFocus()
+            if (view.parent === host) (host as? ViewGroup)?.removeView(view)
+            view.visibility = View.INVISIBLE
+            view.alpha = 1f
+            view.translationY = 0f
+            view.isFocusable = false
+            view.isFocusableInTouchMode = false
+            view.isClickable = false
+            view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            pauseWebViewRenderer(selectedId, view)
+        }
+        boundWebViewHost = null
+        lastBoundSelectedTabId = ""
+        lastBoundSelectedWebViewTarget = ""
+        lastBoundTabSignature = null
+        lastBoundScreen = null
+    }
+
     fun bindWebViewHost(
         host: android.widget.FrameLayout,
         selectedTab: BrowserTab?
@@ -3123,6 +3246,13 @@ class BrowserController(
                     existing.sendAccessibilityEvent(
                         android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                     )
+                    if (
+                        showTabPreviews && !privateMode && sheet == MilaSheet.NONE &&
+                        activityResumed && existing.isAttachedToWindow &&
+                        existing.visibility == View.VISIBLE
+                    ) {
+                        scheduleTabPreviewCapture(tab.id, existing, delayMillis = 48L)
+                    }
                 }
             }
         )
@@ -3352,6 +3482,7 @@ class BrowserController(
             CookieManager.getInstance()
         }
         profileCookieManager.setAcceptThirdPartyCookies(view, thirdPartyCookiesEnabled)
+        configurePullRefreshProbe(tabId, view)
 
         view.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -3455,6 +3586,11 @@ class BrowserController(
                     // Older WebView providers may not support document-start scripts.
                     // This is a best-effort fallback; the script skips Google account pages.
                     view.evaluateJavascript(DO_NOT_TRACK_DOCUMENT_START_SCRIPT, null)
+                }
+
+                if (pullRefreshScriptHandlers[tabId] == null) {
+                    // Fallback for providers without document-start script support.
+                    view.evaluateJavascript(MILA_PULL_REFRESH_PROBE_SCRIPT, null)
                 }
 
                 // A thumbnail belongs to one document. Invalidate it as soon as
@@ -3571,6 +3707,7 @@ class BrowserController(
                 pendingWebViewLoads.remove(tabId)
                 pendingDoNotTrackNavigationUrls.remove(tabId)
                 removeDoNotTrackScriptHandler(tabId)
+                removePullRefreshProbe(tabId, view)
                 if (webViews[tabId] === view) webViews.remove(tabId)
                 pausedWebViewIds.remove(tabId)
                 originalUserAgents.remove(tabId)
@@ -3997,6 +4134,7 @@ class BrowserController(
         pendingDoNotTrackNavigationUrls.remove(tabId)
         removeDoNotTrackScriptHandler(tabId)
         val view = webViews.remove(tabId) ?: return
+        removePullRefreshProbe(tabId, view)
         pausedWebViewIds.remove(tabId)
         receivedPageFavicons.remove(tabId)?.let {
             if (!it.isRecycled) it.recycle()
@@ -4007,9 +4145,8 @@ class BrowserController(
         pendingRestoredWebViewStates.remove(tabId)
         pendingRecentlyClosedRestoreLoadIds.remove(tabId)
         val tab = tabs.firstOrNull { it.id == tabId }
-        if (capturePreview && tab != null && showTabPreviews && !privateMode && activityResumed) {
-            capturePreview(view, tab)
-        }
+        // Keep the last screenshot captured while the page was unobscured; never
+        // take a new PixelCopy snapshot during tab destruction.
         try {
             view.stopLoading()
             view.onPause()
@@ -4089,9 +4226,7 @@ class BrowserController(
     private fun capturePreview(
         view: WebView,
         tab: BrowserTab,
-        onComplete: (() -> Unit)? = null,
-        allowAfterOverlay: Boolean = false,
-        onCaptureReady: (() -> Unit)? = null
+        onComplete: (() -> Unit)? = null
     ) {
         fun complete() { runCatching { onComplete?.invoke() } }
         if (
@@ -4107,7 +4242,6 @@ class BrowserController(
                     "CAPTURE_BLOCKED tab=${tab.id} private=$privateMode resumed=$activityResumed trackedFocus=$activityHasWindowFocus actualFocus=${activity.hasWindowFocus()} pid=${android.os.Process.myPid()}"
                 )
             }
-            runCatching { onCaptureReady?.invoke() }
             complete()
             return
         }
@@ -4149,29 +4283,24 @@ class BrowserController(
                             isActiveTab = activeTabId == tab.id,
                             noOverlay = sheet == MilaSheet.NONE,
                             viewAttached = view.isAttachedToWindow,
-                            viewVisible = view.visibility == View.VISIBLE,
-                            allowAfterOverlay = allowAfterOverlay
+                            viewVisible = view.visibility == View.VISIBLE
                         )
                     ) {
                         bitmap.recycle()
-                        runCatching { onCaptureReady?.invoke() }
-                        complete()
+                                    complete()
                     } else if (result == android.view.PixelCopy.SUCCESS) {
-                        runCatching { onCaptureReady?.invoke() }
-                        persistPreviewBitmap(
+                                    persistPreviewBitmap(
                             tab = tab,
                             bitmap = bitmap,
                             token = captureToken,
-                            onComplete = onComplete,
-                            allowAfterOverlay = allowAfterOverlay
+                            onComplete = onComplete
                         )
                     } else {
                         if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                             Log.w("MilaBrowsePreview", "PIXEL_COPY_FAILED tab=$tab.id result=$result")
                         }
                         bitmap.recycle()
-                        runCatching { onCaptureReady?.invoke() }
-                        complete()
+                                    complete()
                     }
                 },
                 Handler(Looper.getMainLooper())
@@ -4181,7 +4310,6 @@ class BrowserController(
             if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                 Log.w("MilaBrowsePreview", "PIXEL_COPY_REQUEST_FAILED tab=${tab.id}", error)
             }
-            runCatching { onCaptureReady?.invoke() }
             complete()
         }
     }
@@ -4190,8 +4318,7 @@ class BrowserController(
         tab: BrowserTab,
         bitmap: Bitmap,
         token: Long,
-        onComplete: (() -> Unit)? = null,
-        allowAfterOverlay: Boolean = false
+        onComplete: (() -> Unit)? = null
     ) {
         if (previewCaptureVersions[tab.id] != token) {
             bitmap.recycle()
@@ -4221,11 +4348,9 @@ class BrowserController(
                     if (
                         currentTab == null || privateMode || !activityResumed ||
                         !showTabPreviews ||
-                        (!allowAfterOverlay && (
-                            activeTabId != tab.id ||
-                            screen != MilaScreen.BROWSER ||
-                            sheet != MilaSheet.NONE
-                        )) ||
+                        activeTabId != tab.id ||
+                        screen != MilaScreen.BROWSER ||
+                        sheet != MilaSheet.NONE ||
                         previewCaptureVersions[tab.id] != token
                     ) {
                         temporaryFile.delete()
@@ -6242,11 +6367,50 @@ class BrowserController(
 
     private fun persistTabs(synchronous: Boolean = false) {
         if (privateMode) return
+        pendingTabPersistence?.let(webViewUpdateHandler::removeCallbacks)
+        pendingTabPersistence = null
+        if (synchronous) {
+            persistTabsSnapshot(synchronous = true)
+            return
+        }
+        lateinit var pending: Runnable
+        pending = Runnable {
+            if (pendingTabPersistence === pending) pendingTabPersistence = null
+            if (!activity.isFinishing && !activity.isDestroyed) persistTabsSnapshot()
+        }
+        pendingTabPersistence = pending
+        webViewUpdateHandler.postDelayed(pending, TAB_PERSIST_DEBOUNCE_MILLIS)
+    }
 
-        // Snapshot state on the main thread, then build JSON and enqueue
-        // SharedPreferences work off the UI thread. Rapid tab clicks replace
-        // stale queued snapshots instead of serializing every click.
+    private fun persistActiveTabSelection() {
+        if (privateMode) return
+        if (activeTabId.isNotBlank()) activeTabIdsByProfile[activeProfileId] = activeTabId
+        val activeMapJson = JSONObject().apply {
+            activeTabIdsByProfile.forEach { (profileId, tabId) -> put(profileId, tabId) }
+        }
+        val visitHistoryJson = JSONArray().apply { tabVisitHistory.forEach { put(it) } }
+        val profileSnapshot = activeProfileId
+        val tabSnapshot = activeTabId
+        val revision = synchronized(tabPersistenceLock) { ++tabPersistenceRevision }
+        synchronized(tabPersistenceLock) {
+            if (revision == tabPersistenceRevision) {
+                prefs.edit()
+                    .putString("tabVisitHistory", visitHistoryJson.toString())
+                    .putString("profileActiveTabIds", activeMapJson.toString())
+                    .putString("activeProfileId", profileSnapshot)
+                    .putString("activeTabId", tabSnapshot)
+                    .apply()
+            }
+        }
+    }
+
+    private fun persistTabsSnapshot(synchronous: Boolean = false) {
+        if (privateMode) return
+
+        // Snapshot after the rapid interaction burst has settled, then serialize
+        // and write away from the main thread for ordinary tab metadata changes.
         val tabSnapshot = tabs.filterNot { it.isPrivate }.toList()
+
         val activeTabSnapshot = activeTabIdsByProfile.toMap()
         val visitHistorySnapshot = tabVisitHistory.toList()
         val activeProfileSnapshot = activeProfileId
@@ -7161,37 +7325,10 @@ class BrowserController(
     }
 
     fun openProfiles() {
+        // Preview capture happens while pages are visible. Never wait for PixelCopy
+        // or JPEG I/O in a toolbar/profile click listener.
         screen = MilaScreen.BROWSER
-        val tab = activeTab
-        val view = tab?.let { webViews[it.id] }
-        if (
-            privateMode || !showTabPreviews || !activityResumed ||
-            sheet != MilaSheet.NONE || tab == null || tab.url == "about:blank" ||
-            view == null || !view.isAttachedToWindow || view.visibility != View.VISIBLE
-        ) {
-            sheet = MilaSheet.PROFILES
-            return
-        }
-
-        var sheetOpened = false
-        lateinit var fallback: Runnable
-        fun openSheet() {
-            if (sheetOpened) return
-            sheetOpened = true
-            webViewUpdateHandler.removeCallbacks(fallback)
-            sheet = MilaSheet.PROFILES
-        }
-        fallback = Runnable { openSheet() }
-        webViewUpdateHandler.postDelayed(fallback, 48L)
-
-        // PixelCopy is requested while the active page still owns the unobscured
-        // window. Its bitmap is persisted off-main after the sheet starts opening.
-        capturePreview(
-            view = view,
-            tab = tab,
-            allowAfterOverlay = true,
-            onCaptureReady = ::openSheet
-        )
+        sheet = MilaSheet.PROFILES
     }
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
@@ -7426,8 +7563,13 @@ class BrowserController(
         previewCaptureJobs.clear()
         previewCaptureVersions.clear()
         pendingWebViewMaterializations.clear()
-        boundWebViewHost = null
+        pendingTabPersistence?.let(webViewUpdateHandler::removeCallbacks)
+        pendingTabPersistence = null
+        unbindWebViewHost()
         pendingDoNotTrackNavigationUrls.clear()
+        pullRefreshScriptHandlers.values.forEach { handler -> runCatching { handler.remove() } }
+        pullRefreshScriptHandlers.clear()
+        pullRefreshPageProbes.clear()
         if (privateMode) {
             // Activity teardown must not recursively delete session files on main.
             // Explicit exit owns its joined cleanup task; unexpected disposal gets
