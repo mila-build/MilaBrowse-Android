@@ -124,7 +124,7 @@ internal fun shouldBlockMilaPullRefresh(
 ): Boolean = childCanScrollUp ||
     (javascriptEnabled && (!pageProbeAvailable || !pageAllowsRefresh))
 
-private class MilaPullRefreshPageProbe {
+internal class MilaPullRefreshPageProbe {
     @Volatile private var reported = false
     @Volatile private var allowsViewportRefresh = false
 
@@ -7333,8 +7333,13 @@ class BrowserController(
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
         websiteJavaScriptEnabled = value
-        scheduleWebViewUpdates("javascript-enabled") { _, view ->
+        scheduleWebViewUpdates("javascript-enabled") { tabId, view ->
             view.settings.javaScriptEnabled = value
+            if (value && pullRefreshScriptHandlers[tabId] == null) {
+                // Re-enable the edge probe in the current document on providers
+                // without document-start JavaScript support.
+                view.evaluateJavascript(MILA_PULL_REFRESH_PROBE_SCRIPT, null)
+            }
         }
         persistSetting("websiteJavaScriptEnabled", value)
     }
