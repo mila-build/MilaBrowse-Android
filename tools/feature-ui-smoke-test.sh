@@ -303,6 +303,7 @@ assert len(state["pings"]) > int(previous_pings) + 1, "WebView heartbeat stopped
 PY
 snapshot_state profile-tools-open
 echo "[6/8] Round-trip a named profile without reloading Personal's page"
+tap_desc "Back to profiles" profiles-before-switch
 wait_for_text "Profiles" profiles-before-switch 15
 dump_ui profile-switch-availability
 PROFILE_ADD_ENABLED="$(node_enabled_desc "$OUT/profile-switch-availability.xml" "Add profile")"
