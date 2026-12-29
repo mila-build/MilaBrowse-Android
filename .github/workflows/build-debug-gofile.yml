@@ -13,6 +13,7 @@ on:
       - "gradle/**"
       - "gradlew"
       - "gradle.properties"
+      - "tools/feature-ui-smoke-test.sh"
   workflow_dispatch:
 
 permissions:
@@ -72,10 +73,10 @@ jobs:
           {
             echo "# Mila Browse 0.52.0 debug APK"
             echo
-            echo "- Branch: `feature/v052-full-rebuild`"
-            echo "- Commit: `$GITHUB_SHA`"
-            echo "- Package: `com.milagro.browser`"
-            echo "- Version: `0.52.0 (54)`"
+            echo "- Branch: feature/v052-full-rebuild"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Package: com.milagro.browser"
+            echo "- Version: 0.52.0 (54)"
             echo "- Build: passed"
             echo "- APK ZIP integrity: passed"
             echo "- Debug signature verification: passed"
@@ -151,12 +152,38 @@ jobs:
           set -euo pipefail
           ./gradlew --no-daemon --stacktrace --max-workers=2 :app:lintDebug 2>&1 | tee build-evidence/gradle-lint-debug.log
 
+      - name: Enable KVM access for Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+
+      - name: Run Android 15 WebView, Profiles and tab-retention smoke test
+        id: emulator
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 4096 -cores 2
+          disable-linux-hw-accel: false
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash tools/feature-ui-smoke-test.sh "$GITHUB_WORKSPACE/app/build/outputs/apk/debug/app-debug.apk"
+
       - name: Record verification outcomes
         if: always()
         shell: bash
         env:
           UNIT_OUTCOME: ${{ steps.unit-tests.outcome }}
           LINT_OUTCOME: ${{ steps.lint.outcome }}
+          EMULATOR_OUTCOME: ${{ steps.emulator.outcome }}
         run: |
           set -euo pipefail
           {
@@ -165,6 +192,7 @@ jobs:
             echo
             echo "- Debug unit tests: ${UNIT_OUTCOME:-not run}"
             echo "- Android lint: ${LINT_OUTCOME:-not run}"
+            echo "- Android 15 page/profile/tab retention smoke test: ${EMULATOR_OUTCOME:-not run}"
           } >> build-evidence/DEBUG_APK_REPORT.md
           {
             echo
@@ -172,6 +200,7 @@ jobs:
             echo
             echo "- Debug unit tests: ${UNIT_OUTCOME:-not run}"
             echo "- Android lint: ${LINT_OUTCOME:-not run}"
+            echo "- Android 15 page/profile/tab retention smoke test: ${EMULATOR_OUTCOME:-not run}"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK and build evidence to GitHub
@@ -191,9 +220,10 @@ jobs:
         env:
           UNIT_OUTCOME: ${{ steps.unit-tests.outcome }}
           LINT_OUTCOME: ${{ steps.lint.outcome }}
+          EMULATOR_OUTCOME: ${{ steps.emulator.outcome }}
         shell: bash
         run: |
-          if [[ "${UNIT_OUTCOME:-}" != "success" || "${LINT_OUTCOME:-}" != "success" ]]; then
+          if [[ "${UNIT_OUTCOME:-}" != "success" || "${LINT_OUTCOME:-}" != "success" || "${EMULATOR_OUTCOME:-}" != "success" ]]; then
             echo "The APK was built and uploaded, but one or more verification steps failed."
             exit 1
           fi
