@@ -78,35 +78,26 @@ class MilaPullRefreshDragStateTest {
     }
 
     @Test
-    fun WebViewDisallowInterceptIsIgnoredOnlyForTopEdgeRefreshEligibleGestures() {
+    fun WebViewDisallowInterceptCannotBlockTheAsynchronousPageBoundaryProbe() {
+        // The parent remains eligible until ACTION_MOVE can read the JS report.
         assertTrue(
             shouldIgnoreMilaPullRefreshDisallowIntercept(
-                disallowIntercept = true, enabled = true,
-                refreshing = false, pullEligibleAtTouchStart = true
+                disallowIntercept = true, enabled = true, refreshing = false
             )
         )
         assertFalse(
             shouldIgnoreMilaPullRefreshDisallowIntercept(
-                disallowIntercept = true, enabled = true,
-                refreshing = false, pullEligibleAtTouchStart = false
+                disallowIntercept = false, enabled = true, refreshing = false
             )
         )
         assertFalse(
             shouldIgnoreMilaPullRefreshDisallowIntercept(
-                disallowIntercept = false, enabled = true,
-                refreshing = false, pullEligibleAtTouchStart = true
+                disallowIntercept = true, enabled = false, refreshing = false
             )
         )
         assertFalse(
             shouldIgnoreMilaPullRefreshDisallowIntercept(
-                disallowIntercept = true, enabled = false,
-                refreshing = false, pullEligibleAtTouchStart = true
-            )
-        )
-        assertFalse(
-            shouldIgnoreMilaPullRefreshDisallowIntercept(
-                disallowIntercept = true, enabled = true,
-                refreshing = true, pullEligibleAtTouchStart = true
+                disallowIntercept = true, enabled = true, refreshing = true
             )
         )
     }
