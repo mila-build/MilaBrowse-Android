@@ -1427,7 +1427,12 @@ private fun BrowserScreen(controller: BrowserController) {
 
     LaunchedEffect(controller.screen, tab?.id) {
         if (isBrowserScreen && showWebPage) {
+            // Resume the same renderer/document after the overlay disappears.
             controller.refreshActiveWebViewAfterOverlay()
+        } else {
+            // Pause only this renderer; keep the native WebView attached so
+            // its document/history/form state survive route transitions.
+            controller.pauseActiveWebViewForOverlay()
         }
     }
 
