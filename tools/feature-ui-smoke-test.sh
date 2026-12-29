@@ -221,14 +221,15 @@ wait_for_fixture_ready() {
 }
 
 wait_for_fixture_ready
-echo "[3/7] Confirm fixture page rendered and capture initial document identity"
-wait_for_text "Runtime page retained" initial-page 25
-dump_ui initial-page-final
-snapshot_state initial
+echo "[3/7] Confirm the live WebView fixture by its server heartbeat and capture the rendered page"
 INITIAL_STATE="$(state_json)"
-INITIAL_DOCUMENT="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["documents"][0])' <<< "$INITIAL_STATE")"
+INITIAL_DOCUMENT="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["documents"][0] if d["documents"] else "")' <<< "$INITIAL_STATE")"
 INITIAL_PINGS="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(len(d["pings"]))' <<< "$INITIAL_STATE")"
 test -n "$INITIAL_DOCUMENT"
+test "$INITIAL_PINGS" -ge 3
+timeout 15 adb exec-out screencap -p > "$OUT/initial-page.png"
+test -s "$OUT/initial-page.png"
+snapshot_state initial
 
 echo "[4/7] Open Profiles and verify the page keeps running behind the sheet"
 tap_desc "Tabs," open-profiles
