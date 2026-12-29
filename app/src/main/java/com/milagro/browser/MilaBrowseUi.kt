@@ -1261,7 +1261,6 @@ private fun OmniboxLoadingIndicator(
     }
 }
 
-@Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MilaPullRefreshIndicator(
@@ -1318,6 +1317,7 @@ private fun MilaPullRefreshIndicator(
     }
 }
 
+@Composable
 private fun BrowserScreen(controller: BrowserController) {
     val tab = controller.activeTab
     val isNewTab = tab == null || (tab.url == "about:blank" && !tab.isPopup)
