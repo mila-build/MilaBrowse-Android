@@ -13,9 +13,9 @@ import kotlin.math.max
 import kotlin.math.min
 
 private const val MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1f
-private const val MILA_PULL_REFRESH_THRESHOLD_DP = 80f
-private const val MILA_PULL_REFRESH_DRAG_MULTIPLIER = 0.5f
-private const val MILA_PULL_REFRESH_MAX_OVERSHOOT = 2f
+private const val MILA_PULL_REFRESH_THRESHOLD_DP = 104f
+private const val MILA_PULL_REFRESH_DRAG_MULTIPLIER = 1f
+private const val MILA_PULL_REFRESH_MAX_OVERSHOOT = 0.15f
 
 internal fun shouldKeepBrowserWebViewAttached(isBrowserScreen: Boolean, isNewTab: Boolean): Boolean =
     isBrowserScreen && !isNewTab
@@ -29,23 +29,11 @@ internal fun shouldEnableBrowserPullRefresh(
 internal fun milaPullRefreshThresholdPx(density: Float): Float =
     MILA_PULL_REFRESH_THRESHOLD_DP * density.coerceAtLeast(0.1f)
 
-internal fun milaPullRefreshDisplayFraction(adjustedDistancePx: Float, thresholdPx: Float): Float {
-    val progress = max(0f, adjustedDistancePx) / thresholdPx.coerceAtLeast(1f)
-    if (progress <= 1f) return progress
-    val overshoot = (progress - 1f).coerceIn(0f, MILA_PULL_REFRESH_MAX_OVERSHOOT)
-    return 1f + overshoot - overshoot * overshoot / 4f
-}
+internal fun milaPullRefreshDisplayFraction(adjustedDistancePx: Float, thresholdPx: Float): Float =
+    (max(0f, adjustedDistancePx) / thresholdPx.coerceAtLeast(1f))
+        .coerceAtMost(1f + MILA_PULL_REFRESH_MAX_OVERSHOOT)
 
 internal fun milaPullRefreshMorphFraction(progress: Float): Float = progress.coerceIn(0f, 1f)
-
-internal fun milaPullRefreshOvershootRotationDegrees(progress: Float): Float =
-    ((progress - 1f).coerceIn(0f, 1f) * 90f)
-
-internal fun milaPullRefreshIndicatorOffsetPx(
-    displayFraction: Float,
-    thresholdPx: Float,
-    indicatorHeightPx: Float
-): Float = max(0f, displayFraction) * thresholdPx - indicatorHeightPx
 
 /**
  * Native edge-pull recognizer for the active WebView. The page viewport never
@@ -169,10 +157,10 @@ internal class MilaPullRefreshLayout(
                 if (shouldRefresh && isEnabled && !refreshing) {
                     refreshing = true
                     morphIndicator.setRefreshing(true)
-                            onRefresh()
+                    onRefresh()
                 } else {
                     morphIndicator.animateToIdle()
-                        }
+                }
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -261,7 +249,9 @@ internal class MilaPullRefreshDragState(
 
     fun update(currentY: Float) {
         if (!isDragging) return
-        val fingerDistance = max(0f, currentY - downY - touchSlopPx)
+        // Original Mila morph maps finger travel directly to progress; touch
+        // slop only decides when the browser takes gesture ownership from WebView.
+        val fingerDistance = max(0f, currentY - downY)
         adjustedDistancePx = min(maximumAdjustedPullDistancePx, fingerDistance * dragMultiplier)
     }
 
