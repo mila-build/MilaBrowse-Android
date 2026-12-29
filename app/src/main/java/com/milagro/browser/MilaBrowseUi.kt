@@ -6675,7 +6675,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (!controller.privateMode) {
+            if (!controller.privateMode && !fullScreen) {
                 MilaOrbActionButton(
                     "Edit profile",
                     Icons.Default.Edit,
@@ -6777,6 +6777,29 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 )
                             ) { controller.switchProfile(profile.id) }
                         }
+                    }
+                    if (fullScreen) {
+                        MilaOrbActionButton(
+                            "Edit profile",
+                            Icons.Default.Edit,
+                            size = MilaTokens.Layout.Profile.headerActionSize,
+                            enabled = activeProfile != null,
+                            tint = profileAccent
+                        ) { activeProfile?.let(controller::openProfileEditor) }
+                        MilaOrbActionButton(
+                            "Add profile",
+                            Icons.Default.Add,
+                            size = MilaTokens.Layout.Profile.headerActionSize,
+                            enabled = controller.profileIsolationAvailable,
+                            tint = profileAccent
+                        ) { controller.openProfileEditor() }
+                        MilaOrbActionButton(
+                            "Delete profile",
+                            Icons.Default.Delete,
+                            size = MilaTokens.Layout.Profile.headerActionSize,
+                            enabled = activeProfile?.let { canDeleteProfile(it, controller.profiles.size) } == true,
+                            tint = MaterialTheme.colorScheme.error
+                        ) { activeProfile?.let { deleteConfirmation = it } }
                     }
                     MilaOrbActionButton(
                         "New tab",
