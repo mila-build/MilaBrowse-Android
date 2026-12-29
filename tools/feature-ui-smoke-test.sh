@@ -138,9 +138,38 @@ grep -q "Status: ok" <<< "$start_output"
 dump_ui() {
   local name="$1"
   local remote="/sdcard/$name.xml"
-  timeout 20 adb shell uiautomator dump --compressed "$remote" >/dev/null 2>&1 || true
-  timeout 15 adb pull "$remote" "$OUT/$name.xml" >/dev/null 2>&1 || true
-  test -s "$OUT/$name.xml"
+  local attempt
+  local dump_log="$OUT/$name-uiautomator.log"
+  local pull_log="$OUT/$name-adb-pull.log"
+
+  rm -f "$OUT/$name.xml"
+  for attempt in 1 2 3 4 5; do
+    # The hosted emulator can briefly report "offline" while Android is still
+    # restarting services. Re-establish the device channel before asking
+    # UIAutomator for a hierarchy snapshot.
+    timeout 15 adb wait-for-device >/dev/null 2>&1 || {
+      sleep 1
+      continue
+    }
+    if timeout 25 adb shell uiautomator dump --compressed "$remote" >"$dump_log" 2>&1 &&
+       timeout 15 adb pull "$remote" "$OUT/$name.xml" >"$pull_log" 2>&1 &&
+       test -s "$OUT/$name.xml"; then
+      return 0
+    fi
+    sleep 1
+  done
+
+  {
+    echo "UI hierarchy capture failed for: $name"
+    echo "ADB state:"
+    timeout 10 adb get-state 2>&1 || true
+    echo "UIAutomator output:"
+    cat "$dump_log" 2>/dev/null || true
+    echo "ADB pull output:"
+    cat "$pull_log" 2>/dev/null || true
+  } > "$OUT/$name-capture-failure.txt"
+  echo "Could not capture a stable UI hierarchy for $name; see $OUT/$name-capture-failure.txt"
+  return 1
 }
 node_bounds() {
   local file="$1" kind="$2" needle="$3"
