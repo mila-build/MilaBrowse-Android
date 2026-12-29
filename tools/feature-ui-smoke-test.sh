@@ -273,7 +273,71 @@ timeout 15 adb exec-out screencap -p > "$OUT/initial-page.png"
 test -s "$OUT/initial-page.png"
 snapshot_state initial
 
-echo "[4/7] Open Profiles and verify the page keeps running behind the sheet"
+# Use the emulator's actual pixel dimensions. The pull travels farther than Mila's 104 dp threshold.
+DISPLAY_SIZE="$(adb shell wm size | tr -d '\r' | awk -F': ' '/Physical size:/{print $2}' | tail -1)"
+if [[ ! "$DISPLAY_SIZE" =~ ^[0-9]+x[0-9]+$ ]]; then
+  DISPLAY_SIZE="1080x1920"
+fi
+IFS=x read -r DISPLAY_WIDTH DISPLAY_HEIGHT <<< "$DISPLAY_SIZE"
+SWIPE_X=$((DISPLAY_WIDTH / 2))
+SWIPE_TOP=$((DISPLAY_HEIGHT * 25 / 100))
+SWIPE_BOTTOM=$((DISPLAY_HEIGHT * 75 / 100))
+
+echo "[4] Verify upward page swipes never trigger refresh"
+refresh_token_before_upward="$INITIAL_DOCUMENT"
+adb shell input swipe "$SWIPE_X" "$SWIPE_BOTTOM" "$SWIPE_X" "$SWIPE_TOP" 650
+sleep 1
+UPWARD_STATE="$(state_json)"
+refresh_token_after_upward="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["documents"][-1] if d["documents"] else "")' <<< "$UPWARD_STATE")"
+if [[ -z "$refresh_token_after_upward" || "$refresh_token_after_upward" != "$refresh_token_before_upward" ]]; then
+  echo "An upward swipe incorrectly triggered a pull-to-refresh document reload."
+  printf '%s\n' "$UPWARD_STATE"
+  exit 1
+fi
+timeout 15 adb exec-out screencap -p > "$OUT/tab-live-refresh-upward-negative.png"
+test -s "$OUT/tab-live-refresh-upward-negative.png"
+snapshot_state refresh-upward-negative
+
+echo "[5] Verify downward top-edge pull renders the Mila morph and refreshes on release"
+refresh_token_before="$refresh_token_after_upward"
+adb shell input swipe "$SWIPE_X" "$SWIPE_TOP" "$SWIPE_X" "$SWIPE_BOTTOM" 650 >/dev/null 2>&1 &
+PULL_SWIPE_PID=$!
+sleep 0.30
+timeout 15 adb exec-out screencap -p > "$OUT/tab-live-refresh-morph-midpoint.png"
+wait "$PULL_SWIPE_PID"
+test -s "$OUT/tab-live-refresh-morph-midpoint.png"
+PULL_REFRESH_COMMITTED=false
+for attempt in $(seq 1 40); do
+  PULL_STATE="$(state_json)"
+  PULL_RESULT="$(python3 -c 'import json,sys; d=json.load(sys.stdin); docs=d["documents"]; latest=docs[-1] if docs else ""; beats=sum(1 for p in d["pings"] if p["document"]==latest); print(len(docs), latest, beats)' <<< "$PULL_STATE")"
+  read -r PULL_LOAD_COUNT refresh_token_after PULL_NEW_PAGE_HEARTBEATS <<< "$PULL_RESULT"
+  if [[ "$refresh_token_after" != "$refresh_token_before" ]] && (( PULL_LOAD_COUNT >= 2 && PULL_NEW_PAGE_HEARTBEATS >= 2 )); then
+    PULL_REFRESH_COMMITTED=true
+    break
+  fi
+  sleep 0.5
+done
+if [[ "$PULL_REFRESH_COMMITTED" != true ]]; then
+  echo "A downward top-edge pull did not commit a page refresh."
+  printf '%s\n' "$PULL_STATE"
+  exit 1
+fi
+python3 - "$PULL_STATE" "$refresh_token_before" "$refresh_token_after" <<'PY'
+import json, sys
+state = json.loads(sys.argv[1])
+before, after = sys.argv[2:]
+assert state["page_loads"] == 2, f"Expected exactly one refresh navigation, got {state['page_loads']} loads"
+assert state["documents"] == [before, after], f"Unexpected document sequence after refresh: {state['documents']}"
+PY
+INITIAL_DOCUMENT="$refresh_token_after"
+INITIAL_STATE="$PULL_STATE"
+INITIAL_PINGS="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(sum(1 for p in d["pings"] if p["document"]==sys.argv[1]))' "$INITIAL_DOCUMENT" <<< "$INITIAL_STATE")"
+snapshot_state refresh-committed
+dump_ui pull-refresh-complete
+timeout 15 adb exec-out screencap -p > "$OUT/tab-live-refresh-complete.png"
+echo "Pull-to-refresh committed: $refresh_token_before -> $refresh_token_after."
+
+echo "[6] Open Profiles and verify the page keeps running behind the sheet"
 tap_desc "Tabs," open-profiles
 wait_for_text "Profiles" profiles-open 15
 sleep 4
@@ -386,6 +450,8 @@ fi
   echo "- APK installation: passed"
   echo "- HTTPS/public network not required; local HTTP fixture reached WebView."
   echo "- Profiles modal: passed; original document ID remained unchanged."
+  echo "- Upward swipe: passed; the document marker remained unchanged."
+  echo "- Downward pull-to-refresh: passed; the M-to-arrow midpoint screenshot was captured and exactly one reload committed."
   echo "- Profiles More tools: passed; original document continued sending heartbeats."
   echo "- Named profile switch and return: $PROFILE_SWITCH_OUTCOME"
   echo "- New tab creation and returning to existing tab: passed."
@@ -394,7 +460,7 @@ fi
   echo "- Original page heartbeat count: $(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["pings"]))' "$OUT/server-state-final.json")"
   echo "- Mila Browse fatal exception: none"
   echo
-  echo "Scope: this checks document retention and heartbeat through Profiles, Profile More Tools, an optional named-profile round trip, and a tab switch; it does not measure button latency or validate all profile-storage APIs."
+  echo "Scope: this checks upward/downward refresh gestures, the rendered morph midpoint, document retention through Profiles and Profile More Tools, an optional named-profile round trip, and a tab switch; it does not measure button latency or validate all profile-storage APIs."
 } > "$OUT/EMULATOR_RETENTION_REPORT.md"
 
 echo "Mila Browse runtime retention smoke test passed."
