@@ -174,16 +174,17 @@ internal class MilaPullRefreshLayout(
     }
 
     /**
-     * Preserve Chromium's request while a page can scroll. Only suppress its
-     * disallow request when the gesture began at a refresh-eligible top edge;
-     * otherwise nested page scrolling must retain ownership of this gesture.
+     * Keep parent interception eligible while this recognizer is enabled.
+     * The JavaScript scroll-boundary report arrives after ACTION_DOWN, so the
+     * top-edge decision cannot be made when WebView first asks us not to intercept.
+     * onInterceptTouchEvent rechecks native scroll, the JS boundary and vertical
+     * dominance on every MOVE; WebView keeps every gesture we do not accept.
      */
     override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
         if (shouldIgnoreMilaPullRefreshDisallowIntercept(
                 disallowIntercept = disallowIntercept,
                 enabled = isEnabled,
-                refreshing = refreshing,
-                pullEligibleAtTouchStart = gesture.canPull
+                refreshing = refreshing
             )
         ) return
         super.requestDisallowInterceptTouchEvent(disallowIntercept)
@@ -208,9 +209,8 @@ internal class MilaPullRefreshLayout(
 internal fun shouldIgnoreMilaPullRefreshDisallowIntercept(
     disallowIntercept: Boolean,
     enabled: Boolean,
-    refreshing: Boolean,
-    pullEligibleAtTouchStart: Boolean
-): Boolean = disallowIntercept && enabled && !refreshing && pullEligibleAtTouchStart
+    refreshing: Boolean
+): Boolean = disallowIntercept && enabled && !refreshing
 
 internal fun shouldStartMilaPullRefresh(enabled: Boolean, refreshing: Boolean): Boolean =
     enabled && !refreshing
