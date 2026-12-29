@@ -16,6 +16,7 @@ controller = (ROOT / "app/src/main/java/com/milagro/browser/BrowserController.kt
 models = (ROOT / "app/src/main/java/com/milagro/browser/BrowserModels.kt").read_text(encoding="utf-8")
 adblocker = (ROOT / "app/src/main/java/com/milagro/browser/AdBlocker.kt").read_text(encoding="utf-8")
 smoke_test = (ROOT / "tools/rebuild-v1-smoke-test.sh").read_text(encoding="utf-8")
+feature_smoke_test = (ROOT / "tools/feature-ui-smoke-test.sh").read_text(encoding="utf-8")
 colors_xml = (ROOT / "app/src/main/res/values/colors.xml").read_text(encoding="utf-8")
 styles_xml = (ROOT / "app/src/main/res/values/styles.xml").read_text(encoding="utf-8")
 advanced_download_manager = (ROOT / "download-manager/src/main/java/com/milagro/browser/download/AdvancedDownloadManager.kt").read_text(encoding="utf-8")
@@ -499,6 +500,15 @@ if (
     or "Pull-to-refresh committed" not in smoke_test
 ):
     raise SystemExit("The emulator test must retain a positive downward pull-to-refresh document reload check.")
+if (
+    "refresh_token_before_upward" not in feature_smoke_test
+    or "refresh_token_after_upward" not in feature_smoke_test
+    or "tab-live-refresh-upward-negative.png" not in feature_smoke_test
+    or "tab-live-refresh-morph-midpoint.png" not in feature_smoke_test
+    or "Pull-to-refresh committed:" not in feature_smoke_test
+    or 'state["page_loads"] == 2' not in feature_smoke_test
+):
+    raise SystemExit("The feature emulator test must prove upward swipes do not refresh and a downward top-edge pull displays the morph and commits exactly one reload.")
 if (
     'tap_node "$OUT/tabs-group-delete-menu.xml" text "Delete group"' not in smoke_test
     or "group_member_tabs" not in smoke_test
