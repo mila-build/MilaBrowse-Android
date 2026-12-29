@@ -15,6 +15,10 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+/** Arrowhead reveals only as the M-to-arrow morph approaches completion. */
+internal fun milaPullRefreshArrowHeadProgress(progress: Float): Float =
+    ((progress.coerceIn(0f, 1f) - 0.72f) / 0.28f).coerceIn(0f, 1f)
+
 /** Mila's M-to-refresh-arrow morph, drawn above Chromium's WebView surface. */
 internal class MilaMorphIndicatorView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
@@ -195,18 +199,23 @@ internal class MilaMorphIndicatorView(context: Context) : View(context) {
             if (index == 0) morphPath.moveTo(x, y) else morphPath.lineTo(x, y)
         }
         canvas.drawPath(morphPath, strokePaint)
-        val endAngle = Math.toRadians(424.0)
-        val endX = cos(endAngle).toFloat() * radius * 0.88f
-        val endY = sin(endAngle).toFloat() * radius * 0.88f
-        val tangentX = -sin(endAngle).toFloat()
-        val tangentY = cos(endAngle).toFloat()
-        val arrowLength = dp(5.2f)
-        val backX = endX - tangentX * arrowLength
-        val backY = endY - tangentY * arrowLength
-        val sideX = -tangentY * arrowLength * 0.72f
-        val sideY = tangentX * arrowLength * 0.72f
-        canvas.drawLine(endX, endY, backX + sideX, backY + sideY, strokePaint)
-        canvas.drawLine(endX, endY, backX - sideX, backY - sideY, strokePaint)
+        val arrowHeadProgress = milaPullRefreshArrowHeadProgress(progress)
+        if (arrowHeadProgress > 0.001f) {
+            strokePaint.alpha = (255f * arrowHeadProgress).toInt().coerceIn(0, 255)
+            val endAngle = Math.toRadians(424.0)
+            val endX = cos(endAngle).toFloat() * radius * 0.88f
+            val endY = sin(endAngle).toFloat() * radius * 0.88f
+            val tangentX = -sin(endAngle).toFloat()
+            val tangentY = cos(endAngle).toFloat()
+            val arrowLength = dp(5.2f) * arrowHeadProgress
+            val backX = endX - tangentX * arrowLength
+            val backY = endY - tangentY * arrowLength
+            val sideX = -tangentY * arrowLength * 0.72f
+            val sideY = tangentX * arrowLength * 0.72f
+            canvas.drawLine(endX, endY, backX + sideX, backY + sideY, strokePaint)
+            canvas.drawLine(endX, endY, backX - sideX, backY - sideY, strokePaint)
+        }
+        strokePaint.alpha = 255
         canvas.restoreToCount(save)
         if (refreshing && !reducedMotionEnabled) postInvalidateOnAnimation()
     }
