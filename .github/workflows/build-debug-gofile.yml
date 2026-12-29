@@ -211,6 +211,7 @@ jobs:
             echo
             echo "- Debug unit tests: ${UNIT_OUTCOME:-not run}"
             echo "- Android lint: ${LINT_OUTCOME:-not run}"
+            echo "- UI source/layout contracts: ${UI_CONTRACT_OUTCOME:-not run}"
             echo "- Android 15 page/profile/tab retention smoke test: ${EMULATOR_OUTCOME:-not run}"
           } >> "$GITHUB_STEP_SUMMARY"
 
