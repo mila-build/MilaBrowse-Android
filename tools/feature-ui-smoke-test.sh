@@ -348,7 +348,10 @@ python3 - "$INITIAL_DOCUMENT" "$INITIAL_PINGS" "$PROFILES_STATE" <<'PY'
 import json, sys
 initial_document, previous_pings, raw = sys.argv[1:]
 state = json.loads(raw)
-assert set(state["documents"]) == {initial_document}, f"WebView document reloaded while Profiles was open: {state['documents']}"
+assert state["page_loads"] == 2, f"Unexpected extra page load while Profiles was open: {state['documents']}"
+assert state["documents"] and state["documents"][-1] == initial_document, (
+    f"The refreshed WebView document was not retained while Profiles was open: {state['documents']}"
+)
 assert len(state["pings"]) > int(previous_pings) + 2, "WebView heartbeat stopped behind Profiles"
 PY
 snapshot_state profiles-open
@@ -363,7 +366,10 @@ python3 - "$INITIAL_DOCUMENT" "$PROFILES_PINGS" "$TOOLS_STATE" <<'PY'
 import json, sys
 initial_document, previous_pings, raw = sys.argv[1:]
 state = json.loads(raw)
-assert set(state["documents"]) == {initial_document}, "WebView reloaded while Profile More tools was open"
+assert state["page_loads"] == 2, f"Unexpected extra page load while Profile More tools was open: {state['documents']}"
+assert state["documents"] and state["documents"][-1] == initial_document, (
+    f"The refreshed WebView document was not retained behind Profile More tools: {state['documents']}"
+)
 assert len(state["pings"]) > int(previous_pings) + 1, "WebView heartbeat stopped behind Profile More tools"
 PY
 snapshot_state profile-tools-open
@@ -388,8 +394,9 @@ if [[ "$PROFILE_ADD_ENABLED" == "true" ]]; then
 import json, sys
 initial_document, raw = sys.argv[1:]
 state = json.loads(raw)
-assert set(state["documents"]) == {initial_document}, (
-    f"Original document reloaded when switching to Work: {state['documents']}"
+assert state["page_loads"] == 2, f"Unexpected extra load after switching to Work: {state['documents']}"
+assert state["documents"] and state["documents"][-1] == initial_document, (
+    f"The refreshed document was not retained when switching to Work: {state['documents']}"
 )
 PY
   PROFILE_BASE_PINGS="$(python3 -c 'import json,sys; print(len(json.load(sys.stdin)["pings"]))' <<< "$WORK_STATE")"
@@ -402,7 +409,7 @@ PY
 import json, sys
 initial_document, previous_pings, raw = sys.argv[1:]
 state = json.loads(raw)
-same_document = set(state["documents"]) == {initial_document}
+same_document = state["page_loads"] == 2 and bool(state["documents"]) and state["documents"][-1] == initial_document
 resumed = len(state["pings"]) > int(previous_pings)
 raise SystemExit(0 if same_document and resumed else 1)
 PY
@@ -431,8 +438,8 @@ python3 - "$INITIAL_DOCUMENT" "$TOOLS_PINGS" "$FINAL_STATE" <<'PY'
 import json, sys
 initial_document, previous_pings, raw = sys.argv[1:]
 state = json.loads(raw)
-if set(state["documents"]) != {initial_document}:
-    raise SystemExit(f"Original tab was reloaded while switching tabs: {state['documents']}")
+if state["page_loads"] != 2 or not state["documents"] or state["documents"][-1] != initial_document:
+    raise SystemExit(f"Refreshed tab reloaded again while switching tabs: {state['documents']}")
 if len(state["pings"]) <= int(previous_pings) + 2:
     raise SystemExit("Original WebView did not resume its JavaScript heartbeat after tab selection")
 PY
@@ -450,7 +457,7 @@ fi
   echo
   echo "- APK installation: passed"
   echo "- HTTPS/public network not required; local HTTP fixture reached WebView."
-  echo "- Profiles modal: passed; original document ID remained unchanged."
+  echo "- Profiles modal: passed; refreshed document ID remained active and page-load count stayed at two."
   echo "- Upward swipe: passed; the document marker remained unchanged."
   echo "- Downward pull-to-refresh: passed; the M-to-arrow midpoint screenshot was captured and exactly one reload committed."
   echo "- Profiles More tools: passed; original document continued sending heartbeats."
