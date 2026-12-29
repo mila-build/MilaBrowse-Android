@@ -22,7 +22,7 @@ permissions:
 
 concurrency:
   group: mila-feature-debug-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-upload-verify:
