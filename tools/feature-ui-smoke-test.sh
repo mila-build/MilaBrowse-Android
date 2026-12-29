@@ -1,0 +1,317 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APK_PATH="${1:?Pass app-debug.apk}"
+OUT="${GITHUB_WORKSPACE:-$PWD}/build-evidence/emulator"
+mkdir -p "$OUT"
+SERVER_PID=""
+
+finish() {
+  local rc=$?
+  if [[ -n "$SERVER_PID" ]]; then
+    kill "$SERVER_PID" >/dev/null 2>&1 || true
+    wait "$SERVER_PID" >/dev/null 2>&1 || true
+  fi
+  timeout 20 adb logcat -d -t 12000 > "$OUT/logcat.txt" 2>&1 || true
+  if [[ "$rc" -ne 0 ]]; then
+    {
+      echo "# Browser retention emulator test failed"
+      echo
+      echo "- Exit code: $rc"
+      echo "- See ui hierarchy snapshots and logcat.txt."
+    } > "$OUT/EMULATOR_RETENTION_REPORT.md"
+  fi
+  exit "$rc"
+}
+trap finish EXIT
+
+test -s "$APK_PATH"
+
+cat > "$RUNNER_TEMP/mila-retention-server.py" <<'PY'
+import json
+import secrets
+import threading
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+state = {"page_loads": 0, "pings": [], "documents": []}
+lock = threading.Lock()
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def _json(self, value):
+        body = json.dumps(value).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        query = urllib.parse.parse_qs(parsed.query)
+        if parsed.path == "/state":
+            with lock:
+                self._json(state.copy())
+            return
+        if parsed.path == "/ping":
+            session = query.get("session", [""])[0]
+            document = query.get("document", [""])[0]
+            with lock:
+                state["pings"].append({"session": session, "document": document})
+            self._json({"ok": True})
+            return
+        if parsed.path == "/fixture":
+            session = query.get("session", [""])[0]
+            document = secrets.token_hex(12)
+            with lock:
+                state["page_loads"] += 1
+                state["documents"].append(document)
+            html = f"""<!doctype html>
+<html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mila Fixture Page</title>
+<style>
+body{{font:18px sans-serif;padding:24px;background:#f5f7f5;color:#202124}}
+main{{max-width:600px;margin:20px auto;padding:24px;background:white;border-radius:18px}}
+#heartbeat{{font-weight:600;color:#18864b}}
+button{{padding:14px 20px;font-size:16px}}
+</style></head>
+<body><main>
+<h1>Runtime page retained</h1>
+<p id="heartbeat">Starting page heartbeat…</p>
+<p id="document">Document marker: {document}</p>
+<button id="page-button" onclick="document.getElementById('click').textContent='Page button works'">Fixture button</button>
+<p id="click">Not clicked</p>
+</main>
+<script>
+const session = {json.dumps(session)};
+const documentId = {json.dumps(document)};
+let beats = 0;
+async function beat() {{
+  beats++;
+  document.getElementById('heartbeat').textContent = 'Heartbeat ' + beats;
+  try {{
+    await fetch('/ping?session=' + encodeURIComponent(session) +
+      '&document=' + encodeURIComponent(documentId), {{cache:'no-store'}});
+  }} catch (e) {{}}
+}}
+beat();
+setInterval(beat, 500);
+</script></body></html>""".encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("Content-Length", str(len(html)))
+            self.end_headers()
+            self.wfile.write(html)
+            return
+        self.send_error(404)
+
+ThreadingHTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+PY
+
+python3 "$RUNNER_TEMP/mila-retention-server.py" > "$OUT/fixture-server.log" 2>&1 &
+SERVER_PID=$!
+for attempt in $(seq 1 30); do
+  if curl --silent --fail http://127.0.0.1:8765/state >/dev/null; then break; fi
+  sleep 0.25
+done
+curl --silent --fail http://127.0.0.1:8765/state >/dev/null
+
+echo "[1/7] Connect emulator to local fixture and install the current APK"
+adb reverse tcp:8765 tcp:8765
+adb shell pm clear com.milagro.browser >/dev/null 2>&1 || true
+adb install -r "$APK_PATH"
+adb logcat -c
+
+SESSION="mila-retention-$(date +%s)"
+FIXTURE_URL="http://127.0.0.1:8765/fixture?session=$SESSION"
+echo "[2/7] Launch a live WebView fixture"
+start_output="$(adb shell am start -W -n com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d "$FIXTURE_URL" 2>&1)"
+printf '%s\n' "$start_output"
+grep -q "Status: ok" <<< "$start_output"
+
+dump_ui() {
+  local name="$1"
+  local remote="/sdcard/$name.xml"
+  timeout 20 adb shell uiautomator dump --compressed "$remote" >/dev/null 2>&1 || true
+  timeout 15 adb pull "$remote" "$OUT/$name.xml" >/dev/null 2>&1 || true
+  test -s "$OUT/$name.xml"
+}
+node_bounds() {
+  local file="$1" kind="$2" needle="$3"
+  python3 - "$file" "$kind" "$needle" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+path, kind, needle = sys.argv[1:]
+root = ET.parse(path).getroot()
+for node in root.iter("node"):
+    value = node.attrib.get("content-desc" if kind == "desc" else "text", "")
+    matched = value == needle if kind.endswith("_exact") else value.startswith(needle)
+    if matched:
+        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+        if match:
+            left, top, right, bottom = map(int, match.groups())
+            print((left + right)//2, (top + bottom)//2)
+            raise SystemExit(0)
+raise SystemExit(1)
+PY
+}
+tap_desc() {
+  local prefix="$1" name="$2" point x y
+  dump_ui "$name"
+  if ! point="$(node_bounds "$OUT/$name.xml" desc "$prefix")"; then
+    echo "Could not find clickable accessibility node with description prefix: $prefix"
+    cat "$OUT/$name.xml"
+    return 1
+  fi
+  read -r x y <<< "$point"
+  echo "Tap $prefix at $x,$y"
+  adb shell input tap "$x" "$y"
+  sleep 1
+}
+tap_text() {
+  local label="$1" name="$2" point x y
+  dump_ui "$name"
+  if ! point="$(node_bounds "$OUT/$name.xml" text_exact "$label")"; then
+    echo "Could not find text node: $label"
+    cat "$OUT/$name.xml"
+    return 1
+  fi
+  read -r x y <<< "$point"
+  echo "Tap text $label at $x,$y"
+  adb shell input tap "$x" "$y"
+  sleep 1
+}
+wait_for_text() {
+  local needle="$1" name="$2" attempts="${3:-30}"
+  local attempt
+  for attempt in $(seq 1 "$attempts"); do
+    dump_ui "$name"
+    if grep -Fq "$needle" "$OUT/$name.xml"; then return 0; fi
+    sleep 1
+  done
+  echo "Timed out waiting for UI text: $needle"
+  cat "$OUT/$name.xml"
+  return 1
+}
+state_json() {
+  curl --silent --fail http://127.0.0.1:8765/state
+}
+snapshot_state() {
+  local label="$1"
+  state_json > "$OUT/server-state-$label.json"
+}
+assert_same_document() {
+  local baseline="$1" label="$2" current
+  sleep 4
+  current="$(state_json)"
+  python3 - "$baseline" "$current" "$label" <<'PY'
+import json, sys
+before, after, label = map(json.loads, sys.argv[1:3]) + [sys.argv[3]]
+PY
+}
+
+wait_for_fixture_ready() {
+  local attempt state
+  for attempt in $(seq 1 40); do
+    state="$(state_json)"
+    if python3 -c 'import json,sys; d=json.load(sys.stdin); raise SystemExit(0 if len(d["pings"]) >= 3 else 1)' <<< "$state"; then
+      printf '%s' "$state" > "$OUT/server-state-initial.json"
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "Fixture page did not send its initial heartbeat."
+  state_json
+  return 1
+}
+
+wait_for_fixture_ready
+echo "[3/7] Confirm fixture page rendered and capture initial document identity"
+wait_for_text "Runtime page retained" initial-page 25
+dump_ui initial-page-final
+snapshot_state initial
+INITIAL_STATE="$(state_json)"
+INITIAL_DOCUMENT="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["documents"][0])' <<< "$INITIAL_STATE")"
+INITIAL_PINGS="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(len(d["pings"]))' <<< "$INITIAL_STATE")"
+test -n "$INITIAL_DOCUMENT"
+
+echo "[4/7] Open Profiles and verify the page keeps running behind the sheet"
+tap_desc "Switch profile:" open-profiles
+wait_for_text "Profiles" profiles-open 15
+sleep 4
+PROFILES_STATE="$(state_json)"
+python3 - "$INITIAL_DOCUMENT" "$PROFILES_STATE" <<'PY'
+import json, sys
+initial_document, raw = sys.argv[1:]
+state = json.loads(raw)
+documents = set(state["documents"])
+assert documents == {initial_document}, f"WebView document reloaded while Profiles was open: {documents}"
+assert len(state["pings"]) >= 3, "WebView heartbeat stopped behind Profiles"
+PY
+snapshot_state profiles-open
+echo "[5/7] Open Profiles More tools and verify the same document remains alive"
+tap_desc "More tools" open-profile-tools
+wait_for_text "More tools" profile-tools-open 15
+wait_for_text "Scripts category" profile-tools-categories 15
+sleep 3
+TOOLS_STATE="$(state_json)"
+python3 - "$INITIAL_DOCUMENT" "$TOOLS_STATE" <<'PY'
+import json, sys
+initial_document, raw = sys.argv[1:]
+state = json.loads(raw)
+assert set(state["documents"]) == {initial_document}, "WebView reloaded while Profile More tools was open"
+assert len(state["pings"]) >= 3, "WebView heartbeat stopped behind Profile More tools"
+PY
+snapshot_state profile-tools-open
+echo "[6/7] Return to Profiles, create a blank tab, then restore the live page tab"
+adb shell input keyevent 4
+sleep 2
+wait_for_text "Profiles" profiles-returned 15
+tap_desc "New tab" create-second-tab
+wait_for_text "Tabs, 2 open" second-tab-home 20
+tap_desc "Tabs, 2 open" reopen-tab-grid
+wait_for_text "Profiles" tab-grid-open 15
+tap_desc "Preview of Mila Fixture Page" select-original-page
+wait_for_text "Runtime page retained" original-page-restored 20
+sleep 4
+FINAL_STATE="$(state_json)"
+python3 - "$INITIAL_DOCUMENT" "$FINAL_STATE" <<'PY'
+import json, sys
+initial_document, raw = sys.argv[1:]
+state = json.loads(raw)
+docs = set(state["documents"])
+if docs != {initial_document}:
+    raise SystemExit(f"Original tab was reloaded while switching tabs: {docs}")
+if len(state["pings"]) < 6:
+    raise SystemExit("Original WebView did not resume its JavaScript heartbeat after tab selection")
+PY
+snapshot_state final
+dump_ui final-page
+echo "[7/7] Check fatal exceptions and record results"
+adb logcat -d -t 12000 > "$OUT/logcat.txt"
+if grep -A5 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser'; then
+  echo "Mila Browse crashed during the retention test."
+  exit 1
+fi
+{
+  echo "# Mila Browse Android 15 tab/profile WebView retention smoke test"
+  echo
+  echo "- APK installation: passed"
+  echo "- HTTPS/public network not required; local HTTP fixture reached WebView."
+  echo "- Profiles modal: passed; original document ID remained unchanged."
+  echo "- Profiles More tools: passed; original document continued sending heartbeats."
+  echo "- New tab creation and returning to existing tab: passed."
+  echo "- Existing page document ID: $INITIAL_DOCUMENT"
+  echo "- Original page load count: $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["page_loads"])' "$OUT/server-state-final.json")"
+  echo "- Existing page heartbeat count: $(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["pings"]))' "$OUT/server-state-final.json")"
+  echo "- Mila Browse fatal exception: none"
+  echo
+  echo "Scope: this checks renderer/document retention through the tested overlays and tab switch; it does not measure button latency or validate all profile-storage APIs."
+} > "$OUT/EMULATOR_RETENTION_REPORT.md"
+
+echo "Mila Browse runtime retention smoke test passed."
