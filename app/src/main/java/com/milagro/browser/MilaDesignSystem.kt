@@ -112,10 +112,10 @@ internal object MilaTokens {
         val sheetBottomInset = MilaTokens.Space.dp16
         val fullScreenInset = MilaTokens.Space.dp18
         val fullScreenTopInset = MilaTokens.Space.dp6
-        val toolbarHeight = MilaTokens.Space.dp36
-        val headerActionSize = MilaTokens.Space.dp30
-        val headerActionGap = MilaTokens.Space.dp2
-        val selectorRowHeight = MilaTokens.Space.dp34
+        val toolbarHeight = MilaTokens.Space.dp44
+        val headerActionSize = MilaTokens.Space.dp40
+        val headerActionGap = MilaTokens.Space.dp4
+        val selectorRowHeight = MilaTokens.Space.dp42
         val selectorGap = MilaTokens.Space.dp4
         val editorInset = MilaTokens.Space.dp20
         val editorMaxHeight = MilaTokens.Space.dp600
