@@ -104,6 +104,16 @@ internal fun shouldReissueDoNotTrackNavigation(
     isPendingProgrammaticLoad: Boolean
 ): Boolean = enabled && isMainFrame && hasUserGesture && !isPendingProgrammaticLoad
 
+/** A stopped initial URL needs loadUrl(), not reload() of a temporary about:blank WebView. */
+internal fun shouldLoadStoppedPendingNavigation(
+    wasStoppedBeforeCommit: Boolean,
+    currentWebViewUrl: String?,
+    requestedUrl: String?
+): Boolean = wasStoppedBeforeCommit &&
+    !requestedUrl.isNullOrBlank() &&
+    requestedUrl != "about:blank" &&
+    currentWebViewUrl != requestedUrl
+
 /** PixelCopy may only read the selected, unobscured page that owns the tab. */
 internal fun shouldAcceptTabPreviewCopy(
     tabStillExists: Boolean,
@@ -2833,13 +2843,25 @@ class BrowserController(
 
     fun reload() {
         val tab = activeTab ?: return
-        stoppedPendingNavigationTabIds.remove(tab.id)
+        val wasStoppedBeforeCommit = stoppedPendingNavigationTabIds.remove(tab.id)
         if (tab.id in refreshingPageTabIds) return
         val view = webViews[tab.id]
         if (view != null) {
-            refreshingPageTabIds.add(tab.id)
-            syncPageRefreshActive()
-            view.reload()
+            if (shouldLoadStoppedPendingNavigation(wasStoppedBeforeCommit, view.url, tab.url)) {
+                // This WebView exists but never committed the requested URL.
+                // Queue the original URL instead of reloading its about:blank page.
+                refreshingPageTabIds.remove(tab.id)
+                syncPageRefreshActive()
+                setTabPageProgress(tab.id, 0)
+                updateTab(tab.id) {
+                    it.copy(loading = true, progress = 0, errorMessage = null)
+                }
+                loadUrlWhenAttached(tab.id, view, tab.url)
+            } else {
+                refreshingPageTabIds.add(tab.id)
+                syncPageRefreshActive()
+                view.reload()
+            }
         } else {
             // There is no live renderer to keep the swipe spinner attached to.
             // Let the normal tab loading indicator represent WebView recreation.

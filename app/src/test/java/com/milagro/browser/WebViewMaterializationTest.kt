@@ -6,6 +6,42 @@ import org.junit.Test
 
 class WebViewMaterializationTest {
     @Test
+    fun reloadAfterStoppingBeforeFirstCommitLoadsTheRequestedUrl() {
+        assertTrue(
+            shouldLoadStoppedPendingNavigation(
+                wasStoppedBeforeCommit = true,
+                currentWebViewUrl = "about:blank",
+                requestedUrl = "https://example.com/"
+            )
+        )
+    }
+
+    @Test
+    fun ordinaryReloadDoesNotUseThePendingInitialLoadPath() {
+        assertFalse(
+            shouldLoadStoppedPendingNavigation(
+                wasStoppedBeforeCommit = false,
+                currentWebViewUrl = "https://example.com/",
+                requestedUrl = "https://example.com/"
+            )
+        )
+        assertFalse(
+            shouldLoadStoppedPendingNavigation(
+                wasStoppedBeforeCommit = true,
+                currentWebViewUrl = "https://example.com/",
+                requestedUrl = "https://example.com/"
+            )
+        )
+        assertFalse(
+            shouldLoadStoppedPendingNavigation(
+                wasStoppedBeforeCommit = true,
+                currentWebViewUrl = "about:blank",
+                requestedUrl = "about:blank"
+            )
+        )
+    }
+
+    @Test
     fun emptyNewTabsDoNotCreateHiddenRenderers() {
         assertFalse(shouldMaterializeWebViewForTab(false, false, "about:blank"))
     }
