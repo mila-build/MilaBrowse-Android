@@ -14,6 +14,7 @@ on:
       - "gradlew"
       - "gradle.properties"
       - "tools/feature-ui-smoke-test.sh"
+      - "tools/validate-ui-contracts.py"
   workflow_dispatch:
 
 permissions:
@@ -152,6 +153,14 @@ jobs:
           set -euo pipefail
           ./gradlew --no-daemon --stacktrace --max-workers=2 :app:lintDebug 2>&1 | tee build-evidence/gradle-lint-debug.log
 
+      - name: Run UI source and layout contracts after Gofile upload
+        id: ui-contracts
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/validate-ui-contracts.py 2>&1 | tee build-evidence/ui-source-contracts.log
+
       - name: Enable KVM access for Android emulator
         shell: bash
         run: |
@@ -184,6 +193,7 @@ jobs:
           UNIT_OUTCOME: ${{ steps.unit-tests.outcome }}
           LINT_OUTCOME: ${{ steps.lint.outcome }}
           EMULATOR_OUTCOME: ${{ steps.emulator.outcome }}
+          UI_CONTRACT_OUTCOME: ${{ steps.ui-contracts.outcome }}
         run: |
           set -euo pipefail
           {
@@ -192,6 +202,7 @@ jobs:
             echo
             echo "- Debug unit tests: ${UNIT_OUTCOME:-not run}"
             echo "- Android lint: ${LINT_OUTCOME:-not run}"
+            echo "- UI source/layout contracts: ${UI_CONTRACT_OUTCOME:-not run}"
             echo "- Android 15 page/profile/tab retention smoke test: ${EMULATOR_OUTCOME:-not run}"
           } >> build-evidence/DEBUG_APK_REPORT.md
           {
@@ -221,9 +232,10 @@ jobs:
           UNIT_OUTCOME: ${{ steps.unit-tests.outcome }}
           LINT_OUTCOME: ${{ steps.lint.outcome }}
           EMULATOR_OUTCOME: ${{ steps.emulator.outcome }}
+          UI_CONTRACT_OUTCOME: ${{ steps.ui-contracts.outcome }}
         shell: bash
         run: |
-          if [[ "${UNIT_OUTCOME:-}" != "success" || "${LINT_OUTCOME:-}" != "success" || "${EMULATOR_OUTCOME:-}" != "success" ]]; then
+          if [[ "${UNIT_OUTCOME:-}" != "success" || "${LINT_OUTCOME:-}" != "success" || "${UI_CONTRACT_OUTCOME:-}" != "success" || "${EMULATOR_OUTCOME:-}" != "success" ]]; then
             echo "The APK was built and uploaded, but one or more verification steps failed."
             exit 1
           fi
