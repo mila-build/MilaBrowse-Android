@@ -471,7 +471,7 @@ if (
     or "requestDisallowInterceptTouchEvent(" not in refresh_layout
     or "MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1.73f" not in refresh_layout
     or "shouldIgnoreMilaPullRefreshDisallowIntercept(" not in refresh_layout
-    or "WebViewDisallowInterceptIsIgnoredOnlyForTopEdgeRefreshEligibleGestures" not in refresh_tests
+    or "WebViewDisallowInterceptCannotBlockTheAsynchronousPageBoundaryProbe" not in refresh_tests
     or "refreshRequiresClearVerticalDominanceNotADiagonalSwipe" not in refresh_tests
     or "SwipeRefreshLayout" in refresh_layout
     or "androidx.swiperefreshlayout" in app_gradle
