@@ -22,7 +22,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 
 import androidx.compose.animation.AnimatedVisibility as ComposeAnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -169,8 +168,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.LoadingIndicatorDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -217,7 +214,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawWithContent
 
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -234,7 +230,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -1313,86 +1308,6 @@ private fun OmniboxLoadingIndicator(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun MilaPullRefreshIndicator(
-    progress: androidx.compose.runtime.State<Float>,
-    isRefreshing: Boolean,
-    enabled: Boolean,
-    reducedMotionEnabled: Boolean,
-    accent: Color,
-    surface: Color,
-    modifier: Modifier = Modifier
-) {
-    val distanceFraction by progress
-    if ((!enabled && !isRefreshing) || (!isRefreshing && distanceFraction <= 0.001f)) return
-
-    val threshold = MilaTokens.Space.dp80
-    val indicatorHeight = LoadingIndicatorDefaults.ContainerHeight
-    val visibleProgress = distanceFraction.coerceIn(0f, 1f)
-    val offset = with(LocalDensity.current) {
-        milaPullRefreshIndicatorOffsetPx(
-            distanceFraction,
-            threshold.toPx(),
-            indicatorHeight.toPx()
-        ).toDp()
-    }
-
-    Box(
-        modifier = modifier
-            .offset(y = if (isRefreshing) threshold - indicatorHeight else offset)
-            .alpha(if (isRefreshing) 1f else visibleProgress)
-            .size(
-                width = LoadingIndicatorDefaults.ContainerWidth,
-                height = LoadingIndicatorDefaults.ContainerHeight
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        if (reducedMotionEnabled) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = surface,
-                shape = CircleShape,
-                shadowElevation = MilaTokens.Space.dp1
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Default.Refresh,
-                        contentDescription = if (isRefreshing) "Refreshing page" else "Pull to refresh",
-                        tint = accent,
-                        modifier = Modifier.size(MilaTokens.Space.dp24)
-                    )
-                }
-            }
-        } else {
-            Crossfade(targetState = isRefreshing, label = "Mila pull refresh morph") { refreshing ->
-                if (refreshing) {
-                    ContainedLoadingIndicator(
-                        modifier = Modifier.fillMaxSize(),
-                        containerColor = surface,
-                        indicatorColor = accent
-                    )
-                } else {
-                    ContainedLoadingIndicator(
-                        progress = { distanceFraction.coerceAtLeast(0f) },
-                        modifier = Modifier.fillMaxSize().drawWithContent {
-                            if (distanceFraction > 1f) {
-                                rotate(-(distanceFraction - 1f).coerceIn(0f, 2f) * 180f) {
-                                    this@drawWithContent.drawContent()
-                                }
-                            } else if (distanceFraction > 0f) {
-                                drawContent()
-                            }
-                        },
-                        containerColor = surface,
-                        indicatorColor = accent
-                    )
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun BrowserScreen(controller: BrowserController) {
     val tab = controller.activeTab
@@ -1405,10 +1320,6 @@ private fun BrowserScreen(controller: BrowserController) {
     val pageFocusManager = LocalFocusManager.current
     val pullIndicatorAccent = LocalMilaProfileAccent.current
     val pullIndicatorSurface = MaterialTheme.colorScheme.surface
-    // Keep the callback target stable because AndroidView.factory is called once
-    // for the host. Reset the value—not the State object—when the selected tab changes.
-    val pullProgress = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(tab?.id) { pullProgress.floatValue = 0f }
     val showWebPage = shouldKeepBrowserWebViewAttached(
         isBrowserScreen = isBrowserScreen,
         isNewTab = isNewTab
@@ -1479,8 +1390,7 @@ private fun BrowserScreen(controller: BrowserController) {
                                 controller.reload()
                             }
                         },
-                        onGestureStart = controller::resetActivePullRefreshProbe,
-                        onPullProgress = { pullProgress.floatValue = it }
+                        onGestureStart = controller::resetActivePullRefreshProbe
                     ).apply {
                         contentHost.apply {
                             clipChildren = true
@@ -1494,17 +1404,10 @@ private fun BrowserScreen(controller: BrowserController) {
                     refreshLayout.isEnabled = pullRefreshEnabled
                     refreshLayout.syncRefreshing(pullRefreshActive && showWebPage)
                     refreshLayout.contentHost.setBackgroundColor(controller.webSurfaceColor)
+                    refreshLayout.updateIndicatorColors(pullIndicatorAccent.toArgb(), pullIndicatorSurface.toArgb())
                     controller.bindWebViewHost(refreshLayout.contentHost, tab)
+                    refreshLayout.bringMorphIndicatorToFront()
                 }
-            )
-            MilaPullRefreshIndicator(
-                progress = pullProgress,
-                isRefreshing = pullRefreshActive && showWebPage,
-                enabled = pullRefreshEnabled,
-                reducedMotionEnabled = reducedMotionEnabled,
-                accent = pullIndicatorAccent,
-                surface = pullIndicatorSurface,
-                modifier = Modifier.align(Alignment.TopCenter).zIndex(3f)
             )
             if (isNewTab) {
                 // Keep New Tab composed while the editor owns focus. A swipe or

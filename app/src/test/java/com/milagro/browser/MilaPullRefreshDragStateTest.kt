@@ -47,6 +47,23 @@ class MilaPullRefreshDragStateTest {
     }
 
     @Test
+    fun MShapeMorphProgressIsClampedToTheRefreshArrow() {
+        assertEquals(0f, milaPullRefreshMorphFraction(0f), 0f)
+        assertEquals(0.5f, milaPullRefreshMorphFraction(0.5f), 0f)
+        assertEquals(1f, milaPullRefreshMorphFraction(1f), 0f)
+        assertEquals(1f, milaPullRefreshMorphFraction(1.8f), 0f)
+    }
+
+    @Test
+    fun overscrollRotationIsBoundedAfterTheMHasMorphed() {
+        assertEquals(0f, milaPullRefreshOvershootRotationDegrees(0.9f), 0f)
+        assertEquals(0f, milaPullRefreshOvershootRotationDegrees(1f), 0f)
+        assertEquals(45f, milaPullRefreshOvershootRotationDegrees(1.5f), 0f)
+        assertEquals(90f, milaPullRefreshOvershootRotationDegrees(2f), 0f)
+        assertEquals(90f, milaPullRefreshOvershootRotationDegrees(3f), 0f)
+    }
+
+    @Test
     fun belowThresholdReleaseDoesNotRefresh() {
         val drag = MilaPullRefreshDragState(8f, 80f, 240f)
         drag.begin(0f, 0f, true)

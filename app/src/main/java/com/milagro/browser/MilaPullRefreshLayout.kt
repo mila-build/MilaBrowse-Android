@@ -1,6 +1,8 @@
 package com.milagro.browser
 
 import android.content.Context
+import android.graphics.Color
+import android.view.Gravity
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
@@ -34,6 +36,11 @@ internal fun milaPullRefreshDisplayFraction(adjustedDistancePx: Float, threshold
     return 1f + overshoot - overshoot * overshoot / 4f
 }
 
+internal fun milaPullRefreshMorphFraction(progress: Float): Float = progress.coerceIn(0f, 1f)
+
+internal fun milaPullRefreshOvershootRotationDegrees(progress: Float): Float =
+    ((progress - 1f).coerceIn(0f, 1f) * 90f)
+
 internal fun milaPullRefreshIndicatorOffsetPx(
     displayFraction: Float,
     thresholdPx: Float,
@@ -57,6 +64,7 @@ internal class MilaPullRefreshLayout(
     private val thresholdPx = milaPullRefreshThresholdPx(resources.displayMetrics.density)
     private val maximumAdjustedDistancePx = thresholdPx * (1f + MILA_PULL_REFRESH_MAX_OVERSHOOT)
     private val gesture = MilaPullRefreshDragState(touchSlop, thresholdPx, maximumAdjustedDistancePx)
+    private val morphIndicator = MilaMorphIndicatorView(context)
     private var refreshing = false
     private var activePointerId = MotionEvent.INVALID_POINTER_ID
 
@@ -64,6 +72,19 @@ internal class MilaPullRefreshLayout(
         clipChildren = false
         clipToPadding = false
         addView(contentHost, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        val indicatorSize = (50f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        addView(morphIndicator, LayoutParams(indicatorSize, indicatorSize, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        morphIndicator.alpha = 0f
+        morphIndicator.setSurfaceColor(Color.WHITE)
+    }
+
+    fun updateIndicatorColors(accentColor: Int, surfaceColor: Int) {
+        morphIndicator.setAccentColor(accentColor)
+        morphIndicator.setSurfaceColor(surfaceColor)
+    }
+
+    fun bringMorphIndicatorToFront() {
+        morphIndicator.bringToFront()
     }
 
     fun syncRefreshing(value: Boolean) {
@@ -72,8 +93,10 @@ internal class MilaPullRefreshLayout(
         if (value) {
             gesture.cancel()
             activePointerId = MotionEvent.INVALID_POINTER_ID
+            morphIndicator.setRefreshing(true)
             onPullProgress(1f)
         } else {
+            morphIndicator.setRefreshing(false)
             onPullProgress(0f)
         }
     }
@@ -86,6 +109,7 @@ internal class MilaPullRefreshLayout(
                 onGestureStart()
                 activePointerId = event.getPointerId(0)
                 gesture.begin(event.x, event.y, !runCatching { canChildScrollUp() }.getOrDefault(true))
+                morphIndicator.setPullProgress(0f)
                 return false
             }
             MotionEvent.ACTION_MOVE -> {
@@ -98,7 +122,10 @@ internal class MilaPullRefreshLayout(
                     gesture.updateCanPull(!runCatching { canChildScrollUp() }.getOrDefault(true))
                 }
                 val intercept = gesture.shouldIntercept(event.getX(pointerIndex), event.getY(pointerIndex))
-                if (intercept) onPullProgress(gesture.displayFraction)
+                if (intercept) {
+                    morphIndicator.setPullProgress(gesture.displayFraction)
+                    onPullProgress(gesture.displayFraction)
+                }
                 return intercept
             }
             MotionEvent.ACTION_POINTER_UP -> {
@@ -124,6 +151,7 @@ internal class MilaPullRefreshLayout(
                     return true
                 }
                 gesture.update(event.getY(index))
+                morphIndicator.setPullProgress(gesture.displayFraction)
                 onPullProgress(gesture.displayFraction)
                 return true
             }
@@ -135,6 +163,7 @@ internal class MilaPullRefreshLayout(
                 val index = event.findPointerIndex(activePointerId)
                 val shouldRefresh = if (index >= 0) {
                     gesture.update(event.getY(index))
+                    morphIndicator.setPullProgress(gesture.displayFraction)
                     onPullProgress(gesture.displayFraction)
                     gesture.release()
                 } else {
@@ -144,9 +173,11 @@ internal class MilaPullRefreshLayout(
                 activePointerId = MotionEvent.INVALID_POINTER_ID
                 if (shouldRefresh && isEnabled && !refreshing) {
                     refreshing = true
+                    morphIndicator.setRefreshing(true)
                     onPullProgress(1f)
                     onRefresh()
                 } else {
+                    morphIndicator.animateToIdle()
                     onPullProgress(0f)
                 }
                 return true
@@ -168,13 +199,17 @@ internal class MilaPullRefreshLayout(
     private fun cancelPull() {
         gesture.cancel()
         activePointerId = MotionEvent.INVALID_POINTER_ID
+        morphIndicator.animateToIdle()
         onPullProgress(0f)
     }
 
     override fun onDetachedFromWindow() {
         gesture.cancel()
         activePointerId = MotionEvent.INVALID_POINTER_ID
-        if (!refreshing) onPullProgress(0f)
+        if (!refreshing) {
+            morphIndicator.animateToIdle()
+            onPullProgress(0f)
+        }
         super.onDetachedFromWindow()
     }
 }

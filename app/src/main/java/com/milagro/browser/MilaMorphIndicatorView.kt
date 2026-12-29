@@ -1,0 +1,171 @@
+package com.milagro.browser
+
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.os.SystemClock
+import android.view.View
+import android.view.animation.DecelerateInterpolator
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+
+/** Mila's M-to-refresh-arrow morph, drawn above Chromium's WebView surface. */
+internal class MilaMorphIndicatorView(context: Context) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.6f * density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val morphPath = Path()
+    private var accentColor = Color.rgb(66, 133, 244)
+    private var surfaceColor = Color.WHITE
+    private var pullProgress = 0f
+    private var overshootRotation = 0f
+    private var refreshing = false
+    private var refreshStartedAt = 0L
+    private var idleAnimator: ValueAnimator? = null
+    private val mShape = floatArrayOf(
+        -1f, 0.72f, -1f, -0.78f,
+        -0.28f, 0.18f, 0f, -0.36f,
+        0.28f, 0.18f, 1f, -0.78f,
+        1f, 0.72f
+    )
+
+    fun setAccentColor(color: Int) { if (accentColor != color) { accentColor = color; invalidate() } }
+    fun setSurfaceColor(color: Int) { if (surfaceColor != color) { surfaceColor = color; invalidate() } }
+
+    fun setPullProgress(displayFraction: Float) {
+        if (refreshing) return
+        idleAnimator?.cancel()
+        idleAnimator = null
+        pullProgress = milaPullRefreshMorphFraction(displayFraction)
+        overshootRotation = milaPullRefreshOvershootRotationDegrees(displayFraction)
+        alpha = (pullProgress * 3.2f).coerceIn(0f, 1f)
+        translationY = dp(5f) + dp(35f) * pullProgress
+        val scale = 0.78f + 0.22f * pullProgress
+        scaleX = scale
+        scaleY = scale
+        invalidate()
+    }
+
+    fun setRefreshing(value: Boolean) {
+        if (refreshing == value) return
+        idleAnimator?.cancel()
+        idleAnimator = null
+        refreshing = value
+        if (value) {
+            pullProgress = 1f
+            overshootRotation = 0f
+            refreshStartedAt = SystemClock.uptimeMillis()
+            alpha = 1f
+            translationY = dp(40f)
+            scaleX = 1f
+            scaleY = 1f
+            invalidate()
+        } else {
+            animateToIdle()
+        }
+    }
+
+    fun animateToIdle() {
+        if (refreshing) return
+        idleAnimator?.cancel()
+        val startProgress = pullProgress
+        val startRotation = overshootRotation
+        val animator = ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = 180L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { animation ->
+                val fraction = animation.animatedValue as Float
+                pullProgress = startProgress * fraction
+                overshootRotation = startRotation * fraction
+                alpha = (pullProgress * 3.2f).coerceIn(0f, 1f)
+                translationY = dp(5f) + dp(35f) * pullProgress
+                val scale = 0.78f + 0.22f * pullProgress
+                scaleX = scale
+                scaleY = scale
+                invalidate()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (idleAnimator === animation) {
+                        alpha = 0f
+                        idleAnimator = null
+                    }
+                }
+            })
+        }
+        idleAnimator = animator
+        animator.start()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val progress = if (refreshing) 1f else pullProgress
+        if (progress <= 0.001f) return
+        val save = canvas.save()
+        canvas.translate(width / 2f, height / 2f)
+        val rotation = if (refreshing) {
+            ((SystemClock.uptimeMillis() - refreshStartedAt) / 7f) % 360f
+        } else {
+            -overshootRotation
+        }
+        canvas.rotate(rotation)
+        backgroundPaint.color = surfaceColor
+        backgroundPaint.alpha = 238
+        canvas.drawCircle(0f, 0f, dp(22f), backgroundPaint)
+        strokePaint.color = accentColor
+        strokePaint.alpha = 255
+        morphPath.reset()
+        val radius = dp(14f)
+        val sampleCount = 32
+        for (index in 0..sampleCount) {
+            val fraction = index / sampleCount.toFloat()
+            val from = pointOnM(fraction)
+            val angle = Math.toRadians(132.0 + fraction.toDouble() * 292.0)
+            val targetX = cos(angle).toFloat() * 0.88f
+            val targetY = sin(angle).toFloat() * 0.88f
+            val x = (from.first + (targetX - from.first) * progress) * radius
+            val y = (from.second + (targetY - from.second) * progress) * radius
+            if (index == 0) morphPath.moveTo(x, y) else morphPath.lineTo(x, y)
+        }
+        canvas.drawPath(morphPath, strokePaint)
+        val endAngle = Math.toRadians(424.0)
+        val endX = cos(endAngle).toFloat() * radius * 0.88f
+        val endY = sin(endAngle).toFloat() * radius * 0.88f
+        val tangentX = -sin(endAngle).toFloat()
+        val tangentY = cos(endAngle).toFloat()
+        val arrowLength = dp(5.2f)
+        val backX = endX - tangentX * arrowLength
+        val backY = endY - tangentY * arrowLength
+        val sideX = -tangentY * arrowLength * 0.72f
+        val sideY = tangentX * arrowLength * 0.72f
+        canvas.drawLine(endX, endY, backX + sideX, backY + sideY, strokePaint)
+        canvas.drawLine(endX, endY, backX - sideX, backY - sideY, strokePaint)
+        canvas.restoreToCount(save)
+        if (refreshing) postInvalidateOnAnimation()
+    }
+
+    private fun pointOnM(fraction: Float): Pair<Float, Float> {
+        val segmentCount = mShape.size / 2 - 1
+        val scaled = fraction.coerceIn(0f, 1f) * segmentCount
+        val segment = min(segmentCount - 1, scaled.toInt())
+        val local = scaled - segment
+        val x1 = mShape[segment * 2]
+        val y1 = mShape[segment * 2 + 1]
+        val x2 = mShape[(segment + 1) * 2]
+        val y2 = mShape[(segment + 1) * 2 + 1]
+        return (x1 + (x2 - x1) * local) to (y1 + (y2 - y1) * local)
+    }
+
+    private fun dp(value: Float): Float = value * density
+}
