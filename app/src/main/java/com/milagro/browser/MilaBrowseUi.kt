@@ -2126,15 +2126,27 @@ private fun AddressToolbar(
                         }
                     }
 
-                    if (toolbarNavigationActionsVisible && controller.activeToolbarShowReload &&
+                    if (toolbarNavigationActionsVisible &&
+                        (controller.activeToolbarShowReload || tab.loading) &&
                         tab.url != "about:blank" && !editingAddress
                     ) {
                         IconButton(
-                            onClick = { exitAddressEditing(); controller.reload() },
+                            onClick = {
+                                exitAddressEditing()
+                                if (tab.loading) controller.stopCurrentPageLoading()
+                                else controller.reload()
+                            },
                             modifier = Modifier.size(MilaTokens.Space.dp34)
+                                .semantics {
+                                    contentDescription = if (tab.loading) "Stop loading" else "Reload"
+                                }
                         ) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Reload",
-                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp18)))
+                            Icon(
+                                if (tab.loading) Icons.Default.Close else Icons.Default.Refresh,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp18))
+                            )
                         }
                     }
 
@@ -2279,10 +2291,24 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
                         modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp19)))
                 }
             }
-            if (controller.activeToolbarShowReload && tab?.url != "about:blank") {
-                IconButton(onClick = { onLeaveAddressEdit(); controller.reload() }, modifier = Modifier.size(MilaTokens.Space.dp36)) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Reload",
-                        modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp18)))
+            if ((controller.activeToolbarShowReload || tab?.loading == true) &&
+                tab?.url != "about:blank"
+            ) {
+                IconButton(
+                    onClick = {
+                        onLeaveAddressEdit()
+                        if (tab?.loading == true) controller.stopCurrentPageLoading()
+                        else controller.reload()
+                    },
+                    modifier = Modifier.size(MilaTokens.Space.dp36).semantics {
+                        contentDescription = if (tab?.loading == true) "Stop loading" else "Reload"
+                    }
+                ) {
+                    Icon(
+                        if (tab?.loading == true) Icons.Default.Close else Icons.Default.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp18))
+                    )
                 }
             }
             if (controller.activeToolbarShowTabs) {
@@ -5991,13 +6017,6 @@ private fun BrowserMenuSheet(
                         controller.updateDesktopSite(!controller.activeDesktopSite)
                     }
                 }
-                if (controller.activeTab?.loading == true) {
-                    item(key = "tool-stop-loading") {
-                        ToolIconAction("Stop loading", Icons.Default.Pause) {
-                            controller.stopCurrentPageLoading()
-                        }
-                    }
-                }
                 item(key = "tool-translate") {
                     ToolIconAction("Translate", Icons.Default.Translate) { showTranslationPicker = true }
                 }
@@ -6142,12 +6161,6 @@ private fun ProfileMoreToolsContent(
         "Activity" -> buildList {
             add(Triple("History", Icons.Default.History) { onNavigateToScreen(MilaScreen.HISTORY) })
             add(Triple("Downloads", Icons.Default.Download) { onNavigateToScreen(MilaScreen.DOWNLOADS) })
-            if (controller.activeTab?.loading == true) {
-                add(Triple("Stop", Icons.Default.Pause) {
-                    controller.sheet = MilaSheet.NONE
-                    controller.stopCurrentPageLoading()
-                })
-            }
         }
         else -> emptyList()
     }
