@@ -40,8 +40,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
@@ -232,9 +230,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -264,7 +259,6 @@ import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlin.math.cos
 import kotlin.math.sin
@@ -1337,11 +1331,11 @@ private fun BrowserScreen(controller: BrowserController) {
     )
     val pullRefreshActive = controller.pageRefreshActive
     val reducedMotionEnabled = controller.reducedMotionEnabled
-    // A child-owned state holder means only the small morph Canvas recomposes
-    // on drag frames; the toolbar and browser route stay out of that hot path.
-    val pullProgress = remember { mutableFloatStateOf(0f) }
+    // The Material 3 indicator reads this state during layout/draw. Native drag
+    // updates therefore invalidate the indicator, not the toolbar or browser route.
+    val pullIndicatorState = remember { MilaPullRefreshIndicatorState() }
     LaunchedEffect(tab?.id, pullRefreshEnabled) {
-        if (!pullRefreshEnabled) pullProgress.floatValue = 0f
+        pullIndicatorState.updateDistanceFraction(0f)
     }
 
     DisposableEffect(controller) {
@@ -1403,7 +1397,7 @@ private fun BrowserScreen(controller: BrowserController) {
                             }
                         },
                         onGestureStart = controller::resetActivePullRefreshProbe,
-                        onPullProgress = { pullProgress.floatValue = it }
+                        onPullProgress = pullIndicatorState::updateDistanceFraction
                     ).apply {
                         contentHost.apply {
                             clipChildren = true
@@ -1452,10 +1446,8 @@ private fun BrowserScreen(controller: BrowserController) {
             }
             if (isBrowserScreen && !isNewTab) {
                 MilaPullRefreshMorphIndicator(
-                    progress = pullProgress,
+                    state = pullIndicatorState,
                     isRefreshing = pullRefreshActive && showWebPage,
-                    enabled = pullRefreshEnabled,
-                    reducedMotionEnabled = reducedMotionEnabled,
                     accent = pullIndicatorAccent,
                     surface = pullIndicatorSurface,
                     modifier = Modifier.align(Alignment.TopCenter).zIndex(3f)
@@ -1519,145 +1511,6 @@ private fun BrowserScreen(controller: BrowserController) {
     }
 }
 
-
-private val milaPullRefreshMShape = floatArrayOf(
-    -1f, 0.72f, -1f, -0.78f,
-    -0.28f, 0.18f, 0f, -0.36f,
-    0.28f, 0.18f, 1f, -0.78f,
-    1f, 0.72f
-)
-
-private fun milaPullRefreshPointOnM(fraction: Float): Pair<Float, Float> {
-    val segmentCount = milaPullRefreshMShape.size / 2 - 1
-    val scaled = fraction.coerceIn(0f, 1f) * segmentCount
-    val segment = minOf(segmentCount - 1, scaled.toInt())
-    val local = scaled - segment
-    val x1 = milaPullRefreshMShape[segment * 2]
-    val y1 = milaPullRefreshMShape[segment * 2 + 1]
-    val x2 = milaPullRefreshMShape[(segment + 1) * 2]
-    val y2 = milaPullRefreshMShape[(segment + 1) * 2 + 1]
-    return (x1 + (x2 - x1) * local) to (y1 + (y2 - y1) * local)
-}
-
-/** Mila's native M-to-arrow is drawn in Compose above AndroidView's WebView surface. */
-@Composable
-private fun MilaPullRefreshMorphIndicator(
-    progress: androidx.compose.runtime.State<Float>,
-    isRefreshing: Boolean,
-    enabled: Boolean,
-    reducedMotionEnabled: Boolean,
-    accent: Color,
-    surface: Color,
-    modifier: Modifier = Modifier
-) {
-    val pullFraction by progress
-    val visible = enabled && (isRefreshing || pullFraction > 0.001f)
-    val opacity by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = if (reducedMotionEnabled) MilaTokens.Motion.none
-                else MilaTokens.Motion.transition,
-            easing = FastOutSlowInEasing
-        ),
-        label = "MilaPullRefreshMorphOpacity"
-    )
-    val rotation = remember { Animatable(0f) }
-    LaunchedEffect(isRefreshing, reducedMotionEnabled) {
-        rotation.snapTo(0f)
-        if (isRefreshing && !reducedMotionEnabled) {
-            while (isActive) {
-                rotation.animateTo(
-                    targetValue = 360f,
-                    animationSpec = tween(durationMillis = 900, easing = LinearEasing)
-                )
-                rotation.snapTo(0f)
-            }
-        }
-    }
-
-    if (!visible && opacity <= 0.001f) return
-    val morphProgress = if (isRefreshing) 1f else pullFraction.coerceIn(0f, 1f)
-    val yOffset = 5.dp + 35.dp * morphProgress
-    Canvas(
-        modifier = modifier
-            .offset(y = yOffset)
-            .size(50.dp)
-            .alpha(opacity)
-            .semantics(mergeDescendants = true) {
-                contentDescription = when {
-                    isRefreshing -> "Refreshing page"
-                    morphProgress >= 1f -> "Release to refresh"
-                    else -> "Pull to refresh"
-                }
-                stateDescription = when {
-                    isRefreshing -> "Refreshing page"
-                    morphProgress >= 1f -> "Release to refresh"
-                    else -> "Pull to refresh"
-                }
-            }
-    ) {
-        val center = Offset(size.width / 2f, size.height / 2f)
-        val radius = 14.dp.toPx()
-        val strokeWidth = 2.6.dp.toPx()
-        val displayProgress = morphProgress.coerceIn(0f, 1f)
-        drawCircle(
-            color = surface.copy(alpha = 0.94f),
-            radius = 22.dp.toPx(),
-            center = center
-        )
-        rotate(rotation.value, pivot = center) {
-            val path = Path()
-            for (index in 0..32) {
-                val fraction = index / 32f
-                val from = milaPullRefreshPointOnM(fraction)
-                val angle = Math.toRadians(132.0 + fraction.toDouble() * 292.0)
-                val targetX = cos(angle).toFloat() * 0.88f
-                val targetY = sin(angle).toFloat() * 0.88f
-                val x = (from.first + (targetX - from.first) * displayProgress) * radius
-                val y = (from.second + (targetY - from.second) * displayProgress) * radius
-                val point = Offset(center.x + x, center.y + y)
-                if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
-            }
-            drawPath(
-                path = path,
-                color = accent,
-                style = Stroke(
-                    width = strokeWidth,
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round
-                )
-            )
-            val arrowProgress = milaPullRefreshArrowHeadProgress(displayProgress)
-            if (arrowProgress > 0.001f) {
-                val endAngle = Math.toRadians(424.0)
-                val endX = center.x + cos(endAngle).toFloat() * radius * 0.88f
-                val endY = center.y + sin(endAngle).toFloat() * radius * 0.88f
-                val tangentX = -sin(endAngle).toFloat()
-                val tangentY = cos(endAngle).toFloat()
-                val arrowLength = 5.2.dp.toPx() * arrowProgress
-                val backX = endX - tangentX * arrowLength
-                val backY = endY - tangentY * arrowLength
-                val sideX = -tangentY * arrowLength * 0.72f
-                val sideY = tangentX * arrowLength * 0.72f
-                val arrowColor = accent.copy(alpha = arrowProgress)
-                drawLine(
-                    color = arrowColor,
-                    start = Offset(endX, endY),
-                    end = Offset(backX + sideX, backY + sideY),
-                    strokeWidth = strokeWidth,
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = arrowColor,
-                    start = Offset(endX, endY),
-                    end = Offset(backX - sideX, backY - sideY),
-                    strokeWidth = strokeWidth,
-                    cap = StrokeCap.Round
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun TabGroupSwitcher(controller: BrowserController) {

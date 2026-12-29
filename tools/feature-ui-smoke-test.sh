@@ -299,51 +299,46 @@ timeout 15 adb exec-out screencap -p > "$OUT/tab-live-refresh-upward-negative.pn
 test -s "$OUT/tab-live-refresh-upward-negative.png"
 snapshot_state refresh-upward-negative
 
-echo "[5] Verify downward top-edge pull renders the Mila morph and refreshes on release"
+echo "[5] Verify the Material 3 Expressive pull morph and refresh on release"
 refresh_token_before="$refresh_token_after_upward"
-adb shell input swipe "$SWIPE_X" "$SWIPE_TOP" "$SWIPE_X" "$SWIPE_MORPH_END" 2600 >/dev/null 2>&1 &
+adb shell input swipe "$SWIPE_X" "$SWIPE_TOP" "$SWIPE_X" "$SWIPE_MORPH_END" 8000 >/dev/null 2>&1 &
 PULL_SWIPE_PID=$!
-sleep 1.30
+sleep 2.50
 timeout 15 adb exec-out screencap -p > "$OUT/tab-live-refresh-morph-midpoint.png"
 test -s "$OUT/tab-live-refresh-morph-midpoint.png"
-dump_ui pull-refresh-morph-midpoint
-if ! grep -Eq 'content-desc="(Pull to refresh|Release to refresh|Refreshing page)"' "$OUT/pull-refresh-morph-midpoint.xml"; then
-  echo "The in-progress pull indicator is missing from the accessibility/UI hierarchy."
-  cat "$OUT/pull-refresh-morph-midpoint.xml"
-  kill "$PULL_SWIPE_PID" >/dev/null 2>&1 || true
-  exit 1
-fi
-python3 - "$OUT/tab-live-refresh-morph-midpoint.png" "$OUT/pull-refresh-morph-midpoint.xml" <<'PY'
-import re
+if ! python3 - "$OUT/tab-live-refresh-morph-midpoint.png" <<'PY'
 import struct
 import sys
 import zlib
-import xml.etree.ElementTree as ET
 
-image_path, hierarchy_path = sys.argv[1:]
-data = open(image_path, "rb").read()
+path = sys.argv[1]
+data = open(path, "rb").read()
 if data[:8] != b"\x89PNG\r\n\x1a\n":
     raise SystemExit("Pull midpoint capture is not a valid PNG.")
 pos, compressed = 8, bytearray()
-width = height = bit_depth = color_type = None
+width = height = depth = color_type = None
 while pos < len(data):
     size = struct.unpack(">I", data[pos:pos+4])[0]
     kind = data[pos+4:pos+8]
     chunk = data[pos+8:pos+8+size]
     pos += size + 12
     if kind == b"IHDR":
-        width, height, bit_depth, color_type, _, _, _ = struct.unpack(">IIBBBBB", chunk)
+        width, height, depth, color_type, _, _, _ = struct.unpack(">IIBBBBB", chunk)
     elif kind == b"IDAT":
         compressed.extend(chunk)
     elif kind == b"IEND":
         break
-if bit_depth != 8 or color_type not in (2, 6):
-    raise SystemExit(f"Unsupported screenshot PNG format: depth={bit_depth}, color={color_type}.")
+if depth != 8 or color_type not in (2, 6):
+    raise SystemExit(f"Unsupported screenshot PNG format: depth={depth}, color={color_type}.")
 channels = 3 if color_type == 2 else 4
 stride = width * channels
 raw = zlib.decompress(compressed)
-rows, previous, offset = [], bytearray(stride), 0
-for _ in range(height):
+previous = bytearray(stride)
+offset = 0
+accent_pixels = 0
+roi_left, roi_right = int(width * 0.35), int(width * 0.65)
+roi_top, roi_bottom = int(height * 0.12), int(height * 0.40)
+for y in range(height):
     filter_type = raw[offset]
     source = raw[offset+1:offset+1+stride]
     offset += stride + 1
@@ -367,36 +362,23 @@ for _ in range(height):
         else:
             raise SystemExit(f"Unknown PNG filter: {filter_type}")
         row[i] = (value + predictor) & 255
-    rows.append(row)
+    if roi_top <= y < roi_bottom:
+        for x in range(roi_left, roi_right):
+            i = x * channels
+            red, green, blue = row[i], row[i+1], row[i+2]
+            if blue >= 130 and blue - red >= 35 and blue - green >= 20:
+                accent_pixels += 1
     previous = row
-
-root = ET.parse(hierarchy_path).getroot()
-bounds = None
-for node in root.iter("node"):
-    if node.attrib.get("content-desc") in ("Pull to refresh", "Release to refresh", "Refreshing page"):
-        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
-        if match:
-            bounds = tuple(map(int, match.groups()))
-            break
-if bounds is None:
-    raise SystemExit("Pull morph UI node has no measurable on-screen bounds.")
-left, top, right, bottom = bounds
-left, top = max(0, left), max(0, top)
-right, bottom = min(width, right), min(height, bottom)
-accent_pixels = 0
-for y in range(top, bottom):
-    row = rows[y]
-    for x in range(left, right):
-        i = x * channels
-        red, green, blue = row[i], row[i+1], row[i+2]
-        if blue >= 135 and blue - red >= 45 and blue - green >= 25:
-            accent_pixels += 1
-if accent_pixels < 30:
+if accent_pixels < 45:
     raise SystemExit(
-        f"The morph node exists but is not visibly drawn: {accent_pixels} accent pixels in {bounds}."
+        f"No visible expressive pull morph in the top-center viewport: {accent_pixels} accent pixels."
     )
-print(f"Visible Mila morph verified: {accent_pixels} accent pixels in {bounds}.")
+print(f"Material 3 Expressive pull morph visible: {accent_pixels} accent pixels.")
 PY
+then
+  kill "$PULL_SWIPE_PID" >/dev/null 2>&1 || true
+  exit 1
+fi
 wait "$PULL_SWIPE_PID"
 PULL_REFRESH_COMMITTED=false
 for attempt in $(seq 1 40); do

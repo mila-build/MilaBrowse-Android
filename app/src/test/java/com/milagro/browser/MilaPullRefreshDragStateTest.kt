@@ -7,12 +7,19 @@ import org.junit.Test
 
 class MilaPullRefreshDragStateTest {
     @Test
-    fun refreshArrowHeadAppearsOnlyNearTheCompletedMToArrowMorph() {
-        assertEquals(0f, milaPullRefreshArrowHeadProgress(0f), 0f)
-        assertEquals(0f, milaPullRefreshArrowHeadProgress(0.72f), 0f)
-        assertEquals(0.5f, milaPullRefreshArrowHeadProgress(0.86f), 0.01f)
-        assertEquals(1f, milaPullRefreshArrowHeadProgress(1f), 0.001f)
-        assertEquals(1f, milaPullRefreshArrowHeadProgress(1.15f), 0.001f)
+    fun expressiveIndicatorStateTracksPullOvershootAndReturnsToIdle() {
+        val state = MilaPullRefreshIndicatorState()
+        assertEquals(0f, state.distanceFraction, 0f)
+
+        state.updateDistanceFraction(0.5f)
+        assertEquals(0.5f, state.distanceFraction, 0f)
+
+        state.updateDistanceFraction(1.15f)
+        assertEquals(1.15f, state.distanceFraction, 0f)
+
+        state.updateDistanceFraction(0f)
+        assertEquals(0f, state.distanceFraction, 0f)
+        assertFalse(state.isAnimating)
     }
 
     @Test

@@ -3294,7 +3294,7 @@ class BrowserController(
         existing.isFocusableInTouchMode = true
         existing.isClickable = true
         existing.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-        existing.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
+        existing.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         if (activityResumed) resumeWebViewRenderer(tab.id, existing)
         existing.bringToFront()
 
@@ -3501,10 +3501,10 @@ class BrowserController(
         view.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
         view.clipToOutline = true
         view.setBackgroundColor(webSurfaceColor)
-        // New views are created for the selected tab. bindWebViewHost() applies
-        // BOUND priority while visible and IMPORTANT priority while hidden, without
-        // waiving or intentionally discarding an already-open tab's renderer.
-        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
+        // Keep every live tab at WebView's recommended IMPORTANT renderer priority.
+        // BOUND is a lower-priority request and makes the selected page more
+        // vulnerable to renderer eviction; visibility is managed independently.
+        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
             runCatching {
                 WebSettingsCompat.setWebAuthenticationSupport(

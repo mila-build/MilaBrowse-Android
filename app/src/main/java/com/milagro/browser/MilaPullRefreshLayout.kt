@@ -37,8 +37,8 @@ internal fun milaPullRefreshMorphFraction(progress: Float): Float = progress.coe
 
 /**
  * Native edge-pull recognizer for the active WebView. The page viewport never
- * moves; this host arbitrates top-edge touchscreen overscroll and draws Mila's
- * M-to-refresh-arrow morph above Chromium's surface.
+ * moves; this host arbitrates top-edge touchscreen overscroll and forwards
+ * normalized drag progress to the Compose Material 3 Expressive indicator.
  */
 internal class MilaPullRefreshLayout(
     context: Context,
