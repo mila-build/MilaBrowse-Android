@@ -69,7 +69,8 @@ internal class MilaMorphIndicatorView(context: Context) : View(context) {
         overshootRotation = if (reducedMotionEnabled) 0f
             else milaPullRefreshOvershootRotationDegrees(displayFraction)
         alpha = (pullProgress * 3.2f).coerceIn(0f, 1f)
-        translationY = dp(5f) + dp(35f) * pullProgress
+        translationY = if (reducedMotionEnabled) dp(40f)
+            else dp(5f) + dp(35f) * pullProgress
         val scale = 0.78f + 0.22f * pullProgress
         scaleX = scale
         scaleY = scale
