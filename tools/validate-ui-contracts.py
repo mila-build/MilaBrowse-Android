@@ -31,7 +31,8 @@ def controller_section(start, end):
 if (
     design_system.count("internal object MilaTokens {") != 1
     or "    object Motion {" not in design_system
-    or "MilaTokens.Motion.standard" not in source
+    or "MilaTokens.Motion.transition" not in source
+    or "MilaTokens.Motion.springStiffness" not in source
     or any(old in design_system + source + component_engine for old in (
         "MilaDesignColors", "MilaOrbMetrics", "MilaControlMetrics",
         "MilaLayoutTokens", "MilaDimensions", "MilaTypeScale", "MilaShapeTokens"
@@ -120,7 +121,7 @@ if (
     or '"More tools"' not in new_tab_header
     or '"New tab"' not in new_tab_header
     or 'Modifier.fillMaxWidth().height(MilaTokens.Layout.Profile.selectorRowHeight)' not in new_tab_header
-    or "val selectorRowHeight = MilaTokens.Space.dp34" not in design_system
+    or "val selectorRowHeight = MilaTokens.Space.dp42" not in design_system
     or 'Modifier.weight(1f).fillMaxHeight()' not in new_tab_header
 ):
     raise SystemExit("Profiles must keep Edit/Add/Delete/Search/Select/History/More as bordered orb icon actions in the toolbar, with only New tab beside the horizontally scrolling profile chips.")
@@ -302,7 +303,7 @@ if missing_types:
 if (
     "MilaIconOrb(" not in profile
     or "MilaCenteredIconLabelContent(" not in actions
-    or ".height(MilaTokens.Space.dp36)" not in profile
+    or ".height(MilaTokens.Space.dp40)" not in profile
     or ".clip(CircleShape)" not in profile
 ):
     raise SystemExit("Profile categories must remain compact round chips with centered profile icons and labels.")
