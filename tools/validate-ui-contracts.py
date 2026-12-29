@@ -458,15 +458,24 @@ refresh_layout = (ROOT / "app/src/main/java/com/milagro/browser/MilaPullRefreshL
 refresh_tests = (ROOT / "app/src/test/java/com/milagro/browser/MilaPullRefreshDragStateTest.kt").read_text(encoding="utf-8")
 morph_indicator = (ROOT / "app/src/main/java/com/milagro/browser/MilaMorphIndicatorView.kt").read_text(encoding="utf-8")
 app_gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+pull_indicator = section(
+    "private fun MilaPullRefreshMorphIndicator(",
+    "@Composable\nprivate fun TabGroupSwitcher("
+)
 if (
     "MilaPullRefreshLayout(" not in source
-    or "updateIndicatorColors(" not in source
-    or "bringMorphIndicatorToFront()" not in source
+    or "MilaPullRefreshMorphIndicator(" not in source
+    or "onPullProgress = { pullProgress.floatValue = it }" not in source
+    or "Canvas(" not in pull_indicator
+    or "drawPath(" not in pull_indicator
+    or "drawCircle(" not in pull_indicator
+    or "milaPullRefreshArrowHeadProgress(displayProgress)" not in pull_indicator
+    or ".zIndex(3f)" not in source
     or "FrameLayout(context)" not in refresh_layout
-    or "MilaMorphIndicatorView(context)" not in refresh_layout
+    or "MilaMorphIndicatorView(context)" in refresh_layout
+    or "onPullProgress(gesture.displayFraction)" not in refresh_layout
     or "MotionEvent.ACTION_MOVE" not in refresh_layout
     or "gesture.shouldIntercept(" not in refresh_layout
-    or "morphIndicator.setPullProgress(" not in refresh_layout
     or "contentHost.translationY" in refresh_layout
     or "contentHost.layout(" in refresh_layout
     or "requestDisallowInterceptTouchEvent(" not in refresh_layout
@@ -481,7 +490,7 @@ if (
     or "originalRefreshThresholdIsOneHundredFourDpAcrossDensities" not in refresh_tests
     or "gestureCannotStartWhileChildCanScrollUp" not in refresh_tests
 ):
-    raise SystemExit("Pull-to-refresh must be Mila's native M-to-refresh-arrow morph, track a top-edge downward gesture, reveal its arrowhead progressively, and keep the WebView viewport stationary.")
+    raise SystemExit("Pull-to-refresh must render Mila's M-to-refresh-arrow morph in Compose above WebView, report drag progress, arbitrate top-edge gestures, and keep the WebView viewport stationary.")
 if "AnimatedContent(" in section("private fun ProfilesSheet(", "@Composable\nprivate fun SharedSheetContent("):
     raise SystemExit("The morph animation belongs to pull-to-refresh, not the tabs toolbar.")
 refresh_test = smoke_test.split("# A single valid upward swipe", 1)[1].split("# Verify the complete in-memory identity", 1)[0]
@@ -794,8 +803,16 @@ if (
     or "webProfileAssignmentMatches(owningStoreName, assignedStoreName)" not in controller
 ):
     raise SystemExit("WebViews must attach to the verified owning profile store and confirm the assigned WebView profile before navigation.")
-if "setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)" not in controller:
-    raise SystemExit("Only visible WebView tabs should remain renderer-bound; invisible tabs must be eligible for priority reduction.")
+if (
+    "setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)" not in controller
+    or "setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)" not in controller
+    or "pauseWebViewRenderer(tabId, view)" not in controller
+    or "resumeWebViewRenderer(tab.id, existing)" not in controller
+):
+    raise SystemExit(
+        "The selected WebView must be renderer-bound; hidden tabs must stay IMPORTANT but paused, "
+        "not WAIVED, so Chromium does not discard their live pages during tab/profile switches."
+    )
 if 'contentDescription = if (isSelected) "Deselect tab" else "Select tab"' not in tab_selection_orb:
     raise SystemExit("The tab selection orb must expose the correct selected/unselected accessibility action.")
 if ".toggleable(" not in tab_selection_orb or "role = Role.Checkbox" not in tab_selection_orb:
