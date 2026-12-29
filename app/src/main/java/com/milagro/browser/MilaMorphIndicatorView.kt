@@ -31,6 +31,7 @@ internal class MilaMorphIndicatorView(context: Context) : View(context) {
     private var pullProgress = 0f
     private var overshootRotation = 0f
     private var refreshing = false
+    private var reducedMotionEnabled = false
     private var refreshStartedAt = 0L
     private var idleAnimator: ValueAnimator? = null
     private val mShape = floatArrayOf(
@@ -43,12 +44,30 @@ internal class MilaMorphIndicatorView(context: Context) : View(context) {
     fun setAccentColor(color: Int) { if (accentColor != color) { accentColor = color; invalidate() } }
     fun setSurfaceColor(color: Int) { if (surfaceColor != color) { surfaceColor = color; invalidate() } }
 
+    fun setReducedMotionEnabled(enabled: Boolean) {
+        if (reducedMotionEnabled == enabled) return
+        reducedMotionEnabled = enabled
+        if (enabled && pullProgress > 0f) {
+            pullProgress = 1f
+            overshootRotation = 0f
+            alpha = 1f
+            scaleX = 1f
+            scaleY = 1f
+        }
+        invalidate()
+    }
+
     fun setPullProgress(displayFraction: Float) {
         if (refreshing) return
         idleAnimator?.cancel()
         idleAnimator = null
-        pullProgress = milaPullRefreshMorphFraction(displayFraction)
-        overshootRotation = milaPullRefreshOvershootRotationDegrees(displayFraction)
+        pullProgress = if (reducedMotionEnabled && displayFraction > 0.001f) {
+            1f
+        } else {
+            milaPullRefreshMorphFraction(displayFraction)
+        }
+        overshootRotation = if (reducedMotionEnabled) 0f
+            else milaPullRefreshOvershootRotationDegrees(displayFraction)
         alpha = (pullProgress * 3.2f).coerceIn(0f, 1f)
         translationY = dp(5f) + dp(35f) * pullProgress
         val scale = 0.78f + 0.22f * pullProgress
@@ -78,6 +97,18 @@ internal class MilaMorphIndicatorView(context: Context) : View(context) {
 
     fun animateToIdle() {
         if (refreshing) return
+        if (reducedMotionEnabled) {
+            idleAnimator?.cancel()
+            idleAnimator = null
+            pullProgress = 0f
+            overshootRotation = 0f
+            alpha = 0f
+            translationY = dp(5f)
+            scaleX = 0.78f
+            scaleY = 0.78f
+            invalidate()
+            return
+        }
         idleAnimator?.cancel()
         val startProgress = pullProgress
         val startRotation = overshootRotation
@@ -114,8 +145,10 @@ internal class MilaMorphIndicatorView(context: Context) : View(context) {
         if (progress <= 0.001f) return
         val save = canvas.save()
         canvas.translate(width / 2f, height / 2f)
-        val rotation = if (refreshing) {
+        val rotation = if (refreshing && !reducedMotionEnabled) {
             ((SystemClock.uptimeMillis() - refreshStartedAt) / 7f) % 360f
+        } else if (reducedMotionEnabled) {
+            0f
         } else {
             -overshootRotation
         }
@@ -152,7 +185,7 @@ internal class MilaMorphIndicatorView(context: Context) : View(context) {
         canvas.drawLine(endX, endY, backX + sideX, backY + sideY, strokePaint)
         canvas.drawLine(endX, endY, backX - sideX, backY - sideY, strokePaint)
         canvas.restoreToCount(save)
-        if (refreshing) postInvalidateOnAnimation()
+        if (refreshing && !reducedMotionEnabled) postInvalidateOnAnimation()
     }
 
     private fun pointOnM(fraction: Float): Pair<Float, Float> {

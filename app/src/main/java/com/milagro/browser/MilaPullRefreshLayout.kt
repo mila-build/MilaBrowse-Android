@@ -78,9 +78,10 @@ internal class MilaPullRefreshLayout(
         morphIndicator.setSurfaceColor(Color.WHITE)
     }
 
-    fun updateIndicatorColors(accentColor: Int, surfaceColor: Int) {
+    fun updateIndicatorColors(accentColor: Int, surfaceColor: Int, reducedMotion: Boolean) {
         morphIndicator.setAccentColor(accentColor)
         morphIndicator.setSurfaceColor(surfaceColor)
+        morphIndicator.setReducedMotionEnabled(reducedMotion)
     }
 
     fun bringMorphIndicatorToFront() {

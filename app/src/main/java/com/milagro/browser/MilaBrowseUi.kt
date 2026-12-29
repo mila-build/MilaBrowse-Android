@@ -1404,7 +1404,11 @@ private fun BrowserScreen(controller: BrowserController) {
                     refreshLayout.isEnabled = pullRefreshEnabled
                     refreshLayout.syncRefreshing(pullRefreshActive && showWebPage)
                     refreshLayout.contentHost.setBackgroundColor(controller.webSurfaceColor)
-                    refreshLayout.updateIndicatorColors(pullIndicatorAccent.toArgb(), pullIndicatorSurface.toArgb())
+                    refreshLayout.updateIndicatorColors(
+                        pullIndicatorAccent.toArgb(),
+                        pullIndicatorSurface.toArgb(),
+                        reducedMotionEnabled
+                    )
                     controller.bindWebViewHost(refreshLayout.contentHost, tab)
                     refreshLayout.bringMorphIndicatorToFront()
                 }
