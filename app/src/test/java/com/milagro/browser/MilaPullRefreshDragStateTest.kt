@@ -60,7 +60,8 @@ class MilaPullRefreshDragStateTest {
         drag.begin(12f, 10f, true)
         assertTrue(drag.shouldIntercept(14f, 190f))
         assertTrue(drag.isDragging)
-        drag.update(35f)
+        // Return to the original touch-slop boundary; no adjusted pull remains.
+        drag.update(18f)
         assertEquals(0f, drag.pullDistancePx, 0f)
         assertFalse(drag.release())
     }
