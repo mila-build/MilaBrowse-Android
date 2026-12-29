@@ -80,8 +80,13 @@ for duplicate_key in (
         raise SystemExit("General More tools duplicates a profile-owned library or activity action: " + duplicate_key)
 if 'item(key = "tool-private-downloads")' not in general:
     raise SystemExit("Private Mode must retain its session-only Downloads destination.")
-if 'item(key = "tool-clear-cache")' not in general or 'item(key = "tool-clear-data")' not in general or 'item(key = "tool-stop-loading")' not in general:
-    raise SystemExit("General More tools must keep adjacent Clear cache and Clear data actions, plus conditional current-page Stop.")
+if 'item(key = "tool-clear-cache")' not in general or 'item(key = "tool-clear-data")' not in general:
+    raise SystemExit("General More tools must keep adjacent Clear cache and Clear data actions.")
+if 'item(key = "tool-stop-loading")' in general:
+    raise SystemExit("Stop loading must not be buried in the Page tools grid.")
+address_toolbar = section("private fun AddressToolbar(", "private fun TabsCounterButton(")
+if "controller.stopCurrentPageLoading()" not in address_toolbar or 'contentDescription = if (tab.loading) "Stop loading" else "Reload"' not in address_toolbar:
+    raise SystemExit("Stop loading must replace Reload in the address toolbar while the active page is loading.")
 if 'tool-clear-cache-scope' in general:
     raise SystemExit("The Clear cache scope warning must not remain as a separate full-width note.")
 if 'helpText = "Clears the shared temporary WebView resource cache across all profiles.' not in general:
@@ -160,14 +165,12 @@ if (
     or '"Protection" to Icons.Default.Security' not in profile
     or '"Do Not Track" to Icons.Default.VisibilityOff' not in profile
 ):
-    raise SystemExit("Profile More tools must fit six categories in three two-column rows, pairing Protection with Do Not Track.")
-activity_actions = profile.split('"Activity" -> listOf(', 1)[1].split('else -> emptyList()', 1)[0]
-if 'Triple("Stop", Icons.Default.Pause) { controller.stopCurrentPageLoading() }' not in activity_actions:
-    raise SystemExit("Profile Stop must live inside the Activity category.")
-if 'ProfileToolActionRow(\n                label = "Stop"' in profile:
-    raise SystemExit("Profile Stop must not remain as a separate action above the categories.")
-if 'enabled = action.first != "Stop" || controller.activeTab?.loading == true' not in profile:
-    raise SystemExit("The Activity Stop action must be disabled unless the active page is loading.")
+    raise SystemExit("Profile More tools must fit six named categories in three two-column rows.")
+activity_actions = profile.split('"Activity" -> buildList {', 1)[1].split('else -> emptyList()', 1)[0]
+if 'Triple("Stop loading", Icons.Default.Pause) { controller.stopCurrentPageLoading() }' not in activity_actions:
+    raise SystemExit("Profile More tools Activity must expose Stop loading while a page is loading.")
+if 'enabled = action.first != "Stop loading" || controller.activeTab?.loading == true' not in profile:
+    raise SystemExit("The Activity Stop loading action must be disabled unless the active page is loading.")
 if '"Sites"' in profile or 'controller.clearWebViewResourceCache()' in profile:
     raise SystemExit("Profile More tools must not reintroduce the removed Sites category or browser-wide cache action.")
 if any(
@@ -451,26 +454,28 @@ if "OmniboxLoadingIndicator(" not in address_toolbar or "controller.activeOmnibo
     raise SystemExit("Page loading progress must render inside the configured omnibox.")
 refresh_layout = (ROOT / "app/src/main/java/com/milagro/browser/MilaPullRefreshLayout.kt").read_text(encoding="utf-8")
 refresh_tests = (ROOT / "app/src/test/java/com/milagro/browser/MilaPullRefreshDragStateTest.kt").read_text(encoding="utf-8")
+morph_indicator = (ROOT / "app/src/main/java/com/milagro/browser/MilaMorphIndicatorView.kt").read_text(encoding="utf-8")
 app_gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 if (
     "MilaPullRefreshLayout(" not in source
-    or "onPullProgress = reportPullProgress" not in source
-    or "onPullFinished = settlePullIndicator" not in source
-    or "PullToRefreshDefaults.LoadingIndicator(" not in source
-    or "MilaPullRefreshMorphState" not in source
+    or "updateIndicatorColors(" not in source
+    or "bringMorphIndicatorToFront()" not in source
     or "FrameLayout(context)" not in refresh_layout
+    or "MilaMorphIndicatorView(context)" not in refresh_layout
     or "MotionEvent.ACTION_MOVE" not in refresh_layout
     or "gesture.shouldIntercept(" not in refresh_layout
-    or "onPullProgress(" not in refresh_layout
+    or "morphIndicator.setPullProgress(" not in refresh_layout
     or "contentHost.translationY" in refresh_layout
     or "contentHost.layout(" in refresh_layout
+    or "requestDisallowInterceptTouchEvent(" not in refresh_layout
     or "SwipeRefreshLayout" in refresh_layout
     or "androidx.swiperefreshlayout" in app_gradle
-    or '"Pull to refresh"' in source
-    or "dragRemainsCapturedAfterCrossingThresholdAndCanReverseToCancel" not in refresh_tests
-    or "pullCannotBeginWhilePageCanScrollUp" not in refresh_tests
+    or "milaPullRefreshArrowHeadProgress(progress)" not in morph_indicator
+    or "refreshArrowHeadAppearsOnlyNearTheCompletedMToArrowMorph" not in refresh_tests
+    or "originalRefreshThresholdIsOneHundredFourDpAcrossDensities" not in refresh_tests
+    or "gestureCannotStartWhileChildCanScrollUp" not in refresh_tests
 ):
-    raise SystemExit("Pull-to-refresh must use the Material 3 Expressive morph indicator, track a downward top-edge drag, and keep the WebView viewport stationary.")
+    raise SystemExit("Pull-to-refresh must be Mila's native M-to-refresh-arrow morph, track a top-edge downward gesture, reveal its arrowhead progressively, and keep the WebView viewport stationary.")
 if "AnimatedContent(" in section("private fun ProfilesSheet(", "@Composable\nprivate fun SharedSheetContent("):
     raise SystemExit("The morph animation belongs to pull-to-refresh, not the tabs toolbar.")
 refresh_test = smoke_test.split("# A single valid upward swipe", 1)[1].split("# Verify the complete in-memory identity", 1)[0]
@@ -948,18 +953,13 @@ if (
     raise SystemExit("Every shared bottom-sheet route must animate in/out without reading the wrong live sheet state.")
 if (
     "private val MilaFastSheetMotionScheme" not in source
-    or "spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetSpatialStiffness)" not in source
-    or "spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetFastSpatialStiffness)" not in source
-    or "spring(dampingRatio = 1f, stiffness = MilaTokens.Motion.sheetSlowSpatialStiffness)" not in source
-    or "sheetContentEnter" not in design_system
-    or "sheetContentExit" not in design_system
-    or "sheetContentFadeExit" not in design_system
-    or "sheetSpatialStiffness" not in design_system
-    or "sheetFastSpatialStiffness" not in design_system
-    or "sheetSlowSpatialStiffness" not in design_system
+    or "spring(dampingRatio = 0.92f, stiffness = MilaTokens.Motion.springStiffness)" not in source
+    or "tween(durationMillis = MilaTokens.Motion.transition" not in source
+    or "val transition = 280" not in design_system
+    or "val springStiffness = 320f" not in design_system
     or "activeMotionScheme = if (controller.reducedMotionEnabled)" not in source
 ):
-    raise SystemExit("Modal-sheet spatial transitions must use Mila's shared responsive spring scheme and respect Reduced Motion.")
+    raise SystemExit("Modal-sheet spatial and effect transitions must use Mila's single shared motion tokens and respect Reduced Motion.")
 
 # Expensive main-thread renderer fan-outs are bounded and coalesced; WebView
 # methods remain on main but are no longer run over every inactive tab at once.
