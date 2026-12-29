@@ -601,7 +601,13 @@ if (
     or "Modifier.weight(1f)" not in selection_panel
 ):
     raise SystemExit("Selected-tab actions must be equal-width controls with centered icons and labels that fit their hit areas.")
-if "MilaIconOrb(" not in search_panel or "value = tabSearchQuery" not in search_panel or "onValueChange = { tabSearchQuery = it }" not in search_panel:
+if (
+    "Icons.Default.Search" not in search_panel
+    or "tint = profileAccent" not in search_panel
+    or "cursorBrush = SolidColor(profileAccent)" not in search_panel
+    or "value = tabSearchQuery" not in search_panel
+    or "onValueChange = { tabSearchQuery = it }" not in search_panel
+):
     raise SystemExit("Profile Manager Search must keep its profile-colored search field and live filtering input.")
 if (
     not re.search(r"\bIcon\s*\(\s*Icons\.Default\.Check", selection_panel)
