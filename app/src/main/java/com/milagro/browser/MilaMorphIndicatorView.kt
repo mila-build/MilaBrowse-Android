@@ -33,6 +33,7 @@ internal class MilaMorphIndicatorView(context: Context) : View(context) {
     private var refreshing = false
     private var reducedMotionEnabled = false
     private var refreshStartedAt = 0L
+    private var releaseReady = false
     private var idleAnimator: ValueAnimator? = null
     private val mShape = floatArrayOf(
         -1f, 0.72f, -1f, -0.78f,
@@ -40,6 +41,23 @@ internal class MilaMorphIndicatorView(context: Context) : View(context) {
         0.28f, 0.18f, 1f, -0.78f,
         1f, 0.72f
     )
+
+    init {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        isFocusable = false
+        isClickable = false
+    }
+
+    private fun updateAccessibilityLabel(label: String?) {
+        val current = contentDescription?.toString()
+        if (current != label) contentDescription = label
+        val importance = if (label == null) {
+            View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        } else {
+            View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        if (importantForAccessibility != importance) importantForAccessibility = importance
+    }
 
     fun setAccentColor(color: Int) { if (accentColor != color) { accentColor = color; invalidate() } }
     fun setSurfaceColor(color: Int) { if (surfaceColor != color) { surfaceColor = color; invalidate() } }
@@ -51,8 +69,11 @@ internal class MilaMorphIndicatorView(context: Context) : View(context) {
             pullProgress = 1f
             overshootRotation = 0f
             alpha = 1f
+            translationY = dp(40f)
             scaleX = 1f
             scaleY = 1f
+            updateAccessibilityLabel(if (refreshing) "Refreshing page"
+                else if (releaseReady) "Release to refresh" else "Pull to refresh")
         }
         invalidate()
     }
@@ -68,6 +89,11 @@ internal class MilaMorphIndicatorView(context: Context) : View(context) {
         }
         overshootRotation = if (reducedMotionEnabled) 0f
             else milaPullRefreshOvershootRotationDegrees(displayFraction)
+        releaseReady = displayFraction >= 1f
+        updateAccessibilityLabel(
+            if (pullProgress <= 0.001f) null
+            else if (releaseReady) "Release to refresh" else "Pull to refresh"
+        )
         alpha = (pullProgress * 3.2f).coerceIn(0f, 1f)
         translationY = if (reducedMotionEnabled) dp(40f)
             else dp(5f) + dp(35f) * pullProgress
@@ -85,6 +111,8 @@ internal class MilaMorphIndicatorView(context: Context) : View(context) {
         if (value) {
             pullProgress = 1f
             overshootRotation = 0f
+            releaseReady = true
+            updateAccessibilityLabel("Refreshing page")
             refreshStartedAt = SystemClock.uptimeMillis()
             alpha = 1f
             translationY = dp(40f)
@@ -103,6 +131,8 @@ internal class MilaMorphIndicatorView(context: Context) : View(context) {
             idleAnimator = null
             pullProgress = 0f
             overshootRotation = 0f
+            releaseReady = false
+            updateAccessibilityLabel(null)
             alpha = 0f
             translationY = dp(5f)
             scaleX = 0.78f
@@ -131,6 +161,8 @@ internal class MilaMorphIndicatorView(context: Context) : View(context) {
                 override fun onAnimationEnd(animation: Animator) {
                     if (idleAnimator === animation) {
                         alpha = 0f
+                        releaseReady = false
+                        updateAccessibilityLabel(null)
                         idleAnimator = null
                     }
                 }
