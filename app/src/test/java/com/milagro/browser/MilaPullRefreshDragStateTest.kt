@@ -7,6 +7,15 @@ import org.junit.Test
 
 class MilaPullRefreshDragStateTest {
     @Test
+    fun refreshArrowHeadAppearsOnlyNearTheCompletedMToArrowMorph() {
+        assertEquals(0f, milaPullRefreshArrowHeadProgress(0f), 0f)
+        assertEquals(0f, milaPullRefreshArrowHeadProgress(0.72f), 0f)
+        assertEquals(0.5f, milaPullRefreshArrowHeadProgress(0.86f), 0.01f)
+        assertEquals(1f, milaPullRefreshArrowHeadProgress(1f), 0f)
+        assertEquals(1f, milaPullRefreshArrowHeadProgress(1.15f), 0f)
+    }
+
+    @Test
     fun originalRefreshThresholdIsOneHundredFourDpAcrossDensities() {
         assertEquals(104f, milaPullRefreshThresholdPx(1f), 0f)
         assertEquals(286f, milaPullRefreshThresholdPx(2.75f), 0f)
