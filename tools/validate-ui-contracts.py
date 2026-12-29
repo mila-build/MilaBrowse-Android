@@ -485,7 +485,7 @@ if (
     or "refreshRequiresClearVerticalDominanceNotADiagonalSwipe" not in refresh_tests
     or "SwipeRefreshLayout" in refresh_layout
     or "androidx.swiperefreshlayout" in app_gradle
-    or "milaPullRefreshArrowHeadProgress(progress)" not in morph_indicator
+    or "internal fun milaPullRefreshArrowHeadProgress(progress: Float)" not in morph_indicator
     or "refreshArrowHeadAppearsOnlyNearTheCompletedMToArrowMorph" not in refresh_tests
     or "originalRefreshThresholdIsOneHundredFourDpAcrossDensities" not in refresh_tests
     or "gestureCannotStartWhileChildCanScrollUp" not in refresh_tests
