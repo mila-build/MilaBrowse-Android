@@ -12,6 +12,8 @@ import android.text.InputType
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.View
+
 import android.util.LruCache
 import android.widget.EditText
 import android.provider.OpenableColumns
@@ -20,6 +22,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+
 import androidx.compose.animation.AnimatedVisibility as ComposeAnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -29,6 +33,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+
+
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -209,6 +217,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.boundsInRoot
@@ -224,6 +234,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -328,8 +340,32 @@ private fun MilaIconActionButton(
 @Composable
 private fun MilaAnimatedVisibility(
     visible: Boolean,
-    enter: EnterTransition = fadeIn(tween(MilaTokens.Motion.transition)),
-    exit: ExitTransition = fadeOut(tween(MilaTokens.Motion.transition)),
+    enter: EnterTransition =
+        fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+            slideInVertically(
+                animationSpec = spring(
+                    dampingRatio = 0.9f,
+                    stiffness = MilaTokens.Motion.springStiffness
+                ),
+                initialOffsetY = { height -> height / 28 }
+            ) +
+            scaleIn(
+                animationSpec = spring(
+                    dampingRatio = 0.9f,
+                    stiffness = MilaTokens.Motion.springStiffness
+                ),
+                initialScale = 0.97f
+            ),
+    exit: ExitTransition =
+        fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+            slideOutVertically(
+                animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing),
+                targetOffsetY = { height -> -height / 36 }
+            ) +
+            scaleOut(
+                animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing),
+                targetScale = 0.985f
+            ),
     content: @Composable () -> Unit
 ) {
     val animationsEnabled = LocalMilaAnimationsEnabled.current
@@ -876,8 +912,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 .navigationBarsPadding()
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = browserRootModifier) {
-                // Every route uses the same fixed-size host. Shared-axis motion
-                // animates the screen content without resizing the browser viewport.
+                // Keep BrowserScreen composed underneath app destinations so its
+                // AndroidView/WebView host is not recreated when routes change.
+                BrowserScreen(controller)
                 AnimatedContent(
                     targetState = controller.screen,
                     transitionSpec = {
@@ -910,21 +947,25 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     },
                     label = "Mila screen"
                 ) { destination ->
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = scheme.background
-                    ) {
-                        when (destination) {
-                            MilaScreen.BROWSER -> BrowserScreen(controller)
-                            MilaScreen.TABS -> TabsManagerScreen(controller)
-                            MilaScreen.SETTINGS -> SettingsScreen(controller)
-                            MilaScreen.SCRIPTS -> ScriptsScreen(controller)
-                            MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
-                            MilaScreen.HISTORY -> HistoryScreen(controller)
-                            MilaScreen.DOWNLOADS -> DownloadsScreen(controller)
-                            MilaScreen.SITE_PERMISSIONS -> SitePermissionsScreen(controller)
-                            MilaScreen.READER -> ReaderModeScreen(controller)
-                            MilaScreen.READING_LIST -> ReadingListScreen(controller)
+                    if (destination == MilaScreen.BROWSER) {
+                        Box(Modifier.fillMaxSize())
+                    } else {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = scheme.background
+                        ) {
+                            when (destination) {
+                                MilaScreen.BROWSER -> Unit
+                                MilaScreen.TABS -> TabsManagerScreen(controller)
+                                MilaScreen.SETTINGS -> SettingsScreen(controller)
+                                MilaScreen.SCRIPTS -> ScriptsScreen(controller)
+                                MilaScreen.BOOKMARKS -> BookmarksScreen(controller)
+                                MilaScreen.HISTORY -> HistoryScreen(controller)
+                                MilaScreen.DOWNLOADS -> DownloadsScreen(controller)
+                                MilaScreen.SITE_PERMISSIONS -> SitePermissionsScreen(controller)
+                                MilaScreen.READER -> ReaderModeScreen(controller)
+                                MilaScreen.READING_LIST -> ReadingListScreen(controller)
+                            }
                         }
                     }
                 }
@@ -944,8 +985,10 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 ) {
                     val safeInset = MilaTokens.Space.dp8
                     val anchorGap = MilaTokens.Space.dp12
-                    val popupWidth = minOf(MilaTokens.Space.dp320, (maxWidth - safeInset * 2).coerceAtLeast(MilaTokens.Space.dp220))
-                    val maxPopupHeight = (maxHeight - safeInset * 2).coerceAtLeast(MilaTokens.Space.dp160)
+                    val availablePopupWidth = (maxWidth - safeInset * 2).coerceAtLeast(MilaTokens.Space.dp1)
+                    val availablePopupHeight = (maxHeight - safeInset * 2).coerceAtLeast(MilaTokens.Space.dp1)
+                    val popupWidth = minOf(MilaTokens.Space.dp320, availablePopupWidth)
+                    val maxPopupHeight = availablePopupHeight
                     val popupWidthPx = with(density) { popupWidth.roundToPx() }
                     val safeInsetPx = with(density) { safeInset.roundToPx() }
                     val anchorGapPx = with(density) { anchorGap.roundToPx() }
@@ -1272,23 +1315,36 @@ private fun MilaPullRefreshIndicator(
     surface: Color,
     modifier: Modifier = Modifier
 ) {
-    // Read gesture progress here, not in BrowserScreen. Pointer moves then
-    // recompose only this indicator instead of the full browser/WebView subtree.
-    val gestureProgress by progress
-    if (!enabled || (!isRefreshing && gestureProgress <= 0.001f)) return
+    val distanceFraction by progress
+    if ((!enabled && !isRefreshing) || (!isRefreshing && distanceFraction <= 0.001f)) return
 
-    val indicatorProgress = if (isRefreshing) 1f else gestureProgress.coerceIn(0f, 1f)
+    val threshold = MilaTokens.Space.dp80
+    val indicatorHeight = LoadingIndicatorDefaults.ContainerHeight
+    val visibleProgress = distanceFraction.coerceIn(0f, 1f)
+    val offset = with(LocalDensity.current) {
+        milaPullRefreshIndicatorOffsetPx(
+            distanceFraction,
+            threshold.toPx(),
+            indicatorHeight.toPx()
+        ).toDp()
+    }
+
     Box(
         modifier = modifier
-            .offset(y = MilaTokens.Space.dp5 + MilaTokens.Space.dp35 * indicatorProgress)
-            .alpha(if (isRefreshing) 1f else (indicatorProgress * 3.2f).coerceIn(0f, 1f))
+            .offset(y = if (isRefreshing) threshold - indicatorHeight else offset)
+            .alpha(if (isRefreshing) 1f else visibleProgress)
+            .size(
+                width = LoadingIndicatorDefaults.ContainerWidth,
+                height = LoadingIndicatorDefaults.ContainerHeight
+            ),
+        contentAlignment = Alignment.Center
     ) {
         if (reducedMotionEnabled) {
             Surface(
-                modifier = Modifier.size(MilaTokens.Space.dp50),
+                modifier = Modifier.fillMaxSize(),
                 color = surface,
                 shape = CircleShape,
-                shadowElevation = MilaTokens.Space.dp2
+                shadowElevation = MilaTokens.Space.dp1
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
@@ -1299,20 +1355,31 @@ private fun MilaPullRefreshIndicator(
                     )
                 }
             }
-        } else if (isRefreshing) {
-            ContainedLoadingIndicator(
-                modifier = Modifier.size(MilaTokens.Space.dp50),
-                containerColor = surface,
-                indicatorColor = accent
-            )
         } else {
-            ContainedLoadingIndicator(
-                progress = { indicatorProgress },
-                modifier = Modifier.size(MilaTokens.Space.dp50),
-                containerColor = surface,
-                indicatorColor = accent,
-                polygons = LoadingIndicatorDefaults.IndeterminateIndicatorPolygons
-            )
+            Crossfade(targetState = isRefreshing, label = "Mila pull refresh morph") { refreshing ->
+                if (refreshing) {
+                    ContainedLoadingIndicator(
+                        modifier = Modifier.fillMaxSize(),
+                        containerColor = surface,
+                        indicatorColor = accent
+                    )
+                } else {
+                    ContainedLoadingIndicator(
+                        progress = { distanceFraction.coerceAtLeast(0f) },
+                        modifier = Modifier.fillMaxSize().drawWithContent {
+                            if (distanceFraction > 1f) {
+                                rotate(-(distanceFraction - 1f).coerceIn(0f, 2f) * 180f) {
+                                    this@drawWithContent.drawContent()
+                                }
+                            } else if (distanceFraction > 0f) {
+                                drawContent()
+                            }
+                        },
+                        containerColor = surface,
+                        indicatorColor = accent
+                    )
+                }
+            }
         }
     }
 }
@@ -1345,16 +1412,13 @@ private fun BrowserScreen(controller: BrowserController) {
     val pullRefreshActive = controller.pageRefreshActive
     val reducedMotionEnabled = controller.reducedMotionEnabled
 
-    DisposableEffect(controller, showWebPage) {
-        if (!showWebPage) controller.unbindWebViewHost()
+    DisposableEffect(controller) {
         onDispose { controller.unbindWebViewHost() }
     }
 
-    LaunchedEffect(controller.screen) {
-        if (controller.screen == MilaScreen.BROWSER) {
+    LaunchedEffect(controller.screen, tab?.id) {
+        if (isBrowserScreen && showWebPage) {
             controller.refreshActiveWebViewAfterOverlay()
-        } else {
-            controller.pauseActiveWebViewForOverlay()
         }
     }
 
@@ -1384,46 +1448,45 @@ private fun BrowserScreen(controller: BrowserController) {
                     }
                 }
         ) {
-            // Intercept only a deliberate downward pull at the top of the page.
-            // The WebView viewport remains stationary throughout the gesture.
-            if (showWebPage) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { context ->
-                        MilaPullRefreshLayout(
-                            context = context,
-                            canChildScrollUp = controller::canActiveWebViewScrollUp,
-                            onRefresh = {
-                                if (shouldStartMilaPullRefresh(
-                                        enabled = controller.swipeToRefreshEnabled,
-                                        refreshing = controller.pageRefreshActive
-                                    )
-                                ) {
-                                    controller.reload()
-                                }
-                            },
-                            onGestureStart = controller::resetActivePullRefreshProbe,
-                            onPullProgress = { pullProgress.floatValue = it }
-                        ).apply {
-                            contentHost.apply {
-                                clipChildren = true
-                                clipToPadding = true
-                                setBackgroundColor(controller.webSurfaceColor)
+            // Keep the native host attached. Routes and New Tab only hide
+            // this same FrameLayout, preserving the selected WebView instance.
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    MilaPullRefreshLayout(
+                        context = context,
+                        canChildScrollUp = controller::canActiveWebViewScrollUp,
+                        onRefresh = {
+                            if (shouldStartMilaPullRefresh(
+                                    enabled = controller.swipeToRefreshEnabled,
+                                    refreshing = controller.pageRefreshActive
+                                )
+                            ) {
+                                controller.reload()
                             }
+                        },
+                        onGestureStart = controller::resetActivePullRefreshProbe,
+                        onPullProgress = { pullProgress.floatValue = it }
+                    ).apply {
+                        contentHost.apply {
+                            clipChildren = true
+                            clipToPadding = true
+                            setBackgroundColor(controller.webSurfaceColor)
                         }
-                    },
-                    update = { refreshLayout ->
-                        refreshLayout.isEnabled = pullRefreshEnabled
-                        refreshLayout.syncRefreshing(pullRefreshActive)
-                        refreshLayout.contentHost.setBackgroundColor(controller.webSurfaceColor)
-                        controller.bindWebViewHost(refreshLayout.contentHost, tab)
                     }
-                )
-            }
+                },
+                update = { refreshLayout ->
+                    refreshLayout.visibility = if (showWebPage) View.VISIBLE else View.INVISIBLE
+                    refreshLayout.isEnabled = pullRefreshEnabled
+                    refreshLayout.syncRefreshing(pullRefreshActive && showWebPage)
+                    refreshLayout.contentHost.setBackgroundColor(controller.webSurfaceColor)
+                    controller.bindWebViewHost(refreshLayout.contentHost, tab)
+                }
+            )
             MilaPullRefreshIndicator(
                 progress = pullProgress,
-                isRefreshing = pullRefreshActive,
-                enabled = controller.swipeToRefreshEnabled,
+                isRefreshing = pullRefreshActive && showWebPage,
+                enabled = pullRefreshEnabled,
                 reducedMotionEnabled = reducedMotionEnabled,
                 accent = pullIndicatorAccent,
                 surface = pullIndicatorSurface,
@@ -1478,7 +1541,7 @@ private fun BrowserScreen(controller: BrowserController) {
     }
 
     val pendingAppLink = controller.pendingExternalAppLink
-    if (pendingAppLink != null) {
+    if (isBrowserScreen && pendingAppLink != null) {
         val parsedLink = Uri.parse(pendingAppLink)
         MilaCompactDialog(
             onDismissRequest = controller::dismissPendingExternalAppLink,
@@ -6066,7 +6129,10 @@ private fun ProfileMoreToolsContent(
             add(Triple("History", Icons.Default.History) { onNavigateToScreen(MilaScreen.HISTORY) })
             add(Triple("Downloads", Icons.Default.Download) { onNavigateToScreen(MilaScreen.DOWNLOADS) })
             if (controller.activeTab?.loading == true) {
-                add(Triple("Stop", Icons.Default.Pause) { controller.stopCurrentPageLoading() })
+                add(Triple("Stop", Icons.Default.Pause) {
+                    controller.sheet = MilaSheet.NONE
+                    controller.stopCurrentPageLoading()
+                })
             }
         }
         else -> emptyList()
@@ -6582,7 +6648,7 @@ private fun TabSelectionAction(
 
 @Composable
 private fun TabsManagerScreen(controller: BrowserController) {
-    ProfilesSheet(controller, fullScreen = false)
+    ProfilesSheet(controller, fullScreen = true)
 }
 
 @Composable
@@ -6668,7 +6734,11 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 ) { controller.navigateToScreen(MilaScreen.BROWSER) }
             }
             Text(
-                if (controller.privateMode) "Private" else "Profiles",
+                when {
+                    controller.privateMode -> "Private tabs"
+                    fullScreen -> "Tabs"
+                    else -> "Profiles"
+                },
                 modifier = Modifier.weight(1f),
                 fontSize = MilaTokens.Type.title,
                 fontWeight = FontWeight.SemiBold,

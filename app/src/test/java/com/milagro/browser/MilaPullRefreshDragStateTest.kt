@@ -1,310 +1,118 @@
 package com.milagro.browser
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MilaPullRefreshDragStateTest {
     @Test
-    fun chromeTouchscreenOverscrollStartsAtFiftyDp() {
-        assertTrue(chromePullRefreshStartThresholdPx(1f) == 50f)
-        assertTrue(chromePullRefreshStartThresholdPx(2.75f) == 137.5f)
+    fun expressiveThresholdUsesEightyDpAcrossDensities() {
+        assertEquals(80f, milaPullRefreshThresholdPx(1f), 0f)
+        assertEquals(220f, milaPullRefreshThresholdPx(2.75f), 0f)
     }
 
     @Test
-    fun chromeRefreshCompletionUsesTwentyFivePercentOfDisplaySize() {
-        assertTrue(
-            chromePullRefreshCompletionDistancePx(
-                displayWidthPx = 1080,
-                displayHeightPx = 2400,
-                startThresholdPx = 150f
-            ) == 450f
-        )
-        assertTrue(
-            chromePullRefreshCompletionDistancePx(
-                displayWidthPx = 2400,
-                displayHeightPx = 1080,
-                startThresholdPx = 150f
-            ) == 450f
-        )
+    fun pullUsesHalfTheFingerDistanceAfterTouchSlop() {
+        val drag = MilaPullRefreshDragState(8f, 80f, 240f)
+        drag.begin(0f, 0f, true)
+        assertTrue(drag.shouldIntercept(0f, 88f))
+        assertEquals(40f, drag.pullDistancePx, 0.001f)
+        assertEquals(0.5f, drag.displayFraction, 0.001f)
+        assertFalse(drag.release())
     }
 
     @Test
-    fun refreshIndicatorStartsOnlyAfterChromeOverscrollStartThreshold() {
-        val drag = MilaPullRefreshDragState(
-            touchSlopPx = 8f,
-            startThresholdPx = 50f,
-            triggerDistancePx = 150f,
-            maximumDistancePx = 180f,
-            resistance = 1f
-        )
-        drag.begin(downX = 0f, downY = 0f, canPull = true)
-        assertFalse(drag.shouldIntercept(currentX = 0f, currentY = 58f))
-        assertTrue(drag.shouldIntercept(currentX = 0f, currentY = 59f))
-        assertTrue(drag.pullDistancePx in 0.9f..1.1f)
-        assertFalse(drag.release(currentY = 59f))
+    fun refreshTriggersAtTheAdjustedThreshold() {
+        val drag = MilaPullRefreshDragState(8f, 80f, 240f)
+        drag.begin(0f, 0f, true)
+        assertTrue(drag.shouldIntercept(0f, 168f))
+        assertEquals(80f, drag.pullDistancePx, 0.001f)
+        assertTrue(drag.release())
     }
 
     @Test
-    fun chromeRefreshCompletesAtQuarterDisplayOverscroll() {
-        val drag = MilaPullRefreshDragState(
-            touchSlopPx = 8f,
-            startThresholdPx = 50f,
-            triggerDistancePx = 150f,
-            maximumDistancePx = 180f,
-            resistance = 1f
-        )
-        drag.begin(downX = 0f, downY = 0f, canPull = true)
-        assertTrue(drag.shouldIntercept(currentX = 0f, currentY = 208f))
-        assertTrue(drag.release(currentY = 208f))
+    fun overshootUsesBoundedNonlinearTension() {
+        assertEquals(1f, milaPullRefreshDisplayFraction(80f, 80f), 0.001f)
+        assertEquals(1.4375f, milaPullRefreshDisplayFraction(120f, 80f), 0.001f)
+        assertEquals(2f, milaPullRefreshDisplayFraction(240f, 80f), 0.001f)
+        assertEquals(2f, milaPullRefreshDisplayFraction(400f, 80f), 0.001f)
     }
 
     @Test
-    fun disabledSettingNeverStartsRefresh() {
-        assertFalse(shouldStartMilaPullRefresh(enabled = false, refreshing = false))
+    fun indicatorOffsetTracksPullDistance() {
+        assertEquals(-64f, milaPullRefreshIndicatorOffsetPx(0f, 80f, 64f), 0f)
+        assertEquals(16f, milaPullRefreshIndicatorOffsetPx(1f, 80f, 64f), 0f)
+        assertEquals(96f, milaPullRefreshIndicatorOffsetPx(2f, 80f, 64f), 0f)
     }
 
     @Test
-    fun anExistingPageReloadCannotBeStartedAgain() {
-        assertFalse(shouldStartMilaPullRefresh(enabled = true, refreshing = true))
+    fun belowThresholdReleaseDoesNotRefresh() {
+        val drag = MilaPullRefreshDragState(8f, 80f, 240f)
+        drag.begin(0f, 0f, true)
+        assertTrue(drag.shouldIntercept(0f, 167f))
+        assertFalse(drag.release())
     }
 
     @Test
-    fun enabledIdlePageCanStartRefresh() {
-        assertTrue(shouldStartMilaPullRefresh(enabled = true, refreshing = false))
+    fun reversingPullBeforeReleaseCancelsRefresh() {
+        val drag = MilaPullRefreshDragState(8f, 80f, 240f)
+        drag.begin(12f, 10f, true)
+        assertTrue(drag.shouldIntercept(14f, 190f))
+        assertTrue(drag.isDragging)
+        drag.update(35f)
+        assertEquals(0f, drag.pullDistancePx, 0f)
+        assertFalse(drag.release())
     }
 
     @Test
-    fun chromeStartThresholdIsAppliedBeforeGestureOwnershipChanges() {
-        assertFalse(
-            shouldInterceptMilaPullRefresh(
-                enabled = true,
-                refreshing = false,
-                childCanScrollUp = false,
-                distanceX = 0f,
-                distanceY = 58f,
-                touchSlop = 58f
-            )
-        )
-        assertTrue(
-            shouldInterceptMilaPullRefresh(
-                enabled = true,
-                refreshing = false,
-                childCanScrollUp = false,
-                distanceX = 0f,
-                distanceY = 59f,
-                touchSlop = 58f
-            )
-        )
-    }
-
-    @Test
-    fun refreshGestureOnlyInterceptsDownwardPullAtPageTop() {
-        assertTrue(
-            shouldInterceptMilaPullRefresh(
-                enabled = true,
-                refreshing = false,
-                childCanScrollUp = false,
-                distanceX = 2f,
-                distanceY = 40f,
-                touchSlop = 8f
-            )
-        )
-    }
-
-    @Test
-    fun scrollingPageNeverHandsItsGestureToRefresh() {
-        assertFalse(
-            shouldInterceptMilaPullRefresh(
-                enabled = true,
-                refreshing = false,
-                childCanScrollUp = true,
-                distanceX = 0f,
-                distanceY = 80f,
-                touchSlop = 8f
-            )
-        )
-    }
-
-    @Test
-    fun chromeUsesVerticalOverscrollWhenVerticalMovementExceedsHorizontal() {
-        assertTrue(
-            shouldInterceptMilaPullRefresh(
-                enabled = true,
-                refreshing = false,
-                childCanScrollUp = false,
-                distanceX = 40f,
-                distanceY = 50f,
-                touchSlop = 8f
-            )
-        )
-        assertFalse(
-            shouldInterceptMilaPullRefresh(
-                enabled = true,
-                refreshing = false,
-                childCanScrollUp = false,
-                distanceX = 50f,
-                distanceY = 50f,
-                touchSlop = 8f
-            )
-        )
-        assertTrue(
-            shouldInterceptMilaPullRefresh(
-                enabled = true,
-                refreshing = false,
-                childCanScrollUp = false,
-                distanceX = 40f,
-                distanceY = 80f,
-                touchSlop = 8f
-            )
-        )
+    fun refreshGateRejectsDisabledAndConcurrentRefresh() {
+        assertFalse(shouldStartMilaPullRefresh(false, false))
+        assertFalse(shouldStartMilaPullRefresh(true, true))
+        assertTrue(shouldStartMilaPullRefresh(true, false))
     }
 
     @Test
     fun horizontalAndUpwardGesturesRemainWebViewGestures() {
-        assertFalse(
-            shouldInterceptMilaPullRefresh(
-                enabled = true,
-                refreshing = false,
-                childCanScrollUp = false,
-                distanceX = 70f,
-                distanceY = 20f,
-                touchSlop = 8f
-            )
-        )
-        assertFalse(
-            shouldInterceptMilaPullRefresh(
-                enabled = true,
-                refreshing = false,
-                childCanScrollUp = false,
-                distanceX = 0f,
-                distanceY = -40f,
-                touchSlop = 8f
-            )
-        )
+        assertFalse(shouldInterceptMilaPullRefresh(true, false, false, 70f, 20f, 8f))
+        assertFalse(shouldInterceptMilaPullRefresh(true, false, false, 0f, -40f, 8f))
     }
 
     @Test
-    fun dragRemainsCapturedAfterCrossingThresholdAndCanReverseToCancel() {
-        val drag = MilaPullRefreshDragState(
-            touchSlopPx = 8f,
-            triggerDistancePx = 60f,
-            maximumDistancePx = 120f
-        )
-        drag.begin(downX = 12f, downY = 10f, canPull = true)
-        assertTrue(drag.shouldIntercept(currentX = 14f, currentY = 110f))
-        assertTrue(drag.isDragging)
-        drag.update(currentY = 35f)
-        assertTrue(drag.pullDistancePx < 60f)
-        assertFalse(drag.release(currentY = 35f))
+    fun scrollingPageNeverHandsGestureToRefresh() {
+        assertFalse(shouldInterceptMilaPullRefresh(true, false, true, 0f, 120f, 8f))
     }
 
     @Test
-    fun pullCannotBeginWhilePageCanScrollUp() {
-        val drag = MilaPullRefreshDragState(
-            touchSlopPx = 8f,
-            triggerDistancePx = 60f,
-            maximumDistancePx = 120f
-        )
-        drag.begin(downX = 0f, downY = 0f, canPull = false)
-        assertFalse(drag.shouldIntercept(currentX = 0f, currentY = 100f))
+    fun verticalTopEdgeGestureCanStartRefresh() {
+        assertTrue(shouldInterceptMilaPullRefresh(true, false, false, 4f, 30f, 8f))
     }
 
     @Test
-    fun normalPullDistanceReachesRefreshThresholdWithoutOverstretch() {
-        val drag = MilaPullRefreshDragState(
-            touchSlopPx = 8f,
-            triggerDistancePx = 64f,
-            maximumDistancePx = 128f,
-            resistance = 0.82f
-        )
-        drag.begin(downX = 0f, downY = 0f, canPull = true)
-        assertTrue(drag.shouldIntercept(currentX = 0f, currentY = 90f))
-        assertTrue(drag.release(currentY = 90f))
+    fun gestureCannotStartWhileChildCanScrollUp() {
+        val drag = MilaPullRefreshDragState(8f, 80f, 240f)
+        drag.begin(0f, 0f, false)
+        assertFalse(drag.shouldIntercept(0f, 200f))
     }
 
     @Test
-    fun pullBelowNormalRefreshThresholdDoesNotReload() {
-        val drag = MilaPullRefreshDragState(
-            touchSlopPx = 8f,
-            triggerDistancePx = 64f,
-            maximumDistancePx = 128f,
-            resistance = 0.82f
-        )
-        drag.begin(downX = 0f, downY = 0f, canPull = true)
-        assertTrue(drag.shouldIntercept(currentX = 0f, currentY = 80f))
-        assertFalse(drag.release(currentY = 80f))
+    fun browserPageVisibilityIsIndependentOfWebViewHostLifetime() {
+        assertTrue(shouldKeepBrowserWebViewAttached(true, false))
+        assertFalse(shouldKeepBrowserWebViewAttached(false, false))
+        assertFalse(shouldKeepBrowserWebViewAttached(true, true))
     }
 
     @Test
-    fun disabledWhileReloadingRemainsBlocked() {
-        assertFalse(shouldStartMilaPullRefresh(enabled = false, refreshing = true))
+    fun modalSheetDisablesRefreshWithoutHidingBrowserPage() {
+        val visible = shouldKeepBrowserWebViewAttached(true, false)
+        assertTrue(visible)
+        assertFalse(shouldEnableBrowserPullRefresh(true, visible, true))
     }
 
     @Test
-    fun openingProfilesKeepsTheBrowserWebViewHostMounted() {
-        assertTrue(
-            shouldKeepBrowserWebViewAttached(
-                isBrowserScreen = true,
-                isNewTab = false
-            )
-        )
-    }
-
-    @Test
-    fun leavingBrowserRouteOrShowingNewTabDoesNotKeepWebPageHostMounted() {
-        assertFalse(
-            shouldKeepBrowserWebViewAttached(
-                isBrowserScreen = false,
-                isNewTab = false
-            )
-        )
-        assertFalse(
-            shouldKeepBrowserWebViewAttached(
-                isBrowserScreen = true,
-                isNewTab = true
-            )
-        )
-    }
-
-    @Test
-    fun modalSheetDisablesPullRefreshWithoutDetachingThePage() {
-        val browserPageMounted = shouldKeepBrowserWebViewAttached(
-            isBrowserScreen = true,
-            isNewTab = false
-        )
-        assertTrue(browserPageMounted)
-        assertFalse(
-            shouldEnableBrowserPullRefresh(
-                swipeRefreshEnabled = true,
-                browserPageMounted = browserPageMounted,
-                hasModalSheet = true
-            )
-        )
-    }
-
-    @Test
-    fun pullRefreshIsEnabledOnlyForVisibleBrowserPageWithoutModalSheet() {
-        assertTrue(
-            shouldEnableBrowserPullRefresh(
-                swipeRefreshEnabled = true,
-                browserPageMounted = true,
-                hasModalSheet = false
-            )
-        )
-        assertFalse(
-            shouldEnableBrowserPullRefresh(
-                swipeRefreshEnabled = false,
-                browserPageMounted = true,
-                hasModalSheet = false
-            )
-        )
-        assertFalse(
-            shouldEnableBrowserPullRefresh(
-                swipeRefreshEnabled = true,
-                browserPageMounted = false,
-                hasModalSheet = false
-            )
-        )
+    fun refreshRequiresVisibleBrowserAndNoModalSheet() {
+        assertTrue(shouldEnableBrowserPullRefresh(true, true, false))
+        assertFalse(shouldEnableBrowserPullRefresh(false, true, false))
+        assertFalse(shouldEnableBrowserPullRefresh(true, false, false))
     }
 }

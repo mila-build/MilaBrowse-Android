@@ -10,16 +10,13 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-// Chrome selects vertical overscroll when |Y| > |X|. Its 1.73 angle weight
-// is used to discriminate the competing horizontal-history gesture.
 private const val MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1f
-private const val CHROME_TOUCHSCREEN_OVERSCROLL_START_DP = 50f
-private const val CHROME_TOUCHSCREEN_OVERSCROLL_COMPLETE_RATIO = 0.25f
+private const val MILA_PULL_REFRESH_THRESHOLD_DP = 80f
+private const val MILA_PULL_REFRESH_DRAG_MULTIPLIER = 0.5f
+private const val MILA_PULL_REFRESH_MAX_OVERSHOOT = 2f
 
-internal fun shouldKeepBrowserWebViewAttached(
-    isBrowserScreen: Boolean,
-    isNewTab: Boolean
-): Boolean = isBrowserScreen && !isNewTab
+internal fun shouldKeepBrowserWebViewAttached(isBrowserScreen: Boolean, isNewTab: Boolean): Boolean =
+    isBrowserScreen && !isNewTab
 
 internal fun shouldEnableBrowserPullRefresh(
     swipeRefreshEnabled: Boolean,
@@ -27,24 +24,26 @@ internal fun shouldEnableBrowserPullRefresh(
     hasModalSheet: Boolean
 ): Boolean = swipeRefreshEnabled && browserPageMounted && !hasModalSheet
 
-internal fun chromePullRefreshStartThresholdPx(density: Float): Float =
-    CHROME_TOUCHSCREEN_OVERSCROLL_START_DP * density.coerceAtLeast(0.1f)
+internal fun milaPullRefreshThresholdPx(density: Float): Float =
+    MILA_PULL_REFRESH_THRESHOLD_DP * density.coerceAtLeast(0.1f)
 
-internal fun chromePullRefreshCompletionDistancePx(
-    displayWidthPx: Int,
-    displayHeightPx: Int,
-    startThresholdPx: Float
-): Float = (
-    max(displayWidthPx, displayHeightPx).coerceAtLeast(1) *
-        CHROME_TOUCHSCREEN_OVERSCROLL_COMPLETE_RATIO - startThresholdPx
-).coerceAtLeast(1f)
+internal fun milaPullRefreshDisplayFraction(adjustedDistancePx: Float, thresholdPx: Float): Float {
+    val progress = max(0f, adjustedDistancePx) / thresholdPx.coerceAtLeast(1f)
+    if (progress <= 1f) return progress
+    val overshoot = (progress - 1f).coerceIn(0f, MILA_PULL_REFRESH_MAX_OVERSHOOT)
+    return 1f + overshoot - overshoot * overshoot / 4f
+}
+
+internal fun milaPullRefreshIndicatorOffsetPx(
+    displayFraction: Float,
+    thresholdPx: Float,
+    indicatorHeightPx: Float
+): Float = max(0f, displayFraction) * thresholdPx - indicatorHeightPx
 
 /**
- * Native edge-pull recognizer for the active WebView.
- *
- * It never changes the WebView's bounds or scroll position. Compose renders the
- * Material 3 Expressive contained loading indicator above this host; this class
- * only arbitrates the top-edge gesture and reports its normalized pull progress.
+ * Native edge-pull recognizer for the active WebView. The WebView viewport never
+ * moves: this view arbitrates top-edge touchscreen overscroll and reports the
+ * Material 3 Expressive pull fraction for the Compose morph indicator.
  */
 internal class MilaPullRefreshLayout(
     context: Context,
@@ -53,35 +52,18 @@ internal class MilaPullRefreshLayout(
     private val onGestureStart: () -> Unit = {},
     private val onPullProgress: (Float) -> Unit = {}
 ) : FrameLayout(context) {
-
     val contentHost = FrameLayout(context)
-    private val density = resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    private val refreshStartThreshold = chromePullRefreshStartThresholdPx(density)
-    private val triggerDistance = chromePullRefreshCompletionDistancePx(
-        displayWidthPx = resources.displayMetrics.widthPixels,
-        displayHeightPx = resources.displayMetrics.heightPixels,
-        startThresholdPx = refreshStartThreshold
-    )
-    private val maximumPullDistance = triggerDistance * 1.25f
-    private val gesture = MilaPullRefreshDragState(
-        touchSlopPx = touchSlop,
-        startThresholdPx = refreshStartThreshold,
-        triggerDistancePx = triggerDistance,
-        maximumDistancePx = maximumPullDistance,
-        resistance = 1f
-    )
-
+    private val thresholdPx = milaPullRefreshThresholdPx(resources.displayMetrics.density)
+    private val maximumAdjustedDistancePx = thresholdPx * (1f + MILA_PULL_REFRESH_MAX_OVERSHOOT)
+    private val gesture = MilaPullRefreshDragState(touchSlop, thresholdPx, maximumAdjustedDistancePx)
     private var refreshing = false
     private var activePointerId = MotionEvent.INVALID_POINTER_ID
 
     init {
         clipChildren = false
         clipToPadding = false
-        addView(
-            contentHost,
-            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-        )
+        addView(contentHost, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     fun syncRefreshing(value: Boolean) {
@@ -98,20 +80,14 @@ internal class MilaPullRefreshLayout(
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
         if (!isEnabled || refreshing) return false
-
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (!event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) return false
                 onGestureStart()
                 activePointerId = event.getPointerId(0)
-                gesture.begin(
-                    downX = event.x,
-                    downY = event.y,
-                    canPull = !runCatching { canChildScrollUp() }.getOrDefault(true)
-                )
+                gesture.begin(event.x, event.y, !runCatching { canChildScrollUp() }.getOrDefault(true))
                 return false
             }
-
             MotionEvent.ACTION_MOVE -> {
                 val pointerIndex = event.findPointerIndex(activePointerId)
                 if (pointerIndex < 0) {
@@ -119,22 +95,15 @@ internal class MilaPullRefreshLayout(
                     return false
                 }
                 if (!gesture.isDragging) {
-                    gesture.updateCanPull(
-                        canPull = !runCatching { canChildScrollUp() }.getOrDefault(true)
-                    )
+                    gesture.updateCanPull(!runCatching { canChildScrollUp() }.getOrDefault(true))
                 }
-                val intercept = gesture.shouldIntercept(
-                    currentX = event.getX(pointerIndex),
-                    currentY = event.getY(pointerIndex)
-                )
-                if (intercept) emitPullProgress(gesture.pullDistancePx)
+                val intercept = gesture.shouldIntercept(event.getX(pointerIndex), event.getY(pointerIndex))
+                if (intercept) onPullProgress(gesture.displayFraction)
                 return intercept
             }
-
             MotionEvent.ACTION_POINTER_UP -> {
                 if (event.getPointerId(event.actionIndex) == activePointerId) cancelPull()
             }
-
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (!gesture.isDragging) {
                     gesture.cancel()
@@ -147,30 +116,27 @@ internal class MilaPullRefreshLayout(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!isEnabled || refreshing) return false
-
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
-                val pointerIndex = event.findPointerIndex(activePointerId)
-                if (pointerIndex < 0) {
+                val index = event.findPointerIndex(activePointerId)
+                if (index < 0) {
                     cancelPull()
                     return true
                 }
-                gesture.update(event.getY(pointerIndex))
-                emitPullProgress(gesture.pullDistancePx)
+                gesture.update(event.getY(index))
+                onPullProgress(gesture.displayFraction)
                 return true
             }
-
             MotionEvent.ACTION_POINTER_UP -> {
                 if (event.getPointerId(event.actionIndex) == activePointerId) cancelPull()
                 return true
             }
-
             MotionEvent.ACTION_UP -> {
-                val pointerIndex = event.findPointerIndex(activePointerId)
-                val shouldRefresh = if (pointerIndex >= 0) {
-                    gesture.update(event.getY(pointerIndex))
-                    emitPullProgress(gesture.pullDistancePx)
-                    gesture.release(event.getY(pointerIndex))
+                val index = event.findPointerIndex(activePointerId)
+                val shouldRefresh = if (index >= 0) {
+                    gesture.update(event.getY(index))
+                    onPullProgress(gesture.displayFraction)
+                    gesture.release()
                 } else {
                     gesture.cancel()
                     false
@@ -185,7 +151,6 @@ internal class MilaPullRefreshLayout(
                 }
                 return true
             }
-
             MotionEvent.ACTION_CANCEL -> {
                 cancelPull()
                 return true
@@ -194,19 +159,10 @@ internal class MilaPullRefreshLayout(
         return gesture.isDragging
     }
 
-    /**
-     * WebView asks ancestors not to intercept at touch-down. Respect that while
-     * the page can scroll; at its top edge, keep the refresh recognizer eligible.
-     */
+    /** Keep WebView nested scrolling eligible until the top-edge test succeeds. */
     override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
-        // Re-check page scroll chaining as the gesture moves. Don't permanently
-        // surrender the edge recognizer just because WebView disallows interception.
         if (isEnabled && !refreshing) return
         super.requestDisallowInterceptTouchEvent(disallowIntercept)
-    }
-
-    private fun emitPullProgress(distancePx: Float) {
-        onPullProgress((distancePx / triggerDistance).coerceIn(0f, 1f))
     }
 
     private fun cancelPull() {
@@ -223,7 +179,6 @@ internal class MilaPullRefreshLayout(
     }
 }
 
-/** Shared gesture policy remains unit-testable without an Android View. */
 internal fun shouldStartMilaPullRefresh(enabled: Boolean, refreshing: Boolean): Boolean =
     enabled && !refreshing
 
@@ -234,39 +189,31 @@ internal fun shouldInterceptMilaPullRefresh(
     distanceX: Float,
     distanceY: Float,
     touchSlop: Float
-): Boolean = enabled &&
-    !refreshing &&
-    !childCanScrollUp &&
-    distanceY > touchSlop &&
-    distanceY > abs(distanceX) * MILA_PULL_REFRESH_VERTICAL_DOMINANCE
+): Boolean = enabled && !refreshing && !childCanScrollUp &&
+    distanceY > touchSlop && distanceY > abs(distanceX) * MILA_PULL_REFRESH_VERTICAL_DOMINANCE
 
-/**
- * Single-pointer downward drag state. It remains captured after the pull
- * threshold is crossed so reversing the finger can cancel refresh naturally.
- */
 internal class MilaPullRefreshDragState(
     private val touchSlopPx: Float,
-    private val startThresholdPx: Float = 0f,
-    private val triggerDistancePx: Float,
-    private val maximumDistancePx: Float,
-    private val resistance: Float = 0.72f
+    private val thresholdPx: Float,
+    private val maximumAdjustedPullDistancePx: Float,
+    private val dragMultiplier: Float = MILA_PULL_REFRESH_DRAG_MULTIPLIER
 ) {
     private var downX = 0f
     private var downY = 0f
-
+    private var adjustedDistancePx = 0f
     var canPull: Boolean = false
         private set
     var isDragging: Boolean = false
         private set
-    var pullDistancePx: Float = 0f
-        private set
+    val pullDistancePx: Float get() = adjustedDistancePx
+    val displayFraction: Float get() = milaPullRefreshDisplayFraction(adjustedDistancePx, thresholdPx)
 
     fun begin(downX: Float, downY: Float, canPull: Boolean) {
         this.downX = downX
         this.downY = downY
         this.canPull = canPull
         isDragging = false
-        pullDistancePx = 0f
+        adjustedDistancePx = 0f
     }
 
     fun updateCanPull(canPull: Boolean) {
@@ -277,12 +224,7 @@ internal class MilaPullRefreshDragState(
         if (!canPull) return false
         if (!isDragging) {
             val intercepted = shouldInterceptMilaPullRefresh(
-                enabled = true,
-                refreshing = false,
-                childCanScrollUp = false,
-                distanceX = currentX - downX,
-                distanceY = currentY - downY,
-                touchSlop = touchSlopPx + startThresholdPx
+                true, false, false, currentX - downX, currentY - downY, touchSlopPx
             )
             if (!intercepted) return false
             isDragging = true
@@ -293,19 +235,16 @@ internal class MilaPullRefreshDragState(
 
     fun update(currentY: Float) {
         if (!isDragging) return
-        // Chromium holds the first 50 dp as its start threshold. The contained
-        // Material 3 Expressive indicator tracks the remaining overscroll.
-        val fingerDistance = max(0f, currentY - downY - touchSlopPx - startThresholdPx)
-        pullDistancePx = min(maximumDistancePx, fingerDistance * resistance)
+        val fingerDistance = max(0f, currentY - downY - touchSlopPx)
+        adjustedDistancePx = min(maximumAdjustedPullDistancePx, fingerDistance * dragMultiplier)
     }
 
-    fun release(currentY: Float): Boolean {
+    fun release(): Boolean {
         if (!isDragging) {
             cancel()
             return false
         }
-        update(currentY)
-        val shouldRefresh = pullDistancePx >= triggerDistancePx
+        val shouldRefresh = adjustedDistancePx >= thresholdPx
         cancel()
         return shouldRefresh
     }
@@ -313,6 +252,6 @@ internal class MilaPullRefreshDragState(
     fun cancel() {
         canPull = false
         isDragging = false
-        pullDistancePx = 0f
+        adjustedDistancePx = 0f
     }
 }

@@ -266,6 +266,8 @@ class BrowserController(
     // One latest pending initial/navigation load per tab. Older attach callbacks
     // must not replay stale URLs or duplicate the same first navigation.
     private val pendingWebViewLoads = mutableMapOf<String, Pair<WebView, String>>()
+    // Prevent a newly materialized WebView from replaying an initial URL after Stop Loading.
+    private val stoppedPendingNavigationTabIds = mutableSetOf<String>()
     private val tabCreationGate = TabCreationGate()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val webViewUpdateHandler = Handler(Looper.getMainLooper())
@@ -2669,6 +2671,8 @@ class BrowserController(
             createTab()
             activeTab ?: return
         }
+        stoppedPendingNavigationTabIds.remove(tab.id)
+        pendingWebViewLoads.remove(tab.id)
         setTabPageProgress(tab.id, 0)
         updateTab(tab.id) { it.copy(url = target, title = target, loading = true, progress = 0, errorMessage = null) }
         sheet = MilaSheet.NONE
@@ -2684,19 +2688,26 @@ class BrowserController(
      */
     fun stopCurrentPageLoading() {
         val tab = activeTab ?: return
-        val view = currentWebView ?: return
         if (!tab.loading) {
             toastText = "No page is currently loading"
             return
         }
+        // Cancel both an attached renderer and a URL waiting for WebView
+        // creation/attachment; the marker prevents a later attach from replaying.
+        stoppedPendingNavigationTabIds.add(tab.id)
+        pendingWebViewLoads.remove(tab.id)
+        pendingDoNotTrackNavigationUrls.remove(tab.id)
+        refreshingPageTabIds.remove(tab.id)
+        syncPageRefreshActive()
+        setTabPageProgress(tab.id, 0)
         try {
-            view.stopLoading()
-            refreshingPageTabIds.remove(tab.id)
-            syncPageRefreshActive()
-            setTabPageProgress(tab.id, 0)
+            webViews[tab.id]?.stopLoading()
             updateTab(tab.id) { it.copy(loading = false, progress = 0) }
+            sheet = MilaSheet.NONE
             toastText = "Page loading stopped"
         } catch (_: Throwable) {
+            updateTab(tab.id) { it.copy(loading = false, progress = 0) }
+            sheet = MilaSheet.NONE
             toastText = "Page loading could not be stopped"
         }
     }
@@ -2822,6 +2833,7 @@ class BrowserController(
 
     fun reload() {
         val tab = activeTab ?: return
+        stoppedPendingNavigationTabIds.remove(tab.id)
         if (tab.id in refreshingPageTabIds) return
         val view = webViews[tab.id]
         if (view != null) {
@@ -3029,7 +3041,9 @@ class BrowserController(
                 } else {
                     val currentTab = tabs.firstOrNull { it.id == tabId }
                     val target = currentTab?.url?.takeUnless { it == "about:blank" }
-                    if (!target.isNullOrBlank() && view.url != target) {
+                    if (tabId !in stoppedPendingNavigationTabIds &&
+                        !target.isNullOrBlank() && view.url != target
+                    ) {
                         loadUrlWhenAttached(tabId, view, target)
                     }
                 }
@@ -3608,6 +3622,7 @@ class BrowserController(
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 val current = url ?: return
+                stoppedPendingNavigationTabIds.remove(tabId)
                 // Some WebView providers do not report app-initiated loadUrl() back
                 // through shouldOverrideUrlLoading. Clear the one-shot marker when
                 // that navigation actually starts, preventing a later same-URL click
@@ -4177,6 +4192,7 @@ class BrowserController(
         if (fullscreenVideoTabId == tabId) hideFullscreenVideo()
         cancelPendingCallbacksForTab(tabId)
         pendingWebViewLoads.remove(tabId)
+        stoppedPendingNavigationTabIds.remove(tabId)
         pendingDoNotTrackNavigationUrls.remove(tabId)
         removeDoNotTrackScriptHandler(tabId)
         refreshingPageTabIds.remove(tabId)

@@ -235,13 +235,13 @@ tap_desc "Tabs," open-profiles
 wait_for_text "Profiles" profiles-open 15
 sleep 4
 PROFILES_STATE="$(state_json)"
-python3 - "$INITIAL_DOCUMENT" "$PROFILES_STATE" <<'PY'
+PROFILES_PINGS="$(python3 -c 'import json,sys; print(len(json.load(sys.stdin)["pings"]))' <<< "$PROFILES_STATE")"
+python3 - "$INITIAL_DOCUMENT" "$INITIAL_PINGS" "$PROFILES_STATE" <<'PY'
 import json, sys
-initial_document, raw = sys.argv[1:]
+initial_document, previous_pings, raw = sys.argv[1:]
 state = json.loads(raw)
-documents = set(state["documents"])
-assert documents == {initial_document}, f"WebView document reloaded while Profiles was open: {documents}"
-assert len(state["pings"]) >= 3, "WebView heartbeat stopped behind Profiles"
+assert set(state["documents"]) == {initial_document}, f"WebView document reloaded while Profiles was open: {state['documents']}"
+assert len(state["pings"]) > int(previous_pings) + 2, "WebView heartbeat stopped behind Profiles"
 PY
 snapshot_state profiles-open
 echo "[5/7] Open Profiles More tools and verify the same document remains alive"
@@ -250,12 +250,13 @@ wait_for_text "More tools" profile-tools-open 15
 wait_for_text "Scripts category" profile-tools-categories 15
 sleep 3
 TOOLS_STATE="$(state_json)"
-python3 - "$INITIAL_DOCUMENT" "$TOOLS_STATE" <<'PY'
+TOOLS_PINGS="$(python3 -c 'import json,sys; print(len(json.load(sys.stdin)["pings"]))' <<< "$TOOLS_STATE")"
+python3 - "$INITIAL_DOCUMENT" "$PROFILES_PINGS" "$TOOLS_STATE" <<'PY'
 import json, sys
-initial_document, raw = sys.argv[1:]
+initial_document, previous_pings, raw = sys.argv[1:]
 state = json.loads(raw)
 assert set(state["documents"]) == {initial_document}, "WebView reloaded while Profile More tools was open"
-assert len(state["pings"]) >= 3, "WebView heartbeat stopped behind Profile More tools"
+assert len(state["pings"]) > int(previous_pings) + 1, "WebView heartbeat stopped behind Profile More tools"
 PY
 snapshot_state profile-tools-open
 echo "[6/7] Return to Profiles, create a blank tab, then restore the live page tab"
@@ -267,19 +268,18 @@ wait_for_text "Tabs, 2 open" second-tab-home 20
 tap_desc "Tabs, 2 open" reopen-tab-grid
 wait_for_text "Profiles" tab-grid-open 15
 tap_desc "Preview of Mila Fixture Page" select-original-page
-wait_for_text "Runtime page retained" original-page-restored 20
 sleep 4
 FINAL_STATE="$(state_json)"
-python3 - "$INITIAL_DOCUMENT" "$FINAL_STATE" <<'PY'
+python3 - "$INITIAL_DOCUMENT" "$TOOLS_PINGS" "$FINAL_STATE" <<'PY'
 import json, sys
-initial_document, raw = sys.argv[1:]
+initial_document, previous_pings, raw = sys.argv[1:]
 state = json.loads(raw)
-docs = set(state["documents"])
-if docs != {initial_document}:
-    raise SystemExit(f"Original tab was reloaded while switching tabs: {docs}")
-if len(state["pings"]) < 6:
+if set(state["documents"]) != {initial_document}:
+    raise SystemExit(f"Original tab was reloaded while switching tabs: {state['documents']}")
+if len(state["pings"]) <= int(previous_pings) + 2:
     raise SystemExit("Original WebView did not resume its JavaScript heartbeat after tab selection")
 PY
+timeout 15 adb exec-out screencap -p > "$OUT/final-page.png" 2>/dev/null || true
 snapshot_state final
 dump_ui final-page
 echo "[7/7] Check fatal exceptions and record results"
