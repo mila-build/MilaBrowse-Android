@@ -205,16 +205,6 @@ snapshot_state() {
   local label="$1"
   state_json > "$OUT/server-state-$label.json"
 }
-assert_same_document() {
-  local baseline="$1" label="$2" current
-  sleep 4
-  current="$(state_json)"
-  python3 - "$baseline" "$current" "$label" <<'PY'
-import json, sys
-before, after, label = map(json.loads, sys.argv[1:3]) + [sys.argv[3]]
-PY
-}
-
 wait_for_fixture_ready() {
   local attempt state
   for attempt in $(seq 1 40); do
@@ -241,7 +231,7 @@ INITIAL_PINGS="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(len(
 test -n "$INITIAL_DOCUMENT"
 
 echo "[4/7] Open Profiles and verify the page keeps running behind the sheet"
-tap_desc "Switch profile:" open-profiles
+tap_desc "Tabs," open-profiles
 wait_for_text "Profiles" profiles-open 15
 sleep 4
 PROFILES_STATE="$(state_json)"
