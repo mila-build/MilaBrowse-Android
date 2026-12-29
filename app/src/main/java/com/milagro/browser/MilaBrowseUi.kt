@@ -933,6 +933,12 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                                         initialOffsetX = { width -> width / 8 }
                                     ) + fadeIn(
                                         animationSpec = tween(duration, easing = FastOutSlowInEasing)
+                                    ) + scaleIn(
+                                        animationSpec = spring(
+                                            dampingRatio = 0.9f,
+                                            stiffness = MilaTokens.Motion.springStiffness
+                                        ),
+                                        initialScale = 0.985f
                                     )
                                 ) togetherWith (
                                     slideOutHorizontally(
@@ -940,6 +946,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                                         targetOffsetX = { width -> -width / 14 }
                                     ) + fadeOut(
                                         animationSpec = tween(duration, easing = FastOutSlowInEasing)
+                                    ) + scaleOut(
+                                        animationSpec = tween(duration, easing = FastOutSlowInEasing),
+                                        targetScale = 0.99f
                                     )
                                 )
                             ).using(sizeTransform = null)
@@ -7464,12 +7473,23 @@ private fun SharedSheetContent(
                         slideInVertically(
                             animationSpec = spring(dampingRatio = 0.92f, stiffness = MilaTokens.Motion.springStiffness),
                             initialOffsetY = { height -> height / 9 }
-                        ) + fadeIn(tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing))
+                        ) + fadeIn(tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                            scaleIn(
+                                animationSpec = spring(
+                                    dampingRatio = 0.9f,
+                                    stiffness = MilaTokens.Motion.springStiffness
+                                ),
+                                initialScale = 0.97f
+                            )
                     ) togetherWith (
                         slideOutVertically(
                             animationSpec = tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing),
                             targetOffsetY = { height -> -height / 12 }
-                        ) + fadeOut(tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing))
+                        ) + fadeOut(tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                            scaleOut(
+                                animationSpec = tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing),
+                                targetScale = 0.985f
+                            )
                     )
                 ).using(sizeTransform = null)
             } else {
