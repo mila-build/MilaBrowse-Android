@@ -69,9 +69,46 @@ class MilaPullRefreshDragStateTest {
     }
 
     @Test
-    fun horizontalAndUpwardGesturesRemainWebViewGestures() {
+    fun refreshRequiresClearVerticalDominanceNotADiagonalSwipe() {
+        assertTrue(shouldInterceptMilaPullRefresh(true, false, false, 20f, 50f, 8f))
+        assertFalse(shouldInterceptMilaPullRefresh(true, false, false, 30f, 50f, 8f))
+        assertFalse(shouldInterceptMilaPullRefresh(true, false, false, 50f, 50f, 8f))
         assertFalse(shouldInterceptMilaPullRefresh(true, false, false, 70f, 20f, 8f))
         assertFalse(shouldInterceptMilaPullRefresh(true, false, false, 0f, -40f, 8f))
+    }
+
+    @Test
+    fun WebViewDisallowInterceptIsIgnoredOnlyForTopEdgeRefreshEligibleGestures() {
+        assertTrue(
+            shouldIgnoreMilaPullRefreshDisallowIntercept(
+                disallowIntercept = true, enabled = true,
+                refreshing = false, pullEligibleAtTouchStart = true
+            )
+        )
+        assertFalse(
+            shouldIgnoreMilaPullRefreshDisallowIntercept(
+                disallowIntercept = true, enabled = true,
+                refreshing = false, pullEligibleAtTouchStart = false
+            )
+        )
+        assertFalse(
+            shouldIgnoreMilaPullRefreshDisallowIntercept(
+                disallowIntercept = false, enabled = true,
+                refreshing = false, pullEligibleAtTouchStart = true
+            )
+        )
+        assertFalse(
+            shouldIgnoreMilaPullRefreshDisallowIntercept(
+                disallowIntercept = true, enabled = false,
+                refreshing = false, pullEligibleAtTouchStart = true
+            )
+        )
+        assertFalse(
+            shouldIgnoreMilaPullRefreshDisallowIntercept(
+                disallowIntercept = true, enabled = true,
+                refreshing = true, pullEligibleAtTouchStart = true
+            )
+        )
     }
 
     @Test
