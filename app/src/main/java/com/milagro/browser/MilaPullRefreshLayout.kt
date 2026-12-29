@@ -12,7 +12,9 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-private const val MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1f
+// Recovered from the original Mila WebView pull recognizer: require a deliberate
+// vertical bias so diagonal page gestures are not stolen by refresh.
+private const val MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1.73f
 private const val MILA_PULL_REFRESH_THRESHOLD_DP = 104f
 private const val MILA_PULL_REFRESH_DRAG_MULTIPLIER = 1f
 private const val MILA_PULL_REFRESH_MAX_OVERSHOOT = 0.15f
@@ -171,9 +173,19 @@ internal class MilaPullRefreshLayout(
         return gesture.isDragging
     }
 
-    /** Keep WebView nested scrolling eligible until the top-edge test succeeds. */
+    /**
+     * Preserve Chromium's request while a page can scroll. Only suppress its
+     * disallow request when the gesture began at a refresh-eligible top edge;
+     * otherwise nested page scrolling must retain ownership of this gesture.
+     */
     override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
-        if (isEnabled && !refreshing) return
+        if (shouldIgnoreMilaPullRefreshDisallowIntercept(
+                disallowIntercept = disallowIntercept,
+                enabled = isEnabled,
+                refreshing = refreshing,
+                pullEligibleAtTouchStart = gesture.canPull
+            )
+        ) return
         super.requestDisallowInterceptTouchEvent(disallowIntercept)
     }
 
@@ -192,6 +204,13 @@ internal class MilaPullRefreshLayout(
         super.onDetachedFromWindow()
     }
 }
+
+internal fun shouldIgnoreMilaPullRefreshDisallowIntercept(
+    disallowIntercept: Boolean,
+    enabled: Boolean,
+    refreshing: Boolean,
+    pullEligibleAtTouchStart: Boolean
+): Boolean = disallowIntercept && enabled && !refreshing && pullEligibleAtTouchStart
 
 internal fun shouldStartMilaPullRefresh(enabled: Boolean, refreshing: Boolean): Boolean =
     enabled && !refreshing
