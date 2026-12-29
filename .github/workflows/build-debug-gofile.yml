@@ -1,0 +1,199 @@
+name: Mila Browse feature debug APK and Gofile upload
+
+on:
+  push:
+    branches:
+      - feature/v052-full-rebuild
+    paths:
+      - ".github/workflows/build-debug-gofile.yml"
+      - "app/**"
+      - "download-manager/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle/**"
+      - "gradlew"
+      - "gradle.properties"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mila-feature-debug-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-upload-verify:
+    name: Build debug APK, upload to Gofile, then verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v7
+        with:
+          ref: feature/v052-full-rebuild
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Install Android API 37.1 and Build Tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ANDROID_HOME:?Android SDK is not configured}"
+          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.0.0"
+          test -s "$ANDROID_HOME/platforms/android-37.1/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/aapt"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          mkdir -p build-evidence
+
+      - name: Assemble current feature debug APK
+        id: apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace --max-workers=2 :app:assembleDebug 2>&1 | tee build-evidence/gradle-assemble-debug.log
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK" > build-evidence/debug-apk-zip-test.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > build-evidence/debug-apk-badging.txt
+          grep -Fq "package: name='com.milagro.browser' versionCode='54' versionName='0.52.0'" build-evidence/debug-apk-badging.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > build-evidence/debug-apk-signature.txt
+          sha256sum "$APK" > build-evidence/debug-apk-sha256.txt
+          stat -c '%s' "$APK" > build-evidence/debug-apk-size.txt
+          {
+            echo "# Mila Browse 0.52.0 debug APK"
+            echo
+            echo "- Branch: `feature/v052-full-rebuild`"
+            echo "- Commit: `$GITHUB_SHA`"
+            echo "- Package: `com.milagro.browser`"
+            echo "- Version: `0.52.0 (54)`"
+            echo "- Build: passed"
+            echo "- APK ZIP integrity: passed"
+            echo "- Debug signature verification: passed"
+            echo "- APK size: $(stat -c '%s' "$APK") bytes"
+            echo "- SHA-256: $(cut -d' ' -f1 build-evidence/debug-apk-sha256.txt)"
+          } > build-evidence/DEBUG_APK_REPORT.md
+
+      - name: Upload verified debug APK to Gofile immediately
+        id: gofile
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          size="$(stat -c '%s' "$APK")"
+          if [[ "$size" -gt 104857600 ]]; then
+            echo "Guest upload limit is 100 MB; APK is $size bytes." >&2
+            exit 1
+          fi
+          curl --silent --show-error --fail \
+            --request POST \
+            --form "file=@$APK;type=application/vnd.android.package-archive" \
+            "https://upload.gofile.io/uploadfile" \
+            --output "$RUNNER_TEMP/gofile-upload-response.json"
+          python3 - "$RUNNER_TEMP/gofile-upload-response.json" "$GITHUB_WORKSPACE/build-evidence/GOFILE_UPLOAD.txt" "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
+          import os
+          import sys
+
+          response_path, report_path, output_path, summary_path = sys.argv[1:]
+          with open(response_path, "r", encoding="utf-8") as handle:
+              payload = json.load(handle)
+          if payload.get("status") != "ok":
+              raise SystemExit("Gofile rejected the upload: " + str(payload.get("status", "unknown status")))
+          data = payload.get("data") or {}
+          page = data.get("downloadPage")
+          name = data.get("name")
+          size = data.get("size")
+          if not page or not isinstance(page, str) or not page.startswith("https://gofile.io/"):
+              raise SystemExit("Gofile response did not include a valid download page.")
+          lines = [
+              "Gofile upload: successful",
+              "Download page: " + page,
+              "File: " + str(name or "app-debug.apk"),
+              "Size: " + str(size if size is not None else "not reported"),
+              "Upload code: " + str(data.get("code") or "not reported"),
+          ]
+          with open(report_path, "w", encoding="utf-8") as handle:
+              handle.write("\n".join(lines) + "\n")
+          with open(output_path, "a", encoding="utf-8") as handle:
+              handle.write("download_page=" + page + "\n")
+          with open(summary_path, "a", encoding="utf-8") as handle:
+              handle.write("## Debug APK uploaded to Gofile\n\n")
+              handle.write("**" + page + "**\n\n")
+              handle.write("File: " + str(name or "app-debug.apk") + "\n")
+          # Never print or persist the guest account token from Gofile's response.
+          PY
+          cat build-evidence/GOFILE_UPLOAD.txt
+          cat build-evidence/DEBUG_APK_REPORT.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run debug unit tests after Gofile upload
+        id: unit-tests
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace --max-workers=2 :app:testDebugUnitTest 2>&1 | tee build-evidence/gradle-unit-tests.log
+
+      - name: Run Android lint after Gofile upload
+        id: lint
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace --max-workers=2 :app:lintDebug 2>&1 | tee build-evidence/gradle-lint-debug.log
+
+      - name: Record verification outcomes
+        if: always()
+        shell: bash
+        env:
+          UNIT_OUTCOME: ${{ steps.unit-tests.outcome }}
+          LINT_OUTCOME: ${{ steps.lint.outcome }}
+        run: |
+          set -euo pipefail
+          {
+            echo
+            echo "## Verification after upload"
+            echo
+            echo "- Debug unit tests: ${UNIT_OUTCOME:-not run}"
+            echo "- Android lint: ${LINT_OUTCOME:-not run}"
+          } >> build-evidence/DEBUG_APK_REPORT.md
+          {
+            echo
+            echo "## Verification after upload"
+            echo
+            echo "- Debug unit tests: ${UNIT_OUTCOME:-not run}"
+            echo "- Android lint: ${LINT_OUTCOME:-not run}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK and build evidence to GitHub
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-v0.52.0-feature-debug
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            build-evidence/
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 14
+
+      - name: Fail workflow when post-upload verification failed
+        if: always()
+        env:
+          UNIT_OUTCOME: ${{ steps.unit-tests.outcome }}
+          LINT_OUTCOME: ${{ steps.lint.outcome }}
+        shell: bash
+        run: |
+          if [[ "${UNIT_OUTCOME:-}" != "success" || "${LINT_OUTCOME:-}" != "success" ]]; then
+            echo "The APK was built and uploaded, but one or more verification steps failed."
+            exit 1
+          fi
