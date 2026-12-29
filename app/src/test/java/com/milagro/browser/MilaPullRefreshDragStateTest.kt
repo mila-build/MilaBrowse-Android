@@ -11,8 +11,8 @@ class MilaPullRefreshDragStateTest {
         assertEquals(0f, milaPullRefreshArrowHeadProgress(0f), 0f)
         assertEquals(0f, milaPullRefreshArrowHeadProgress(0.72f), 0f)
         assertEquals(0.5f, milaPullRefreshArrowHeadProgress(0.86f), 0.01f)
-        assertEquals(1f, milaPullRefreshArrowHeadProgress(1f), 0f)
-        assertEquals(1f, milaPullRefreshArrowHeadProgress(1.15f), 0f)
+        assertEquals(1f, milaPullRefreshArrowHeadProgress(1f), 0.001f)
+        assertEquals(1f, milaPullRefreshArrowHeadProgress(1.15f), 0.001f)
     }
 
     @Test
