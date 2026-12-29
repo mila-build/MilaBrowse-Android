@@ -281,6 +281,7 @@ fi
 IFS=x read -r DISPLAY_WIDTH DISPLAY_HEIGHT <<< "$DISPLAY_SIZE"
 SWIPE_X=$((DISPLAY_WIDTH / 2))
 SWIPE_TOP=$((DISPLAY_HEIGHT * 25 / 100))
+SWIPE_MORPH_END=$((DISPLAY_HEIGHT * 50 / 100))
 SWIPE_BOTTOM=$((DISPLAY_HEIGHT * 75 / 100))
 
 echo "[4] Verify upward page swipes never trigger refresh"
@@ -300,7 +301,7 @@ snapshot_state refresh-upward-negative
 
 echo "[5] Verify downward top-edge pull renders the Mila morph and refreshes on release"
 refresh_token_before="$refresh_token_after_upward"
-adb shell input swipe "$SWIPE_X" "$SWIPE_TOP" "$SWIPE_X" "$SWIPE_BOTTOM" 650 >/dev/null 2>&1 &
+adb shell input swipe "$SWIPE_X" "$SWIPE_TOP" "$SWIPE_X" "$SWIPE_MORPH_END" 650 >/dev/null 2>&1 &
 PULL_SWIPE_PID=$!
 sleep 0.30
 timeout 15 adb exec-out screencap -p > "$OUT/tab-live-refresh-morph-midpoint.png"
