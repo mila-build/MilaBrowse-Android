@@ -189,6 +189,19 @@ for node in root.iter("node"):
 raise SystemExit(1)
 PY
 }
+node_enabled_desc() {
+  local file="$1" prefix="$2"
+  python3 - "$file" "$prefix" <<'PY'
+import sys, xml.etree.ElementTree as ET
+path, prefix = sys.argv[1:]
+root = ET.parse(path).getroot()
+for node in root.iter("node"):
+    if node.attrib.get("content-desc", "").startswith(prefix):
+        print(node.attrib.get("enabled", "false").lower())
+        raise SystemExit(0)
+raise SystemExit(f"Could not find accessibility node: {prefix}")
+PY
+}
 tap_desc() {
   local prefix="$1" name="$2" point x y
   dump_ui "$name"
@@ -289,10 +302,58 @@ assert set(state["documents"]) == {initial_document}, "WebView reloaded while Pr
 assert len(state["pings"]) > int(previous_pings) + 1, "WebView heartbeat stopped behind Profile More tools"
 PY
 snapshot_state profile-tools-open
-echo "[6/7] Return to Profiles, create a blank tab, then restore the live page tab"
-adb shell input keyevent 4
-sleep 2
-wait_for_text "Profiles" profiles-returned 15
+echo "[6/8] Round-trip a named profile without reloading Personal's page"
+wait_for_text "Profiles" profiles-before-switch 15
+dump_ui profile-switch-availability
+PROFILE_ADD_ENABLED="$(node_enabled_desc "$OUT/profile-switch-availability.xml" "Add profile")"
+PROFILE_SWITCH_OUTCOME="skipped: emulator WebView does not support isolated profiles"
+if [[ "$PROFILE_ADD_ENABLED" == "true" ]]; then
+  tap_desc "Add profile" open-profile-editor
+  wait_for_text "Create profile" create-profile-editor 15
+  tap_text "Name" enter-profile-name
+  adb shell input text "Work"
+  adb shell input keyevent 4
+  sleep 1
+  tap_desc "Save profile" save-work-profile
+  wait_for_text "Work profile" work-profile-selected 20
+  sleep 2
+  WORK_STATE="$(state_json)"
+  python3 - "$INITIAL_DOCUMENT" "$WORK_STATE" <<'PY'
+import json, sys
+initial_document, raw = sys.argv[1:]
+state = json.loads(raw)
+assert set(state["documents"]) == {initial_document}, (
+    f"Original document reloaded when switching to Work: {state['documents']}"
+)
+PY
+  PROFILE_BASE_PINGS="$(python3 -c 'import json,sys; print(len(json.load(sys.stdin)["pings"]))' <<< "$WORK_STATE")"
+  tap_desc "Personal profile" return-to-personal
+  wait_for_text "Personal profile" personal-profile-selected 20
+  RESUMED=false
+  for attempt in $(seq 1 30); do
+    PROFILE_RETURN_STATE="$(state_json)"
+    if python3 - "$INITIAL_DOCUMENT" "$PROFILE_BASE_PINGS" "$PROFILE_RETURN_STATE" <<'PY'
+import json, sys
+initial_document, previous_pings, raw = sys.argv[1:]
+state = json.loads(raw)
+same_document = set(state["documents"]) == {initial_document}
+resumed = len(state["pings"]) > int(previous_pings)
+raise SystemExit(0 if same_document and resumed else 1)
+PY
+    then
+      RESUMED=true
+      break
+    fi
+    sleep 0.5
+  done
+  test "$RESUMED" = true
+  PROFILE_SWITCH_OUTCOME="passed"
+else
+  echo "Named-profile round trip skipped: Add profile is disabled by the active WebView provider."
+fi
+snapshot_state profile-switch
+
+echo "[7/8] Create a blank tab, then restore the live page tab"
 tap_desc "New tab" create-second-tab
 wait_for_text "Tabs, 2 open" second-tab-home 20
 tap_desc "Tabs, 2 open" reopen-tab-grid
@@ -312,7 +373,7 @@ PY
 timeout 15 adb exec-out screencap -p > "$OUT/final-page.png" 2>/dev/null || true
 snapshot_state final
 dump_ui final-page
-echo "[7/7] Check fatal exceptions and record results"
+echo "[8/8] Check fatal exceptions and record results"
 adb logcat -d -t 12000 > "$OUT/logcat.txt"
 if grep -A5 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser'; then
   echo "Mila Browse crashed during the retention test."
@@ -325,13 +386,14 @@ fi
   echo "- HTTPS/public network not required; local HTTP fixture reached WebView."
   echo "- Profiles modal: passed; original document ID remained unchanged."
   echo "- Profiles More tools: passed; original document continued sending heartbeats."
+  echo "- Named profile switch and return: $PROFILE_SWITCH_OUTCOME"
   echo "- New tab creation and returning to existing tab: passed."
   echo "- Existing page document ID: $INITIAL_DOCUMENT"
   echo "- Original page load count: $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["page_loads"])' "$OUT/server-state-final.json")"
-  echo "- Existing page heartbeat count: $(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["pings"]))' "$OUT/server-state-final.json")"
+  echo "- Original page heartbeat count: $(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["pings"]))' "$OUT/server-state-final.json")"
   echo "- Mila Browse fatal exception: none"
   echo
-  echo "Scope: this checks renderer/document retention through the tested overlays and tab switch; it does not measure button latency or validate all profile-storage APIs."
+  echo "Scope: this checks document retention and heartbeat through Profiles, Profile More Tools, an optional named-profile round trip, and a tab switch; it does not measure button latency or validate all profile-storage APIs."
 } > "$OUT/EMULATOR_RETENTION_REPORT.md"
 
 echo "Mila Browse runtime retention smoke test passed."
