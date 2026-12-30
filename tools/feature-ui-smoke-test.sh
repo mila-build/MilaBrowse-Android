@@ -123,6 +123,11 @@ done
 curl --silent --fail http://127.0.0.1:8765/state >/dev/null
 
 echo "[1/7] Connect emulator to local fixture and install the current APK"
+# The hosted Pixel 2 image can leave an unresponsive Pixel Launcher dialog
+# over the app after boot. The test launches BrowserActivity explicitly and
+# never navigates Home, so stop the launcher process to keep that system dialog
+# from masking the in-app pull indicator and touch stream.
+adb shell am force-stop com.google.android.apps.nexuslauncher >/dev/null 2>&1 || true
 adb reverse tcp:8765 tcp:8765
 adb shell pm clear com.milagro.browser >/dev/null 2>&1 || true
 adb install -r "$APK_PATH"
