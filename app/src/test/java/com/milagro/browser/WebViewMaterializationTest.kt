@@ -65,6 +65,14 @@ class WebViewMaterializationTest {
     }
 
     @Test
+    fun inactiveRetainedWebViewsDetachWithoutDestroyingTheirDocuments() {
+        assertTrue(shouldDetachInactiveWebViewFromHost("background-tab", "active-tab"))
+        assertFalse(shouldDetachInactiveWebViewFromHost("active-tab", "active-tab"))
+        assertFalse(shouldDetachInactiveWebViewFromHost("", "active-tab"))
+        assertTrue(shouldDetachInactiveWebViewFromHost("background-tab", ""))
+    }
+
+    @Test
     fun popupMaterializesEvenWhenBlankAndBackgrounded() {
         assertTrue(shouldMaterializeWebViewForTab(false, true, "about:blank"))
     }

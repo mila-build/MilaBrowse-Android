@@ -22,6 +22,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 
 import androidx.compose.animation.AnimatedVisibility as ComposeAnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -2069,12 +2070,24 @@ private fun AddressToolbar(
                                     contentDescription = if (tab.loading) "Stop loading" else "Reload"
                                 }
                         ) {
-                            Icon(
-                                if (tab.loading) Icons.Default.Close else Icons.Default.Refresh,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp18))
-                            )
+                            AnimatedContent(
+                                targetState = tab.loading,
+                                transitionSpec = {
+                                    fadeIn(
+                                        animationSpec = tween(150, easing = FastOutSlowInEasing)
+                                    ) togetherWith fadeOut(
+                                        animationSpec = tween(100, easing = FastOutSlowInEasing)
+                                    )
+                                },
+                                label = "Stop loading and reload icon"
+                            ) { loading ->
+                                Icon(
+                                    if (loading) Icons.Default.Close else Icons.Default.Refresh,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp18))
+                                )
+                            }
                         }
                     }
 
@@ -2535,6 +2548,16 @@ private fun TabPreviewCard(
         isCurrent -> milaBlendColor(cardSurface, MaterialTheme.colorScheme.primary, 0.07f)
         else -> cardSurface
     }
+    val animatedOutline by animateColorAsState(
+        targetValue = outline,
+        animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing),
+        label = "Tab preview outline"
+    )
+    val animatedContainer by animateColorAsState(
+        targetValue = container,
+        animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing),
+        label = "Tab preview surface"
+    )
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val compactGrid = maxWidth < MilaTokens.Space.dp260
@@ -2547,12 +2570,12 @@ private fun TabPreviewCard(
                 .semantics { contentDescription = "Preview of $previewTitle ($domain)" }
                 .border(
                     if (isCurrent || isSelected) MilaTokens.Space.dp1_4 else MilaTokens.Space.dp0_7,
-                    outline,
+                    animatedOutline,
                     milaCorner(MilaTokens.Space.dp18)
                 )
                 ,
             shape = milaCorner(MilaTokens.Space.dp18),
-            colors = CardDefaults.cardColors(containerColor = container),
+            colors = CardDefaults.cardColors(containerColor = animatedContainer),
             elevation = CardDefaults.cardElevation(defaultElevation = if (isCurrent || isSelected) MilaTokens.Space.dp1 else MilaTokens.Space.dp0)
         ) {
             if (compactGrid) {
@@ -5927,7 +5950,7 @@ private fun BrowserMenuSheet(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Adaptive(minSize = MilaTokens.Space.dp160),
                 modifier = Modifier.fillMaxWidth().heightIn(max = MilaTokens.Space.dp430),
                 horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8),
                 verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp7),

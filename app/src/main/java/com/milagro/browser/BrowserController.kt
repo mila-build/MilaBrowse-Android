@@ -3206,13 +3206,12 @@ class BrowserController(
 
         fun deactivateRetainedWebView(
             tabId: String,
-            view: WebView,
-            detachFromHost: Boolean
+            view: WebView
         ) {
-            // Keep ordinary tab/profile switches in the same FrameLayout. Hidden
-            // WebViews remain attached with their document and surface intact;
-            // only a real host replacement detaches them for re-parenting.
-            if (detachFromHost) {
+            // Keep inactive renderer/document instances cached, but detach their Views
+            // from the active host. This prevents stacked invisible Android surfaces;
+            // selecting the tab reattaches the same WebView without reloading its page.
+            if (shouldDetachInactiveWebViewFromHost(tabId, resolvedSelectedId)) {
                 (view.parent as? ViewGroup)?.removeView(view)
             }
             view.clearFocus()
@@ -3229,7 +3228,7 @@ class BrowserController(
             // retained views once; ordinary tab and profile switches remain O(1).
             webViews.forEach { (tabId, view) ->
                 if (tabId != resolvedSelectedId) {
-                    deactivateRetainedWebView(tabId, view, detachFromHost = true)
+                    deactivateRetainedWebView(tabId, view)
                 }
             }
         } else if (previousSelectedTabId.isNotBlank() &&
@@ -3238,7 +3237,7 @@ class BrowserController(
             // All other inactive WebViews were already detached and paused by the
             // previous selection. Only the outgoing renderer needs deactivation.
             webViews[previousSelectedTabId]?.let {
-                deactivateRetainedWebView(previousSelectedTabId, it, detachFromHost = false)
+                deactivateRetainedWebView(previousSelectedTabId, it)
             }
         }
 

@@ -14,6 +14,7 @@ component_engine = (ROOT / "app/src/main/java/com/milagro/browser/MilaComponentE
 pull_refresh = (ROOT / "app/src/main/java/com/milagro/browser/MilaPullRefreshLayout.kt").read_text(encoding="utf-8")
 controller = (ROOT / "app/src/main/java/com/milagro/browser/BrowserController.kt").read_text(encoding="utf-8")
 models = (ROOT / "app/src/main/java/com/milagro/browser/BrowserModels.kt").read_text(encoding="utf-8")
+materialization_tests = (ROOT / "app/src/test/java/com/milagro/browser/WebViewMaterializationTest.kt").read_text(encoding="utf-8")
 adblocker = (ROOT / "app/src/main/java/com/milagro/browser/AdBlocker.kt").read_text(encoding="utf-8")
 smoke_test = (ROOT / "tools/rebuild-v1-smoke-test.sh").read_text(encoding="utf-8")
 feature_smoke_test = (ROOT / "tools/feature-ui-smoke-test.sh").read_text(encoding="utf-8")
@@ -65,6 +66,10 @@ if 'name="mila_default_accent">#FF356FCA' not in colors_xml or "@color/mila_defa
 if "#FF" in styles_xml or "@color/mila_splash_light" not in styles_xml or "@color/mila_splash_dark" not in styles_xml:
     raise SystemExit("Native light/dark window fallback colors must resolve through named Mila color resources.")
 general = section("private fun BrowserMenuSheet(", "private fun ProfileMoreToolsContent(")
+if "GridCells.Adaptive(minSize = MilaTokens.Space.dp160)" not in general:
+    raise SystemExit("Page tools must adapt the column count to available width instead of squeezing tiles on narrow devices.")
+if "Tab preview outline" not in source or "Tab preview surface" not in source or "animateColorAsState(" not in source:
+    raise SystemExit("Tab preview selection/current state must transition with the shared Mila motion token.")
 profile = section("private fun ProfileMoreToolsContent(", "private fun ProfileToolActionRow(")
 actions = section("private fun ProfileToolActionRow(", "private fun CompactNavigationAction(")
 profiles_sheet = section("private fun ProfilesSheet(", "private fun SharedSheetContent(")
@@ -451,6 +456,12 @@ if (
     or "pendingRecentlyClosedRestoreTabIds" not in controller
 ):
     raise SystemExit("Tab selection must defer first-time WebView construction, tab closure must defer renderer teardown, and rapid recently-closed restores must retain session state.")
+if (
+    "shouldDetachInactiveWebViewFromHost(tabId, resolvedSelectedId)" not in controller
+    or "shouldDetachInactiveWebViewFromHost(" not in models
+    or "inactiveRetainedWebViewsDetachWithoutDestroyingTheirDocuments" not in materialization_tests
+):
+    raise SystemExit("Inactive tabs/profiles must detach their Views from the active host while retaining the same WebView document and renderer instance.")
 address_toolbar = section("private fun AddressToolbar(", "private fun TabsCounterButton(")
 if "OmniboxLoadingIndicator(" not in address_toolbar or "controller.activeOmniboxLoadingStyle" not in address_toolbar:
     raise SystemExit("Page loading progress must render inside the configured omnibox.")
@@ -465,11 +476,12 @@ if (
     or "MilaPullRefreshMorphIndicator(" not in source
     or "onPullProgress = pullIndicatorState::updateDistanceFraction" not in source
     or "class MilaPullRefreshIndicatorState" not in morph_indicator
-    or "private val milaPullRefreshMShape = floatArrayOf(" not in morph_indicator
-    or "milaPullRefreshPointOnM(" not in morph_indicator
-    or "drawPath(" not in morph_indicator
-    or "drawCircle(" not in morph_indicator
-    or "milaPullRefreshArrowHeadProgress(morphProgress)" not in morph_indicator
+    or "ContainedLoadingIndicator(" not in morph_indicator
+    or "ExperimentalMaterial3ExpressiveApi" not in morph_indicator
+    or "progress = { state.distanceFraction }" not in morph_indicator
+    or "milaPullRefreshIndicatorOffsetDp(progress)" not in morph_indicator
+    or "Modifier.graphicsLayer" not in morph_indicator
+    or "MILA_PULL_REFRESH_THRESHOLD_DP = 80f" not in refresh_layout
     or "controller.isPullRefreshActive" not in source
     or "controller.pullToRefresh()" not in source
     or "FrameLayout(context)" not in refresh_layout
@@ -488,9 +500,9 @@ if (
     or "androidx.swiperefreshlayout" in app_gradle
     or "expressiveIndicatorStateTracksPullOvershootAndReturnsToIdle" not in refresh_tests
 ):
-    raise SystemExit("Pull-to-refresh must render Mila's M-to-refresh-arrow morph above WebView, report native drag progress, arbitrate top-edge gestures, and keep the WebView viewport stationary.")
+    raise SystemExit("Pull-to-refresh must use Material 3 Expressive's contained morph, track native WebView drag progress, arbitrate top-edge gestures, and keep the WebView viewport stationary.")
 if "AnimatedContent(" in section("private fun ProfilesSheet(", "@Composable\nprivate fun SharedSheetContent("):
-    raise SystemExit("The morph animation belongs to pull-to-refresh, not the tabs toolbar.")
+    raise SystemExit("The pull-refresh morph must remain on the browser surface, not the tabs toolbar.")
 refresh_test = smoke_test.split("# A single valid upward swipe", 1)[1].split("# Verify the complete in-memory identity", 1)[0]
 if (
     "refresh_token_before_upward" not in refresh_test

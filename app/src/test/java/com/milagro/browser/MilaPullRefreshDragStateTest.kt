@@ -10,7 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 
 class MilaPullRefreshDragStateTest {
     @Test
-    fun milaMorphIndicatorStateTracksPullOvershootAndReturnsToIdle() {
+    fun expressiveIndicatorStateTracksPullOvershootAndReturnsToIdle() {
         val state = MilaPullRefreshIndicatorState(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
         assertEquals(0f, state.distanceFraction, 0f)
 
@@ -50,58 +50,61 @@ class MilaPullRefreshDragStateTest {
     }
 
     @Test
-    fun milaMToArrowIndicatorRevealsArrowheadOnlyNearTheEndOfThePull() {
-        assertEquals(0f, milaPullRefreshArrowHeadProgress(0.50f), 0f)
-        assertEquals(0f, milaPullRefreshArrowHeadProgress(0.72f), 0f)
-        assertEquals(0.5f, milaPullRefreshArrowHeadProgress(0.86f), 0.001f)
-        assertEquals(1f, milaPullRefreshArrowHeadProgress(1f), 0f)
+    fun expressiveContainedMorphTracksThePullAndUsesTheMaterialThresholdOffset() {
+        assertEquals(0f, milaPullRefreshMorphFraction(0f), 0f)
+        assertEquals(0.5f, milaPullRefreshMorphFraction(0.5f), 0f)
+        assertEquals(1f, milaPullRefreshMorphFraction(1.15f), 0f)
+        assertEquals(-64f, milaPullRefreshIndicatorOffsetDp(0f), 0f)
+        assertEquals(-24f, milaPullRefreshIndicatorOffsetDp(0.5f), 0f)
+        assertEquals(16f, milaPullRefreshIndicatorOffsetDp(1f), 0f)
+        assertEquals(28f, milaPullRefreshIndicatorOffsetDp(1.15f), 0f)
     }
 
     @Test
-    fun originalRefreshThresholdIsOneHundredFourDpAcrossDensities() {
-        assertEquals(104f, milaPullRefreshThresholdPx(1f), 0f)
-        assertEquals(286f, milaPullRefreshThresholdPx(2.75f), 0f)
+    fun expressiveRefreshThresholdMatchesMaterialThreeAcrossDensities() {
+        assertEquals(80f, milaPullRefreshThresholdPx(1f), 0f)
+        assertEquals(220f, milaPullRefreshThresholdPx(2.75f), 0f)
     }
 
     @Test
     fun pullProgressTracksFingerDistanceDirectly() {
-        val drag = MilaPullRefreshDragState(8f, 104f, 119.6f)
+        val drag = MilaPullRefreshDragState(8f, 80f, 92f)
         drag.begin(0f, 0f, true)
-        assertTrue(drag.shouldIntercept(0f, 52f))
-        assertEquals(52f, drag.pullDistancePx, 0.001f)
+        assertTrue(drag.shouldIntercept(0f, 40f))
+        assertEquals(40f, drag.pullDistancePx, 0.001f)
         assertEquals(0.5f, drag.displayFraction, 0.001f)
         assertFalse(drag.release())
     }
 
     @Test
     fun refreshTriggersAtTheOriginalOneHundredFourDpPullDistance() {
-        val drag = MilaPullRefreshDragState(8f, 104f, 119.6f)
+        val drag = MilaPullRefreshDragState(8f, 80f, 92f)
         drag.begin(0f, 0f, true)
-        assertTrue(drag.shouldIntercept(0f, 104f))
-        assertEquals(104f, drag.pullDistancePx, 0.001f)
+        assertTrue(drag.shouldIntercept(0f, 80f))
+        assertEquals(80f, drag.pullDistancePx, 0.001f)
         assertTrue(drag.release())
     }
 
     @Test
-    fun originalMorphStopsAtTheCompletedArrowWithOnlySmallPullOvertravel() {
-        assertEquals(1f, milaPullRefreshDisplayFraction(104f, 104f), 0.001f)
-        assertEquals(1.15f, milaPullRefreshDisplayFraction(119.6f, 104f), 0.001f)
-        assertEquals(1.15f, milaPullRefreshDisplayFraction(240f, 104f), 0.001f)
+    fun expressiveMorphStopsAtTheCompletedShapeWithOnlySmallPullOvertravel() {
+        assertEquals(1f, milaPullRefreshDisplayFraction(80f, 80f), 0.001f)
+        assertEquals(1.15f, milaPullRefreshDisplayFraction(92f, 80f), 0.001f)
+        assertEquals(1.15f, milaPullRefreshDisplayFraction(240f, 80f), 0.001f)
         assertEquals(1f, milaPullRefreshMorphFraction(1f), 0f)
         assertEquals(1f, milaPullRefreshMorphFraction(1.15f), 0f)
     }
 
     @Test
     fun belowThresholdReleaseDoesNotRefresh() {
-        val drag = MilaPullRefreshDragState(8f, 104f, 119.6f)
+        val drag = MilaPullRefreshDragState(8f, 80f, 92f)
         drag.begin(0f, 0f, true)
-        assertTrue(drag.shouldIntercept(0f, 103f))
+        assertTrue(drag.shouldIntercept(0f, 79f))
         assertFalse(drag.release())
     }
 
     @Test
     fun reversingToTheTouchStartCancelsRefresh() {
-        val drag = MilaPullRefreshDragState(8f, 104f, 119.6f)
+        val drag = MilaPullRefreshDragState(8f, 80f, 92f)
         drag.begin(12f, 10f, true)
         assertTrue(drag.shouldIntercept(14f, 120f))
         assertTrue(drag.isDragging)
@@ -156,7 +159,7 @@ class MilaPullRefreshDragStateTest {
 
     @Test
     fun gestureCannotStartWhileChildCanScrollUp() {
-        val drag = MilaPullRefreshDragState(8f, 104f, 119.6f)
+        val drag = MilaPullRefreshDragState(8f, 80f, 92f)
         drag.begin(0f, 0f, false)
         assertFalse(drag.shouldIntercept(0f, 200f))
     }

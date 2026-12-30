@@ -10,10 +10,10 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-// Recovered from the original Mila WebView pull recognizer: require a deliberate
-// vertical bias so diagonal page gestures are not stolen by refresh.
+// Keep the native WebView gesture gate, but use the Material 3 pull threshold.
+// A 1:1 drag mapping avoids the excessively long pull caused by halving finger travel.
 private const val MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1.73f
-private const val MILA_PULL_REFRESH_THRESHOLD_DP = 104f
+internal const val MILA_PULL_REFRESH_THRESHOLD_DP = 80f
 private const val MILA_PULL_REFRESH_DRAG_MULTIPLIER = 1f
 private const val MILA_PULL_REFRESH_MAX_OVERSHOOT = 0.15f
 

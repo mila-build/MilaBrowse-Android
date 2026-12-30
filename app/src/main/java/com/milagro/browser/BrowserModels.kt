@@ -340,6 +340,9 @@ internal fun tabGridPreviewHeightDp(previewSize: String): Int =
 internal fun isSelectedWebView(tabId: String, selectedTabId: String): Boolean =
     tabId.isNotBlank() && tabId == selectedTabId
 
+internal fun shouldDetachInactiveWebViewFromHost(tabId: String, selectedTabId: String): Boolean =
+    tabId.isNotBlank() && tabId != selectedTabId
+
 internal fun shouldMaterializeWebViewForTab(
     hasExistingView: Boolean,
     isPopup: Boolean,

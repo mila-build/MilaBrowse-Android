@@ -336,8 +336,8 @@ internal object MilaTokens {
         const val none = 1
         // A perceptible shared transition for route, sheet, toolbar and tab UI.
         // Keep it short enough for navigation while avoiding the blink-like 180 ms fade.
-        const val transition = 280
-        const val springStiffness = 320f
+        const val transition = 320
+        const val springStiffness = 280f
     }
 }
 
