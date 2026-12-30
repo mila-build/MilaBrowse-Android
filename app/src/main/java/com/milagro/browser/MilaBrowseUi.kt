@@ -1335,6 +1335,9 @@ private fun BrowserScreen(controller: BrowserController) {
     // updates therefore invalidate the indicator, not the toolbar or browser route.
     val pullIndicatorScope = rememberCoroutineScope()
     val pullIndicatorState = remember { MilaPullRefreshIndicatorState(pullIndicatorScope) }
+    LaunchedEffect(reducedMotionEnabled) {
+        pullIndicatorState.setReducedMotionEnabled(reducedMotionEnabled)
+    }
     LaunchedEffect(tab?.id, pullRefreshEnabled) {
         pullIndicatorState.updateDistanceFraction(0f)
     }

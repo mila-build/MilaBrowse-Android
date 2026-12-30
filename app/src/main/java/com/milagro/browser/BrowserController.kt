@@ -3145,7 +3145,6 @@ class BrowserController(
             view.isFocusableInTouchMode = false
             view.isClickable = false
             view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
             pauseWebViewRenderer(selectedId, view)
         }
         boundWebViewHost = null
@@ -3208,7 +3207,6 @@ class BrowserController(
             view.isFocusableInTouchMode = false
             view.isClickable = false
             view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
             pauseWebViewRenderer(tabId, view)
         }
 
@@ -3294,7 +3292,6 @@ class BrowserController(
         existing.isFocusableInTouchMode = true
         existing.isClickable = true
         existing.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-        existing.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         if (activityResumed) resumeWebViewRenderer(tab.id, existing)
         existing.bringToFront()
 
@@ -3501,10 +3498,9 @@ class BrowserController(
         view.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
         view.clipToOutline = true
         view.setBackgroundColor(webSurfaceColor)
-        // Keep every live tab at WebView's recommended IMPORTANT renderer priority.
-        // BOUND is a lower-priority request and makes the selected page more
-        // vulnerable to renderer eviction; visibility is managed independently.
-        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        // WebView's platform default is IMPORTANT regardless of visibility.
+        // Leave the priority policy untouched; retain pages by controlling only
+        // the selected instance's onPause()/onResume() lifecycle.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
             runCatching {
                 WebSettingsCompat.setWebAuthenticationSupport(

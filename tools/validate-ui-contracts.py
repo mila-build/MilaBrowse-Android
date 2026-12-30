@@ -796,14 +796,17 @@ if (
 ):
     raise SystemExit("WebViews must attach to the verified owning profile store and confirm the assigned WebView profile before navigation.")
 if (
-    "setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND" in controller
-    or controller.count("setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)") < 4
-    or "pauseWebViewRenderer(tabId, view)" not in controller
-    or "resumeWebViewRenderer(tab.id, existing)" not in controller
+    "setRendererPriorityPolicy(" in controller
+    or "override fun onRenderProcessGone(" not in controller
+    or "private fun pauseWebViewRenderer(" not in controller
+    or "private fun resumeWebViewRenderer(" not in controller
+    or ".pauseTimers(" in controller
+    or ".resumeTimers(" in controller
 ):
     raise SystemExit(
-        "Every retained WebView must stay at IMPORTANT priority (never BOUND or WAIVED); "
-        "visibility and pause state are managed separately so hidden tabs can resume without reload."
+        "Retained WebViews must use Android's default IMPORTANT renderer priority, "
+        "recover renderer loss, and pause/resume only the selected WebView instance "
+        "without process-global timers."
     )
 if 'contentDescription = if (isSelected) "Deselect tab" else "Select tab"' not in tab_selection_orb:
     raise SystemExit("The tab selection orb must expose the correct selected/unselected accessibility action.")
@@ -830,7 +833,7 @@ toast_host = section(
     "@Composable\nprivate fun MilaFeedbackHosts(",
     "@Composable\nprivate fun MilaFloatingFeedback("
 )
-feedback = section("private fun MilaFloatingFeedback(", "@Composable\\nprivate fun OmniboxLoadingIndicator(")
+feedback = section("private fun MilaFloatingFeedback(", "@Composable\nprivate fun OmniboxLoadingIndicator(")
 if (
     "contentAlignment = Alignment.BottomCenter" not in toast_host
     or "padding(bottom = MilaTokens.Space.dp104)" not in toast_host

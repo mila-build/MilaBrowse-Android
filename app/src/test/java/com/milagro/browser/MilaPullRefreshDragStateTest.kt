@@ -31,6 +31,18 @@ class MilaPullRefreshDragStateTest {
     }
 
     @Test
+    fun reducedMotionSnapsPullIndicatorSettleWithoutStartingAnAnimation() {
+        val state = MilaPullRefreshIndicatorState(
+            CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        )
+        state.setReducedMotionEnabled(true)
+        state.updateDistanceFraction(0.75f)
+        state.animateToHiddenAsync()
+        assertEquals(0f, state.distanceFraction, 0f)
+        assertFalse(state.isAnimating)
+    }
+
+    @Test
     fun originalRefreshThresholdIsOneHundredFourDpAcrossDensities() {
         assertEquals(104f, milaPullRefreshThresholdPx(1f), 0f)
         assertEquals(286f, milaPullRefreshThresholdPx(2.75f), 0f)

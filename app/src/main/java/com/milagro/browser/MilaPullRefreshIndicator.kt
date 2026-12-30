@@ -38,6 +38,8 @@ internal class MilaPullRefreshIndicatorState(
     private val animating = mutableStateOf(false)
     private var animationJob: Job? = null
     private var animationGeneration = 0L
+    private var animationTarget: Float? = null
+    private var reducedMotionEnabled = false
 
     override val distanceFraction: Float
         get() = distance.floatValue
@@ -53,6 +55,16 @@ internal class MilaPullRefreshIndicatorState(
     fun updateDistanceFraction(value: Float) {
         cancelOngoingAnimation()
         distance.floatValue = value.coerceAtLeast(0f)
+    }
+
+    fun setReducedMotionEnabled(enabled: Boolean) {
+        if (reducedMotionEnabled == enabled) return
+        reducedMotionEnabled = enabled
+        if (enabled) {
+            val target = animationTarget
+            cancelOngoingAnimation()
+            if (target != null) distance.floatValue = target
+        }
     }
 
     /** Animate a cancelled or completed pull out of the browser viewport. */
@@ -77,6 +89,11 @@ internal class MilaPullRefreshIndicatorState(
 
     private fun startAnimation(target: Float) {
         val generation = cancelOngoingAnimation()
+        if (reducedMotionEnabled) {
+            distance.floatValue = target
+            return
+        }
+        animationTarget = target
         animationJob = animationScope.launch {
             animateDistanceTo(target, generation)
         }
@@ -86,28 +103,33 @@ internal class MilaPullRefreshIndicatorState(
         animationGeneration += 1L
         animationJob?.cancel()
         animationJob = null
+        animationTarget = null
         animating.value = false
         return animationGeneration
     }
 
     private suspend fun animateDistanceTo(target: Float, generation: Long) {
         val start = distance.floatValue
-        if (kotlin.math.abs(start - target) <= 0.001f) {
+        if (reducedMotionEnabled || kotlin.math.abs(start - target) <= 0.001f) {
             if (generation == animationGeneration) {
                 distance.floatValue = target
                 animating.value = false
                 animationJob = null
+                animationTarget = null
             }
             return
         }
 
-        if (generation == animationGeneration) animating.value = true
+        if (generation == animationGeneration) {
+            animationTarget = target
+            animating.value = true
+        }
         try {
             animate(
                 initialValue = start,
                 targetValue = target,
                 animationSpec = tween(
-                    durationMillis = 190,
+                    durationMillis = MilaTokens.Motion.transition,
                     easing = FastOutSlowInEasing
                 )
             ) { value, _ ->
@@ -122,6 +144,7 @@ internal class MilaPullRefreshIndicatorState(
                 distance.floatValue = target
                 animating.value = false
                 animationJob = null
+                animationTarget = null
             }
         }
     }
