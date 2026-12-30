@@ -479,7 +479,18 @@ assert state["documents"] and state["documents"][-1] == initial_document, (
 assert len(state["pings"]) > int(previous_pings) + 1, "WebView heartbeat stopped behind Profile More tools"
 PY
 snapshot_state profile-tools-open
-echo "[6/8] Round-trip a named profile without reloading Personal's page"
+echo "[6/8] Verify the anchored link long-press menu stays compact"
+dump_ui context-link-target
+CONTEXT_LINK_POINT="$(node_bounds "$OUT/context-link-target.xml" text_exact "Long press target link")"
+read -r CONTEXT_LINK_X CONTEXT_LINK_Y <<< "$CONTEXT_LINK_POINT"
+adb shell input swipe "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" 1100
+wait_for_text "New tab" page-context-menu-open 12
+wait_for_text "Copy link" page-context-menu-open 5
+capture_new_screen "page-context-menu-compact.png"
+adb shell input keyevent 4
+wait_for_text "Long press target link" context-menu-dismissed 10
+
+echo "[7/9] Round-trip a named profile without reloading Personal's page"
 tap_desc "Back to profiles" profiles-before-switch
 wait_for_text "Profiles" profiles-before-switch 15
 dump_ui profile-switch-availability
