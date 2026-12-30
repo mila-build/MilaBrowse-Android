@@ -366,16 +366,7 @@ jobs:
           disable-linux-hw-accel: false
           disable-animations: true
           emulator-boot-timeout: 600
-          script: |
-            smoke_status=0
-            bash tools/rebuild-v1-smoke-test.sh "$GITHUB_WORKSPACE/emulator-input/app/build/outputs/apk/debug/app-debug.apk" > /tmp/mila-smoke.log 2>&1 || smoke_status=$?
-            # Always print the tail so a failure is visible in the job log.
-            tail -n 60 /tmp/mila-smoke.log || true
-            if [ "$smoke_status" -ne 0 ]; then
-              # Publish the exact failing lines as annotations for quick reading.
-              tail -n 20 /tmp/mila-smoke.log | sed 's/^/::error::/' || true
-            fi
-            exit "$smoke_status"
+          script: bash tools/run-emulator-acceptance.sh "$GITHUB_WORKSPACE/emulator-input/app/build/outputs/apk/debug/app-debug.apk"
 
       - name: Upload API ${{ matrix.api }} screenshots and acceptance evidence
         # Keep one non-duplicated screenshot set, captured on API 37.
