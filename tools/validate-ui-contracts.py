@@ -480,7 +480,7 @@ if (
     or "ExperimentalMaterial3ExpressiveApi" not in morph_indicator
     or "progress = { state.distanceFraction }" not in morph_indicator
     or "milaPullRefreshIndicatorOffsetDp(progress)" not in morph_indicator
-    or "Modifier.graphicsLayer" not in morph_indicator
+    or ".graphicsLayer {" not in morph_indicator
     or "MILA_PULL_REFRESH_THRESHOLD_DP = 80f" not in refresh_layout
     or "controller.isPullRefreshActive" not in source
     or "controller.pullToRefresh()" not in source
