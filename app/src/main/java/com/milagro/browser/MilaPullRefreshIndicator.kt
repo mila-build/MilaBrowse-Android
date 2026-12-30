@@ -40,8 +40,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 
 /**
- * Synchronous state bridge from the Android WebView touch recognizer to the
- * official Material 3 Expressive pull-to-refresh indicator.
+ * Synchronous state bridge from the Android WebView touch recognizer to Mila's
+ * native M-to-refresh-arrow pull indicator.
  *
  * Updating this state is a single snapshot write on the UI thread. It does not
  * enqueue a coroutine for every MotionEvent and the WebView viewport never moves.
