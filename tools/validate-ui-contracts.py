@@ -1262,7 +1262,7 @@ if (
     or "node_dimensions" not in feature_smoke_test
     or "POPUP_WIDTH_DP > 224 || POPUP_HEIGHT_DP > 136" not in feature_smoke_test
     or 'wait_for_text "More" page-context-menu-open 5' not in feature_smoke_test
-    or 'tap_text "More" page-context-menu-show-more' not in feature_smoke_test
+    or 'tap_desc "More" page-context-menu-show-more' not in feature_smoke_test
     or 'wait_for_text "Download" page-context-menu-expanded 5' not in feature_smoke_test
     or 'wait_for_text "Less" page-context-menu-expanded 5' not in feature_smoke_test
 ):

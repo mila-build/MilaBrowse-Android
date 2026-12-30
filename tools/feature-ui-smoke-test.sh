@@ -328,7 +328,7 @@ adb shell input swipe "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" "$CONTEXT_LINK_X" "$CO
 wait_for_text "Background" page-context-menu-open 12
 wait_for_text "More" page-context-menu-open 5
 capture_new_screen "page-context-menu-before-refresh.png"
-tap_text "More" page-context-menu-show-more
+tap_desc "More" page-context-menu-show-more
 wait_for_text "Download" page-context-menu-expanded 5
 wait_for_text "Less" page-context-menu-expanded 5
 adb shell input keyevent 4
