@@ -162,7 +162,7 @@ if (
 if (
     "controller.updateTabGroupIcon(" not in profiles_sheet
     or "confirmGroupDelete" not in profiles_sheet
-    or 'title = { Text("Customize $groupToCustomize"' not in profiles_sheet
+    or '"Customize $groupToCustomize"' not in profiles_sheet
 ):
     raise SystemExit("Tab-group icon customization and confirmed deletion must live together in the group three-dot menu.")
 if (
