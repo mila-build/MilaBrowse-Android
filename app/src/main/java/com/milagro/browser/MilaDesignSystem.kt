@@ -286,6 +286,7 @@ internal object MilaTokens {
     val dp112 = 112.dp
     val dp120 = 120.dp
     val dp128 = 128.dp
+    val dp136 = 136.dp
     val dp144 = 144.dp
     val dp160 = 160.dp
     val dp190 = 190.dp
@@ -327,6 +328,7 @@ internal object MilaTokens {
     val headline = 18.sp
     val displaySmall = 21.sp
     val display = 22.sp
+    val homeDisplay = 28.sp
 }
 
     object Shape {

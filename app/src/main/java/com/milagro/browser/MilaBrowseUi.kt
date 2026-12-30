@@ -1702,21 +1702,21 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                 Image(
                     painter = painterResource(id = R.drawable.mila_logo),
                     contentDescription = "Mila Browse",
-                    modifier = Modifier.size(MilaTokens.Space.dp44)
+                    modifier = Modifier.size(MilaTokens.Space.dp136)
                 )
                 Spacer(Modifier.height(MilaTokens.Space.dp20))
                 Text(
                     "Mila Browse",
-                    fontSize = MilaTokens.Type.display,
+                    fontSize = MilaTokens.Type.homeDisplay,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                Spacer(Modifier.height(MilaTokens.Space.dp20))
+                Spacer(Modifier.height(MilaTokens.Space.dp26))
                 SearchField(
                     searchEngine = controller.searchEngine,
                     resetKey = controller.activeTabId,
                     onSubmit = { controller.navigate(it) },
-                    placeholder = "Search with Mila Browse",
+                    placeholder = "Search or enter address",
                     modifier = Modifier.fillMaxWidth()
                 )
             }

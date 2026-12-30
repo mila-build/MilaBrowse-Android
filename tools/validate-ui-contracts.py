@@ -348,11 +348,12 @@ if (
     "horizontalArrangement = Arrangement.Center" not in compact_navigation
     or "verticalAlignment = Alignment.CenterVertically" not in compact_navigation
     or "heightIn(min = MilaTokens.Space.dp42)" not in compact_navigation
-    or "horizontalArrangement = Arrangement.Center" not in context_actions
-    or "verticalAlignment = Alignment.CenterVertically" not in context_actions
-    or "heightIn(min = MilaTokens.Space.dp48)" not in context_actions
+    or "MilaPillAction(" not in context_actions
+    or "height = MilaTokens.Control.compactActionHeight" not in context_actions
+    or "horizontalArrangement = Arrangement.Center" not in component_engine
+    or "verticalAlignment = Alignment.CenterVertically" not in component_engine
 ):
-    raise SystemExit("Navigation and context-menu actions must keep compact horizontal icon/label groups centered in their hit areas.")
+    raise SystemExit("Navigation actions and compact context-menu actions must use centered icon/label groups and the shared compact hit-area control.")
 if "MilaIconOrb(" not in site_info or "MilaIconOrb(" not in site_permission:
     raise SystemExit("Site information and permission content must use the shared refraction well.")
 profile_manager_action = section(
@@ -1252,15 +1253,17 @@ if (
     "Box(" not in new_tab
     or "contentAlignment = Alignment.Center" not in new_tab
     or "SearchField(" not in new_tab
-    or 'placeholder = "Search with Mila Browse"' not in new_tab
+    or 'placeholder = "Search or enter address"' not in new_tab
     or "R.drawable.mila_logo" not in new_tab
+    or "MilaTokens.Space.dp136" not in new_tab
+    or "MilaTokens.Type.homeDisplay" not in new_tab
     or any(label in new_tab for label in (
         "Quick links", "Recently visited", "Bookmarks",
         "bookmarksForCurrentProfile", "historyForCurrentProfile",
         "controller.showHomeQuickLinks", "controller.showHomeRecentPages"
     ))
 ):
-    raise SystemExit("Mila Home must remain the clean, centered logo-and-search New Tab page; do not add a bookmarks/history dashboard.")
+    raise SystemExit("Mila Home must keep the large centered logo, native address/search field and no bookmarks/history shortcut dashboard.")
 
 context_menu = section("private fun PageContextMenuSheet(", "private data class ContextMenuAction(")
 context_menu_actions = section("private fun ContextMenuActionRow(", "@Composable\nprivate fun SiteInfoSheet(")

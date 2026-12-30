@@ -179,7 +179,7 @@ jobs:
         run: |
           set -euo pipefail
           node --check automation/appium/mila-home.mjs
-          ruby -e 'require "yaml"; docs = YAML.load_stream(File.read(ARGV[0])); abort "Invalid Maestro flow" unless docs.length == 2 && docs[0]["appId"] == "com.milagro.browser" && docs[1].is_a?(Array) && docs[1].any? { |step| step.key?("launchApp") } && docs[1].any? { |step| step.key?("assertVisible") }' automation/maestro/mila-home.yaml
+          ruby -e 'require "yaml"; docs = YAML.load_stream(File.read(ARGV[0])); flow = docs[1]; abort "Invalid Maestro flow" unless docs.length == 2 && docs[0].is_a?(Hash) && docs[0]["appId"] == "com.milagro.browser" && flow.is_a?(Array) && flow.include?("launchApp") && flow.any? { |step| step.is_a?(Hash) && step.key?("assertVisible") }' automation/maestro/mila-home.yaml
           echo "Appium source and Maestro YAML passed syntax/structure checks."
           echo "Live Appium/Maestro device execution is intentionally not run in this no-device workflow."
 
