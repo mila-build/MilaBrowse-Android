@@ -8,6 +8,7 @@ smoke_status=0
 bash tools/rebuild-v1-smoke-test.sh "$APK_PATH" > "$LOG_FILE" 2>&1 || smoke_status=$?
 tail -n 80 "$LOG_FILE" || true
 if [ "$smoke_status" -ne 0 ]; then
-  tail -n 20 "$LOG_FILE" | sed 's/^/::error::/' || true
+  # GitHub keeps at most 10 annotations per step, so emit only the last lines.
+  tail -n 9 "$LOG_FILE" | sed 's/^/::error::/' || true
 fi
 exit "$smoke_status"
