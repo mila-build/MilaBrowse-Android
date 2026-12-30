@@ -1238,6 +1238,24 @@ if (
     or "Spacious" not in models
 ):
     raise SystemExit("Tab previews must be captured before opening, refreshed after idle/scroll and preserve the previous bitmap until replacement.")
+context_menu = section("private fun PageContextMenuSheet(", "private data class ContextMenuAction(")
+context_menu_actions = section("private fun ContextMenuActionRow(", "@Composable\\nprivate fun SiteInfoSheet(")
+context_menu_popup = section(
+    "if (controller.sheet == MilaSheet.PAGE_CONTEXT_MENU && controller.pageContextMenu != null)",
+    "if (keepModalSheetMounted)"
+)
+if (
+    "object ContextMenu {" not in design_system
+    or "MilaTokens.Layout.ContextMenu.maxWidth" not in context_menu_popup
+    or "MilaTokens.Layout.ContextMenu.safeInset" not in context_menu_popup
+    or "MilaTokens.Layout.ContextMenu.anchorGap" not in context_menu_popup
+    or "MilaPillAction(" not in context_menu_actions
+    or "MilaTokens.Layout.ContextMenu.actionHeight" not in context_menu_actions
+    or "MilaTokens.Space.dp48" in context_menu_actions
+    or "MilaTokens.Space.dp14" in context_menu_actions
+):
+    raise SystemExit("The anchored page context menu must stay compact, use shared Mila pill actions and resolve its popup/action metrics from the common token set.")
+
 if (
     "cachedLongPressEditable) return@setOnLongClickListener false" not in controller
     or "shouldOpenMilaContextMenuAbove(" not in source
