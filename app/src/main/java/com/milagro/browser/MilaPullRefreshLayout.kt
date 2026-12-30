@@ -66,6 +66,10 @@ internal class MilaPullRefreshLayout(
         addView(contentHost, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
+    /**
+     * Any active navigation locks out a competing edge gesture, but only a
+     * user-initiated pull may drive the visible Mila M-to-arrow indicator.
+     */
     fun syncRefreshing(value: Boolean, pullIndicatorOwned: Boolean = value) {
         if (refreshing == value) return
         refreshing = value
