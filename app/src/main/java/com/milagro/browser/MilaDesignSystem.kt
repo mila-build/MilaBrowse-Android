@@ -164,7 +164,7 @@ internal object MilaTokens {
         val helpActionSize = MilaTokens.Space.dp34
         val choiceMinHeight = MilaTokens.Space.dp50
         val choiceComfortableMinHeight = MilaTokens.Space.dp54
-        val choiceSpaciousMinHeight = MilaTokens.Space.dp62
+        val choiceSpaciousMinHeight = MilaTokens.Space.dp60
         val choiceCornerRadius = MilaTokens.Space.dp14
         val choiceStartInset = MilaTokens.Space.dp10
         val choiceEndInset = MilaTokens.Space.dp5

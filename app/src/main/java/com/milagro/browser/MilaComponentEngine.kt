@@ -119,7 +119,6 @@ internal fun MilaPillAction(
             Text(
                 label,
                 modifier = Modifier.widthIn(max = MilaTokens.Layout.Profile.chipLabelMaxWidth),
-                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontSize = labelFontSize,
                 lineHeight = labelLineHeight,

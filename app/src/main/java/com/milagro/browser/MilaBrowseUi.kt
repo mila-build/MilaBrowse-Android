@@ -2003,6 +2003,7 @@ private fun AddressToolbar(
                         }
                     }
 
+                    val stopReloadFadeDuration = if (LocalMilaAnimationsEnabled.current) 150 else MilaTokens.Motion.none
                     if (toolbarNavigationActionsVisible &&
                         (controller.activeToolbarShowReload || tab.loading) &&
                         tab.url != "about:blank" && !editingAddress
@@ -2022,9 +2023,9 @@ private fun AddressToolbar(
                                 targetState = tab.loading,
                                 transitionSpec = {
                                     fadeIn(
-                                        animationSpec = tween(if (LocalMilaAnimationsEnabled.current) 150 else MilaTokens.Motion.none, easing = FastOutSlowInEasing)
+                                        animationSpec = tween(stopReloadFadeDuration, easing = FastOutSlowInEasing)
                                     ) togetherWith fadeOut(
-                                        animationSpec = tween(if (LocalMilaAnimationsEnabled.current) 100 else MilaTokens.Motion.none, easing = FastOutSlowInEasing)
+                                        animationSpec = tween(stopReloadFadeDuration, easing = FastOutSlowInEasing)
                                     )
                                 },
                                 label = "Stop loading and reload icon"
@@ -6144,7 +6145,7 @@ private fun ProfileMoreToolsContent(
         ) {
             ProfileToolActionRow(
                 label = "Stop",
-                icon = Icons.Default.Stop,
+                icon = Icons.Default.Close,
                 enabled = controller.activeTab?.loading == true,
                 tint = profileAccent,
                 accessibilityLabel = "Stop current page loading",
