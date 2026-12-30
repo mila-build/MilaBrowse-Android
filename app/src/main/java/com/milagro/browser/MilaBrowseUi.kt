@@ -209,6 +209,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -7356,7 +7357,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 if (showRecentlyClosed) Icons.Default.History else Icons.Default.Tab
             )
         } else {
-            val tabSections = remember(showRecentlyClosed, visibleTabs) {
+            val tabSections: List<Pair<String?, List<BrowserTab>>> = remember(showRecentlyClosed, visibleTabs) {
                 if (showRecentlyClosed) {
                     listOf(null to visibleTabs)
                 } else {
