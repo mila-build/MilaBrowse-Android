@@ -184,16 +184,10 @@ internal fun MilaPullRefreshMorphIndicator(
             .height(MilaTokens.Space.dp50)
             .clipToBounds()
             .semantics(mergeDescendants = true) {
-                contentDescription = when {
-                    isRefreshing -> "Refreshing page"
-                    state.distanceFraction >= 1f -> "Release to refresh"
-                    else -> "Pull to refresh"
-                }
-                stateDescription = when {
-                    isRefreshing -> "Refreshing page"
-                    state.distanceFraction >= 1f -> "Release to refresh"
-                    else -> "Pull to refresh"
-                }
+                // Drag progress is draw-only. Reading it here invalidates the
+                // accessibility tree on every touch frame.
+                contentDescription = if (isRefreshing) "Refreshing page" else "Pull to refresh"
+                stateDescription = if (isRefreshing) "Refreshing page" else "Pull to refresh"
             }
     ) {
         val indicatorModifier = Modifier
