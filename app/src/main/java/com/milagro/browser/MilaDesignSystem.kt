@@ -215,22 +215,6 @@ internal object MilaTokens {
         val borderWidth = MilaTokens.Space.dp0_9
         val elevation = MilaTokens.Space.dp4
     }
-    object ContextMenu {
-        val maxWidth = MilaTokens.Space.dp240
-        val safeInset = MilaTokens.Space.dp8
-        val anchorGap = MilaTokens.Space.dp8
-        val contentInset = MilaTokens.Space.dp8
-        val contentGap = MilaTokens.Space.dp5
-        val categoryGap = MilaTokens.Space.dp5
-        val categoryHeight = MilaTokens.Space.dp28
-        val categoryIconSize = MilaTokens.Space.dp12
-        val actionGap = MilaTokens.Space.dp5
-        val actionHeight = MilaTokens.Space.dp36
-        val actionIconSize = MilaTokens.Space.dp14
-        val cornerRadius = MilaTokens.Space.dp16
-        val elevation = MilaTokens.Space.dp8
-        val outlineWidth = MilaTokens.Space.dp0_8
-    }
     object Omnibox {
         val searchHeight = MilaTokens.Space.dp56
         val addressHeight = MilaTokens.Space.dp44

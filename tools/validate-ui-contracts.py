@@ -1245,23 +1245,24 @@ context_menu_popup = section(
     "if (keepModalSheetMounted)"
 )
 if (
-    "object ContextMenu {" not in design_system
-    or "MilaTokens.Layout.ContextMenu.maxWidth" not in context_menu_popup
-    or "MilaTokens.Layout.ContextMenu.safeInset" not in context_menu_popup
-    or "MilaTokens.Layout.ContextMenu.anchorGap" not in context_menu_popup
-    or "MilaPillAction(" not in context_menu_actions
-    or "MilaTokens.Layout.ContextMenu.actionHeight" not in context_menu_actions
-    or "MilaTokens.Space.dp48" in context_menu_actions
-    or "MilaTokens.Space.dp14" in context_menu_actions
+    "object ContextMenu {" in design_system
+    or "MilaTokens.Layout.ContextMenu" in context_menu_popup + context_menu + context_menu_actions
+    or "MilaTokens.Space.dp220" not in context_menu_popup
+    or "MilaTokens.Control.compactActionHeight" not in context_menu
+    or "MilaTokens.Control.compactActionIconSize" not in context_menu
+    or "MilaTokens.Control.compactActionHeight" not in context_menu_actions
+    or "MilaTokens.Control.compactActionIconSize" not in context_menu_actions
+    or "MilaTokens.Control.compactActionHorizontalPadding" not in context_menu + context_menu_actions
+    or "MilaTokens.Control.compactActionIconGap" not in context_menu + context_menu_actions
+    or 'if (showMoreActions) "Less" else "More"' not in context_menu
     or "actions.chunked(3)" not in context_menu_actions
     or "repeat(3 - rowActions.size)" not in context_menu_actions
-    or "MilaTokens.Space.dp240" not in design_system
+    or "MilaTokens.Space.dp48" in context_menu_actions
     or 'contentDescription = "Mila compact page context menu"' not in context_menu_popup
     or "node_dimensions" not in feature_smoke_test
-    or "POPUP_WIDTH_DP" not in feature_smoke_test
-    or "POPUP_HEIGHT_DP" not in feature_smoke_test
+    or "POPUP_WIDTH_DP > 224 || POPUP_HEIGHT_DP > 136" not in feature_smoke_test
 ):
-    raise SystemExit("The anchored page context menu must stay compact, use shared Mila pill actions and resolve its popup/action metrics from the common token set.")
+    raise SystemExit("The anchored page context menu must use shared compact control tokens, progressive action disclosure, and verified compact bounds.")
 
 if (
     "cachedLongPressEditable) return@setOnLongClickListener false" not in controller

@@ -265,8 +265,27 @@ wait_for_text() {
 }
 capture_new_screen() {
   local name="$1"
-  timeout 15 adb exec-out screencap -p > "$OUT/$name"
-  test -s "$OUT/$name"
+  local temp="$OUT/.${name}.tmp"
+  local attempt
+  rm -f "$temp"
+  for attempt in 1 2 3 4; do
+    timeout 15 adb wait-for-device >/dev/null 2>&1 || true
+    if timeout 15 adb exec-out screencap -p > "$temp" 2>"$OUT/${name}-screencap.log" &&
+       python3 - "$temp" <<'PY'
+import sys
+from pathlib import Path
+image = Path(sys.argv[1]).read_bytes()
+raise SystemExit(0 if len(image) > 8 and image.startswith(b"\\x89PNG\\r\\n\\x1a\\n") else 1)
+PY
+    then
+      mv "$temp" "$OUT/$name"
+      return 0
+    fi
+    rm -f "$temp"
+    sleep 1
+  done
+  echo "Could not capture a valid emulator screenshot: $name"
+  return 1
 }
 state_json() {
   curl --silent --fail http://127.0.0.1:8765/state
@@ -580,7 +599,7 @@ fi
 POPUP_WIDTH_DP=$((POPUP_WIDTH_PX * 160 / DENSITY_DPI))
 POPUP_HEIGHT_DP=$((POPUP_HEIGHT_PX * 160 / DENSITY_DPI))
 echo "Compact context menu bounds: ${POPUP_WIDTH_DP}dp x ${POPUP_HEIGHT_DP}dp"
-if (( POPUP_WIDTH_DP > 244 || POPUP_HEIGHT_DP > 176 )); then
+if (( POPUP_WIDTH_DP > 224 || POPUP_HEIGHT_DP > 136 )); then
   echo "The long-press menu exceeds its compact bounds."
   cat "$OUT/page-context-menu-open.xml"
   exit 1

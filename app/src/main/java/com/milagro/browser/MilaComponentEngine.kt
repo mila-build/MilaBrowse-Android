@@ -68,6 +68,8 @@ internal fun MilaPillAction(
     labelFontSize: TextUnit = MilaTokens.Type.tiny,
     labelLineHeight: TextUnit = MilaTokens.Type.label,
     labelMaxLines: Int = 1,
+    horizontalPadding: Dp? = null,
+    contentGap: Dp? = null,
     leadingContent: @Composable () -> Unit,
     onClick: () -> Unit
 ) {
@@ -110,12 +112,14 @@ internal fun MilaPillAction(
         )
     ) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = MilaTokens.Layout.Profile.chipHorizontalPadding),
+            Modifier.fillMaxSize().padding(
+                horizontal = horizontalPadding ?: MilaTokens.Layout.Profile.chipHorizontalPadding
+            ),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
             leadingContent()
-            Spacer(Modifier.width(MilaTokens.Layout.Profile.chipGap))
+            Spacer(Modifier.width(contentGap ?: MilaTokens.Layout.Profile.chipGap))
             Text(
                 label,
                 modifier = Modifier.widthIn(max = MilaTokens.Layout.Profile.chipLabelMaxWidth),

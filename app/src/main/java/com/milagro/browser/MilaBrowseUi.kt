@@ -966,11 +966,11 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         .zIndex(10f)
                         .onGloballyPositioned { overlayOrigin = it.positionInWindow() }
                 ) {
-                    val safeInset = MilaTokens.Layout.ContextMenu.safeInset
-                    val anchorGap = MilaTokens.Layout.ContextMenu.anchorGap
+                    val safeInset = MilaTokens.Space.dp8
+                    val anchorGap = MilaTokens.Space.dp8
                     val availablePopupWidth = (maxWidth - safeInset * 2).coerceAtLeast(MilaTokens.Space.dp1)
                     val availablePopupHeight = (maxHeight - safeInset * 2).coerceAtLeast(MilaTokens.Space.dp1)
-                    val popupWidth = minOf(MilaTokens.Layout.ContextMenu.maxWidth, availablePopupWidth)
+                    val popupWidth = minOf(MilaTokens.Space.dp220, availablePopupWidth)
                     val popupWidthPx = with(density) { popupWidth.roundToPx() }
                     val safeInsetPx = with(density) { safeInset.roundToPx() }
                     val anchorGapPx = with(density) { anchorGap.roundToPx() }
@@ -1031,11 +1031,11 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                                 .onGloballyPositioned { measuredPopupHeight = it.size.height }
                                 .semantics { contentDescription = "Mila compact page context menu" }
                                 .zIndex(1f),
-                            shape = milaCorner(MilaTokens.Layout.ContextMenu.cornerRadius),
+                            shape = milaCorner(MilaTokens.Space.dp16),
                             color = overlayScheme.surface,
-                            shadowElevation = MilaTokens.Layout.ContextMenu.elevation,
+                            shadowElevation = MilaTokens.Layout.Dialog.elevation,
                             border = androidx.compose.foundation.BorderStroke(
-                                MilaTokens.Layout.ContextMenu.outlineWidth,
+                                MilaTokens.Space.dp0_8,
                                 overlayScheme.outlineVariant
                             )
                         ) {
@@ -6518,6 +6518,10 @@ private fun ProfileManagerActionButton(
         maxWidth = null,
         labelFontSize = if (compact) MilaTokens.Type.microPlus else MilaTokens.Type.tiny,
         labelLineHeight = if (compact) MilaTokens.Type.tiny else MilaTokens.Type.label,
+        horizontalPadding = if (compact) MilaTokens.Control.compactActionHorizontalPadding
+            else MilaTokens.Control.actionHorizontalPadding,
+        contentGap = if (compact) MilaTokens.Control.compactActionIconGap
+            else MilaTokens.Control.actionIconGap,
         leadingContent = {
             MaterialIcon(
                 imageVector = icon,
@@ -7497,6 +7501,9 @@ private fun PageContextMenuSheet(controller: BrowserController) {
         LaunchedEffect(Unit) { controller.dismissPageContextMenu() }
         return
     }
+    var showMoreActions by rememberSaveable(context.contextId, expandedGroup) {
+        mutableStateOf(false)
+    }
     val groups = buildList {
         if (context.hasLink) add("Link")
         if (context.hasVideo) add("Video")
@@ -7512,19 +7519,95 @@ private fun PageContextMenuSheet(controller: BrowserController) {
         ?.takeIf { it.isNotBlank() }
         ?: "Selected item"
 
+    val linkTarget = context.linkUrl ?: context.imageUrl ?: context.videoUrl
+    val (primaryActions, additionalActions) = when (expandedGroup) {
+        "Link" -> listOf(
+            ContextMenuAction("Open", Icons.Default.OpenInBrowser) { controller.openContextInCurrentTab() },
+            ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab() },
+            ContextMenuAction("Background", Icons.Default.OpenInBrowser) {
+                controller.openContextInNewTab(background = true)
+            },
+            ContextMenuAction("Private", Icons.Default.VisibilityOff) { controller.openContextInPrivate() },
+            ContextMenuAction("Copy link", Icons.Default.ContentCopy) { controller.copyContextTextOrLink() }
+        ) to listOfNotNull(
+            context.linkLabel?.takeIf { it.isNotBlank() }?.let {
+                ContextMenuAction("Copy text", Icons.Default.ContentCopy) {
+                    controller.copyContextTextOrLink(copyText = true)
+                }
+            },
+            ContextMenuAction("Share", Icons.Default.Share) { controller.shareContextLink() },
+            ContextMenuAction("Download", Icons.Default.Download) {
+                controller.downloadContextResource("Link")
+            }
+        )
+        "Video" -> listOf(
+            ContextMenuAction("Play", Icons.Default.PlayArrow) { controller.playContextVideo() },
+            ContextMenuAction("Open", Icons.Default.OpenInBrowser) {
+                controller.openContextInCurrentTab("Video")
+            },
+            ContextMenuAction("New tab", Icons.Default.Tab) {
+                controller.openContextInNewTab(kind = "Video")
+            },
+            ContextMenuAction("Background", Icons.Default.OpenInBrowser) {
+                controller.openContextInNewTab(background = true, kind = "Video")
+            },
+            ContextMenuAction("Private", Icons.Default.VisibilityOff) {
+                controller.openContextInPrivate("Video")
+            }
+        ) to listOf(
+            ContextMenuAction("Copy link", Icons.Default.ContentCopy) {
+                controller.copyContextTextOrLink(kind = "Video")
+            },
+            ContextMenuAction("Share", Icons.Default.Share) {
+                controller.shareContextLink("Video")
+            },
+            ContextMenuAction("Download", Icons.Default.Download) {
+                controller.downloadContextResource("Video")
+            }
+        )
+        "Image" -> listOf(
+            ContextMenuAction("Open", Icons.Default.OpenInBrowser) {
+                controller.openContextInCurrentTab("Image")
+            },
+            ContextMenuAction("New tab", Icons.Default.Tab) {
+                controller.openContextInNewTab(kind = "Image")
+            },
+            ContextMenuAction("Background", Icons.Default.OpenInBrowser) {
+                controller.openContextInNewTab(background = true, kind = "Image")
+            },
+            ContextMenuAction("Private", Icons.Default.VisibilityOff) {
+                controller.openContextInPrivate("Image")
+            },
+            ContextMenuAction("Copy link", Icons.Default.ContentCopy) {
+                controller.copyContextTextOrLink(kind = "Image")
+            }
+        ) to listOf(
+            ContextMenuAction("Share", Icons.Default.Share) {
+                controller.shareContextLink("Image")
+            },
+            ContextMenuAction("Download", Icons.Default.Download) {
+                controller.downloadContextResource("Image")
+            }
+        )
+        else -> emptyList<ContextMenuAction>() to emptyList()
+    }
+    val visibleActions = if (showMoreActions) primaryActions + additionalActions else primaryActions
+    val moreLabel = if (showMoreActions) "Less" else "More"
+    val moreIcon = if (showMoreActions) Icons.Default.ExpandLess else Icons.Default.MoreVert
+    val menuActions = visibleActions + ContextMenuAction(moreLabel, moreIcon) {
+        showMoreActions = !showMoreActions
+    }
+
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(
-                horizontal = MilaTokens.Layout.ContextMenu.contentInset,
-                vertical = MilaTokens.Layout.ContextMenu.contentInset
-            ),
-        verticalArrangement = Arrangement.spacedBy(MilaTokens.Layout.ContextMenu.contentGap)
+            .padding(horizontal = MilaTokens.Space.dp6, vertical = MilaTokens.Space.dp6),
+        verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp4)
     ) {
         if (groups.size > 1) {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MilaTokens.Layout.ContextMenu.categoryGap),
+                horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp4),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 groups.forEach { group ->
@@ -7538,15 +7621,17 @@ private fun PageContextMenuSheet(controller: BrowserController) {
                         accent = profileAccent,
                         selected = expandedGroup == group,
                         modifier = Modifier.weight(1f),
-                        height = MilaTokens.Layout.ContextMenu.categoryHeight,
+                        height = MilaTokens.Control.compactActionHeight,
                         maxWidth = null,
-                        labelFontSize = MilaTokens.Type.captionStrong,
-                        labelLineHeight = MilaTokens.Type.label,
+                        labelFontSize = MilaTokens.Type.microPlus,
+                        labelLineHeight = MilaTokens.Type.tiny,
+                        horizontalPadding = MilaTokens.Control.compactActionHorizontalPadding,
+                        contentGap = MilaTokens.Control.compactActionIconGap,
                         leadingContent = {
                             Icon(
                                 icon,
                                 contentDescription = null,
-                                modifier = Modifier.size(MilaTokens.Layout.ContextMenu.categoryIconSize),
+                                modifier = Modifier.size(MilaTokens.Control.compactActionIconSize),
                                 tint = profileAccent
                             )
                         },
@@ -7557,7 +7642,7 @@ private fun PageContextMenuSheet(controller: BrowserController) {
             Text(
                 previewTarget.orEmpty(),
                 modifier = Modifier.padding(horizontal = MilaTokens.Space.dp2),
-                fontSize = MilaTokens.Type.caption,
+                fontSize = MilaTokens.Type.microPlus,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -7566,8 +7651,8 @@ private fun PageContextMenuSheet(controller: BrowserController) {
             Text(
                 "$expandedGroup · $previewHost",
                 modifier = Modifier.padding(horizontal = MilaTokens.Space.dp2),
-                fontSize = MilaTokens.Type.bodySmall,
-                lineHeight = MilaTokens.Type.titleSmall,
+                fontSize = MilaTokens.Type.tiny,
+                lineHeight = MilaTokens.Type.label,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -7575,66 +7660,12 @@ private fun PageContextMenuSheet(controller: BrowserController) {
             )
         }
 
-        val linkTarget = context.linkUrl ?: context.imageUrl ?: context.videoUrl
-        when (expandedGroup) {
-            "Link" -> {
-                ContextMenuActionRow(
-                    actions = listOfNotNull(
-                        ContextMenuAction("Open", Icons.Default.OpenInBrowser) { controller.openContextInCurrentTab() },
-                        ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab() },
-                        ContextMenuAction("Background", Icons.Default.OpenInBrowser) { controller.openContextInNewTab(background = true) },
-                        ContextMenuAction("Private", Icons.Default.VisibilityOff) { controller.openContextInPrivate() },
-                        context.linkLabel?.takeIf { it.isNotBlank() }?.let {
-                            ContextMenuAction("Copy text", Icons.Default.ContentCopy) {
-                                controller.copyContextTextOrLink(copyText = true)
-                            }
-                        },
-                        ContextMenuAction("Copy link", Icons.Default.ContentCopy) {
-                            controller.copyContextTextOrLink()
-                        },
-                        ContextMenuAction("Share", Icons.Default.Share) { controller.shareContextLink() },
-                        ContextMenuAction("Download", Icons.Default.Download) { controller.downloadContextResource("Link") }
-                    )
-                )
-            }
-            "Video" -> {
-                ContextMenuActionRow(
-                    actions = listOf(
-                        ContextMenuAction("Play", Icons.Default.PlayArrow) { controller.playContextVideo() },
-                        ContextMenuAction("Open", Icons.Default.OpenInBrowser) { controller.openContextInCurrentTab("Video") },
-                        ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab(kind = "Video") },
-                        ContextMenuAction("Background", Icons.Default.OpenInBrowser) { controller.openContextInNewTab(background = true, kind = "Video") },
-                        ContextMenuAction("Private", Icons.Default.VisibilityOff) { controller.openContextInPrivate("Video") },
-                        ContextMenuAction("Copy link", Icons.Default.ContentCopy) { controller.copyContextTextOrLink(kind = "Video") },
-                        ContextMenuAction("Share", Icons.Default.Share) { controller.shareContextLink("Video") },
-                        ContextMenuAction("Download", Icons.Default.Download) { controller.downloadContextResource("Video") }
-                    )
-                )
-            }
-            "Image" -> {
-                ContextMenuActionRow(
-                    actions = listOf(
-                        ContextMenuAction("Open", Icons.Default.OpenInBrowser) { controller.openContextInCurrentTab("Image") },
-                        ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab(kind = "Image") },
-                        ContextMenuAction("Background", Icons.Default.OpenInBrowser) { controller.openContextInNewTab(background = true, kind = "Image") },
-                        ContextMenuAction("Private", Icons.Default.VisibilityOff) { controller.openContextInPrivate("Image") },
-                        ContextMenuAction("Copy link", Icons.Default.ContentCopy) { controller.copyContextTextOrLink(kind = "Image") },
-                        ContextMenuAction("Share", Icons.Default.Share) { controller.shareContextLink("Image") },
-                        ContextMenuAction("Download", Icons.Default.Download) { controller.downloadContextResource("Image") }
-                    )
-                )
-            }
-            else -> Text(
-                "Choose Link, Video or Image",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = MilaTokens.Type.bodySmall
-            )
-        }
+        ContextMenuActionRow(menuActions)
         if (linkTarget.isNullOrBlank()) {
             Text(
                 "This item is no longer available.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = MilaTokens.Type.label
+                fontSize = MilaTokens.Type.microPlus
             )
         }
     }
@@ -7648,27 +7679,30 @@ private data class ContextMenuAction(
 
 @Composable
 private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
+    val accent = LocalMilaProfileAccent.current
     actions.chunked(3).forEach { rowActions ->
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Layout.ContextMenu.actionGap),
+            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp4),
             verticalAlignment = Alignment.CenterVertically
         ) {
             rowActions.forEach { action ->
                 MilaPillAction(
                     label = action.label,
-                    accent = LocalMilaProfileAccent.current,
+                    accent = accent,
                     accessibilityLabel = action.label,
                     modifier = Modifier.weight(1f),
-                    height = MilaTokens.Layout.ContextMenu.actionHeight,
+                    height = MilaTokens.Control.compactActionHeight,
                     maxWidth = null,
-                    labelFontSize = MilaTokens.Type.tiny,
-                    labelLineHeight = MilaTokens.Type.label,
+                    labelFontSize = MilaTokens.Type.microPlus,
+                    labelLineHeight = MilaTokens.Type.tiny,
+                    horizontalPadding = MilaTokens.Control.compactActionHorizontalPadding,
+                    contentGap = MilaTokens.Control.compactActionIconGap,
                     leadingContent = {
                         Icon(
                             action.icon,
                             contentDescription = null,
-                            modifier = Modifier.size(MilaTokens.Layout.ContextMenu.actionIconSize),
+                            modifier = Modifier.size(MilaTokens.Control.compactActionIconSize),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     },
