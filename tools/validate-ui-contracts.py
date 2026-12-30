@@ -830,7 +830,7 @@ toast_host = section(
     "@Composable\nprivate fun MilaFeedbackHosts(",
     "@Composable\nprivate fun MilaFloatingFeedback("
 )
-feedback = section("private fun MilaFloatingFeedback(", "private fun Modifier.milaAnimateContentSize(")
+feedback = section("private fun MilaFloatingFeedback(", "@Composable\\nprivate fun OmniboxLoadingIndicator(")
 if (
     "contentAlignment = Alignment.BottomCenter" not in toast_host
     or "padding(bottom = MilaTokens.Space.dp104)" not in toast_host
