@@ -54,10 +54,10 @@ class MilaPullRefreshDragStateTest {
         assertEquals(0f, milaPullRefreshMorphFraction(0f), 0f)
         assertEquals(0.5f, milaPullRefreshMorphFraction(0.5f), 0f)
         assertEquals(1f, milaPullRefreshMorphFraction(1.15f), 0f)
-        assertEquals(-64f, milaPullRefreshIndicatorOffsetDp(0f), 0f)
-        assertEquals(-24f, milaPullRefreshIndicatorOffsetDp(0.5f), 0f)
-        assertEquals(16f, milaPullRefreshIndicatorOffsetDp(1f), 0f)
-        assertEquals(28f, milaPullRefreshIndicatorOffsetDp(1.15f), 0f)
+        assertEquals(-48f, milaPullRefreshIndicatorOffsetDp(0f), 0f)
+        assertEquals(-8f, milaPullRefreshIndicatorOffsetDp(0.5f), 0f)
+        assertEquals(32f, milaPullRefreshIndicatorOffsetDp(1f), 0f)
+        assertEquals(44f, milaPullRefreshIndicatorOffsetDp(1.15f), 0f)
     }
 
     @Test

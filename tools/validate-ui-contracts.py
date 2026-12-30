@@ -176,16 +176,15 @@ if (
     or '"Do Not Track" to Icons.Default.VisibilityOff' not in profile
 ):
     raise SystemExit("Profile More tools must fit six named categories in three two-column rows.")
-activity_actions = profile.split('"Activity" -> listOf(', 1)[1].split('else -> emptyList()', 1)[0]
-quick_actions = profile.split('val actions = when (expandedGroup)', 1)[0]
+activity_actions = profile.split('"Activity" -> buildList {', 1)[1].split('"Do Not Track" -> emptyList()', 1)[0]
 if (
     'Triple("History", Icons.Default.History)' not in activity_actions
     or 'Triple("Downloads", Icons.Default.Download)' not in activity_actions
-    or 'label = "Stop"' not in quick_actions
-    or 'enabled = controller.activeTab?.loading == true' not in quick_actions
-    or 'onClick = controller::stopCurrentPageLoadingFromProfileTools' not in quick_actions
+    or 'if (controller.activeTab?.loading == true)' not in activity_actions
+    or 'Triple("Stop loading", Icons.Default.Pause)' not in activity_actions
+    or 'controller.stopCurrentPageLoading()' not in activity_actions
 ):
-    raise SystemExit("Profile More tools must keep History/Downloads in Activity and the loading-aware Stop action in its always-visible quick-action rail.")
+    raise SystemExit("Profile More tools must keep History and Downloads in Activity, with Stop loading shown only while the active page is loading.")
 if '"Sites"' in profile or 'controller.clearWebViewResourceCache()' in profile:
     raise SystemExit("Profile More tools must not reintroduce the removed Sites category or browser-wide cache action.")
 if any(

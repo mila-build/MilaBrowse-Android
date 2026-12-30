@@ -159,7 +159,7 @@ internal class MilaPullRefreshIndicatorState(
  * Progress is read in the graphics/draw phases so each MotionEvent updates the
  * indicator without scheduling a coroutine or shifting the WebView viewport.
  */
-internal const val MILA_PULL_REFRESH_INDICATOR_SIZE_DP = 64f
+internal const val MILA_PULL_REFRESH_INDICATOR_SIZE_DP = 48f
 
 internal fun milaPullRefreshIndicatorOffsetDp(progress: Float): Float =
     (MILA_PULL_REFRESH_THRESHOLD_DP * progress.coerceIn(0f, 1.15f)) -
@@ -178,7 +178,7 @@ internal fun MilaPullRefreshMorphIndicator(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(MilaTokens.Space.dp112)
+            .height(MilaTokens.Space.dp96)
             .clipToBounds()
             .semantics(mergeDescendants = true) {
                 contentDescription = when {
@@ -195,7 +195,7 @@ internal fun MilaPullRefreshMorphIndicator(
     ) {
         val indicatorModifier = Modifier
             .align(Alignment.TopCenter)
-            .size(MilaTokens.Space.dp64)
+            .size(MilaTokens.Space.dp48)
             .graphicsLayer {
                 val progress = if (isRefreshing) 1f else state.distanceFraction.coerceIn(0f, 1.15f)
                 translationY = milaPullRefreshIndicatorOffsetDp(progress) * density

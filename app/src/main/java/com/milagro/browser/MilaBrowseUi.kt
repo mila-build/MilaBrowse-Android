@@ -1664,19 +1664,10 @@ private fun ProfileSwitcherButton(controller: BrowserController) {
 
 @Composable
 private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modifier) {
-    val compact = controller.newTabDensity == "Compact"
-    val quickLinks = if (controller.showHomeQuickLinks) controller.bookmarksForCurrentProfile().take(8) else emptyList()
-    val recentPages = if (controller.showHomeRecentPages) {
-        controller.historyForCurrentProfile().asSequence()
-            .filter { it.url.startsWith("http://", true) || it.url.startsWith("https://", true) }
-            .sortedByDescending { it.visitedAt }
-            .distinctBy { it.url }
-            .take(6)
-            .toList()
-    } else emptyList()
-
     Column(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = MilaTokens.Space.dp18),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -1686,80 +1677,48 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
         ) {
             ProfileSwitcherButton(controller)
             Spacer(Modifier.weight(1f))
-            TabsCounterButton(controller.tabsForCurrentProfile().size) { controller.openTabsManager() }
+            TabsCounterButton(controller.tabsForCurrentProfile().size) {
+                controller.openTabsManager()
+            }
             Spacer(Modifier.width(MilaTokens.Space.dp4))
             IconButton(onClick = controller::openBrowserMenu, modifier = Modifier.size(MilaTokens.Space.dp48)) {
-                Icon(Icons.Default.MoreVert, contentDescription = "More tools",
+                Icon(
+                    Icons.Default.MoreVert,
+                    contentDescription = "More tools",
                     tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(MilaTokens.Space.dp22))
+                    modifier = Modifier.size(MilaTokens.Space.dp22)
+                )
             }
         }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f),
-            verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp14)) {
-            item {
-                Column(Modifier.fillMaxWidth().padding(
-                    top = if (compact) MilaTokens.Space.dp18 else MilaTokens.Space.dp28),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Image(painter = painterResource(id = R.drawable.mila_logo),
-                        contentDescription = "Mila Browse",
-                        modifier = Modifier.size(if (compact) MilaTokens.Space.dp64 else MilaTokens.Space.dp80))
-                    Spacer(Modifier.height(MilaTokens.Space.dp12))
-                    Text("Mila Browse", fontSize = MilaTokens.Type.display,
-                        fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
-                    Spacer(Modifier.height(MilaTokens.Space.dp16))
-                    SearchField(searchEngine = controller.searchEngine, resetKey = controller.activeTabId,
-                        onSubmit = { controller.navigate(it) }, placeholder = "Search with Mila Browse",
-                        modifier = Modifier.fillMaxWidth())
-                }
-            }
-            if (controller.showHomeQuickLinks) {
-                item {
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)) {
-                        SectionTitle("Quick links")
-                        if (quickLinks.isEmpty()) {
-                            PageListRow("Bookmarks","Your saved pages",Icons.Default.BookmarkBorder,
-                                onClick={controller.navigateToScreen(MilaScreen.BOOKMARKS)},onDelete=null)
-                        } else {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement=Arrangement.spacedBy(MilaTokens.Space.dp8),
-                                verticalAlignment=Alignment.CenterVertically) {
-                                quickLinks.forEach { bookmark ->
-                                    val label=bookmark.title.ifBlank { Uri.parse(bookmark.url).host ?: bookmark.url }
-                                    Surface(
-                                        modifier=Modifier.width(MilaTokens.Space.dp128).height(MilaTokens.Space.dp56)
-                                            .clip(milaCorner(MilaTokens.Space.dp14))
-                                            .milaButtonAction("Open bookmark $label") { controller.navigate(bookmark.url) },
-                                        color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.30f),
-                                        shape=milaCorner(MilaTokens.Space.dp14),
-                                        border=androidx.compose.foundation.BorderStroke(
-                                            MilaTokens.Space.dp0_7,
-                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.36f))) {
-                                        Row(Modifier.fillMaxSize().padding(horizontal=MilaTokens.Space.dp8),
-                                            verticalAlignment=Alignment.CenterVertically,
-                                            horizontalArrangement=Arrangement.spacedBy(MilaTokens.Space.dp6)) {
-                                            MilaIconOrb(Icons.Default.Bookmark,size=MilaTokens.Space.dp26,
-                                                iconSize=MilaTokens.Space.dp14)
-                                            Text(label,Modifier.weight(1f),fontSize=MilaTokens.Type.caption,
-                                                fontWeight=FontWeight.Medium,maxLines=2,overflow=TextOverflow.Ellipsis)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (recentPages.isNotEmpty()) {
-                item {
-                    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(MilaTokens.Space.dp6)) {
-                        SectionTitle("Recently visited")
-                        recentPages.forEach { entry ->
-                            PageListRow(title=entry.title.ifBlank { Uri.parse(entry.url).host ?: entry.url },
-                                url=entry.url,icon=Icons.Default.History,
-                                onClick={controller.navigate(entry.url)},onDelete=null)
-                        }
-                    }
-                }
+
+        Box(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.mila_logo),
+                    contentDescription = "Mila Browse",
+                    modifier = Modifier.size(MilaTokens.Space.dp44)
+                )
+                Spacer(Modifier.height(MilaTokens.Space.dp20))
+                Text(
+                    "Mila Browse",
+                    fontSize = MilaTokens.Type.display,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Spacer(Modifier.height(MilaTokens.Space.dp20))
+                SearchField(
+                    searchEngine = controller.searchEngine,
+                    resetKey = controller.activeTabId,
+                    onSubmit = { controller.navigate(it) },
+                    placeholder = "Search with Mila Browse",
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -2109,7 +2068,6 @@ private fun AddressToolbar(
                         }
                     }
 
-                    val stopReloadFadeDuration = if (LocalMilaAnimationsEnabled.current) 150 else MilaTokens.Motion.none
                     if (toolbarNavigationActionsVisible &&
                         (controller.activeToolbarShowReload || tab.loading) &&
                         tab.url != "about:blank" && !editingAddress
@@ -2129,9 +2087,9 @@ private fun AddressToolbar(
                                 targetState = tab.loading,
                                 transitionSpec = {
                                     fadeIn(
-                                        animationSpec = tween(stopReloadFadeDuration, easing = FastOutSlowInEasing)
+                                        animationSpec = tween(150, easing = FastOutSlowInEasing)
                                     ) togetherWith fadeOut(
-                                        animationSpec = tween(stopReloadFadeDuration, easing = FastOutSlowInEasing)
+                                        animationSpec = tween(100, easing = FastOutSlowInEasing)
                                     )
                                 },
                                 label = "Stop loading and reload icon"
