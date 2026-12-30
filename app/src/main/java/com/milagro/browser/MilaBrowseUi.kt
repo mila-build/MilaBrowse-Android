@@ -1415,7 +1415,10 @@ private fun BrowserScreen(controller: BrowserController) {
                 update = { refreshLayout ->
                     refreshLayout.visibility = if (showWebPage) View.VISIBLE else View.INVISIBLE
                     refreshLayout.isEnabled = pullRefreshEnabled
-                    refreshLayout.syncRefreshing(pageRefreshInProgress && showWebPage)
+                    refreshLayout.syncRefreshing(
+                        value = pageRefreshInProgress && showWebPage,
+                        pullIndicatorOwned = pullRefreshActive && showWebPage
+                    )
                     refreshLayout.contentHost.setBackgroundColor(controller.webSurfaceColor)
                     controller.bindWebViewHost(refreshLayout.contentHost, tab)
                 }
