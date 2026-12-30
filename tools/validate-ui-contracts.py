@@ -1341,7 +1341,7 @@ if (
     "Box(" not in new_tab
     or "contentAlignment = Alignment.Center" not in new_tab
     or "SearchField(" not in new_tab
-    or 'placeholder = "Search or enter address"' not in new_tab
+    or 'placeholder = "Search with Mila Browse"' not in new_tab
     or "R.drawable.mila_logo" not in new_tab
     or "MilaTokens.Space.dp136" not in new_tab
     or "MilaTokens.Type.homeDisplay" not in new_tab

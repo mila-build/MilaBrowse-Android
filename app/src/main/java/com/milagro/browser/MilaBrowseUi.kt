@@ -1713,7 +1713,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                     searchEngine = controller.searchEngine,
                     resetKey = controller.activeTabId,
                     onSubmit = { controller.navigate(it) },
-                    placeholder = "Search or enter address",
+                    placeholder = "Search with Mila Browse",
                     modifier = Modifier.fillMaxWidth()
                 )
             }
