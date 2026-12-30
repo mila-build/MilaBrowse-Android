@@ -6805,6 +6805,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     else controller.openProfileTools()
                 }
             }
+        }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)) {
             if (!controller.privateMode) {
                 Row(
@@ -7300,7 +7301,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
             val tabSections: List<Pair<String?, List<BrowserTab>>> = if (showRecentlyClosed) {
                 listOf(null to visibleTabs)
             } else {
-                val groupedTabs = visibleTabs.groupBy { tab ->
+                val groupedTabs: Map<String?, List<BrowserTab>> = visibleTabs.groupBy { tab ->
                     tab.groupName?.takeIf { it.isNotBlank() }
                 }
                 buildList {

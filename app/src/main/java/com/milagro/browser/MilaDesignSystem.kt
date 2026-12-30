@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.material.ripple.ripple
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -181,7 +180,7 @@ internal object MilaTokens {
         val choiceActionHorizontalPadding = MilaTokens.Space.dp5
         val choiceContentGap = MilaTokens.Space.dp8
         val categoryCornerRadius = MilaTokens.Space.dp18
-        val categoryMinHeight = MilaTokens.Space.dp58
+        val categoryMinHeight = MilaTokens.Space.dp60
         val categoryHeaderHorizontalPadding = MilaTokens.Space.dp14
         val categoryHeaderVerticalPadding = MilaTokens.Space.dp8
         val categoryHeaderGap = MilaTokens.Space.dp12
@@ -499,8 +498,6 @@ internal fun Modifier.milaButtonAction(
     enabled = enabled,
     role = Role.Button,
     onClickLabel = label,
-    interactionSource = null,
-    indication = ripple(bounded = true),
     onClick = onClick
 )
 

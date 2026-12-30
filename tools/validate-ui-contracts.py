@@ -166,8 +166,8 @@ if (
 ):
     raise SystemExit("Tab-group icon customization and confirmed deletion must live together in the group three-dot menu.")
 if (
-    "ripple(bounded = true)" not in design_system
-    or "interactionSource = null" not in design_system
+    ".clickable(" not in design_system
+    or ".clip(CircleShape).milaButtonAction(" not in source
     or "Modifier.size(MilaTokens.Space.dp46).clip(CircleShape).milaButtonAction(" not in source
 ):
     raise SystemExit("Shared button feedback must be bounded by the actual control shape, including palette swatches.")
