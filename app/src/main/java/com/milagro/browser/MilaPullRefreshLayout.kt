@@ -47,7 +47,7 @@ internal fun milaPullRefreshIndicatorSyncFraction(isRefreshing: Boolean, pullInd
 internal class MilaPullRefreshLayout(
     context: Context,
     private val canChildScrollUp: () -> Boolean,
-    private val onRefresh: () -> Unit,
+    private val onRefresh: () -> Boolean,
     private val onGestureStart: () -> Unit = {},
     private val onPullProgress: (Float) -> Unit = {},
     private val onPullSettle: () -> Unit = {}
@@ -151,7 +151,11 @@ internal class MilaPullRefreshLayout(
                 if (shouldRefresh && isEnabled && !refreshing) {
                     refreshing = true
                     onPullProgress(1f)
-                    onRefresh()
+                    val refreshAccepted = runCatching { onRefresh() }.getOrDefault(false)
+                    if (!refreshAccepted) {
+                        refreshing = false
+                        onPullSettle()
+                    }
                 } else {
                     onPullSettle()
                 }

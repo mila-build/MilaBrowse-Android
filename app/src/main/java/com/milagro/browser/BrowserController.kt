@@ -203,8 +203,15 @@ private const val MILA_PULL_REFRESH_PROBE_SCRIPT = """
     try { window.MilaPullRefreshProbe.reportTouchBoundary(canChain); } catch (_) {}
   };
   const settleBoundaryAfterDispatch = event => {
+    // Content consumption is sticky for this gesture. Stop the style/layout
+    // ancestor walk for later touchmove events.
+    if (contentConsumedThisGesture) {
+      reportBoundary(false);
+      return;
+    }
     requestAnimationFrame(() => {
-      if (event.defaultPrevented || !canChainToViewport(event)) {
+      if (!contentConsumedThisGesture &&
+          (event.defaultPrevented || !canChainToViewport(event))) {
         contentConsumedThisGesture = true;
       }
       reportBoundary(!contentConsumedThisGesture);
@@ -218,6 +225,7 @@ private const val MILA_PULL_REFRESH_PROBE_SCRIPT = """
   // initial scroll update. Keep that decision sticky even when a nested scroller
   // reaches its edge later in the same finger sequence.
   window.addEventListener('touchmove', event => {
+    if (contentConsumedThisGesture) return;
     settleBoundaryAfterDispatch(event);
   }, {capture: true, passive: true});
 })();
@@ -2888,11 +2896,18 @@ class BrowserController(
     }
 
     /** Only a user-initiated edge pull owns the expressive refresh morph. */
-    fun pullToRefresh() {
-        val tab = activeTab ?: return
-        if (tab.url == "about:blank" || pageRefreshActive) return
+    fun pullToRefresh(): Boolean {
+        val tab = activeTab ?: return false
+        if (tab.url == "about:blank" || pageRefreshActive || tab.id in refreshingPageTabIds) {
+            return false
+        }
         pullRefreshTabId = tab.id
         reload()
+        val accepted = tab.id in refreshingPageTabIds
+        if (!accepted && pullRefreshTabId == tab.id) {
+            pullRefreshTabId = null
+        }
+        return accepted
     }
 
     fun goHome() {
