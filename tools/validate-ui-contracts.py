@@ -968,7 +968,8 @@ if (
     'DO_NOT_TRACK_DOCUMENT_START_SCRIPT' not in controller
     or 'WebViewFeature.DOCUMENT_START_SCRIPT' not in controller
     or 'doNotTrackRequestHeaders(doNotTrackEnabled, url)' not in controller
-    or 'rawUrl = uri.toString()' not in controller
+    or 'val navigationUrl = uri.toString()' not in controller
+    or 'rawUrl = navigationUrl' not in controller
     or 'isGoogleOAuthUrl(rawUrl)' not in models
     or 'host === "accounts.google.com"' not in models
     or 'prefs.edit().putBoolean("doNotTrackEnabled", value).apply()' not in controller

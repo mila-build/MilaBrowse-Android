@@ -31,7 +31,6 @@ class MilaHomeComposeUiTest {
         assertTrue(composeRule.onAllNodesWithText("Quick links").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Recently visited").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Bookmarks").fetchSemanticsNodes().isEmpty())
-        assertTrue(composeRule.onAllNodesWithText("Search or enter address").fetchSemanticsNodes().isEmpty())
     }
 
     @Test
@@ -50,6 +49,6 @@ class MilaHomeEspressoTest {
     @Test
     fun nativeActivityAndSearchEditorAreDisplayed() {
         Espresso.onView(withId(android.R.id.content)).check(matches(isDisplayed()))
-        Espresso.onView(withHint("Search with Mila Browse")).check(matches(isDisplayed()))
+        Espresso.onView(withHint("Search or enter address")).check(matches(isDisplayed()))
     }
 }
