@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -176,6 +177,7 @@ internal fun MilaPullRefreshMorphIndicator(
     surface: Color,
     modifier: Modifier = Modifier
 ) {
+    val density = LocalDensity.current.density
     Box(
         modifier = modifier
             .fillMaxWidth()
