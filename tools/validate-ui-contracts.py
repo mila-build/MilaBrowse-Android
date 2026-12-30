@@ -1291,6 +1291,7 @@ if (
     or "settings-overview-updated.png" not in feature_smoke_test
     or "settings-appearance-updated.png" not in feature_smoke_test
     or "settings-density-options-updated.png" not in feature_smoke_test
+    or "page-context-menu-compact.png" not in feature_smoke_test
 ):
     raise SystemExit("Tabs, Page tools and Settings must use responsive layouts and the build must produce fresh screenshots of the updated surfaces.")
 
